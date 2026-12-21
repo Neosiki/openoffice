@@ -52,6 +52,8 @@ export class RecordingDesk {
   constructor(
     private readonly bridge: VoiceBridge,
     private readonly folders: PhoneFolders,
+    /** The app's language, which the recorder's notifications speak; not the note's. */
+    private readonly appLanguage: () => string,
   ) {
     this.unlisten = bridge.onRecorder(() => void this.look())
   }
@@ -169,7 +171,7 @@ export class RecordingDesk {
     this.beginning = session
     try {
       await this.folders.create(note, session)
-      await this.bridge.begin({ session, microphone, language: note.language })
+      await this.bridge.begin({ session, microphone, language: this.appLanguage() })
       await this.look()
     } catch (error) {
       // Nothing is recorded then, and nothing will be.
@@ -183,7 +185,7 @@ export class RecordingDesk {
 
   /** Goes on with a recording that stopped without an end. */
   async resume(session: string): Promise<void> {
-    await this.bridge.begin({ session, resume: true })
+    await this.bridge.begin({ session, language: this.appLanguage(), resume: true })
     await this.look()
   }
 

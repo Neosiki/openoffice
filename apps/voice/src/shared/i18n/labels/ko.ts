@@ -11,7 +11,7 @@ export const ko = {
   append: '이어서 녹음',
   pause: '잠시 멈춤',
   call: '전화',
-  microphone: '마이크 빠짐',
+  microphone: '마이크 못 씀',
   sleep: 'PC가 잠듦',
   recorder: '녹음 오류',
   system: '시스템',
