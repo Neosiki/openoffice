@@ -30,6 +30,20 @@ const SUBTYPE_CODE: Record<AnnotDeleteInput['subtype'], number> = {
   line: 4, // FPDF_ANNOT_LINE
   polyline: 8, // FPDF_ANNOT_POLYLINE
   freetext: 3, // FPDF_ANNOT_FREETEXT
+  // What "remove margin" deletes with the margin (spec S11); same matching rules
+  link: 2, // FPDF_ANNOT_LINK
+  stamp: 13, // FPDF_ANNOT_STAMP
+  caret: 14, // FPDF_ANNOT_CARET
+  fileattachment: 17, // FPDF_ANNOT_FILEATTACHMENT
+  sound: 18, // FPDF_ANNOT_SOUND
+  movie: 19, // FPDF_ANNOT_MOVIE
+  screen: 21, // FPDF_ANNOT_SCREEN
+  printermark: 22, // FPDF_ANNOT_PRINTERMARK
+  trapnet: 23, // FPDF_ANNOT_TRAPNET
+  watermark: 24, // FPDF_ANNOT_WATERMARK
+  '3d': 25, // FPDF_ANNOT_THREED
+  richmedia: 26, // FPDF_ANNOT_RICHMEDIA
+  redact: 28, // FPDF_ANNOT_REDACT
 }
 
 /** Match tolerance for the rect fallback (float32 round-trips only; rects travel unchanged) */

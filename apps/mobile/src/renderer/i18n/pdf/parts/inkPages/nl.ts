@@ -26,6 +26,7 @@ export const nl = {
   pdfInkPagesCountSignature: 'handtekeningen en stempels: {n}',
   pdfInkPagesCountLink: 'links: {n}',
   pdfInkPagesCountOther: 'andere aantekeningen: {n}',
+  pdfInkPagesCountFormField: 'formuliervelden: {n}',
   pdfInkPagesRemovePending: 'Deze marge verdwijnt bij opslaan',
   pdfInkPagesReadFailed: 'Kon de inhoud van de marge niet lezen.',
   pdfInkPagesReading: 'Marge controleren',

@@ -26,6 +26,7 @@ export const id = {
   pdfInkPagesCountSignature: 'tanda tangan dan cap: {n}',
   pdfInkPagesCountLink: 'tautan: {n}',
   pdfInkPagesCountOther: 'anotasi lain: {n}',
+  pdfInkPagesCountFormField: 'kolom formulir: {n}',
   pdfInkPagesRemovePending: 'Margin ini hilang saat disimpan',
   pdfInkPagesReadFailed: 'Tidak dapat membaca isi margin.',
   pdfInkPagesReading: 'Memeriksa margin',

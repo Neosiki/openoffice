@@ -25,6 +25,7 @@ export const th = {
   pdfInkPagesCountSignature: 'ลายเซ็นและตราประทับ: {n}',
   pdfInkPagesCountLink: 'ลิงก์: {n}',
   pdfInkPagesCountOther: 'คำอธิบายประกอบอื่น: {n}',
+  pdfInkPagesCountFormField: 'ช่องแบบฟอร์ม: {n}',
   pdfInkPagesRemovePending: 'ระยะขอบนี้จะหายไปเมื่อบันทึก',
   pdfInkPagesReadFailed: 'อ่านสิ่งที่อยู่ในระยะขอบไม่ได้',
   pdfInkPagesReading: 'กำลังตรวจระยะขอบ',

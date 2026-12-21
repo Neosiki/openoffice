@@ -26,6 +26,7 @@ export const pt = {
   pdfInkPagesCountSignature: 'assinaturas e carimbos: {n}',
   pdfInkPagesCountLink: 'links: {n}',
   pdfInkPagesCountOther: 'outras anotações: {n}',
+  pdfInkPagesCountFormField: 'campos de formulário: {n}',
   pdfInkPagesRemovePending: 'Esta margem sai ao salvar',
   pdfInkPagesReadFailed: 'Não foi possível ler o conteúdo da margem.',
   pdfInkPagesReading: 'Verificando a margem',

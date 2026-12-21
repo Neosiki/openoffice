@@ -504,15 +504,59 @@ export type PdfNoteResult =
 export type SavedDrawnSubtype =
   'ink' | 'square' | 'circle' | 'line' | 'polygon' | 'polyline' | 'freetext'
 
+/** The other saved annotation kinds a delete addresses, by their lower-case PDF
+    subtype: what "remove margin" deletes with the margin (spec S11: a picture
+    signature, a link, another app's annotation). Not Widget (a form field is not an
+    annotation the delete removes: the margin stays while one is there) nor Popup (it
+    goes with its parent). */
+export type SavedOtherSubtype =
+  | 'stamp'
+  | 'link'
+  | 'caret'
+  | 'fileattachment'
+  | 'sound'
+  | 'movie'
+  | 'screen'
+  | 'printermark'
+  | 'trapnet'
+  | 'watermark'
+  | '3d'
+  | 'richmedia'
+  | 'redact'
+
+/** PDF /Subtype name → SavedOtherSubtype */
+export const SAVED_OTHER_SUBTYPE_BY_NAME: Readonly<Record<string, SavedOtherSubtype>> = {
+  Stamp: 'stamp',
+  Link: 'link',
+  Caret: 'caret',
+  FileAttachment: 'fileattachment',
+  Sound: 'sound',
+  Movie: 'movie',
+  Screen: 'screen',
+  PrinterMark: 'printermark',
+  TrapNet: 'trapnet',
+  Watermark: 'watermark',
+  '3D': '3d',
+  RichMedia: 'richmedia',
+  Redact: 'redact',
+}
+
+/** The SavedOtherSubtype of a PDF /Subtype name; null for any other name */
+export const savedOtherSubtypeOf = (name: string): SavedOtherSubtype | null =>
+  Object.prototype.hasOwnProperty.call(SAVED_OTHER_SUBTYPE_BY_NAME, name)
+    ? SAVED_OTHER_SUBTYPE_BY_NAME[name]!
+    : null
+
 /** Delete an annotation already saved in the file. Object number is only a lookup
     hint; subtype + rect guard against (and recover from) object renumbering by a rewrite.
     'note' targets Text (comment) annotations, 'polygon' Polygon shape annotations;
-    the other drawn subtypes are the ink tools' targets (spec S13). */
+    the other drawn subtypes are the ink tools' targets (spec S13), the
+    SavedOtherSubtype ones what "remove margin" takes with the margin (spec S11). */
 export interface AnnotDeleteInput {
   pageIndex: number
   /** PDF object number (pdf.js annotation id "123R" → 123) */
   objNum: number
-  subtype: MarkupType | 'note' | SavedDrawnSubtype
+  subtype: MarkupType | 'note' | SavedDrawnSubtype | SavedOtherSubtype
   /**
    * Rewrite key (spec S13 "a rewrite is one unit"): set when this delete is the
    * first half of rewriting the annotation. The drawings carrying the same

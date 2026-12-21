@@ -26,6 +26,7 @@ export const en = {
   pdfInkPagesCountSignature: 'signatures and stamps: {n}',
   pdfInkPagesCountLink: 'links: {n}',
   pdfInkPagesCountOther: 'other annotations: {n}',
+  pdfInkPagesCountFormField: 'form fields: {n}',
   pdfInkPagesRemovePending: 'This margin goes when you save',
   pdfInkPagesReadFailed: 'Could not read what is in the margin.',
   pdfInkPagesReading: 'Checking the margin',
