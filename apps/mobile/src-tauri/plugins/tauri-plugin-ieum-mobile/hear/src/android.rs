@@ -5,7 +5,7 @@ use std::time::Duration;
 
 use jni::JNIEnv;
 use jni::objects::{JClass, JString};
-use jni::sys::{jboolean, jlong, jstring};
+use jni::sys::{jboolean, jint, jlong, jstring};
 
 use crate::door;
 
@@ -82,8 +82,17 @@ extern "system" fn Java_com_ieumoffice_mobile_plugin_voice_HearCore_accept(
     mut env: JNIEnv,
     _: JClass,
     file: JString,
-) -> jboolean {
-    door::accept(&text(&mut env, &file)).into()
+    went_on: jboolean,
+) -> jint {
+    door::accept(&text(&mut env, &file), went_on != 0) as jint
+}
+
+#[unsafe(no_mangle)]
+extern "system" fn Java_com_ieumoffice_mobile_plugin_voice_HearCore_fetchBegins(
+    _: JNIEnv,
+    _: JClass,
+) {
+    door::fetch_begins();
 }
 
 #[unsafe(no_mangle)]

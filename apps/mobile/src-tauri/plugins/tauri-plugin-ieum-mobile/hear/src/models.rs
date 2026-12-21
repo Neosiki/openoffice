@@ -7,6 +7,7 @@
 use std::fs::{self, File};
 use std::io::{self, Read};
 use std::path::{Path, PathBuf};
+use std::sync::{Mutex, PoisonError};
 
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
@@ -73,14 +74,42 @@ fn size(path: &Path) -> Option<u64> {
         .map(|m| m.len())
 }
 
+/// What became of a fetched file, and what to do next. The phones get the number.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[repr(i32)]
+pub enum Accepted {
+    Taken = 0,
+    /// It was not the right one, and is gone: the next place is asked.
+    Next = 1,
+    /// It was the right one, and could not be put in its place: the disk.
+    Unwritten = 2,
+    /// It was not the right one, and had gone on from bytes that were there before. Those may be
+    /// another place's, or wrong themselves: the same place once more, from nothing.
+    Again = 3,
+    /// It came wrong twice: nothing more is asked.
+    Damaged = 4,
+}
+
+/// How many times a model came wrong, as on a computer: for each model.
+const TRIES: u32 = 2;
+
+#[derive(Default)]
+struct Tally {
+    file: &'static str,
+    wrong: u32,
+    again: bool,
+}
+
 pub struct Models {
     folder: PathBuf,
+    tally: Mutex<Tally>,
 }
 
 impl Models {
     pub fn new(voice: &Path) -> Self {
         Self {
             folder: voice.join("models"),
+            tally: Mutex::default(),
         }
     }
 
@@ -131,22 +160,58 @@ impl Models {
         json!({ "ready": missing.is_empty(), "bytes": bytes, "have": have, "missing": missing })
     }
 
-    /// Takes a fetched file into use. `false`: it was not the right one and is gone.
-    pub fn accept(&self, file: &str) -> bool {
-        ALL.into_iter()
-            .find(|m| m.file == file)
-            .is_some_and(|model| self.check(model))
+    /// A download begins: what came wrong before counts no more, as each time on a computer.
+    pub fn begin(&self) {
+        *self.tally.lock().unwrap_or_else(PoisonError::into_inner) = Tally::default();
     }
 
-    fn check(&self, model: &Model) -> bool {
+    /// Takes a fetched file into use. `went_on`: what is there went on from bytes that were there
+    /// before this was fetched.
+    pub fn accept(&self, file: &str, went_on: bool) -> Accepted {
+        let Some(model) = ALL.into_iter().find(|m| m.file == file) else {
+            return Accepted::Damaged;
+        };
+        let Some(right) = self.check(model) else {
+            return Accepted::Unwritten;
+        };
+        let mut tally = self.tally.lock().unwrap_or_else(PoisonError::into_inner);
+        if tally.file != model.file {
+            *tally = Tally {
+                file: model.file,
+                ..Tally::default()
+            };
+        }
+        if right {
+            *tally = Tally::default();
+            Accepted::Taken
+        } else if went_on && !tally.again {
+            tally.again = true;
+            Accepted::Again
+        } else {
+            tally.wrong += 1;
+            if tally.wrong >= TRIES {
+                // Asked again later, it begins anew.
+                *tally = Tally::default();
+                Accepted::Damaged
+            } else {
+                Accepted::Next
+            }
+        }
+    }
+
+    /// Whether it was the right one: it is in its place then. A wrong one is gone. `None`: right,
+    /// and the disk would not take it.
+    fn check(&self, model: &Model) -> Option<bool> {
         let part = self.part(model);
         let right = size(&part) == Some(model.bytes)
             && hash(&part).is_ok_and(|found| found == model.sha256);
-        if right {
-            return fs::rename(&part, self.folder.join(model.file)).is_ok();
+        if !right {
+            let _ = fs::remove_file(&part);
+            return Some(false);
         }
-        let _ = fs::remove_file(&part);
-        false
+        fs::rename(&part, self.folder.join(model.file))
+            .ok()
+            .map(|()| true)
     }
 
     /// Looks again at a model the engine would not take. One that went bad is deleted, so that it is
@@ -211,6 +276,49 @@ mod tests {
     }
 
     #[test]
+    fn says_what_comes_after_a_wrong_file_for_each_model_on_its_own() {
+        let dir = tempfile::tempdir().unwrap();
+        let models = Models::new(dir.path());
+        fs::create_dir_all(&models.folder).unwrap();
+        let wrong = |model: &Model, went_on: bool| {
+            fs::write(models.part(model), "not it").unwrap();
+            let next = models.accept(model.file, went_on);
+            assert!(!models.part(model).exists());
+            next
+        };
+        // One wrong of each asks the next place for each, and does not end the second one.
+        assert_eq!(wrong(&TRANSCRIBE, false), Accepted::Next);
+        assert_eq!(wrong(&DIARIZE, false), Accepted::Next);
+        assert_eq!(wrong(&DIARIZE, false), Accepted::Damaged);
+        // One that went on from bytes there before is fetched again from nothing first, once.
+        assert_eq!(wrong(&DETECT, true), Accepted::Again);
+        assert_eq!(wrong(&DETECT, true), Accepted::Next);
+        assert_eq!(wrong(&DETECT, false), Accepted::Damaged);
+        // Asked again, the copy and a fresh start are tried again.
+        assert_eq!(wrong(&DETECT, true), Accepted::Again);
+        assert_eq!(wrong(&DETECT, false), Accepted::Next);
+        models.begin();
+        assert_eq!(wrong(&DETECT, false), Accepted::Next);
+        assert_eq!(wrong(&DETECT, false), Accepted::Damaged);
+    }
+
+    #[test]
+    fn the_right_file_that_the_disk_does_not_take_is_the_disk() {
+        let dir = tempfile::tempdir().unwrap();
+        let models = Models::new(dir.path());
+        let small = Model {
+            file: "a",
+            place: "",
+            mirrored: false,
+            bytes: 3,
+            sha256: "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
+        };
+        fs::create_dir_all(models.folder.join("a").join("in the way")).unwrap();
+        fs::write(models.part(&small), "abc").unwrap();
+        assert_eq!(models.check(&small), None);
+    }
+
+    #[test]
     fn only_the_right_bytes_are_taken() {
         let dir = tempfile::tempdir().unwrap();
         let models = Models::new(dir.path());
@@ -224,14 +332,14 @@ mod tests {
         };
         for (bytes, right) in [("abd", false), ("ab", false), ("abc", true)] {
             fs::write(models.part(&small), bytes).unwrap();
-            assert_eq!(models.check(&small), right);
+            assert_eq!(models.check(&small), Some(right));
             assert!(!models.part(&small).exists());
             assert_eq!(models.find(&small).is_some(), right);
         }
         assert!(!models.drop_damaged(&small));
         fs::write(models.folder.join("a"), "abx").unwrap();
         assert!(models.drop_damaged(&small));
-        assert!(!models.accept("../a"));
+        assert_eq!(models.accept("../a", false), Accepted::Damaged);
 
         fs::write(models.part(&DETECT), "ab").unwrap();
         let state = models.state();

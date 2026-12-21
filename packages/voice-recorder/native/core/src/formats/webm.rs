@@ -31,6 +31,8 @@ const MAX_ASKED: usize = 1 << 12;
 struct Watch {
     /// Reads and pieces read since the last frame, which may be a lot for very few bytes.
     steps: AtomicU32,
+    /// How many of them are let through.
+    most: u32,
     /// Where it asked for how many bytes since then. Once it gives a frame, one of them is that.
     asked: Mutex<Vec<(u64, usize)>>,
 }
@@ -48,7 +50,7 @@ struct Reader {
 impl Read for Reader {
     /// Gives all that was asked for, unless the file ends.
     fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
-        if self.watch.steps.fetch_add(1, Ordering::Relaxed) > MAX_STEPS {
+        if self.watch.steps.fetch_add(1, Ordering::Relaxed) > self.watch.most {
             return Err(ErrorKind::InvalidData.into());
         }
         if let Ok(mut asked) = self.watch.asked.lock() {
@@ -62,7 +64,7 @@ impl Read for Reader {
         while n < buf.len() {
             let inside = self.at.checked_sub(self.start);
             let Some(inside) = inside.filter(|i| *i < self.filled as u64) else {
-                if self.watch.steps.fetch_add(1, Ordering::Relaxed) > MAX_STEPS {
+                if self.watch.steps.fetch_add(1, Ordering::Relaxed) > self.watch.most {
                     return Err(ErrorKind::InvalidData.into());
                 }
                 self.start = self.at;
@@ -156,7 +158,14 @@ impl Webm {
     }
 
     pub fn open(from: Box<dyn Source>, rate: u32) -> Result<Self> {
-        let watch = Arc::new(Watch::default());
+        Self::open_with(from, rate, MAX_STEPS)
+    }
+
+    fn open_with(from: Box<dyn Source>, rate: u32, most: u32) -> Result<Self> {
+        let watch = Arc::new(Watch {
+            most,
+            ..Watch::default()
+        });
         let from = Shared::new(from);
         let reader = Reader {
             from: from.clone(),
@@ -167,6 +176,9 @@ impl Webm {
             at: 0,
         };
         let file = MatroskaFile::open(reader).map_err(error)?;
+        // Reading the head counts for nothing that follows: an index of every block of a long
+        // recording takes many reads, and the first frames would be held against it.
+        watch.steps.store(0, Ordering::Relaxed);
         let track = file
             .tracks()
             .iter()
@@ -372,5 +384,45 @@ impl Sound for Webm {
         self.frame.data.truncate(there);
         self.play(packet.raw, out);
         Ok(true)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::io::Cursor;
+
+    use super::*;
+
+    const LIVE: &[u8] = include_bytes!("../../tests/fixtures/live.webm");
+
+    /// How many reads it takes to open the file.
+    fn to_open() -> u32 {
+        let webm = Webm::open(Box::new(Cursor::new(LIVE)), 16_000).unwrap();
+        let watch = Arc::new(Watch {
+            most: u32::MAX,
+            ..Watch::default()
+        });
+        drop(webm);
+        let reader = Reader {
+            from: Shared::new(Box::new(Cursor::new(LIVE))),
+            watch: Arc::clone(&watch),
+            piece: vec![0; PIECE],
+            start: 0,
+            filled: 0,
+            at: 0,
+        };
+        MatroskaFile::open(reader).unwrap();
+        watch.steps.load(Ordering::Relaxed)
+    }
+
+    #[test]
+    fn what_opening_took_is_not_held_against_the_frames() {
+        let head = to_open();
+        assert!(head > 10, "{head}");
+        // As many as opening takes, and one: the frames after it are still read.
+        let mut webm = Webm::open_with(Box::new(Cursor::new(LIVE)), 16_000, head + 1).unwrap();
+        let mut out = Vec::new();
+        while webm.read(&mut out).unwrap() {}
+        assert!(out.len() > 16_000, "{}", out.len());
     }
 }
