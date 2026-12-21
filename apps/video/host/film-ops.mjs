@@ -11,6 +11,7 @@
 
 import { LOOK_OPS, filterOf, keyOf, transitionsOf } from './film-looks.mjs'
 import { TITLE_OPS, isTitle, keepTitleEnds, titleOf } from './film-titles.mjs'
+import { SOUND_OPS, songOf, soundsTable } from './film-sounds.mjs'
 
 export class OpRefused extends Error {}
 const refuse = (why) => {
@@ -28,9 +29,12 @@ const isNum = (n) => typeof n === 'number' && Number.isFinite(n)
 
 /**
  * @param {object} film `value` (changed in place), `cues` (the caption lines, each with its `label`; null: no caption
- *   track), `media` (Map of file -> { duration, w, h, audio }), `fps`, `readText` (a file of the project as text, or null)
+ *   track), `media` (Map of file -> { duration, w, h, audio }), `fps`, `readText` (a file of the project as text, or null),
+ *   `taken` (Map of the app's sounds taken into the project: library id -> the project's file, null when it could not
+ *   be had; film-sounds.mjs), `playhead` (film seconds, if known)
  * @param {object[]} ops
- * @param {{ applyOps: Function, clipKind: Function, plan?: object, standardColors?: object }} kit
+ * @param {{ applyOps: Function, clipKind: Function, plan?: object, standardColors?: object, layMusic?: Function }} kit
+ *   `layMusic(value, { src, at, kind, fileLength })`: a song laid and fitted by the app (music-fit.mjs `lay`)
  * @returns {{ ok: boolean, results: { op: string, ok: boolean, text: string }[], cuesChanged: boolean, linesEdited: boolean, files: Map<string, string> }}
  *   `cuesChanged`: the caption lines are not as they were; `linesEdited`: by an op on the lines themselves, not only
  *   because they went along with the clips.
@@ -140,6 +144,8 @@ function createEditor(film, kit) {
     refuse,
     files: new Map(),
     readText: film.readText ?? (() => null),
+    taken: (id) => film.taken?.get(id) ?? null,
+    playhead: Number.isFinite(film.playhead) ? film.playhead : null,
     frame,
     tidy,
     all,
@@ -381,6 +387,7 @@ export const OPS = {
 
   ...LOOK_OPS,
   ...TITLE_OPS,
+  ...SOUND_OPS,
 
   set_frame(e, op) {
     const size = [op.width, op.height]
@@ -440,8 +447,10 @@ export function filmTable(film, kit, { name = '', seen = null } = {}) {
       const worn = filterOf(e, clip)
       const title = titleOf(e, clip)
       const key = keyOf(e, clip)
+      const song = songOf(film.value, clip)
       const notes = [
         ...(title ?? []),
+        song,
         p.speed !== 1 && `speed ${p.speed}`,
         clip.reverse && 'backwards',
         clip.volume !== undefined && `volume ${clip.volume}`,
@@ -475,6 +484,7 @@ export function filmTable(film, kit, { name = '', seen = null } = {}) {
       `${file} | ${f.kind} | ${f.duration ? n(f.duration) : '-'} | ${f.w ? `${f.w}x${f.h}` : '-'} | ${used.has(file) ? 'yes' : 'no'}`,
     )
   }
+  out.push('', soundsTable(film.value, { waits: film.waits ?? {} }))
   if (seen) {
     out.push(
       '',

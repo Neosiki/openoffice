@@ -901,6 +901,9 @@ const config = {
           { from: '../video/out/renderer', to: 'modules/video/renderer' },
           { from: '../video/out/preload', to: 'modules/video/preload' },
           { from: '../video/host', to: 'modules/video/host' },
+          // the sound library's effects and waveforms, beside the host that reads them
+          // (IEUM_VIDEO_SOUNDS); no part of the pack, so one changes with the app
+          { from: '../video/sounds', to: 'modules/video/sounds' },
         ]
       : []),
     // PDF text editing engines: the bundled main resolves these under

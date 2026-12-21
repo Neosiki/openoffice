@@ -293,6 +293,14 @@
  *   now ask the module first, which takes a real selection out (as typing over a selection
  *   does) and drops an empty one.
  *
+ * studio-symbols-grid
+ *   The 문자표 grid had a fixed height whose rows stretched to fill it, and its cells are
+ *   square, so a block with few rows got wide columns: 화살표 보충-A (one row) showed two
+ *   cells across the dialog and 숫자 형태 (four rows) scrolled sideways, while longer blocks
+ *   fit (external report 2026-12-21). The grid's rows keep their own height, its 16 columns
+ *   share the width, and a cell clips a glyph wider than itself, so every block shows the
+ *   same cell size.
+ *
  * studio-ruler-para-kinds, studio-ruler-para-marks
  *   The studio's horizontal ruler had one paragraph mark (▽, the first line, only right of
  *   the left margin) and two △ for the page margins, and named none of them. A hanging
@@ -3119,6 +3127,42 @@ const PATCHES = {
       },
     ],
   },
+  // 문자표 grid: one cell size for every block. The grid box has a fixed height and its
+  // rows stretched to fill it, and a square cell turns a taller row into a wider column:
+  // a block of one row (화살표 보충-A, 16 characters) drew two cells across the dialog,
+  // four rows (숫자 형태) scrolled sideways. Rows keep their own height, the 16 columns
+  // share the width, and a wide glyph stays inside its cell. styles/symbols-dialog.css reaches
+  // the bundle through style.css's @import, which the CSS step inlines without passing the file
+  // to a plugin, so the rules go at the end of style.css (after every @import) and name the
+  // dialog to outweigh the upstream ones.
+  'studio-symbols-grid': {
+    file: /[\\/]rhwp-studio[\\/]src[\\/]style\.css$/,
+    edits: [
+      {
+        // the sheet these rules correct is still the one the studio loads
+        find: "@import './styles/symbols-dialog.css';",
+        replace: "@import './styles/symbols-dialog.css';",
+      },
+      {
+        find: [':root.rhwp-busy,', ':root.rhwp-busy * { cursor: wait !important; }'].join('\n'),
+        replace: [
+          ':root.rhwp-busy,',
+          ':root.rhwp-busy * { cursor: wait !important; }',
+          '',
+          '/* 문자표: one cell size for every block (IeumOffice, studio-symbols-grid) */',
+          '.sym-dialog .sym-char-grid {',
+          '  grid-template-columns: repeat(16, minmax(0, 1fr));',
+          '  align-content: start;',
+          '  overflow-x: hidden;',
+          '}',
+          '.sym-dialog .sym-char-grid .sym-cell {',
+          '  min-width: 0;',
+          '  overflow: hidden;',
+          '}',
+        ].join('\n'),
+      },
+    ],
+  },
   'studio-hyperlink-open': {
     file: /[\\/]rhwp-studio[\\/]src[\\/]engine[\\/]input-handler-hyperlink\.ts$/,
     find: [
@@ -5059,6 +5103,7 @@ export const STUDIO_PATCHES = /** @type {const} */ ([
   'studio-note-text',
   'studio-note-typing',
   'studio-submode-symbols',
+  'studio-symbols-grid',
   'studio-pc-fonts',
   'studio-font-file-reads',
   'studio-font-alias-cache',

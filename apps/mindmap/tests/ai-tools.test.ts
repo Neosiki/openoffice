@@ -1351,4 +1351,15 @@ describe('pictures', () => {
     expect(on.tools.map((tool) => tool.name)).toContain('generate_image')
     expect(on.systemPrompt).not.toContain(IMAGE_GEN_OFF_NOTE)
   })
+
+  it('keeps leaf-level details in visible subtopics instead of notes by default', () => {
+    const skill = createMindmapSkill({ host: () => ({}) as MapAiHost, turn: () => null })
+    expect(skill.systemPrompt).not.toContain('put explanations in the note')
+    expect(skill.systemPrompt).not.toContain('> a line of the note of this branch')
+    expect(skill.systemPrompt).toContain('Do not add "> " note lines by default')
+    const writeTool = skill.tools.find((tool) => tool.name === 'write_map')!
+    expect(writeTool.description).toContain(
+      'use "> " note lines only when the user explicitly asks',
+    )
+  })
 })

@@ -38,22 +38,27 @@ import type { VideoAddonState } from '../shared/addon'
 import { VIDEO_CHANNELS } from '../shared/ipc'
 import type {
   VideoApplyResult,
+  VideoDipResult,
   VideoExportOutcome,
   VideoProject,
   VideoSpeechResult,
   VideoStart,
+  VideoRedoResult,
   VideoUndoResult,
 } from '../shared/ipc'
 import { VideoAddon, type VideoPack } from './addon'
 import { registerVideoAiIpc } from './ai-attachments'
+import { tv } from './i18n-main'
 import { rendererResponse } from './renderer-files'
 import { createLinger } from './linger'
+import { createMusicFetcher, musicFilesIn, musicSource, type MusicFetchResult } from './music-fetch'
 import { closeFilmPages, filmPageRequest } from './film-page'
 import {
   answerSpeech,
   canHearSpeech,
   hearSpeech,
   readySpeech,
+  speechModelHere,
   stopSpeech,
   stopSpeechOf,
   type SpeechTab,
@@ -210,6 +215,29 @@ export function videoLibraryDir(): string {
   return dir
 }
 
+/**
+ * Where music of the app's sound library is kept once fetched: outside the
+ * added pack's folder (`video/addon`), so a new pack leaves it as it is.
+ */
+export function videoMusicDir(): string {
+  return join(app.getPath('userData'), 'video', 'sounds')
+}
+
+let musicFetcher: ((slug: unknown) => Promise<MusicFetchResult>) | null = null
+/**
+ * Fetches a piece of the app's music into the music folder, asked by the
+ * server when the person first hears or adds it (music-fetch.ts).
+ */
+function fetchMusic(slug: unknown): Promise<MusicFetchResult> {
+  musicFetcher ??= createMusicFetcher({
+    dir: videoMusicDir(),
+    files: musicFilesIn(join(runtime!.hostDir, '..', 'sounds', 'sounds.json')),
+    fetch: (url, init) => net.fetch(url, init),
+    from: musicSource({ isPackaged: app.isPackaged, env: process.env }),
+  })
+  return musicFetcher(slug)
+}
+
 function serverEnv(kit: string): NodeJS.ProcessEnv {
   const home = join(app.getPath('userData'), 'video')
   const guard = join(runtime!.hostDir, 'guard.cjs').replace(/\\/g, '/')
@@ -233,6 +261,10 @@ function serverEnv(kit: string): NodeJS.ProcessEnv {
     IEUM_VIDEO_LANGUAGE: getUiLang(),
     IEUM_VIDEO_THEME: runtime?.theme() ?? 'system',
     IEUM_VIDEO_SPEECH: canHearSpeech() ? '1' : '',
+    // the app's sounds come with it, beside the server's files (dev: apps/video/sounds,
+    // installed: modules/video/sounds), and are no part of the pack
+    IEUM_VIDEO_SOUNDS: join(runtime!.hostDir, '..', 'sounds'),
+    IEUM_VIDEO_MUSIC: videoMusicDir(),
   }
 }
 
@@ -299,7 +331,22 @@ async function answer(
     } else if (ask.op === 'hearSpeech') {
       value = await hearSpeech(Number(ask.args.run), String(ask.args.samples))
     } else if (ask.op === 'stopSpeech') stopSpeech(Number(ask.args.run))
-    else {
+    else if (ask.op === 'fetchMusic') value = await fetchMusic(ask.args.slug)
+    else if (ask.op === 'hasSpeechModel') value = await speechModelHere()
+    else if (ask.op === 'showsProject') value = tabsOf(String(ask.args.root)).length > 0
+    else if (ask.op === 'musicStep') {
+      // a dip of the app's own: the page keeps it in its history, so its undo takes it back
+      for (const tab of tabsOf(String(ask.args.root))) {
+        tab.contents.send(VIDEO_CHANNELS.musicStep, {
+          token: String(ask.args.token),
+          film: String(ask.args.film),
+          project: tab.project!.id,
+        })
+      }
+    } else if (ask.op === 'musicNote') {
+      const text = tv('musicDipFailed', { reason: String(ask.args.reason ?? '') }).trim()
+      for (const tab of tabsOf(String(ask.args.root))) tab.speech.show({ kind: 'note', text })
+    } else {
       // the film is served for this one export on a port of its own
       if (ask.op === 'page.open') {
         const url = new URL(String(ask.args.url))
@@ -374,11 +421,17 @@ export function setVideoProjectHook(hook: typeof projectHook): void {
   projectHook = hook
 }
 
+/** The tabs that show the project in `root`. */
+function tabsOf(root: string): VideoTab[] {
+  return [...tabs.values()].filter(
+    ({ project, contents }) =>
+      project && !contents.isDestroyed() && relative(project.path, root) === '',
+  )
+}
+
 /** The tab that shows the project in `root`: its person is asked, and told how far it is. */
 function speechTabOf(root: string): SpeechTab {
-  const tab = [...tabs.values()].find(
-    ({ project }) => project && relative(project.path, root) === '',
-  )
+  const tab = tabsOf(root)[0]
   if (!tab) throw new Error('no tab shows this project')
   return tab.speech
 }
@@ -396,6 +449,8 @@ async function startTab(tab: VideoTab): Promise<VideoStart> {
     ? await ask<VideoProject>('openProject', { path: again })
     : await ask<VideoProject>('createProject', { name: tab.name })
   setProject(tab, project)
+  // what the project's music was waiting for when the editor last stopped (music-fit.mjs)
+  void ask('resumeMusic', { path: project.path }).catch(() => {})
   const to = `/projects/${encodeURIComponent(project.id)}`
   return { url: `${origin}/open?key=${key}&to=${encodeURIComponent(to)}`, project }
 }
@@ -413,6 +468,7 @@ async function frameMoved(tab: VideoTab, url: string): Promise<void> {
   if (!project || tab.contents.isDestroyed()) return
   setProject(tab, project)
   tab.contents.send(VIDEO_CHANNELS.projectChanged, project)
+  void ask('resumeMusic', { path: project.path }).catch(() => {})
 }
 
 /** Runs in the frame: the clips the person has picked, and the playhead in seconds. */
@@ -458,15 +514,25 @@ function registerVideoIpc(): void {
   }
   ipcMain.handle(VIDEO_CHANNELS.start, (e) => startTab(tabOf(e.sender)))
   ipcMain.handle(VIDEO_CHANNELS.read, (e) => readVideo(tabOf(e.sender)))
-  ipcMain.handle(VIDEO_CHANNELS.apply, (e, ops: unknown) =>
-    ask<VideoApplyResult>('applyFilm', {
-      path: projectPath(e.sender),
+  ipcMain.handle(VIDEO_CHANNELS.apply, async (e, ops: unknown) => {
+    const path = projectPath(e.sender)
+    // the playhead, where a song the AI lays starts when it names no time
+    const seen = (await editingFrame(tabOf(e.sender))
+      ?.executeJavaScript(READ_SEEN)
+      .catch(() => null)) as Seen | null | undefined
+    return ask<VideoApplyResult>('applyFilm', {
+      path,
       ops: Array.isArray(ops) ? ops : [],
-    }),
-  )
+      seen: seen ?? null,
+    })
+  })
   ipcMain.handle(VIDEO_CHANNELS.undo, (e, token: unknown) => {
     projectPath(e.sender)
     return ask<VideoUndoResult>('undoFilm', { token: String(token) })
+  })
+  ipcMain.handle(VIDEO_CHANNELS.redo, (e, token: unknown) => {
+    projectPath(e.sender)
+    return ask<VideoRedoResult>('redoFilm', { token: String(token) })
   })
   ipcMain.handle(VIDEO_CHANNELS.background, (e, clip: unknown) =>
     ask<string | null>('backgroundOf', { path: projectPath(e.sender), clip: String(clip) }),
@@ -476,6 +542,13 @@ function registerVideoIpc(): void {
       ...tabOf(e.sender).project,
       path: projectPath(e.sender),
       replace: replace === true,
+    }),
+  )
+  // the AI's "dip the music while people speak": as the menu's, with the clips it names
+  ipcMain.handle(VIDEO_CHANNELS.dipMusic, (e, clips: unknown) =>
+    ask<VideoDipResult>('dipMusic', {
+      path: projectPath(e.sender),
+      clips: Array.isArray(clips) ? clips.map(String) : [],
     }),
   )
   ipcMain.on(VIDEO_CHANNELS.captionSpeechStop, (e) => {
@@ -584,6 +657,36 @@ async function exportFromTab(tab: VideoTab): Promise<VideoExportOutcome> {
   } finally {
     tab.job = undefined
   }
+}
+
+/**
+ * "Dip the music while people speak", picked in the app's menu: the songs the person picked, else every song of the
+ * app's that still dips. What came of it is said only when nothing could be done.
+ */
+export async function dipVideoMusic(contents: WebContents): Promise<void> {
+  const tab = tabs.get(contents.id)
+  const project = tab?.project
+  if (!tab || !project) return
+  const seen = (await editingFrame(tab)
+    ?.executeJavaScript(READ_SEEN)
+    .catch(() => null)) as Seen | null | undefined
+  const done = await ask<{ kind: string; reason?: string }>('dipMusic', {
+    path: project.path,
+    seen: seen ?? null,
+  }).catch((error: Error) => ({ kind: 'failed', reason: error.message }))
+  const text =
+    done.kind === 'noMusic'
+      ? tv('musicNone')
+      : done.kind === 'none'
+        ? tv('musicNoSpeech')
+        : done.kind === 'failed'
+          ? tv('musicDipFailed', { reason: done.reason ?? '' }).trim()
+          : null
+  if (!text) return
+  const win = BrowserWindow.fromWebContents(contents) ?? BrowserWindow.getFocusedWindow()
+  const options = { type: 'info' as const, message: text }
+  if (win) await dialog.showMessageBox(win, options)
+  else await dialog.showMessageBox(options)
 }
 
 /** Export picked in the app's menu: the same as the editor's own button. */

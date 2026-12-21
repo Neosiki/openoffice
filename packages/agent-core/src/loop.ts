@@ -1,4 +1,11 @@
 import type { AgentSkill, ExecutedToolCall } from './skill'
+import {
+  appliedLine,
+  failedRunNote,
+  failedRunOf,
+  STOPPED_BY_PERSON_REASON,
+  type FailedRun,
+} from './failed-run'
 import { isReadingTool } from './reading-tools'
 import type {
   AgentImage,
@@ -103,6 +110,14 @@ export interface AgentLoopOptions<TSnapshot = unknown> {
   documentState?(): string | undefined
   /** wrap instruction + skill context into the user message text */
   formatUserMessage?(instruction: string, context: string): string
+  /**
+   * An editor's panel: every user message says it was sent with the document
+   * open (`SENT_WITH_DOCUMENT_NOTE`), restored and appended ones too. A
+   * restored conversation holds only the person's words; without the line a
+   * documents-only service refuses follow-ups such as "summarize this".
+   * Ignored for new messages when `formatUserMessage` is given (it owns the text).
+   */
+  sentWithDocument?: boolean
   /** appended to the system prompt each turn (e.g. reply-language directive following the UI language) */
   systemSuffix?(): string
   /**
@@ -524,6 +539,9 @@ const MISSING_REPLY_NOTE =
   'Answer the request now from what was already read and done: give what was asked for, then say in a sentence what was changed and what remains, if anything. ' +
   'Do not announce further steps.'
 
+/** Goes with every user message of an editor's conversation (see `sentWithDocument`). */
+export const SENT_WITH_DOCUMENT_NOTE = '(Sent from the editor with the document open.)'
+
 /** Directives of the loop itself: never part of a kept conversation. */
 const isLoopNote = (text: string): boolean =>
   text === TURN_LIMIT_NOTE || text === MISSING_REPLY_NOTE
@@ -835,6 +853,16 @@ export class AgentLoop<TSnapshot = unknown> {
   private abortController: AbortController | null = null
   /** one id per run: the context gate asks at most once for a whole tool loop */
   private runId: string | undefined
+  /** the person's words of the current run, without the failed-run note */
+  private runInstruction = ''
+  /** changes the current run left in the document, for a failed-run note */
+  private runApplied: string[] = []
+  /** the last failed run, until the next request carries it */
+  private failedRun: FailedRun | null = null
+  /** the failed run the current request carries (kept for a second failure) */
+  private carriedFailure: FailedRun | null = null
+  /** the note the current request carries, taken out of it when the next request starts */
+  private carriedNote = ''
 
   constructor(options: AgentLoopOptions<TSnapshot>) {
     this.options = options
@@ -864,7 +892,11 @@ export class AgentLoop<TSnapshot = unknown> {
     const normalized = messages
       .filter((m) => !(m.role === 'user' && isLoopNote(m.text)))
       .map((m) =>
-        m.role === 'assistant' && !m.text ? { ...m, text: COMPLETED_VIA_TOOLS_TEXT } : m,
+        m.role === 'assistant' && !m.text
+          ? { ...m, text: COMPLETED_VIA_TOOLS_TEXT }
+          : m.role === 'user'
+            ? { ...m, text: this.markSentWithDocument(m.text) }
+            : m,
       )
     // Unanswered user messages (a failed or interrupted run persisted them without a
     // reply) must not re-enter the model context: trailing ones would pair with the
@@ -894,6 +926,9 @@ export class AgentLoop<TSnapshot = unknown> {
       }
     }
     this.history = paired
+    // a failure of the conversation shown before belongs to it, not to this one
+    this.failedRun = null
+    this.carriedNote = ''
     if (this.history.length === 0) return
     if (this.compactionEnabled()) {
       const { maxBytes, keepRecentBytes } = this.compactBudget()
@@ -930,7 +965,7 @@ export class AgentLoop<TSnapshot = unknown> {
       const next = messages[i + 1]
       if (m.role !== 'user' || next?.role !== 'assistant') continue
       if (isLoopNote(m.text)) continue
-      added.push({ role: 'user', text: m.text })
+      added.push({ role: 'user', text: this.markSentWithDocument(m.text) })
       added.push({ role: 'assistant', text: next.text || COMPLETED_VIA_TOOLS_TEXT })
       i++
     }
@@ -967,6 +1002,7 @@ export class AgentLoop<TSnapshot = unknown> {
     this.executedCalls = []
     this.verifyRetryUsed = false
     this.abortController = new AbortController()
+    this.carryFailedRun(instruction)
     // a fresh run id per run: a confirmation belongs to one user request, and a
     // follow-up (even on the same document) must ask again if it is still large
     this.runId = crypto.randomUUID()
@@ -979,18 +1015,48 @@ export class AgentLoop<TSnapshot = unknown> {
     // pushed, so the rollback in failRun() is a no-op and only the report matters.
     try {
       const context = this.options.skill.buildContext?.() ?? ''
+      const sentWithDocument = this.options.sentWithDocument ? SENT_WITH_DOCUMENT_NOTE : ''
       const format =
         this.options.formatUserMessage ??
-        ((instr: string, ctx: string) => (ctx ? `${instr}\n\n${ctx}` : instr))
+        ((instr: string, ctx: string) =>
+          [instr, sentWithDocument, ctx].filter((part) => part !== '').join('\n\n'))
+      const said = this.carriedNote ? `${instruction}\n\n${this.carriedNote}` : instruction
       const userMsg: AgentMessage = {
         role: 'user',
-        text: format(instruction, context),
+        text: format(said, context),
         ...(images?.length ? { images } : {}),
       }
       void this.beginRun(userMsg)
     } catch (err) {
+      // nothing was sent: the failure the request was to carry waits for the next one
+      this.failedRun = this.carriedFailure
       this.failRun(err instanceof Error ? err.message : String(err))
     }
+  }
+
+  /**
+   * A new request takes the last failed run along as a note, once: the note an
+   * earlier request carried comes out of the conversation, so a finished
+   * failure is not described again on every later request.
+   */
+  private carryFailedRun(instruction: string): void {
+    const stale = this.carriedNote ? `\n\n${this.carriedNote}` : ''
+    if (stale) {
+      this.history = this.history.map((m) =>
+        m.role === 'user' && m.text.includes(stale) ? { ...m, text: m.text.replace(stale, '') } : m,
+      )
+    }
+    this.runInstruction = instruction
+    this.runApplied = []
+    this.carriedFailure = this.failedRun
+    this.failedRun = null
+    this.carriedNote = this.carriedFailure ? failedRunNote(this.carriedFailure) : ''
+  }
+
+  /** Every restored or appended user message says it came from the editor (`sentWithDocument`). */
+  private markSentWithDocument(text: string): string {
+    if (!this.options.sentWithDocument || text.includes(SENT_WITH_DOCUMENT_NOTE)) return text
+    return `${text}\n\n${SENT_WITH_DOCUMENT_NOTE}`
   }
 
   /** Compact (if needed), push the user message, then start the turn. Compaction failure doesn't block the run. */
@@ -1053,12 +1119,20 @@ export class AgentLoop<TSnapshot = unknown> {
     return 'new'
   }
 
-  private rollbackFailedRun(): void {
+  /**
+   * A run failed: remove its user message and every message after it, so the
+   * failed instruction can't be silently re-executed by the next run. What it
+   * asked, why it stopped and what it changed go with the next request instead
+   * (`failedRunNote`), for a person who says "go on" or "try again".
+   */
+  private rollbackFailedRun(reason: string): void {
     const msg = this.runUserMsg
     this.runUserMsg = null
     if (!msg) return
     const i = this.history.lastIndexOf(msg)
     if (i >= 0) this.history.splice(i)
+    this.failedRun = failedRunOf(this.runInstruction, reason, this.runApplied, this.carriedFailure)
+    this.carriedFailure = null
   }
 
   // ── Context compaction: fold old conversation into a summary, keep recent messages verbatim ──
@@ -1223,7 +1297,7 @@ export class AgentLoop<TSnapshot = unknown> {
         this.history.push({ role: 'assistant', text: this.turnText || COMPLETED_VIA_TOOLS_TEXT })
         this.runUserMsg = null
       } else {
-        this.rollbackFailedRun()
+        this.rollbackFailedRun(STOPPED_BY_PERSON_REASON)
       }
       this.options.events?.onDone?.({
         text: this.turnText,
@@ -1249,6 +1323,9 @@ export class AgentLoop<TSnapshot = unknown> {
     this.history = []
     this.runUserMsg = null
     this.runId = undefined
+    this.failedRun = null
+    this.carriedFailure = null
+    this.carriedNote = ''
   }
 
   private dropTurnLimitNote(): void {
@@ -1332,7 +1409,7 @@ export class AgentLoop<TSnapshot = unknown> {
     this.handle = null
     this.running = false
     this.turnUsage = null
-    this.rollbackFailedRun()
+    this.rollbackFailedRun(message)
     try {
       this.options.events?.onError?.(message)
     } catch {
@@ -1505,6 +1582,9 @@ export class AgentLoop<TSnapshot = unknown> {
         }
         const execution = raced
         this.executedCalls.push({ name: call.name, ok: !execution.isError })
+        if (execution.mutated && !execution.isError) {
+          this.runApplied.push(appliedLine(call.name, execution.output))
+        }
         const firstMutation = !!execution.mutated && !this.mutationSeen
         if (execution.mutated) this.mutationSeen = true
         const result: AgentToolResult = {
@@ -1674,7 +1754,7 @@ export class AgentLoop<TSnapshot = unknown> {
               return
             }
             this.running = false
-            this.rollbackFailedRun()
+            this.rollbackFailedRun(error)
             this.options.events?.onError?.(error)
           },
         },
@@ -1683,8 +1763,9 @@ export class AgentLoop<TSnapshot = unknown> {
       // A skill's tools getter (a duplicate name in a composed skill) can throw
       // before any callback runs: this keeps the run from staying busy forever.
       this.running = false
-      this.rollbackFailedRun()
-      this.options.events?.onError?.(err instanceof Error ? err.message : String(err))
+      const message = err instanceof Error ? err.message : String(err)
+      this.rollbackFailedRun(message)
+      this.options.events?.onError?.(message)
     }
   }
 
@@ -1864,6 +1945,9 @@ export class AgentLoop<TSnapshot = unknown> {
       }
       const execution = raced
       this.executedCalls.push({ name: call.name, ok: !execution.isError })
+      if (execution.mutated && !execution.isError) {
+        this.runApplied.push(appliedLine(call.name, execution.output))
+      }
       const firstMutation = !!execution.mutated && !this.mutationSeen
       if (execution.mutated) {
         this.mutationSeen = true
@@ -1920,7 +2004,9 @@ export class AgentLoop<TSnapshot = unknown> {
     // Bad-input retries hit the cap: abort instead of burning more turns
     if (this.inputParseFails >= MAX_INPUT_PARSE_RETRIES) {
       this.running = false
-      this.rollbackFailedRun()
+      this.rollbackFailedRun(
+        'Its tool calls had unusable arguments (cut off, malformed or missing) several times in a row.',
+      )
       const faults: Partial<Record<ToolInputFault, number>> = {}
       for (const { fault } of this.inputFaults) faults[fault] = (faults[fault] ?? 0) + 1
       events?.onError?.(
@@ -1940,7 +2026,7 @@ export class AgentLoop<TSnapshot = unknown> {
     this.allErrorTurns = results.every((r) => r.isError) ? this.allErrorTurns + 1 : 0
     if (this.allErrorTurns >= MAX_ALL_ERROR_TURNS) {
       this.running = false
-      this.rollbackFailedRun()
+      this.rollbackFailedRun('Every tool call failed for several turns in a row.')
       events?.onError?.(
         `Every tool call failed for ${MAX_ALL_ERROR_TURNS} turns in a row; the run was stopped. Please send the request again`,
         this.runStop('tool-errors'),
@@ -1987,7 +2073,7 @@ export class AgentLoop<TSnapshot = unknown> {
           return
         }
         this.running = false
-        this.rollbackFailedRun()
+        this.rollbackFailedRun('It kept repeating the same step without making progress.')
         events?.onError?.(
           'The model kept repeating the exact same turn without making progress; the run was stopped. Please send the request again',
           this.runStop('repeating'),
@@ -2020,7 +2106,7 @@ export class AgentLoop<TSnapshot = unknown> {
         return
       }
       this.running = false
-      this.rollbackFailedRun()
+      this.rollbackFailedRun('It kept reading the same things again without making progress.')
       events?.onError?.(
         'The model kept reading the same things again without making progress; the run was stopped. Please send the request again',
         this.runStop('repeating'),

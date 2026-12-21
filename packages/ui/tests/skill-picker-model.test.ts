@@ -426,13 +426,17 @@ describe('pickerSkillsOf: scripts the app runs in the basic window (decision 023
     basicReady: true,
   })
   const plain = view({ id: 'app:tool', name: 'tool', hasScripts: true })
-  const scripts = (surface: 'panel' | 'agent', editor?: 'hwp' | 'docs') =>
+  const scripts = (surface: 'panel' | 'agent', editor?: 'hwp' | 'diagram' | 'docs') =>
     Object.fromEntries(
       pickerSkillsOf([gosu, plain], 'ko', surface, editor).map((s) => [s.id, s.hasScripts]),
     )
 
-  it('drops the scripts notice for a basic-ready builtin in the Hangul editor panel', () => {
+  it('drops the scripts notice for a basic-ready builtin in the Hangul and diagram editor panels', () => {
     expect(scripts('panel', 'hwp')).toEqual({ 'builtin:hangeul-gosu': false, 'app:tool': true })
+    expect(scripts('panel', 'diagram')).toEqual({
+      'builtin:hangeul-gosu': false,
+      'app:tool': true,
+    })
   })
 
   it('keeps it where the app has no build tool: other editors and the home question', () => {
