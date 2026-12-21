@@ -22,9 +22,9 @@ export const es = {
   homeAccessFoldersBody: 'La pestaña Carpetas solo muestra las carpetas que vinculas.',
   homeAccessCamera: 'Cámara',
   homeAccessCameraAndroid:
-    'En Android, el escáner de documentos de Google usa la cámara en su propia pantalla. GenOffice no pide permiso para usarla.',
+    'En el modo de página única del escáner de documentos, el escáner de Google usa la cámara en su propia pantalla. La primera vez que usas el modo libro, GenOffice pide permiso para usar la cámara. Las fotos tomadas no salen de tu dispositivo.',
   homeAccessCameraIos:
-    'En iOS, el escáner de documentos de Apple usa la cámara. iOS puede pedir permiso la primera vez que escaneas.',
+    'La cámara se usa al escanear documentos. iOS puede pedir permiso para usar la cámara la primera vez que escaneas. Las fotos tomadas no salen de tu dispositivo.',
   homeAccessCameraBody: 'La cámara se usa al escanear un documento.',
   homeAccessInternetBody:
     'La aplicación se conecta al usar la IA o abrir un archivo HTML con contenido en línea. También pregunta a la tienda de aplicaciones si hay una nueva versión; puedes desactivarlo en Ajustes.',

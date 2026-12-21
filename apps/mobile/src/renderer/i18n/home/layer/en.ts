@@ -21,9 +21,9 @@ export const en = {
   homeAccessFoldersBody: 'The Folders tab shows only folders you link.',
   homeAccessCamera: 'Camera',
   homeAccessCameraAndroid:
-    "On Android, Google's document scanner uses the camera on its own screen. GenOffice doesn't ask for camera permission.",
+    "In Document Scan's single-page mode, Google's scanner uses the camera on its own screen. GenOffice asks for camera permission the first time you use Book mode. Captured photos never leave your device.",
   homeAccessCameraIos:
-    "On iOS, Apple's document scanner uses the camera. iOS may ask for permission the first time you scan.",
+    'The camera is used when you scan documents. iOS may ask for camera permission the first time you scan. Captured photos never leave your device.',
   homeAccessCameraBody: 'The camera is used when you scan a document.',
   homeAccessInternetBody:
     'The app connects when you use AI or open HTML with online content. It also asks your app store whether a new version is out; you can turn that off in Settings.',
