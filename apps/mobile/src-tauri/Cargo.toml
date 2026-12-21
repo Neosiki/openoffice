@@ -64,6 +64,7 @@ zip = { version = "2", default-features = false, features = ["deflate"] }
 scan-engine = { path = "../../../packages/scan-engine" }
 
 [target.'cfg(target_os = "android")'.dependencies]
+jni = "0.21"
 libc = "0.2"
 
 [dev-dependencies]

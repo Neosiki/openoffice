@@ -115,6 +115,25 @@ class IeumScanPlugin(private val activity: Activity) : Plugin(activity) {
         )
     }
 
+    @Command
+    fun launchBookCamera(invoke: Invoke) {
+        val args = invoke.parseArgs(LaunchBookCameraArgs::class.java)
+        if (args.draftId.isBlank()) {
+            invoke.rejectLogged("INVALID_ARGUMENT: draftId is required")
+            return
+        }
+        if (args.incomingDir.isBlank()) {
+            invoke.rejectLogged("INVALID_ARGUMENT: incomingDir is required")
+            return
+        }
+        if (!activity.packageManager.hasSystemFeature(PackageManager.FEATURE_CAMERA_ANY)) {
+            invoke.rejectLogged("UNSUPPORTED: device has no camera")
+            return
+        }
+        // Entry placeholder; the CameraX book camera Activity lands in T12.
+        invoke.rejectLogged("UNSUPPORTED: Android book camera UI is not implemented yet")
+    }
+
     private fun isGooglePlayServicesPresent(context: Context): Boolean {
         return try {
             @Suppress("DEPRECATION")

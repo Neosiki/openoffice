@@ -285,6 +285,20 @@ public final class IeumScanPlugin: Plugin, VNDocumentCameraViewControllerDelegat
         return current
     }
 
+    @objc public func launchBookCamera(_ invoke: Invoke) throws {
+        let args = try invoke.parseArgs(LaunchBookCameraArgs.self)
+        guard !args.draftId.isEmpty else {
+            invoke.reject("INVALID_ARGUMENT: draftId is required")
+            return
+        }
+        guard !args.incomingDir.isEmpty else {
+            invoke.reject("INVALID_ARGUMENT: incomingDir is required")
+            return
+        }
+        // Entry placeholder; the AVFoundation book camera screen lands in T13.
+        invoke.reject("UNSUPPORTED: iOS book camera UI is not implemented yet")
+    }
+
     private static func resizeImage(_ image: UIImage, maxLongEdge: CGFloat) -> UIImage {
         let pxW = image.size.width * image.scale
         let pxH = image.size.height * image.scale

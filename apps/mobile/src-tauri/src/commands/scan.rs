@@ -7,9 +7,11 @@
 //! Save-copy and share commands use `NativeFileBridge` directly and never touch the active
 //! document session, recent documents list, or recovery copies.
 
+pub mod book;
 pub mod draft_commands;
 pub mod draft_store;
 
+pub use book::*;
 pub use draft_commands::*;
 pub use draft_store::{
     BatchPageOp, DRAFT_FORMAT_VERSION, DraftDeleteAllResult, DraftDetail, DraftFile,
@@ -1227,6 +1229,13 @@ mod tests {
             _image_path: &std::path::Path,
             _preferred_langs: &[String],
         ) -> Result<Vec<NativeOcrLine>, NativeScanError> {
+            unreachable!()
+        }
+
+        fn launch_book_camera(
+            &self,
+            _request: &tauri_plugin_ieum_mobile::scan::BookCameraLaunchRequest,
+        ) -> Result<tauri_plugin_ieum_mobile::scan::BookCameraLaunchOutcome, NativeScanError> {
             unreachable!()
         }
     }
