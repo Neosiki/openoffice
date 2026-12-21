@@ -1,0 +1,54 @@
+# ink-engine
+
+## 맡은 범위
+
+PDF 편집기(모바일·PC)의 손글씨 계산을 순수 Rust로 작성해 WebAssembly(`pkg/ink_engine_bg.wasm`)로 묶은 패키지다. 화면이 부르고, 저장 코드는 이 패키지 없이 돈다(윤곽과 점별 굵기는 화면이 계산해 저장 요청에 싣는다).
+
+- 떨림 보정과 예측(`rust/src/smooth.rs`). 계산은 `ink-stroke-modeler-rs`(MIT/Apache, 그대로 씀)가 하고, 이 파일은 세기(낮음·중간·높음)별 값을 고르고 멈춤·같은 점 반복·거꾸로 가는 시각을 걸러 먹인다. 예측 점은 화면에만 쓰고 저장하지 않는다.
+- 윤곽(`outline.rs`). 화이트보드 엔진 `stroke.rs`의 필압 곡선과 법선 방식을 옮겼다. 만년필은 필압으로 굵기가 바뀌고, 볼펜은 일정하고 끝이 둥글며, 형광펜은 일정하고 끝이 평평하다. 점 하나는 원이다. 점마다 굵기(`widths`)를 함께 낸다.
+- 점 줄이기(`simplify.rs`, Ramer–Douglas–Peucker). 남길 점의 번호를 낸다.
+- 도형 인식(`shape.rs`). PaperCraft `shape_recognition.rs`를 옮겼다(출처는 파일 머리와 `NOTICE`). 직선·화살표·네모(돌림 포함)·원/타원·세모만 내고, 그 밖은 `null`(그대로 둠)이다. 손 형광펜의 곧은 선은 `straightLine`이다.
+- 지우개(`erase.rs`). 획 단위는 닿은 대상의 번호(`hitTargets`), 부분 지우개는 남은 조각(`eraseParts`)이다. 잘린 조각은 원래 점과 자른 끝만 남기고, 점별 굵기를 자른 자리에서 보간해 이어 준다.
+- 올가미(`lasso.rs`). 획은 길이, 상자·다각형은 넓이의 몇 할이 고리 안에 있는지 보고 기준(기본 0.6) 이상이면 고른다.
+- 묶음 계획(`group.rs`). 같은 쪽에서 같은 도구·색·기준 굵기로 이어 쓴 획을 한 주석으로 묶는다. 간격(기본 2초)이나 거리(기본 쪽의 긴 변의 20%)가 넘거나 다른 펜 획이 끼면 끊는다.
+
+## 맡지 않는 것 (경계)
+
+- 그리기, 저장, 지문(`/FP`) 계산은 맡지 않는다. 지문은 `apps/pdf/src/shared/`의 TS가 한다.
+- 화면 좌표와 PDF 좌표의 변환은 부르는 쪽이 한다. 떨림 보정은 CSS 픽셀을 기준으로 값을 잡았다(다른 단위면 `unitsPerPx`). 도형 인식의 기준 길이는 PDF 점(100% 배율의 CSS 픽셀)이다(다른 단위면 `unitScale`).
+- 대상 고르기(어떤 주석이 지우개·올가미 대상인지, 서명·메모 달린 형광펜 보호)는 부르는 쪽이 정한다. 이 패키지는 받은 대상만 계산한다.
+
+## 공개 API (`src/index.ts`)
+
+- `initInkEngine(moduleOrPath?)`: 한 번 부르면 되고, 다시 불러도 된다. 인자가 없으면 Vite가 내보낸 WASM을 URL로 싣는다. Node 시험은 `@genoffice/ink-engine/node`의 `ensureInkEngineSync()`.
+- `new InkSmoother(strength, { unitsPerPx })` → `begin`·`extend`·`finish(x, y, tMs, pressure)`는 새 점 `[x, y, t, p, …]`, `predict()`는 예측 점, 다 쓰면 `dispose()`. 한꺼번에는 `smoothStroke(samples, strength)`.
+- `strokeOutline([x, y, p, …], { width, tool, usePressure })` → `{ polygon: [x, y, …], widths }`.
+- `simplifyIndices(points, stride, epsilon)` → 남길 번호.
+- `recognizeShape([x, y, …], { includeLine, unitScale })` → `RecognizedShape | null`. `straightLine([x, y, …])` → `[x1, y1, x2, y2] | null`.
+- `hitTargets(targets, trail)`, `eraseParts(paths, trail)`. 자취는 `[x, y, 반지름, …]`이고 차례로 이어 캡슐로 본다.
+- `lassoSelect([x, y, …], targets, ratio = 0.6)`.
+- `planGroups(strokes, { gapMs, distanceRatio })` → 번호 묶음의 목록(쓴 차례).
+
+## 항상 지켜야 하는 것
+
+- 같은 입력에 늘 같은 결과를 낸다. 시각·난수·기기마다 다른 값을 쓰지 않는다.
+- 고정 상한(획 수, 점 수)으로 성능을 맞추지 않는다. 획이 많은 쪽에서는 부르는 쪽이 상자로 먼저 걸러 보낸다.
+- `src/index.ts`와 `src/types.ts`에는 `node:*` import, `Buffer`, `require`를 두지 않는다(`tests/browser-safety.test.ts`). Node 전용 코드는 `src/node.ts`에만 둔다.
+- `rust/Cargo.toml`, `rust/Cargo.lock`, `rust/src/**/*.rs`를 고쳤으면 `node tools/build-ink-engine.mjs`로 `pkg/`를 갱신한다(`tests/freshness.test.ts`).
+- 옮겨 온 코드(`shape.rs`, `erase.rs`, `geom.rs`의 일부, `outline.rs`)의 출처 표기를 지우지 않는다. 새로 옮겨 오는 코드는 MIT·BSD·Apache·MPL만이고, 파일 머리와 `NOTICE`에 적는다. GPL/AGPL 필기 앱과 tldraw의 코드는 읽지도 옮기지도 않는다.
+- 모든 Rust 크레이트는 `rust/deny.toml` 허용 라이선스 안에 있어야 한다.
+- SIMD를 켜지 않는다. 모바일 WebView에서도 돈다.
+
+## 싣는 곳
+
+- 모바일(`apps/mobile`)과 PC PDF(`apps/pdf`) 모두 번들 설정이 따로 필요 없다. Vite가 `new URL('ink_engine_bg.wasm', import.meta.url)`을 보고 WASM을 내보낸다(`tests/bundle.test.ts`가 확인).
+- jsdom은 그 URL을 읽지 못하므로 시험에서는 미리 싣는다. 모바일은 PDF 트랙(`apps/mobile/config/tracks/pdf.ts`)의 `tests/pdf-ink-engine.setup.ts`, PC는 `apps/pdf/vitest.config.ts`의 `tests/ink-engine.setup.ts`다.
+
+## 조정할 수 있는 값
+
+- 떨림 보정 세기별 값(`smooth.rs`의 `params_for`), 만년필 필압 곡선(`outline.rs`의 `fountain_width`, 압력 1에서 기준 굵기), 부분 지우개의 닿음 거리(자취 반지름 + 잉크 폭의 1/4), 올가미 기준, 묶음 간격·거리. 실기기에서 손에 맞춰 바꾼다. 바꾸면 Rust 시험의 기대값도 함께 본다.
+
+## 테스트
+
+- Rust: `cargo test --manifest-path packages/ink-engine/rust/Cargo.toml`. CI는 돌리지 않으므로 Rust를 고치면 직접 돌린다.
+- TypeScript: `npm run test -w @genoffice/ink-engine && npm run typecheck -w @genoffice/ink-engine`. WASM을 거친 왕복(`engine.test.ts`), Vite 번들(`bundle.test.ts`), 지문·경로 누출(`freshness.test.ts`)을 본다.
