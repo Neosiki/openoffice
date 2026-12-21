@@ -94,6 +94,7 @@ export function whyNotRecording(error: unknown): MobileStringKey {
 export class VoiceDocument implements NoteBookForAi {
   screen: VoiceScreen = { screen: 'opening' }
   private readonly listeners = new Set<() => void>()
+  private readonly shareAsked = new Set<() => void>()
   private readonly stops: (() => void)[] = []
   private open: OpenDoc | null = null
   private history: NoteHistory | null = null
@@ -147,6 +148,18 @@ export class VoiceDocument implements NoteBookForAi {
     return () => this.listeners.delete(listener)
   }
   readonly getScreen = (): VoiceScreen => this.screen
+
+  /**
+   * The app's [Share] asks for the export sheet: a note holds other people's voices and
+   * the person's memos, so nothing goes before the person has chosen what (spec 7).
+   */
+  readonly onShareAsked = (listener: () => void): (() => void) => {
+    this.shareAsked.add(listener)
+    return () => this.shareAsked.delete(listener)
+  }
+  askToShare(): void {
+    for (const listener of [...this.shareAsked]) listener()
+  }
 
   get language(): string {
     return this.open?.doc.saved.manifest.language ?? 'auto'

@@ -32,6 +32,8 @@ export function ExportSheet({
   readonly view: NoteView
   /** The whole note with its sound is to go to a computer. */
   readonly whole: boolean
+  /** [Share]: the note file is chosen, with only its text unless the person chooses more. */
+  readonly asNote?: boolean
   readonly onClose: () => void
 }) {
   const { t } = useMobileLocale()
@@ -56,6 +58,7 @@ function Choices({
   doc,
   view,
   whole,
+  asNote = false,
   making,
   setMaking,
   onClose,
@@ -63,6 +66,7 @@ function Choices({
   readonly doc: VoiceDocument
   readonly view: NoteView
   readonly whole: boolean
+  readonly asNote?: boolean
   readonly making: boolean
   readonly setMaking: (making: boolean) => void
   readonly onClose: () => void
@@ -73,7 +77,7 @@ function Choices({
   const hasText = note.transcript.turns.length > 0
   const hasSound = !soundRemoved && audio.length > 0
   const [kind, setKind] = useState<Kind>(
-    whole || !hasText ? 'voicenote' : lang === 'ko' ? 'hwp' : 'docx',
+    whole || !hasText || (asNote && !readOnly) ? 'voicenote' : lang === 'ko' ? 'hwp' : 'docx',
   )
   const [sound, setSound] = useState(hasSound && (whole || !hasText))
   const [choice, setChoice] = useState<ExportChoice>({
