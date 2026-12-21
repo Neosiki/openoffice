@@ -22,6 +22,8 @@ export interface UnsavedRecording {
   addedTo: string | null
   /** Some of its sound could not be read. It is in no note, and kept as it is. */
   unread: boolean
+  /** The name of the audio file it was made of, without its extension. Null: it was recorded. */
+  name: string | null
 }
 
 /**
@@ -79,6 +81,7 @@ export class UnsavedRecordings {
         parts: group.length,
         addedTo: note.base && 'path' in note.base ? this.host.files.nameOf(note.base.path) : null,
         unread: group.some(({ note }) => note.unread === true),
+        name: note.audio?.[0]?.originalName?.replace(/\.[^.]*$/, '') || null,
       })
     }
     return found.sort((a, b) => b.createdAt.localeCompare(a.createdAt))
