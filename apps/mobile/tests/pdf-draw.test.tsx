@@ -705,6 +705,18 @@ describe('drawing in the editor', () => {
     } finally {
       Object.defineProperty(window, 'innerWidth', { value: before, configurable: true })
     }
+    // a tablet held upright is just under 840px wide (Galaxy Tab S7+: 824px): still the top row
+    Object.defineProperty(window, 'innerWidth', { value: 824, configurable: true })
+    try {
+      const { doc } = await startDoc()
+      mountWorkspace(doc)
+      await settle()
+      const bars = document.querySelectorAll('[data-testid="pdf-ink-bar"]')
+      const upright = bars[bars.length - 1] as HTMLElement
+      expect(upright.closest('[data-layout="top"]')).not.toBeNull()
+    } finally {
+      Object.defineProperty(window, 'innerWidth', { value: before, configurable: true })
+    }
   })
 
   it('picks a shape in the pen menu, draws it once, then the pen writes strokes again', async () => {

@@ -21,7 +21,7 @@ import type { EditorQuickActionItem } from '../../../shell/EditorShell'
 import { pdfPageGeom, type PdfWorkspaceChrome, type PdfWorkspaceContext } from '../view'
 import type { PdfSelectionOptions } from '../view/PdfTextSelection'
 import { hiddenAnnotIdsByPage } from '../../../../../../pdf/src/renderer/hidden-annots'
-import { useViewportLayout } from '../../../shell/useViewportLayout'
+import { MOBILE_WINDOW_MEDIUM_PX, useViewportLayout } from '../../../shell/useViewportLayout'
 import { INK_BAR_NAMES_MIN_PX, InkBar, isInkToolId, useInkState } from '../features/ink'
 import type { PdfEditSession } from './editSession'
 import {
@@ -72,6 +72,9 @@ export function createPdfEditExtension(
     const edits = useSyncExternalStore(session.store.subscribe, session.store.getSnapshot)
     const editing = mode === 'edit' && canEdit
     const { isTablet, width } = useViewportLayout()
+    // the handwriting row sits under the app bar from the medium window up: a tablet held
+    // upright (about 820px wide) gets the same row as the approved portrait mockup
+    const inkTopRow = width >= MOBILE_WINDOW_MEDIUM_PX
     const inkHandle = useInkState()
     const [activeTool, setActiveTool] = useState<PdfToolId | null>(null)
     useEffect(() => {
@@ -237,7 +240,7 @@ export function createPdfEditExtension(
     )
     // one bottom bar on a phone: a feature's own bar (the text style bar, redaction) takes the
     // handwriting bar's place there; a tablet keeps its row under the app bar, so the pages stay
-    const showInkBar = editing && (isTablet || !hideDefaultEditToolbar)
+    const showInkBar = editing && (inkTopRow || !hideDefaultEditToolbar)
     const replacingFeature = PDF_FEATURE_ORDER.find((id) => chromes[id].replaceTextSelectionActions)
     const onNoTextAtHold = PDF_FEATURE_ORDER.map((id) => chromes[id].onNoTextAtHold).find(
       (fn) => fn !== undefined,
@@ -274,8 +277,8 @@ export function createPdfEditExtension(
           {showInkBar && (
             <InkBar
               t={t}
-              layout={isTablet ? 'top' : 'bottom'}
-              showNames={isTablet && width >= INK_BAR_NAMES_MIN_PX}
+              layout={inkTopRow ? 'top' : 'bottom'}
+              showNames={inkTopRow && width >= INK_BAR_NAMES_MIN_PX}
               width={width}
               activeTool={activeTool}
               ink={inkHandle.state}
