@@ -9,18 +9,22 @@ here=$(cd "$(dirname "$0")" && pwd)
 plugin=$here/../..
 root=$(cd "$plugin/../../../../.." && pwd)
 export IPHONEOS_DEPLOYMENT_TARGET=15.0
-rustup target add aarch64-apple-ios aarch64-apple-ios-sim
+# The simulator runs on the Mac's own processor.
+sim=aarch64-apple-ios-sim
+[[ $(uname -m) == x86_64 ]] && sim=x86_64-apple-ios
+rustup target add aarch64-apple-ios $sim
 
 # Each becomes one object that shows nothing but its own functions, as in the plugin's build.rs: both
 # bring a copy of Rust's library.
 library() {
-  local target=$1 crate=$2 name=$3 prefix=$4 sdk=iphoneos platform=ios object list
-  [[ $target == *-sim ]] && sdk=iphonesimulator platform=ios-simulator
+  local target=$1 crate=$2 name=$3 prefix=$4 sdk=iphoneos platform=ios arch=arm64 object list
+  [[ $target == "$sim" ]] && sdk=iphonesimulator platform=ios-simulator
+  [[ $target == x86_64-* ]] && arch=x86_64
   (cd "$plugin/$crate" && cargo rustc --lib --release --locked --crate-type staticlib --target "$target")
   mkdir -p "$here/lib"
   object=$here/lib/$name.o list=$here/lib/$name.exports
   grep -ohE "${prefix}_[a-z_]+\(" "$here/Sources/CIeumVoice/include/$prefix.h" | sort -u | sed 's/^/_/; s/($//' > "$list"
-  xcrun -sdk $sdk ld -r -arch arm64 -platform_version $platform 15.0 "$(xcrun --sdk $sdk --show-sdk-version)" \
+  xcrun -sdk $sdk ld -r -arch $arch -platform_version $platform 15.0 "$(xcrun --sdk $sdk --show-sdk-version)" \
     -exported_symbols_list "$list" $(sed 's/^/-u /' "$list") -o "$object" \
     "$plugin/$crate/target/$target/release/lib$name.a"
   rm -f "$here/lib/lib$name.a"
@@ -75,8 +79,8 @@ udid=${IEUM_SIMULATOR:-$(xcrun simctl list devices available -j |
 sound_files() {
   xcrun simctl bootstatus "$udid" -b
   cd "$core"
-  CARGO_TARGET_AARCH64_APPLE_IOS_SIM_RUNNER="xcrun simctl spawn $udid" \
-    cargo test --locked --target aarch64-apple-ios-sim -p ieum-voice-core --test aac --test formats -- \
+  env "CARGO_TARGET_$(tr a-z- A-Z_ <<< "$sim")_RUNNER=xcrun simctl spawn $udid" \
+    cargo test --locked --target $sim -p ieum-voice-core --test aac --test formats -- \
     --nocapture --test-threads=2
 }
 part "sound files on a simulator" sound_files
@@ -86,7 +90,7 @@ rm -rf "$notes" && mkdir -p "$notes"
 # Pulling the earphones out takes another way now and then: 10 times, each in its own run with at most
 # 60 s, one line each as it ends. Each note is kept (pulled, pulled-2, ...) and measured below.
 pulled() {
-  libraries aarch64-apple-ios-sim
+  libraries $sim
   cd "$here"
   local derived=$out/derived i log run waited bad=0
   xcodebuild build-for-testing -scheme IeumVoice -destination "platform=iOS Simulator,id=$udid" \
@@ -128,7 +132,7 @@ pulled() {
 part "the earphones pulled out, 10 times" pulled
 
 recordings() {
-  libraries aarch64-apple-ios-sim
+  libraries $sim
   cd "$here"
   xcodebuild -list 2>&1 | tail -8
   TEST_RUNNER_IEUM_HEAR_SOUND=$out/said.wav TEST_RUNNER_IEUM_HEAR_MS=$said_ms \

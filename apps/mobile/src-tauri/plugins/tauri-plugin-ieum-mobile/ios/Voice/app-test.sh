@@ -1,7 +1,7 @@
 #!/bin/bash
 # The recorder in the whole app on a simulator: records, is ended by the system, goes on, finishes.
 # Builds a debug app whose only page is app-test.html. Needs Node, and `rustup target add
-# aarch64-apple-ios-sim`. usage: app-test.sh <folder for the results>
+# aarch64-apple-ios-sim` (x86_64-apple-ios on an Intel Mac). usage: app-test.sh <folder for the results>
 set -euo pipefail
 out=$(mkdir -p "$1" && cd "$1" && pwd)
 here=$(cd "$(dirname "$0")" && pwd)
@@ -10,9 +10,11 @@ app=com.ieumoffice.mobile
 cd "$mobile"
 mkdir -p src-tauri/gen/web
 cp "$here/app-test.html" src-tauri/gen/web/index.html
+target=aarch64-sim
+[[ $(uname -m) == x86_64 ]] && target=x86_64
 [ -d src-tauri/gen/apple ] || npx --yes @tauri-apps/cli@2 ios init --ci
 IEUM_IOS_VOICE_TEST=1 node scripts/apply-native-config.mjs ios
-npx --yes @tauri-apps/cli@2 ios build --debug --target aarch64-sim --no-sign --ci \
+npx --yes @tauri-apps/cli@2 ios build --debug --target $target --no-sign --ci \
   -c '{"build":{"beforeBuildCommand":"","frontendDist":"gen/web"}}' > "$out/tauri-build.log" 2>&1 ||
   { grep -E "error|undefined|Undefined" "$out/tauri-build.log" | head -40; tail -40 "$out/tauri-build.log"; exit 1; }
 bundle=""
