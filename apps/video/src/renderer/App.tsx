@@ -122,6 +122,7 @@ export default function App(): ReactElement {
       apply: (ops) => own(() => window.videoApi.applyVideoOps(ops)),
       captionSpeech: (replace) => own(() => window.videoApi.captionSpeech(replace)),
       stopCaptionSpeech: () => window.videoApi.stopCaptionSpeech(),
+      dipMusic: (clips) => own(() => window.videoApi.dipMusic(clips)),
       undo: async (token) => (await own(() => window.videoApi.undoVideoStep(token))).undone,
     }
   }, [])

@@ -69,6 +69,8 @@ const editor = createFilmEditor({
   fromKit,
   kitFile,
   fit: (root, before, value) => music.fit(root, before, value),
+  lay: (root, value, args) => music.lay(root, value, args),
+  settle: (root) => music.settle(root),
 })
 const ffmpeg = (await fromKit('src/media-tools.mjs')).ffmpeg
 hearWith((await fromKit('studio/server/providers/local.mjs')).default, {
@@ -135,12 +137,13 @@ const handlers = {
   redoFilm: (args) => editor.redo(args),
   // a project opened again: what its songs were waiting for is taken up
   resumeMusic: ({ path }) => void music.settle(path),
-  // the menu's "dip the music while people speak": the songs picked, else all that still dip
-  dipMusic: async ({ path, seen }) => {
+  // the menu's "dip the music while people speak": the songs picked, else all that still dip;
+  // the AI names the clips by their ids (`clips`), the menu by what is picked on the page (`seen`)
+  dipMusic: async ({ path, seen, clips: named }) => {
     const value = (await editor.latest(path)) ?? { tracks: [] }
-    const clips = (seen?.clips ?? [])
-      .map((block) => shownClip({ value, cues: null }, block))
-      .filter(Boolean)
+    const clips = Array.isArray(named)
+      ? named.map(String)
+      : (seen?.clips ?? []).map((block) => shownClip({ value, cues: null }, block)).filter(Boolean)
     return music.dipNow(path, { clips })
   },
   backgroundOf: (args) => editor.backgroundOf(args),

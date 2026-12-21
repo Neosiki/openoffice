@@ -70,6 +70,7 @@ const core: VideoCoreApi = {
   backgroundOf: (clip) => ipcRenderer.invoke(VIDEO_CHANNELS.background, clip),
   captionSpeech: (replace) => ipcRenderer.invoke(VIDEO_CHANNELS.captionSpeech, replace),
   stopCaptionSpeech: () => ipcRenderer.send(VIDEO_CHANNELS.captionSpeechStop),
+  dipMusic: (clips) => ipcRenderer.invoke(VIDEO_CHANNELS.dipMusic, clips),
   onSpeechState: (handler) => listen<[VideoSpeechState]>(VIDEO_CHANNELS.speechState, handler),
   answerSpeech: (yes) => ipcRenderer.send(VIDEO_CHANNELS.speechAnswer, yes),
   stopSpeech: () => ipcRenderer.send(VIDEO_CHANNELS.speechStop),

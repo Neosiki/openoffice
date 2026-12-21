@@ -20,6 +20,7 @@ export const VIDEO_CHANNELS = {
   exportShow: 'video:export-show',
   captionSpeech: 'video:caption-speech',
   captionSpeechStop: 'video:caption-speech-stop',
+  dipMusic: 'video:dip-music',
   speechState: 'video:speech-state',
   speechAnswer: 'video:speech-answer',
   speechStop: 'video:speech-stop',
@@ -115,6 +116,18 @@ export interface VideoSpeechResult {
   film?: string
 }
 
+/**
+ * The app's music dipped while people speak, asked by the AI as the menu asks it (music-fit.mjs `dipNow`): what came
+ * of it, and the dip's step when one was made.
+ */
+export interface VideoDipResult {
+  kind: 'dipped' | 'unchanged' | 'noMusic' | 'none' | 'declined' | 'off' | 'failed' | 'stopped'
+  reason?: string
+  token?: string
+  /** as in `VideoApplyResult` */
+  film?: string
+}
+
 /** Captions from speech, as the tab shows it. */
 export type VideoSpeechState =
   | { kind: 'idle' }
@@ -145,6 +158,8 @@ export interface VideoCoreApi {
   /** writes down what is said and puts it on the film as captions; `replace` those there already */
   captionSpeech(replace: boolean): Promise<VideoSpeechResult>
   stopCaptionSpeech(): void
+  /** dips the app's music while people speak: the songs of these clips, else every song that still dips */
+  dipMusic(clips: string[]): Promise<VideoDipResult>
   onSpeechState(handler: (state: VideoSpeechState) => void): () => void
   /** may the model be fetched? */
   answerSpeech(yes: boolean): void

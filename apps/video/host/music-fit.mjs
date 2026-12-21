@@ -16,7 +16,8 @@
  *   music.settle(root)   hears what songs put in are waiting for, and dips them as a step of their own (see below).
  *   music.dipNow(root, { clips })   the menu's "dip the music while people speak": the songs among `clips`, even
  *       ones stopped by hand, else every song that still dips; asks for the model whatever was said before.
- *       → { kind: 'dipped' | 'unchanged' | 'noMusic' | 'none' | 'declined' | 'off' | 'failed' | 'stopped', reason? }
+ *       → { kind: 'dipped' | 'unchanged' | 'noMusic' | 'none' | 'declined' | 'off' | 'failed' | 'stopped', reason?,
+ *         token?, film? }   (`token`, `film`: the dip's step, when it is 'dipped')
  *
  * What is waited for is kept outside the film, in the project (MUSIC_FILE): a song put in before its speech was
  * heard is `pending` there until it is dipped (`done`), the person said no to the model (`declined`) or hearing
@@ -433,7 +434,8 @@ export function createMusicFitting({
       }
       return dips
     })
-    return { kind: done ? 'dipped' : 'unchanged' }
+    // the step's token: the AI's panel takes it back as the page's undo does
+    return done ? { kind: 'dipped', token: done.token, film: done.film } : { kind: 'unchanged' }
   }
 
   return { fit, lay, settle, dipNow }

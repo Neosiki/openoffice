@@ -38,6 +38,7 @@ import type { VideoAddonState } from '../shared/addon'
 import { VIDEO_CHANNELS } from '../shared/ipc'
 import type {
   VideoApplyResult,
+  VideoDipResult,
   VideoExportOutcome,
   VideoProject,
   VideoSpeechResult,
@@ -513,12 +514,18 @@ function registerVideoIpc(): void {
   }
   ipcMain.handle(VIDEO_CHANNELS.start, (e) => startTab(tabOf(e.sender)))
   ipcMain.handle(VIDEO_CHANNELS.read, (e) => readVideo(tabOf(e.sender)))
-  ipcMain.handle(VIDEO_CHANNELS.apply, (e, ops: unknown) =>
-    ask<VideoApplyResult>('applyFilm', {
-      path: projectPath(e.sender),
+  ipcMain.handle(VIDEO_CHANNELS.apply, async (e, ops: unknown) => {
+    const path = projectPath(e.sender)
+    // the playhead, where a song the AI lays starts when it names no time
+    const seen = (await editingFrame(tabOf(e.sender))
+      ?.executeJavaScript(READ_SEEN)
+      .catch(() => null)) as Seen | null | undefined
+    return ask<VideoApplyResult>('applyFilm', {
+      path,
       ops: Array.isArray(ops) ? ops : [],
-    }),
-  )
+      seen: seen ?? null,
+    })
+  })
   ipcMain.handle(VIDEO_CHANNELS.undo, (e, token: unknown) => {
     projectPath(e.sender)
     return ask<VideoUndoResult>('undoFilm', { token: String(token) })
@@ -535,6 +542,13 @@ function registerVideoIpc(): void {
       ...tabOf(e.sender).project,
       path: projectPath(e.sender),
       replace: replace === true,
+    }),
+  )
+  // the AI's "dip the music while people speak": as the menu's, with the clips it names
+  ipcMain.handle(VIDEO_CHANNELS.dipMusic, (e, clips: unknown) =>
+    ask<VideoDipResult>('dipMusic', {
+      path: projectPath(e.sender),
+      clips: Array.isArray(clips) ? clips.map(String) : [],
     }),
   )
   ipcMain.on(VIDEO_CHANNELS.captionSpeechStop, (e) => {

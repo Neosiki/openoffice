@@ -408,7 +408,10 @@ describe("the menu's dip", () => {
     const root = await project()
     const { edit, fitting, state } = server(root, talk(), () => ({ kind: 'heard', spans }))
     state.film = holdMusic(edit(withKitTune(talk())), '1', 'volume')
-    expect(await fitting.dipNow(root, { clips: ['city-sunshine'] })).toEqual({ kind: 'dipped' })
+    expect(await fitting.dipNow(root, { clips: ['city-sunshine'] })).toMatchObject({
+      kind: 'dipped',
+      token: expect.any(String),
+    })
     expect(state.asked.at(-1)).toEqual({ explicit: true })
     expect(musicGroups(state.film)[0].dips).toBe(true)
     expect(lineOf(music(state.film!)[0])).not.toBeNull()
