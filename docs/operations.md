@@ -365,6 +365,7 @@ node apps/voice/scripts/check-sounds.mjs            # 실제 Electron에서 소�
    - Mac: universal 프로그램(`lipo`)과 두 프로그램의 `audio-input` 권한을 본다. 서명된 앱 안의 utilityProcess에서 엔진 라이브러리가 라이브러리 검증을 통과하는지 본다(`check-voice-packaged`는 보통 Node로만 엔진을 돌린다).
    - Linux: 녹음기를 앱 데이터 폴더로 옮겨 쓰는 것(`packages/voice-recorder/src/program.ts`)을 본다.
    - Windows: VC 런타임 DLL이 들어갔는지 본다.
+   - Windows: 녹음 중에 손으로 설치하면 설치 프로그램이 기본 문구(`$(appRunning)`)만 보인다. 확인을 누르면 녹음이 저장되고 끝난다는 문구를 `installer.nsh`에 언어마다 넣는다. 설치 프로그램은 경고를 오류로 보므로 빠진 언어가 있으면 빌드가 멈춘다. `windows-build.yml`로 확인한다.
    - Mac 녹음기 시험은 스위치와 상관없이 일회용 작업으로 돌린다. 마지막으로 초록이었던 것은 `3c1da0ec5`(실행 50682119767)이고, 그 뒤 녹음기가 바뀌었으니 켜기 전에 한 번 더 돌린다.
 8. Microsoft Store 판의 업데이트는 NSIS의 "녹음 먼저 마치기"를 거치지 않는다. 스토어 업데이트가 살아 있는 녹음기를 끝내는지, 녹음기가 앱의 작업(job)에서 떨어져 나가는지 확인한다.
 9. 스토어와 사이트를 맞춘다.
