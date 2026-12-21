@@ -88,6 +88,14 @@ extern "system" fn Java_com_ieumoffice_mobile_plugin_voice_HearCore_accept(
 }
 
 #[unsafe(no_mangle)]
+extern "system" fn Java_com_ieumoffice_mobile_plugin_voice_HearCore_fetchBegins(
+    _: JNIEnv,
+    _: JClass,
+) {
+    door::fetch_begins();
+}
+
+#[unsafe(no_mangle)]
 extern "system" fn Java_com_ieumoffice_mobile_plugin_voice_HearCore_removeModels(
     _: JNIEnv,
     _: JClass,

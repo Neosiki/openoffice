@@ -24,6 +24,9 @@ enum HearCore {
     /// same place once more from nothing, 4 it came wrong twice.
     static func accept(_ file: String, wentOn: Bool) -> Int32 { ieum_hear_accept(file, wentOn) }
 
+    /// A download of the models begins: what came wrong before counts no more.
+    static func fetchBegins() { ieum_hear_fetch_begins() }
+
     static func removeModels() -> Bool { ieum_hear_remove_models() }
 
     private static func take(_ text: UnsafeMutablePointer<CChar>?) -> String? {

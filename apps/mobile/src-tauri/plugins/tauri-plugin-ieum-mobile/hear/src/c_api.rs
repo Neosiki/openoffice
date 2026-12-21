@@ -78,6 +78,11 @@ pub unsafe extern "C" fn ieum_hear_accept(file: *const c_char, went_on: bool) ->
 }
 
 #[unsafe(no_mangle)]
+pub extern "C" fn ieum_hear_fetch_begins() {
+    door::fetch_begins();
+}
+
+#[unsafe(no_mangle)]
 pub extern "C" fn ieum_hear_remove_models() -> bool {
     door::remove_models()
 }

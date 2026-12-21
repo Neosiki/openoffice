@@ -54,6 +54,7 @@ const HEAR: Library = Library {
         "ieum_hear_next",
         "ieum_hear_now",
         "ieum_hear_accept",
+        "ieum_hear_fetch_begins",
         "ieum_hear_remove_models",
         "ieum_hear_free",
     ],

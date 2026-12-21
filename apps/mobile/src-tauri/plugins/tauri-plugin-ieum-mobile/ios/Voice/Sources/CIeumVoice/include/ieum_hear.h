@@ -32,6 +32,9 @@ char *_Nullable ieum_hear_now(void);
 /// place once more from nothing, 4 it came wrong twice. `went_on`: it went on from bytes there before.
 int32_t ieum_hear_accept(const char *_Nonnull file, bool went_on);
 
+/// A download of the models begins: what came wrong before counts no more.
+void ieum_hear_fetch_begins(void);
+
 bool ieum_hear_remove_models(void);
 
 void ieum_hear_free(char *_Nullable text);

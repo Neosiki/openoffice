@@ -44,5 +44,8 @@ internal object HearCore {
     external fun accept(file: String, wentOn: Boolean): Int
 
     @JvmStatic
+    /** A download of the models begins: what came wrong before counts no more. */
+    external fun fetchBegins()
+
     external fun removeModels(): Boolean
 }

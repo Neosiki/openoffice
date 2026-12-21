@@ -73,6 +73,7 @@ final class ModelFetch: NSObject, URLSessionDataDelegate {
         queue.underlyingQueue = hands
         queue.maxConcurrentOperationCount = 1
         session = URLSession(configuration: how, delegate: self, delegateQueue: queue)
+        HearCore.fetchBegins()
         next()
     }
 
@@ -214,6 +215,8 @@ final class ModelFetch: NSObject, URLSessionDataDelegate {
         if goesOn && at > 0 { wentOn = true }
         do {
             if !goesOn {
+                // The server gives the whole file: nothing goes on from before.
+                wentOn = false
                 have -= at
                 at = 0
                 told = 0

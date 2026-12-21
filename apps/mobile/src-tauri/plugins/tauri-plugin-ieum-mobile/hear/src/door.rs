@@ -93,6 +93,11 @@ pub fn now() -> String {
     })
 }
 
+/// A download of the models begins.
+pub fn fetch_begins() {
+    with((), |h| h.models.begin());
+}
+
 /// Takes a fetched model into use, and says what to do next.
 pub fn accept(file: &str, went_on: bool) -> Accepted {
     with(Accepted::Damaged, |h| h.models.accept(file, went_on))

@@ -83,6 +83,7 @@ internal class ModelFetch(
     }
 
     private fun all() {
+        HearCore.fetchBegins()
         while (true) {
             val models = JSONObject(HearCore.now()).getJSONObject("models")
             bytes = models.getLong("bytes")
@@ -134,7 +135,8 @@ internal class ModelFetch(
             if (at > 0) connection.setRequestProperty("Range", "bytes=$at-")
             val begun = connection.responseCode == HttpURLConnection.HTTP_PARTIAL &&
                 connection.getHeaderField("Content-Range").orEmpty().startsWith("bytes $at-")
-            if (begun && at > 0) wentOn = true
+            // A server that gives the whole file leaves nothing going on from before.
+            wentOn = begun && (wentOn || at > 0)
             if (!begun) {
                 if (connection.responseCode != HttpURLConnection.HTTP_OK) {
                     throw IOException("HTTP ${connection.responseCode}")

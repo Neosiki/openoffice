@@ -160,6 +160,11 @@ impl Models {
         json!({ "ready": missing.is_empty(), "bytes": bytes, "have": have, "missing": missing })
     }
 
+    /// A download begins: what came wrong before counts no more, as each time on a computer.
+    pub fn begin(&self) {
+        *self.tally.lock().unwrap_or_else(PoisonError::into_inner) = Tally::default();
+    }
+
     /// Takes a fetched file into use. `went_on`: what is there went on from bytes that were there
     /// before this was fetched.
     pub fn accept(&self, file: &str, went_on: bool) -> Accepted {
@@ -185,6 +190,8 @@ impl Models {
         } else {
             tally.wrong += 1;
             if tally.wrong >= TRIES {
+                // Asked again later, it begins anew.
+                *tally = Tally::default();
                 Accepted::Damaged
             } else {
                 Accepted::Next
@@ -286,6 +293,12 @@ mod tests {
         // One that went on from bytes there before is fetched again from nothing first, once.
         assert_eq!(wrong(&DETECT, true), Accepted::Again);
         assert_eq!(wrong(&DETECT, true), Accepted::Next);
+        assert_eq!(wrong(&DETECT, false), Accepted::Damaged);
+        // Asked again, the copy and a fresh start are tried again.
+        assert_eq!(wrong(&DETECT, true), Accepted::Again);
+        assert_eq!(wrong(&DETECT, false), Accepted::Next);
+        models.begin();
+        assert_eq!(wrong(&DETECT, false), Accepted::Next);
         assert_eq!(wrong(&DETECT, false), Accepted::Damaged);
     }
 
