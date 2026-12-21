@@ -45,6 +45,7 @@ import { isBookScanAvailable, type BookScanAvailabilityOptions } from './bookAva
 import { ScanPageFlagBadge, ScanPageFlagExplainBar } from './ScanPageFlagBadge'
 import type { ScanOutputFormat } from './scanEngine'
 import './scan-review.css'
+import './scan-insert.css'
 
 /**
  * Single visibility gate for the [Continue scanning - Book] button.
@@ -59,6 +60,8 @@ export function canShowBookScanAction(
 }
 
 export interface ScanReviewStepProps {
+  /** `'normal'` (default) shows output settings & discard bundle; `'insert'` hides them and shows [Cancel]/[Insert]. */
+  readonly mode?: 'normal' | 'insert'
   readonly draft: ScanDraftDetail
   /** Thumbnail JPEG base64 map keyed by page ID. */
   readonly thumbnails: Readonly<Record<string, string>>
@@ -115,6 +118,7 @@ function reorderIdList(pages: readonly ScanDraftPage[], from: number, to: number
 }
 
 export function ScanReviewStep({
+  mode = 'normal',
   draft,
   thumbnails,
   capability,
@@ -148,6 +152,7 @@ export function ScanReviewStep({
   renderOutputOptions,
 }: ScanReviewStepProps) {
   const { t } = useMobileLocale()
+  const isInsertMode = mode === 'insert'
   const pages = draft.pages
   const safeIdx = Math.max(0, Math.min(selectedIndex, pages.length - 1))
   const hasPages = pages.length > 0
@@ -294,6 +299,8 @@ export function ScanReviewStep({
   let ocrHint: string
   if (!ocrAllowed) {
     ocrHint = t(mlKitBypassed ? 'scanOcrHintMlKitSkipped' : 'scanOcrHintJpeg')
+  } else if (isInsertMode) {
+    ocrHint = ios15LatinOnly ? t('scanOcrHintIos15') : t('scanOcrHintPdf')
   } else if (format === 'jpeg') {
     ocrHint = t('scanOcrHintJpeg')
   } else if (format === 'txt' || format === 'md') {
@@ -305,7 +312,10 @@ export function ScanReviewStep({
   }
 
   return (
-    <div className="scan-review" data-testid="scan-review-step">
+    <div
+      className="scan-review"
+      data-testid={isInsertMode ? 'scan-insert-review-step' : 'scan-review-step'}
+    >
       <section
         className="scan-pages-section"
         aria-label={t('scanPagesHeading', { n: pages.length })}
@@ -579,7 +589,24 @@ export function ScanReviewStep({
       </section>
 
       <section className="scan-options-section">
-        {renderOutputOptions ? (
+        {isInsertMode ? (
+          <>
+            <div className="mobile-set-card">
+              <SwitchRow
+                title={t('scanOcrTitle')}
+                hint={ocrHint}
+                checked={ocrAllowed && ocrEnabled}
+                disabled={!ocrAllowed || busy}
+                onChange={onChangeOcr}
+                testId="scan-ocr-switch"
+              />
+            </div>
+
+            <p className="scan-insert-hint" data-testid="scan-insert-page-size-hint">
+              {t('scanInsertPageSizeHint')}
+            </p>
+          </>
+        ) : renderOutputOptions ? (
           renderOutputOptions()
         ) : (
           <>
@@ -628,29 +655,35 @@ export function ScanReviewStep({
           <InlineNotice tone="warning" message={t(errorKey)} testId="scan-review-error" />
         )}
 
-        <div className="scan-review-danger-row">
-          <Button
-            variant="danger"
-            disabled={busy}
-            onClick={onDiscardDraft}
-            data-testid="scan-discard-draft"
-          >
-            {t('scanDiscardDraft')}
-          </Button>
-        </div>
+        {!isInsertMode && (
+          <div className="scan-review-danger-row">
+            <Button
+              variant="danger"
+              disabled={busy}
+              onClick={onDiscardDraft}
+              data-testid="scan-discard-draft"
+            >
+              {t('scanDiscardDraft')}
+            </Button>
+          </div>
+        )}
       </section>
 
-      <StickyActions testId="scan-review-actions">
-        <Button variant="secondary" onClick={onCancel} data-testid="scan-review-cancel">
-          {t('scanClose')}
+      <StickyActions testId={isInsertMode ? 'scan-insert-actions' : 'scan-review-actions'}>
+        <Button
+          variant="secondary"
+          onClick={onCancel}
+          data-testid={isInsertMode ? 'scan-insert-cancel' : 'scan-review-cancel'}
+        >
+          {t(isInsertMode ? 'scanNoticeCancel' : 'scanClose')}
         </Button>
         <Button
           variant="primary"
           disabled={busy || !hasReadablePages}
           onClick={onCreate}
-          data-testid="scan-review-create"
+          data-testid={isInsertMode ? 'scan-insert-confirm' : 'scan-review-create'}
         >
-          {t('scanCreate')}
+          {t(isInsertMode ? 'scanInsertAction' : 'scanCreate')}
         </Button>
       </StickyActions>
     </div>

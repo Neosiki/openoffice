@@ -16,6 +16,7 @@ import {
   batchUpdateScanDraftPages,
   checkScanCapability,
   closeScanDraft,
+  createTempScanDraft,
   deleteScanDraft,
   deleteScanDraftPages,
   discardScanSession,
@@ -77,6 +78,7 @@ import {
   registerOpenScanDraft,
 } from './draftLockRegistry'
 import { ScanHomeStep } from './ScanHomeStep'
+import { ScanInsertStartStep } from './ScanInsertStartStep'
 import { ScanNoticeSheet } from './ScanNoticeSheet'
 import { ScanOutputOptions } from './ScanOutputOptions'
 import { ScanPageEditor } from './ScanPageEditor'
@@ -85,6 +87,7 @@ import { ScanResultSheet } from './ScanResultSheet'
 import { ScanReviewStep } from './ScanReviewStep'
 import { ScanUnavailableView, type ScanFallbackKind } from './ScanUnavailableView'
 import { openBookCamera } from './openBookCamera'
+import type { ScanInsertReadyPayload } from './scanInsertTypes'
 import {
   buildScanOutput,
   defaultScanBaseName,
@@ -330,7 +333,21 @@ function draftFromLegacyPages(pages: readonly ScanReviewPage[], name: string): S
   }
 }
 
-export default function ScanFlowScreen({ host, onClose, initialDraftId }: ScanFlowProps) {
+export type ScanFlowScreenProps = ScanFlowProps & {
+  /** `'normal'` (default) uses persistent drafts; `'insert'` uses a hidden temporary draft for PDF editor insert. */
+  readonly mode?: 'normal' | 'insert'
+  /** Invoked in `'insert'` mode when the user confirms pages on the review screen. */
+  readonly onInsertReady?: (payload: ScanInsertReadyPayload) => void
+}
+
+export default function ScanFlowScreen({
+  host,
+  onClose,
+  initialDraftId,
+  mode = 'normal',
+  onInsertReady,
+}: ScanFlowScreenProps) {
+  const isInsertMode = mode === 'insert'
   const { t, lang } = useMobileLocale()
   const env = useScanEnv()
   const editorOpens = useEditorOpens()
@@ -340,12 +357,15 @@ export default function ScanFlowScreen({ host, onClose, initialDraftId }: ScanFl
   const ownerIdRef = useRef(`scan-flow-${nextOwnerSeq++}`)
   const mountedRef = useRef(true)
   const closedRef = useRef(false)
+  const handedOffRef = useRef(false)
   const hostRef = useRef(host)
   hostRef.current = host
   const envRef = useRef(env)
   envRef.current = env
   const onCloseRef = useRef(onClose)
   onCloseRef.current = onClose
+  const onInsertReadyRef = useRef(onInsertReady)
+  onInsertReadyRef.current = onInsertReady
   const tRef = useRef(t)
   tRef.current = t
 
@@ -439,24 +459,28 @@ export default function ScanFlowScreen({ host, onClose, initialDraftId }: ScanFl
   // Register open draft so duplicate open attempts focus this view (spec section 11).
   useEffect(() => {
     const id = draft?.id
-    if (!id) return
+    if (!id || isInsertMode) return
     return registerOpenScanDraft(id, () => {
       setEditingPageId(null)
       setConfirm(null)
       setPhase('review')
     })
-  }, [draft?.id])
+  }, [draft?.id, isInsertMode])
 
   const releaseDraftLock = useCallback(() => {
+    if (handedOffRef.current) return
     const id = draftIdRef.current
     const token = lockTokenRef.current
     draftIdRef.current = null
     lockTokenRef.current = null
-    if (!id || !token) return
+    if (!id) return
+    if (!isInsertMode && !token) return
     const closeFn =
       envRef.current.closeDraft ?? ((h, did, opts) => closeScanDraft(h.client, did, opts))
-    void closeFn(hostRef.current, id, { lockToken: token }).catch(() => undefined)
-  }, [])
+    void closeFn(hostRef.current, id, token ? { lockToken: token } : undefined).catch(
+      () => undefined,
+    )
+  }, [isInsertMode])
 
   useEffect(() => {
     mountedRef.current = true
@@ -584,12 +608,17 @@ export default function ScanFlowScreen({ host, onClose, initialDraftId }: ScanFl
           envRef.current.addSessionPagesToDraft ??
           ((h, payload) => addSessionPagesToScanDraft(h.client, payload))
         const prevCount = currentPages.length
-        const existingDraftId = append ? (draftIdRef.current ?? undefined) : undefined
+        const existingDraftId = isInsertMode
+          ? (draftIdRef.current ?? undefined)
+          : append
+            ? (draftIdRef.current ?? undefined)
+            : undefined
         const mutated = await addFromSession(curHost, {
           ...(existingDraftId ? { draftId: existingDraftId } : {}),
           sessionId: res.sessionId,
           pageIds: res.pages.map((p) => p.pageId),
           defaultName: fileNameRef.current,
+          ...(isInsertMode ? { hidden: true } : {}),
         })
         // Temp OS scanner session has been copied into the persistent draft; clean it up immediately.
         void discard(hostRef.current, res.sessionId).catch(() => undefined)
@@ -606,7 +635,7 @@ export default function ScanFlowScreen({ host, onClose, initialDraftId }: ScanFl
           setThumbCache((prev) => ({ ...seededThumbs, ...prev }))
         }
 
-        const isNewDraft = !existingDraftId
+        const needsLock = !existingDraftId || !lockTokenRef.current
         draftIdRef.current = mutated.draft.id
         setDraft(mutated.draft)
         setFileName(mutated.draft.name)
@@ -615,7 +644,7 @@ export default function ScanFlowScreen({ host, onClose, initialDraftId }: ScanFl
         setResults(null)
         setPhase('review')
 
-        if (isNewDraft) {
+        if (needsLock && !isInsertMode) {
           void acquireLockIfNeeded(mutated.draft.id)
         }
       } catch (err) {
@@ -647,16 +676,41 @@ export default function ScanFlowScreen({ host, onClose, initialDraftId }: ScanFl
         else closeCleanly()
       }
     },
-    [acquireLockIfNeeded, closeCleanly],
+    [acquireLockIfNeeded, closeCleanly, isInsertMode],
   )
 
-  // Stage 1: Initial capability check & start routing (open existing draft OR scan home).
+  // Stage 1: Initial capability check & start routing (temp draft for insert, existing draft, or scan home).
   useEffect(() => {
     if (envRef.current.initialPhase) return
     let cancelled = false
     const check = envRef.current.checkCapability ?? ((h) => checkScanCapability(h.client))
+
+    const initTempDraftIfInsert = async () => {
+      if (!isInsertMode) return
+      try {
+        const opened = await createTempScanDraft(hostRef.current.client, {
+          defaultName: fileNameRef.current,
+          ownerId: ownerIdRef.current,
+        })
+        if (cancelled || !mountedRef.current || closedRef.current) {
+          const closeFn =
+            envRef.current.closeDraft ?? ((h, did, opts) => closeScanDraft(h.client, did, opts))
+          void closeFn(hostRef.current, opened.draft.id, { lockToken: opened.lockToken }).catch(
+            () => undefined,
+          )
+          return
+        }
+        if (opened?.draft?.id) {
+          draftIdRef.current = opened.draft.id
+          lockTokenRef.current = opened.lockToken
+        }
+      } catch {
+        // Fallback: first capture passes `hidden: true` to create a hidden temp draft lazily.
+      }
+    }
+
     void check(hostRef.current)
-      .then((cap) => {
+      .then(async (cap) => {
         if (cancelled || !mountedRef.current) return
         setCapability(cap)
         const tipsSeen = getHomePrefs().tipsSeen
@@ -670,6 +724,13 @@ export default function ScanFlowScreen({ host, onClose, initialDraftId }: ScanFl
         } else if (!cap.ocrSupported) {
           setOcrEnabled(false)
         }
+        if (isInsertMode) {
+          await initTempDraftIfInsert()
+          if (!cancelled && mountedRef.current && !closedRef.current) {
+            setPhase('home')
+          }
+          return
+        }
         if (initialDraftId) {
           void openExistingDraft(initialDraftId)
           return
@@ -677,8 +738,15 @@ export default function ScanFlowScreen({ host, onClose, initialDraftId }: ScanFl
         setPhase('home')
         void refreshDraftList()
       })
-      .catch(() => {
+      .catch(async () => {
         if (cancelled || !mountedRef.current) return
+        if (isInsertMode) {
+          await initTempDraftIfInsert()
+          if (!cancelled && mountedRef.current && !closedRef.current) {
+            setPhase('home')
+          }
+          return
+        }
         if (initialDraftId) {
           void openExistingDraft(initialDraftId)
           return
@@ -689,7 +757,7 @@ export default function ScanFlowScreen({ host, onClose, initialDraftId }: ScanFl
     return () => {
       cancelled = true
     }
-  }, [initialDraftId, openExistingDraft, refreshDraftList])
+  }, [initialDraftId, isInsertMode, openExistingDraft, refreshDraftList])
 
   const applyPageDiagnosticsToDraft = useCallback(
     (
@@ -849,6 +917,7 @@ export default function ScanFlowScreen({ host, onClose, initialDraftId }: ScanFl
             bytes,
             defaultName: fileNameRef.current,
             detectQuad: true,
+            ...(isInsertMode ? { hidden: true } : {}),
           })
           if (!activeDraftId) createdNewDraft = true
           activeDraftId = mutated.draft.id
@@ -870,11 +939,11 @@ export default function ScanFlowScreen({ host, onClose, initialDraftId }: ScanFl
       setResults(null)
       setPhase('review')
 
-      if (createdNewDraft) {
+      if (createdNewDraft && !isInsertMode) {
         void acquireLockIfNeeded(latestDraft.id)
       }
     },
-    [acquireLockIfNeeded, closeCleanly, mlKitBypassed, phase],
+    [acquireLockIfNeeded, closeCleanly, isInsertMode, mlKitBypassed, phase],
   )
 
   const openPhotoPicker = useCallback(
@@ -995,6 +1064,8 @@ export default function ScanFlowScreen({ host, onClose, initialDraftId }: ScanFl
 
     const outcome = await openBookCamera({
       client: curHost.client,
+      ...(isInsertMode && draftIdRef.current ? { draftId: draftIdRef.current } : {}),
+      ...(isInsertMode ? { hidden: true } : {}),
       defaultName,
       bridge: {
         launchBookCamera: launchOverride
@@ -1015,7 +1086,9 @@ export default function ScanFlowScreen({ host, onClose, initialDraftId }: ScanFl
       setReviewError(null)
       setResults(null)
       setPhase('review')
-      void acquireLockIfNeeded(outcome.draft.id)
+      if (!isInsertMode && !lockTokenRef.current) {
+        void acquireLockIfNeeded(outcome.draft.id)
+      }
       return
     }
     if (outcome.kind === 'permission-denied') {
@@ -1030,7 +1103,7 @@ export default function ScanFlowScreen({ host, onClose, initialDraftId }: ScanFl
     }
     // Cancelled or 0 shots: do not create a draft, stay on scan home (spec section 11).
     setPhase('home')
-  }, [acquireLockIfNeeded, capability, mlKitBypassed])
+  }, [acquireLockIfNeeded, capability, isInsertMode, mlKitBypassed])
 
   const handleHomeImportPhotos = useCallback(() => {
     const tipsSeen = getHomePrefs().tipsSeen
@@ -1256,6 +1329,7 @@ export default function ScanFlowScreen({ host, onClose, initialDraftId }: ScanFl
     const outcome = await openBookCamera({
       client: curHost.client,
       draftId: activeDraft.id,
+      ...(isInsertMode ? { hidden: true } : {}),
       defaultName: fileNameRef.current,
       bridge: {
         launchBookCamera: launchOverride
@@ -1293,7 +1367,7 @@ export default function ScanFlowScreen({ host, onClose, initialDraftId }: ScanFl
     }
     // Cancelled or 0 shots: preserve the existing open draft as-is (spec section 11).
     setPhase('review')
-  }, [])
+  }, [isInsertMode])
 
   const handleApplyLookToAll = useCallback(
     async (look: ScanLook) => {
@@ -1371,6 +1445,7 @@ export default function ScanFlowScreen({ host, onClose, initialDraftId }: ScanFl
 
   // Load recent export names once for the name-helper chips (spec section 6.5).
   useEffect(() => {
+    if (isInsertMode) return
     let cancelled = false
     const listFn = envRef.current.listRecentNames ?? ((h) => listScanRecentNames(h.client))
     void listFn(hostRef.current)
@@ -1383,7 +1458,7 @@ export default function ScanFlowScreen({ host, onClose, initialDraftId }: ScanFl
     return () => {
       cancelled = true
     }
-  }, [])
+  }, [isInsertMode])
 
   const updateFormat = useCallback(
     (next: ScanOutputFormat) => {
@@ -1804,10 +1879,48 @@ export default function ScanFlowScreen({ host, onClose, initialDraftId }: ScanFl
     else await handleShare(zip)
   }
 
+  const handleInsertConfirm = useCallback(() => {
+    const activeDraft = draftRef.current
+    if (!isInsertMode || !activeDraft || !activeDraft.pages.some((p) => !p.damaged)) return
+    const targetDraftId = draftIdRef.current ?? activeDraft.id
+    const targetToken = lockTokenRef.current
+    handedOffRef.current = true
+    draftIdRef.current = null
+    lockTokenRef.current = null
+
+    let disposed = false
+    const disposeTempDraft = async () => {
+      if (disposed) return
+      disposed = true
+      if (!targetDraftId || targetDraftId === 'legacy-preview-draft') return
+      const closeFn =
+        envRef.current.closeDraft ?? ((h, did, opts) => closeScanDraft(h.client, did, opts))
+      await closeFn(
+        hostRef.current,
+        targetDraftId,
+        targetToken ? { lockToken: targetToken } : undefined,
+      ).catch(() => undefined)
+    }
+
+    onInsertReadyRef.current?.({
+      draft: activeDraft,
+      lockToken: targetToken,
+      ocrEnabled: ocrAllowed && ocrEnabled,
+      ocrAllowed,
+      preferredLangs: preferredOcrLangsFor(lang),
+      quality,
+      disposeTempDraft,
+    })
+  }, [isInsertMode, lang, ocrAllowed, ocrEnabled, quality])
+
   const leaveReviewToStart = useCallback(() => {
     if (renameTimerRef.current) {
       clearTimeout(renameTimerRef.current)
       renameTimerRef.current = null
+    }
+    if (isInsertMode) {
+      closeCleanly()
+      return
     }
     if (startedFromHomeRef.current) {
       releaseDraftLock()
@@ -1819,7 +1932,7 @@ export default function ScanFlowScreen({ host, onClose, initialDraftId }: ScanFl
       return
     }
     closeCleanly()
-  }, [closeCleanly, refreshDraftList, releaseDraftLock])
+  }, [closeCleanly, isInsertMode, refreshDraftList, releaseDraftLock])
 
   const handleAppBarBack = () => {
     if (phase === 'processing') {
@@ -1883,7 +1996,7 @@ export default function ScanFlowScreen({ host, onClose, initialDraftId }: ScanFl
           icon={<IconBack size={iconPx('m')} />}
           data-testid="scan-back-btn"
         />
-        <h1 className="mobile-appbar-title">{t('scanTitle')}</h1>
+        <h1 className="mobile-appbar-title">{t(isInsertMode ? 'scanInsertTitle' : 'scanTitle')}</h1>
         <span className="mobile-header-spacer" aria-hidden="true" />
       </header>
 
@@ -1895,21 +2008,32 @@ export default function ScanFlowScreen({ host, onClose, initialDraftId }: ScanFl
           </div>
         )}
 
-        {(phase === 'home' || phase === 'notice') && (
-          <ScanHomeStep
-            capability={capability}
-            drafts={drafts}
-            loadingDrafts={loadingDrafts}
-            mlKitDeclined={mlKitBypassed && Boolean(capability?.usesMlKit)}
-            busy={busy}
-            bookCameraReady={env.bookCameraReady}
-            onScanDocument={handleHomeDocument}
-            onScanBook={() => void handleHomeBook()}
-            onImportPhotos={handleHomeImportPhotos}
-            onOpenDraft={handleHomeOpenDraft}
-            onDeleteDraft={(summary) => void handleHomeDeleteDraft(summary)}
-          />
-        )}
+        {(phase === 'home' || phase === 'notice') &&
+          (isInsertMode ? (
+            <ScanInsertStartStep
+              capability={capability}
+              mlKitDeclined={mlKitBypassed && Boolean(capability?.usesMlKit)}
+              busy={busy}
+              bookCameraReady={env.bookCameraReady}
+              onScanDocument={handleHomeDocument}
+              onScanBook={() => void handleHomeBook()}
+              onImportPhotos={handleHomeImportPhotos}
+            />
+          ) : (
+            <ScanHomeStep
+              capability={capability}
+              drafts={drafts}
+              loadingDrafts={loadingDrafts}
+              mlKitDeclined={mlKitBypassed && Boolean(capability?.usesMlKit)}
+              busy={busy}
+              bookCameraReady={env.bookCameraReady}
+              onScanDocument={handleHomeDocument}
+              onScanBook={() => void handleHomeBook()}
+              onImportPhotos={handleHomeImportPhotos}
+              onOpenDraft={handleHomeOpenDraft}
+              onDeleteDraft={(summary) => void handleHomeDeleteDraft(summary)}
+            />
+          ))}
 
         {phase === 'unavailable' && (
           <ScanUnavailableView
@@ -1954,9 +2078,10 @@ export default function ScanFlowScreen({ host, onClose, initialDraftId }: ScanFl
           </div>
         )}
 
-        {/* Stage 2: Review (persistent draft + page editor + book controls) */}
+        {/* Stage 2: Review (shared draft review + page editor + book controls; insert mode hands off to PDF ImportSheet) */}
         {(phase === 'review' || phase === 'result') && draft && (
           <ScanReviewStep
+            mode={isInsertMode ? 'insert' : 'normal'}
             draft={draft}
             thumbnails={thumbCache}
             capability={capability}
@@ -1991,30 +2116,34 @@ export default function ScanFlowScreen({ host, onClose, initialDraftId }: ScanFl
             onBlurFileName={() => persistFileNameNow(fileName)}
             onChangeFormat={updateFormat}
             onChangeOcr={updateOcrEnabled}
-            onCancel={leaveReviewToStart}
-            onCreate={() => void runBuild()}
-            renderOutputOptions={() => (
-              <ScanOutputOptions
-                pages={draft.pages}
-                fileName={fileName}
-                recentNames={recentNames}
-                format={format}
-                paper={paper}
-                quality={quality}
-                ocrEnabled={ocrEnabled}
-                ocrAllowed={ocrAllowed}
-                ios15LatinOnly={ios15LatinOnly}
-                mlKitBypassed={mlKitBypassed}
-                busy={busy}
-                onChangeFileName={handleChangeFileName}
-                onBlurFileName={() => persistFileNameNow(fileName)}
-                onPickRecentName={handlePickRecentName}
-                onChangeFormat={updateFormat}
-                onChangePaper={updatePaper}
-                onChangeQuality={updateQuality}
-                onChangeOcr={updateOcrEnabled}
-              />
-            )}
+            onCancel={isInsertMode ? closeCleanly : leaveReviewToStart}
+            onCreate={isInsertMode ? handleInsertConfirm : () => void runBuild()}
+            renderOutputOptions={
+              isInsertMode
+                ? undefined
+                : () => (
+                    <ScanOutputOptions
+                      pages={draft.pages}
+                      fileName={fileName}
+                      recentNames={recentNames}
+                      format={format}
+                      paper={paper}
+                      quality={quality}
+                      ocrEnabled={ocrEnabled}
+                      ocrAllowed={ocrAllowed}
+                      ios15LatinOnly={ios15LatinOnly}
+                      mlKitBypassed={mlKitBypassed}
+                      busy={busy}
+                      onChangeFileName={handleChangeFileName}
+                      onBlurFileName={() => persistFileNameNow(fileName)}
+                      onPickRecentName={handlePickRecentName}
+                      onChangeFormat={updateFormat}
+                      onChangePaper={updatePaper}
+                      onChangeQuality={updateQuality}
+                      onChangeOcr={updateOcrEnabled}
+                    />
+                  )
+            }
           />
         )}
 

@@ -5,10 +5,13 @@ import { ChoiceGroup, Button } from '../../../../ds'
 import type { Params } from '@genoffice/i18n'
 import { Sheet } from '../../../../components/Sheet'
 import type { MobileStringKey } from '../../../../i18n/strings'
+import type { ScanInsertReadyPayload } from '../../../../tools/scan/scanInsertTypes'
 import type { ImportPlace } from './pageOps'
 
 export interface ImportDraft {
-  readonly other: Uint8Array
+  readonly kind?: 'pdf' | 'scan'
+  readonly other?: Uint8Array
+  readonly scan?: ScanInsertReadyPayload
   readonly pageCount: number
   readonly place: ImportPlace
   /** The last picked page and its visible number, offered as "after page N". */
@@ -21,16 +24,19 @@ const samePlace = (a: ImportPlace, b: ImportPlace) =>
 export function ImportSheet({
   draft,
   t,
+  busy = false,
   onPlace,
   onConfirm,
   onCancel,
 }: {
   readonly draft: ImportDraft | null
   readonly t: (key: MobileStringKey, params?: Params) => string
+  readonly busy?: boolean
   readonly onPlace: (place: ImportPlace) => void
   readonly onConfirm: () => void
   readonly onCancel: () => void
 }) {
+  const isScan = draft?.kind === 'scan'
   const places: { readonly place: ImportPlace; readonly label: string; readonly id: string }[] =
     draft
       ? [
@@ -50,14 +56,16 @@ export function ImportSheet({
   return (
     <Sheet
       open={draft !== null}
-      title={t('pdfPagesImportTitle')}
+      title={t(isScan ? 'scanInsertTitle' : 'pdfPagesImportTitle')}
       closeLabel={t('cancel')}
       onClose={onCancel}
       testId="pdf-pages-import-sheet"
     >
       {draft ? (
         <div className="mobile-choice-sheet">
-          <p className="m-pdf-edit-hint">{t('pdfPagesImportCount', { n: draft.pageCount })}</p>
+          <p className="m-pdf-edit-hint">
+            {t(isScan ? 'scanInsertSheetCount' : 'pdfPagesImportCount', { n: draft.pageCount })}
+          </p>
           <div className="m-pdf-edit-choices">
             <ChoiceGroup
               label={t('pdfPagesImportPlace')}
@@ -80,6 +88,7 @@ export function ImportSheet({
             <Button
               type="button"
               variant="secondary"
+              disabled={busy}
               onClick={onCancel}
               data-testid="pdf-pages-import-cancel"
             >
@@ -88,6 +97,7 @@ export function ImportSheet({
             <Button
               type="button"
               variant="primary"
+              disabled={busy}
               onClick={onConfirm}
               data-testid="pdf-pages-import-confirm"
             >
