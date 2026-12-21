@@ -8,6 +8,7 @@ import type {
   ScanDraftDetail,
   ScanDraftPage,
   ScanDraftSource,
+  ScanDraftThumbnail,
   ScanLook,
   ScanPageFlag,
   ScanPageSettingsPatch,
@@ -251,11 +252,13 @@ function makeDraftEnv(initial: ScanDraftDetail) {
     return current
   })
 
-  const thumbnailDraftPage = vi.fn(async (_h: HomeHost, _draftId: string, pageId: string) => ({
-    bytesBase64: btoa(`thumb-${pageId}`),
-    width: 200,
-    height: 280,
-  }))
+  const thumbnailDraftPage = vi.fn(
+    async (_h: HomeHost, _draftId: string, pageId: string): Promise<ScanDraftThumbnail> => ({
+      bytesBase64: btoa(`thumb-${pageId}`),
+      width: 200,
+      height: 280,
+    }),
+  )
 
   const renderDraftPage = vi.fn(async () => ({
     bytes: TINY_JPEG,
@@ -409,7 +412,11 @@ describe('T4 review screen: draft persistence, discard, and edge cases', () => {
     await flush()
     expect(byTestId('scan-discard-confirm')).toBeNull()
     expect(byTestId('scan-discard-draft-confirm')).toBeNull()
-    expect(mock.spies.closeDraft).toHaveBeenCalledWith(host, 'd-keep', { lockToken: 'tok-1' })
+    expect(mock.spies.closeDraft).toHaveBeenCalledWith(
+      host,
+      'd-keep',
+      expect.objectContaining({ lockToken: 'tok-1', sessionNonce: expect.any(String) }),
+    )
     expect(mock.spies.deleteDraft).not.toHaveBeenCalled()
     expect(onClose).toHaveBeenCalledTimes(1)
 
@@ -791,8 +798,6 @@ describe('T4 review screen: draft persistence, discard, and edge cases', () => {
             thumbnails={{}}
             capability={ANDROID_CAP}
             selectedIndex={0}
-            fileName={draft.name}
-            format="pdf"
             ocrEnabled={true}
             ocrAllowed={true}
             ios15LatinOnly={false}
@@ -809,8 +814,6 @@ describe('T4 review screen: draft persistence, discard, and edge cases', () => {
             onScanMore={vi.fn()}
             onImportPhotos={vi.fn()}
             onDiscardDraft={vi.fn()}
-            onChangeFileName={vi.fn()}
-            onChangeFormat={vi.fn()}
             onChangeOcr={vi.fn()}
             onCancel={vi.fn()}
             onCreate={vi.fn()}
@@ -834,5 +837,228 @@ describe('T4 review screen: draft persistence, discard, and edge cases', () => {
     // Trying to move topLeft all the way onto bottomRight collapses area -> stays valid/non-degenerate
     const safe = clampQuadPoint(full, 'topLeft', 1, 1)
     expect(safe.topLeft.x).toBeLessThan(1)
+  })
+
+  it('returns to scan home with a toast and clears the lock when deleting the last page(s) deletes the draft', async () => {
+    const { host, toasts } = makeFakeHost()
+    const draft = makeDraft('d-last', [makePage('p1', 's1')])
+    const mock = makeDraftEnv(draft)
+    mock.spies.deletePages.mockImplementationOnce(async () => ({
+      ...draft,
+      sources: [],
+      pages: [],
+      hasDamagedPages: false,
+      damagedPageIds: [],
+      draftDeleted: true,
+    }))
+    const listDrafts = vi.fn(async () => [])
+
+    mountFlow(
+      host,
+      {
+        ...mock.env,
+        checkCapability: async () => IOS16_CAP,
+        listDrafts,
+      },
+      'd-last',
+    )
+    await flush()
+
+    expect(byTestId('scan-review-step')).not.toBeNull()
+    clickEl(byTestId('scan-page-delete'))
+    await flush()
+
+    expect(mock.spies.deletePages).toHaveBeenCalledWith(host, 'd-last', ['p1'])
+    expect(byTestId('scan-review-step')).toBeNull()
+    expect(byTestId('scan-home-step')).not.toBeNull()
+    expect(toasts.some((m) => m.includes('지웠'))).toBe(true)
+    expect(mock.spies.closeDraft).not.toHaveBeenCalled()
+    expect(listDrafts).toHaveBeenCalled()
+  })
+
+  it('adopts a renderer session nonce once, forwards it to open/close, and only shows already-open toast when open in this renderer', async () => {
+    const { host, toasts } = makeFakeHost()
+    const draft = makeDraft('d-sess', [makePage('p1', 's1')])
+    const mock = makeDraftEnv(draft)
+    const adoptSession = vi.fn(async () => ({ releasedCount: 0 }))
+
+    const { onClose } = mountFlow(
+      host,
+      {
+        ...mock.env,
+        adoptSession,
+        checkCapability: async () => IOS16_CAP,
+      } as ScanEnv,
+      'd-sess',
+    )
+    await flush()
+
+    expect(adoptSession).toHaveBeenCalledTimes(1)
+    const sessionNonce = (adoptSession.mock.calls[0] as unknown as [HomeHost, string])[1]
+    expect(typeof sessionNonce).toBe('string')
+    expect(sessionNonce.length).toBeGreaterThan(0)
+    expect(mock.spies.openDraft).toHaveBeenCalledWith(
+      host,
+      'd-sess',
+      expect.objectContaining({ sessionNonce }),
+    )
+
+    // Closing forwards matching lockToken + sessionNonce
+    clickEl(byTestId('scan-back-btn'))
+    await flush()
+    expect(onClose).toHaveBeenCalledTimes(1)
+    expect(mock.spies.closeDraft).toHaveBeenCalledWith(host, 'd-sess', {
+      lockToken: 'tok-1',
+      sessionNonce,
+    })
+
+    // Second ScanFlow in the same renderer does NOT re-call adoptSession, and if draftAlreadyOpen
+    // arrives for a draft not mounted in this renderer, does NOT show the "switched to open bundle" toast.
+    const first = roots.pop()!
+    act(() => first.root.unmount())
+    first.container.remove()
+
+    mountFlow(
+      host,
+      {
+        adoptSession,
+        checkCapability: async () => IOS16_CAP,
+        openDraft: async () => {
+          throw new MobileCommandError({
+            code: 'INVALID_ARGUMENT',
+            messageKey: 'mobile.scan.draftAlreadyOpen',
+            detail: 'd-foreign',
+          })
+        },
+      } as ScanEnv,
+      'd-foreign',
+    )
+    await flush()
+
+    expect(adoptSession).toHaveBeenCalledTimes(1)
+    expect(toasts.some((m) => m.includes('이미 열려 있는 묶음으로 이동'))).toBe(false)
+  })
+
+  it('fetches each page thumbnail only once even when returned flags update the draft mid-loop', async () => {
+    const { host } = makeFakeHost()
+    const draft = makeDraft('d-thumb-once', [makePage('p1', 's1'), makePage('p2', 's2')])
+    const mock = makeDraftEnv(draft)
+    const p2Resolvers: Array<() => void> = []
+    mock.spies.thumbnailDraftPage.mockImplementation(
+      (_h: HomeHost, _did: string, pageId: string) => {
+        if (pageId === 'p1') {
+          return Promise.resolve({
+            bytesBase64: btoa('thumb-p1'),
+            width: 200,
+            height: 280,
+            flags: ['dewarpFailed'] as const,
+          })
+        }
+        return new Promise((resolve) => {
+          p2Resolvers.push(() =>
+            resolve({
+              bytesBase64: btoa('thumb-p2'),
+              width: 200,
+              height: 280,
+              flags: [] as const,
+            }),
+          )
+        })
+      },
+    )
+
+    mountFlow(
+      host,
+      {
+        ...mock.env,
+        checkCapability: async () => IOS16_CAP,
+      },
+      'd-thumb-once',
+    )
+    await flush(50)
+
+    // Resolve any pending p2 request(s)
+    for (const r of p2Resolvers) {
+      act(() => r())
+    }
+    await flush(50)
+
+    expect(mock.spies.thumbnailDraftPage).toHaveBeenCalledTimes(2)
+    expect(mock.spies.thumbnailDraftPage.mock.calls.map((c) => c[2])).toEqual(['p1', 'p2'])
+  })
+
+  it('reorders thumbnails via touch/pointer events without opening the page editor', async () => {
+    const { host } = makeFakeHost()
+    const draft = makeDraft('d-ptr-drag', [
+      makePage('p1', 's1'),
+      makePage('p2', 's2'),
+      makePage('p3', 's3'),
+    ])
+    const mock = makeDraftEnv(draft)
+
+    mountFlow(
+      host,
+      {
+        ...mock.env,
+        checkCapability: async () => IOS16_CAP,
+      },
+      'd-ptr-drag',
+    )
+    await flush()
+
+    const item0 = byTestId('scan-thumb-item-0')!
+    const item1 = byTestId('scan-thumb-item-1')!
+    const item2 = byTestId('scan-thumb-item-2')!
+    const rect = (left: number): DOMRect =>
+      ({
+        left,
+        right: left + 96,
+        top: 0,
+        bottom: 140,
+        width: 96,
+        height: 140,
+        x: left,
+        y: 0,
+        toJSON: () => ({}),
+      }) as DOMRect
+    vi.spyOn(item0, 'getBoundingClientRect').mockReturnValue(rect(0))
+    vi.spyOn(item1, 'getBoundingClientRect').mockReturnValue(rect(108))
+    vi.spyOn(item2, 'getBoundingClientRect').mockReturnValue(rect(216))
+
+    const handle0 = byTestId('scan-thumb-drag-handle-0') ?? item0
+
+    act(() => {
+      handle0.dispatchEvent(
+        new PointerEvent('pointerdown', {
+          bubbles: true,
+          pointerId: 7,
+          pointerType: 'touch',
+          clientX: 48,
+          clientY: 70,
+        }),
+      )
+      handle0.dispatchEvent(
+        new PointerEvent('pointermove', {
+          bubbles: true,
+          pointerId: 7,
+          pointerType: 'touch',
+          clientX: 250,
+          clientY: 70,
+        }),
+      )
+      handle0.dispatchEvent(
+        new PointerEvent('pointerup', {
+          bubbles: true,
+          pointerId: 7,
+          pointerType: 'touch',
+          clientX: 250,
+          clientY: 70,
+        }),
+      )
+    })
+    await flush()
+
+    expect(mock.spies.reorderPages).toHaveBeenCalledWith(host, 'd-ptr-drag', ['p2', 'p3', 'p1'])
+    expect(byTestId('scan-page-editor')).toBeNull()
   })
 })

@@ -68,8 +68,6 @@ export const fr = {
   scanZipShareAll: 'Tout partager en ZIP',
   scanZipSaveAll: 'Tout enregistrer en ZIP',
   scanClose: 'Fermer',
-  scanDiscardConfirm: 'Les résultats non enregistrés seront perdus.',
-  scanDiscardClose: 'Ignorer',
   scanSavedToast: 'Enregistré.',
   scanErrNoText: 'Aucun texte n’a été détecté dans cette numérisation.',
   scanErrFailed: 'Impossible de créer le fichier numérisé.',

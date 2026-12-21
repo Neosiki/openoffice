@@ -15,7 +15,6 @@ export const cs = {
   scanBatchRotate: 'Otočit o 90°',
   scanBatchLook: 'Vzhled',
   scanBatchDelete: 'Smazat',
-  scanDragReorderHint: 'Přetažením změňte pořadí',
   scanEditPage: 'Zvětšit a upravit',
   scanEditorTitle: 'Stránka {n} z {total}',
   scanEditorReset: 'Obnovit původní',

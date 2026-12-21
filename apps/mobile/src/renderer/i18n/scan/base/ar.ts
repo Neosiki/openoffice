@@ -67,8 +67,6 @@ export const ar = {
   scanZipShareAll: 'مشاركة الكل كـ ZIP',
   scanZipSaveAll: 'حفظ الكل كـ ZIP',
   scanClose: 'إغلاق',
-  scanDiscardConfirm: 'ستُفقد نتائج المسح غير المحفوظة.',
-  scanDiscardClose: 'تجاهل',
   scanSavedToast: 'تم الحفظ.',
   scanErrNoText: 'لم يتم العثور على نص في هذا المسح.',
   scanErrFailed: 'تعذر إنشاء ملف المسح.',

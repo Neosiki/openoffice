@@ -14,7 +14,6 @@ export const ja = {
   scanBatchRotate: '90°回転',
   scanBatchLook: '表示スタイル',
   scanBatchDelete: '削除',
-  scanDragReorderHint: 'ドラッグして並べ替え',
   scanEditPage: '拡大表示・編集',
   scanEditorTitle: '{n} / {total}ページ',
   scanEditorReset: '元に戻す',

@@ -24,4 +24,6 @@ export const es = {
   scanStorageDeleteAllTitle: '¿Eliminar todos los escaneos en curso?',
   scanStorageDeleteAllBody:
     'Elimina permanentemente {count} lotes guardados ({size}). Esta acción no se puede deshacer.',
+  scanShortcutDisabledToast:
+    'Activa Herramientas PDF en Configuración para usar el escaneo de documentos.',
 } as const satisfies Record<keyof typeof zh, string>

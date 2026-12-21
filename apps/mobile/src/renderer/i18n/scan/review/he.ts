@@ -14,7 +14,6 @@ export const he = {
   scanBatchRotate: 'סובב 90°',
   scanBatchLook: 'מראה',
   scanBatchDelete: 'מחק',
-  scanDragReorderHint: 'גרור לשינוי הסדר',
   scanEditPage: 'הגדל וערוך',
   scanEditorTitle: 'עמוד {n} מתוך {total}',
   scanEditorReset: 'איפוס',

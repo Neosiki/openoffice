@@ -65,8 +65,6 @@ export const th = {
   scanZipShareAll: 'แชร์ทั้งหมดเป็น ZIP',
   scanZipSaveAll: 'บันทึกทั้งหมดเป็น ZIP',
   scanClose: 'ปิด',
-  scanDiscardConfirm: 'ผลการสแกนที่ยังไม่ได้บันทึกจะหายไป',
-  scanDiscardClose: 'ละทิ้ง',
   scanSavedToast: 'บันทึกแล้ว',
   scanErrNoText: 'ไม่พบข้อความในการสแกนนี้',
   scanErrFailed: 'ไม่สามารถสร้างไฟล์สแกนได้',

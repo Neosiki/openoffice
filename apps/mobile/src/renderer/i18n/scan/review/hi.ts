@@ -15,7 +15,6 @@ export const hi = {
   scanBatchRotate: '90° घुमाएं',
   scanBatchLook: 'रूप',
   scanBatchDelete: 'हटाएं',
-  scanDragReorderHint: 'क्रम बदलने के लिए खींचें',
   scanEditPage: 'बड़ा देखें और संपादित करें',
   scanEditorTitle: 'पृष्ठ {n} / {total}',
   scanEditorReset: 'रीसेट करें',

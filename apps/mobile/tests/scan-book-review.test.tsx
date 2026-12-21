@@ -23,6 +23,7 @@ import { resetHomePrefsForTest, updateHomePrefs } from '../src/renderer/home/pre
 import { MobileLocaleProvider } from '../src/renderer/i18n'
 import {
   SCAN_MLKIT_DECLINED_TIP_ID,
+  SCAN_MLKIT_NOTICE_TIP_ID,
   ScanEnvProvider,
   type ScanEnv,
 } from '../src/renderer/tools/scan'
@@ -1012,6 +1013,7 @@ describe('T14 review screen book features', () => {
 
   it('stays on Scan Home without creating a draft on 0 shots, and shows permission fallback on permission denied', async () => {
     const { host } = makeFakeHost()
+    await updateHomePrefs({ tipsSeen: [SCAN_MLKIT_NOTICE_TIP_ID] }, host.client)
     let call = 0
     const launchBookCameraSpy = vi.fn(async () => {
       call += 1
@@ -1045,5 +1047,95 @@ describe('T14 review screen book features', () => {
     await flush()
     expect(byTestId('scan-unavailable-view')?.getAttribute('data-reason')).toBe('permissionDenied')
     expect(byTestId('scan-fallback-import')).not.toBeNull()
+  })
+
+  it('distinguishes PERMISSION_DENIED import_photos / .importPhotos in openBookCamera and opens photo picker from both home and review', async () => {
+    const { host } = makeFakeHost()
+    await updateHomePrefs({ tipsSeen: [SCAN_MLKIT_DECLINED_TIP_ID] }, host.client)
+
+    // 1. Pure openBookCamera classification for Android (`PERMISSION_DENIED: import_photos`) and iOS (`.importPhotos`)
+    const androidImport = await openBookCamera({
+      client: host.client,
+      bridge: {
+        launchBookCamera: async () => {
+          throw new MobileCommandError({
+            code: 'PERMISSION_DENIED',
+            messageKey: 'mobile.scan.permissionDenied',
+            detail: 'PERMISSION_DENIED: import_photos',
+          })
+        },
+        ingestIncoming: vi.fn(),
+      },
+    })
+    expect(androidImport).toEqual({ kind: 'import-photos' })
+
+    const iosImport = await openBookCamera({
+      client: host.client,
+      bridge: {
+        launchBookCamera: async () => {
+          throw new MobileCommandError({
+            code: 'PERMISSION_DENIED',
+            messageKey: 'mobile.scan.permissionDenied',
+            detail: '.importPhotos',
+          })
+        },
+        ingestIncoming: vi.fn(),
+      },
+    })
+    expect(iosImport).toEqual({ kind: 'import-photos' })
+
+    // 2. Scan Home [Book] -> import_photos -> opens photo picker and lands on review
+    const photo = new File([TINY_JPEG], 'fallback-book.jpg', { type: 'image/jpeg' })
+    const pickPhotos = vi.fn(async () => [photo])
+    const photoSrc = makeSource('s-p1', { kind: 'document', layout: 'single' })
+    const photoPage = makePage('p-p1', photoSrc.id)
+    const photoDraft = makeDraft('d-photo-fb', [photoSrc], [photoPage])
+    const addPhotoToDraft = vi.fn(async () => ({
+      draft: photoDraft,
+      addedSourceIds: [photoSrc.id],
+      addedPageIds: [photoPage.id],
+    }))
+
+    mountFlow(host, {
+      checkCapability: async () => ANDROID_CAP,
+      listDrafts: async () => [],
+      launchBookCamera: async () => {
+        throw new MobileCommandError({
+          code: 'PERMISSION_DENIED',
+          messageKey: 'mobile.scan.permissionDenied',
+          detail: 'PERMISSION_DENIED: import_photos',
+        })
+      },
+      pickPhotos,
+      addPhotoToDraft,
+      openDraft: async () => ({
+        lockToken: 'tok-pfb',
+        draft: photoDraft,
+        ingestedFromIncoming: 0,
+      }),
+      closeDraft: async () => ({ ok: true }),
+      thumbnailDraftPage: async () => ({ bytesBase64: btoa('t'), width: 100, height: 140 }),
+      listRecentNames: async () => [],
+    })
+    await flush()
+
+    clickEl(byTestId('scan-home-book'))
+    await flush()
+    expect(pickPhotos).toHaveBeenCalledTimes(1)
+    expect(addPhotoToDraft).toHaveBeenCalledTimes(1)
+    expect(byTestId('scan-review-step')).not.toBeNull()
+
+    // 3. Review [Continue scanning - Book] -> import_photos -> opens photo picker and appends to existing draft
+    const appendedPage = makePage('p-p2', photoSrc.id)
+    addPhotoToDraft.mockResolvedValueOnce({
+      draft: makeDraft('d-photo-fb', [photoSrc], [photoPage, appendedPage]),
+      addedSourceIds: [photoSrc.id],
+      addedPageIds: [appendedPage.id],
+    })
+    clickEl(byTestId('scan-add-book'))
+    await flush()
+    expect(pickPhotos).toHaveBeenCalledTimes(2)
+    expect(addPhotoToDraft).toHaveBeenCalledTimes(2)
+    expect(document.querySelectorAll('.scan-thumb-btn')).toHaveLength(2)
   })
 })

@@ -64,8 +64,6 @@ export const he = {
   scanZipShareAll: 'שתף הכול כ-ZIP',
   scanZipSaveAll: 'שמור הכול כ-ZIP',
   scanClose: 'סגור',
-  scanDiscardConfirm: 'תוצאות סריקה שלא נשמרו יימחקו.',
-  scanDiscardClose: 'מחק',
   scanSavedToast: 'נשמר.',
   scanErrNoText: 'לא נמצא טקסט בסריקה זו.',
   scanErrFailed: 'לא ניתן היה ליצור את קובץ הסריקה.',

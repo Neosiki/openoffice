@@ -15,7 +15,6 @@ export const th = {
   scanBatchRotate: 'หมุน 90°',
   scanBatchLook: 'รูปแบบการแสดงผล',
   scanBatchDelete: 'ลบ',
-  scanDragReorderHint: 'ลากเพื่อจัดลำดับใหม่',
   scanEditPage: 'ขยายและแก้ไข',
   scanEditorTitle: 'หน้า {n} จาก {total}',
   scanEditorReset: 'คืนค่าเดิม',

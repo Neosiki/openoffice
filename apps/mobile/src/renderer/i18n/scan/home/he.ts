@@ -21,4 +21,5 @@ export const he = {
   scanStorageDeleteAllTitle: 'למחוק את כל הסריקות בתהליך?',
   scanStorageDeleteAllBody:
     'פעולה זו תמחק לצמיתות {count} חבילות סריקה שמורות ({size}). לא ניתן לבטל זאת.',
+  scanShortcutDisabledToast: 'הפעל את כלי PDF בהגדרות כדי להשתמש בסריקת מסמכים.',
 } as const satisfies Record<keyof typeof zh, string>

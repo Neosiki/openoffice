@@ -67,8 +67,6 @@ export const nl = {
   scanZipShareAll: 'Alles delen als ZIP',
   scanZipSaveAll: 'Alles opslaan als ZIP',
   scanClose: 'Sluiten',
-  scanDiscardConfirm: 'Niet-opgeslagen scanresultaten gaan verloren.',
-  scanDiscardClose: 'Verwijderen',
   scanSavedToast: 'Opgeslagen.',
   scanErrNoText: 'Er is geen tekst gevonden in deze scan.',
   scanErrFailed: 'Kon het scanbestand niet maken.',

@@ -24,4 +24,6 @@ export const nl = {
   scanStorageDeleteAllTitle: 'Alle lopende scans verwijderen?',
   scanStorageDeleteAllBody:
     'Verwijdert {count} opgeslagen scanbundels ({size}) definitief. Dit kan niet ongedaan worden gemaakt.',
+  scanShortcutDisabledToast:
+    'Schakel PDF-hulpmiddelen in via Instellingen om documenten te scannen.',
 } as const satisfies Record<keyof typeof zh, string>

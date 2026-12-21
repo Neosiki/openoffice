@@ -7,6 +7,7 @@ import type {
   BookCameraLaunchResult,
   ScanBatchPageOp,
   ScanCapability,
+  ScanDraftAdoptSessionResult,
   ScanDraftDetail,
   ScanDraftIngestResult,
   ScanDraftMutationResult,
@@ -14,17 +15,14 @@ import type {
   ScanDraftRecognizeResult,
   ScanDraftRenderedPage,
   ScanDraftSourceImage,
+  ScanDraftStagedJpegResult,
   ScanDraftSummary,
   ScanDraftThumbnail,
-  ScanImportImagePayload,
-  ScanImportImageResult,
   ScanLaunchResult,
-  ScanOcrLine,
   ScanPageSettingsPatch,
   ScanQuality,
   ScanResultPayload,
   ScanSourceSettings,
-  ScanStagedPageResult,
   ScanZipPageEntry,
 } from '@genoffice/mobile-bridge/scan'
 import { createContext, createElement, useContext, type ReactNode } from 'react'
@@ -61,28 +59,18 @@ export interface ScanEnv {
     host: HomeHost,
     options?: { readonly sessionId?: string },
   ) => Promise<ScanLaunchResult>
-  readonly importImage?: (
-    host: HomeHost,
-    payload: ScanImportImagePayload,
-  ) => Promise<ScanImportImageResult>
-  readonly readPage?: (host: HomeHost, sessionId: string, pageId: string) => Promise<Uint8Array>
-  readonly recognizePage?: (
-    host: HomeHost,
-    sessionId: string,
-    pageId: string,
-    preferredLangs?: readonly string[],
-  ) => Promise<ScanOcrLine[]>
   readonly discardSession?: (host: HomeHost, sessionId: string) => Promise<{ ok: boolean }>
   readonly saveCopy?: (host: HomeHost, payload: ScanResultPayload) => Promise<{ name: string }>
   readonly share?: (host: HomeHost, payload: ScanResultPayload) => Promise<{ ok: boolean }>
-  readonly stageJpegOutput?: (
+  readonly stageDraftJpegOutput?: (
     host: HomeHost,
     payload: {
-      readonly sessionId: string
-      readonly sourcePageId?: string
-      readonly bytes?: Uint8Array
+      readonly draftId: string
+      readonly pageId: string
+      readonly quality?: ScanQuality
+      readonly sessionId?: string
     },
-  ) => Promise<ScanStagedPageResult>
+  ) => Promise<ScanDraftStagedJpegResult>
   readonly savePageCopy?: (
     host: HomeHost,
     payload: { readonly sessionId: string; readonly pageId: string; readonly name: string },
@@ -101,16 +89,20 @@ export interface ScanEnv {
     },
   ) => Promise<{ name: string }>
   // Persistent scan draft bridge overrides (T3/T4/T6)
+  readonly adoptSession?: (
+    host: HomeHost,
+    sessionNonce: string,
+  ) => Promise<ScanDraftAdoptSessionResult>
   readonly listDrafts?: (host: HomeHost) => Promise<ScanDraftSummary[]>
   readonly openDraft?: (
     host: HomeHost,
     draftId: string,
-    options?: { readonly ownerId?: string },
+    options?: { readonly ownerId?: string; readonly sessionNonce?: string },
   ) => Promise<ScanDraftOpenResult>
   readonly closeDraft?: (
     host: HomeHost,
     draftId: string,
-    options?: { readonly lockToken?: string },
+    options?: { readonly lockToken?: string; readonly sessionNonce?: string },
   ) => Promise<{ ok: boolean }>
   readonly renameDraft?: (host: HomeHost, draftId: string, name: string) => Promise<ScanDraftDetail>
   readonly addSessionPagesToDraft?: (

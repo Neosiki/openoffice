@@ -15,7 +15,6 @@ export const id = {
   scanBatchRotate: 'Putar 90°',
   scanBatchLook: 'Tampilan',
   scanBatchDelete: 'Hapus',
-  scanDragReorderHint: 'Seret untuk mengurutkan ulang',
   scanEditPage: 'Perbesar dan edit',
   scanEditorTitle: 'Halaman {n} dari {total}',
   scanEditorReset: 'Kembalikan',

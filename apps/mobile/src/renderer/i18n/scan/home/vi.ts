@@ -23,4 +23,5 @@ export const vi = {
   scanStorageDeleteAllTitle: 'Xóa tất cả bản quét đang làm?',
   scanStorageDeleteAllBody:
     'Sẽ xóa vĩnh viễn {count} bộ quét đã lưu ({size}). Thao tác này không thể hoàn tác.',
+  scanShortcutDisabledToast: 'Hãy bật Công cụ PDF trong Cài đặt để sử dụng Quét tài liệu.',
 } as const satisfies Record<keyof typeof zh, string>

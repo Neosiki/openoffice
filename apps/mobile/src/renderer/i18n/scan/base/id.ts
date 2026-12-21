@@ -67,8 +67,6 @@ export const id = {
   scanZipShareAll: 'Bagikan semua sebagai ZIP',
   scanZipSaveAll: 'Simpan semua sebagai ZIP',
   scanClose: 'Tutup',
-  scanDiscardConfirm: 'Hasil pemindaian yang belum disimpan akan hilang.',
-  scanDiscardClose: 'Buang',
   scanSavedToast: 'Tersimpan.',
   scanErrNoText: 'Tidak ada teks yang ditemukan dalam pemindaian ini.',
   scanErrFailed: 'Tidak dapat membuat file pindaian.',

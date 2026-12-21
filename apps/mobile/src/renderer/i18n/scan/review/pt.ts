@@ -15,7 +15,6 @@ export const pt = {
   scanBatchRotate: 'Girar 90°',
   scanBatchLook: 'Aparência',
   scanBatchDelete: 'Excluir',
-  scanDragReorderHint: 'Arraste para reordenar',
   scanEditPage: 'Ampliar e editar',
   scanEditorTitle: 'Página {n} de {total}',
   scanEditorReset: 'Restaurar',

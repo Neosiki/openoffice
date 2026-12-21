@@ -65,8 +65,6 @@ export const vi = {
   scanZipShareAll: 'Chia sẻ tất cả dạng ZIP',
   scanZipSaveAll: 'Lưu tất cả dạng ZIP',
   scanClose: 'Đóng',
-  scanDiscardConfirm: 'Kết quả quét chưa lưu sẽ bị xóa bỏ.',
-  scanDiscardClose: 'Bỏ',
   scanSavedToast: 'Đã lưu.',
   scanErrNoText: 'Không tìm thấy văn bản trong bản quét này.',
   scanErrFailed: 'Không thể tạo tệp quét.',

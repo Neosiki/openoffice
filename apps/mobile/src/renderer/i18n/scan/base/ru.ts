@@ -67,8 +67,6 @@ export const ru = {
   scanZipShareAll: 'Поделиться всем в ZIP',
   scanZipSaveAll: 'Сохранить всё в ZIP',
   scanClose: 'Закрыть',
-  scanDiscardConfirm: 'Несохранённые результаты сканирования будут удалены.',
-  scanDiscardClose: 'Удалить',
   scanSavedToast: 'Сохранено.',
   scanErrNoText: 'В этом скане текст не найден.',
   scanErrFailed: 'Не удалось создать файл скана.',

@@ -23,4 +23,5 @@ export const tr = {
   scanStorageDeleteAllTitle: 'Devam eden tüm taramalar silinsin mi?',
   scanStorageDeleteAllBody:
     'Kayıtlı {count} tarama paketini ({size}) kalıcı olarak siler. Bu işlem geri alınamaz.',
+  scanShortcutDisabledToast: 'Belge taramayı kullanmak için Ayarlar’da PDF araçlarını açın.',
 } as const satisfies Record<keyof typeof zh, string>

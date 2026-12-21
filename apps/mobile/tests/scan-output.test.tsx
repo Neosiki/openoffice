@@ -30,6 +30,8 @@ import {
   nextNumberedScanName,
   saveScanOutputPrefs,
 } from '../src/renderer/tools/scan/scanOutputPrefs'
+import { resolveScanOcrSwitchState } from '../src/renderer/tools/scan/ScanOutputOptions'
+import { scanBuildFailureErrorKey } from '../src/renderer/tools/scan/scanOutputActions'
 
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
@@ -239,6 +241,44 @@ describe('scanOutputPrefs pure helpers', () => {
     expect(orig).toBeGreaterThan(bal)
     expect(bal).toBeGreaterThan(comp)
     expect(comp).toBeGreaterThan(0)
+  })
+
+  it('resolves OCR switch state and maps build failure reasons consistently via shared helpers', () => {
+    expect(
+      resolveScanOcrSwitchState({
+        format: 'jpeg',
+        ocrEnabled: true,
+        ocrAllowed: true,
+        ios15LatinOnly: false,
+        mlKitBypassed: false,
+      }),
+    ).toEqual({ checked: false, disabled: true, hintKey: 'scanOcrHintJpeg' })
+    expect(
+      resolveScanOcrSwitchState({
+        format: 'txt',
+        ocrEnabled: false,
+        ocrAllowed: true,
+        ios15LatinOnly: true,
+        mlKitBypassed: false,
+      }),
+    ).toEqual({ checked: true, disabled: true, hintKey: 'scanOcrHintIos15' })
+    expect(
+      resolveScanOcrSwitchState({
+        format: 'pdf',
+        ocrEnabled: true,
+        ocrAllowed: false,
+        ios15LatinOnly: false,
+        mlKitBypassed: true,
+        insertMode: true,
+      }),
+    ).toEqual({ checked: false, disabled: true, hintKey: 'scanOcrHintMlKitSkipped' })
+
+    expect(scanBuildFailureErrorKey('no-text')).toBe('scanErrNoText')
+    expect(scanBuildFailureErrorKey('offline-ocr')).toBe('scanOfflineOcrMessage')
+    expect(scanBuildFailureErrorKey('storage-full')).toBe('scanErrStorageFull')
+    expect(scanBuildFailureErrorKey('too-large')).toBe('scanErrTooLarge')
+    expect(scanBuildFailureErrorKey('failed')).toBe('scanErrFailed')
+    expect(scanBuildFailureErrorKey('failed', 'scanInsertFailed')).toBe('scanInsertFailed')
   })
 })
 
@@ -748,5 +788,165 @@ describe('T5 result sheet: copy all text, Ask AI, post-export delete prompt, exp
     expect(toasts.some((msg) => msg.includes('저장 공간'))).toBe(true)
     expect(byTestId('scan-delete-after-export-confirm')).toBeNull()
     expect(deleteDraft).not.toHaveBeenCalled()
+  })
+
+  it('stages multi-page JPEG outputs on disk and exports ZIP/pages via native path commands without accumulating JPEG bytes in RAM', async () => {
+    const { host, toasts } = makeFakeHost()
+    const draft = makeDraft(3)
+    const renderDraftPage = vi.fn(async () => {
+      throw new Error('renderDraftPage must not be called for disk-staged JPEG export')
+    })
+    const stageDraftJpegOutput = vi.fn(
+      async (
+        _h: HomeHost,
+        payload: {
+          readonly draftId: string
+          readonly pageId: string
+          readonly quality?: string
+          readonly sessionId?: string
+        },
+      ) => ({
+        sessionId: payload.sessionId ?? 'staged-sess-1',
+        pageId: `out-${payload.pageId}.jpg`,
+        sizeBytes: 4096,
+        cacheKey: `ck-${payload.pageId}`,
+        diagnostics: {
+          dewarpFailed: false,
+          splitFailed: false,
+          fingerOverText: false,
+          possibleDuplicate: false,
+          passthrough: true,
+          width: 2400,
+          height: 3200,
+        },
+        flags: [] as const,
+      }),
+    )
+    const saveCopy = vi.fn(async () => ({ name: 'unexpected.zip' }))
+    const share = vi.fn(async () => ({ ok: true }))
+    const savePageCopy = vi.fn(async () => ({ name: 'page-01.jpg' }))
+    const sharePage = vi.fn(async () => ({ ok: true }))
+    const exportPagesZip = vi.fn(async () => ({ name: 'scan.zip' }))
+    const discardSession = vi.fn(async () => ({ ok: true }))
+    const markDraftExported = vi.fn(async () => ({ ...draft, exportedAt: Date.now() }))
+
+    saveScanOutputPrefs({
+      format: 'jpeg',
+      paper: 'A4',
+      quality: 'balanced',
+      ocrEnabled: false,
+    })
+
+    const onClose = vi.fn()
+    mountScan(
+      host,
+      {
+        initialPhase: 'review',
+        initialCapability: IOS16_CAP,
+        initialDraft: draft,
+        renderDraftPage,
+        stageDraftJpegOutput,
+        saveCopy,
+        share,
+        savePageCopy,
+        sharePage,
+        exportPagesZip,
+        discardSession,
+        markDraftExported,
+        listRecentNames: async () => [],
+        thumbnailDraftPage: async () => ({ bytesBase64: '', width: 100, height: 140 }),
+      } as ScanEnv,
+      onClose,
+    )
+    await flush()
+
+    clickEl(byTestId('scan-review-create'))
+    await flush()
+
+    // Each page staged once on disk in the same session, never pulled into WebView RAM via renderDraftPage
+    expect(renderDraftPage).not.toHaveBeenCalled()
+    expect(stageDraftJpegOutput).toHaveBeenCalledTimes(3)
+    expect(stageDraftJpegOutput).toHaveBeenNthCalledWith(1, host, {
+      draftId: draft.id,
+      pageId: 'page-1',
+      quality: 'balanced',
+    })
+    expect(stageDraftJpegOutput).toHaveBeenNthCalledWith(2, host, {
+      draftId: draft.id,
+      pageId: 'page-2',
+      quality: 'balanced',
+      sessionId: 'staged-sess-1',
+    })
+    expect(stageDraftJpegOutput).toHaveBeenNthCalledWith(3, host, {
+      draftId: draft.id,
+      pageId: 'page-3',
+      quality: 'balanced',
+      sessionId: 'staged-sess-1',
+    })
+
+    expect(byTestId('scan-result-sheet')).not.toBeNull()
+
+    // Save ZIP uses native disk-streaming exportScanPagesZip, never in-memory saveCopy
+    clickEl(byTestId('scan-result-zip-save'))
+    await flush()
+    expect(exportPagesZip).toHaveBeenCalledWith(host, {
+      sessionId: 'staged-sess-1',
+      entries: [
+        { pageId: 'out-page-1.jpg', entryName: `${draft.name}-01.jpg` },
+        { pageId: 'out-page-2.jpg', entryName: `${draft.name}-02.jpg` },
+        { pageId: 'out-page-3.jpg', entryName: `${draft.name}-03.jpg` },
+      ],
+      name: `${draft.name}.zip`,
+      mode: 'save',
+    })
+    expect(saveCopy).not.toHaveBeenCalled()
+    expect(toasts).toContain('저장했습니다.')
+
+    // Dismiss post-export delete prompt (Keep)
+    clickEl(byTestId('scan-delete-after-export-confirm')?.querySelectorAll('button')[0] ?? null)
+    await flush()
+
+    // Share ZIP uses native exportScanPagesZip with mode='share', never in-memory share
+    clickEl(byTestId('scan-result-zip-share'))
+    await flush()
+    expect(exportPagesZip).toHaveBeenLastCalledWith(
+      host,
+      expect.objectContaining({ sessionId: 'staged-sess-1', mode: 'share' }),
+    )
+    expect(share).not.toHaveBeenCalled()
+    clickEl(byTestId('scan-delete-after-export-confirm')?.querySelectorAll('button')[0] ?? null)
+    await flush()
+
+    // Per-page save and share use native savePageCopy / sharePage
+    const firstRowButtons = document
+      .querySelector('[data-testid="scan-result-row"]')
+      ?.querySelectorAll('button')
+    expect(firstRowButtons?.length).toBeGreaterThanOrEqual(2)
+    clickEl(firstRowButtons![0] as HTMLElement) // Share icon button
+    await flush()
+    expect(sharePage).toHaveBeenCalledWith(host, {
+      sessionId: 'staged-sess-1',
+      pageId: 'out-page-1.jpg',
+      name: `${draft.name}-01.jpg`,
+    })
+    expect(share).not.toHaveBeenCalled()
+    clickEl(byTestId('scan-delete-after-export-confirm')?.querySelectorAll('button')[0] ?? null)
+    await flush()
+
+    clickEl(firstRowButtons![1] as HTMLElement) // Save icon button
+    await flush()
+    expect(savePageCopy).toHaveBeenCalledWith(host, {
+      sessionId: 'staged-sess-1',
+      pageId: 'out-page-1.jpg',
+      name: `${draft.name}-01.jpg`,
+    })
+    expect(saveCopy).not.toHaveBeenCalled()
+
+    // Leaving result screen discards the temporary staged session
+    clickEl(byTestId('scan-delete-after-export-confirm')?.querySelectorAll('button')[0] ?? null)
+    await flush()
+    clickEl(byTestId('scan-back-btn'))
+    await flush()
+    expect(discardSession).toHaveBeenCalledWith(host, 'staged-sess-1')
   })
 })

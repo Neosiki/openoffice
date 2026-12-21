@@ -14,7 +14,6 @@ export const ko = {
   scanBatchRotate: '90° 회전',
   scanBatchLook: '보기 모양',
   scanBatchDelete: '지우기',
-  scanDragReorderHint: '끌어서 순서 바꾸기',
   scanEditPage: '크게 보기·고치기',
   scanEditorTitle: '{n} / {total}쪽',
   scanEditorReset: '원래대로',

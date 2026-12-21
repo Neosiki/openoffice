@@ -13,9 +13,11 @@ import {
   recognizeScanDraftPage,
   renderScanDraftPage,
 } from '@genoffice/mobile-bridge/scan'
+import { Spinner } from '../../../../ds'
 import { useHomeRuntime } from '../../../../home/homeRuntime'
 import type { MobileStringKey } from '../../../../i18n/strings'
 import { useScanEnv } from '../../../../tools/scan/scanEnv'
+import { scanBuildFailureErrorKey } from '../../../../tools/scan/scanOutputActions'
 import { ScanInsertFlow, type ScanInsertReadyPayload } from '../../../../tools/scan/ScanInsertFlow'
 import { shownPageSlots } from '../../edit/shownPages'
 import type { Op, PdfFeatureChrome, PdfFeatureContext, PdfFeaturePage } from '../../edit/types'
@@ -47,6 +49,7 @@ export function usePagesFeature(ctx: PdfFeatureContext): PdfFeatureChrome {
   const [picked, setPicked] = useState<ReadonlySet<number>>(() => new Set())
   const [draft, setDraft] = useState<ImportDraft | null>(null)
   const [busy, setBusy] = useState(false)
+  const [scanPreparing, setScanPreparing] = useState(false)
   const pendingOpen = useRef<{ model: typeof model; page: number } | null>(null)
   const pendingScanDisposeRef = useRef<(() => Promise<void>) | null>(null)
   // async steps (picker, save) check the mode they finish in, not the one they began in
@@ -74,6 +77,7 @@ export function usePagesFeature(ctx: PdfFeatureContext): PdfFeatureChrome {
     if (editing) return
     setOpen(false)
     setScanOpen(false)
+    setScanPreparing(false)
     setDraft(null)
     disposePendingScan()
   }, [disposePendingScan, editing])
@@ -221,6 +225,8 @@ export function usePagesFeature(ctx: PdfFeatureContext): PdfFeatureChrome {
       return
     }
     setBusy(true)
+    const showPreparing = current.kind === 'scan' && Boolean(current.scan?.ocrEnabled)
+    if (showPreparing) setScanPreparing(true)
     try {
       let otherBytes = current.other
       if (current.kind === 'scan' && current.scan) {
@@ -278,15 +284,7 @@ export function usePagesFeature(ctx: PdfFeatureContext): PdfFeatureChrome {
             isOfflineOcrError: isScanOfflineModelError,
           })
           if (!built.ok) {
-            const errKey: MobileStringKey =
-              built.reason === 'offline-ocr'
-                ? 'scanOfflineOcrMessage'
-                : built.reason === 'storage-full'
-                  ? 'scanErrStorageFull'
-                  : built.reason === 'too-large'
-                    ? 'scanErrTooLarge'
-                    : 'scanInsertFailed'
-            say(errKey, undefined, 'error')
+            say(scanBuildFailureErrorKey(built.reason, 'scanInsertFailed'), undefined, 'error')
             return
           }
           otherBytes = built.bytes
@@ -313,6 +311,7 @@ export function usePagesFeature(ctx: PdfFeatureContext): PdfFeatureChrome {
       }
       // a failed save or write already told the person why
     } finally {
+      setScanPreparing(false)
       setBusy(false)
     }
   }
@@ -407,6 +406,16 @@ export function usePagesFeature(ctx: PdfFeatureContext): PdfFeatureChrome {
             onClose={() => setScanOpen(false)}
             onInsertReady={handleScanInsertReady}
           />
+        ) : null}
+        {scanPreparing && editing ? (
+          <div
+            className="m-pdf-pages-scan-preparing"
+            role="status"
+            data-testid="pdf-pages-scan-preparing"
+          >
+            <Spinner label={t('scanInsertPreparing')} immediate />
+            <p className="m-pdf-pages-scan-preparing-text">{t('scanInsertPreparing')}</p>
+          </div>
         ) : null}
       </>
     ),

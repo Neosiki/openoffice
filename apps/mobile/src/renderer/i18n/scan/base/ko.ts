@@ -66,8 +66,6 @@ export const ko = {
   scanZipShareAll: 'ZIP 하나로 모두 공유',
   scanZipSaveAll: 'ZIP 하나로 모두 저장',
   scanClose: '닫기',
-  scanDiscardConfirm: '저장하지 않은 스캔 결과는 사라집니다.',
-  scanDiscardClose: '닫기',
   scanSavedToast: '저장했습니다.',
   scanErrNoText: '이 스캔에서 글자를 찾지 못했습니다.',
   scanErrFailed: '스캔 파일을 만들지 못했습니다.',

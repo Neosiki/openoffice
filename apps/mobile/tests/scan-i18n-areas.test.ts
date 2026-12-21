@@ -16,8 +16,6 @@ const BASELINE_SCAN_KEYS = [
   'scanCreateWithoutOcr',
   'scanDefaultNamePrefix',
   'scanDeletePage',
-  'scanDiscardClose',
-  'scanDiscardConfirm',
   'scanErrFailed',
   'scanErrImportFailed',
   'scanErrNoText',
@@ -132,6 +130,9 @@ describe('scan i18n area split', () => {
         expect(Object.keys(dict).sort(), `${area}/${lang} keys`).toEqual(areaZhKeys[area])
       }
     }
+
+    expect(areaZhKeys.review).not.toContain('scanDragReorderHint')
+    expect(areaZhKeys.home).toContain('scanShortcutDisabledToast')
   })
 
   it('merges all 7 areas into scanStrings for all UI languages with no missing or extra keys', async () => {

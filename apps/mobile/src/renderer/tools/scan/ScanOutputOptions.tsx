@@ -5,11 +5,59 @@
  */
 import type { ScanDraftPage, ScanQuality } from '@genoffice/mobile-bridge/scan'
 import { Chip, ChoiceGroup, SwitchRow, type ChoiceOption } from '../../ds'
-import { useMobileLocale } from '../../i18n'
+import { useMobileLocale, type MobileStringKey } from '../../i18n'
 import { formatBytes } from '../flow/format'
 import { SCAN_PDF_PAPERS, type ScanOutputFormat, type ScanPdfPaper } from './scanEngine'
 import { estimateScanOutputBytes } from './scanOutputPrefs'
 import './scan-output.css'
+
+export interface ScanOcrSwitchState {
+  readonly checked: boolean
+  readonly disabled: boolean
+  readonly hintKey: MobileStringKey
+}
+
+/** Shared OCR switch state and hint logic for both normal output options and PDF insert review. */
+export function resolveScanOcrSwitchState(params: {
+  readonly format: ScanOutputFormat
+  readonly ocrEnabled: boolean
+  readonly ocrAllowed: boolean
+  readonly ios15LatinOnly: boolean
+  readonly mlKitBypassed: boolean
+  readonly insertMode?: boolean
+}): ScanOcrSwitchState {
+  const { format, ocrEnabled, ocrAllowed, ios15LatinOnly, mlKitBypassed, insertMode } = params
+  if (insertMode) {
+    const hintKey: MobileStringKey = !ocrAllowed
+      ? mlKitBypassed
+        ? 'scanOcrHintMlKitSkipped'
+        : 'scanOcrHintJpeg'
+      : ios15LatinOnly
+        ? 'scanOcrHintIos15'
+        : 'scanOcrHintPdf'
+    return { checked: ocrAllowed && ocrEnabled, disabled: !ocrAllowed, hintKey }
+  }
+  const checked =
+    format === 'jpeg'
+      ? false
+      : format === 'txt' || format === 'md'
+        ? true
+        : ocrAllowed && ocrEnabled
+  const disabled = !ocrAllowed || format === 'jpeg' || format === 'txt' || format === 'md'
+  let hintKey: MobileStringKey
+  if (!ocrAllowed) {
+    hintKey = mlKitBypassed ? 'scanOcrHintMlKitSkipped' : 'scanOcrHintJpeg'
+  } else if (format === 'jpeg') {
+    hintKey = 'scanOcrHintJpeg'
+  } else if (format === 'txt' || format === 'md') {
+    hintKey = ios15LatinOnly ? 'scanOcrHintIos15' : 'scanOcrHintRequired'
+  } else if (ios15LatinOnly) {
+    hintKey = 'scanOcrHintIos15'
+  } else {
+    hintKey = 'scanOcrHintPdf'
+  }
+  return { checked, disabled, hintKey }
+}
 
 export interface ScanOutputOptionsProps {
   readonly pages: readonly ScanDraftPage[]
@@ -85,26 +133,16 @@ export function ScanOutputOptions({
     { value: 'compact', label: t('scanQualityCompact'), testId: 'scan-quality-compact' },
   ]
 
-  const ocrSwitchChecked =
-    format === 'jpeg'
-      ? false
-      : format === 'txt' || format === 'md'
-        ? true
-        : ocrAllowed && ocrEnabled
-  const ocrSwitchDisabled = !ocrAllowed || format === 'jpeg' || format === 'txt' || format === 'md'
-
-  let ocrHint: string
-  if (!ocrAllowed) {
-    ocrHint = t(mlKitBypassed ? 'scanOcrHintMlKitSkipped' : 'scanOcrHintJpeg')
-  } else if (format === 'jpeg') {
-    ocrHint = t('scanOcrHintJpeg')
-  } else if (format === 'txt' || format === 'md') {
-    ocrHint = ios15LatinOnly ? t('scanOcrHintIos15') : t('scanOcrHintRequired')
-  } else if (ios15LatinOnly) {
-    ocrHint = t('scanOcrHintIos15')
-  } else {
-    ocrHint = t('scanOcrHintPdf')
-  }
+  const ocrSwitch = resolveScanOcrSwitchState({
+    format,
+    ocrEnabled,
+    ocrAllowed,
+    ios15LatinOnly,
+    mlKitBypassed,
+  })
+  const ocrSwitchChecked = ocrSwitch.checked
+  const ocrSwitchDisabled = ocrSwitch.disabled
+  const ocrHint = t(ocrSwitch.hintKey)
 
   const showPaper = format === 'pdf'
   const showQuality = format === 'pdf' || format === 'jpeg'

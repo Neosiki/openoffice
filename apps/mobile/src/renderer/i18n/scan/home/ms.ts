@@ -23,4 +23,5 @@ export const ms = {
   scanStorageDeleteAllTitle: 'Padam semua imbasan dalam proses?',
   scanStorageDeleteAllBody:
     'Memadam secara kekal {count} himpunan imbasan tersimpan ({size}). Tindakan ini tidak boleh dibuat asal.',
+  scanShortcutDisabledToast: 'Hidupkan Alat PDF dalam Tetapan untuk menggunakan imbasan dokumen.',
 } as const satisfies Record<keyof typeof zh, string>

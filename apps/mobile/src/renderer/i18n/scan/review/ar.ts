@@ -15,7 +15,6 @@ export const ar = {
   scanBatchRotate: 'تدوير 90°',
   scanBatchLook: 'المظهر',
   scanBatchDelete: 'حذف',
-  scanDragReorderHint: 'اسحب لإعادة الترتيب',
   scanEditPage: 'تكبير وتعديل',
   scanEditorTitle: 'صفحة {n} من {total}',
   scanEditorReset: 'استعادة الأصل',

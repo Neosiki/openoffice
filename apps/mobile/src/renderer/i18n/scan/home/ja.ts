@@ -22,4 +22,5 @@ export const ja = {
   scanStorageDeleteAllTitle: '作成中のスキャンをすべて削除しますか？',
   scanStorageDeleteAllBody:
     '保存されているスキャン {count}件（{size}）を完全に削除します。元に戻せません。',
+  scanShortcutDisabledToast: '書類スキャンを使うには、設定で PDF ツールをオンにしてください。',
 } as const satisfies Record<keyof typeof zh, string>

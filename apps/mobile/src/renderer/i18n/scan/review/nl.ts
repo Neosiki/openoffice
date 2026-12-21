@@ -15,7 +15,6 @@ export const nl = {
   scanBatchRotate: '90° draaien',
   scanBatchLook: 'Weergave',
   scanBatchDelete: 'Verwijderen',
-  scanDragReorderHint: 'Sleep om de volgorde te wijzigen',
   scanEditPage: 'Vergroten en bewerken',
   scanEditorTitle: 'Pagina {n} van {total}',
   scanEditorReset: 'Standaard herstellen',

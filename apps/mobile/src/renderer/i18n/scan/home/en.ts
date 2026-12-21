@@ -23,4 +23,5 @@ export const en = {
   scanStorageDeleteAllTitle: 'Delete all in-progress scans?',
   scanStorageDeleteAllBody:
     'Permanently deletes {count} saved scan bundles ({size}). This cannot be undone.',
+  scanShortcutDisabledToast: 'Turn on PDF tools in Settings to use Document scan.',
 } as const satisfies Record<keyof typeof zh, string>

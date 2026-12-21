@@ -15,7 +15,6 @@ export const vi = {
   scanBatchRotate: 'Xoay 90°',
   scanBatchLook: 'Kiểu hiển thị',
   scanBatchDelete: 'Xóa',
-  scanDragReorderHint: 'Kéo để sắp xếp lại',
   scanEditPage: 'Phóng to và chỉnh sửa',
   scanEditorTitle: 'Trang {n} / {total}',
   scanEditorReset: 'Đặt lại mặc định',

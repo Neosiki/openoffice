@@ -66,8 +66,6 @@ export const tr = {
   scanZipShareAll: 'Tümünü ZIP olarak paylaş',
   scanZipSaveAll: 'Tümünü ZIP olarak kaydet',
   scanClose: 'Kapat',
-  scanDiscardConfirm: 'Kaydedilmemiş tarama sonuçları silinecek.',
-  scanDiscardClose: 'Sil',
   scanSavedToast: 'Kaydedildi.',
   scanErrNoText: 'Bu taramada metin bulunamadı.',
   scanErrFailed: 'Tarama dosyası oluşturulamadı.',
