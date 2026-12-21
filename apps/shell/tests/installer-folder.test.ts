@@ -34,18 +34,26 @@ describe('the folder the app is installed in', () => {
     expect(statements(block).length).toBeGreaterThan(10)
     // when electron-builder changes its removal, this copy has to follow
     expect(statements(kept)).toEqual(statements(block))
-    const guard = ours.indexOf('!insertmacro GenOfficeIsUnshared $INSTDIR')
+    const guard = ours.indexOf('!insertmacro GenOfficeMayRemove $INSTDIR')
     expect(guard).toBeGreaterThan(0)
     expect(guard).toBeLessThan(ours.indexOf('RMDir /r'))
   })
 
-  it('puts a silent install into a folder of its own, and leaves an install in a shared one alone', () => {
+  it('puts a silent install into a folder of its own, and forgets an install whose folder may not go', () => {
     const init = macro(nsh, 'customInit')
-    expect(init).toContain('!insertmacro GenOfficeRefuseSharedInstall HKCU')
-    expect(init).toContain('!insertmacro GenOfficeRefuseSharedInstall HKLM')
+    expect(init).toContain('!insertmacro GenOfficeForgetUnsafeInstall HKCU')
+    expect(init).toContain('!insertmacro GenOfficeForgetUnsafeInstall HKLM')
+    const forget = macro(nsh, 'GenOfficeForgetUnsafeInstall')
+    // its old uninstaller is not run: the update finds nothing to run
+    expect(forget).toContain('DeleteRegValue ${ROOT} "${UNINSTALL_REGISTRY_KEY}" UninstallString')
+    expect(forget).toContain('Call GetFileParent')
+    // an uninstaller that may not remove its folder ends before it takes anything
+    const unInit = macro(nsh, 'customUnInit')
+    expect(unInit.indexOf('GenOfficeMayRemove $INSTDIR')).toBeLessThan(unInit.indexOf('Quit'))
     expect(init).toContain('StrCpy $INSTDIR "$INSTDIR\\${APP_FILENAME}"')
-    // the same words electron-builder has for an old install that cannot be removed, in every language
-    expect(macro(nsh, 'GenOfficeRefuseSharedInstall')).toContain('$(uninstallFailed)')
+    // with an install for all users "/D=" is read again later: a folder that may not go is refused
+    expect(init).toContain('!insertmacro GetDParameter $R0')
+    expect(init).toContain('$(uninstallFailed)')
     // electron-builder reads the folder (initMultiUser) before customInit
     const installer = readFileSync(join(templates, 'installer.nsi'), 'utf8')
     expect(installer.indexOf('!insertmacro initMultiUser')).toBeLessThan(
