@@ -30,8 +30,8 @@ mod mobile_bridge {
     use crate::app_update::PlayUpdateStatus;
     use crate::input_access::InputAccess;
     use crate::scan::{
-        NativeOcrLine, NativeScanBridge, NativeScanError, NativeScanErrorKind, ScanCapability,
-        ScannedPageFile,
+        BookCameraLaunchOutcome, BookCameraLaunchRequest, BookCameraSettings, NativeOcrLine,
+        NativeScanBridge, NativeScanError, NativeScanErrorKind, ScanCapability, ScannedPageFile,
     };
     use base64::{Engine as _, engine::general_purpose::STANDARD as B64};
     use serde::{Deserialize, Serialize};
@@ -786,6 +786,23 @@ mod mobile_bridge {
         lines: Vec<NativeOcrLine>,
     }
 
+    #[derive(Serialize)]
+    #[serde(rename_all = "camelCase")]
+    struct LaunchBookCameraArgs<'a> {
+        draft_id: &'a str,
+        incoming_dir: &'a str,
+        settings: &'a BookCameraSettings,
+    }
+
+    #[derive(Deserialize)]
+    #[serde(rename_all = "camelCase")]
+    struct LaunchBookCameraResp {
+        #[serde(default)]
+        captured_count: u32,
+        #[serde(default)]
+        cancelled: bool,
+    }
+
     fn map_scan_invoke_err(err: impl std::fmt::Display) -> NativeScanError {
         let msg = err.to_string();
         let kind = if msg.contains("USER_CANCELLED") || msg.contains("cancelled") {
@@ -861,6 +878,33 @@ mod mobile_bridge {
                 )
                 .map_err(map_scan_invoke_err)?;
             Ok(resp.lines)
+        }
+
+        fn launch_book_camera(
+            &self,
+            request: &BookCameraLaunchRequest,
+        ) -> Result<BookCameraLaunchOutcome, NativeScanError> {
+            let incoming_dir = request.incoming_dir.to_str().ok_or_else(|| {
+                NativeScanError::new(
+                    NativeScanErrorKind::IoError,
+                    "non-UTF-8 book camera incoming directory path",
+                )
+            })?;
+            let resp: LaunchBookCameraResp = self
+                .handle
+                .run_mobile_plugin(
+                    "launchBookCamera",
+                    LaunchBookCameraArgs {
+                        draft_id: &request.draft_id,
+                        incoming_dir,
+                        settings: &request.settings,
+                    },
+                )
+                .map_err(map_scan_invoke_err)?;
+            Ok(BookCameraLaunchOutcome {
+                captured_count: resp.captured_count,
+                cancelled: resp.cancelled,
+            })
         }
     }
 }

@@ -1785,6 +1785,7 @@ dependencies = [
  "flate2",
  "futures-util",
  "hwp5-wasm",
+ "jni",
  "libc",
  "pbkdf2",
  "quick-xml 0.37.5",

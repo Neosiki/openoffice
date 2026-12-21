@@ -6,7 +6,7 @@
 
 use serde::{Deserialize, Serialize};
 use std::collections::VecDeque;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
 /// Device scan and on-device OCR capability snapshot.
@@ -75,6 +75,96 @@ pub struct NativeOcrLine {
     pub box_rect: NativeOcrBox,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub confidence: Option<f64>,
+}
+
+/// Page layout selection for native book camera capture.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum BookCameraLayout {
+    Single,
+    #[default]
+    Spread,
+    Auto,
+}
+
+/// Trigger mode for native book camera capture.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum BookCameraCaptureMode {
+    #[default]
+    PageTurn,
+    Interval,
+    Manual,
+}
+
+/// Reading order for two-page spreads in native book camera capture.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum BookSpreadOrder {
+    #[default]
+    LeftFirst,
+    RightFirst,
+}
+
+fn default_book_camera_interval_sec() -> u32 {
+    5
+}
+
+fn default_true() -> bool {
+    true
+}
+
+/// Initial capture settings passed when opening the native book camera.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BookCameraSettings {
+    #[serde(default)]
+    pub layout: BookCameraLayout,
+    #[serde(default)]
+    pub capture_mode: BookCameraCaptureMode,
+    /// Interval in seconds when `capture_mode == Interval` (default: 5).
+    #[serde(default = "default_book_camera_interval_sec")]
+    pub interval_sec: u32,
+    #[serde(default = "default_true")]
+    pub finger_removal: bool,
+    #[serde(default)]
+    pub spread_order: BookSpreadOrder,
+    /// Flash starts off and is not persisted across sessions.
+    #[serde(default)]
+    pub flash: bool,
+}
+
+impl Default for BookCameraSettings {
+    fn default() -> Self {
+        Self {
+            layout: BookCameraLayout::Spread,
+            capture_mode: BookCameraCaptureMode::PageTurn,
+            interval_sec: default_book_camera_interval_sec(),
+            finger_removal: true,
+            spread_order: BookSpreadOrder::LeftFirst,
+            flash: false,
+        }
+    }
+}
+
+/// Launch request passed to [`NativeScanBridge::launch_book_camera`].
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BookCameraLaunchRequest {
+    pub draft_id: String,
+    pub incoming_dir: PathBuf,
+    #[serde(default)]
+    pub settings: BookCameraSettings,
+}
+
+/// Result returned when the native book camera screen closes.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BookCameraLaunchOutcome {
+    /// Number of captured originals written into `incoming_dir`.
+    pub captured_count: u32,
+    /// True when the user cancelled or left without finishing.
+    pub cancelled: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -153,6 +243,13 @@ pub trait NativeScanBridge: Send + Sync {
         image_path: &Path,
         preferred_langs: &[String],
     ) -> Result<Vec<NativeOcrLine>, NativeScanError>;
+
+    /// Launches the native book camera screen, writing captured originals into
+    /// `request.incoming_dir` for draft `request.draft_id`.
+    fn launch_book_camera(
+        &self,
+        request: &BookCameraLaunchRequest,
+    ) -> Result<BookCameraLaunchOutcome, NativeScanError>;
 }
 
 /// Queued mock page for `HostScanBridge`.
@@ -164,6 +261,15 @@ pub struct MockScannedPage {
     pub thumb_base64: String,
 }
 
+/// Queued mock book camera outcome for `HostScanBridge`.
+#[derive(Debug, Clone, Default)]
+pub struct MockBookCameraOutcome {
+    pub captured_count: u32,
+    pub cancelled: bool,
+    /// Optional `(file_name, bytes)` pairs written into `request.incoming_dir`.
+    pub files: Vec<(String, Vec<u8>)>,
+}
+
 /// In-memory host bridge for unit tests on desktop machines.
 #[derive(Default)]
 pub struct HostScanBridge {
@@ -171,6 +277,8 @@ pub struct HostScanBridge {
     scanner_outcomes: Mutex<VecDeque<Result<Vec<MockScannedPage>, NativeScanError>>>,
     ocr_outcomes: Mutex<VecDeque<Result<Vec<NativeOcrLine>, NativeScanError>>>,
     ocr_calls: Mutex<Vec<(String, Vec<String>)>>,
+    book_camera_outcomes: Mutex<VecDeque<Result<MockBookCameraOutcome, NativeScanError>>>,
+    book_camera_calls: Mutex<Vec<BookCameraLaunchRequest>>,
 }
 
 impl HostScanBridge {
@@ -192,6 +300,17 @@ impl HostScanBridge {
 
     pub fn recorded_ocr_calls(&self) -> Vec<(String, Vec<String>)> {
         self.ocr_calls.lock().unwrap().clone()
+    }
+
+    pub fn push_book_camera_result(
+        &self,
+        result: Result<MockBookCameraOutcome, NativeScanError>,
+    ) {
+        self.book_camera_outcomes.lock().unwrap().push_back(result);
+    }
+
+    pub fn recorded_book_camera_calls(&self) -> Vec<BookCameraLaunchRequest> {
+        self.book_camera_calls.lock().unwrap().clone()
     }
 }
 
@@ -250,5 +369,38 @@ impl NativeScanBridge for HostScanBridge {
             Some(result) => result,
             None => Ok(Vec::new()),
         }
+    }
+
+    fn launch_book_camera(
+        &self,
+        request: &BookCameraLaunchRequest,
+    ) -> Result<BookCameraLaunchOutcome, NativeScanError> {
+        self.book_camera_calls.lock().unwrap().push(request.clone());
+        let next = self
+            .book_camera_outcomes
+            .lock()
+            .unwrap()
+            .pop_front()
+            .ok_or_else(|| {
+                NativeScanError::new(
+                    NativeScanErrorKind::Unsupported,
+                    "book camera is not available on desktop host",
+                )
+            })?;
+        let mock = next?;
+        if !mock.files.is_empty() {
+            std::fs::create_dir_all(&request.incoming_dir)
+                .map_err(|e| NativeScanError::new(NativeScanErrorKind::IoError, e.to_string()))?;
+            for (name, bytes) in mock.files {
+                let dest = request.incoming_dir.join(name);
+                std::fs::write(&dest, bytes).map_err(|e| {
+                    NativeScanError::new(NativeScanErrorKind::IoError, e.to_string())
+                })?;
+            }
+        }
+        Ok(BookCameraLaunchOutcome {
+            captured_count: mock.captured_count,
+            cancelled: mock.cancelled,
+        })
     }
 }

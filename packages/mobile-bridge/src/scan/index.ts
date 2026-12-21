@@ -111,6 +111,8 @@ export function isScanUnsupportedError(err: unknown): boolean {
   )
 }
 
+export * from './book'
+
 /** Queries platform scanner/OCR support without initializing Google ML Kit. */
 export function checkScanCapability(client: MobileClient): Promise<ScanCapability> {
   return invokeMobileCommand<ScanCapability>(client.transport, 'mobile_scan_capability')
