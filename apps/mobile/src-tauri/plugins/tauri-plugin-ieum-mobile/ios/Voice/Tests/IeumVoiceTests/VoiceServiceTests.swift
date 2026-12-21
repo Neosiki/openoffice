@@ -688,7 +688,11 @@ final class VoiceServiceTests: XCTestCase {
         func ended(_ language: String) -> String { VoiceTexts(language: language, device: "iPhone")("ended") }
         XCTAssertEqual(ended("fr"), "Enregistrement terminé")
         XCTAssertEqual(ended("zh-Hant-TW"), "錄音已結束")
-        // One the app does not have gets English.
-        XCTAssertEqual(ended("fi"), "Recording finished")
+        // One the app does not have, such as a note's "auto", gets the phone's.
+        let phone = VoiceTexts(language: nil, device: "iPhone")("ended")
+        XCTAssertEqual(ended("fi"), phone)
+        XCTAssertEqual(ended("auto"), phone)
+        XCTAssertEqual(VoiceTexts(language: "auto", device: "iPhone").language,
+                       VoiceTexts(language: nil, device: "iPhone").language)
     }
 }

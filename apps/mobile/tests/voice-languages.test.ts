@@ -99,3 +99,15 @@ it('has no language that the app does not have', () => {
   )
   expect(folders.sort()).toEqual(LANGS.map((lang) => FOLDERS[lang] ?? `values-${lang}`).sort())
 })
+
+it('takes every language of the app on Android, and nothing else such as "auto"', () => {
+  const kotlin = read(
+    PLUGIN,
+    'android/src/main/java/com/ieumoffice/mobile/plugin/voice/RecorderNotices.kt',
+  )
+  const set = kotlin.match(/val LANGUAGES = setOf\(([^)]*)\)/)![1]!
+  const taken = [...set.matchAll(/"([a-z]+)"/g)].map((m) => m[1]!)
+  // What Locale.forLanguageTag gives as the language of each, old Android names included.
+  const bases = LANGS.map((lang) => lang.split('-')[0]!)
+  expect(new Set(taken)).toEqual(new Set([...bases, 'iw', 'in']))
+})

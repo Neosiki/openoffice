@@ -42,9 +42,32 @@ step() {
   sleep "$2"
   xcrun simctl io "$udid" screenshot "$out/step-$1.png" 2>/dev/null || true
 }
-step 0 14
+# Launches for a step and waits, up to two minutes, until the page has left in the sessions folder what
+# the step makes (or a failed-<step> folder). A fixed sleep is not enough: on a cold simulator the
+# page once showed nothing for the whole 14 s, so the step never asked to record and ran a launch late.
+until_seen() { # <step> <test>
+  local started=$SECONDS
+  xcrun simctl launch "$udid" $app
+  until eval "$2" || ls "$voice/sessions" 2>/dev/null | grep -q "^failed-$1"; do
+    if ((SECONDS - started > 120)); then
+      echo "step $1: the page left nothing in two minutes"
+      xcrun simctl io "$udid" screenshot "$out/step-$1.png" 2>/dev/null || true
+      xcrun simctl spawn "$udid" log show --last 3m --style compact \
+        --predicate "process == 'IeumOffice'" 2>/dev/null | tail -80 || true
+      exit 1
+    fi
+    sleep 1
+  done
+  echo "step $1: seen after $((SECONDS - started)) s"
+}
+until_seen 0 '[ -f "$voice/sessions/app-ended/session.json" ]'
+# The page records 4 s more and looks at the state; what it found shows on the screen.
+sleep 8
+xcrun simctl io "$udid" screenshot "$out/step-0.png" 2>/dev/null || true
 xcrun simctl terminate "$udid" $app
-step 1 24
+until_seen 1 'grep -qs "\"finished\"" "$voice/sessions/all-well/session.json"'
+sleep 1
+xcrun simctl io "$udid" screenshot "$out/step-1.png" 2>/dev/null || true
 xcrun simctl terminate "$udid" $app
 echo "== session folders"; ls "$voice/sessions"
 rm -rf "$out/app-notes" && cp -R "$voice/sessions" "$out/app-notes"
