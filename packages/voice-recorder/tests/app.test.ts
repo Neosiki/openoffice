@@ -86,7 +86,9 @@ describe('an app', () => {
   }, 90_000)
 
   it('hears what happens to the microphone, the computer and the disk', async () => {
-    const place = enter({ speed: 10 })
+    // The recorder takes a stream that gives nothing for 2 s of its clock for one that stands still,
+    // and that is 2000 / speed ms of real time: at 4, a runner that is held up for half a second.
+    const place = enter({ speed: 4 })
     const recording = await start(place, 'test-1')
     const pid = await place.recorderPid()
     const rig = await RawLine.attached(place)
@@ -123,7 +125,8 @@ describe('an app', () => {
     rig.change('plug', { microphone: 'test-2' })
     await rig.status((s) => s.state === 'recording' && s.microphone.id === 'test-2')
     rig.change('mute', { microphone: 'test-2' })
-    await rig.next('no-sound')
+    // A minute of its clock after sound: 15 s at this speed.
+    await rig.next('no-sound', 30_000)
 
     rig.change('disk-free', { bytes: 300 << 20 })
     await rig.next('disk-low')

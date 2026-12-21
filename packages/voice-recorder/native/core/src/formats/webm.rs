@@ -14,8 +14,10 @@ use crate::{Error, RATE, Result};
 /// Frames carry their time in milliseconds, so a smaller step is rounding.
 const HOLE: u64 = RATE as u64 / 20;
 
-/// Pieces read between two frames, and frames without sound in a row, after
-/// which a file is taken for one made to waste time.
+/// Reads and pieces read between two frames, and frames without sound in a row,
+/// after which a file is taken for one made to waste time. Reads count too: an
+/// element that holds nothing is two of them and no piece, and a file can have
+/// millions.
 const MAX_STEPS: u32 = 1_000_000;
 const MAX_BARREN: u32 = 100_000;
 /// More than a day of the usual ones.
@@ -27,7 +29,7 @@ const MAX_ASKED: usize = 1 << 12;
 /// What the demuxer does with the file.
 #[derive(Default)]
 struct Watch {
-    /// Pieces read since the last frame, which may be a lot for very few bytes.
+    /// Reads and pieces read since the last frame, which may be a lot for very few bytes.
     steps: AtomicU32,
     /// Where it asked for how many bytes since then. Once it gives a frame, one of them is that.
     asked: Mutex<Vec<(u64, usize)>>,
@@ -46,6 +48,9 @@ struct Reader {
 impl Read for Reader {
     /// Gives all that was asked for, unless the file ends.
     fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+        if self.watch.steps.fetch_add(1, Ordering::Relaxed) > MAX_STEPS {
+            return Err(ErrorKind::InvalidData.into());
+        }
         if let Ok(mut asked) = self.watch.asked.lock() {
             if asked.len() >= MAX_ASKED {
                 // Few of them come behind the frame.

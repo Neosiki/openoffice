@@ -102,6 +102,32 @@ describe('fetching', () => {
     })
   })
 
+  it('goes to the second place when the first gives another file, and is refused when both do', async () => {
+    const copy = { ...WORDS, mirror: 'https://example.com/copy' }
+    for (const other of [Buffer.alloc(wordBytes.length), Buffer.concat([wordBytes, wordBytes])]) {
+      const asked: string[] = []
+      const fetch: Fetch = async (url) => {
+        asked.push(url)
+        return new Response(new Uint8Array(url === copy.mirror ? wordBytes : other))
+      }
+      const models = store(fetch)
+      await models.get([copy], { signal })
+      expect(asked).toEqual([copy.url, copy.mirror])
+      expect(await models.missing([copy])).toEqual([])
+      await models.remove([copy])
+    }
+    const asked: string[] = []
+    const neither: Fetch = async (url) => {
+      asked.push(url)
+      return new Response(new Uint8Array(Buffer.alloc(wordBytes.length)))
+    }
+    await expect(store(neither).get([copy], { signal })).rejects.toMatchObject({
+      code: 'wrong-file',
+    })
+    expect(asked).toEqual([copy.url, copy.mirror])
+    expect(await readdir(dir)).toEqual([])
+  })
+
   it('never uses another file', async () => {
     for (const other of [Buffer.alloc(wordBytes.length), Buffer.concat([wordBytes, wordBytes])]) {
       const fetch: Fetch = async () => new Response(new Uint8Array(other))

@@ -161,6 +161,9 @@ final class ModelFetch: NSObject, URLSessionDataDelegate {
 
     private func check(_ model: Model) {
         if !HearCore.accept(model.file) {
+            // Another file than the one expected: the copy is asked next, as on a computer. Only
+            // when two came wrong does it end.
+            place += 1
             refused += 1
             if refused == 2 { return end("damaged") }
         }

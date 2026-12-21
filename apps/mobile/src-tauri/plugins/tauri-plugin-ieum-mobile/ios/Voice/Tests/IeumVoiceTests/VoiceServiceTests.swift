@@ -49,7 +49,12 @@ final class VoiceServiceTests: XCTestCase {
         if let kept = ProcessInfo.processInfo.environment["IEUM_VOICE_OUT"] {
             let sessions = root.appendingPathComponent("sessions")
             for name in (try? FileManager.default.contentsOfDirectory(atPath: sessions.path)) ?? [] {
-                let to = URL(fileURLWithPath: kept).appendingPathComponent(name)
+                // A test run again keeps each of its notes.
+                var (to, again) = (URL(fileURLWithPath: kept).appendingPathComponent(name), 1)
+                while FileManager.default.fileExists(atPath: to.path) {
+                    again += 1
+                    to = URL(fileURLWithPath: kept).appendingPathComponent("\(name)-\(again)")
+                }
                 try? FileManager.default.copyItem(at: sessions.appendingPathComponent(name), to: to)
             }
         }
@@ -263,7 +268,9 @@ final class VoiceServiceTests: XCTestCase {
         wait("opened anew") { input.opened.count > 3 }
         wait("no longer kept awake") { awake.value == 0 }
         XCTAssertFalse(input.alone.contains(true), "\(input.alone)")
-        XCTAssertEqual(board.notes["stopped"]?.after, VoiceRecorder.stoppedAfter)
+        XCTAssertEqual(
+            board.notes["stopped"]?.after, VoiceRecorder.stoppedAfter,
+            "opened \(input.opened), told \(news), now \(status() ?? [:])")
         _ = try finish("pulled")
     }
 
@@ -606,6 +613,48 @@ final class VoiceServiceTests: XCTestCase {
         wait("opened again") { input.opened.count == 2 }
         record(1)
         XCTAssertLessThan(gaps(try finish("reset")).map(\.ms).reduce(0, +), 600)
+    }
+
+    /// The sound service is reset while the microphone the core asked for after a break has given no
+    /// sound yet. It was taken for one that does not work, and with no other left there was none for
+    /// seconds.
+    func testOpensAnewWhenTheServiceIsResetBeforeTheFirstSound() throws {
+        input.present = [
+            VoiceMicrophone(id: "headset", name: "Earphones"),
+            VoiceMicrophone(id: "phone", name: "iPhone"),
+        ]
+        try begin("reset-early")
+        record(1)
+        input.present = [VoiceMicrophone(id: "phone", name: "iPhone")]
+        NotificationCenter.default.post(name: AVAudioSession.routeChangeNotification, object: nil)
+        input.firstSoundAfter = 0.5
+        input.breakOff()
+        wait("the phone's own asked for") { input.opened.last == "phone" }
+        input.firstSoundAfter = 0.04
+        NotificationCenter.default.post(
+            name: AVAudioSession.mediaServicesWereResetNotification, object: nil)
+        wait("opened again") { input.opened.filter { $0 == "phone" }.count == 2 }
+        record(1)
+        XCTAssertLessThan(gaps(try finish("reset-early")).map(\.ms).reduce(0, +), 1_000)
+    }
+
+    /// The last piece of the engine that a reset ended comes after the stream was opened again. It is
+    /// older than the opening and left out: taken as the new stream's first sound it closed the break at
+    /// once, and the sound lost while the engine started was not written down.
+    func testALatePieceOfAnEngineThatIsGoneIsLeftOut() throws {
+        try begin("late-piece")
+        record(1)
+        input.lateLastPiece = true
+        input.openTakes = 0.15
+        NotificationCenter.default.post(
+            name: AVAudioSession.mediaServicesWereResetNotification, object: nil)
+        wait("opened again") { input.opened.count == 2 }
+        record(1)
+        input.lateLastPiece = false
+        input.openTakes = 0
+        let lost = gaps(try finish("late-piece")).map(\.ms).reduce(0, +)
+        XCTAssertGreaterThanOrEqual(lost, 140, "the time the engine took to start")
+        XCTAssertLessThan(lost, 600)
     }
 
     private func heard() -> String? {

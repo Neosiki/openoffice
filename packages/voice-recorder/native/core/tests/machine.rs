@@ -210,6 +210,7 @@ impl Sim {
         self.event(Event::Opened {
             number: self.number,
             device: device(id),
+            restarted: false,
         });
     }
 
@@ -1088,6 +1089,7 @@ fn late_news_about_an_older_stream_changes_nothing() {
         Event::Opened {
             number: old,
             device: device("ghost"),
+            restarted: false,
         },
     ] {
         s.event(e);
@@ -1366,6 +1368,7 @@ fn nothing_yet(chosen: Option<&str>) -> Sim {
     s.event(Event::Opened {
         number: s.number,
         device: device("a"),
+        restarted: false,
     });
     s.clear();
     s.zero = true;
@@ -1457,6 +1460,7 @@ fn a_notice_about_one_microphone_is_not_held_against_the_next() {
     s.event(Event::Opened {
         number: s.number,
         device: device("b"),
+        restarted: false,
     });
     assert!(!s.m.no_sound());
     s.clear();
@@ -1763,4 +1767,128 @@ fn the_names_other_programs_use() {
         serde_json::json!({"type":"notify","notice":
             {"type":"not-recording","reason":"call","lengthMs":9}})
     );
+}
+
+#[test]
+fn a_chosen_microphone_the_system_no_longer_lists_is_not_asked_for_beside_others() {
+    let mut s = with_usb();
+    s.event(devices(&["built-in"]));
+    s.lost();
+    assert_eq!(s.opens, [Some("built-in".into())]);
+    // Lost again before it gave sound: the one pulled out is not tried, the rest begins at once.
+    s.lost();
+    assert_eq!(s.opens, [Some("built-in".into())]);
+    assert_eq!(s.m.state(), State::WaitingMicrophone);
+    s.silent(3_100);
+    assert_eq!(s.opens, [Some("built-in".into()), Some("built-in".into())]);
+    s.record(1_000);
+    assert_eq!(s.m.state(), State::Recording);
+}
+
+#[test]
+fn a_stream_opened_again_before_its_sound_gets_the_whole_time_anew() {
+    let mut s = Sim::new(Platform::Computer, Some("usb"));
+    s.event(devices(&["built-in", "usb"]));
+    s.opened("usb");
+    s.clear();
+    s.silent(7_000);
+    // The system's side opened the same stream again.
+    s.opened("usb");
+    s.silent(7_000);
+    assert!(s.opens.is_empty(), "eight seconds from the second time");
+    s.silent(1_500);
+    assert_eq!(s.opens, [Some("built-in".into())]);
+}
+
+#[test]
+fn a_microphone_that_names_itself_late_still_gives_way_eight_seconds_after_it_was_asked_for() {
+    let mut s = Sim::new(Platform::Computer, Some("usb"));
+    s.event(devices(&["built-in", "usb"]));
+    s.clear();
+    s.silent(3_000);
+    s.opened("usb");
+    s.silent(5_100);
+    assert_eq!(s.opens, [Some("built-in".into())]);
+}
+
+#[test]
+fn a_stream_opened_again_and_again_without_sound_gives_way_after_twice_the_time() {
+    let mut s = Sim::new(Platform::Computer, Some("usb"));
+    s.event(devices(&["built-in", "usb"]));
+    s.opened("usb");
+    s.clear();
+    for _ in 0..5 {
+        s.silent(3_000);
+        s.opened("usb");
+    }
+    s.silent(900);
+    assert!(s.opens.is_empty());
+    s.silent(200);
+    assert_eq!(
+        s.opens,
+        [Some("built-in".into())],
+        "sixteen seconds after it was asked for"
+    );
+}
+
+#[test]
+fn a_chosen_microphone_the_system_leaves_out_is_asked_for_after_a_rest() {
+    let mut s = with_usb();
+    s.event(devices(&["built-in"]));
+    s.lost();
+    assert_eq!(s.opens, [Some("built-in".into())]);
+    s.fails(OpenError::Failed);
+    assert_eq!(s.m.state(), State::WaitingMicrophone);
+    s.silent(3_100);
+    s.fails(OpenError::Failed);
+    assert_eq!(
+        s.opens,
+        [
+            Some("built-in".into()),
+            Some("built-in".into()),
+            Some("usb".into())
+        ],
+        "the one in use that the system does not list"
+    );
+    s.opened("usb");
+    s.record(1_000);
+    assert_eq!(s.m.state(), State::Recording);
+}
+
+#[test]
+fn a_stream_started_again_writes_down_what_it_lost_meanwhile() {
+    let mut s = Sim::computer();
+    // The system stopped the stream and it was started again, and 43 ms of sound are gone.
+    s.event(Event::Opened {
+        number: s.number,
+        device: device("built-in"),
+        restarted: true,
+    });
+    s.t += 143;
+    assert!(s.piece());
+    s.record(1_000);
+    assert_eq!(s.gaps(), [(5_000, 43, Reason::Microphone)]);
+    // Said again of a stream that only moved, nothing is written.
+    let mut s = Sim::computer();
+    s.event(Event::Opened {
+        number: s.number,
+        device: device("built-in"),
+        restarted: false,
+    });
+    s.record(1_000);
+    assert!(s.gaps().is_empty());
+}
+
+#[test]
+fn a_stream_started_again_without_missing_anything_is_no_break() {
+    let mut s = Sim::computer();
+    s.event(Event::Opened {
+        number: s.number,
+        device: device("built-in"),
+        restarted: true,
+    });
+    s.t += 103;
+    assert!(s.piece());
+    s.record(1_000);
+    assert!(s.gaps().is_empty(), "3 ms is how exact the stamps are");
 }

@@ -9,6 +9,8 @@ export interface Unread {
 export interface Measured {
   jumps: SoundJump[]
   unread: Unread[]
+  /** A jump the last window shows, that no window after it agrees with. */
+  doubtful?: SoundJump[]
 }
 export interface SessionGap {
   atMs: number
@@ -25,4 +27,4 @@ export function measure(samples: Int16Array): Measured
 export function compare(
   session: { durationMs: number; gaps: SessionGap[] },
   measured: Measured,
-): { places: GapPlace[]; wrong: GapPlace[]; unread: Unread[] }
+): { places: GapPlace[]; wrong: GapPlace[]; unread: Unread[]; doubted: GapPlace[] }

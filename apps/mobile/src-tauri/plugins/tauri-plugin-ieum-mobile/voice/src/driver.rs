@@ -493,9 +493,14 @@ fn numbered(command: Command, base: u64) -> Command {
 /// The other way round. `None`: about a stream from before a fall.
 fn renumbered(event: Event, base: u64) -> Option<Event> {
     Some(match event {
-        Event::Opened { number, device } => Event::Opened {
+        Event::Opened {
+            number,
+            device,
+            restarted,
+        } => Event::Opened {
             number: number.checked_sub(base)?,
             device,
+            restarted,
         },
         Event::OpenFailed { number, why } => Event::OpenFailed {
             number: number.checked_sub(base)?,

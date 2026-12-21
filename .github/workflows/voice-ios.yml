@@ -11,6 +11,8 @@ on:
 
 permissions:
   contents: read
+  # Only to say how long a job waited for its runner.
+  actions: read
 
 concurrency:
   group: voice-ios-${{ github.ref }}
@@ -21,9 +23,18 @@ env:
 
 jobs:
   recorder:
-    runs-on: macos-15
-    timeout-minutes: 45
+    # The arm64 Macs are often not to be had (see mac-build.yml).
+    runs-on: macos-15-intel
+    # Rust builds slowly on these, and the earphones are pulled out 30 times.
+    timeout-minutes: 120
     steps:
+      - name: Which runner, after how long
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          echo "runner: $RUNNER_NAME ($(uname -m))"
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/attempts/$GITHUB_RUN_ATTEMPT/jobs" \
+            --jq '.jobs[] | "\(.name): queued \(.created_at), started \(.started_at)"' || true
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
@@ -40,12 +51,22 @@ jobs:
           path: |
             ${{ runner.temp }}/voice/*.log
             ${{ runner.temp }}/voice/notes/**/session.json
+            ${{ runner.temp }}/voice/notes/**/audio/*.opus
           retention-days: 7
 
   app:
+    # Tauri builds the app for an Intel simulator against the iPhone SDK, where ring does not compile:
+    # this one waits for an arm64 Mac, and says how long.
     runs-on: macos-15
     timeout-minutes: 75
     steps:
+      - name: Which runner, after how long
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          echo "runner: $RUNNER_NAME ($(uname -m))"
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/attempts/$GITHUB_RUN_ATTEMPT/jobs" \
+            --jq '.jobs[] | "\(.name): queued \(.created_at), started \(.started_at)"' || true
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
@@ -57,7 +78,7 @@ jobs:
       - uses: dtolnay/rust-toolchain@4cda84d5c5c54efe2404f9d843567869ab1699d4 # stable branch, 2026-07
         with:
           toolchain: stable
-          targets: aarch64-apple-ios-sim,aarch64-apple-ios
+          targets: x86_64-apple-ios,aarch64-apple-ios-sim,aarch64-apple-ios
       - run: npm ci
       - name: Run the recorder inside the app
         run: $VOICE/app-test.sh "$RUNNER_TEMP/voice"

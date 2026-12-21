@@ -28,6 +28,11 @@ final class VoiceRecorder {
     /// chosen microphone is given a try. The core expects the old one to run on beside it, which an
     /// iPhone cannot do. So what the new one hears counts for both, and nothing is lost meanwhile.
     private let numbers = Locked<[UInt64]>([])
+    /// When the microphone was last opened, set once it is open and before the core is told. What comes
+    /// after that and was captured before it came from an engine that is gone: its last piece may come
+    /// late, and taken as the new stream's first sound it would close the break at once. What comes
+    /// while it opens is the old stream's, and reaches the core before the break begins.
+    private let openedAt = Locked<Int64>(0)
     private var device: String?
     /// The microphone to go back to when the try fails.
     private var before: String??
@@ -93,7 +98,9 @@ final class VoiceRecorder {
         let core = self.core
         let numbers = self.numbers
         let fresh = self.fresh
+        let openedAt = self.openedAt
         input.heard = { [weak self] sound in
+            guard sound.bootMs > openedAt.value else { return }
             let all = numbers.value
             // Zeros of a new microphone are no sound of the old one, but a break.
             let heard = all.count > 1 && sound.isSilent ? all.suffix(1) : all[...]
@@ -209,6 +216,7 @@ final class VoiceRecorder {
         }
         do {
             let microphone = try trying ? input.open(id, texts, alone: alone) : open(id)
+            openedAt.value = VoiceCore.bootMs
             device = id
             fresh.value = .nothing
             numbers.value.append(wanted)
@@ -298,8 +306,9 @@ final class VoiceRecorder {
         seek()
         do {
             let microphone = try input.open(device, texts, alone: alone)
+            openedAt.value = VoiceCore.bootMs
             fresh.value = .nothing
-            core.tell("opened", ["number": current, "device": microphone.json])
+            core.tell("opened", ["number": current, "device": microphone.json, "restarted": true])
         } catch {
             lost()
         }
@@ -347,10 +356,12 @@ final class VoiceRecorder {
         on(AVAudioSession.interruptionNotification) { $0.interruption($1) }
         on(AVAudioSession.routeChangeNotification) { recorder, _ in recorder.tellDevices() }
         on(AVAudioSession.mediaServicesWereResetNotification) { recorder, _ in
-            // Everything the sound system had given is dead.
+            // Everything the sound system had given is dead. The same stream is opened again, as when
+            // the system stops it. Told as lost, a microphone that had not given sound yet counted as
+            // one that does not work: the next was tried, and with none left nothing for seconds.
             recorder.interrupted = false
             recorder.input.reset()
-            recorder.lost()
+            recorder.reopen()
         }
         // From iOS 27 on, also when no end of an interruption was told. By its name, because the
         // system this is built for does not know it yet.
@@ -371,8 +382,10 @@ final class VoiceRecorder {
         switch info["AVAudioSessionInterruptionReasonKey"] as? UInt {
         case 1, 4:
             // The app had been stopped for a while, or the microphone's route is gone. Nobody else
-            // has the microphone, and no word will come that it is free.
-            lost()
+            // has the microphone, and no word will come that it is free. Opened again at once, as after
+            // a reset: told as lost while the microphone had given no sound yet, it would count as one
+            // that does not work. In a call it is lost as before: reopen() waits for the call.
+            if interrupted { lost() } else { reopen() }
         case let reason:
             interrupted = true
             taken = true
