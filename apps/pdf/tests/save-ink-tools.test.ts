@@ -65,6 +65,7 @@ vi.mock('../src/main/font-locate', async () => {
   }
 })
 
+import { applyAnnotDeletesWithRewrites } from '../src/main/annot-delete'
 import { applySaveRequest, saveRequestHasEdits } from '../src/main/save-pdf'
 import { pdfDateString } from '../src/main/annot-write'
 import { readFreeTextAnnots } from '../src/main/freetext-annot'
@@ -554,5 +555,91 @@ describe('what counts as an edit', () => {
     expect(saveRequestHasEdits(request({ pageMargins: [{ pageIndex: 0, remove: true }] }))).toBe(
       true,
     )
+  })
+})
+
+describe('a rewrite never loses the old annotation', () => {
+  const otherBox: AnnotSpec = {
+    subtype: 'FreeText',
+    rect: [70, 600, 200, 640],
+    contents: 'old note',
+    author: 'Reviewer',
+  }
+  const boxDelete = (objNum: number) => ({
+    pageIndex: 0,
+    objNum,
+    subtype: 'freetext' as const,
+    rect: otherBox.rect,
+    contents: 'old note',
+    replaceKey: 't',
+  })
+  const newBox = (text: string): Extract<DrawingInput, { kind: 'freetext' }> => ({
+    kind: 'freetext',
+    pageIndex: 0,
+    rect: otherBox.rect,
+    text,
+    fontSize: 12,
+    color: [0, 0, 0],
+    bold: false,
+    font: 'arial',
+    replaces: 't',
+  })
+
+  it('keeps another app text box when its replacement cannot be drawn', async () => {
+    const { bytes, objNums } = await buildAnnotPdf([otherBox])
+    const out = await applySaveRequest(
+      bytes,
+      request({ annotDeletes: [boxDelete(objNums[0]!)], drawings: [newBox('漢字')] }),
+    )
+    expect(out.skippedRewrites).toEqual([
+      { replaceKey: 't', pageIndex: 0, objNum: objNums[0]!, reason: 'undrawable' },
+    ])
+    expect(out).not.toHaveProperty('skippedFreeTexts')
+    const annots = await readAnnots(out.bytes)
+    expect(annots.map((a) => a.objNum)).toEqual(objNums)
+    expect(stringOf(annots[0]!.dict, 'Contents')).toBe('old note')
+  })
+
+  it('keeps the old ink when a replacement has no usable path, even beside a good one', async () => {
+    const { bytes, objNums } = await buildAnnotPdf([OTHER_INK])
+    for (const bad of [
+      inkDrawing({ tool: 'ballpoint', paths: [[1, 2, 3]], replaces: 'k1' }),
+      inkDrawing({ paths: [[5, 5]], replaces: 'k1' }),
+    ]) {
+      const out = await applySaveRequest(
+        bytes,
+        request({
+          annotDeletes: [deleteOf(objNums[0]!, 'k1')],
+          drawings: [inkDrawing({ tool: 'ballpoint', replaces: 'k1' }), bad],
+        }),
+      )
+      expect(out.skippedRewrites).toEqual([
+        { replaceKey: 'k1', pageIndex: 0, objNum: objNums[0]!, reason: 'undrawable' },
+      ])
+      const annots = await readAnnots(out.bytes)
+      expect(annots.map((a) => a.objNum)).toEqual(objNums)
+      expect(inkListOf(annots[0]!.dict)).toEqual(OTHER_INK.inkList)
+    }
+  })
+
+  it('counts two deletes of one annotation under one key once', async () => {
+    const { bytes, objNums } = await buildAnnotPdf([OTHER_INK])
+    const twice = [deleteOf(objNums[0]!, 'k1'), deleteOf(objNums[0]!, 'k1')]
+    const stage = await applyAnnotDeletesWithRewrites(bytes, twice)
+    expect(stage.rewriteFailures).toEqual([])
+    expect([...stage.succeededReplaceKeys]).toEqual(['k1'])
+
+    const out = await applySaveRequest(
+      bytes,
+      request({
+        annotDeletes: twice,
+        drawings: [inkDrawing({ tool: 'ballpoint', paths: [[10, 10, 40, 40]], replaces: 'k1' })],
+      }),
+    )
+    expect(out).not.toHaveProperty('skippedRewrites')
+    const annots = await readAnnots(out.bytes)
+    expect(annots).toHaveLength(1)
+    expect(inkListOf(annots[0]!.dict)).toEqual([[10, 10, 40, 40]])
+    expect(stringOf(annots[0]!.dict, 'T')).toBe('Other App')
   })
 })

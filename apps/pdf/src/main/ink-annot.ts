@@ -95,6 +95,14 @@ function preparePaths(d: InkDrawingInput): PreparedPath[] {
   return out
 }
 
+/**
+ * Whether `addInkAnnot` would write anything for this drawing (at least one usable
+ * path); the save checks a rewrite's ink before deleting the old annotation.
+ */
+export function inkDrawingWritable(d: InkDrawingInput): boolean {
+  return Array.isArray(d.paths) && preparePaths(d).length > 0
+}
+
 /** True when every point of the path is the same point (a dot). */
 function isDot(points: readonly number[]): boolean {
   for (let i = 2; i < points.length; i += 2) {

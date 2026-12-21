@@ -2029,6 +2029,8 @@ function registerPdfIpc(): void {
         skippedImageEdits,
         skippedAnnotMoves,
         skippedRewrites,
+        skippedFreeTexts,
+        skippedPageMargins,
       } = await writeOwnFile(e.sender.id, target, () =>
         restoredSource
           ? savePdfBytesToPath(restoredSource, target, request)
@@ -2069,6 +2071,8 @@ function registerPdfIpc(): void {
         ...(skippedImageEdits.length > 0 ? { skippedImageEdits } : {}),
         ...(skippedAnnotMoves?.length ? { skippedAnnotMoves } : {}),
         ...(skippedRewrites?.length ? { skippedRewrites } : {}),
+        ...(skippedFreeTexts?.length ? { skippedFreeTexts } : {}),
+        ...(skippedPageMargins?.length ? { skippedPageMargins } : {}),
       }
     } catch (err) {
       return { ok: false, error: err instanceof Error ? err.message : String(err) }

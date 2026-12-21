@@ -317,6 +317,17 @@ function validBox(d: FreeTextDrawing): boolean {
   return Object.prototype.hasOwnProperty.call(FREETEXT_FONT_NAMES, d.font)
 }
 
+/**
+ * Why `writeFreeTextAnnots` would skip this box, judged before anything is written
+ * (the save checks a rewrite's box before deleting the old one), or null when it
+ * would be drawn. Only an embedding failure cannot be foreseen here.
+ */
+export function freeTextProblem(d: FreeTextDrawing): FreeTextSkipReason | null {
+  if (!validBox(d)) return 'invalid'
+  if (!d.text.trim()) return 'empty-text'
+  return resolveFace(d.text, d.font, d.bold) ? null : 'undrawable'
+}
+
 /** The face a box draws with: the chosen font (bold file first), else a fallback */
 function resolveFace(
   text: string,

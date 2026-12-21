@@ -9,7 +9,9 @@
 import type {
   AnnotMoveFailure,
   AnnotRewriteFailure,
+  FreeTextFailure,
   ImageEditFailure,
+  PageMarginFailure,
   SavePdfRequest,
   TextEditFailure,
   TextEditInput,
@@ -19,7 +21,6 @@ import type {
 import { ensureWasm } from './assets'
 import { ensureBundledFonts } from './fonts'
 import { SAVE_SINK_DIR, vfsDelete, vfsGet } from './node-shims/vfs'
-import type { FreeTextFailure, PageMarginFailure } from '../../../../../../pdf/src/main/save-pdf'
 
 const savePdf = () => import('../../../../../../pdf/src/main/save-pdf')
 const textEdit = () => import('../../../../../../pdf/src/main/text-edit')

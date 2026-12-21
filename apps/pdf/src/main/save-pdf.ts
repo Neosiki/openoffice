@@ -30,6 +30,8 @@ import type {
   AnnotMoveFailure,
   AnnotRewriteFailure,
   BlankPageInput,
+  FreeTextFailure,
+  PageMarginFailure,
   DrawingInput,
   OutlineEntryInput,
   FormFieldInput,
@@ -49,8 +51,8 @@ import { writePdfAtomically } from './atomic-write'
 import { redactPdf } from './redaction'
 import { appendAnnot, pdfDateString, setVisualSignatureMetadata, stringAsRead } from './annot-write'
 import type { AnnotDeletesOutcome } from './annot-delete'
-import type { FreeTextDrawing, FreeTextSkipReason } from './freetext-annot'
-import { addInkAnnot } from './ink-annot'
+import type { FreeTextDrawing } from './freetext-annot'
+import { addInkAnnot, inkDrawingWritable } from './ink-annot'
 import { drawNotePaper } from './note-paper'
 import { applyPageMargin } from './page-margin'
 import { markSignature } from './signature-mark'
@@ -1521,24 +1523,6 @@ export interface SavePdfSkips {
   skippedPageMargins?: PageMarginFailure[]
 }
 
-/** An annotation text box the save could not write (nothing of it is in the file) */
-export interface FreeTextFailure {
-  /** Position in the request's drawings */
-  drawingIndex: number
-  pageIndex: number
-  reason: FreeTextSkipReason
-}
-
-/** A page margin entry the save did not apply; the page keeps its boxes */
-export interface PageMarginFailure {
-  /** Position in the request's pageMargins */
-  marginIndex: number
-  pageIndex: number
-  /** not-found: no such page; not-expanded / box-changed: removePageMargin's refusal;
-      invalid: a grow the margin writer refused (side or amount) */
-  reason: 'not-found' | 'not-expanded' | 'box-changed' | 'invalid'
-}
-
 /** Original page index → index in the saved file (after this request's deletions/reorder);
     null = the page is gone from the output */
 function finalPageIndex(request: SavePdfRequest, p: number): number | null {
@@ -1783,6 +1767,35 @@ async function appendBlankPages(bytes: Uint8Array, blanks: BlankPageInput[]): Pr
 }
 
 /**
+ * Rewrite keys with a replacing drawing the writers would skip: a text box they
+ * cannot draw (bad box, empty, or chars no face has) or ink without one usable
+ * path. The whole key is refused, so neither half of the rewrite happens. (A font
+ * that fails to embed can only show while writing; that box is reported then.)
+ */
+async function unwritableRewriteKeys(drawings: readonly DrawingInput[]): Promise<Set<string>> {
+  const keys = new Set<string>()
+  const finite = (v: unknown) => typeof v === 'number' && Number.isFinite(v)
+  for (const d of drawings) {
+    const key = 'replaces' in d ? d.replaces : undefined
+    if (key === undefined || keys.has(key)) continue
+    let writable = true
+    if (d.kind === 'freetext') {
+      const { freeTextProblem } = await import('./freetext-annot')
+      writable = freeTextProblem(d) === null
+    } else if (d.kind === 'ink') {
+      writable =
+        d.tool !== undefined
+          ? inkDrawingWritable(d)
+          : // the old writer draws the paths of two points or more
+            Array.isArray(d.paths) &&
+            d.paths.some((p) => Array.isArray(p) && p.length >= 4 && p.every(finite))
+    }
+    if (!writable) keys.add(key)
+  }
+  return keys
+}
+
+/**
  * The drawings this save writes, with their positions in the request (spec S13 "a
  * rewrite is one unit"): a drawing whose `replaces` key did not succeed in the delete
  * stage is dropped, and a key no delete of the request carries is reported as a
@@ -1857,13 +1870,31 @@ export async function applySaveRequest(
   const skippedPageMargins: PageMarginFailure[] = []
   let rewriteOutcome: Pick<AnnotDeletesOutcome, 'succeededReplaceKeys' | 'rewriteOrigins'> | null =
     null
-  if (request.annotDeletes && request.annotDeletes.length > 0) {
+  // A rewrite whose replacement cannot be written must not delete the old
+  // annotation either: such keys are refused before the delete stage
+  const unwritable = await unwritableRewriteKeys(request.drawings ?? [])
+  const deletes = (request.annotDeletes ?? []).filter(
+    (d) => d.replaceKey === undefined || !unwritable.has(d.replaceKey),
+  )
+  for (const key of unwritable) {
+    const d = request.annotDeletes?.find((x) => x.replaceKey === key)
+    // without a delete the key is reported as not found with the drawings below
+    if (d) {
+      skippedRewrites.push({
+        replaceKey: key,
+        pageIndex: d.pageIndex,
+        objNum: d.objNum,
+        reason: 'undrawable',
+      })
+    }
+  }
+  if (deletes.length > 0) {
     // First stage: the object numbers address the on-disk bytes; later pdfium
     // rewrites (text/image edits) may renumber objects. Deletes without a rewrite
     // key run exactly as applyAnnotDeletes; a keyed one reports whether its
     // replacing drawings may be written.
     const { applyAnnotDeletesWithRewrites } = await import('./annot-delete')
-    const outcome = await applyAnnotDeletesWithRewrites(bytes, request.annotDeletes)
+    const outcome = await applyAnnotDeletesWithRewrites(bytes, deletes)
     bytes = outcome.bytes
     rewriteOutcome = outcome
     skippedRewrites.push(...outcome.rewriteFailures)

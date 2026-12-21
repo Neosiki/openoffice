@@ -299,12 +299,22 @@ function checkRewriteDelete(
  * Deletes carrying a `replaceKey` are checked first: a key goes ahead only when every
  * one of its deletes matches and the annotation has no /IRT replies; otherwise none
  * of its deletes runs and the key is reported. Deletes without a key behave exactly
- * as in applyAnnotDeletes (same order, same bytes).
+ * as in applyAnnotDeletes (same order, same bytes). Within one key, deletes naming the
+ * same annotation (object number and subtype) count once: a second one would find
+ * nothing after the first removed it and fail a key whose annotation is already gone.
  */
 export function applyAnnotDeletesWithRewrites(
   bytes: Uint8Array,
-  deletes: AnnotDeleteInput[],
+  requested: AnnotDeleteInput[],
 ): Promise<AnnotDeletesOutcome> {
+  const seen = new Set<string>()
+  const deletes = requested.filter((d) => {
+    if (d.replaceKey === undefined) return true
+    const id = JSON.stringify([d.replaceKey, d.objNum, d.subtype])
+    if (seen.has(id)) return false
+    seen.add(id)
+    return true
+  })
   return chainPdfium(async () => {
     const m = (await loadPdfium()) as AnnotPdfium
     return withDocument(m, bytes, async (doc) => {
