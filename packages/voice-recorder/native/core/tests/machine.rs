@@ -1785,6 +1785,7 @@ fn a_chosen_microphone_the_system_no_longer_lists_is_not_asked_for_beside_others
 fn a_stream_opened_again_before_its_sound_gets_the_whole_time_anew() {
     let mut s = Sim::new(Platform::Computer, Some("usb"));
     s.event(devices(&["built-in", "usb"]));
+    s.opened("usb");
     s.clear();
     s.silent(7_000);
     // The system's side opened the same stream again.
@@ -1793,4 +1794,59 @@ fn a_stream_opened_again_before_its_sound_gets_the_whole_time_anew() {
     assert!(s.opens.is_empty(), "eight seconds from the second time");
     s.silent(1_500);
     assert_eq!(s.opens, [Some("built-in".into())]);
+}
+
+#[test]
+fn a_microphone_that_names_itself_late_still_gives_way_eight_seconds_after_it_was_asked_for() {
+    let mut s = Sim::new(Platform::Computer, Some("usb"));
+    s.event(devices(&["built-in", "usb"]));
+    s.clear();
+    s.silent(3_000);
+    s.opened("usb");
+    s.silent(5_100);
+    assert_eq!(s.opens, [Some("built-in".into())]);
+}
+
+#[test]
+fn a_stream_opened_again_and_again_without_sound_gives_way_after_twice_the_time() {
+    let mut s = Sim::new(Platform::Computer, Some("usb"));
+    s.event(devices(&["built-in", "usb"]));
+    s.opened("usb");
+    s.clear();
+    for _ in 0..5 {
+        s.silent(3_000);
+        s.opened("usb");
+    }
+    s.silent(900);
+    assert!(s.opens.is_empty());
+    s.silent(200);
+    assert_eq!(
+        s.opens,
+        [Some("built-in".into())],
+        "sixteen seconds after it was asked for"
+    );
+}
+
+#[test]
+fn a_chosen_microphone_the_system_leaves_out_is_asked_for_after_a_rest() {
+    let mut s = with_usb();
+    s.event(devices(&["built-in"]));
+    s.lost();
+    assert_eq!(s.opens, [Some("built-in".into())]);
+    s.fails(OpenError::Failed);
+    assert_eq!(s.m.state(), State::WaitingMicrophone);
+    s.silent(3_100);
+    s.fails(OpenError::Failed);
+    assert_eq!(
+        s.opens,
+        [
+            Some("built-in".into()),
+            Some("built-in".into()),
+            Some("usb".into())
+        ],
+        "the one in use that the system does not list"
+    );
+    s.opened("usb");
+    s.record(1_000);
+    assert_eq!(s.m.state(), State::Recording);
 }

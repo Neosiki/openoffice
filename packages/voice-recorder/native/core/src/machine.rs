@@ -420,6 +420,9 @@ pub struct Machine {
     trial: Option<Trial>,
     /// When the stream being opened was opened again by the system's side, before it gave sound.
     opened_again: Option<i64>,
+    /// Every listed microphone failed once and the rest began: a chosen one the system no longer lists
+    /// is asked for too from then on, until sound comes.
+    rested: bool,
     hold: Option<Hold>,
     /// What the stream in use was asked for, and the microphone other than the
     /// chosen one that worked last: it comes first when it has to be reopened.
@@ -528,6 +531,7 @@ impl Machine {
             fresh: true,
             trial: None,
             opened_again: None,
+            rested: false,
             hold: None,
             asked: None,
             worked: None,
@@ -741,6 +745,7 @@ impl Machine {
         self.end_break(start);
         self.mic = Mic::Live;
         self.attempt = 0;
+        self.rested = false;
         self.told_no_microphone = false;
         self.told_not_allowed = false;
         self.told_open_app = false;
@@ -1078,9 +1083,10 @@ impl Machine {
             list.push(self.chosen.clone());
         }
         list.extend(others);
-        // One the system no longer lists is asked for only when there is no other: it would fail,
-        // and the rest after the last one would only begin then.
-        if !there && list.is_empty() {
+        // One the system no longer lists is asked for only when there is no other, or after a round
+        // without it ended in a rest: it would fail, and the rest would only begin then. But some
+        // systems leave a microphone that is in use out of their list.
+        if !there && (list.is_empty() || self.rested) {
             list.push(self.chosen.clone());
         }
         // One that worked is not left for the chosen one unseen. That is tried
@@ -1192,6 +1198,9 @@ impl Machine {
                 self.commands.push(Command::Close { number: None });
             }
             self.mic = Mic::Waiting(now.boot_ms + self.limits.retry_ms);
+            // The list may be longer in the next round.
+            self.attempt = 0;
+            self.rested = true;
             if !self.told_no_microphone {
                 self.told_no_microphone = true;
                 self.notify(Notice::NoMicrophone);
@@ -1337,7 +1346,10 @@ impl Machine {
             return;
         }
         // Opened again before it gave sound (the system had stopped it): it gets the whole time anew.
-        if let Mic::Opening(_) = self.mic {
+        // Not the first time it says so: that only names it, and the time counts from the asking.
+        if self.named
+            && let Mic::Opening(_) = self.mic
+        {
             self.opened_again = Some(now.boot_ms);
         }
         if self.named {
@@ -1510,7 +1522,9 @@ impl Machine {
                 }
             }
             Mic::Opening(since)
-                if now_ms - self.opened_again.map_or(since, |t| t.max(since))
+                // Opened again and again without sound, it still gives way: at most twice the time.
+                if now_ms - (self.opened_again)
+                    .map_or(since, |t| t.clamp(since, since + self.limits.open_ms))
                     > self.limits.open_ms =>
             {
                 self.begin_break(Reason::Microphone, now);
