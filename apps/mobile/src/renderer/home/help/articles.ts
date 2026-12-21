@@ -2,7 +2,7 @@
 import { hasVoiceNotes } from '../../editors/voice/released'
 import type { MobileStringKey } from '../../i18n'
 
-export type HelpArticleId = 'open' | 'edit' | 'recovery' | 'share' | 'flow' | 'ai' | 'voice'
+export type HelpArticleId = 'open' | 'edit' | 'recovery' | 'share' | 'flow' | 'ink' | 'ai' | 'voice'
 
 export interface HelpArticle {
   readonly id: HelpArticleId
@@ -41,6 +41,25 @@ export const HELP_ARTICLES: readonly HelpArticle[] = [
     id: 'flow',
     titleKey: 'homeHelpFlowTitle',
     bodyKeys: ['homeHelpFlowBody1', 'homeHelpFlowBody2', 'homeHelpFlowBody3'],
+  },
+  {
+    id: 'ink',
+    titleKey: 'homeHelpInkTitle',
+    bodyKeys: [
+      'homeHelpInkBody1',
+      'homeHelpInkBody2',
+      'homeHelpInkBody3',
+      'homeHelpInkBody4',
+      'homeHelpInkBody5',
+      'homeHelpInkBody6',
+      'homeHelpInkBody7',
+      'homeHelpInkBody8',
+      'homeHelpInkBody9',
+      'homeHelpInkBody10',
+      'homeHelpInkBody11',
+      'homeHelpInkBody12',
+      'homeHelpInkBody13',
+    ],
   },
   {
     id: 'ai',

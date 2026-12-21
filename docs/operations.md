@@ -333,7 +333,20 @@ npm run test -w @genoffice/image-engine             # freshness(소스·WASM SHA
 
 - `pkg/manifest.json`의 `sourceSha256`과 `wasmSha256`이 맞지 않으면 `packages/image-engine/tests/freshness.test.ts`가 실패한다. 소스를 고친 뒤 재빌드 없이 커밋하지 않는다.
 
-## 녹음 노트의 프로그램과 엔진 (결정 0255, 0256)
+## 필기 계산 WASM(`ink-engine`) 다시 빌드하기
+
+PDF 편집기(모바일·PC)의 떨림 보정, 윤곽, 점 줄이기, 도형 인식, 지우개, 올가미, 묶음 계획을 맡는 `packages/ink-engine/rust`는 미리 빌드해 `packages/ink-engine/pkg/`에 커밋해 둔다. 일반 앱 빌드와 CI는 `wasm-pack`을 돌리지 않는다. `packages/ink-engine/rust/src/**/*.rs`, `Cargo.toml`, `Cargo.lock`을 고쳤을 때만 다시 빌드한다.
+
+```bash
+cargo test --manifest-path packages/ink-engine/rust/Cargo.toml   # CI가 돌리지 않는다. 먼저 돌린다
+node tools/build-ink-engine.mjs                   # wasm-pack --target web --release(SIMD 끔) → 경로 치환·누출 검사 → pkg/manifest.json 갱신
+npm run test -w @genoffice/ink-engine             # freshness(소스·WASM SHA-256), 경로 누출, WASM 왕복, Vite 번들 시험
+```
+
+- `pkg/manifest.json`의 `sourceSha256`과 `wasmSha256`이 맞지 않으면 `packages/ink-engine/tests/freshness.test.ts`가 실패한다. 소스를 고친 뒤 재빌드 없이 커밋하지 않는다.
+- `cargo`가 만든 `packages/ink-engine/rust/target/`은 커밋하지 않는다(`packages/ink-engine/.gitignore`).
+
+## 녹음 노트의 프로그램과 엔진 (결정 0260, 0261)
 
 녹음 노트는 켜져 있다(`apps/voice/release.json`). 개발 실행에서는 프로그램과 엔진을 직접 만들어야 한다. Rust와 CMake가 필요하다. Windows에서는 Visual Studio Build Tools에 든 CMake와 Ninja를 빌드 스크립트가 찾아 쓰고, Linux에는 ALSA 헤더(`libasound2-dev`)도 있어야 한다.
 

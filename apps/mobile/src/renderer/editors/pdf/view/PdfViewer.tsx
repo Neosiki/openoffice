@@ -14,7 +14,11 @@ import {
   type CSSProperties,
   type ReactNode,
 } from 'react'
-import { pdfRectToCss, type PageGeom } from '../../../../../../pdf/src/renderer/annotations'
+import {
+  geomDispSize,
+  pdfRectToCss,
+  type PageGeom,
+} from '../../../../../../pdf/src/renderer/annotations'
 import { clampScale } from '../../../../../../pdf/src/renderer/view-config'
 import { fitsWidth, useFloatingReporter, useFloatingSurface } from '../../../ds'
 import {
@@ -29,9 +33,12 @@ import {
   visiblePageRange,
   type PdfPageLayout,
 } from './layout'
-import { pdfPageDisplaySize, pdfPageGeom, type PdfOpenedDocument } from './model'
+import { pdfPageGeom, type PdfOpenedDocument } from './model'
+import { grownPageGeom, type PageGrowth } from './pageGrowth'
+import { pendingPageGeom, slotIndex, type PdfPageSlots } from './pendingPages'
 import { PdfFastScrollbar } from './PdfFastScrollbar'
 import { PdfLinkLayer } from './PdfLinkLayer'
+import { PdfNotePaper } from './PdfNotePaper'
 import { PdfPageCanvas } from './PdfPageCanvas'
 import { PdfTextSelection, type PdfSelectionOptions } from './PdfTextSelection'
 
@@ -63,6 +70,8 @@ export interface PdfPageOverlayContext {
   readonly height: number
   /** The page is in the render window (its bitmap is drawn). */
   readonly rendered: boolean
+  /** A page added while editing, not in the file yet (see `PdfViewerProps.pageSlots`). */
+  readonly pending?: true
 }
 
 type PdfRect = readonly [number, number, number, number]
@@ -73,14 +82,28 @@ export interface PdfPageHits {
   readonly activeRects: readonly PdfRect[]
 }
 
+/**
+ * Writing with a pen straight from view mode (spec S4): every pointer that goes down on a page is
+ * shown here first (capture phase); the handler keeps the pens it writes with.
+ */
+export interface PdfPenDirect {
+  pageDown(event: PointerEvent, page: HTMLElement, pageIndex: number): void
+  /** The text selection's answer to a pen's long press: a word was picked (true) or none. */
+  holdResult(pointerId: number, word: boolean): void
+}
+
 export interface PdfViewerHandle {
+  /** Pages are named by their 0-based original index everywhere in this handle. */
   scrollToPage(pageIndex: number): void
   /** Brings a PDF user-space rect of a page into view (a third from the top). */
   scrollToPageRect(pageIndex: number, rect: PdfRect): void
   fitToWidth(): void
   getScale(): number
   getCurrentPage(): number
-  /** Pages drawn right now (the render window), null before the first layout. */
+  /**
+   * Pages drawn right now (the render window) as positions in the shown column, null before the
+   * first layout. The positions are the page indices while no page is pending.
+   */
   getRenderWindow(): { first: number; last: number } | null
 }
 
@@ -98,9 +121,22 @@ export interface PdfViewerProps {
   readonly hits?: ReadonlyMap<number, PdfPageHits>
   /** Unsaved rotations (clockwise degrees) by page; none while viewing. */
   readonly rotationDeltas?: ReadonlyMap<number, number>
+  /** Unsaved page margins by page (spec S11): the page box grows, the new part is paper. */
+  readonly pageGrowth?: ReadonlyMap<number, PageGrowth>
+  /**
+   * Pages added while editing (spec S11 "note pages") and where they show; left out, the
+   * document's pages in file order. Every other prop and callback keeps naming pages by
+   * their original index; only the scroll position (`PdfViewState.anchorPage`) and the
+   * labels count shown positions.
+   */
+  readonly pageSlots?: PdfPageSlots
   readonly annotationMode?: number
+  /** Saved annotations to leave out of each page's bitmap, by 0-based page (PdfPageCanvas) */
+  readonly hiddenAnnotIds?: ReadonlyMap<number, readonly string[]>
   readonly hideFastScrollbar?: boolean
   readonly renderPageOverlay?: (ctx: PdfPageOverlayContext) => ReactNode
+  /** View mode: a pen on a page starts writing (spec S4). */
+  readonly penDirect?: PdfPenDirect
   readonly textSelection?: PdfSelectionOptions
   readonly labels: {
     readonly page: (pageNo: number) => string
@@ -160,9 +196,13 @@ export const PdfViewer = forwardRef<PdfViewerHandle, PdfViewerProps>(function Pd
     onOpenExternalUrl,
     hits,
     rotationDeltas,
+    pageGrowth,
+    pageSlots,
     annotationMode,
+    hiddenAnnotIds,
     hideFastScrollbar,
     renderPageOverlay,
+    penDirect,
     textSelection,
     labels,
   },
@@ -195,10 +235,28 @@ export const PdfViewer = forwardRef<PdfViewerHandle, PdfViewerProps>(function Pd
   const pinchRef = useRef<PinchState | null>(null)
   const floating = useFloatingReporter()
 
-  const sizes = useMemo(
-    () => model.pages.map((_, i) => pdfPageDisplaySize(model, i, rotationDeltas?.get(i) ?? 0)),
-    [model, rotationDeltas],
+  // the shown column: original page indices top to bottom (layout arrays count positions)
+  const documentPages = model.pages.length
+  const order = useMemo(
+    () => pageSlots?.order ?? Array.from({ length: documentPages }, (_, i) => i),
+    [pageSlots, documentPages],
   )
+  const slotOf = useMemo(() => slotIndex(order), [order])
+  const pending = pageSlots?.pending
+  const slotsRef = useRef({ order, slotOf })
+  slotsRef.current = { order, slotOf }
+
+  /** The page geometry with its unsaved rotation and margin. */
+  const geomOf = useCallback(
+    (i: number) => {
+      const rotation = rotationDeltas?.get(i) ?? 0
+      const added = pending?.get(i)
+      const base = added ? pendingPageGeom(added, rotation) : pdfPageGeom(model, i, rotation)
+      return grownPageGeom(base, pageGrowth?.get(i))
+    },
+    [model, rotationDeltas, pageGrowth, pending],
+  )
+  const sizes = useMemo(() => order.map((i) => geomDispSize(geomOf(i))), [order, geomOf])
   // looks at every page: not again on each scroll render
   const fitScale = useMemo(() => fitWidthScale(sizes, viewport.width), [sizes, viewport.width])
   const scale = fitWidth && viewport.width > 0 ? fitScale : manualScale
@@ -261,9 +319,10 @@ export const PdfViewer = forwardRef<PdfViewerHandle, PdfViewerProps>(function Pd
     })
   }, [fitWidth, scale, scrollTop, layout, onViewChange])
 
+  const currentPageIndex = order[currentPage] ?? currentPage
   useEffect(() => {
-    onCurrentPageChange?.(currentPage)
-  }, [currentPage, onCurrentPageChange])
+    onCurrentPageChange?.(currentPageIndex)
+  }, [currentPageIndex, onCurrentPageChange])
 
   const fits = viewport.width === 0 || fitsWidth(scale, fitScale)
   useEffect(() => {
@@ -368,7 +427,8 @@ export const PdfViewer = forwardRef<PdfViewerHandle, PdfViewerProps>(function Pd
       const el = scrollRef.current
       const l = layoutRef.current
       if (!el || l.tops.length === 0) return
-      const page = Math.min(Math.max(pageIndex, 0), l.tops.length - 1)
+      // a page outside the column (out of range) clamps to the nearest end, as before
+      const page = slotsRef.current.slotOf.get(pageIndex) ?? (pageIndex < 0 ? 0 : l.tops.length - 1)
       floating.programScroll()
       el.scrollTop = Math.max(0, l.tops[page]! - PDF_PAGE_GAP)
       setScrollTop(el.scrollTop)
@@ -394,12 +454,12 @@ export const PdfViewer = forwardRef<PdfViewerHandle, PdfViewerProps>(function Pd
       scrollToPageRect(pageIndex, rect) {
         const el = scrollRef.current
         const l = layoutRef.current
-        if (!el || pageIndex < 0 || pageIndex >= l.tops.length) return
-        const geom = pdfPageGeom(model, pageIndex, rotationDeltas?.get(pageIndex) ?? 0)
-        const box = pdfRectToCss(geom, rect, l.scale)
+        const slot = slotsRef.current.slotOf.get(pageIndex)
+        if (!el || slot === undefined || slot >= l.tops.length) return
+        const box = pdfRectToCss(geomOf(pageIndex), rect, l.scale)
         floating.programScroll()
-        el.scrollTop = Math.max(0, l.tops[pageIndex]! + box.top - el.clientHeight / 3)
-        const left = pageLeft(l, pageIndex) + box.left
+        el.scrollTop = Math.max(0, l.tops[slot]! + box.top - el.clientHeight / 3)
+        const left = pageLeft(l, slot) + box.left
         if (left < el.scrollLeft || left + box.width > el.scrollLeft + el.clientWidth) {
           el.scrollLeft = Math.max(0, left - el.clientWidth / 4)
         }
@@ -407,10 +467,13 @@ export const PdfViewer = forwardRef<PdfViewerHandle, PdfViewerProps>(function Pd
       },
       fitToWidth,
       getScale: () => scaleRef.current,
-      getCurrentPage: () => currentPageAt(layoutRef.current, scrollTop, viewport.height),
+      getCurrentPage: () => {
+        const slot = currentPageAt(layoutRef.current, scrollTop, viewport.height)
+        return slotsRef.current.order[slot] ?? slot
+      },
       getRenderWindow: () => win,
     }),
-    [fitToWidth, floating, model, rotationDeltas, scrollToPage, scrollTop, viewport.height, win],
+    [fitToWidth, floating, geomOf, scrollToPage, scrollTop, viewport.height, win],
   )
 
   return (
@@ -427,16 +490,18 @@ export const PdfViewer = forwardRef<PdfViewerHandle, PdfViewerProps>(function Pd
           className="m-pdf-pages"
           style={{ width: layout.contentWidth, height: layout.contentHeight }}
         >
-          {sizes.map((_, i) => {
-            const rendered = inWindow(win, i)
+          {order.map((i, slot) => {
+            const rendered = inWindow(win, slot)
             const rotation = rotationDeltas?.get(i) ?? 0
-            const geom = pdfPageGeom(model, i, rotation)
-            const width = layout.widths[i]!
-            const height = layout.heights[i]!
+            const geom = geomOf(i)
+            const width = layout.widths[slot]!
+            const height = layout.heights[slot]!
             const pageHits = rendered ? hits?.get(i) : undefined
+            const added = pending?.get(i)
+            const broken = !added && model.failedPages.has(i + 1)
             const style = {
-              top: layout.tops[i],
-              left: pageLeft(layout, i),
+              top: layout.tops[slot],
+              left: pageLeft(layout, slot),
               width,
               height,
               // PDF.js sizes the text layer from this variable
@@ -449,10 +514,24 @@ export const PdfViewer = forwardRef<PdfViewerHandle, PdfViewerProps>(function Pd
                 style={style}
                 data-page={i}
                 data-rendered={rendered}
+                data-pending={added ? 'true' : undefined}
                 role="group"
-                aria-label={labels.page(i + 1)}
+                aria-label={labels.page(slot + 1)}
+                onPointerDownCapture={
+                  penDirect
+                    ? (e) => penDirect.pageDown(e.nativeEvent, e.currentTarget, i)
+                    : undefined
+                }
               >
-                {model.failedPages.has(i + 1) ? (
+                {added ? (
+                  <PdfNotePaper
+                    paper={added.paper}
+                    geom={geom}
+                    scale={scale}
+                    width={width}
+                    height={height}
+                  />
+                ) : broken ? (
                   <div className="m-pdf-page-broken">{labels.brokenPage}</div>
                 ) : (
                   <PdfPageCanvas
@@ -462,6 +541,7 @@ export const PdfViewer = forwardRef<PdfViewerHandle, PdfViewerProps>(function Pd
                     rotationDelta={rotation}
                     rendered={rendered}
                     annotationMode={annotationMode}
+                    hiddenAnnotIds={hiddenAnnotIds?.get(i)}
                   />
                 )}
                 {pageHits?.rects.map((rect, k) => (
@@ -480,7 +560,7 @@ export const PdfViewer = forwardRef<PdfViewerHandle, PdfViewerProps>(function Pd
                     data-testid="pdf-search-hit-active"
                   />
                 ))}
-                {rendered && !model.failedPages.has(i + 1) && (
+                {rendered && !added && !broken && (
                   <PdfLinkLayer
                     doc={model.proxy}
                     pageNo={i + 1}
@@ -491,7 +571,15 @@ export const PdfViewer = forwardRef<PdfViewerHandle, PdfViewerProps>(function Pd
                     internalLinkLabel={labels.internalLink}
                   />
                 )}
-                {renderPageOverlay?.({ pageIndex: i, geom, scale, width, height, rendered })}
+                {renderPageOverlay?.({
+                  pageIndex: i,
+                  geom,
+                  scale,
+                  width,
+                  height,
+                  rendered,
+                  ...(added ? { pending: true as const } : {}),
+                })}
               </div>
             )
           })}

@@ -26,8 +26,16 @@ import type { StreamWatchdog } from '../watchdog'
 import { freePartnerClient, freePartnerStop, type FreePartnerClient } from './client'
 import { fitFreePartnerRequest } from './fit'
 
-/** the service caps every answer at this many tokens */
-export const FREE_PARTNER_MAX_OUTPUT_TOKENS = 4096
+/** the most every answer may take: sent as `max_tokens`. 4096 cut long answers off (2026-12) */
+export const FREE_PARTNER_MAX_OUTPUT_TOKENS = 16384
+
+/**
+ * Sent with every request: left out, the service thinks at `none` and edits
+ * loop on the same search (2026-12). `low` keeps the thinking inside the
+ * output cap above.
+ */
+export const FREE_PARTNER_REASONING_EFFORT = 'low'
+const REASONING_BODY = { reasoning_effort: FREE_PARTNER_REASONING_EFFORT }
 
 function enabledClient(): FreePartnerClient {
   const client = freePartnerClient()
@@ -88,7 +96,7 @@ export async function streamFreePartner(
     tools,
     Math.min(maxTokens, FREE_PARTNER_MAX_OUTPUT_TOKENS),
     { ...cb, onDelta: (text) => filter.push(text) },
-    { chatFetch: request.chatFetch },
+    { chatFetch: request.chatFetch, bodyExtras: REASONING_BODY },
   )
   filter.end()
   if (filter.found) throw freePartnerStop('off_topic')
@@ -105,6 +113,7 @@ export async function chatFreePartner(
   const result = await chatOpenAiCompatible(wd, request.baseUrl, request.config, system, user, {
     chatFetch: request.chatFetch,
     maxTokens: FREE_PARTNER_MAX_OUTPUT_TOKENS,
+    bodyExtras: REASONING_BODY,
   })
   if (result.ok && isFreePartnerOffTopicAnswer(result.content ?? ''))
     throw freePartnerStop('off_topic')

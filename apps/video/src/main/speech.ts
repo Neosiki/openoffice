@@ -29,6 +29,12 @@ const questions = new Map<SpeechTab, (yes: boolean) => void>()
 /** A request may hold many recordings: after a no, a stop or a failure the rest are not asked about again. */
 const refusedAt = new Map<SpeechTab, { at: number; why: string }>()
 const SAME_REQUEST_MS = 3000
+/**
+ * What the sentence of the person's no to the model starts with, so the video
+ * server tells it from a failure (host/speech.mjs DECLINED, which takes it off
+ * before the sentence is shown): music then does not ask again in that project.
+ */
+const DECLINED = '[declined] '
 
 /** 16 kHz mono 32-bit floats */
 const SAMPLE_BYTES_PER_MS = 64
@@ -42,6 +48,10 @@ function refuse(tab: SpeechTab, why: string): never {
   refusedAt.set(tab, { at: Date.now(), why })
   throw new Error(why)
 }
+
+/** Whether the model is on this computer (music then hears new footage without asking). */
+export const speechModelHere = async (): Promise<boolean> =>
+  (await speech().models.missing([TRANSCRIBE_MODEL])).length === 0
 
 /** Deletes the model when the person says so, and ends what is using it. */
 export async function askToRemoveModel(window: BrowserWindow): Promise<void> {
@@ -79,7 +89,9 @@ export async function readySpeech(run: number, tab: SpeechTab): Promise<void> {
   questions.delete(tab)
   if (!yes) {
     tab.show({ kind: 'idle' })
-    refuse(tab, tv('speechNoModel'))
+    // called off (the panel closed, the music went) is no answer
+    if (stopped.signal.aborted) refuse(tab, tv('speechStopped'))
+    refuse(tab, DECLINED + tv('speechNoModel'))
   }
   try {
     tab.show({ kind: 'getting', done: 0 })

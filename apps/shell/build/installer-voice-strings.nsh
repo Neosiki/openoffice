@@ -1,4 +1,4 @@
-﻿; What a person is told when installing would end a recording (decision 0255).
+﻿; What a person is told when installing would end a recording (decision 0260).
 ; Picked by the installer's language at run time: a LangString would have to be
 ; set for every language the installer carries, and one left out stops the build.
 ; This file is UTF-8 with a byte order mark, so that NSIS reads it as such.

@@ -466,6 +466,7 @@ import { openDiagramChecked } from './diagram-open-gate'
 import {
   cancelVideoExport,
   configureVideoRuntime,
+  dipVideoMusic,
   exportVideo,
   requestVideoExport,
   setVideoProjectHook,
@@ -10542,6 +10543,12 @@ async function removeSpeechModel(): Promise<void> {
   if (shellWindow) await askToRemoveModel(shellWindow)
 }
 
+/** File › "Lower music under speech" on the video tab in front (video-main.ts dipVideoMusic) */
+async function dipActiveVideoMusic(): Promise<void> {
+  const tab = tabManager?.activeVideoTab()
+  if (tab) await dipVideoMusic(tab.webContents).catch((error) => console.warn('[video]', error))
+}
+
 function exportActiveVideo(): void {
   const tab = tabManager?.activeVideoTab()
   if (tab) requestVideoExport(tab.webContents)
@@ -10558,7 +10565,10 @@ function buildVideoMenu(): void {
         ...videoPreviewMenuItems(),
         { label: tv('menuExport'), click: () => exportActiveVideo() },
         ...(canHearSpeech()
-          ? [{ label: tv('speechRemove'), click: () => void removeSpeechModel() }]
+          ? [
+              { label: tv('musicDip'), click: () => void dipActiveVideoMusic() },
+              { label: tv('speechRemove'), click: () => void removeSpeechModel() },
+            ]
           : []),
         { type: 'separator' },
         {

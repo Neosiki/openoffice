@@ -29,7 +29,7 @@ apps/diagram    다이어그램(.drawio) 편집기. 빌드 때 받은 draw.io �
                 파일 형식·읽기 표·연산은 packages/drawio-model이 맡는다(결정 0103)
 apps/whiteboard 화이트보드(.whiteboard) 편집기. React/SVG 캔버스, Excalidraw 가져오기, PDF 쪽 배경, 발표 모드, AI 패널.
                 문서 모델·ZIP 저장·편집 계획·선언형 템플릿·Excalidraw 변환은 packages/whiteboard-engine(Rust WASM)이 맡는다
-apps/voice      녹음 노트(.voicenote) 편집기(결정 0255, 0256). 녹음은 따로 뜨는 프로그램이,
+apps/voice      녹음 노트(.voicenote) 편집기(결정 0260, 0261). 녹음은 따로 뜨는 프로그램이,
                 글로 옮기기는 packages/speech가 한다
 packages/ai-provider   제공자 목록, 제공자 선택 규칙, 구독 프로그램 실행부, 키 방식 제공자 연결
 packages/ai-search     검색·이미지 생성·미디어 분석 도구, 자동 호출 경로의 구독 요청 차례
@@ -57,7 +57,7 @@ packages/voice-note    녹음 노트 파일과 고치기(ZIP 읽기·쓰기, 글
                        PC와 모바일이 함께 쓴다
 packages/voice-recorder
                        녹음 프로그램 `ieum-voice-recorder`, 소리 파일을 푸는 `ieum-voice-tool`, 둘이 쓰는 Rust 핵심과
-                       앱 쪽 연결 코드. 핵심은 Android와 iPhone도 함께 쓴다(결정 0255)
+                       앱 쪽 연결 코드. 핵심은 Android와 iPhone도 함께 쓴다(결정 0260)
 packages/speech        받아쓰기와 화자 나누기. 모델 받기, 차례, 따로 뜨는 프로세스. 녹음 노트와 영상 편집기가 함께 쓴다.
                        엔진은 vendor/speech-kit이 빌드할 때 받는다
 packages/hwp5-wasm     HWP 5 OLE2 복합 문서 컨테이너 읽기·다시 쓰기·변경 추적 스트림 제거(Rust WebAssembly, 미리 빌드해 `pkg/`에 둠).
@@ -107,7 +107,7 @@ EPUB 편집기 화면 ── epub:read-chapter·apply-edits·save 등 ──→ 
 
 같은 엔진을 첨부와 파일 색인(`file-parse`의 `epubToText`), 터미널 명령어(`epub translate`·`epub status`)가 함께 쓴다.
 
-## 녹음 노트가 지나는 길 (결정 0255, 0256)
+## 녹음 노트가 지나는 길 (결정 0260, 0261)
 
 ```
 마이크 ──→ ieum-voice-recorder ──→ 작업 폴더의 audio/NNNN.opus, session.json
@@ -349,7 +349,7 @@ PDF 편집기 화면 ── pdfApi.structure.* ──→ 셸 메인(pdf-structur
 - 사용자 PC의 **Claude Code**(2.1.248 이상)와 **Codex** 프로그램. 없으면 구독 연결이 "설치되지 않음"이 되고 나머지 기능은 그대로 동작한다.
 - 무료 검색: Parallel의 무료 검색, 실패하면 DuckDuckGo.
 - GitHub 릴리스(`pblsketch/ieumoffice`): 자동 업데이트와 설치 파일 배포.
-- Hugging Face(`huggingface.co`): 녹음 노트와 영상 자막의 모델 파일. 사람이 받겠다고 했을 때 한 번 받는다(결정 0250, 0256). 영상 편집기는 설치본에서 꺼져 있다.
+- Hugging Face(`huggingface.co`): 녹음 노트와 영상 자막의 모델 파일. 사람이 받겠다고 했을 때 한 번 받는다(결정 0250, 0261). 영상 편집기는 설치본에서 꺼져 있다.
 - GitHub 릴리스(`pblsketch/ieumoffice-models`): 위 모델 파일의 사본. Hugging Face가 응답하지 않거나, 파일을 주지 않거나, 다른 파일을 줄 때만 같은 요청을 보낸다. 휴대폰은 말소리 찾는 모델까지 셋을 받고, PC는 그 모델을 빌드 때 `vendor/speech-kit/kit.json`대로 받으므로 사본을 쓰지 않는다.
 - 키 방식 제공자와 키 방식 검색·이미지 서비스, 파일 검색 재정렬 서비스, 마크다운 편집기의 이미지 올리기 대상: 사용자가 설정에 넣은 경우에만.
 - 사용자 MCP 서버(결정 0100): 사람이 등록한 서버에만, AI가 그 도구를 부를 때 닿는다. 내 PC 서버의 실행 환경은 사람이 "받기"를 눌렀을 때만 받는다. Node.js는 `nodejs.org`, uv는 `github.com/astral-sh/uv`의 릴리스, Python은 uv가 자기 목록대로 받는다(python-build-standalone 빌드).

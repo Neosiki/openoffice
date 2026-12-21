@@ -60,6 +60,8 @@ interface Props {
   onChange: (text: string) => void
   onCursor: (cursor: CursorInfo) => void
   onBeforeReplace?: () => void
+  /** a find hit became the active one by the user's search, next or previous */
+  onFindActivate?: (from: number, to: number) => void
   /** when false (preview-only mode), heavy language/gutter extensions defer until visible */
   visible?: boolean
   /** only the editor's own transactions report changes; External-annotated ones are already known to the caller */
@@ -92,7 +94,16 @@ interface MenuState {
 
 export const SourceEditor = memo(
   forwardRef<SourceEditorHandle, Props>(function SourceEditor(
-    { initialText, onChange, onCursor, onBeforeReplace, visible = true, className, onRedact },
+    {
+      initialText,
+      onChange,
+      onCursor,
+      onBeforeReplace,
+      onFindActivate,
+      visible = true,
+      className,
+      onRedact,
+    },
     ref,
   ) {
     const { lang, t } = useI18n()
@@ -103,10 +114,12 @@ export const SourceEditor = memo(
     const onChangeRef = useRef(onChange)
     const onCursorRef = useRef(onCursor)
     const onBeforeReplaceRef = useRef(onBeforeReplace)
+    const onFindActivateRef = useRef(onFindActivate)
     const visibleRef = useRef(visible)
     onChangeRef.current = onChange
     onCursorRef.current = onCursor
     onBeforeReplaceRef.current = onBeforeReplace
+    onFindActivateRef.current = onFindActivate
     visibleRef.current = visible
 
     const cursorRafRef = useRef<number | null>(null)
@@ -158,6 +171,7 @@ export const SourceEditor = memo(
           return () => docListeners.current.delete(listener)
         },
         () => onBeforeReplaceRef.current?.(),
+        (from, to) => onFindActivateRef.current?.(from, to),
       )
       return () => {
         if (cursorRafRef.current !== null) {

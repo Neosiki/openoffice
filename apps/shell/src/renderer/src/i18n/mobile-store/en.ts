@@ -1,13 +1,13 @@
 import type { zh } from './zh'
 
 export const en = {
-  mobileStoreCardTitle: 'GenOffice now runs on iPhone and iPad',
-  mobileStoreCardBody:
-    'Scan the QR code with your phone camera, or get it from the App Store. An Android version is on the way.',
+  mobileStoreCardTitle: 'GenOffice now runs on phones and tablets',
+  mobileStoreCardBody: 'Scan the QR code with your phone camera, or press the button.',
   mobileStoreOpen: 'View in App Store',
+  mobileStoreOpenPlay: 'View in Google Play',
   mobileStoreDismiss: 'Close',
   mobileStoreQrAlt: 'QR code for the App Store page',
+  mobileStoreQrAltPlay: 'QR code for the Google Play page',
   mobileStoreAboutLabel: 'Use on your phone',
-  mobileStoreAboutDesc:
-    'Get the iPhone and iPad app from the App Store, or scan the QR code with your phone camera. An Android version is on the way.',
+  mobileStoreAboutDesc: 'Get the phone and tablet app, or scan the QR code with your phone camera.',
 } satisfies Record<keyof typeof zh, string>

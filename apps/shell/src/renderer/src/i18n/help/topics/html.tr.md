@@ -10,6 +10,18 @@ HTML düzenleyici .html / .htm dosyalarını iki modda açar: **önizleme** (iş
 - **Yakınlaştırma**: Ctrl+tekerlek / iki parmakla önizlemeyi ölçekleyin; önizleme içinde Ctrl+Z son düzenlemeyi geri alır.
 - **AI’dan gizleme**: kaynak modunda bir seçime sağ tıklayın — öğe içerikleri, öznitelik değerleri, betik dizeleri — model bunların yerine bir yer tutucu görür; işlenmiş sayfa hiç değişmez (ayrıntılar AI paneli bölümünde).
 
+## Slaytları düzenleme
+
+Soldaki slayt listesi sunumun kendi içindekiler bölümüdür: her küçük resim sayfanın kendisi tarafından çizilir ve gösterilen slayt listede vurgulanır.
+
+- **Slaytlar arasında geçiş**: bir küçük resme tıklayın, ardından ok tuşlarıyla (ya da Page Up/Page Down, Home/End ile) önceki, sonraki, ilk veya son slaytı gösterin. Odak listeyle birlikte taşınır ve geçerli küçük resim görünür kalsın diye liste kaydırılır.
+- **Slayt ekleme, kopyalama ve silme**: bir küçük resme sağ tıklayın (ya da Shift+F10 veya menü tuşuna basın); Yeni slayt, Çoğalt, Yukarı taşı, Aşağı taşı ve Sil seçenekleri çıkar. Aynı işlemlerin tuşları da vardır: Ctrl/Cmd+M veya Enter geçerli slaytın ardına slayt ekler, Ctrl/Cmd+D çoğaltır, Delete veya Backspace siler, Ctrl/Cmd+Shift+yukarı/aşağı ok taşır. Bir küçük resmi yeni bir yere sürükleyebilirsiniz de; bir çizgi nereye düşeceğini gösterir ve Escape sürüklemeyi iptal eder. Son slayt silinemez.
+- **Yakınlaştırılmış slaytı kaydırma**: slayt kendi boyutunda çizilir ve pencereye sığacak şekilde ölçeklenir. Yakınlaştırdıktan sonra kaydırın ya da Space (veya farenin orta düğmesi) basılıyken sürükleyerek görünümü taşıyın. Space basılıyken el imleci görünür; sıradan bir sayfada Space'e kısa bir basış yine aşağı kaydırır.
+- **Metin ve öğeleri düzenleme**: bir slaytın metnine çift tıklayarak yerinde düzenleyin; Enter (veya Shift+Enter) satır sonu (`<br>`) ekler. Öğeler Ctrl/Cmd+C/X/V/D ile kopyalanır, kesilir, yapıştırılır ve çoğaltılır; hiçbir şey seçili değilken yapıştırılan içerik gösterilen slaydın içine girer. Stil paneli slaydın yanında bir sütun olarak açılır, böylece onu hiç kapatmaz.
+- **Bulma ve geri alma**: Ctrl/Cmd+F kaynakta arar ve eşleşmeyi içeren slayda geçer; bulmayı kapatmak görünümü eskisine döndürür. Geri al ve yinele de değiştirdikleri slayda geçer.
+- **Konuşmacı notları**: slaydın altındaki şerit gösterilen slaydın notlarını tutar. Notlar sayfanın kendi not yerine (`data-notes` ya da sunumun zaten kullandığı bir `aside.notes` öğesi) kaydedilir ve başka bir yere tıklayınca veya Ctrl/Cmd+Enter'a basınca uygulanır. Şerit katlanabilir ve üst kenarından yüksekliği değiştirilebilir.
+- **Sunma**: F5 gösterilen slayttan tam ekran sunumu başlatır, Ctrl+F5 veya Shift+F5 sunumu sekme içinde gösterir, Escape veya F5 bitirir. Tuşlar önce slayda tıklamadan hemen çalışır.
+
 ## Araç çubuğu
 
 Önizlemede herhangi bir öğeye tıklayın, üzerinde bir araç çubuğu belirir:

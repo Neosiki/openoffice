@@ -11,8 +11,11 @@ import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { createFastExporter } from './fast-export.mjs'
 import { captionsName, editorPage } from './editor-page.mjs'
-import { createFilmEditor } from './film-edit.mjs'
-import { createSpeechCaptions, hearWith } from './speech.mjs'
+import { createFilmEditor, shownClip } from './film-edit.mjs'
+import { createMusicFitting } from './music-fit.mjs'
+import { soundLibrary } from './sound-library.mjs'
+import { SOUNDS_DIR } from './sounds.mjs'
+import { createSpeechCaptions, createSpeechHearing, hearWith } from './speech.mjs'
 
 const kit = process.env.IEUM_VIDEO_KIT
 const port = process.parentPort
@@ -28,6 +31,13 @@ const askShell = (op, args = {}) =>
     waiting.set(id, { resolve, reject })
     port.postMessage({ type: 'ask', id, op, args })
   })
+// the app's sound effects and music, which the kit's library asks for (set before it loads);
+// a piece of music not here yet is fetched by the app, as this process has no outside connection
+globalThis.ieumSounds = soundLibrary({
+  soundsDir: process.env.IEUM_VIDEO_SOUNDS || SOUNDS_DIR,
+  musicDir: process.env.IEUM_VIDEO_MUSIC || null,
+  fetchMusic: (slug) => askShell('fetchMusic', { slug }),
+})
 /** development only: each step of an export on stderr, with the time since the process started */
 const trace = process.env.IEUM_VIDEO_TRACE
   ? (what) => process.stderr.write(`[video-trace] ${process.uptime().toFixed(1)}s ${what}\n`)
@@ -53,12 +63,34 @@ const studio = await startStudio({
 })
 const { openProject, listProjects } = await fromKit('studio/server/projects.mjs')
 const exporter = createFastExporter({ fromKit, askShell, trace })
-const editor = createFilmEditor({ fromKit, kitFile })
+// the app's music follows every edit of the film, the AI's (here) and the person's (the kit's write, below)
+let music = null
+const editor = createFilmEditor({
+  fromKit,
+  kitFile,
+  fit: (root, before, value) => music.fit(root, before, value),
+  lay: (root, value, args) => music.lay(root, value, args),
+  laid: (root, waits) => music.laid(root, waits),
+})
+const ffmpeg = (await fromKit('src/media-tools.mjs')).ffmpeg
 hearWith((await fromKit('studio/server/providers/local.mjs')).default, {
   askShell,
-  ffmpeg: (await fromKit('src/media-tools.mjs')).ffmpeg,
+  ffmpeg,
   available: canHear,
 })
+const { probe } = await fromKit('studio/server/derived.mjs')
+music = createMusicFitting({
+  heardSpeech: createSpeechHearing({ askShell, ffmpeg, available: canHear, probe }),
+  latest: (root) => editor.latest(root),
+  step: (args) => editor.step(args),
+  // the tab showing the project hears of it: a step for its undo, a hearing that failed
+  tell: (op, args) => void askShell(op, args).catch(() => {}),
+  hasModel: () => (canHear ? askShell('hasSpeechModel').catch(() => false) : false),
+  showsProject: (root) => askShell('showsProject', { root }).catch(() => false),
+  log: (what) => process.stderr.write(`[video] ${what}\n`),
+})
+globalThis.ieumFilmEdit = (root, before, value, { undo } = {}) =>
+  music.fit(root, before, value, { undo })
 const speech = createSpeechCaptions({
   editor,
   label: captionsName(kit, process.env.IEUM_VIDEO_LANGUAGE),
@@ -101,6 +133,18 @@ const handlers = {
   readFilm: (args) => editor.read(args),
   applyFilm: (args) => editor.apply(args),
   undoFilm: (args) => editor.undo(args),
+  redoFilm: (args) => editor.redo(args),
+  // a project opened again: what its songs were waiting for is taken up
+  resumeMusic: ({ path }) => void music.settle(path),
+  // the menu's "dip the music while people speak": the songs picked, else all that still dip;
+  // the AI names the clips by their ids (`clips`), the menu by what is picked on the page (`seen`)
+  dipMusic: async ({ path, seen, clips: named }) => {
+    const value = (await editor.latest(path)) ?? { tracks: [] }
+    const clips = Array.isArray(named)
+      ? named.map(String)
+      : (seen?.clips ?? []).map((block) => shownClip({ value, cues: null }, block)).filter(Boolean)
+    return music.dipNow(path, { clips })
+  },
   backgroundOf: (args) => editor.backgroundOf(args),
   captionSpeech: (args) => speech.make(args),
   stopCaptionSpeech: (args) => speech.stop(args),

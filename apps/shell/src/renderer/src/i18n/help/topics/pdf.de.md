@@ -48,6 +48,16 @@ Zeichenwerkzeuge: **Freihand, Rechteck, Ellipse, Linie, Pfeil, Notiz** sowie **B
 
   Ein Fehler? Die Schaltfläche „Markierungen löschen“ entfernt die aktuellen Markierungen, damit Sie neu zeichnen können.
 
+## Stift und Handschrift (Anmerken)
+
+Die Registerkarte Anmerken hat vier Werkzeuge zum Schreiben von Hand: **Stift ▾**, **Freihand-Textmarker**, **Anmerkungs-Textfeld** und **Radierer**. Stift und Einstellungen bleiben auf diesem PC gespeichert; was Sie schreiben, kommt beim Speichern in die Datei.
+
+- **Stift**: Wählen Sie unter ▾ **Füller** oder **Kugelschreiber**, Stärke und Farbe. Der Füller schreibt je nach Druck auf einem Grafiktablett dicker oder dünner; der Kugelschreiber schreibt immer gleich breit.
+- **Freihand-Textmarker**: zieht frei Hand einen durchscheinenden Strich, unabhängig vom Text. Halten Sie am Ende kurz inne, wird der Strich gerade. Mit einem Rechtsklick wählen Sie Farbe und Stärke.
+- **Anmerkungs-Textfeld**: Klicken Sie auf die Seite, um ein Feld zu setzen, und tippen Sie los. Schrift, Schriftgröße, Textfarbe und Fett sind wählbar. Ziehen Sie das Feld zum Verschieben, ziehen Sie seinen rechten Rand für die Breite und doppelklicken Sie, um den Text zu ändern. Andere PDF-Apps zeigen es als Anmerkung, und der Text des Dokuments ändert sich nicht. Es ist ein anderes Werkzeug als **Text hinzufügen**, das Text ins Dokument setzt. Ein Feld mit Antworten lässt sich nur verschieben oder löschen. Bearbeitet eine andere App ein Feld und zeichnet es mit ihrer eigenen Schrift neu, können nicht lateinische Schriftzeichen wie Koreanisch oder Chinesisch unleserlich werden.
+- **Radierer**: entfernt berührte Striche ganz, auch bereits in der Datei gespeicherte Handschrift, Formen und Textmarker. Unterschriften löscht er nie, und Markierungen mit Notiz überspringt er; klicken Sie diese an, um sie zu löschen.
+- Löschen Sie nur einige Striche einer Handschrift aus einer anderen App, wird der Rest auf die Art dieser App neu gezeichnet und kann leicht anders aussehen.
+
 ## Haftnotizen und Kommentarverläufe
 
 - Das **Notiz-Werkzeug** setzt eine Stecknadel und öffnet eine Randkarte für den Text (Autorenname einstellbar); nach dem Bestätigen wird sie als Standard-PDF-Textannotierung gespeichert.

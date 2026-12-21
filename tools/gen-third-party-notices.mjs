@@ -658,6 +658,14 @@ function voiceCrates() {
     .map(([, crate]) => crate)
 }
 
+/** Rust crates compiled into ink_engine_bg.wasm (bundled with the PDF editor's page) */
+function inkEngineWasmCrates() {
+  return linkedRustCrates(join(ROOT, 'packages/ink-engine/rust/Cargo.toml'), 'ink-engine', [
+    '--filter-platform',
+    RHWP_TARGET,
+  ])
+}
+
 /** Rust crates statically linked into the Tauri 2 Mobile backend (apps/mobile/src-tauri) */
 function mobileTauriCrates() {
   return linkedRustCrates(join(ROOT, 'apps/mobile/src-tauri/Cargo.toml'), 'ieumoffice-mobile')
@@ -829,8 +837,22 @@ if (imageEngineCrates === null) {
   out += crateSection(imageEngineCrates)
 }
 
+const inkEngineCrates = inkEngineWasmCrates()
+out += hr('7d. Rust crates (ink-engine, compiled into ink_engine_bg.wasm)')
+out += `
+ink-engine (packages/ink-engine/rust) is built for ${RHWP_TARGET} and ships inside the PDF
+editor's page: smoothing handwriting, stroke outlines, shape recognition, eraser and lasso.
+`
+if (inkEngineCrates === null) {
+  gap('cargo metadata failed for packages/ink-engine/rust (is cargo on PATH?)')
+  out += '\ncargo metadata unavailable at generation time; see'
+  out += ' packages/ink-engine/rust/Cargo.lock for the full crate list.\n'
+} else {
+  out += crateSection(inkEngineCrates)
+}
+
 if (JSON.parse(readFileSync(join(ROOT, 'apps/voice/release.json'), 'utf8')).released) {
-  out += hr('7d. Voice notes (ieum-voice-recorder, ieum-voice-tool and the speech engine)')
+  out += hr('7e. Voice notes (ieum-voice-recorder, ieum-voice-tool and the speech engine)')
   const hasEngine = process.env.GENOFFICE_WIN_ARM64 !== '1'
   out += voiceSection({ root: ROOT, crates: voiceCrates(), crateSection, sub, gap, hasEngine })
 }
@@ -1149,7 +1171,7 @@ console.log(
     `${resolved.length} npm packages, ${crates?.length ?? 0} xlsx-sidecar crates, ` +
     `${wasmCrates?.length ?? 0} rhwp crates, ${sidecarCrates?.length ?? 0} parse-sidecar crates, ` +
     `${hwp5Crates?.length ?? 0} hwp5-wasm crates, ${printLayoutCrates?.length ?? 0} print-layout-wasm crates, ` +
-    `${whiteboardEngineCrates?.length ?? 0} whiteboard-engine crates, ${mobileCrates?.length ?? 0} mobile crates, ${imageEngineCrates?.length ?? 0} image-engine crates, draw.io ${drawio ? drawio.config.version : 'missing'}`,
+    `${whiteboardEngineCrates?.length ?? 0} whiteboard-engine crates, ${mobileCrates?.length ?? 0} mobile crates, ${imageEngineCrates?.length ?? 0} image-engine crates, ${inkEngineCrates?.length ?? 0} ink-engine crates, draw.io ${drawio ? drawio.config.version : 'missing'}`,
 )
 if (noText.length > 0) console.warn(`no license file published: ${noText.join(', ')}`)
 if (missing.size > 0) console.warn(`not installed, skipped: ${[...missing].join(', ')}`)

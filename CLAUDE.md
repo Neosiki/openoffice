@@ -100,6 +100,7 @@ openoffice/
 │   ├── epub-engine/AGENTS.md      ← EPUB 엔진(열기, 블록 지도, 범위 바꾸기 저장, 책 번역과 결과 책)
 │   ├── drawio-model/AGENTS.md     ← 다이어그램 파일 모델(읽기 표, 연산)
 │   ├── whiteboard-engine/AGENTS.md ← 화이트보드 핵심 엔진(Rust WASM: `.whiteboard` ZIP, 편집 계획, 템플릿, Excalidraw 가져오기)
+│   ├── ink-engine/AGENTS.md       ← PDF 필기 계산(Rust WASM: 떨림 보정, 필압 윤곽, 도형 인식, 지우개, 올가미, 모바일·PC가 함께 씀)
 │   ├── image-engine/AGENTS.md    ← 사진·그림 편집 엔진(Rust WASM: 레이어, 편집 명령, 되돌리기, 필터, 파일 읽기·쓰기)
 │   ├── voice-note/AGENTS.md       ← 녹음 노트 파일과 고치기(ZIP, 글·화자·메모, 저장 규칙, 문서·AI에 줄 글)
 │   ├── voice-recorder/AGENTS.md   ← 녹음 프로그램과 소리 파일 풀기(Rust, PC·Android·iPhone이 함께 씀)
@@ -148,7 +149,7 @@ openoffice/
 | 마인드맵 파일의 열기·저장을 고친다                     | `packages/xmind-engine/AGENTS.md`. 바뀐 것이 없는 저장은 원본 바이트 그대로다                                                       |
 | 다이어그램 편집기·draw.io 묶음을 고친다                | `apps/diagram/AGENTS.md`, `vendor/drawio/README.md`, 결정 0103                                                                      |
 | 영상 편집기·편집 도구 묶음을 고친다                    | `apps/video/AGENTS.md`, `vendor/video-kit/README.md`, `vendor/speech-kit/README.md`, `vendor/ffmpeg/README.md`, 결정 0247·0250·0254 |
-| 녹음 노트·녹음기·받아쓰기를 고친다                     | `apps/voice/AGENTS.md`, 맡은 패키지의 `AGENTS.md`, `docs/security.md`의 "녹음 노트", 결정 0255·0256                                 |
+| 녹음 노트·녹음기·받아쓰기를 고친다                     | `apps/voice/AGENTS.md`, 맡은 패키지의 `AGENTS.md`, `docs/security.md`의 "녹음 노트", 결정 0260·0261                                 |
 | 화이트보드 편집기·화이트보드 엔진(Rust WASM)을 고친다  | `apps/whiteboard/AGENTS.md`, `packages/whiteboard-engine/AGENTS.md`, `docs/operations.md`의 WASM 재빌드                             |
 | 이미지 편집기·이미지 엔진(Rust WASM)을 고친다          | `apps/image/AGENTS.md`, `packages/image-engine/AGENTS.md`, `docs/operations.md`의 WASM 재빌드                                       |
 | 설정 파일의 값을 더하거나 읽는 방식을 바꾼다           | `docs/engineering-notes.md`의 "설정 파일", `docs/contracts.md`의 "설정 파일"                                                        |

@@ -10,6 +10,12 @@ import { vi as pages } from './parts/pages/vi'
 import { vi as link } from './parts/link/vi'
 import { vi as redact } from './parts/redact/vi'
 import { vi as ai } from './parts/ai/vi'
+import { vi as ink } from './parts/ink/vi'
+import { vi as inkEraser } from './parts/inkEraser/vi'
+import { vi as inkLasso } from './parts/inkLasso/vi'
+import { vi as inkText } from './parts/inkText/vi'
+import { vi as inkZoom } from './parts/inkZoom/vi'
+import { vi as inkPages } from './parts/inkPages/vi'
 
 // Each feature of track T2 fills its own part under ./parts; this file only joins them.
 export const vi = {
@@ -24,4 +30,10 @@ export const vi = {
   ...link,
   ...redact,
   ...ai,
+  ...ink,
+  ...inkEraser,
+  ...inkLasso,
+  ...inkText,
+  ...inkZoom,
+  ...inkPages,
 } as const satisfies Record<keyof typeof zh, string>

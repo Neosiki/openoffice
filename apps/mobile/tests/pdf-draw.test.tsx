@@ -10,7 +10,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import { PDFArray, PDFDict, PDFDocument, PDFName, StandardFonts } from 'pdf-lib'
 import type { MobileClient, MobileDocSession } from '@genoffice/mobile-bridge/transport'
 import type { PageGeom } from '../../pdf/src/renderer/annotations'
-import { pdfToView } from '../../pdf/src/renderer/annotations'
+import { MARKUP_PALETTE, pdfToView } from '../../pdf/src/renderer/annotations'
 import { DrawLayer, type DrawTool } from '../../pdf/src/renderer/DrawLayer'
 import type { DrawingInput } from '../../pdf/src/shared/ipc'
 import type { EditorHost } from '../src/renderer/editors/editorKind'
@@ -31,6 +31,20 @@ import {
   type DrawShapeTool,
 } from '../src/renderer/editors/pdf/features/draw'
 import { DrawPageLayer } from '../src/renderer/editors/pdf/features/draw/DrawPageLayer'
+import {
+  DEFAULT_INK_PRESETS,
+  DEFAULT_INK_SETTINGS,
+  INK_BAR_GEOMETRY,
+  INK_PRESETS_KEY,
+  INK_SETTINGS_KEY,
+  loadInkPresets,
+  loadInkSettings,
+  inkPhoneRows,
+  inkRowCapacity,
+} from '../src/renderer/editors/pdf/features/ink'
+import { HAND_HIGHLIGHTER_KEY } from '../src/renderer/editors/pdf/features/ink/handHighlighterPrefs'
+import { DEFAULT_PEN_SLOTS } from '../src/renderer/editors/pdf/features/annot/penSlots'
+import { FINGER_TAP_PREFS_KEY } from '../src/renderer/editors/shared/penInput'
 import type { PdfOpenedDocument } from '../src/renderer/editors/pdf/view/model'
 import { openPdfModel } from '../src/renderer/editors/pdf/view/openPdf'
 import { pcUnlockProbe } from '../src/renderer/editors/pdf/view/pcEngineHooks'
@@ -215,23 +229,58 @@ function mountWorkspace(doc: PdfEditDocument, mode: 'view' | 'edit' = 'edit'): H
 
 const layerOf = (host: HTMLElement, page = 0) =>
   host.querySelector<SVGSVGElement>(`[data-testid="pdf-draw-layer-${page}"]`)
+/** The pens' writing surface on a page (the ink layer, features/ink/layer). */
+const writeLayerOf = (host: HTMLElement, page = 0) =>
+  host.querySelector<SVGSVGElement>(`[data-testid="pdf-ink-write-layer-${page}"]`)
 /** CSS px per PDF unit of the 400×500 test page. */
 const scaleOf = (layer: SVGSVGElement) => Number(layer.getAttribute('width')) / 400
 const click = (selector: string) =>
   act(() => document.querySelector<HTMLElement>(selector)!.click())
-const pressPen = (host: HTMLElement) =>
-  act(() => host.querySelector<HTMLElement>('[data-testid="pdf-tool-pen"]')!.click())
 const q = (testId: string) => document.querySelector<HTMLElement>(`[data-testid="${testId}"]`)
-/** The "draw with finger too" switch, in the color and width window (opened if needed). */
+/** Turns the pen on with slot `index`, unfolding the phone bar when the slot is in its fold-out row. */
+function choosePreset(host: HTMLElement, index: number) {
+  if (!host.querySelector(`[data-testid="pdf-ink-preset-${index}"]`)) {
+    act(() => host.querySelector<HTMLElement>('[data-testid="pdf-ink-expand"]')!.click())
+  }
+  act(() => host.querySelector<HTMLElement>(`[data-testid="pdf-ink-preset-${index}"]`)!.click())
+}
+/** The pen with slot 2 (ballpoint, red, 2 pt: what the old single pen wrote). */
+const pressPen = (host: HTMLElement) => choosePreset(host, 2)
+/** Opens the pen menu (the phone's sheet, the tablet's window) unless it is open. */
+function openPenMenu() {
+  if (q('pdf-ink-pen-menu-body')) return
+  if (!q('pdf-ink-pen-menu')) click('[data-testid="pdf-ink-expand"]')
+  click('[data-testid="pdf-ink-pen-menu"]')
+}
+/** The "draw with finger too" switch, in the pen menu (opened if needed). */
 function fingerSwitch(): HTMLInputElement {
-  if (!q('pdf-draw-style-pop')) click('[data-testid="pdf-draw-color"]')
-  return q('pdf-draw-finger-switch') as HTMLInputElement
+  openPenMenu()
+  return q('pdf-ink-switch-finger') as HTMLInputElement
 }
-/** Picks a shape from the [Shape] window. */
-function pickShape(shape: DrawShapeTool) {
-  click('[data-testid="pdf-draw-tool-shape"]')
-  click(`[data-testid="pdf-draw-shape-${shape}"]`)
+/** Shows the phone's fold-out row when `testId` is not in the base row. */
+function reach(testId: string) {
+  if (!q(testId)) click('[data-testid="pdf-ink-expand"]')
 }
+/** Draws `shape` next: [Shapes] on, then its window when another shape is drawn now. */
+function pickShape(shape: Exclude<DrawShapeTool, 'ink'>) {
+  reach('pdf-ink-shapes')
+  if (q('pdf-ink-shapes')!.getAttribute('aria-pressed') !== 'true') {
+    click('[data-testid="pdf-ink-shapes"]')
+  }
+  reach('pdf-ink-shapes')
+  if (q('pdf-ink-shapes')!.querySelector(`[data-picture="shapes-${shape}"]`)) return
+  click('[data-testid="pdf-ink-shapes"]')
+  click(`[data-testid="pdf-ink-shape-${shape}"]`)
+}
+/** The spoken name of a bar button that is named by its contents. */
+const spokenName = (el: HTMLElement) =>
+  el.getAttribute('aria-label') ?? el.querySelector('.mobile-sr-only')?.textContent ?? ''
+/** The document color a bar button's picture shows. */
+const pictureColor = (el: HTMLElement) =>
+  el.querySelector('[data-ink-color]')?.getAttribute('data-ink-color') ?? null
+/** The test ids of a bar row's buttons, in order. */
+const rowIds = (row: HTMLElement) =>
+  [...row.querySelectorAll('button')].map((b) => b.getAttribute('data-testid'))
 
 /** Lets jsdom run its queued history traversals (popstate) and React finish. */
 async function settle() {
@@ -489,7 +538,7 @@ describe('drawings match the PC DrawLayer', () => {
     })
   }
 
-  it('drops a click-and-release exactly like the PC', () => {
+  it('drops a click-and-release of a shape exactly like the PC, and keeps a tap of ink as a dot', () => {
     const { geom, scale } = GEOMS[0]!
     const taps: Record<DrawShapeTool, [number, number][]> = {
       ink: [
@@ -512,7 +561,9 @@ describe('drawings match the PC DrawLayer', () => {
     }
     for (const tool of Object.keys(taps) as DrawShapeTool[]) {
       expect(pcRecord(tool, geom, scale, taps[tool])).toEqual([])
-      expect(mobileRecord(tool, geom, scale, taps[tool])).toEqual([])
+      // spec S4 "dots": a short pen touch stays on the page (the PC's old pen drops it)
+      if (tool === 'ink') expect(mobileRecord(tool, geom, scale, taps[tool])).toHaveLength(1)
+      else expect(mobileRecord(tool, geom, scale, taps[tool])).toEqual([])
     }
   })
 
@@ -561,7 +612,7 @@ describe('drawing in the editor', () => {
       },
     ])
     const host = mountWorkspace(doc, 'view')
-    expect(host.querySelector('[data-testid="pdf-tool-pen"]')).toBeNull()
+    expect(host.querySelector('[data-testid="pdf-ink-preset-0"]')).toBeNull()
     const layer = layerOf(host)!
     expect(layer.getAttribute('data-active')).toBe('false')
     expect(layer.querySelectorAll('rect')).toHaveLength(1)
@@ -578,104 +629,317 @@ describe('drawing in the editor', () => {
     ])
     expect(edit.store.getSnapshot()).toBe(before)
     expect(window.localStorage.getItem(PEN_PREFS_KEY)).toBeNull()
-    expect(q('pdf-draw-bar')).toBeNull()
+    expect(q('pdf-ink-bar')).toBeNull()
   })
 
-  it('turns the edit bar into the pen bar: no sheet, no floating button, [Close] goes back', async () => {
+  it('puts every tool in one bottom bar on a phone and switches tools without closing anything', async () => {
     const { doc } = await startDoc()
     const host = mountWorkspace(doc)
-    // no layer until the tool is on (nothing pending)
-    expect(layerOf(host)).toBeNull()
-    expect(q('pdf-tool-pen')).not.toBeNull()
-    pressPen(host)
-
-    // the pen bar takes the edit bar's place: the default bar is gone, nothing else opens
-    expect(q('pdf-tool-pen')).toBeNull()
-    const bar = q('pdf-draw-bar')!
-    expect(bar).not.toBeNull()
+    // the shell's edit toolbar never shows: the handwriting bar is the one bottom bar
+    expect(q('phone-quick-toolbar')).toBeNull()
+    const bar = q('pdf-ink-bar')!
     expect(bar.getAttribute('role')).toBe('toolbar')
-    expect(q('pdf-draw-sheet')).toBeNull()
-    expect(q('pdf-draw-settings')).toBeNull()
-    expect(document.querySelector('.m-pdf-draw-chip, .mobile-sheet')).toBeNull()
-    expect(
-      [...bar.querySelectorAll('[data-testid^="pdf-draw-tool-"]')].map((b) =>
-        b.getAttribute('data-testid'),
-      ),
-    ).toEqual(['pdf-draw-tool-ink', 'pdf-draw-tool-shape', 'pdf-draw-tool-eraser'])
-    expect(q('pdf-draw-tool-ink')!.textContent).toBe(tr('pdfDrawPen'))
-    expect(q('pdf-draw-tool-shape')!.textContent).toBe(tr('pdfDrawShape'))
-    expect(q('pdf-draw-tool-eraser')!.textContent).toBe(tr('pdfDrawEraser'))
-    expect(q('pdf-draw-tool-ink')!.getAttribute('aria-pressed')).toBe('true')
-    expect(q('pdf-draw-color')).not.toBeNull()
-    expect(q('pdf-draw-width')).not.toBeNull()
-    expect(layerOf(host)!.getAttribute('data-active')).toBe('true')
-
-    // [Close] turns the tool off: the edit bar is back, the empty layer gone
-    click('[data-testid="pdf-draw-close"]')
-    expect(q('pdf-draw-bar')).toBeNull()
-    expect(q('pdf-tool-pen')).not.toBeNull()
-    expect(q('pdf-tool-pen')!.getAttribute('aria-pressed')).not.toBe('true')
+    expect(rowIds(bar)).toEqual([
+      'pdf-ink-preset-0',
+      'pdf-ink-preset-1',
+      'pdf-tool-handHighlighter',
+      'pdf-tool-eraser',
+      'pdf-tool-lasso',
+      'pdf-ink-expand',
+    ])
+    // the bar sits after the pages in the stage, its windows in the same dock
+    const dock = q('pdf-ink-dock')!
+    expect(dock.parentElement).toBe(q('pdf-stage'))
+    expect(dock.getAttribute('data-layout')).toBe('bottom')
+    // no layer until a tool that draws is on (nothing pending)
     expect(layerOf(host)).toBeNull()
+
+    // a pen slot turns the pen on; its spoken name says kind, color and width
+    choosePreset(host, 0)
+    expect(q('pdf-ink-preset-0')!.getAttribute('aria-pressed')).toBe('true')
+    expect(spokenName(q('pdf-ink-preset-0')!)).toBe(
+      `${tr('pdfInkPreset').replace('{n}', '1')}: ${tr('pdfInkFountain')}, ${tr('pdfDrawColorBlack')}, ${tr('pdfInkWidthMedium')}`,
+    )
+    expect(q('pdf-ink-preset-0')!.title).toBe(spokenName(q('pdf-ink-preset-0')!))
+    expect(writeLayerOf(host)).not.toBeNull()
+    expect(document.querySelector('.mobile-sheet')).toBeNull()
+
+    // another tool straight from the bar: no [Close] in between
+    click('[data-testid="pdf-tool-eraser"]')
+    expect(q('pdf-tool-eraser')!.getAttribute('aria-pressed')).toBe('true')
+    expect(q('pdf-ink-preset-0')!.getAttribute('aria-pressed')).toBe('false')
+    // the eraser has its own surface (features/ink/eraser), not the old draw layer
+    expect(q('pdf-ink-erase-layer-0')).not.toBeNull()
+    click('[data-testid="pdf-tool-lasso"]')
+    expect(q('pdf-tool-lasso')!.getAttribute('aria-pressed')).toBe('true')
+    expect(q('pdf-tool-eraser')!.getAttribute('aria-pressed')).toBe('false')
+    // the lasso does not use the old draw layer: the empty layer is gone
+    expect(layerOf(host)).toBeNull()
+    // a tool without a window turns off when pressed again
+    click('[data-testid="pdf-tool-lasso"]')
+    expect(q('pdf-tool-lasso')!.getAttribute('aria-pressed')).toBe('false')
+    expect(q('pdf-ink-bar')).not.toBeNull()
   })
 
-  it('keeps the top toolbar on wide windows and adds the pen bar at the bottom of the stage', async () => {
+  it('puts one row under the app bar on a tablet, with names when wide and pictures only when narrower', async () => {
     const before = window.innerWidth
-    Object.defineProperty(window, 'innerWidth', { value: 1024, configurable: true })
+    Object.defineProperty(window, 'innerWidth', { value: 1317, configurable: true })
     try {
       const { doc } = await startDoc()
-      const host = mountWorkspace(doc)
+      mountWorkspace(doc)
       await settle()
-      pressPen(host)
-      // hiding the toolbar under the header would move the pages (spec I1)
-      expect(q('tablet-toolbar')).not.toBeNull()
-      expect(q('pdf-draw-bar')).not.toBeNull()
+      expect(q('tablet-toolbar')).toBeNull()
+      expect(q('phone-quick-toolbar')).toBeNull()
+      const dock = q('pdf-ink-dock')!
+      expect(dock.getAttribute('data-layout')).toBe('top')
+      const bar = q('pdf-ink-bar')!
+      expect(rowIds(bar)).toEqual([
+        'pdf-ink-preset-0',
+        'pdf-ink-preset-1',
+        'pdf-ink-preset-2',
+        'pdf-ink-preset-3',
+        'pdf-ink-pen-menu',
+        'pdf-tool-handHighlighter',
+        'pdf-tool-highlighter',
+        'pdf-tool-eraser',
+        'pdf-tool-lasso',
+        'pdf-tool-textbox',
+        'pdf-tool-sign',
+        'pdf-ink-shapes',
+        'pdf-ink-zoom',
+        'pdf-ink-more',
+      ])
+      // three groups set apart (pens and pen menu / highlighters, eraser, lasso / text box,
+      // sign, shapes, zoom), [⋯] kept at the end
+      const groups: string[][] = [[]]
+      for (const el of bar.querySelector('.ds-edit-bar-scroll')!.children) {
+        if (el.classList.contains('ds-edit-bar-separator')) groups.push([])
+        else groups.at(-1)!.push(el.getAttribute('data-testid')!)
+      }
+      expect(groups).toEqual([
+        [
+          'pdf-ink-preset-0',
+          'pdf-ink-preset-1',
+          'pdf-ink-preset-2',
+          'pdf-ink-preset-3',
+          'pdf-ink-pen-menu',
+        ],
+        ['pdf-tool-handHighlighter', 'pdf-tool-highlighter', 'pdf-tool-eraser', 'pdf-tool-lasso'],
+        ['pdf-tool-textbox', 'pdf-tool-sign', 'pdf-ink-shapes', 'pdf-ink-zoom'],
+      ])
+      expect(q('pdf-ink-more')!.parentElement).toBe(bar)
+      expect(q('pdf-ink-expand')).toBeNull()
+      // names beside the tools, not beside the slots
+      expect(q('pdf-tool-eraser')!.querySelector('.ds-edit-bar-label')?.textContent).toBe(
+        tr('pdfInkToolEraser'),
+      )
+      expect(q('pdf-ink-shapes')!.querySelector('.ds-edit-bar-label')?.textContent).toBe(
+        tr('pdfInkShapes'),
+      )
+      expect(q('pdf-ink-preset-0')!.querySelector('.ds-edit-bar-label')).toBeNull()
+      // the page chip stays on a tablet
+      expect(q('pdf-page-chip')).not.toBeNull()
+    } finally {
+      Object.defineProperty(window, 'innerWidth', { value: before, configurable: true })
+    }
+    Object.defineProperty(window, 'innerWidth', { value: 900, configurable: true })
+    try {
+      const { doc } = await startDoc()
+      mountWorkspace(doc)
+      await settle()
+      const bars = document.querySelectorAll('[data-testid="pdf-ink-bar"]')
+      const narrow = bars[bars.length - 1] as HTMLElement
+      expect(narrow.closest('[data-layout="top"]')).not.toBeNull()
+      expect(narrow.querySelector('.ds-edit-bar-label')).toBeNull()
+    } finally {
+      Object.defineProperty(window, 'innerWidth', { value: before, configurable: true })
+    }
+    // a tablet held upright is just under 840px wide (Galaxy Tab S7+: 824px): still the top row
+    Object.defineProperty(window, 'innerWidth', { value: 824, configurable: true })
+    try {
+      const { doc } = await startDoc()
+      mountWorkspace(doc)
+      await settle()
+      const bars = document.querySelectorAll('[data-testid="pdf-ink-bar"]')
+      const upright = bars[bars.length - 1] as HTMLElement
+      expect(upright.closest('[data-layout="top"]')).not.toBeNull()
     } finally {
       Object.defineProperty(window, 'innerWidth', { value: before, configurable: true })
     }
   })
 
-  it('picks a shape in the small window over the bar, and the shape becomes the [Shape] picture', async () => {
+  it('draws the last shape from [Shapes], opens the shape window on a second press, and remembers the choice', async () => {
     const { doc, edit } = await startDoc()
     const host = mountWorkspace(doc)
     pressPen(host)
-    const shapeIcon = () => q('pdf-draw-tool-shape')!.querySelector('svg')!.innerHTML
-    const generic = shapeIcon()
-    for (const shape of ['rect', 'ellipse', 'line', 'arrow'] as const) {
-      click('[data-testid="pdf-draw-tool-shape"]')
-      const pop = q('pdf-draw-shape-pop')!
-      expect(pop).not.toBeNull()
-      expect(q('pdf-draw-tool-shape')!.getAttribute('aria-expanded')).toBe('true')
-      expect(
-        [...pop.querySelectorAll('[data-testid^="pdf-draw-shape-"]')].map((b) => b.textContent),
-      ).toEqual(
-        (['pdfDrawRect', 'pdfDrawEllipse', 'pdfDrawLine', 'pdfDrawArrow'] as const).map((key) =>
-          tr(key),
-        ),
-      )
-      click(`[data-testid="pdf-draw-shape-${shape}"]`)
-      // choosing closes the window and turns the shape on
-      expect(q('pdf-draw-shape-pop')).toBeNull()
-      expect(q('pdf-draw-tool-shape')!.getAttribute('aria-pressed')).toBe('true')
-      expect(q('pdf-draw-tool-ink')!.getAttribute('aria-pressed')).toBe('false')
-      expect(shapeIcon()).not.toBe(generic)
-    }
-    // the last one picked (arrow) draws
+    // the phone keeps [Shapes] and [Zoom writing] in the fold-out row; the base row is as before
+    expect(q('pdf-ink-shapes')).toBeNull()
+    reach('pdf-ink-shapes')
+    const shapes = q('pdf-ink-shapes')!
+    expect(shapes.getAttribute('aria-pressed')).toBe('false')
+    // first press: the pen draws the last shape (first: a rectangle), the slot steps back
+    expect(shapes.querySelector('[data-picture="shapes-rect"]')).not.toBeNull()
+    click('[data-testid="pdf-ink-shapes"]')
+    reach('pdf-ink-shapes')
+    expect(q('pdf-ink-shapes')!.getAttribute('aria-pressed')).toBe('true')
+    expect(q('pdf-ink-preset-2')!.getAttribute('aria-pressed')).toBe('false')
+    expect(q('pdf-ink-shapes-window')).toBeNull()
     stroke(layerOf(host)!, 1, 'pen', [
       [20, 20],
       [120, 220],
     ])
-    expect(edit.store.getSnapshot().drawings.map((d) => d.input.kind)).toEqual(['arrow'])
-    const arrowIcon = shapeIcon()
-    // back to the pen keeps the picture of the last shape
-    click('[data-testid="pdf-draw-tool-ink"]')
-    expect(q('pdf-draw-tool-shape')!.getAttribute('aria-pressed')).toBe('false')
-    expect(shapeIcon()).toBe(arrowIcon)
+    expect(edit.store.getSnapshot().drawings.map((d) => d.input.kind)).toEqual(['rect'])
+    // a shape is drawn once: then the pen writes strokes again and [Shapes] is off
+    reach('pdf-ink-shapes')
+    expect(q('pdf-ink-shapes')!.getAttribute('aria-pressed')).toBe('false')
+    expect(q('pdf-ink-preset-2')!.getAttribute('aria-pressed')).toBe('true')
+
+    // on, a second press opens the shape window with the four shapes
+    click('[data-testid="pdf-ink-shapes"]')
+    reach('pdf-ink-shapes')
+    click('[data-testid="pdf-ink-shapes"]')
+    const win = q('pdf-ink-shapes-window')!
+    expect(win.closest('[data-testid="pdf-ink-dock"]')).toBe(q('pdf-ink-dock'))
+    expect(
+      [...win.querySelectorAll('[data-testid^="pdf-ink-shape-"]')].map((b) => b.textContent),
+    ).toEqual(
+      (
+        ['pdfInkShapeRect', 'pdfInkShapeEllipse', 'pdfInkShapeLine', 'pdfInkShapeArrow'] as const
+      ).map((key) => tr(key)),
+    )
+    expect(q('pdf-ink-shape-rect')!.getAttribute('aria-checked')).toBe('true')
+    click('[data-testid="pdf-ink-shape-arrow"]')
+    expect(q('pdf-ink-shapes-window')).toBeNull()
+    stroke(layerOf(host)!, 2, 'pen', [
+      [20, 300],
+      [120, 400],
+    ])
+    stroke(writeLayerOf(host)!, 3, 'pen', [
+      [30, 300],
+      [60, 320],
+      [90, 340],
+    ])
+    expect(edit.store.getSnapshot().drawings.map((d) => d.input.kind)).toEqual([
+      'rect',
+      'arrow',
+      'ink',
+    ])
+    // the choice is remembered on the device: the next press (and the next document) draws it
+    expect(loadInkSettings().lastShape).toBe('arrow')
+    reach('pdf-ink-shapes')
+    expect(q('pdf-ink-shapes')!.querySelector('[data-picture="shapes-arrow"]')).not.toBeNull()
+    const next = await startDoc()
+    const nextHost = mountWorkspace(next.doc)
+    const inNext = (id: string) => nextHost.querySelector<HTMLElement>(`[data-testid="${id}"]`)
+    const reachNext = (id: string) => {
+      if (!inNext(id)) act(() => inNext('pdf-ink-expand')!.click())
+      return inNext(id)!
+    }
+    pressPen(nextHost)
+    expect(
+      reachNext('pdf-ink-shapes').querySelector('[data-picture="shapes-arrow"]'),
+    ).not.toBeNull()
+    // on, then its window, then off (the pen off too, like any tool pressed a third time)
+    act(() => reachNext('pdf-ink-shapes').click())
+    expect(reachNext('pdf-ink-shapes').getAttribute('aria-pressed')).toBe('true')
+    act(() => reachNext('pdf-ink-shapes').click())
+    expect(inNext('pdf-ink-shapes-window')).not.toBeNull()
+    act(() => reachNext('pdf-ink-shapes').click())
+    expect(inNext('pdf-ink-shapes-window')).toBeNull()
+    expect(reachNext('pdf-ink-shapes').getAttribute('aria-pressed')).toBe('false')
+    expect(inNext('pdf-ink-preset-2')!.getAttribute('aria-pressed')).toBe('false')
   })
 
-  it('closes the small windows on an outside tap and on back, and keeps them for the opening press', async () => {
+  it('turns zoom writing on and off from its own bar button', async () => {
+    const { doc } = await startDoc()
+    mountWorkspace(doc)
+    reach('pdf-ink-zoom')
+    expect(q('pdf-ink-zoom')!.getAttribute('aria-pressed')).toBe('false')
+    expect(q('pdf-ink-zoom')!.getAttribute('title')).toBe(tr('pdfInkToolZoomWriting'))
+    click('[data-testid="pdf-ink-zoom"]')
+    expect(q('pdf-ink-zoom-box')).not.toBeNull()
+  })
+
+  it('keeps only tremor smoothing and the four switches in the pen menu', async () => {
+    const { doc } = await startDoc()
+    mountWorkspace(doc)
+    openPenMenu()
+    const body = q('pdf-ink-pen-menu-body')!
+    expect(body.querySelector('[data-testid^="pdf-ink-shape-"]')).toBeNull()
+    expect(body.querySelector('[data-testid="pdf-ink-zoom-writing"]')).toBeNull()
+    expect(body.textContent).not.toContain(tr('pdfInkToolZoomWriting'))
+    expect(
+      [...body.querySelectorAll('[data-testid^="pdf-ink-switch-"]')].map((el) =>
+        el.getAttribute('data-testid'),
+      ),
+    ).toEqual([
+      'pdf-ink-switch-finger',
+      'pdf-ink-switch-snap',
+      'pdf-ink-switch-straight',
+      'pdf-ink-switch-tap',
+    ])
+    expect(body.querySelectorAll('[data-testid^="pdf-ink-smoothing-"]')).toHaveLength(3)
+  })
+
+  it('draws every bar tool as a picture; pen slots and both highlighters show their color', async () => {
+    window.localStorage.setItem(
+      HAND_HIGHLIGHTER_KEY,
+      JSON.stringify({ color: [0.847, 0.106, 0.376], width: 12 }),
+    )
     const { doc } = await startDoc()
     const host = mountWorkspace(doc)
-    pressPen(host)
+    click('[data-testid="pdf-ink-expand"]')
+    // the pens: the slot's kind and its document color on the band and the tip
+    const rgb = (c: readonly number[]) => `rgb(${c.map((v) => Math.round(v * 255)).join(', ')})`
+    DEFAULT_INK_PRESETS.forEach((preset, i) => {
+      const slot = q(`pdf-ink-preset-${i}`)!
+      const pic = slot.querySelector<SVGElement>('[data-picture]')!
+      expect(pic.getAttribute('data-picture')).toBe(`pen-${preset.kind}`)
+      expect(pictureColor(slot)).toBe(rgb(preset.color))
+      const fills = [...pic.querySelectorAll<SVGElement>('[style]')].map((el) => el.style.fill)
+      expect(fills.length).toBeGreaterThanOrEqual(2)
+      expect(new Set(fills)).toEqual(new Set([rgb(preset.color)]))
+      // the width (PDF points) at the lower end, out of the spoken name
+      expect(slot.querySelector('.m-pdf-ink-slot-width')!.textContent).toBe(String(preset.width))
+    })
+    // the hand highlighter shows its remembered color, the text highlighter its chosen slot's
+    expect(pictureColor(q('pdf-tool-handHighlighter')!)).toBe(rgb([0.847, 0.106, 0.376]))
+    expect(pictureColor(q('pdf-tool-highlighter')!)).toBe(rgb(DEFAULT_PEN_SLOTS[0]!.color))
+    // a change shows at once: the hand highlighter's window, then the text highlighter's slot
+    click('[data-testid="pdf-tool-handHighlighter"]')
+    click('[data-testid="pdf-tool-handHighlighter"]')
+    click('[data-testid="pdf-ink-hand-highlighter-color-1"]')
+    expect(pictureColor(q('pdf-tool-handHighlighter')!)).toBe(rgb(MARKUP_PALETTE[1]!.color))
+    reach('pdf-tool-highlighter')
+    click('[data-testid="pdf-tool-highlighter"]')
+    reach('pdf-tool-highlighter')
+    click('[data-testid="pdf-tool-highlighter"]')
+    click('[data-testid="pdf-annot-slot-1"]')
+    reach('pdf-tool-highlighter')
+    expect(pictureColor(q('pdf-tool-highlighter')!)).toBe(rgb(DEFAULT_PEN_SLOTS[1]!.color))
+    // every tool button carries a picture, never an emoji or an image
+    for (const id of [
+      'pdf-ink-pen-menu',
+      'pdf-tool-eraser',
+      'pdf-tool-lasso',
+      'pdf-tool-textbox',
+      'pdf-tool-sign',
+      'pdf-ink-shapes',
+      'pdf-ink-zoom',
+    ]) {
+      const el = q(id)
+      if (!el) continue
+      expect(el.querySelector('svg[data-picture]'), id).not.toBeNull()
+      expect(el.querySelector('img'), id).toBeNull()
+      expect(spokenName(el) || el.title, id).not.toBe('')
+    }
+    void host
+  })
+
+  it('opens a slot window by pressing the chosen slot again, keeps it for the opening press, closes it outside or on Back, and turns the pen off on the next press', async () => {
+    const { doc } = await startDoc()
+    const host = mountWorkspace(doc)
+    choosePreset(host, 0)
 
     // the whole press (pointerdown, pointerup, then its click) leaves the window open
     const press = (el: HTMLElement) => {
@@ -685,41 +949,48 @@ describe('drawing in the editor', () => {
         el.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, detail: 1 }))
       })
     }
-    press(q('pdf-draw-tool-shape')!)
-    expect(q('pdf-draw-shape-pop')).not.toBeNull()
-    // a tap outside (on the page) closes it
-    pointer(layerOf(host)!, 'pointerdown', 8, 'mouse', 300, 300)
-    pointer(layerOf(host)!, 'pointerup', 8, 'mouse', 300, 300)
-    expect(q('pdf-draw-shape-pop')).toBeNull()
-
-    press(q('pdf-draw-color')!)
-    expect(q('pdf-draw-style-pop')).not.toBeNull()
-    expect(q('pdf-draw-color')!.getAttribute('aria-expanded')).toBe('true')
+    press(q('pdf-ink-preset-0')!)
+    const win = q('pdf-ink-preset-window')!
+    expect(win).not.toBeNull()
+    // on a phone it is over the bar, in the bar's dock
+    expect(win.closest('[data-testid="pdf-ink-dock"]')).toBe(q('pdf-ink-dock'))
     // a press inside the window keeps it
-    press(q('pdf-draw-style-pop')!)
-    expect(q('pdf-draw-style-pop')).not.toBeNull()
-    // back closes the window only; the tool stays on (first let jsdom deliver the history
-    // step the closed shape window took back)
+    press(q('pdf-ink-kind-ballpoint')!)
+    expect(q('pdf-ink-preset-window')).not.toBeNull()
+    // a tap outside (on the page) closes it; the pen stays on
+    pointer(writeLayerOf(host)!, 'pointerdown', 8, 'mouse', 300, 300)
+    pointer(writeLayerOf(host)!, 'pointerup', 8, 'mouse', 300, 300)
+    expect(q('pdf-ink-preset-window')).toBeNull()
+    expect(q('pdf-ink-preset-0')!.getAttribute('aria-pressed')).toBe('true')
+
+    // pressing the slot again opens its window; once more closes it and turns the pen off
+    press(q('pdf-ink-preset-0')!)
+    expect(q('pdf-ink-preset-window')).not.toBeNull()
+    press(q('pdf-ink-preset-0')!)
+    expect(q('pdf-ink-preset-window')).toBeNull()
+    expect(q('pdf-ink-preset-0')!.getAttribute('aria-pressed')).toBe('false')
+    expect(layerOf(host)).toBeNull()
+
+    // Back closes the window only; the pen and edit mode stay
+    choosePreset(host, 0)
+    press(q('pdf-ink-preset-0')!)
+    expect(q('pdf-ink-preset-window')).not.toBeNull()
     await settle()
     act(() => void window.dispatchEvent(new PopStateEvent('popstate')))
     await settle()
-    expect(q('pdf-draw-style-pop')).toBeNull()
-    expect(q('pdf-draw-bar')).not.toBeNull()
-
-    // the width button opens the same window; pressing it again closes it
-    press(q('pdf-draw-width')!)
-    expect(q('pdf-draw-style-pop')).not.toBeNull()
-    press(q('pdf-draw-width')!)
-    expect(q('pdf-draw-style-pop')).toBeNull()
+    expect(q('pdf-ink-preset-window')).toBeNull()
+    expect(q('pdf-ink-preset-0')!.getAttribute('aria-pressed')).toBe('true')
+    expect(q('pdf-ink-bar')).not.toBeNull()
   })
 
-  it('keeps the pages still: nothing above them, no scroll writes for the tool and its windows', async () => {
+  it('keeps the pages still: nothing above them, no scroll writes for tools, windows and the fold-out row', async () => {
     const { doc } = await startDoc(['One', 'Two'])
     const host = mountWorkspace(doc)
     const spy = spyScrollTop(host)
     const orderOf = (el: HTMLElement) => {
+      if (el.getAttribute('data-layout') === 'top') return -1
       for (const cls of el.classList) {
-        const order = cssRule('features/draw/draw.css', `.${cls}`).order
+        const order = cssRule('features/ink/ink.css', `.${cls}`).order
         if (order !== undefined) return Number(order)
       }
       return 0
@@ -729,31 +1000,69 @@ describe('drawing in the editor', () => {
       expect(spy.writes).toEqual([])
     }
     checkStill()
-    pressPen(host)
-    checkStill()
-    // the bar and its windows sit in one dock after the pages, in the stage column
-    const dock = q('pdf-draw-bar')!.closest<HTMLElement>('.m-pdf-pen-dock')!
-    expect(dock.parentElement).toBe(q('pdf-stage'))
-    expect(dock.closest('.m-pdf-scroll')).toBeNull()
-    const dockRule = cssRule('features/draw/draw.css', '.m-pdf-pen-dock')
+    // the bar keeps its place after the pages; its windows are out of the flow
+    const dockRule = cssRule('features/ink/ink.css', '.m-pdf-ink-dock')
     expect(dockRule.position).toBe('relative')
     expect(dockRule['flex-shrink']).toBe('0')
     expect(dockRule.order).toBeUndefined()
-    expect(cssRule('features/draw/draw.css', '.m-pdf-pen-pop').position).toBe('absolute')
+    expect(cssRule('features/ink/ink.css', '.m-pdf-ink-window').position).toBe('absolute')
 
-    click('[data-testid="pdf-draw-tool-shape"]')
-    expect(q('pdf-draw-shape-pop')!.closest('.m-pdf-pen-dock')).toBe(dock)
+    choosePreset(host, 0)
     checkStill()
-    click('[data-testid="pdf-draw-shape-rect"]')
+    click('[data-testid="pdf-ink-preset-0"]')
+    expect(q('pdf-ink-preset-window')).not.toBeNull()
     checkStill()
-    click('[data-testid="pdf-draw-color"]')
-    expect(q('pdf-draw-style-pop')!.closest('.m-pdf-pen-dock')).toBe(dock)
+    click('[data-testid="pdf-tool-eraser"]')
     checkStill()
-    click('[data-testid="pdf-draw-color"]')
+    click('[data-testid="pdf-ink-expand"]')
+    expect(q('pdf-ink-extra-row')).not.toBeNull()
     checkStill()
-    click('[data-testid="pdf-draw-close"]')
+    click('[data-testid="pdf-tool-highlighter"]')
+    // choosing in the fold-out row folds it
+    expect(q('pdf-ink-extra-row')).toBeNull()
+    checkStill()
+    click('[data-testid="pdf-ink-expand"]')
+    click('[data-testid="pdf-ink-pen-menu"]')
+    checkStill()
+    click('[data-testid="pdf-ink-switch-snap"]')
     checkStill()
     spy.restore()
+  })
+
+  it('keeps the pages still on a tablet: the row above them stays for the whole edit mode', async () => {
+    const before = window.innerWidth
+    Object.defineProperty(window, 'innerWidth', { value: 1138, configurable: true })
+    try {
+      const { doc } = await startDoc(['One', 'Two'])
+      const host = mountWorkspace(doc)
+      await settle()
+      const spy = spyScrollTop(host)
+      const above = () =>
+        stageItemsAbovePages(host, {
+          orderOf: (el) => (el.getAttribute('data-layout') === 'top' ? -1 : 0),
+        }).map((item) => item.testId)
+      expect(above()).toEqual(['pdf-ink-dock'])
+      expect(cssRule('features/ink/ink.css', ".m-pdf-ink-dock[data-layout='top']").order).toBe('-1')
+      for (const step of [
+        '[data-testid="pdf-ink-preset-1"]',
+        '[data-testid="pdf-ink-preset-1"]',
+        '[data-testid="pdf-ink-pen-menu"]',
+        '[data-testid="pdf-tool-handHighlighter"]',
+        '[data-testid="pdf-tool-highlighter"]',
+        '[data-testid="pdf-tool-highlighter"]',
+        '[data-testid="pdf-tool-lasso"]',
+      ]) {
+        click(step)
+        expect(above()).toEqual(['pdf-ink-dock'])
+        expect(spy.writes).toEqual([])
+      }
+      // a window under the row floats over the pages
+      click('[data-testid="pdf-ink-pen-menu"]')
+      expect(q('pdf-ink-pen-menu-window')!.closest('[data-testid="pdf-ink-dock"]')).not.toBeNull()
+      spy.restore()
+    } finally {
+      Object.defineProperty(window, 'innerWidth', { value: before, configurable: true })
+    }
   })
 
   it('says once on the device how fingers work when the pen first turns on', async () => {
@@ -762,7 +1071,7 @@ describe('drawing in the editor', () => {
     const hint = tr('pdfDrawFirstHint')
     pressPen(host)
     expect(fake.toasts.filter((m) => m === hint)).toHaveLength(1)
-    click('[data-testid="pdf-draw-close"]')
+    click('[data-testid="pdf-tool-lasso"]')
     pressPen(host)
     expect(fake.toasts.filter((m) => m === hint)).toHaveLength(1)
 
@@ -777,7 +1086,7 @@ describe('drawing in the editor', () => {
     const { doc, edit } = await startDoc()
     const host = mountWorkspace(doc)
     pressPen(host)
-    const layer = layerOf(host)!
+    const layer = writeLayerOf(host)!
     const scale = scaleOf(layer)
     expect(layer.style.touchAction).toBe('none')
 
@@ -787,15 +1096,24 @@ describe('drawing in the editor', () => {
       [90, 75],
     ])
     expect(edit.store.getSnapshot().drawings).toHaveLength(1)
-    expect(edit.store.getSnapshot().drawings[0]!.input).toEqual({
+    // slot 2 is the red 2 pt ballpoint: a new-format ink stroke from the first to the last point
+    const first = edit.store.getSnapshot().drawings[0]!.input as Extract<
+      DrawingInput,
+      { kind: 'ink' }
+    >
+    expect(first).toMatchObject({
       kind: 'ink',
       pageIndex: 0,
       color: [0.86, 0.22, 0.18],
       width: 2,
-      paths: [
-        [30 / scale, 500 - 30 / scale, 60 / scale, 500 - 45 / scale, 90 / scale, 500 - 75 / scale],
-      ],
+      tool: 'ballpoint',
     })
+    expect(first.widths).toBeUndefined()
+    const path = first.paths[0]!
+    expect(path[0]).toBeCloseTo(30 / scale, 1)
+    expect(path[1]).toBeCloseTo(500 - 30 / scale, 1)
+    expect(path.at(-2)).toBeCloseTo(90 / scale, 1)
+    expect(path.at(-1)).toBeCloseTo(500 - 75 / scale, 1)
     expect(window.localStorage.getItem(PEN_PREFS_KEY)).toBeNull()
 
     stroke(layer, 2, 'pen', [
@@ -805,7 +1123,7 @@ describe('drawing in the editor', () => {
     ])
     expect(edit.store.getSnapshot().drawings).toHaveLength(2)
     expect(loadPenPrefs()).toEqual({ penSeen: true, fingerDraws: false })
-    expect(layerOf(host)!.style.touchAction).toBe('pan-x pan-y')
+    expect(writeLayerOf(host)!.style.touchAction).toBe('pan-x pan-y')
 
     // the finger now moves the view: not captured, not prevented, nothing drawn
     const down = pointer(layer, 'pointerdown', 3, 'touch', 30, 230)
@@ -820,7 +1138,7 @@ describe('drawing in the editor', () => {
     expect(toggle.checked).toBe(false)
     act(() => toggle.click())
     expect(loadPenPrefs()).toEqual({ penSeen: true, fingerDraws: true })
-    expect(layerOf(host)!.style.touchAction).toBe('none')
+    expect(writeLayerOf(host)!.style.touchAction).toBe('none')
     stroke(layer, 4, 'touch', [
       [30, 330],
       [60, 345],
@@ -834,7 +1152,7 @@ describe('drawing in the editor', () => {
     const { doc, edit } = await startDoc()
     const host = mountWorkspace(doc)
     pressPen(host)
-    const layer = layerOf(host)!
+    const layer = writeLayerOf(host)!
     expect(layer.style.touchAction).toBe('pan-x pan-y')
     stroke(layer, 1, 'touch', [
       [30, 30],
@@ -850,7 +1168,7 @@ describe('drawing in the editor', () => {
     const { doc, edit } = await startDoc()
     const host = mountWorkspace(doc)
     pressPen(host)
-    const layer = layerOf(host)!
+    const layer = writeLayerOf(host)!
 
     pointer(layer, 'pointerdown', 1, 'pen', 30, 30)
     // the palm's touches can neither draw nor scroll nor start a zoom
@@ -868,8 +1186,10 @@ describe('drawing in the editor', () => {
 
     const drawings = edit.store.getSnapshot().drawings
     expect(drawings).toHaveLength(1)
+    // only the pen's samples: the stroke stays in the pen's corner, nothing toward the palm
     const ink = drawings[0]!.input as Extract<DrawingInput, { kind: 'ink' }>
-    expect(ink.paths[0]).toHaveLength(6)
+    const xs = ink.paths[0]!.filter((_, i) => i % 2 === 0)
+    expect(Math.max(...xs) * scaleOf(layer)).toBeLessThan(100)
 
     // with no pen down, touches are the finger's again
     const free = new TouchEvent('touchstart', { bubbles: true, cancelable: true })
@@ -881,7 +1201,7 @@ describe('drawing in the editor', () => {
     const { doc, edit } = await startDoc()
     const host = mountWorkspace(doc)
     pressPen(host)
-    const layer = layerOf(host)!
+    const layer = writeLayerOf(host)!
 
     pointer(layer, 'pointerdown', 1, 'touch', 200, 200)
     pointer(layer, 'pointermove', 1, 'touch', 220, 220)
@@ -916,20 +1236,15 @@ describe('drawing in the editor', () => {
     const { doc, edit } = await startDoc(['One', 'Two'])
     const host = mountWorkspace(doc)
     pressPen(host)
+    // the chosen slot again: its window changes its color and width
+    choosePreset(host, 2)
+    click('[data-testid="pdf-ink-color-blue"]')
+    click('[data-testid="pdf-ink-width-4"]')
+    expect(q('pdf-ink-color-blue')!.getAttribute('aria-pressed')).toBe('true')
+    // the slot shows and says its new color and width
+    expect(q('pdf-ink-preset-2')!.textContent).toContain(tr('pdfDrawColorBlue'))
+    expect(q('pdf-ink-preset-2')!.textContent).toContain(tr('pdfInkWidthThick'))
     pickShape('arrow')
-    click('[data-testid="pdf-draw-width"]')
-    click('[data-testid="pdf-draw-style-pop"] button[aria-label="파랑"][aria-pressed]')
-    click('[data-testid="pdf-draw-width-4"]')
-    // the bar shows the chosen color and width
-    expect(q('pdf-draw-color')!.getAttribute('aria-label')).toContain('파랑')
-    expect(q('pdf-draw-width')!.getAttribute('aria-label')).toContain(
-      tr('pdfDrawWidthValue').replace('{width}', '4'),
-    )
-    expect(
-      document
-        .querySelector('button[aria-label="파랑"][aria-pressed]')!
-        .getAttribute('aria-pressed'),
-    ).toBe('true')
     const layer = layerOf(host, 1)!
     const scale = scaleOf(layer)
     stroke(layer, 1, 'pen', [
@@ -990,13 +1305,12 @@ describe('drawing in the editor', () => {
     edit.services.dispatch(ops)
     const ids = edit.store.getSnapshot().drawings.map((d) => d.id)
     const host = mountWorkspace(doc)
-    pressPen(host)
-    click('[data-testid="pdf-draw-tool-eraser"]')
-    expect(q('pdf-draw-tool-eraser')!.getAttribute('aria-pressed')).toBe('true')
-    // the eraser says what it can erase when chosen
-    expect(fake.toasts.at(-1)).toBe(tr('pdfDrawEraserHint'))
-    const layer = layerOf(host)!
-    expect(layer.querySelectorAll('[data-drawing-id]')).toHaveLength(3)
+    click('[data-testid="pdf-tool-eraser"]')
+    expect(q('pdf-tool-eraser')!.getAttribute('aria-pressed')).toBe('true')
+    // it erases saved drawings too now: no "unsaved ones only" notice
+    expect(fake.toasts).not.toContain(tr('pdfDrawEraserHint'))
+    expect(layerOf(host)!.querySelectorAll('[data-drawing-id]')).toHaveLength(3)
+    const layer = host.querySelector<SVGSVGElement>('[data-testid="pdf-ink-erase-layer-0"]')!
     const scale = scaleOf(layer)
     const geom: PageGeom = { pw: 400, ph: 500, rot: 0, x0: 0, y0: 0, userUnit: 1 }
     const at = (x: number, y: number): [number, number] => {
@@ -1027,7 +1341,7 @@ describe('drawing in the editor', () => {
     const { doc, edit, fake } = await startDoc()
     const host = mountWorkspace(doc)
     pressPen(host)
-    stroke(layerOf(host)!, 1, 'touch', [
+    stroke(writeLayerOf(host)!, 1, 'touch', [
       [30, 30],
       [60, 45],
       [90, 75],
@@ -1049,7 +1363,7 @@ describe('drawing in the editor', () => {
     const host = mountWorkspace(doc)
     pressPen(host)
     edit.store.setLocked(true)
-    stroke(layerOf(host)!, 1, 'touch', [
+    stroke(writeLayerOf(host)!, 1, 'touch', [
       [30, 30],
       [60, 45],
       [90, 75],
@@ -1057,5 +1371,257 @@ describe('drawing in the editor', () => {
     edit.store.setLocked(false)
     expect(edit.store.getSnapshot().drawings).toEqual([])
     expect(fake.toasts.at(-1)).toBe(tr('pdfDrawRefused'))
+  })
+})
+
+// ── the handwriting bar: memory, fold-out row, [⋯] ──────────────────────────
+
+describe('handwriting bar', () => {
+  const stored = (key: string) => JSON.parse(window.localStorage.getItem(key) ?? 'null') as unknown
+
+  it('starts with the four first slots and the first switch values', async () => {
+    const { doc } = await startDoc()
+    const host = mountWorkspace(doc)
+    expect(q('pdf-ink-preset-0')!.textContent).toContain(tr('pdfInkFountain'))
+    expect(q('pdf-ink-preset-1')!.textContent).toContain(tr('pdfDrawColorBlue'))
+    choosePreset(host, 2)
+    expect(q('pdf-ink-preset-2')).toBeNull()
+    click('[data-testid="pdf-ink-expand"]')
+    expect(q('pdf-ink-preset-2')!.textContent).toContain(tr('pdfInkBallpoint'))
+    expect(q('pdf-ink-preset-2')!.textContent).toContain(tr('pdfDrawColorRed'))
+    expect(q('pdf-ink-preset-3')!.textContent).toContain(tr('pdfDrawColorBlack'))
+    openPenMenu()
+    const checked = (id: string) => (q(id) as HTMLInputElement).checked
+    expect(checked('pdf-ink-switch-finger')).toBe(false)
+    expect(checked('pdf-ink-switch-snap')).toBe(true)
+    expect(checked('pdf-ink-switch-straight')).toBe(false)
+    expect(checked('pdf-ink-switch-tap')).toBe(true)
+    expect(q('pdf-ink-smoothing-medium')!.getAttribute('aria-checked')).toBe('true')
+  })
+
+  it('remembers the slots, the chosen slot, the switches and the last tool on this device', async () => {
+    const { doc } = await startDoc()
+    const host = mountWorkspace(doc)
+    choosePreset(host, 1)
+    click('[data-testid="pdf-ink-preset-1"]')
+    click('[data-testid="pdf-ink-kind-ballpoint"]')
+    click('[data-testid="pdf-ink-color-green"]')
+    click('[data-testid="pdf-ink-width-6"]')
+    openPenMenu()
+    click('[data-testid="pdf-ink-switch-snap"]')
+    click('[data-testid="pdf-ink-switch-straight"]')
+    click('[data-testid="pdf-ink-switch-tap"]')
+    click('[data-testid="pdf-ink-switch-finger"]')
+    click('[data-testid="pdf-ink-smoothing-high"]')
+    click('[data-testid="pdf-tool-eraser"]')
+
+    expect(stored(INK_PRESETS_KEY)).toMatchObject({
+      selected: 1,
+      presets: [
+        { kind: 'fountain' },
+        { kind: 'ballpoint', color: [0.13, 0.65, 0.35], width: 6 },
+        { kind: 'ballpoint' },
+        { kind: 'ballpoint' },
+      ],
+    })
+    expect(stored(INK_SETTINGS_KEY)).toEqual({
+      shapeSnap: false,
+      handHighlighterStraight: true,
+      smoothing: 'high',
+      lastTool: 'eraser',
+      lastShape: 'rect',
+    })
+    expect(window.localStorage.getItem(FINGER_TAP_PREFS_KEY)).toBe('false')
+    expect(loadPenPrefs().fingerDraws).toBe(true)
+
+    // the next document starts from them
+    const next = await startDoc()
+    const nextHost = mountWorkspace(next.doc)
+    const slot = nextHost.querySelector<HTMLElement>('[data-testid="pdf-ink-preset-1"]')!
+    expect(slot.textContent).toContain(tr('pdfInkBallpoint'))
+    expect(slot.textContent).toContain(tr('pdfDrawColorGreen'))
+    expect(slot.textContent).toContain(tr('pdfInkWidthHeavy'))
+    choosePreset(nextHost, 1)
+    stroke(writeLayerOf(nextHost)!, 1, 'touch', [
+      [30, 30],
+      [60, 45],
+      [90, 75],
+    ])
+    expect(next.edit.store.getSnapshot().drawings[0]!.input).toMatchObject({
+      kind: 'ink',
+      color: [0.13, 0.65, 0.35],
+      width: 6,
+    })
+    openPenMenu()
+    const sheets = document.querySelectorAll('[data-testid="pdf-ink-switch-snap"]')
+    expect((sheets[sheets.length - 1] as HTMLInputElement).checked).toBe(false)
+  })
+
+  it('reads a damaged memory as the first values', async () => {
+    window.localStorage.setItem(INK_PRESETS_KEY, '{"presets":[{"kind":"brush"}],"selected":9}')
+    window.localStorage.setItem(INK_SETTINGS_KEY, 'not json')
+    expect(loadInkPresets()).toEqual({ presets: DEFAULT_INK_PRESETS, selected: 0 })
+    expect(loadInkSettings()).toEqual({
+      settings: DEFAULT_INK_SETTINGS,
+      lastTool: 'pen',
+      lastShape: 'rect',
+    })
+  })
+
+  it('unfolds the phone bar inside itself and folds it after a choice', async () => {
+    const { doc } = await startDoc()
+    const host = mountWorkspace(doc)
+    const expand = q('pdf-ink-expand')!
+    expect(expand.getAttribute('aria-expanded')).toBe('false')
+    expect(expand.getAttribute('aria-label')).toBe(tr('pdfInkMoreTools'))
+    click('[data-testid="pdf-ink-expand"]')
+    const extra = q('pdf-ink-extra-row')!
+    // the same dock grows: the fold-out rows sit right above the base row
+    expect(extra.closest('[data-testid="pdf-ink-dock"]')).toBe(q('pdf-ink-dock'))
+    // 390px: [Text box] moved out of the base row, nine entries in two even rows
+    expect(rowIds(extra)).toEqual([
+      'pdf-tool-textbox',
+      'pdf-ink-preset-2',
+      'pdf-ink-preset-3',
+      'pdf-ink-pen-menu',
+      'pdf-tool-highlighter',
+    ])
+    expect(rowIds(q('pdf-ink-extra-row-1')!)).toEqual([
+      'pdf-tool-sign',
+      'pdf-ink-shapes',
+      'pdf-ink-zoom',
+      'pdf-ink-more',
+    ])
+    expect(q('pdf-ink-expand')!.getAttribute('aria-expanded')).toBe('true')
+    expect(q('pdf-ink-expand')!.getAttribute('aria-label')).toBe(tr('pdfInkFold'))
+    choosePreset(host, 3)
+    expect(q('pdf-ink-extra-row')).toBeNull()
+    expect(q('pdf-ink-extra-row-1')).toBeNull()
+    expect(q('pdf-ink-expand')!.getAttribute('aria-expanded')).toBe('false')
+    // a tool moved out of the base row works from the fold-out rows
+    click('[data-testid="pdf-ink-expand"]')
+    click('[data-testid="pdf-tool-textbox"]')
+    expect(q('pdf-ink-extra-row')).toBeNull()
+    click('[data-testid="pdf-ink-expand"]')
+    expect(q('pdf-tool-textbox')!.getAttribute('aria-pressed')).toBe('true')
+  })
+
+  // what a row of n buttons takes in a ds/EditBar, with [More tools] at its end or not
+  const rowWidth = (n: number, trailing: boolean) => {
+    const { button, gap, edge, trailingMargin } = INK_BAR_GEOMETRY
+    const buttons = n + (trailing ? 1 : 0)
+    return 2 * edge + buttons * button + (buttons - 1) * gap + (trailing ? trailingMargin : 0)
+  }
+
+  it('fits every phone row in its width without sideways scrolling (360, 390, 412px)', () => {
+    const ids = (row: readonly { kind: string; index?: number; tool?: string }[]) =>
+      row.map((e) =>
+        e.kind === 'preset' ? `preset-${e.index}` : e.kind === 'tool' ? e.tool : e.kind,
+      )
+    const expected = {
+      360: {
+        base: ['preset-0', 'preset-1', 'handHighlighter', 'eraser', 'lasso'],
+        extra: [
+          ['textbox', 'preset-2', 'preset-3', 'penMenu', 'highlighter'],
+          ['sign', 'shapes', 'zoom', 'more'],
+        ],
+      },
+      390: {
+        base: ['preset-0', 'preset-1', 'handHighlighter', 'eraser', 'lasso'],
+        extra: [
+          ['textbox', 'preset-2', 'preset-3', 'penMenu', 'highlighter'],
+          ['sign', 'shapes', 'zoom', 'more'],
+        ],
+      },
+      412: {
+        base: ['preset-0', 'preset-1', 'handHighlighter', 'eraser', 'lasso', 'textbox'],
+        extra: [
+          ['preset-2', 'preset-3', 'penMenu', 'highlighter'],
+          ['sign', 'shapes', 'zoom', 'more'],
+        ],
+      },
+    } as const
+    for (const [w, want] of Object.entries(expected)) {
+      const width = Number(w)
+      const rows = inkPhoneRows(width)
+      expect(ids(rows.base), `${width} base`).toEqual(want.base)
+      expect(rows.extraRows.map(ids), `${width} fold-out`).toEqual(want.extra)
+      expect(rowWidth(rows.base.length, true), `${width} base width`).toBeLessThanOrEqual(width)
+      for (const row of rows.extraRows) {
+        expect(rowWidth(row.length, false), `${width} fold-out width`).toBeLessThanOrEqual(width)
+      }
+      // one more button in the base row would not fit
+      if (rows.base.length < 6) expect(rowWidth(rows.base.length + 1, true)).toBeGreaterThan(width)
+    }
+    // narrower still: the base row gives up its tools from the end, lasso after text box
+    expect(ids(inkPhoneRows(320).base)).toEqual([
+      'preset-0',
+      'preset-1',
+      'handHighlighter',
+      'eraser',
+    ])
+    expect(inkRowCapacity(320, 1)).toBe(4)
+  })
+
+  for (const width of [360, 390, 412]) {
+    it(`draws the ${width}px phone bar with rows that fit and every tool reachable`, async () => {
+      const before = window.innerWidth
+      Object.defineProperty(window, 'innerWidth', { value: width, configurable: true })
+      try {
+        const { doc } = await startDoc()
+        mountWorkspace(doc)
+        await settle()
+        const base = q('pdf-ink-bar')!
+        expect(rowWidth(base.querySelectorAll('button').length - 1, true)).toBeLessThanOrEqual(
+          width,
+        )
+        click('[data-testid="pdf-ink-expand"]')
+        const rows = [
+          ...document.querySelectorAll<HTMLElement>('[data-testid^="pdf-ink-extra-row"]'),
+        ]
+        expect(rows.length).toBe(2)
+        for (const row of rows) {
+          expect(rowWidth(row.querySelectorAll('button').length, false)).toBeLessThanOrEqual(width)
+        }
+        // every tool of the bar is somewhere in the bar
+        const all = [base, ...rows].flatMap((row) => rowIds(row))
+        for (const id of [
+          'pdf-ink-preset-0',
+          'pdf-ink-preset-1',
+          'pdf-ink-preset-2',
+          'pdf-ink-preset-3',
+          'pdf-ink-pen-menu',
+          'pdf-tool-handHighlighter',
+          'pdf-tool-highlighter',
+          'pdf-tool-eraser',
+          'pdf-tool-lasso',
+          'pdf-tool-textbox',
+          'pdf-tool-sign',
+          'pdf-ink-shapes',
+          'pdf-ink-zoom',
+          'pdf-ink-more',
+        ]) {
+          expect(all, id).toContain(id)
+        }
+      } finally {
+        Object.defineProperty(window, 'innerWidth', { value: before, configurable: true })
+      }
+    })
+  }
+
+  it('lists the document entries under the bar [⋯] and opens them from there', async () => {
+    const { doc } = await startDoc()
+    mountWorkspace(doc)
+    click('[data-testid="pdf-ink-expand"]')
+    click('[data-testid="pdf-ink-more"]')
+    const sheet = q('pdf-ink-more-sheet')!
+    expect(sheet).not.toBeNull()
+    for (const id of ['pdfEdit-pages', 'pdfEdit-link', 'pdfEdit-redact', 'pdfAnnotList']) {
+      expect(q(`pdf-ink-more-${id}`), id).not.toBeNull()
+    }
+    click('[data-testid="pdf-ink-more-pdfEdit-pages"]')
+    await settle()
+    expect(q('pdf-ink-more-sheet')).toBeNull()
+    expect(q('pdf-pages-sheet')).not.toBeNull()
   })
 })

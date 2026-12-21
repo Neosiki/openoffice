@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test, expect } from '@playwright/test'
 import { launchShell, closeAndSaveVideo, waitForPageWithUrl, screenshotPath } from './helpers'
+import { markPreviewDocument, waitForPreviewReload } from './html-deck-lib'
 
 test.describe('html editor: insert, resize, drag', () => {
   test('Insert menu adds elements, handles resize, dragging the grip reorders', async () => {
@@ -74,13 +75,19 @@ test.describe('html editor: insert, resize, drag', () => {
       await expect(note).toHaveAttribute('contenteditable', 'true')
       expect(await note.evaluate((el) => getComputedStyle(el).whiteSpace)).toBe('normal')
       expect(await note.evaluate((el) => el.getBoundingClientRect().height)).toBe(restHeight)
-      // Enter stays plain text: no <br>/<div> lands in the run
+      // Enter inserts a real line break: one <br> in the run, saved as rich text
       await editorPage.keyboard.press('End')
       await editorPage.keyboard.press('Enter')
       await editorPage.keyboard.type('more')
-      expect(await note.evaluate((el) => el.children.length)).toBe(0)
+      expect(await note.evaluate((el) => el.querySelectorAll('br').length)).toBe(1)
+      expect(await note.evaluate((el) => el.children.length)).toBe(1)
+      await markPreviewDocument(frame)
       await frame.locator('body').press('Escape')
-      await expect(content).toContainText(/<p class="note">Second\s+line\. more<\/p>/)
+      await expect(content).toContainText(/<p class="note">Second\s+line\.<br>more<\/p>/)
+      // committing rich text reloads the preview: wait for the fresh document and its line break
+      await waitForPreviewReload(frame)
+      await expect(frame.locator('p.note')).not.toHaveAttribute('contenteditable', 'true')
+      await expect(frame.locator('p.note br')).toHaveCount(1)
 
       // drag: grab the grip beside the selection and drop the note above the lead paragraph
       await expect(frame.locator('p.lead')).toHaveAttribute('style', /width/)
@@ -97,7 +104,7 @@ test.describe('html editor: insert, resize, drag', () => {
       await expect(frame.locator('[data-gx-inspector-drop]')).toBeVisible()
       await editorPage.mouse.up()
       await expect(content).toContainText(
-        /<p class="note">Second\s+line\. more<\/p>\s*<p class="lead" style="width:/,
+        /<p class="note">Second\s+line\.<br>more<\/p>\s*<p class="lead" style="width:/,
       )
       await expect(frame.locator('section.hero > p').first()).toHaveClass('note')
       await expect(editorPage.locator('.crumb.current')).toHaveText('p.note')

@@ -1997,6 +1997,7 @@ function registerPdfIpc(): void {
       if (
         request.markups.length ||
         request.annotDeletes?.length ||
+        request.annotMoves?.length ||
         request.drawings.length ||
         request.noteEdits?.length ||
         request.formValues.length ||
@@ -2005,6 +2006,7 @@ function registerPdfIpc(): void {
         request.textInserts?.length ||
         request.imageEdits?.length ||
         request.rotations?.length ||
+        request.pageMargins?.length ||
         request.deletedPages?.length ||
         request.pageOrder?.length ||
         request.metadata
@@ -2021,13 +2023,18 @@ function registerPdfIpc(): void {
     const restoredSource = recovery.viewBytes(e.sender.id, path)
     try {
       // Refresh the record for the written bytes (writeOwnFile does, watcher included)
-      const { skippedTextEdits, skippedTextInserts, skippedImageEdits } = await writeOwnFile(
-        e.sender.id,
-        target,
-        () =>
-          restoredSource
-            ? savePdfBytesToPath(restoredSource, target, request)
-            : savePdfToPath(path, target, request),
+      const {
+        skippedTextEdits,
+        skippedTextInserts,
+        skippedImageEdits,
+        skippedAnnotMoves,
+        skippedRewrites,
+        skippedFreeTexts,
+        skippedPageMargins,
+      } = await writeOwnFile(e.sender.id, target, () =>
+        restoredSource
+          ? savePdfBytesToPath(restoredSource, target, request)
+          : savePdfToPath(path, target, request),
       )
       // a save in place changed the document's hash: its note link follows (spec 5.4)
       if (target === path && request.redactions === undefined) void noteLinks.afterSave(path)
@@ -2062,6 +2069,10 @@ function registerPdfIpc(): void {
         ...(skippedTextEdits.length > 0 ? { skippedTextEdits } : {}),
         ...(skippedTextInserts.length > 0 ? { skippedTextInserts } : {}),
         ...(skippedImageEdits.length > 0 ? { skippedImageEdits } : {}),
+        ...(skippedAnnotMoves?.length ? { skippedAnnotMoves } : {}),
+        ...(skippedRewrites?.length ? { skippedRewrites } : {}),
+        ...(skippedFreeTexts?.length ? { skippedFreeTexts } : {}),
+        ...(skippedPageMargins?.length ? { skippedPageMargins } : {}),
       }
     } catch (err) {
       return { ok: false, error: err instanceof Error ? err.message : String(err) }
@@ -2314,6 +2325,21 @@ function registerPdfIpc(): void {
     }
     const { readAnnotSubjects } = await import('./annot-subjects')
     return readAnnotSubjects(await viewDocumentBytes(e.sender.id, path))
+  })
+
+  // only the view's own files: the ink tools' editable saved annotations of the asked
+  // pages (spec S12), read from the file (or the view's recovery copy), never written
+  ipcMain.handle(PDF_CHANNELS.savedAnnots, async (e, request: unknown) => {
+    const r = (request ?? {}) as { path?: unknown; pages?: unknown; password?: unknown }
+    if (!pdfPathGranted(e.sender.id, r.path)) {
+      throw new Error('pdf: path not granted to this view')
+    }
+    if (!Array.isArray(r.pages)) throw new Error('pdf: malformed saved-annots request')
+    const pages = r.pages.filter((n): n is number => Number.isInteger(n) && n >= 0)
+    const { readEditableAnnots } = await import('./read-editable-annots')
+    return readEditableAnnots(await viewDocumentBytes(e.sender.id, r.path), pages, {
+      ...(typeof r.password === 'string' ? { password: r.password } : {}),
+    })
   })
 
   ipcMain.handle(PDF_CHANNELS.listStaticFormFills, async (e, path: unknown) => {

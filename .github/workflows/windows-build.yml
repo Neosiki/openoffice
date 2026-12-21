@@ -34,7 +34,7 @@ on:
       - tools/prepare-voice.mjs
       - tools/check-voice-packaged.mjs
       - vendor/speech-kit/**
-      - scripts/package-msstore.ps1
+      - scripts/package-msstore*
       - scripts/submit-msstore*.mjs
       - apps/shell/src/main/updater.ts
 
@@ -94,8 +94,8 @@ jobs:
           key: electron-win-${{ runner.arch }}-${{ hashFiles('package-lock.json') }}
           restore-keys: electron-win-${{ runner.arch }}-
 
-      - name: Test Microsoft Store submission safeguards
-        run: node --test scripts/submit-msstore.test.mjs
+      - name: Test Microsoft Store submission safeguards and file associations
+        run: node --test scripts/submit-msstore.test.mjs scripts/package-msstore.test.mjs
 
       - name: Install dependencies
         run: npm ci

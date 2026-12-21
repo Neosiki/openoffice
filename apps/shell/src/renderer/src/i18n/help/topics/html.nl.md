@@ -10,6 +10,18 @@ De HTML-editor opent .html / .htm met twee modi: **voorbeeld** (de weergegeven p
 - **Zoom**: ctrl+scrollwiel / knijpen schaalt het voorbeeld; ctrl+Z in het voorbeeld maakt de laatste bewerking ongedaan.
 - **Voor AI verbergen**: in bronmodus rechtsklikt u op een selectie — elementinhoud, attribuutwaarde, script-strings — en het model ziet een placeholder; de gerenderde pagina verandert nooit (details in het hoofdstuk over het AI-paneel).
 
+## Dia's bewerken
+
+De dialijst links is de eigen inhoudsopgave van de presentatie: elke miniatuur wordt door de pagina zelf getekend en de getoonde dia is in de lijst gemarkeerd.
+
+- **Tussen dia's wisselen**: klik op een miniatuur en gebruik dan de pijltjestoetsen (of Page Up/Page Down, Home/End) om de vorige, volgende, eerste of laatste dia te tonen. De focus verhuist mee met de lijst, en de lijst scrolt zodat de huidige miniatuur in beeld blijft.
+- **Dia's toevoegen, kopiëren en verwijderen**: klik met de rechtermuisknop op een miniatuur (of druk op Shift+F10 of de menutoets) voor Nieuwe dia, Dupliceren, Omhoog, Omlaag en Verwijderen. Dezelfde acties hebben toetsen: Ctrl/Cmd+M of Enter voegt een dia na de huidige toe, Ctrl/Cmd+D dupliceert hem, Delete of Backspace verwijdert hem en Ctrl/Cmd+Shift+pijl omhoog/omlaag verplaatst hem. U kunt een miniatuur ook naar een nieuwe plek slepen; een lijn markeert waar hij landt en Escape breekt het slepen af. De laatste dia kan niet worden verwijderd.
+- **Een ingezoomde dia verschuiven**: een dia wordt op zijn eigen grootte getekend en geschaald zodat hij past. Na inzoomen kunt u scrollen, of Space (of de middelste muisknop) ingedrukt houden en slepen om de weergave te verplaatsen. Bij ingedrukte Space verschijnt een grijphandcursor; een korte tik op Space scrolt op een gewone pagina nog steeds omlaag.
+- **Tekst en elementen bewerken**: dubbelklik op de tekst van een dia om die ter plekke te bewerken; Enter (of Shift+Enter) voegt een regeleinde in (`<br>`). Elementen kunt u kopiëren, knippen, plakken en dupliceren met Ctrl/Cmd+C/X/V/D; is er niets geselecteerd, dan komt geplakte inhoud in de getoonde dia terecht. Het stijlvenster opent als kolom naast de dia en bedekt die dus nooit.
+- **Zoeken en ongedaan maken**: Ctrl/Cmd+F zoekt in de bron en springt naar de dia met de treffer; zoeken sluiten zet de weergave terug zoals die was. Ongedaan maken en opnieuw uitvoeren springen ook naar de dia die ze hebben gewijzigd.
+- **Notities van de spreker**: de strook onder de dia bevat de notities van de getoonde dia. Ze worden opgeslagen op de eigen notitieplek van de pagina (`data-notes` of een `aside.notes`-element, zoals de presentatie al gebruikt) en worden bevestigd wanneer u ergens anders klikt of Ctrl/Cmd+Enter indrukt. De strook kan worden ingeklapt en aan de bovenrand in hoogte worden aangepast.
+- **Presenteren**: F5 start de presentatie op volledig scherm vanaf de getoonde dia, Ctrl+F5 of Shift+F5 presenteert hem in het tabblad, en Escape of F5 beëindigt hem. De toetsen werken meteen zonder eerst op de dia te klikken.
+
 ## De werkbalk
 
 Klik op een willekeurig element in het voorbeeld en er verschijnt een werkbalk boven:

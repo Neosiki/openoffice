@@ -1,0 +1,188 @@
+/**
+ * Editing annotation text boxes on the PC (spec S9, S12, S13): a box typed in this
+ * session or saved in the file can be picked, moved, widened and have its text and
+ * style changed.
+ *
+ * - A pending box changes in place (moveDrawing, patchFreeText).
+ * - A saved box that is only moved keeps its own appearance: an in-place move
+ *   (moveSavedAnnot; moving again replaces the pending move with the new total).
+ * - A saved box whose text, style or width changes is rewritten (rewriteSavedAnnot:
+ *   one delete and one new box under the same key, author and date kept). Rewriting
+ *   another app's box draws it the app's way, which the editor tells once per
+ *   document; a box with replies cannot be rewritten (spec S13).
+ * - Emptying the text deletes the box.
+ */
+import type { LocalDrawing } from '../DrawLayer'
+import type { Op } from '../edit-ops'
+import { savedAnnotKey, type LocalAnnotDelete, type LocalAnnotMove } from '../edit-state'
+import type { FreeTextFontId } from '../../shared/ipc'
+import type { SavedEditableAnnot, SavedFreeTextRead } from '../../shared/saved-annots'
+import { savedDrawnOf } from './ink-erase'
+import type { FreeTextDrawing } from './ink-text'
+
+export interface TextBoxStyle {
+  font: FreeTextFontId
+  fontSize: number
+  bold: boolean
+  color: [number, number, number]
+}
+
+export type TextBoxSource =
+  | { kind: 'pending'; id: string }
+  | { kind: 'saved'; annot: SavedFreeTextRead; move: { dx: number; dy: number } | null }
+
+/** A text box on a page as it is shown now */
+export interface TextBoxItem {
+  /** 'P<drawing id>' or 'S<objNum>' */
+  key: string
+  pageIndex: number
+  source: TextBoxSource
+  /** Where it shows now (a pending move applied), PDF user space */
+  rect: [number, number, number, number]
+  text: string
+  style: TextBoxStyle
+  /**
+   * The ink layer draws it: a saved box with a pending move is left out of the page
+   * bitmap, so its moved copy is drawn by the editor until the save
+   */
+  drawnByLayer: boolean
+}
+
+/** Size used for another app's box whose /DA names no usable size */
+const FALLBACK_SIZE = 12
+
+/** The style a saved box is shown and edited with: this app's own, else what /DA says */
+export function savedTextStyle(a: SavedFreeTextRead): TextBoxStyle {
+  if (a.ours) return { ...a.ours }
+  return {
+    font: 'arial',
+    fontSize: a.da.fontSize && a.da.fontSize > 0 ? a.da.fontSize : FALLBACK_SIZE,
+    bold: false,
+    color: a.da.color ?? [0, 0, 0],
+  }
+}
+
+const shifted = (
+  r: readonly number[],
+  dx: number,
+  dy: number,
+): [number, number, number, number] => [r[0]! + dx, r[1]! + dy, r[2]! + dx, r[3]! + dy]
+
+/**
+ * The text boxes of one page: pending ones from the drawings, and saved ones no
+ * pending delete or rewrite holds (a saved one with a pending move sits where it
+ * was moved to).
+ */
+export function textBoxesOnPage({
+  pageIndex,
+  drawings,
+  savedAnnots,
+  annotDeletes,
+  annotMoves,
+}: {
+  pageIndex: number
+  drawings: readonly LocalDrawing[]
+  savedAnnots: readonly SavedEditableAnnot[]
+  annotDeletes: readonly LocalAnnotDelete[]
+  annotMoves: readonly LocalAnnotMove[]
+}): TextBoxItem[] {
+  const out: TextBoxItem[] = []
+  for (const d of drawings) {
+    const input = d.input
+    if (input.kind !== 'freetext' || input.pageIndex !== pageIndex) continue
+    out.push({
+      key: `P${d.id}`,
+      pageIndex,
+      source: { kind: 'pending', id: d.id },
+      rect: input.rect,
+      text: input.text,
+      style: { font: input.font, fontSize: input.fontSize, bold: input.bold, color: input.color },
+      drawnByLayer: false,
+    })
+  }
+  const deleted = new Set(
+    annotDeletes.map((d) => savedAnnotKey(d.annot as { objNum: number; type: string })),
+  )
+  const moves = new Map(annotMoves.map((m) => [savedAnnotKey(m.annot), m]))
+  for (const a of savedAnnots) {
+    if (a.type !== 'freetext' || a.pageIndex !== pageIndex) continue
+    const key = savedAnnotKey(a)
+    if (deleted.has(key)) continue
+    const m = moves.get(key)
+    out.push({
+      key: `S${a.objNum}`,
+      pageIndex,
+      source: { kind: 'saved', annot: a, move: m ? { dx: m.dx, dy: m.dy } : null },
+      rect: m ? shifted(a.rect, m.dx, m.dy) : a.rect,
+      text: a.text,
+      style: savedTextStyle(a),
+      drawnByLayer: m !== undefined,
+    })
+  }
+  return out
+}
+
+/** Move a box by (dx, dy) PDF points */
+export function moveTextBoxOps(item: TextBoxItem, dx: number, dy: number): Op[] {
+  if (item.source.kind === 'pending') return [{ op: 'moveDrawing', id: item.source.id, dx, dy }]
+  const { annot, move } = item.source
+  const target = savedDrawnOf(annot)
+  const total = { dx: (move?.dx ?? 0) + dx, dy: (move?.dy ?? 0) + dy }
+  return [
+    ...(move ? [{ op: 'clearSavedAnnotMove', annot: target }] : []),
+    { op: 'moveSavedAnnot', annot: target, ...total },
+  ]
+}
+
+export interface TextBoxEdit {
+  ops: Op[]
+  /** Another app's box is redrawn this app's way (the once-per-document notice) */
+  redrawsOthers: boolean
+  /** Why nothing was done: a saved box with replies cannot be rewritten */
+  refused?: 'has-replies'
+}
+
+/** Change a box's text, style or box (its rect as shown); empty text deletes it */
+export function editTextBoxOps(
+  item: TextBoxItem,
+  next: { text: string; rect: [number, number, number, number]; style: TextBoxStyle },
+): TextBoxEdit {
+  const text = next.text.replace(/\r\n?/g, '\n').trimEnd()
+  const empty = text.trim() === ''
+  if (item.source.kind === 'pending') {
+    const id = item.source.id
+    if (empty) return { ops: [{ op: 'removeDrawing', id }], redrawsOthers: false }
+    return {
+      ops: [
+        {
+          op: 'patchFreeText',
+          id,
+          patch: { text, rect: next.rect, ...next.style },
+        },
+      ],
+      redrawsOthers: false,
+    }
+  }
+  const { annot, move } = item.source
+  const target = savedDrawnOf(annot)
+  const clear: Op[] = move ? [{ op: 'clearSavedAnnotMove', annot: target }] : []
+  if (empty)
+    return { ops: [...clear, { op: 'deleteSavedAnnot', annot: target }], redrawsOthers: false }
+  if (annot.hasReplies) return { ops: [], redrawsOthers: false, refused: 'has-replies' }
+  const drawing: FreeTextDrawing = {
+    kind: 'freetext',
+    pageIndex: annot.pageIndex,
+    rect: next.rect,
+    text,
+    fontSize: next.style.fontSize,
+    color: next.style.color,
+    bold: next.style.bold,
+    font: next.style.font,
+    ...(annot.authorRaw !== undefined ? { authorRaw: annot.authorRaw } : {}),
+    ...(annot.creationDateRaw !== undefined ? { creationDateRaw: annot.creationDateRaw } : {}),
+  }
+  return {
+    ops: [...clear, { op: 'rewriteSavedAnnot', annot: target, drawings: [drawing] }],
+    redrawsOthers: annot.ours === null,
+  }
+}

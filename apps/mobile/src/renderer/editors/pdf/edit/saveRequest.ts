@@ -1,15 +1,19 @@
 // Pending edits → the PC save request (apps/pdf/src/shared/ipc.ts `SavePdfRequest`),
 // built the way the PC editor builds it (App.tsx `editsPayload`, `staticFormFills`,
 // `visList`), and the PC main-process guards of annotation handling (pdf-main.ts).
+import { drawnAnnotDeleteInput } from '../../../../../../pdf/src/renderer/edit-state'
+import { groupInkForSave } from '../../../../../../pdf/src/renderer/ink/ink-group'
 import type { EditSnapshot } from '../../../../../../pdf/src/renderer/edit-state'
 import type {
   AnnotDeleteInput,
+  AnnotMoveInput,
   NoteEditInput,
   RedactionInput,
   SavePdfRequest,
   StaticFormFillRecord,
 } from '../../../../../../pdf/src/shared/ipc'
 import type { PdfOpenedDocument } from '../view'
+import { pendingPageGeometry } from './shownPages'
 import type { PdfAnnotationChoice, PdfRequestExtras } from './types'
 
 /** Visible pages in order (PC `visList`): original indices, pending blank pages included, deleted left out. */
@@ -56,14 +60,31 @@ export function buildSavePdfRequest(
     path: '',
     markups: edits.markups.map(({ id: _id, ...rest }) => rest),
     ...(extras.annotationAuthor ? { annotationAuthor: extras.annotationAuthor } : {}),
-    annotDeletes: edits.annotDeletes.map((d): AnnotDeleteInput => ({
-      pageIndex: d.annot.pageIndex,
-      objNum: d.annot.objNum,
-      subtype: d.annot.type,
-      rect: d.annot.rect,
-      // A note thread's comments all share the root's rect; contents disambiguates
-      ...(d.annot.type === 'note' ? { contents: d.annot.contents } : {}),
-    })),
+    annotDeletes: edits.annotDeletes.map(
+      (d): AnnotDeleteInput =>
+        // saved pen, shape and text-box annotations (spec S13): rewrite key, FreeText contents
+        drawnAnnotDeleteInput(d) ?? {
+          pageIndex: d.annot.pageIndex,
+          objNum: d.annot.objNum,
+          subtype: d.annot.type,
+          rect: d.annot.rect,
+          // A note thread's comments all share the root's rect; contents disambiguates
+          ...(d.annot.type === 'note' ? { contents: d.annot.contents } : {}),
+        },
+    ),
+    ...(edits.annotMoves?.length
+      ? {
+          annotMoves: edits.annotMoves.map((m): AnnotMoveInput => ({
+            pageIndex: m.annot.pageIndex,
+            objNum: m.annot.objNum,
+            subtype: m.annot.type,
+            rect: m.annot.rect,
+            ...(m.annot.contents !== undefined ? { contents: m.annot.contents } : {}),
+            dx: m.dx,
+            dy: m.dy,
+          })),
+        }
+      : {}),
     noteEdits: edits.noteEdits.map((e): NoteEditInput => ({
       pageIndex: e.annot.pageIndex,
       objNum: e.annot.objNum,
@@ -71,7 +92,16 @@ export function buildSavePdfRequest(
       oldContents: e.annot.contents,
       contents: e.contents,
     })),
-    drawings: edits.drawings.map((d) => d.input),
+    // pen strokes written in a row share one Ink annotation (spec S13 "groups"); a request with
+    // no such strokes is the same list as before (ink-group.ts)
+    drawings: groupInkForSave(
+      edits.drawings.map((d) => d.input),
+      (pageIndex) => {
+        // a note page added while editing is not in the file: its size is the pending page's
+        const page = model.pages[pageIndex] ?? pendingPageGeometry(edits, pageIndex)
+        return page ? [page.width, page.height] : [595, 842]
+      },
+    ),
     textEdits: edits.textEdits.map((e) => e.input),
     textInserts: edits.textInserts.map((insert) => insert.input),
     imageEdits: edits.imageEdits.map((e) => e.input),
@@ -81,6 +111,7 @@ export function buildSavePdfRequest(
     formValues: [...edits.formEdits.values()],
     formFields: edits.formFields.map((f) => f.input),
     blankPages: edits.blankPages.map((b) => b.input),
+    ...(edits.margins?.size ? { pageMargins: [...edits.margins.values()] } : {}),
     formWidgetEdits: [...edits.formWidgetEdits.values()],
     rotations: [...edits.rotations].map(([pageIndex, delta]) => ({ pageIndex, delta })),
     deletedPages: [...edits.deleted],

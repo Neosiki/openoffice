@@ -2,7 +2,7 @@
 
 상태: **배포**(2026-12-21에 PC와 모바일을 함께 켬). 실제 기기 확인이 남았다. 된 것과 남은 것은 `docs/tracking/status.md`에 있다.
 
-이 문서는 왜, 어떤 모양으로 만드는지를 적는다. 파일 형식은 `docs/contracts.md`, 동작 규칙은 `docs/business-rules.md`, 개인정보와 보안은 `docs/security.md`의 "녹음 노트"가 기준이다. 정한 까닭은 결정 0255와 0256에 있다.
+이 문서는 왜, 어떤 모양으로 만드는지를 적는다. 파일 형식은 `docs/contracts.md`, 동작 규칙은 `docs/business-rules.md`, 개인정보와 보안은 `docs/security.md`의 "녹음 노트"가 기준이다. 정한 까닭은 결정 0260과 0261에 있다.
 
 ## 1. 무엇을 하려는가
 
