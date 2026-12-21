@@ -20,6 +20,7 @@ import type { MobileStringKey } from '../../../i18n/strings'
 import type { EditorQuickActionItem } from '../../../shell/EditorShell'
 import { pdfPageGeom, type PdfWorkspaceChrome, type PdfWorkspaceContext } from '../view'
 import type { PdfSelectionOptions } from '../view/PdfTextSelection'
+import { grownPageGeom, pendingGrowth } from '../view/pageGrowth'
 import { hiddenAnnotIdsByPage } from '../../../../../../pdf/src/renderer/hidden-annots'
 import { MOBILE_WINDOW_MEDIUM_PX, useViewportLayout } from '../../../shell/useViewportLayout'
 import { INK_BAR_NAMES_MIN_PX, InkBar, isInkToolId, useInkState } from '../features/ink'
@@ -141,9 +142,15 @@ export function createPdfEditExtension(
       }
     }, [])
 
+    // unsaved margins grow the page box (spec S11; features/ink/pageTools)
+    const pageGrowth = useMemo(() => pendingGrowth(edits.margins), [edits.margins])
     const pageGeom = useCallback(
-      (pageIndex: number) => pdfPageGeom(model, pageIndex, edits.rotations.get(pageIndex) ?? 0),
-      [model, edits.rotations],
+      (pageIndex: number) =>
+        grownPageGeom(
+          pdfPageGeom(model, pageIndex, edits.rotations.get(pageIndex) ?? 0),
+          pageGrowth?.get(pageIndex),
+        ),
+      [model, edits.rotations, pageGrowth],
     )
     const contextFor = (feature: PdfFeatureId): PdfFeatureContext => ({
       feature,
@@ -319,6 +326,7 @@ export function createPdfEditExtension(
             )
           : undefined,
       rotationDeltas,
+      pageGrowth,
       annotationMode,
       hiddenAnnotIds,
       hideFastScrollbar: editing && (activeTool !== null || hideDefaultEditToolbar),

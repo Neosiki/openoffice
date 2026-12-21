@@ -1,3 +1,41 @@
 import type { zh } from './zh'
 
-export const id = {} as const satisfies Record<keyof typeof zh, string>
+export const id = {
+  pdfInkPagesMarginAdd: 'Tambah margin',
+  pdfInkPagesSide: 'Sisi',
+  pdfInkPagesSideRight: 'Kanan',
+  pdfInkPagesSideBottom: 'Bawah',
+  pdfInkPagesScope: 'Cakupan',
+  pdfInkPagesScopeCurrent: 'Halaman ini',
+  pdfInkPagesScopeAll: 'Semua halaman',
+  pdfInkPagesWidth: 'Lebar',
+  pdfInkPagesStepNarrow: 'Sempit',
+  pdfInkPagesStepMedium: 'Sedang',
+  pdfInkPagesStepWide: 'Lebar',
+  pdfInkPagesMarginRemove: 'Hapus margin',
+  pdfInkPagesRemoveAsk: 'Di margin: {list}. Hapus juga dan kecilkan halaman?',
+  pdfInkPagesRemoveConfirm: 'Hapus dan kecilkan',
+  pdfInkPagesRemoveBlocked:
+    'Margin berisi item yang tidak bisa dihapus di sini ({list}), jadi margin tetap ada.',
+  pdfInkPagesListJoin: ', ',
+  pdfInkPagesCountPen: 'tulisan tangan: {n}',
+  pdfInkPagesCountHighlighter: 'sorotan: {n}',
+  pdfInkPagesCountNote: 'catatan: {n}',
+  pdfInkPagesCountTextBox: 'kotak teks: {n}',
+  pdfInkPagesCountShape: 'bentuk: {n}',
+  pdfInkPagesCountSignature: 'tanda tangan dan cap: {n}',
+  pdfInkPagesCountLink: 'tautan: {n}',
+  pdfInkPagesCountOther: 'anotasi lain: {n}',
+  pdfInkPagesRemovePending: 'Margin ini hilang saat disimpan',
+  pdfInkPagesReadFailed: 'Tidak dapat membaca isi margin.',
+  pdfInkPagesReading: 'Memeriksa margin',
+  pdfInkPagesNoteAdd: 'Sisipkan halaman catatan sesudahnya',
+  pdfInkPagesPaper: 'Kertas',
+  pdfInkPagesPaperBlank: 'Kosong',
+  pdfInkPagesPaperLined: 'Bergaris',
+  pdfInkPagesPaperGrid: 'Berpetak',
+  pdfInkPagesNoteWhere: 'Menyisipkan satu halaman berukuran sama sesudah halaman {n}.',
+  pdfInkPagesNoteInsert: 'Sisipkan',
+  pdfInkPagesNoteAdded:
+    'Halaman catatan disisipkan sesudah halaman {n}. Simpan untuk menulis di sana.',
+} as const satisfies Record<keyof typeof zh, string>

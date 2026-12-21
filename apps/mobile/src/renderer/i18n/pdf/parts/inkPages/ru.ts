@@ -1,3 +1,41 @@
 import type { zh } from './zh'
 
-export const ru = {} as const satisfies Record<keyof typeof zh, string>
+export const ru = {
+  pdfInkPagesMarginAdd: 'Добавить поле',
+  pdfInkPagesSide: 'Сторона',
+  pdfInkPagesSideRight: 'Справа',
+  pdfInkPagesSideBottom: 'Снизу',
+  pdfInkPagesScope: 'Страницы',
+  pdfInkPagesScopeCurrent: 'Эта страница',
+  pdfInkPagesScopeAll: 'Все страницы',
+  pdfInkPagesWidth: 'Ширина',
+  pdfInkPagesStepNarrow: 'Узкое',
+  pdfInkPagesStepMedium: 'Среднее',
+  pdfInkPagesStepWide: 'Широкое',
+  pdfInkPagesMarginRemove: 'Убрать поле',
+  pdfInkPagesRemoveAsk: 'На поле: {list}. Удалить их и уменьшить страницу?',
+  pdfInkPagesRemoveConfirm: 'Удалить и уменьшить',
+  pdfInkPagesRemoveBlocked:
+    'На поле есть элементы, которые здесь нельзя удалить ({list}), поэтому поле остаётся.',
+  pdfInkPagesListJoin: ', ',
+  pdfInkPagesCountPen: 'рукописные записи: {n}',
+  pdfInkPagesCountHighlighter: 'выделения: {n}',
+  pdfInkPagesCountNote: 'заметки: {n}',
+  pdfInkPagesCountTextBox: 'текстовые поля: {n}',
+  pdfInkPagesCountShape: 'фигуры: {n}',
+  pdfInkPagesCountSignature: 'подписи и печати: {n}',
+  pdfInkPagesCountLink: 'ссылки: {n}',
+  pdfInkPagesCountOther: 'другие примечания: {n}',
+  pdfInkPagesRemovePending: 'Это поле исчезнет при сохранении',
+  pdfInkPagesReadFailed: 'Не удалось прочитать содержимое поля.',
+  pdfInkPagesReading: 'Проверка поля',
+  pdfInkPagesNoteAdd: 'Вставить страницу для заметок после',
+  pdfInkPagesPaper: 'Бумага',
+  pdfInkPagesPaperBlank: 'Пустая',
+  pdfInkPagesPaperLined: 'В линейку',
+  pdfInkPagesPaperGrid: 'В клетку',
+  pdfInkPagesNoteWhere: 'Вставляет страницу того же размера после страницы {n}.',
+  pdfInkPagesNoteInsert: 'Вставить',
+  pdfInkPagesNoteAdded:
+    'Страница для заметок вставлена после страницы {n}. Сохраните, чтобы писать на ней.',
+} as const satisfies Record<keyof typeof zh, string>

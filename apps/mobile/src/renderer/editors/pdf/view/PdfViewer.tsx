@@ -14,7 +14,11 @@ import {
   type CSSProperties,
   type ReactNode,
 } from 'react'
-import { pdfRectToCss, type PageGeom } from '../../../../../../pdf/src/renderer/annotations'
+import {
+  geomDispSize,
+  pdfRectToCss,
+  type PageGeom,
+} from '../../../../../../pdf/src/renderer/annotations'
 import { clampScale } from '../../../../../../pdf/src/renderer/view-config'
 import { fitsWidth, useFloatingReporter, useFloatingSurface } from '../../../ds'
 import {
@@ -29,7 +33,8 @@ import {
   visiblePageRange,
   type PdfPageLayout,
 } from './layout'
-import { pdfPageDisplaySize, pdfPageGeom, type PdfOpenedDocument } from './model'
+import { pdfPageGeom, type PdfOpenedDocument } from './model'
+import { grownPageGeom, type PageGrowth } from './pageGrowth'
 import { PdfFastScrollbar } from './PdfFastScrollbar'
 import { PdfLinkLayer } from './PdfLinkLayer'
 import { PdfPageCanvas } from './PdfPageCanvas'
@@ -98,6 +103,8 @@ export interface PdfViewerProps {
   readonly hits?: ReadonlyMap<number, PdfPageHits>
   /** Unsaved rotations (clockwise degrees) by page; none while viewing. */
   readonly rotationDeltas?: ReadonlyMap<number, number>
+  /** Unsaved page margins by page (spec S11): the page box grows, the new part is paper. */
+  readonly pageGrowth?: ReadonlyMap<number, PageGrowth>
   readonly annotationMode?: number
   /** Saved annotations to leave out of each page's bitmap, by 0-based page (PdfPageCanvas) */
   readonly hiddenAnnotIds?: ReadonlyMap<number, readonly string[]>
@@ -162,6 +169,7 @@ export const PdfViewer = forwardRef<PdfViewerHandle, PdfViewerProps>(function Pd
     onOpenExternalUrl,
     hits,
     rotationDeltas,
+    pageGrowth,
     annotationMode,
     hiddenAnnotIds,
     hideFastScrollbar,
@@ -198,10 +206,13 @@ export const PdfViewer = forwardRef<PdfViewerHandle, PdfViewerProps>(function Pd
   const pinchRef = useRef<PinchState | null>(null)
   const floating = useFloatingReporter()
 
-  const sizes = useMemo(
-    () => model.pages.map((_, i) => pdfPageDisplaySize(model, i, rotationDeltas?.get(i) ?? 0)),
-    [model, rotationDeltas],
+  /** The page geometry with its unsaved rotation and margin. */
+  const geomOf = useCallback(
+    (i: number) =>
+      grownPageGeom(pdfPageGeom(model, i, rotationDeltas?.get(i) ?? 0), pageGrowth?.get(i)),
+    [model, rotationDeltas, pageGrowth],
   )
+  const sizes = useMemo(() => model.pages.map((_, i) => geomDispSize(geomOf(i))), [model, geomOf])
   // looks at every page: not again on each scroll render
   const fitScale = useMemo(() => fitWidthScale(sizes, viewport.width), [sizes, viewport.width])
   const scale = fitWidth && viewport.width > 0 ? fitScale : manualScale
@@ -398,8 +409,7 @@ export const PdfViewer = forwardRef<PdfViewerHandle, PdfViewerProps>(function Pd
         const el = scrollRef.current
         const l = layoutRef.current
         if (!el || pageIndex < 0 || pageIndex >= l.tops.length) return
-        const geom = pdfPageGeom(model, pageIndex, rotationDeltas?.get(pageIndex) ?? 0)
-        const box = pdfRectToCss(geom, rect, l.scale)
+        const box = pdfRectToCss(geomOf(pageIndex), rect, l.scale)
         floating.programScroll()
         el.scrollTop = Math.max(0, l.tops[pageIndex]! + box.top - el.clientHeight / 3)
         const left = pageLeft(l, pageIndex) + box.left
@@ -413,7 +423,7 @@ export const PdfViewer = forwardRef<PdfViewerHandle, PdfViewerProps>(function Pd
       getCurrentPage: () => currentPageAt(layoutRef.current, scrollTop, viewport.height),
       getRenderWindow: () => win,
     }),
-    [fitToWidth, floating, model, rotationDeltas, scrollToPage, scrollTop, viewport.height, win],
+    [fitToWidth, floating, geomOf, scrollToPage, scrollTop, viewport.height, win],
   )
 
   return (
@@ -433,7 +443,7 @@ export const PdfViewer = forwardRef<PdfViewerHandle, PdfViewerProps>(function Pd
           {sizes.map((_, i) => {
             const rendered = inWindow(win, i)
             const rotation = rotationDeltas?.get(i) ?? 0
-            const geom = pdfPageGeom(model, i, rotation)
+            const geom = geomOf(i)
             const width = layout.widths[i]!
             const height = layout.heights[i]!
             const pageHits = rendered ? hits?.get(i) : undefined
