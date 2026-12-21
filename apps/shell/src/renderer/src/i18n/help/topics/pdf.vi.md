@@ -54,7 +54,7 @@ Thẻ Chú thích có bốn công cụ để viết tay: **Bút ▾**, **Bút d�
 
 - **Bút**: trong ▾ chọn **Bút máy** hoặc **Bút bi**, độ dày và màu. Bút máy đổi độ dày theo lực ấn trên bảng vẽ; bút bi luôn viết cùng một độ dày.
 - **Bút dạ quang tay**: kẻ tay một đường trong suốt, không bám theo chữ. Dừng lại một chút ở cuối để đường thành thẳng. Nhấp chuột phải để chọn màu và độ dày.
-- **Hộp văn bản chú thích**: nhấp vào trang để đặt hộp rồi gõ. Có thể chọn phông chữ, cỡ chữ, màu chữ và in đậm. Kéo hộp để di chuyển, kéo cạnh phải để đổi độ rộng, và nhấp đúp để sửa chữ. Các ứng dụng PDF khác hiển thị nó như một chú thích, và chữ của tài liệu không đổi. Đây là công cụ khác với **Thêm văn bản**, công cụ đưa chữ vào tài liệu. Hộp có trả lời chỉ có thể di chuyển hoặc xóa.
+- **Hộp văn bản chú thích**: nhấp vào trang để đặt hộp rồi gõ. Có thể chọn phông chữ, cỡ chữ, màu chữ và in đậm. Kéo hộp để di chuyển, kéo cạnh phải để đổi độ rộng, và nhấp đúp để sửa chữ. Các ứng dụng PDF khác hiển thị nó như một chú thích, và chữ của tài liệu không đổi. Đây là công cụ khác với **Thêm văn bản**, công cụ đưa chữ vào tài liệu. Hộp có trả lời chỉ có thể di chuyển hoặc xóa. Nếu một ứng dụng khác sửa hộp và vẽ lại bằng phông chữ của nó, chữ tiếng Việt có dấu và chữ không phải Latinh có thể bị lỗi hiển thị.
 - **Tẩy**: xóa trọn các nét chạm vào, kể cả chữ viết, hình và phần tô sáng đã lưu trong tệp. Tẩy không bao giờ xóa chữ ký, và bỏ qua phần tô sáng có ghi chú; hãy nhấp vào đó để xóa.
 - Nếu bạn chỉ tẩy một số nét của chữ viết tay từ ứng dụng khác, phần còn lại được vẽ lại theo cách của ứng dụng này và có thể trông hơi khác.
 

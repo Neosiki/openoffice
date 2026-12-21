@@ -70,7 +70,7 @@ export const vi = {
   homeHelpInkBody6:
     'Khoanh quanh chữ viết bằng [Dây thòng lọng] để chọn. Kéo vùng chọn để di chuyển, dùng tay cầm để đổi kích thước hoặc xoay. Menu của nó đổi màu và độ dày, và có Sao chép, Cắt, Dán, Xóa.',
   homeHelpInkBody7:
-    'Khi bật [Hộp văn bản], chạm vào chỗ trống để thêm hộp văn bản chú thích. Kéo hộp để di chuyển và chạm để sửa. Chạm vào chữ của tài liệu sẽ sửa chữ đó tại chỗ.',
+    'Khi bật [Hộp văn bản], chạm vào chỗ trống để thêm hộp văn bản chú thích. Kéo hộp để di chuyển và chạm để sửa. Chạm vào chữ của tài liệu sẽ sửa chữ đó tại chỗ. Nếu một ứng dụng khác sửa hộp và vẽ lại bằng phông chữ của nó, chữ tiếng Việt có dấu và chữ không phải Latinh có thể bị lỗi hiển thị.',
   homeHelpInkBody8:
     '[Viết phóng to] trên thanh công cụ mở một dải viết lớn cho một khung trên trang; chạm lần nữa để đóng. Những gì bạn viết ở đó đi vào khung với cỡ nhỏ hơn, và [Chỗ tiếp theo] chuyển đến chỗ viết tiếp.',
   homeHelpInkBody9:

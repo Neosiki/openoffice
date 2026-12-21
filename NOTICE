@@ -118,7 +118,9 @@ MIT License; this project takes it under the MIT License below.
 
 packages/ink-engine/rust/src/shape.rs is ported from
 crates/paint/src/shape_recognition.rs of PaperCraft
-(https://github.com/Alyx-Labs/PaperCraft), and the partial eraser in
+(https://github.com/Alyx-Labs/PaperCraft), simplify_indices in
+packages/ink-engine/rust/src/simplify.rs is ported from rdp_indices in
+crates/geom/src/lib.rs of the same project, and the partial eraser in
 packages/ink-engine/rust/src/erase.rs and distance_to_segment in
 packages/ink-engine/rust/src/geom.rs follow crates/paint/src/eraser.rs and
 crates/geom/src/lib.rs of the same project. PaperCraft is Copyright (c) 2026

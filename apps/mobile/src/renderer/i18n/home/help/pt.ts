@@ -76,7 +76,7 @@ export const pt = {
   homeHelpInkBody6:
     'Contorne a escrita com o [Laço] para selecioná-la. Arraste a seleção para movê-la e use as alças para redimensionar ou girar. O menu muda cor e espessura e tem Copiar, Recortar, Colar e Excluir.',
   homeHelpInkBody7:
-    'Com [Caixa de texto] ligada, toque num espaço vazio para adicionar uma caixa de texto de anotação. Arraste a caixa para movê-la e toque nela para editar. Tocar no texto do documento edita esse texto no lugar.',
+    'Com [Caixa de texto] ligada, toque num espaço vazio para adicionar uma caixa de texto de anotação. Arraste a caixa para movê-la e toque nela para editar. Tocar no texto do documento edita esse texto no lugar. Se outro app editar uma caixa e a redesenhar com a própria fonte, textos em alfabetos não latinos, como coreano ou chinês, podem ficar ilegíveis.',
   homeHelpInkBody8:
     '[Escrever ampliado], na barra, abre uma faixa grande de escrita para um quadro da página; toque de novo para fechar. O que você escreve ali entra no quadro em tamanho menor, e [Próximo espaço] avança para onde você continua.',
   homeHelpInkBody9:

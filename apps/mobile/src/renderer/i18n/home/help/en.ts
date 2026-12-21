@@ -71,7 +71,7 @@ export const en = {
   homeHelpInkBody6:
     'Draw around handwriting with [Lasso] to select it. Drag the selection to move it, and use its handles to resize or rotate it. Its menu changes the color and width, and has Copy, Cut, Paste and Delete.',
   homeHelpInkBody7:
-    "With [Text box] on, tap an empty spot to add an annotation text box. Drag a box to move it and tap it to edit it. Tapping the document's own text edits that text in place.",
+    "With [Text box] on, tap an empty spot to add an annotation text box. Drag a box to move it and tap it to edit it. Tapping the document's own text edits that text in place. If another app edits a box and redraws it in its own font, non-Latin text such as Korean or Chinese may come out garbled.",
   homeHelpInkBody8:
     '[Zoom writing] on the bar opens a large writing strip for a box on the page; tap it again to close it. What you write there goes into the box at a smaller size, and [Next spot] moves on to where you continue.',
   homeHelpInkBody9:

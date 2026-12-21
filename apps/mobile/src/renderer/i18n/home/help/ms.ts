@@ -76,7 +76,7 @@ export const ms = {
   homeHelpInkBody6:
     'Bulatkan tulisan dengan [Laso] untuk memilihnya. Seret pilihan untuk mengalihkannya, dan guna pemegangnya untuk mengubah saiz atau memutar. Menunya menukar warna dan ketebalan, dan ada Salin, Potong, Tampal dan Padam.',
   homeHelpInkBody7:
-    'Dengan [Kotak teks] dihidupkan, ketik tempat kosong untuk menambah kotak teks anotasi. Seret kotak untuk mengalihkannya dan ketik untuk menyuntingnya. Mengetik teks dokumen menyunting teks itu di tempatnya.',
+    'Dengan [Kotak teks] dihidupkan, ketik tempat kosong untuk menambah kotak teks anotasi. Seret kotak untuk mengalihkannya dan ketik untuk menyuntingnya. Mengetik teks dokumen menyunting teks itu di tempatnya. Jika apl lain mengubah kotak dan melukisnya semula dengan fonnya sendiri, teks tulisan bukan Latin seperti Korea atau Cina mungkin kelihatan rosak.',
   homeHelpInkBody8:
     '[Tulis dengan zum] pada bar membuka jalur tulisan besar untuk satu kotak pada halaman; ketik sekali lagi untuk menutupnya. Apa yang anda tulis di situ masuk ke dalam kotak dalam saiz kecil, dan [Tempat seterusnya] beralih ke tempat anda menyambung.',
   homeHelpInkBody9:

@@ -74,7 +74,7 @@ export const id = {
   homeHelpInkBody6:
     'Lingkari tulisan dengan [Laso] untuk memilihnya. Seret pilihan untuk memindahkan, dan pakai pegangannya untuk mengubah ukuran atau memutar. Menunya mengubah warna dan ketebalan, serta punya Salin, Potong, Tempel, dan Hapus.',
   homeHelpInkBody7:
-    'Saat [Kotak teks] aktif, ketuk tempat kosong untuk menambahkan kotak teks anotasi. Seret kotak untuk memindahkannya dan ketuk untuk mengeditnya. Mengetuk teks dokumen akan mengedit teks itu di tempat.',
+    'Saat [Kotak teks] aktif, ketuk tempat kosong untuk menambahkan kotak teks anotasi. Seret kotak untuk memindahkannya dan ketuk untuk mengeditnya. Mengetuk teks dokumen akan mengedit teks itu di tempat. Jika aplikasi lain mengubah kotak dan menggambarnya ulang dengan fonnya sendiri, teks beraksara non-Latin seperti Korea atau Tionghoa bisa tampil rusak.',
   homeHelpInkBody8:
     '[Menulis diperbesar] di bilah membuka jalur tulis besar untuk sebuah kotak di halaman; ketuk lagi untuk menutupnya. Yang Anda tulis di sana masuk ke kotak dalam ukuran kecil, dan [Tempat berikutnya] berpindah ke tempat Anda melanjutkan.',
   homeHelpInkBody9:

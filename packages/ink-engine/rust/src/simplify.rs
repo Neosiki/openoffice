@@ -1,4 +1,9 @@
 //! Fewer points for the same line (Ramer–Douglas–Peucker).
+//!
+//! Ported from `rdp_indices` in PaperCraft's `crates/geom/src/lib.rs` (Alyx Labs and the
+//! PaperCraft contributors, MIT OR Apache-2.0, https://github.com/Alyx-Labs/PaperCraft);
+//! see NOTICE. Changes: the work stack has no size cap, and the farthest distance starts at
+//! zero (a point is kept only when it lies farther than `epsilon`, so the result is the same).
 
 use crate::geom::{Point, distance_to_segment};
 

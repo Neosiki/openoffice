@@ -98,6 +98,7 @@ openoffice/
 │   ├── epub-engine/AGENTS.md      ← EPUB 엔진(열기, 블록 지도, 범위 바꾸기 저장, 책 번역과 결과 책)
 │   ├── drawio-model/AGENTS.md     ← 다이어그램 파일 모델(읽기 표, 연산)
 │   ├── whiteboard-engine/AGENTS.md ← 화이트보드 핵심 엔진(Rust WASM: `.whiteboard` ZIP, 편집 계획, 템플릿, Excalidraw 가져오기)
+│   ├── ink-engine/AGENTS.md       ← PDF 필기 계산(Rust WASM: 떨림 보정, 필압 윤곽, 도형 인식, 지우개, 올가미, 모바일·PC가 함께 씀)
 │   ├── image-engine/AGENTS.md    ← 사진·그림 편집 엔진(Rust WASM: 레이어, 편집 명령, 되돌리기, 필터, 파일 읽기·쓰기)
 │   ├── doc-rules/AGENTS.md        ← 행정문서 형식 규칙(자료)과 순수 판정 함수
 │   ├── file-parse/AGENTS.md       ← 첨부·검색용 파일 읽기(`ieum-parse-sidecar` Rust), 다른 파일로 읽을 때의 가리기

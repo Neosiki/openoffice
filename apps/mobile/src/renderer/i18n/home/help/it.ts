@@ -76,7 +76,7 @@ export const it = {
   homeHelpInkBody6:
     'Circonda la scrittura con il [Lazo] per selezionarla. Trascina la selezione per spostarla e usa le maniglie per ridimensionarla o ruotarla. Il menu cambia colore e spessore e offre Copia, Taglia, Incolla ed Elimina.',
   homeHelpInkBody7:
-    'Con [Casella di testo] attiva, tocca un punto vuoto per aggiungere una casella di testo di annotazione. Trascinala per spostarla e toccala per modificarla. Toccare il testo del documento lo modifica sul posto.',
+    "Con [Casella di testo] attiva, tocca un punto vuoto per aggiungere una casella di testo di annotazione. Trascinala per spostarla e toccala per modificarla. Toccare il testo del documento lo modifica sul posto. Se un'altra app modifica una casella e la ridisegna con il proprio carattere, il testo in alfabeti non latini, come il coreano o il cinese, può diventare illeggibile.",
   homeHelpInkBody8:
     '[Scrivi ingrandito], nella barra, apre una grande striscia di scrittura per un riquadro della pagina; toccalo di nuovo per chiuderla. Quello che scrivi lì entra nel riquadro in piccolo, e [Spazio successivo] passa al punto in cui continui.',
   homeHelpInkBody9:

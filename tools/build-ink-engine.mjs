@@ -94,7 +94,9 @@ function buildEnv(cargoHome, crateDir, rootDir) {
   addRemap(rootDir, '/repo')
 
   const existingFlags = (process.env.RUSTFLAGS ?? '').trim()
-  // No SIMD: the mobile WebViews this also runs in may lack it, and the loops are small.
+  // No target-feature flags are added, so the build keeps rustc's default wasm32 features
+  // (SIMD is not among them): the mobile WebViews this also runs in may lack it, and the
+  // loops are small.
   const rustflags = [existingFlags, ...remaps].filter(Boolean).join(' ')
 
   return {

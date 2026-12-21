@@ -77,7 +77,7 @@ export const de = {
   homeHelpInkBody6:
     'Umkreisen Sie Handschrift mit dem [Lasso], um sie auszuwählen. Ziehen Sie die Auswahl zum Verschieben; mit den Griffen ändern Sie die Größe oder drehen sie. Im Menü ändern Sie Farbe und Stärke und finden Kopieren, Ausschneiden, Einfügen und Löschen.',
   homeHelpInkBody7:
-    'Ist [Textfeld] an, tippen Sie auf eine leere Stelle, um ein Anmerkungs-Textfeld einzufügen. Ziehen Sie es zum Verschieben, tippen Sie es zum Bearbeiten an. Tippen auf den Text des Dokuments bearbeitet diesen an Ort und Stelle.',
+    'Ist [Textfeld] an, tippen Sie auf eine leere Stelle, um ein Anmerkungs-Textfeld einzufügen. Ziehen Sie es zum Verschieben, tippen Sie es zum Bearbeiten an. Tippen auf den Text des Dokuments bearbeitet diesen an Ort und Stelle. Bearbeitet eine andere App ein Feld und zeichnet es mit ihrer eigenen Schrift neu, können nicht lateinische Schriftzeichen wie Koreanisch oder Chinesisch unleserlich werden.',
   homeHelpInkBody8:
     '[Vergrößert schreiben] in der Leiste öffnet einen großen Schreibstreifen für einen Rahmen auf der Seite; ein weiteres Tippen schließt ihn. Was Sie dort schreiben, landet verkleinert im Rahmen, und [Nächste Stelle] rückt dorthin weiter, wo Sie fortfahren.',
   homeHelpInkBody9:
