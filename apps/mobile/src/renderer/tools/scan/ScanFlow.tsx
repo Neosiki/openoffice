@@ -25,6 +25,7 @@ import {
   isScanOfflineModelError,
   isScanUnsupportedError,
   launchDocumentScanner,
+  listScanDrafts,
   openScanDraft,
   readScanDraftSource,
   recognizeScanDraftPage,
@@ -39,6 +40,7 @@ import {
   type ScanDraftDetail,
   type ScanDraftPage,
   type ScanDraftSource,
+  type ScanDraftSummary,
   type ScanLook,
   type ScanPageSettingsPatch,
   type ScanRotation90,
@@ -57,7 +59,13 @@ import { useBackLayer } from '../../shell/backStack'
 import { useEditorOpens } from '../env'
 import { readScanImageInfo } from '../engine/scanOps'
 import { ConfirmDialog } from '../flow/ConfirmDialog'
-import { focusOpenScanDraft, registerOpenScanDraft } from './draftLockRegistry'
+import {
+  focusOpenScanDraft,
+  isScanDraftRegistered,
+  registerActiveScanFlow,
+  registerOpenScanDraft,
+} from './draftLockRegistry'
+import { ScanHomeStep } from './ScanHomeStep'
 import { ScanNoticeSheet } from './ScanNoticeSheet'
 import { ScanPageEditor } from './ScanPageEditor'
 import { ScanResultSheet } from './ScanResultSheet'
@@ -71,7 +79,13 @@ import {
   type ScanResultFile,
   type ScanReviewPage,
 } from './scanEngine'
-import { SCAN_MLKIT_NOTICE_TIP_ID, useScanEnv, type ScanFlowProps, type ScanPhase } from './scanEnv'
+import {
+  SCAN_MLKIT_DECLINED_TIP_ID,
+  SCAN_MLKIT_NOTICE_TIP_ID,
+  useScanEnv,
+  type ScanFlowProps,
+  type ScanPhase,
+} from './scanEnv'
 import './scan.css'
 
 type HostWithCopy = HomeHost & {
@@ -322,6 +336,9 @@ export default function ScanFlowScreen({ host, onClose, initialDraftId }: ScanFl
 
   const [phase, setPhase] = useState<ScanPhase>(env.initialPhase ?? 'checking')
   const [capability, setCapability] = useState<ScanCapability | null>(env.initialCapability ?? null)
+  const [drafts, setDrafts] = useState<readonly ScanDraftSummary[]>(env.initialDrafts ?? [])
+  const [loadingDrafts, setLoadingDrafts] = useState(false)
+  const startedFromHomeRef = useRef(!initialDraftId && !env.initialPhase)
   const [fallbackReason, setFallbackReason] = useState<ScanFallbackKind>(
     env.initialFallback ?? 'unsupportedPlatform',
   )
@@ -369,6 +386,21 @@ export default function ScanFlowScreen({ host, onClose, initialDraftId }: ScanFl
   fileNameRef.current = fileName
 
   useKeepScreenOn(host.client, phase === 'processing')
+
+  useEffect(() => registerActiveScanFlow(), [])
+
+  const refreshDraftList = useCallback(async () => {
+    setLoadingDrafts(true)
+    const listFn = envRef.current.listDrafts ?? ((h) => listScanDrafts(h.client))
+    try {
+      const list = await listFn(hostRef.current)
+      if (mountedRef.current && !closedRef.current) setDrafts(Array.isArray(list) ? list : [])
+    } catch {
+      if (mountedRef.current && !closedRef.current) setDrafts([])
+    } finally {
+      if (mountedRef.current) setLoadingDrafts(false)
+    }
+  }, [])
 
   // Register open draft so duplicate open attempts focus this view (spec section 11).
   useEffect(() => {
@@ -466,7 +498,8 @@ export default function ScanFlowScreen({ host, onClose, initialDraftId }: ScanFl
           envRef.current.onFocusExistingDraft?.(draftId)
           focusOpenScanDraft(draftId)
           hostRef.current.showToast(tRef.current('scanDraftAlreadyOpenToast'))
-          closeCleanly()
+          if (startedFromHomeRef.current) setPhase('home')
+          else closeCleanly()
           return
         }
         if (isScanDraftUnsupportedVersionError(err)) {
@@ -507,8 +540,9 @@ export default function ScanFlowScreen({ host, onClose, initialDraftId }: ScanFl
         }
         if (res.pages.length === 0) {
           void discard(hostRef.current, res.sessionId).catch(() => undefined)
-          if (currentPages.length === 0) closeCleanly()
-          else setPhase('review')
+          if (currentPages.length > 0) setPhase('review')
+          else if (startedFromHomeRef.current) setPhase('home')
+          else closeCleanly()
           return
         }
 
@@ -553,8 +587,9 @@ export default function ScanFlowScreen({ host, onClose, initialDraftId }: ScanFl
       } catch (err) {
         if (!mountedRef.current) return
         if (isCancelled(err)) {
-          if (currentPages.length === 0) closeCleanly()
-          else setPhase('review')
+          if (currentPages.length > 0) setPhase('review')
+          else if (startedFromHomeRef.current) setPhase('home')
+          else closeCleanly()
           return
         }
         if (isPermissionDenied(err)) {
@@ -573,14 +608,15 @@ export default function ScanFlowScreen({ host, onClose, initialDraftId }: ScanFl
           return
         }
         hostRef.current.showToast({ message: tRef.current('scanErrFailed'), tone: 'error' })
-        if (currentPages.length === 0) closeCleanly()
-        else setPhase('review')
+        if (currentPages.length > 0) setPhase('review')
+        else if (startedFromHomeRef.current) setPhase('home')
+        else closeCleanly()
       }
     },
     [acquireLockIfNeeded, closeCleanly],
   )
 
-  // Stage 1: Initial capability check & start routing (open existing draft OR start new scan).
+  // Stage 1: Initial capability check & start routing (open existing draft OR scan home).
   useEffect(() => {
     if (envRef.current.initialPhase) return
     let cancelled = false
@@ -589,22 +625,23 @@ export default function ScanFlowScreen({ host, onClose, initialDraftId }: ScanFl
       .then((cap) => {
         if (cancelled || !mountedRef.current) return
         setCapability(cap)
-        setOcrEnabled(cap.ocrSupported)
+        const tipsSeen = getHomePrefs().tipsSeen
+        const declined =
+          cap.usesMlKit &&
+          tipsSeen.includes(SCAN_MLKIT_DECLINED_TIP_ID) &&
+          !tipsSeen.includes(SCAN_MLKIT_NOTICE_TIP_ID)
+        if (declined) {
+          setMlKitBypassed(true)
+          setOcrEnabled(false)
+        } else {
+          setOcrEnabled(cap.ocrSupported)
+        }
         if (initialDraftId) {
           void openExistingDraft(initialDraftId)
           return
         }
-        const seenNotice = getHomePrefs().tipsSeen.includes(SCAN_MLKIT_NOTICE_TIP_ID)
-        if (cap.usesMlKit && !seenNotice) {
-          setPhase('notice')
-          return
-        }
-        if (!cap.scannerSupported) {
-          setFallbackReason(cap.unavailableReason ?? 'unsupportedPlatform')
-          setPhase('unavailable')
-          return
-        }
-        void startNativeScan(cap, false)
+        setPhase('home')
+        void refreshDraftList()
       })
       .catch(() => {
         if (cancelled || !mountedRef.current) return
@@ -612,13 +649,13 @@ export default function ScanFlowScreen({ host, onClose, initialDraftId }: ScanFl
           void openExistingDraft(initialDraftId)
           return
         }
-        setFallbackReason('unsupportedPlatform')
-        setPhase('unavailable')
+        setPhase('home')
+        void refreshDraftList()
       })
     return () => {
       cancelled = true
     }
-  }, [initialDraftId, openExistingDraft, startNativeScan])
+  }, [initialDraftId, openExistingDraft, refreshDraftList])
 
   // Fetch / refresh thumbnails whenever draft pages or their settings change.
   useEffect(() => {
@@ -712,7 +749,10 @@ export default function ScanFlowScreen({ host, onClose, initialDraftId }: ScanFl
     async (files: readonly File[], bypassMlKit: boolean) => {
       const currentPages = draftRef.current?.pages ?? []
       if (files.length === 0) {
-        if (currentPages.length === 0 && phase === 'notice') closeCleanly()
+        if (currentPages.length === 0 && phase === 'notice') {
+          if (startedFromHomeRef.current) setPhase('home')
+          else closeCleanly()
+        }
         return
       }
       const nextBypass = mlKitBypassed || bypassMlKit
@@ -773,7 +813,10 @@ export default function ScanFlowScreen({ host, onClose, initialDraftId }: ScanFl
         const picked = await env.pickPhotos()
         if (!mountedRef.current) return
         if (!picked || picked.length === 0) {
-          if ((draftRef.current?.pages.length ?? 0) === 0 && phase === 'notice') closeCleanly()
+          if ((draftRef.current?.pages.length ?? 0) === 0 && phase === 'notice') {
+            if (startedFromHomeRef.current) setPhase('home')
+            else closeCleanly()
+          }
           return
         }
         await ingestPickedPhotos(picked, bypassMlKit)
@@ -798,13 +841,13 @@ export default function ScanFlowScreen({ host, onClose, initialDraftId }: ScanFl
 
   const handleNoticeStart = useCallback(async () => {
     const prefs = getHomePrefs()
-    if (!prefs.tipsSeen.includes(SCAN_MLKIT_NOTICE_TIP_ID)) {
-      await updateHomePrefs(
-        { tipsSeen: [...prefs.tipsSeen, SCAN_MLKIT_NOTICE_TIP_ID] },
-        host.client,
-      ).catch(() => undefined)
+    const nextTips = prefs.tipsSeen.filter((id) => id !== SCAN_MLKIT_DECLINED_TIP_ID)
+    if (!nextTips.includes(SCAN_MLKIT_NOTICE_TIP_ID)) {
+      nextTips.push(SCAN_MLKIT_NOTICE_TIP_ID)
+      await updateHomePrefs({ tipsSeen: nextTips }, host.client).catch(() => undefined)
     }
     if (!mountedRef.current) return
+    setMlKitBypassed(false)
     const cap = capability ?? {
       platform: 'android',
       scannerSupported: false,
@@ -813,8 +856,105 @@ export default function ScanFlowScreen({ host, onClose, initialDraftId }: ScanFl
       usesMlKit: true,
       unavailableReason: 'unsupportedPlatform',
     }
+    setOcrEnabled(cap.ocrSupported)
     void startNativeScan(cap, false)
   }, [capability, host.client, startNativeScan])
+
+  const handleNoticeImportPhotos = useCallback(async () => {
+    const prefs = getHomePrefs()
+    if (
+      !prefs.tipsSeen.includes(SCAN_MLKIT_NOTICE_TIP_ID) &&
+      !prefs.tipsSeen.includes(SCAN_MLKIT_DECLINED_TIP_ID)
+    ) {
+      await updateHomePrefs(
+        { tipsSeen: [...prefs.tipsSeen, SCAN_MLKIT_DECLINED_TIP_ID] },
+        host.client,
+      ).catch(() => undefined)
+    }
+    if (!mountedRef.current) return
+    void openPhotoPicker(true)
+  }, [host.client, openPhotoPicker])
+
+  const handleNoticeCancel = useCallback(() => {
+    if (startedFromHomeRef.current) setPhase('home')
+    else closeCleanly()
+  }, [closeCleanly])
+
+  const handleHomeDocument = useCallback(() => {
+    const tipsSeen = getHomePrefs().tipsSeen
+    if (capability?.usesMlKit) {
+      const accepted = tipsSeen.includes(SCAN_MLKIT_NOTICE_TIP_ID)
+      const declined = mlKitBypassed || (tipsSeen.includes(SCAN_MLKIT_DECLINED_TIP_ID) && !accepted)
+      if (declined) {
+        void openPhotoPicker(true)
+        return
+      }
+      if (!accepted) {
+        setPhase('notice')
+        return
+      }
+    }
+    if (!capability || !capability.scannerSupported) {
+      setFallbackReason(capability?.unavailableReason ?? 'unsupportedPlatform')
+      setPhase('unavailable')
+      return
+    }
+    void startNativeScan(capability, false)
+  }, [capability, mlKitBypassed, openPhotoPicker, startNativeScan])
+
+  const handleHomeBook = useCallback(() => {
+    const tipsSeen = getHomePrefs().tipsSeen
+    const effectiveBypass =
+      mlKitBypassed ||
+      Boolean(capability?.usesMlKit && !tipsSeen.includes(SCAN_MLKIT_NOTICE_TIP_ID))
+    if (effectiveBypass) {
+      setMlKitBypassed(true)
+      setOcrEnabled(false)
+    }
+    envRef.current.onScanBook?.({ mlKitBypassed: effectiveBypass })
+  }, [capability, mlKitBypassed])
+
+  const handleHomeImportPhotos = useCallback(() => {
+    const tipsSeen = getHomePrefs().tipsSeen
+    const bypass =
+      mlKitBypassed ||
+      Boolean(capability?.usesMlKit && !tipsSeen.includes(SCAN_MLKIT_NOTICE_TIP_ID))
+    void openPhotoPicker(bypass)
+  }, [capability, mlKitBypassed, openPhotoPicker])
+
+  const handleHomeOpenDraft = useCallback(
+    (summary: ScanDraftSummary) => {
+      if (isScanDraftRegistered(summary.id)) {
+        envRef.current.onFocusExistingDraft?.(summary.id)
+        focusOpenScanDraft(summary.id)
+        hostRef.current.showToast(tRef.current('scanDraftAlreadyOpenToast'))
+        return
+      }
+      void openExistingDraft(summary.id)
+    },
+    [openExistingDraft],
+  )
+
+  const handleHomeDeleteDraft = useCallback(
+    async (summary: ScanDraftSummary) => {
+      setBusy(true)
+      try {
+        const deleteFn = envRef.current.deleteDraft ?? ((h, did) => deleteScanDraft(h.client, did))
+        await deleteFn(hostRef.current, summary.id)
+        if (!mountedRef.current || closedRef.current) return
+        setDrafts((prev) => prev.filter((item) => item.id !== summary.id))
+        hostRef.current.showToast(tRef.current('scanHomeDraftDeletedToast'))
+        void refreshDraftList()
+      } catch {
+        if (mountedRef.current && !closedRef.current) {
+          hostRef.current.showToast({ message: tRef.current('scanErrFailed'), tone: 'error' })
+        }
+      } finally {
+        if (mountedRef.current) setBusy(false)
+      }
+    },
+    [refreshDraftList],
+  )
 
   // Stage 2: Draft mutation handlers
   const runDraftMutation = useCallback(async (op: () => Promise<ScanDraftDetail>) => {
@@ -979,10 +1119,18 @@ export default function ScanFlowScreen({ host, onClose, initialDraftId }: ScanFl
       await deleteFn(hostRef.current, id).catch(() => undefined)
     }
     if (mountedRef.current) {
-      closedRef.current = true
-      onCloseRef.current()
+      if (startedFromHomeRef.current) {
+        setDraft(null)
+        setResults(null)
+        setEditingPageId(null)
+        setPhase('home')
+        void refreshDraftList()
+      } else {
+        closedRef.current = true
+        onCloseRef.current()
+      }
     }
-  }, [])
+  }, [refreshDraftList])
 
   // Stage 3: Processing & Result
   const runBuild = useCallback(
@@ -1156,6 +1304,23 @@ export default function ScanFlowScreen({ host, onClose, initialDraftId }: ScanFl
     else await handleShare(zip)
   }
 
+  const leaveReviewToStart = useCallback(() => {
+    if (renameTimerRef.current) {
+      clearTimeout(renameTimerRef.current)
+      renameTimerRef.current = null
+    }
+    if (startedFromHomeRef.current) {
+      releaseDraftLock()
+      setDraft(null)
+      setResults(null)
+      setEditingPageId(null)
+      setPhase('home')
+      void refreshDraftList()
+      return
+    }
+    closeCleanly()
+  }, [closeCleanly, refreshDraftList, releaseDraftLock])
+
   const handleAppBarBack = () => {
     if (phase === 'processing') {
       setConfirm({ kind: 'stop' })
@@ -1166,7 +1331,15 @@ export default function ScanFlowScreen({ host, onClose, initialDraftId }: ScanFl
       setPhase('review')
       return
     }
-    // Closing review preserves the persistent draft on disk without a discard prompt (spec 4.2).
+    if (phase === 'review') {
+      // Closing review preserves the persistent draft on disk without a discard prompt (spec 4.2).
+      leaveReviewToStart()
+      return
+    }
+    if ((phase === 'unavailable' || phase === 'draft-error') && startedFromHomeRef.current) {
+      setPhase('home')
+      return
+    }
     closeCleanly()
   }
 
@@ -1215,11 +1388,27 @@ export default function ScanFlowScreen({ host, onClose, initialDraftId }: ScanFl
       </header>
 
       <main className="pdf-tools-flow-body scan-flow-body">
-        {/* Stage 1: Start (T6 attaches the scan home & draft list here) */}
+        {/* Stage 1: Start (scan home & draft list) */}
         {(phase === 'checking' || phase === 'scanning') && (
           <div className="scan-loading" data-testid="scan-loading">
             <Spinner label={t('scanTitle')} />
           </div>
+        )}
+
+        {(phase === 'home' || phase === 'notice') && (
+          <ScanHomeStep
+            capability={capability}
+            drafts={drafts}
+            loadingDrafts={loadingDrafts}
+            mlKitDeclined={mlKitBypassed && Boolean(capability?.usesMlKit)}
+            busy={busy}
+            bookCameraReady={env.bookCameraReady}
+            onScanDocument={handleHomeDocument}
+            onScanBook={env.onScanBook ? handleHomeBook : undefined}
+            onImportPhotos={handleHomeImportPhotos}
+            onOpenDraft={handleHomeOpenDraft}
+            onDeleteDraft={(summary) => void handleHomeDeleteDraft(summary)}
+          />
         )}
 
         {phase === 'unavailable' && (
@@ -1255,7 +1444,7 @@ export default function ScanFlowScreen({ host, onClose, initialDraftId }: ScanFl
               action={
                 <Button
                   variant="primary"
-                  onClick={closeCleanly}
+                  onClick={handleAppBarBack}
                   data-testid="scan-draft-error-close"
                 >
                   {t('scanClose')}
@@ -1304,7 +1493,7 @@ export default function ScanFlowScreen({ host, onClose, initialDraftId }: ScanFl
               setReviewError(null)
             }}
             onChangeOcr={setOcrEnabled}
-            onCancel={closeCleanly}
+            onCancel={leaveReviewToStart}
             onCreate={() => void runBuild()}
           />
         )}
@@ -1353,8 +1542,8 @@ export default function ScanFlowScreen({ host, onClose, initialDraftId }: ScanFl
       <ScanNoticeSheet
         open={phase === 'notice'}
         onStartScan={() => void handleNoticeStart()}
-        onImportPhotos={() => void openPhotoPicker(true)}
-        onCancel={closeCleanly}
+        onImportPhotos={() => void handleNoticeImportPhotos()}
+        onCancel={handleNoticeCancel}
       />
 
       {phase === 'result' && results && (

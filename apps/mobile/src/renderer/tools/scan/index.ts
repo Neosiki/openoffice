@@ -8,6 +8,7 @@ import { createElement, lazy, Suspense } from 'react'
 import type { ScanFlowProps } from './scanEnv'
 
 export {
+  SCAN_MLKIT_DECLINED_TIP_ID,
   SCAN_MLKIT_NOTICE_TIP_ID,
   ScanEnvProvider,
   type ScanEnv,

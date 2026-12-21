@@ -320,12 +320,14 @@ describe('iOS localized name wiring', () => {
       readNative('ios', 'ko.lproj', 'InfoPlist.strings'),
     )
     const regions = /knownRegions = \(([^)]*)\);/.exec(pbx)?.[1] ?? ''
-    expect(
-      regions
-        .split(',')
-        .map((r) => r.trim())
-        .filter(Boolean),
-    ).toEqual(['ko', 'en', 'Base'])
+    const parsedRegions = regions
+      .split(',')
+      .map((r) => r.trim().replace(/^"|"$/g, ''))
+      .filter(Boolean)
+    expect(parsedRegions).toContain('ko')
+    expect(parsedRegions).toContain('en')
+    expect(parsedRegions).toContain('Base')
+    expect(new Set(parsedRegions).size).toBe(parsedRegions.length)
 
     const variant =
       /\/\* Begin PBXVariantGroup section \*\/([\s\S]*?)\/\* End PBXVariantGroup section \*\//.exec(

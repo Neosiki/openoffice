@@ -321,4 +321,17 @@
   <!-- V2 scan usage descriptions -->
   <key>NSCameraUsageDescription</key>
   <string>IeumOffice uses the camera to scan paper documents into PDF files on your device. Photos are never uploaded.</string>
+
+  <!-- V2 scan quick actions -->
+  <key>UIApplicationShortcutItems</key>
+  <array>
+    <dict>
+      <key>UIApplicationShortcutItemType</key>
+      <string>com.ieumoffice.mobile.shortcut.scan</string>
+      <key>UIApplicationShortcutItemTitle</key>
+      <string>IEUM_SHORTCUT_SCAN_TITLE</string>
+      <key>UIApplicationShortcutItemIconSymbolName</key>
+      <string>doc.viewfinder</string>
+    </dict>
+  </array>
 <!-- IEUM_MOBILE_IOS_PLIST_END -->

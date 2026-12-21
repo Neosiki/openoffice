@@ -162,6 +162,17 @@ function applyV2TestLabel(androidAppDir, enabled) {
     mkdirSync(valuesDir, { recursive: true })
     writeFileSync(join(valuesDir, 'strings.xml'), V2_TEST_STRINGS, 'utf8')
   }
+  // Keep static app-icon shortcuts pointing at the side-by-side v2 test applicationId.
+  const shortcutsSrc = join(NATIVE_CONFIG, 'android', 'res', 'xml', 'ieum_shortcuts.xml')
+  if (existsSync(shortcutsSrc)) {
+    const overlayXmlDir = join(overlayDir, 'res', 'xml')
+    mkdirSync(overlayXmlDir, { recursive: true })
+    const v2Shortcuts = readFileSync(shortcutsSrc, 'utf8').replace(
+      /android:targetPackage="com\.ieumoffice\.mobile"/g,
+      'android:targetPackage="com.ieumoffice.mobile.v2test"',
+    )
+    writeFileSync(join(overlayXmlDir, 'ieum_shortcuts.xml'), v2Shortcuts, 'utf8')
+  }
 }
 
 // Keep all app data out of cloud backup and device-to-device transfer. The two rule files ship
@@ -231,6 +242,8 @@ export function applyAndroidConfig(genRoot = GEN_DIR) {
     join(NATIVE_CONFIG, 'android', 'intent-filters-fragment.xml'),
     'utf8',
   )
+  const shortcutsPath = join(NATIVE_CONFIG, 'android', 'shortcuts-fragment.xml')
+  const shortcutsBlock = existsSync(shortcutsPath) ? readFileSync(shortcutsPath, 'utf8') : null
 
   let manifest = readFileSync(manifestPath, 'utf8')
   manifest = replaceOrInsertBlock(
@@ -240,6 +253,15 @@ export function applyAndroidConfig(genRoot = GEN_DIR) {
     intentBlock,
     /<\/activity>/,
   )
+  if (shortcutsBlock) {
+    manifest = replaceOrInsertBlock(
+      manifest,
+      '<!-- IEUM_MOBILE_SHORTCUTS_START -->',
+      '<!-- IEUM_MOBILE_SHORTCUTS_END -->',
+      shortcutsBlock,
+      /<\/activity>/,
+    )
+  }
   // Strip any template-generated FileProvider outside our managed markers so AndroidManifest.xml
   // does not declare two FileProvider entries with the same authority.
   const startMarker = '<!-- IEUM_MOBILE_NATIVE_CONFIG_START -->'
@@ -410,6 +432,34 @@ const KO_VARIANT_GROUP_ID = 'A1E011000000000000000003'
 const KO_FILE_REF_ID = 'A1E011000000000000000004'
 const KO_BUILD_FILE_ID = 'A1E011000000000000000005'
 
+function iosLocaleFileRefId(locale) {
+  if (locale === 'ko') return KO_FILE_REF_ID
+  const hex = Buffer.from(locale, 'ascii')
+    .toString('hex')
+    .toUpperCase()
+    .padEnd(16, '0')
+    .slice(0, 16)
+  return `A1E01100${hex}`
+}
+
+function pbxToken(value) {
+  return /^[A-Za-z0-9_]+$/.test(value) ? value : `"${value}"`
+}
+
+function discoverIosInfoPlistLocales() {
+  const iosConfigDir = join(NATIVE_CONFIG, 'ios')
+  if (!existsSync(iosConfigDir)) return ['ko']
+  const locales = []
+  for (const entry of readdirSync(iosConfigDir, { withFileTypes: true })) {
+    if (!entry.isDirectory() || !entry.name.endsWith('.lproj')) continue
+    if (existsSync(join(iosConfigDir, entry.name, 'InfoPlist.strings'))) {
+      locales.push(entry.name.slice(0, -'.lproj'.length))
+    }
+  }
+  locales.sort((a, b) => (a === 'ko' ? -1 : b === 'ko' ? 1 : a.localeCompare(b)))
+  return locales.length > 0 ? locales : ['ko']
+}
+
 /** Adds a child to the PBXGroup of the target folder (or, failing that, the Info.plist group). */
 function addToTargetGroup(pbx, targetDirName, child) {
   const escapedDir = targetDirName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
@@ -427,12 +477,11 @@ function addToTargetGroup(pbx, targetDirName, child) {
 }
 
 /**
- * Idempotently wires ko.lproj/InfoPlist.strings into the generated Xcode project as a
- * localized resource: `ko` in knownRegions, an InfoPlist.strings variant group holding the
- * ko file reference, that group in the target folder group and in the Resources build phase.
- * Each piece is added only when its fixed ID (or the ko region) is missing.
+ * Idempotently wires every `<locale>.lproj/InfoPlist.strings` into the generated Xcode project as
+ * localized resources: each locale in knownRegions, an InfoPlist.strings variant group holding all
+ * locale file references, and that group in the target folder group and Resources build phase.
  */
-function wireIosLocalizedNameInPbxproj(iosRoot, targetDir, targetDirName) {
+function wireIosLocalizedNameInPbxproj(iosRoot, targetDir, targetDirName, locales) {
   const pbxPath = findXcodeprojPbxproj(iosRoot)
   if (!pbxPath) return { pbxprojPatched: false, knownRegions: false }
 
@@ -444,22 +493,27 @@ function wireIosLocalizedNameInPbxproj(iosRoot, targetDir, targetDirName) {
     throw new Error(`Unexpected project.pbxproj layout at ${pbxPath}`)
   }
 
-  const relativeStringsPath =
-    resolve(targetDir) === resolve(iosRoot)
-      ? 'ko.lproj/InfoPlist.strings'
-      : `${targetDirName}/ko.lproj/InfoPlist.strings`
-
-  if (!pbx.includes(`${KO_FILE_REF_ID} /* ko */ = {`)) {
-    const fileRefEntry = `\t\t${KO_FILE_REF_ID} /* ko */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = ko; path = "${relativeStringsPath}"; sourceTree = SOURCE_ROOT; };`
-    pbx = pbx.replace(fileRefMarker, `${fileRefMarker}\n${fileRefEntry}`)
+  for (const locale of locales) {
+    const refId = iosLocaleFileRefId(locale)
+    const relativeStringsPath =
+      resolve(targetDir) === resolve(iosRoot)
+        ? `${locale}.lproj/InfoPlist.strings`
+        : `${targetDirName}/${locale}.lproj/InfoPlist.strings`
+    if (!pbx.includes(`${refId} /* ${locale} */ = {`)) {
+      const fileRefEntry = `\t\t${refId} /* ${locale} */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = ${pbxToken(locale)}; path = "${relativeStringsPath}"; sourceTree = SOURCE_ROOT; };`
+      pbx = pbx.replace(fileRefMarker, `${fileRefMarker}\n${fileRefEntry}`)
+    }
   }
 
   if (!pbx.includes(`${KO_VARIANT_GROUP_ID} /* InfoPlist.strings */ = {`)) {
+    const childrenLines = locales.map(
+      (locale) => `\t\t\t\t${iosLocaleFileRefId(locale)} /* ${locale} */,`,
+    )
     const groupEntry = [
       `\t\t${KO_VARIANT_GROUP_ID} /* InfoPlist.strings */ = {`,
       '\t\t\tisa = PBXVariantGroup;',
       '\t\t\tchildren = (',
-      `\t\t\t\t${KO_FILE_REF_ID} /* ko */,`,
+      ...childrenLines,
       '\t\t\t);',
       '\t\t\tname = InfoPlist.strings;',
       '\t\t\tsourceTree = "<group>";',
@@ -482,6 +536,21 @@ function wireIosLocalizedNameInPbxproj(iosRoot, targetDir, targetDirName) {
       }
     }
     pbx = addToTargetGroup(pbx, targetDirName, `${KO_VARIANT_GROUP_ID} /* InfoPlist.strings */`)
+  } else {
+    const variantPattern = new RegExp(
+      `(${KO_VARIANT_GROUP_ID} /\\* InfoPlist\\.strings \\*/ = \\{[\\s\\S]*?children = \\()([^)]*)(\\);)`,
+    )
+    const variantMatch = variantPattern.exec(pbx)
+    if (variantMatch) {
+      let body = variantMatch[2]
+      for (const locale of locales) {
+        const refId = iosLocaleFileRefId(locale)
+        if (!body.includes(refId)) {
+          body = `${body}\t\t\t\t${refId} /* ${locale} */,\n`
+        }
+      }
+      pbx = pbx.replace(variantPattern, `$1${body}$3`)
+    }
   }
 
   if (!pbx.includes(`${KO_BUILD_FILE_ID} /* InfoPlist.strings in Resources */ = {`)) {
@@ -497,13 +566,22 @@ function wireIosLocalizedNameInPbxproj(iosRoot, targetDir, targetDirName) {
     )
   }
 
-  // knownRegions is optional here: add `ko` when the list exists, and report when it does not.
+  // knownRegions is optional here: add each localized region when the list exists.
   let knownRegions = false
   const regions = /(knownRegions = \()([^)]*)(\);)/.exec(pbx)
   if (regions) {
     knownRegions = true
-    if (!/(^|[\s,(])"?ko"?\s*,/.test(regions[2])) {
-      pbx = pbx.replace(regions[0], `${regions[1]}\n\t\t\t\tko,${regions[2]}${regions[3]}`)
+    let regionBody = regions[2]
+    const additions = []
+    for (const locale of locales) {
+      const escaped = locale.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+      if (!new RegExp(`(^|[\\s,(])"?${escaped}"?\\s*,`).test(regionBody)) {
+        additions.push(`\t\t\t\t${pbxToken(locale)},`)
+      }
+    }
+    if (additions.length > 0) {
+      regionBody = `\n${additions.join('\n')}${regionBody}`
+      pbx = pbx.replace(regions[0], `${regions[1]}${regionBody}${regions[3]}`)
     }
   }
 
@@ -553,11 +631,15 @@ export function applyIosConfig(genRoot = GEN_DIR) {
   const targetDirName = targetDir.split(/[\\/]/).pop() ?? ''
   const { pbxprojPatched } = wireIosPrivacyManifestInPbxproj(iosRoot, targetDir, targetDirName)
 
-  // Korean home screen name: ko.lproj/InfoPlist.strings as a localized resource.
+  // Localized home screen name & quick actions: copy every `<locale>.lproj/InfoPlist.strings`.
+  const locales = discoverIosInfoPlistLocales()
+  for (const locale of locales) {
+    const outPath = join(targetDir, `${locale}.lproj`, 'InfoPlist.strings')
+    mkdirSync(dirname(outPath), { recursive: true })
+    copyFileSync(join(NATIVE_CONFIG, 'ios', `${locale}.lproj`, 'InfoPlist.strings'), outPath)
+  }
   const localizedStringsOut = join(targetDir, 'ko.lproj', 'InfoPlist.strings')
-  mkdirSync(dirname(localizedStringsOut), { recursive: true })
-  copyFileSync(join(NATIVE_CONFIG, 'ios', 'ko.lproj', 'InfoPlist.strings'), localizedStringsOut)
-  const localized = wireIosLocalizedNameInPbxproj(iosRoot, targetDir, targetDirName)
+  const localized = wireIosLocalizedNameInPbxproj(iosRoot, targetDir, targetDirName, locales)
 
   // Replace Tauri's default AppIcon.appiconset with IeumOffice's opaque 1024x1024 RGB icon.
   const brandAppIconSrc = join(NATIVE_CONFIG, 'ios', 'AppIcon.appiconset')

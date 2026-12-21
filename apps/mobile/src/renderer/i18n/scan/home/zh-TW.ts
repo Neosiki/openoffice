@@ -1,3 +1,23 @@
 import type { zh } from './zh'
 
-export const zhTW = {} as const satisfies Record<keyof typeof zh, string>
+export const zhTW = {
+  scanHomeActionDocument: '文件',
+  scanHomeActionBook: '書籍',
+  scanHomeActionPhotos: '從相片匯入',
+  scanHomeDraftsHeading: '進行中的掃描',
+  scanHomeDraftPages: '{n}頁',
+  scanHomeDraftExported: '已匯出',
+  scanHomeDraftMenu: '{name} 選單',
+  scanHomeDraftDelete: '刪除',
+  scanHomeDraftDeleteConfirm: '確定要永久刪除「{name}」嗎？此動作無法復原。',
+  scanHomeDraftDeletedToast: '已刪除掃描組。',
+  scanHomeEmptyTitle: '目前沒有進行中的掃描。',
+  scanHomeEmptyBody: '在上方開始文件掃描或匯入相片後，進度會保留在這裡。',
+  scanHomeMlKitDeclinedHint: '您已拒絕 Google 掃描器說明：「文件」將改為匯入相片，文字辨識已關閉。',
+  scanStorageTitle: '進行中的掃描',
+  scanStorageSummary: '{count} 組 · {size}',
+  scanStorageDeleteAll: '全部刪除',
+  scanStorageDeleteAllAria: '刪除全部進行中的掃描',
+  scanStorageDeleteAllTitle: '要刪除全部進行中的掃描嗎？',
+  scanStorageDeleteAllBody: '將永久刪除 {count} 組已儲存的掃描（{size}）。此動作無法復原。',
+} as const satisfies Record<keyof typeof zh, string>

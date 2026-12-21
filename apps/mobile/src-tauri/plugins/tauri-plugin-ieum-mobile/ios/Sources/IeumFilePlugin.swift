@@ -143,16 +143,21 @@ private final class DocumentPickerDelegate: NSObject, UIDocumentPickerDelegate {
  */
 public final class IeumFilePlugin: Plugin {
     private static let treePrefix = "ieum-tree:"
+    private static let scanShortcutType = "com.ieumoffice.mobile.shortcut.scan"
     private static let maxLiveUrlCache = 32
     private static let dedupWindowSeconds: TimeInterval = 2.5
     private static let hookLock = NSLock()
     private static weak var activeInstance: IeumFilePlugin?
     private static var earlyIncomingUrls: [(url: URL, openInPlace: Bool)] = []
+    private static var earlyShortcutSeq: Int = 0
     private static var hookedAppDelegate = false
+    private static var hookedAppShortcut = false
     private static var hookedSceneConnect = false
     private static var hookedSceneOpen = false
+    private static var hookedSceneShortcut = false
 
     private var pendingOpenUrls: [[String: Any]] = []
+    private var pendingScanShortcutSeq: Int = 0
     private var recentlyEnqueuedPaths: [String: TimeInterval] = [:]
     private var refreshedBookmarks: [String: String] = [:]
     private let lock = NSLock()
@@ -185,10 +190,28 @@ public final class IeumFilePlugin: Plugin {
         activeInstance = instance
         let queued = earlyIncomingUrls
         earlyIncomingUrls.removeAll()
+        let queuedShortcut = earlyShortcutSeq
+        earlyShortcutSeq = 0
         hookLock.unlock()
         for item in queued {
             instance.enqueueIncomingUrl(item.url, openInPlace: item.openInPlace)
         }
+        if queuedShortcut > 0 {
+            instance.enqueueScanShortcut()
+        }
+    }
+
+    @discardableResult
+    private static func receiveShortcutItem(_ item: UIApplicationShortcutItem) -> Bool {
+        guard item.type == Self.scanShortcutType else { return false }
+        hookLock.lock()
+        let instance = activeInstance
+        if instance == nil {
+            earlyShortcutSeq += 1
+        }
+        hookLock.unlock()
+        instance?.enqueueScanShortcut()
+        return true
     }
 
     private static func receiveDelegateUrl(_ url: URL, openInPlace: Bool) {
@@ -230,6 +253,30 @@ public final class IeumFilePlugin: Plugin {
                 method_setImplementation(method, imp_implementationWithBlock(block))
                 hookedAppDelegate = true
             }
+            if !hookedAppShortcut {
+                let selector = #selector(UIApplicationDelegate.application(_:performActionFor:completionHandler:))
+                if let method = class_getInstanceMethod(appDelegateClass, selector) {
+                    typealias OrigImp = @convention(c) (AnyObject, Selector, UIApplication, UIApplicationShortcutItem, @escaping (Bool) -> Void) -> Void
+                    let origImp = method_getImplementation(method)
+                    let origFn = unsafeBitCast(origImp, to: OrigImp.self)
+                    let block: @convention(block) (AnyObject, UIApplication, UIApplicationShortcutItem, @escaping (Bool) -> Void) -> Void = {
+                        target, app, item, completion in
+                        if IeumFilePlugin.receiveShortcutItem(item) {
+                            completion(true)
+                            return
+                        }
+                        origFn(target, selector, app, item, completion)
+                    }
+                    method_setImplementation(method, imp_implementationWithBlock(block))
+                } else {
+                    let block: @convention(block) (AnyObject, UIApplication, UIApplicationShortcutItem, @escaping (Bool) -> Void) -> Void = {
+                        _, _, item, completion in
+                        completion(IeumFilePlugin.receiveShortcutItem(item))
+                    }
+                    class_addMethod(appDelegateClass, selector, imp_implementationWithBlock(block), "v@:@@@")
+                }
+                hookedAppShortcut = true
+            }
         }
 
         if let sceneDelegateClass: AnyClass = NSClassFromString("TaoSceneDelegate") {
@@ -243,6 +290,9 @@ public final class IeumFilePlugin: Plugin {
                         target, scene, session, connectionOptions in
                         for context in connectionOptions.urlContexts {
                             IeumFilePlugin.receiveDelegateUrl(context.url, openInPlace: context.options.openInPlace)
+                        }
+                        if let shortcut = connectionOptions.shortcutItem {
+                            IeumFilePlugin.receiveShortcutItem(shortcut)
                         }
                         origFn(target, selector, scene, session, connectionOptions)
                     }
@@ -269,6 +319,31 @@ public final class IeumFilePlugin: Plugin {
                     method_setImplementation(method, imp_implementationWithBlock(block))
                     hookedSceneOpen = true
                 }
+            }
+
+            if !hookedSceneShortcut {
+                let selector = #selector(UIWindowSceneDelegate.windowScene(_:performActionFor:completionHandler:))
+                if let method = class_getInstanceMethod(sceneDelegateClass, selector) {
+                    typealias OrigImp = @convention(c) (AnyObject, Selector, UIWindowScene, UIApplicationShortcutItem, @escaping (Bool) -> Void) -> Void
+                    let origImp = method_getImplementation(method)
+                    let origFn = unsafeBitCast(origImp, to: OrigImp.self)
+                    let block: @convention(block) (AnyObject, UIWindowScene, UIApplicationShortcutItem, @escaping (Bool) -> Void) -> Void = {
+                        target, windowScene, item, completion in
+                        if IeumFilePlugin.receiveShortcutItem(item) {
+                            completion(true)
+                            return
+                        }
+                        origFn(target, selector, windowScene, item, completion)
+                    }
+                    method_setImplementation(method, imp_implementationWithBlock(block))
+                } else {
+                    let block: @convention(block) (AnyObject, UIWindowScene, UIApplicationShortcutItem, @escaping (Bool) -> Void) -> Void = {
+                        _, _, item, completion in
+                        completion(IeumFilePlugin.receiveShortcutItem(item))
+                    }
+                    class_addMethod(sceneDelegateClass, selector, imp_implementationWithBlock(block), "v@:@@@")
+                }
+                hookedSceneShortcut = true
             }
         }
     }
@@ -348,11 +423,12 @@ public final class IeumFilePlugin: Plugin {
                 }
                 self.keyboardObservers.append(token)
             }
-            // Announce any cold-launch incoming document while the initial page boots.
+            // Announce any cold-launch incoming document or quick action while the initial page boots.
             for delay in [0.0, 0.15, 0.4, 1.5] {
                 DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self, weak webview] in
                     guard let self, let webview else { return }
                     self.announcePendingDocument(webview)
+                    self.announcePendingShortcut(webview)
                 }
             }
         }
@@ -371,6 +447,25 @@ public final class IeumFilePlugin: Plugin {
             .replacingOccurrences(of: "\u{2028}", with: "\\u2028")
             .replacingOccurrences(of: "\u{2029}", with: "\\u2029")
         let js = "window.__ieumIncomingPending=\(quoted);window.dispatchEvent(new CustomEvent('ieum:incoming-pending'));"
+        webview.evaluateJavaScript(js, completionHandler: nil)
+    }
+
+    private func enqueueScanShortcut() {
+        lock.lock()
+        pendingScanShortcutSeq += 1
+        lock.unlock()
+        DispatchQueue.main.async { [weak self] in
+            guard let self, let webview = self.activeWebView else { return }
+            self.announcePendingShortcut(webview)
+        }
+    }
+
+    private func announcePendingShortcut(_ webview: WKWebView) {
+        lock.lock()
+        let seq = pendingScanShortcutSeq
+        lock.unlock()
+        guard seq > 0 else { return }
+        let js = "window.__ieumPendingShortcut={action:'scan',seq:\(seq)};window.dispatchEvent(new CustomEvent('ieum:shortcut',{detail:{action:'scan',seq:\(seq)}}));"
         webview.evaluateJavaScript(js, completionHandler: nil)
     }
 

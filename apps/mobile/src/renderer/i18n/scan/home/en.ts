@@ -1,3 +1,26 @@
 import type { zh } from './zh'
 
-export const en = {} as const satisfies Record<keyof typeof zh, string>
+export const en = {
+  scanHomeActionDocument: 'Document',
+  scanHomeActionBook: 'Book',
+  scanHomeActionPhotos: 'Import from photos',
+  scanHomeDraftsHeading: 'In-progress scans',
+  scanHomeDraftPages: '{n} pages',
+  scanHomeDraftExported: 'Exported',
+  scanHomeDraftMenu: 'Menu for {name}',
+  scanHomeDraftDelete: 'Delete',
+  scanHomeDraftDeleteConfirm: 'Permanently delete "{name}"? This cannot be undone.',
+  scanHomeDraftDeletedToast: 'Scan bundle deleted.',
+  scanHomeEmptyTitle: 'No scans in progress.',
+  scanHomeEmptyBody:
+    'Start scanning a document or import photos above and your work will stay here.',
+  scanHomeMlKitDeclinedHint:
+    'Google scanner notice was declined: Document imports photos and text recognition is turned off.',
+  scanStorageTitle: 'In-progress scans',
+  scanStorageSummary: '{count} bundles · {size}',
+  scanStorageDeleteAll: 'Delete all',
+  scanStorageDeleteAllAria: 'Delete all in-progress scans',
+  scanStorageDeleteAllTitle: 'Delete all in-progress scans?',
+  scanStorageDeleteAllBody:
+    'Permanently deletes {count} saved scan bundles ({size}). This cannot be undone.',
+} as const satisfies Record<keyof typeof zh, string>
