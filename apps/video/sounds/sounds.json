@@ -13,7 +13,13 @@
       },
       {
         "id": "accent",
-        "name": { "en": "Accents", "ko": "강조", "ja": "強調", "zh-CN": "强调", "es": "Acentos" }
+        "name": {
+          "en": "Accents",
+          "ko": "강조",
+          "ja": "強調",
+          "zh-CN": "强调",
+          "es": "Acentos"
+        }
       },
       {
         "id": "quiz",
@@ -49,15 +55,33 @@
     "music": [
       {
         "id": "bright",
-        "name": { "en": "Bright", "ko": "밝은", "ja": "明るい", "zh-CN": "明快", "es": "Alegre" }
+        "name": {
+          "en": "Bright",
+          "ko": "밝은",
+          "ja": "明るい",
+          "zh-CN": "明快",
+          "es": "Alegre"
+        }
       },
       {
         "id": "calm",
-        "name": { "en": "Calm", "ko": "잔잔한", "ja": "穏やか", "zh-CN": "舒缓", "es": "Tranquila" }
+        "name": {
+          "en": "Calm",
+          "ko": "잔잔한",
+          "ja": "穏やか",
+          "zh-CN": "舒缓",
+          "es": "Tranquila"
+        }
       },
       {
         "id": "moving",
-        "name": { "en": "Moving", "ko": "감동", "ja": "感動", "zh-CN": "感人", "es": "Emotiva" }
+        "name": {
+          "en": "Moving",
+          "ko": "감동",
+          "ja": "感動",
+          "zh-CN": "感人",
+          "es": "Emotiva"
+        }
       },
       {
         "id": "info",
@@ -91,7 +115,13 @@
       },
       {
         "id": "epic",
-        "name": { "en": "Epic", "ko": "웅장한", "ja": "壮大", "zh-CN": "宏大", "es": "Épica" }
+        "name": {
+          "en": "Epic",
+          "ko": "웅장한",
+          "ja": "壮大",
+          "zh-CN": "宏大",
+          "es": "Épica"
+        }
       }
     ]
   },
@@ -99,7 +129,13 @@
     {
       "slug": "whoosh",
       "group": "transition",
-      "name": { "en": "Whoosh", "ko": "휙", "ja": "シュッ", "zh-CN": "嗖", "es": "Zas" },
+      "name": {
+        "en": "Whoosh",
+        "ko": "휙",
+        "ja": "シュッ",
+        "zh-CN": "嗖",
+        "es": "Zas"
+      },
       "tags": ["fast cut", "transition", "swipe"]
     },
     {
@@ -117,7 +153,13 @@
     {
       "slug": "swish",
       "group": "transition",
-      "name": { "en": "Swish", "ko": "쓱", "ja": "サッ", "zh-CN": "唰", "es": "Roce" },
+      "name": {
+        "en": "Swish",
+        "ko": "쓱",
+        "ja": "サッ",
+        "zh-CN": "唰",
+        "es": "Roce"
+      },
       "tags": ["light", "slide", "text in"]
     },
     {
@@ -135,19 +177,37 @@
     {
       "slug": "pop",
       "group": "accent",
-      "name": { "en": "Pop", "ko": "뿅", "ja": "ポン", "zh-CN": "啵", "es": "Pop" },
+      "name": {
+        "en": "Pop",
+        "ko": "뿅",
+        "ja": "ポン",
+        "zh-CN": "啵",
+        "es": "Pop"
+      },
       "tags": ["appear", "text", "sticker"]
     },
     {
       "slug": "dun-dun",
       "group": "accent",
-      "name": { "en": "Dun dun", "ko": "두둥", "ja": "ドドン", "zh-CN": "咚咚", "es": "Tan tan" },
+      "name": {
+        "en": "Dun dun",
+        "ko": "두둥",
+        "ja": "ドドン",
+        "zh-CN": "咚咚",
+        "es": "Tan tan"
+      },
       "tags": ["reveal", "tension", "entrance"]
     },
     {
       "slug": "impact",
       "group": "accent",
-      "name": { "en": "Hit", "ko": "쿵", "ja": "ドン", "zh-CN": "咚", "es": "Golpe" },
+      "name": {
+        "en": "Hit",
+        "ko": "쿵",
+        "ja": "ドン",
+        "zh-CN": "咚",
+        "es": "Golpe"
+      },
       "tags": ["impact", "emphasis", "boom"]
     },
     {
@@ -165,7 +225,13 @@
     {
       "slug": "ding",
       "group": "accent",
-      "name": { "en": "Ding", "ko": "띠링", "ja": "チーン", "zh-CN": "叮", "es": "Ding" },
+      "name": {
+        "en": "Ding",
+        "ko": "띠링",
+        "ja": "チーン",
+        "zh-CN": "叮",
+        "es": "Ding"
+      },
       "tags": ["idea", "notification", "bell"]
     },
     {
@@ -195,7 +261,13 @@
     {
       "slug": "bleep",
       "group": "quiz",
-      "name": { "en": "Bleep", "ko": "삐", "ja": "ピー", "zh-CN": "哔", "es": "Pitido" },
+      "name": {
+        "en": "Bleep",
+        "ko": "삐",
+        "ja": "ピー",
+        "zh-CN": "哔",
+        "es": "Pitido"
+      },
       "tags": ["censor", "beep"]
     },
     {
@@ -225,7 +297,13 @@
     {
       "slug": "boing",
       "group": "reaction",
-      "name": { "en": "Boing", "ko": "띠용", "ja": "ビヨーン", "zh-CN": "嘣", "es": "Boing" },
+      "name": {
+        "en": "Boing",
+        "ko": "띠용",
+        "ja": "ビヨーン",
+        "zh-CN": "嘣",
+        "es": "Boing"
+      },
       "tags": ["surprise", "silly", "spring"]
     },
     {
@@ -267,19 +345,37 @@
     {
       "slug": "applause",
       "group": "life",
-      "name": { "en": "Applause", "ko": "박수", "ja": "拍手", "zh-CN": "掌声", "es": "Aplausos" },
+      "name": {
+        "en": "Applause",
+        "ko": "박수",
+        "ja": "拍手",
+        "zh-CN": "掌声",
+        "es": "Aplausos"
+      },
       "tags": ["clap", "audience", "praise"]
     },
     {
       "slug": "cheer",
       "group": "life",
-      "name": { "en": "Cheering", "ko": "환호", "ja": "歓声", "zh-CN": "欢呼", "es": "Vítores" },
+      "name": {
+        "en": "Cheering",
+        "ko": "환호",
+        "ja": "歓声",
+        "zh-CN": "欢呼",
+        "es": "Vítores"
+      },
       "tags": ["crowd", "celebrate"]
     },
     {
       "slug": "laugh",
       "group": "life",
-      "name": { "en": "Laughter", "ko": "웃음", "ja": "笑い声", "zh-CN": "笑声", "es": "Risas" },
+      "name": {
+        "en": "Laughter",
+        "ko": "웃음",
+        "ja": "笑い声",
+        "zh-CN": "笑声",
+        "es": "Risas"
+      },
       "tags": ["audience", "funny"]
     },
     {
@@ -333,13 +429,25 @@
     {
       "slug": "coins",
       "group": "life",
-      "name": { "en": "Coins", "ko": "동전", "ja": "コイン", "zh-CN": "硬币", "es": "Monedas" },
+      "name": {
+        "en": "Coins",
+        "ko": "동전",
+        "ja": "コイン",
+        "zh-CN": "硬币",
+        "es": "Monedas"
+      },
       "tags": ["money", "price", "cash"]
     },
     {
       "slug": "rain",
       "group": "life",
-      "name": { "en": "Rain", "ko": "빗소리", "ja": "雨音", "zh-CN": "雨声", "es": "Lluvia" },
+      "name": {
+        "en": "Rain",
+        "ko": "빗소리",
+        "ja": "雨音",
+        "zh-CN": "雨声",
+        "es": "Lluvia"
+      },
       "tags": ["weather", "ambience", "calm"]
     }
   ],
@@ -358,7 +466,17 @@
       "title": "City Sunshine",
       "author": "Kevin MacLeod",
       "page": "https://freepd.com/upbeat.php",
-      "archive": "https://web.archive.org/web/20231215103416/https://freepd.com/upbeat.php"
+      "archive": "https://web.archive.org/web/20231215103416/https://freepd.com/upbeat.php",
+      "durationMs": 185006,
+      "source": {
+        "download": "https://raw.githubusercontent.com/0lhi/FreePD/HEAD/Upbeat/City%20Sunshine.mp3",
+        "sha256": "e05c1bd683174cff77d492b7ac77262ff4617f99f69d82564b66831cf48352d6"
+      },
+      "file": {
+        "url": "https://github.com/pblsketch/openoffice/releases/download/video-music-1/city-sunshine.ogg",
+        "bytes": 3712448,
+        "sha256": "44ea1bebd30745f9233088a5c7c2895323b3fca5596762bbb2c71006a995677a"
+      }
     },
     {
       "slug": "happy-whistling-ukulele",
@@ -374,7 +492,17 @@
       "title": "Happy Whistling Ukulele",
       "author": "Rafael Krux",
       "page": "https://freepd.com/upbeat.php",
-      "archive": "https://web.archive.org/web/20231215103416/https://freepd.com/upbeat.php"
+      "archive": "https://web.archive.org/web/20231215103416/https://freepd.com/upbeat.php",
+      "durationMs": 123331,
+      "source": {
+        "download": "https://raw.githubusercontent.com/0lhi/FreePD/HEAD/Upbeat/Happy%20Whistling%20Ukulele.mp3",
+        "sha256": "ed4059c8fba8673d657e85175ff54eaa32cef9e43f688f164bef585e6e65cf15"
+      },
+      "file": {
+        "url": "https://github.com/pblsketch/openoffice/releases/download/video-music-1/happy-whistling-ukulele.ogg",
+        "bytes": 2445490,
+        "sha256": "5c85ee698f75a33782c0698aa4c5edfc01cd9417707c34b92c09c40cb1de8690"
+      }
     },
     {
       "slug": "be-chillin",
@@ -390,7 +518,17 @@
       "title": "Be Chillin",
       "author": "Alexander Nakarada",
       "page": "https://freepd.com/upbeat.php",
-      "archive": "https://web.archive.org/web/20231215103416/https://freepd.com/upbeat.php"
+      "archive": "https://web.archive.org/web/20231215103416/https://freepd.com/upbeat.php",
+      "durationMs": 202560,
+      "source": {
+        "download": "https://raw.githubusercontent.com/0lhi/FreePD/HEAD/Upbeat/Be%20Chillin.mp3",
+        "sha256": "1abaa9455ced505f10306b34d1fe569a43be28809ae39e62f422c69f312a74cb"
+      },
+      "file": {
+        "url": "https://github.com/pblsketch/openoffice/releases/download/video-music-1/be-chillin.ogg",
+        "bytes": 3507117,
+        "sha256": "2ce928e07e374af983f59e407a296628e2e84d5abb2dda3de7e122f6ca314d4c"
+      }
     },
     {
       "slug": "cup-of-tea",
@@ -406,7 +544,17 @@
       "title": "A cup of tea",
       "author": "Snabisch",
       "page": "https://opengameart.org/content/lofi-compilation",
-      "archive": "https://web.archive.org/web/2026/https://opengameart.org/content/lofi-compilation"
+      "archive": "https://web.archive.org/web/2026/https://opengameart.org/content/lofi-compilation",
+      "durationMs": 168758,
+      "source": {
+        "download": "https://opengameart.org/sites/default/files/A%20cup%20of%20tea_0.mp3",
+        "sha256": "03f8128bfa193e9fee5f0647f189baeb7adbf2a1f7b0fecf849ad57e6355091c"
+      },
+      "file": {
+        "url": "https://github.com/pblsketch/openoffice/releases/download/video-music-1/cup-of-tea.ogg",
+        "bytes": 2797000,
+        "sha256": "737d987ca182140a1f20703dd60df19136e3f75a78ac9cf7b6d3535a86e80ee3"
+      }
     },
     {
       "slug": "lovely-piano",
@@ -422,7 +570,17 @@
       "title": "Lovely Piano Song",
       "author": "Rafael Krux",
       "page": "https://freepd.com/romantic.php",
-      "archive": "https://web.archive.org/web/20220103203404/https://www.freepd.com/romantic.php"
+      "archive": "https://web.archive.org/web/20220103203404/https://www.freepd.com/romantic.php",
+      "durationMs": 95876,
+      "source": {
+        "download": "https://raw.githubusercontent.com/0lhi/FreePD/HEAD/Romance/Lovely%20Piano%20Song.mp3",
+        "sha256": "4c8e8fbda8f2e6cbfa22db6689faa4eb0fd1bb7f3163ade72aff37fdd0fb9388"
+      },
+      "file": {
+        "url": "https://github.com/pblsketch/openoffice/releases/download/video-music-1/lovely-piano.ogg",
+        "bytes": 1827221,
+        "sha256": "27852d94cc4b1129ea3bd5a690815bf9418f469da84644e4b70f1b9fe6b7e6c5"
+      }
     },
     {
       "slug": "inspiration",
@@ -438,7 +596,17 @@
       "title": "Inspiration",
       "author": "Rafael Krux",
       "page": "https://freepd.com/upbeat.php",
-      "archive": "https://web.archive.org/web/20231215103416/https://freepd.com/upbeat.php"
+      "archive": "https://web.archive.org/web/20231215103416/https://freepd.com/upbeat.php",
+      "durationMs": 138377,
+      "source": {
+        "download": "https://raw.githubusercontent.com/0lhi/FreePD/HEAD/Upbeat/Inspiration.mp3",
+        "sha256": "a254227da398809c79a0c753073a3a92c7341672abc92bb0166b6326e126f0b4"
+      },
+      "file": {
+        "url": "https://github.com/pblsketch/openoffice/releases/download/video-music-1/inspiration.ogg",
+        "bytes": 2860696,
+        "sha256": "f14c6e4a643627872c98146b631da9e4c0c368cf9fb22a6d81e2782e47ee7114"
+      }
     },
     {
       "slug": "stereotype-news",
@@ -454,7 +622,17 @@
       "title": "Stereotype News",
       "author": "Rafael Krux",
       "page": "https://freepd.com/upbeat.php",
-      "archive": "https://web.archive.org/web/20231215103416/https://freepd.com/upbeat.php"
+      "archive": "https://web.archive.org/web/20231215103416/https://freepd.com/upbeat.php",
+      "durationMs": 65678,
+      "source": {
+        "download": "https://raw.githubusercontent.com/0lhi/FreePD/HEAD/Upbeat/Stereotype%20News.mp3",
+        "sha256": "be0c93c2c4d59ec054e8f214eae3ce9bca83005491943ce1f8bf0086f2764d9f"
+      },
+      "file": {
+        "url": "https://github.com/pblsketch/openoffice/releases/download/video-music-1/stereotype-news.ogg",
+        "bytes": 1089758,
+        "sha256": "0f4019249110f8fa9c7558bf20276f43126a23c01d333a882a0e5a049bcd7a95"
+      }
     },
     {
       "slug": "funky-energy",
@@ -470,7 +648,17 @@
       "title": "Funky Energy Loop",
       "author": "Kevin MacLeod",
       "page": "https://freepd.com/scoring.php",
-      "archive": "https://web.archive.org/web/20231215103623/https://freepd.com/scoring.php"
+      "archive": "https://web.archive.org/web/20231215103623/https://freepd.com/scoring.php",
+      "durationMs": 202508,
+      "source": {
+        "download": "https://raw.githubusercontent.com/0lhi/FreePD/HEAD/Scoring/Funky%20Energy%20Loop.mp3",
+        "sha256": "b7990b4287cc345b2f42af743c96e26e126b2b03adfad661961a28640fb94c55"
+      },
+      "file": {
+        "url": "https://github.com/pblsketch/openoffice/releases/download/video-music-1/funky-energy.ogg",
+        "bytes": 3250752,
+        "sha256": "f8bc7007140e4502099ec6a7ff084564cc31e459d5b16bb13863df6fc9a0112d"
+      }
     },
     {
       "slug": "busybody",
@@ -486,7 +674,17 @@
       "title": "Busybody",
       "author": "Bryan Teoh",
       "page": "https://freepd.com/comedy.php",
-      "archive": "https://web.archive.org/web/20231215103726/https://freepd.com/comedy.php"
+      "archive": "https://web.archive.org/web/20231215103726/https://freepd.com/comedy.php",
+      "durationMs": 86407,
+      "source": {
+        "download": "https://raw.githubusercontent.com/0lhi/FreePD/HEAD/Comedy/Busybody.mp3",
+        "sha256": "5170e23bc9a24f870b896965832c268e87db18418bd1ca9aa361ef5f52d67f98"
+      },
+      "file": {
+        "url": "https://github.com/pblsketch/openoffice/releases/download/video-music-1/busybody.ogg",
+        "bytes": 1470833,
+        "sha256": "fe81de23db31f496b054a8750dc31cc1ac94fd71abba5362cc161f38d0598438"
+      }
     },
     {
       "slug": "emotional-blockbuster",
@@ -502,7 +700,17 @@
       "title": "Emotional Blockbuster 2",
       "author": "Rafael Krux",
       "page": "https://freepd.com/epic.php",
-      "archive": "https://web.archive.org/web/20220103210534/https://www.freepd.com/epic.php"
+      "archive": "https://web.archive.org/web/20220103210534/https://www.freepd.com/epic.php",
+      "durationMs": 131873,
+      "source": {
+        "download": "https://raw.githubusercontent.com/0lhi/FreePD/HEAD/Epic/Emotional%20Blockbuster%202.mp3",
+        "sha256": "c852ba17efb6ea4967b60b533fac93770362c369ca9811c50f146cf855350f0d"
+      },
+      "file": {
+        "url": "https://github.com/pblsketch/openoffice/releases/download/video-music-1/emotional-blockbuster.ogg",
+        "bytes": 2107867,
+        "sha256": "80aeb1342158acce7d7a28e4669feb84f92dab791e99336b80330ef289968350"
+      }
     }
   ]
 }
