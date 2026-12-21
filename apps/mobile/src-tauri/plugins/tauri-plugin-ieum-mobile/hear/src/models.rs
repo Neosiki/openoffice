@@ -15,6 +15,8 @@ pub struct Model {
     pub file: &'static str,
     /// Without `https://huggingface.co/handy-computer/`.
     place: &'static str,
+    /// There is a copy at [`MIRROR`], asked when the first place does not answer.
+    mirrored: bool,
     pub bytes: u64,
     pub sha256: &'static str,
 }
@@ -22,12 +24,14 @@ pub struct Model {
 pub const TRANSCRIBE: Model = Model {
     file: "cohere-transcribe-2.0-nano-Q5_K_M.gguf",
     place: "cohere-transcribe-2.0-nano-gguf/resolve/e964315c3683c5c767418452ccce0819f455ac11",
+    mirrored: true,
     bytes: 385_788_960,
     sha256: "b4777c482d026ef4f9b9df26692e41abf0a214cf4324ebbee86756e97c16286f",
 };
 pub const DIARIZE: Model = Model {
     file: "Nemotron-3-Diarization-Q8_0.gguf",
     place: "Nemotron-3-Diarization-gguf/resolve/dfb4385f5adcd8a108821404b787dbf3835b4590",
+    mirrored: true,
     bytes: 108_664_384,
     sha256: "8bb6dbb3de10c94f2b413e83e0219f6a7c4a86e3a9be3074e2b46e17b9770028",
 };
@@ -35,10 +39,14 @@ pub const DIARIZE: Model = Model {
 pub const DETECT: Model = Model {
     file: "silero-vad-v6.2-F32.gguf",
     place: "silero-vad-v6.2-gguf/resolve/a9b2d61c20ae4ddf3644edb34969e8185a485448",
+    mirrored: false,
     bytes: 1_241_056,
     sha256: "0d871a800c420fdd5d1b17a3aea4296d1c39608f0ff4a9295eb76457eb1c88e6",
 };
 const ALL: [&Model; 3] = [&DETECT, &DIARIZE, &TRANSCRIBE];
+/// The copies, as on a computer.
+const MIRROR: &str =
+    "https://github.com/pblsketch/ieumoffice-models/releases/download/voice-models-1";
 
 /// The languages the transcription model knows, as the engine reports them.
 const LANGUAGES: [&str; 14] = [
@@ -86,7 +94,8 @@ impl Models {
         self.folder.join(format!("{}.part", model.file))
     }
 
-    /// `{ready, bytes, have, missing: [{url, part, file, bytes, have}]}`. Makes the folder `part` lies in.
+    /// `{ready, bytes, have, missing: [{url, mirror, part, file, bytes, have}]}`. `mirror` is asked
+    /// only when `url` does not answer, and is empty where there is none. Makes the folder `part` lies in.
     pub fn state(&self) -> Value {
         let _ = fs::create_dir_all(&self.folder);
         let mut have = 0;
@@ -107,6 +116,11 @@ impl Models {
                 "url": format!(
                     "https://huggingface.co/handy-computer/{}/{}", model.place, model.file
                 ),
+                "mirror": if model.mirrored {
+                    format!("{MIRROR}/{}", model.file)
+                } else {
+                    String::new()
+                },
                 "part": part,
                 "file": model.file,
                 "bytes": model.bytes,
@@ -176,7 +190,8 @@ mod tests {
         for model in [TRANSCRIBE, DIARIZE] {
             let url = format!("/{}/{}'", model.place, model.file);
             let bytes = format!("bytes: {},", model.bytes);
-            for pin in [url.as_str(), &bytes, model.sha256] {
+            let mirror = format!("'{MIRROR}/{}'", model.file);
+            for pin in [url.as_str(), &bytes, model.sha256, &mirror] {
                 assert!(computer.contains(pin), "{pin}");
             }
         }
@@ -203,6 +218,7 @@ mod tests {
         let small = Model {
             file: "a",
             place: "",
+            mirrored: false,
             bytes: 3,
             sha256: "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
         };
@@ -219,6 +235,15 @@ mod tests {
 
         fs::write(models.part(&DETECT), "ab").unwrap();
         let state = models.state();
+        let mirrors: Vec<&str> = (0..3)
+            .map(|i| state["missing"][i]["mirror"].as_str().unwrap())
+            .collect();
+        assert_eq!(mirrors[0], "");
+        assert!(mirrors[1].ends_with("/voice-models-1/Nemotron-3-Diarization-Q8_0.gguf"));
+        assert!(
+            mirrors[2]
+                .starts_with("https://github.com/pblsketch/ieumoffice-models/releases/download/")
+        );
         assert_eq!(state["have"], 2);
         assert_eq!(state["missing"][0]["have"], 2);
         assert!(models.remove());

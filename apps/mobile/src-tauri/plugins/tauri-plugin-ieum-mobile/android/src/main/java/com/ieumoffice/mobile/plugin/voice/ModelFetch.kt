@@ -43,6 +43,10 @@ internal class ModelFetch(
     private val network = context.getSystemService(ConnectivityManager::class.java)
     @Volatile private var lastCame = SystemClock.elapsedRealtime()
 
+    /** Which place of the model named [placeOf] is asked: the first, or the copy when it did not answer. */
+    private var place = 0
+    private var placeOf: String? = null
+
     private class Ended(val why: String) : Exception()
 
     fun start() {
@@ -98,7 +102,12 @@ internal class ModelFetch(
         val part = File(model.getString("part"))
         var at = part.length()
         val from = have - at
-        val connection = URL(model.getString("url")).openConnection() as HttpURLConnection
+        val places = listOf(model.getString("url"), model.optString("mirror")).filter { it.isNotEmpty() }
+        if (placeOf != model.getString("file")) {
+            placeOf = model.getString("file")
+            place = 0
+        }
+        val connection = URL(places[place % places.size]).openConnection() as HttpURLConnection
         try {
             this.connection = connection
             if (stopped) throw Ended("stopped")
@@ -136,18 +145,28 @@ internal class ModelFetch(
                     }
                 }
             }
+            if (at < whole) brokeOff(places.size)
             return at >= whole
         } catch (e: IOException) {
             if (stopped) throw Ended("stopped")
             if (turned) return false
             // Never more than its kind: the message can name a server or a file.
             Log.w(LOG_TAG, "fetching broke off: ${e.javaClass.simpleName}")
-            pause("network")
+            brokeOff(places.size)
             return false
         } finally {
             this.connection = null
             connection.disconnect()
         }
+    }
+
+    /**
+     * The place did not give the file, as on a computer (`packages/speech/src/store.ts`): the next one
+     * is asked at once and goes on in the same part. Only when each was asked is there a pause.
+     */
+    private fun brokeOff(places: Int) {
+        place = (place + 1) % places
+        if (place == 0) pause("network")
     }
 
     private fun write(to: FileOutputStream, some: ByteArray, count: Int) {
