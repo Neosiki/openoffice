@@ -70,7 +70,7 @@ const editor = createFilmEditor({
   kitFile,
   fit: (root, before, value) => music.fit(root, before, value),
   lay: (root, value, args) => music.lay(root, value, args),
-  settle: (root) => music.settle(root),
+  laid: (root, waits) => music.laid(root, waits),
 })
 const ffmpeg = (await fromKit('src/media-tools.mjs')).ffmpeg
 hearWith((await fromKit('studio/server/providers/local.mjs')).default, {

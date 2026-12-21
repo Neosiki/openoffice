@@ -312,6 +312,54 @@ describe('the dip once speech is heard', () => {
   })
 })
 
+describe('a song the AI lays', () => {
+  const lay = (fitting: ReturnType<typeof server>['fitting'], root: string) =>
+    fitting.lay(root, talk(), { src: TUNE, at: 0, kind: 'library', fileLength: 185.006 })
+
+  it('keeps nothing and hears nothing until its step is written', async () => {
+    const root = await project()
+    const { fitting, state, steps } = server(root, talk(), () => ({
+      kind: 'heard',
+      spans: new Map(),
+    }))
+    const done = lay(fitting, root)
+    expect(done.group).toBe('1')
+    expect(done.wait).toEqual({ group: '1', src: TUNE, state: 'pending' })
+    // well past any timer: a hearing now would find the film without the song and drop its wait
+    await new Promise((wait) => setTimeout(wait, 400))
+    expect(readWaits(root)).toEqual({})
+    expect(state.asked).toEqual([])
+    expect(steps).toHaveLength(0)
+  })
+
+  it('waits for the hearing once it is written, and dips as a step of its own', async () => {
+    const root = await project()
+    const spans = new Map([['assets/talk.mp4', [[5, 10]] as [number, number][]]])
+    const { fitting, state, steps } = server(root, talk(), () => ({ kind: 'heard', spans }))
+    const done = lay(fitting, root)
+    state.film = done.value
+    await fitting.laid(root, [done.wait])
+    expect(state.asked).toEqual([{ explicit: false }])
+    expect(steps).toHaveLength(1)
+    expect(steps[0].before).toEqual(done.value)
+    expect(lineOf(music(state.film!)[0])).not.toBeNull()
+    expect(readWaits(root)['1']).toEqual({ src: TUNE, state: 'done' })
+  })
+
+  it('dips at once when all the speech was heard, and only says so once written', async () => {
+    const root = await project({ 'assets/talk.mp4': [[5, 10]], 'assets/rocks.mp4': [] })
+    const { fitting, state, steps } = server(root, talk())
+    const done = lay(fitting, root)
+    expect(done.wait.state).toBe('done')
+    expect(lineOf(music(done.value)[0])).not.toBeNull()
+    expect(readWaits(root)).toEqual({})
+    state.film = done.value
+    await fitting.laid(root, [done.wait])
+    expect(readWaits(root)['1'].state).toBe('done')
+    expect(steps).toHaveLength(0)
+  })
+})
+
 describe('what was heard for some files only', () => {
   it('does not dip a song waiting for its hearing, in its putting in or in later edits', async () => {
     const root = await project({ 'assets/talk.mp4': [[5, 10]] })

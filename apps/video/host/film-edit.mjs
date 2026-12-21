@@ -49,15 +49,15 @@ const STANDARD_COLORS = ['in-rec709.ctf', 'out-rec709.ctf']
 
 /**
  * `fit(root, before, value)`: the app's music fitted to a film the AI changed (music-fit.mjs), in the same step.
- * `lay(root, value, args)`: a song the AI lays, fitted (music-fit.mjs `lay`); `settle(root)`: what songs laid wait
- * for, taken up once the step is written. Without them an AI cannot lay music.
+ * `lay(root, value, args)`: a song the AI lays, fitted (music-fit.mjs `lay`); `laid(root, waits)`: what the songs
+ * laid wait for, kept and taken up once the step is written. Without them an AI cannot lay music.
  */
 export function createFilmEditor({
   fromKit,
   kitFile,
   fit = (_root, _before, value) => value,
   lay = null,
-  settle = () => {},
+  laid = () => {},
 }) {
   let kit
   const load = () =>
@@ -201,11 +201,12 @@ export function createFilmEditor({
     state.taken = taken
     state.playhead = playheadOf(seen, state.fps)
     const plain = new Map((state.cues ?? []).map((c) => [c.label, c.text]))
-    let laid = false
+    const waits = []
     const layMusic = lay
       ? (value, args) => {
-          laid = true
-          return lay(path, value, args)
+          const done = lay(path, value, args)
+          waits.push(done.wait)
+          return done
         }
       : undefined
     const done = applyFilmOps(state, ops, { ...k, layMusic })
@@ -270,8 +271,9 @@ export function createFilmEditor({
       }
     }
     const after = { film: (await k.readProjectFilm(path)).value, captionText }
-    // a song laid waits for the speech to be heard: a dip that comes of it is a step of its own, after this one
-    if (laid) void settle(path)
+    // a song laid waits for the speech to be heard only now that it is in the film: a dip that comes of it is a
+    // step of its own, after this one (and taken back with it: undo)
+    if (waits.length) void laid(path, waits)
     const token = randomUUID()
     steps.set(token, { path, before, after, captionFile })
     if (steps.size > KEPT_STEPS) steps.delete(steps.keys().next().value)
@@ -392,7 +394,32 @@ export function createFilmEditor({
     return { token, film: JSON.stringify(film) }
   }
 
-  /** Takes a step back; false when the film is not as that step left it. */
+  /**
+   * The app's own steps written over an AI's step since (a dip once the speech was heard, of a song it laid), each
+   * as it left the film or as its undo did, back to the film the AI's step left: the newest first. Null when the
+   * film is not that, as when the person changed it in between.
+   */
+  function ownOver(token, step, film) {
+    const same = (a, b) => JSON.stringify(a) === JSON.stringify(b)
+    const all = [...steps.entries()]
+    const later = all.slice(all.findIndex(([t]) => t === token) + 1)
+    const taken = []
+    let now = film
+    for (const [t, own] of later.reverse()) {
+      if (same(now, step.after.film)) break
+      if (!own.back || own.path !== step.path) continue
+      if (same(now, own.undone ?? own.after.film)) {
+        now = own.before.film
+        taken.push(t)
+      }
+    }
+    return same(now, step.after.film) ? taken : null
+  }
+
+  /**
+   * Takes a step back; false when the film is not as that step left it. An AI's step is also taken back over the
+   * app's own steps that came after it alone (ownOver), in one write: those are gone with it.
+   */
   async function undo({ token }) {
     const step = steps.get(token)
     if (!step || step.undone) return { undone: false }
@@ -401,10 +428,12 @@ export function createFilmEditor({
     const file = captionFile && join(path, decodeURI(captionFile))
     const now = file ? await readFile(file, 'utf8').catch(() => null) : null
     const same = (await k.readProjectFilm(path)).value
-    if (now !== after.captionText || JSON.stringify(same) !== JSON.stringify(after.film))
-      return { undone: false }
+    const asLeft = JSON.stringify(same) === JSON.stringify(after.film)
+    const over = back ? (asLeft ? [] : null) : ownOver(token, step, same)
+    if (now !== after.captionText || !over) return { undone: false }
+    for (const t of over) steps.delete(t)
     const restored = back ? back(structuredClone(before.film ?? k.EMPTY_FILM)) : before.film
-    if (JSON.stringify(restored) !== JSON.stringify(after.film)) {
+    if (JSON.stringify(restored) !== JSON.stringify(same)) {
       await k.changeProjectFilm(
         path,
         // a film without keyframes says so, or the writer keeps the ones it finds
