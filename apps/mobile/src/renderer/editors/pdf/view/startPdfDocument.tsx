@@ -70,6 +70,8 @@ export interface PdfWorkspaceChrome {
   readonly rotationDeltas?: ReadonlyMap<number, number>
   /** PDF.js annotation mode of the page bitmaps (see PdfPageCanvas). */
   readonly annotationMode?: number
+  /** Saved annotations to leave out of each page's bitmap, by 0-based page (see PdfPageCanvas). */
+  readonly hiddenAnnotIds?: ReadonlyMap<number, readonly string[]>
   readonly hideFastScrollbar?: boolean
   readonly textSelection?: Omit<PdfSelectionOptions, 'lang'>
 }
@@ -397,6 +399,7 @@ export function startPdfDocument(
             hits={hits ?? undefined}
             rotationDeltas={chrome.rotationDeltas}
             annotationMode={chrome.annotationMode}
+            hiddenAnnotIds={chrome.hiddenAnnotIds}
             hideFastScrollbar={chrome.hideFastScrollbar}
             renderPageOverlay={chrome.renderPageOverlay}
             textSelection={{ enabled: true, modeKey: mode, ...chrome.textSelection, lang }}

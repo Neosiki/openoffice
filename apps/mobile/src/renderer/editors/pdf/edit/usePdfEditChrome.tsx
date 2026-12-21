@@ -19,6 +19,7 @@ import type { MobileStringKey } from '../../../i18n/strings'
 import type { EditorQuickActionItem } from '../../../shell/EditorShell'
 import { pdfPageGeom, type PdfWorkspaceChrome, type PdfWorkspaceContext } from '../view'
 import type { PdfSelectionOptions } from '../view/PdfTextSelection'
+import { hiddenAnnotIdsByPage } from '../../../../../../pdf/src/renderer/hidden-annots'
 import type { PdfEditSession } from './editSession'
 import {
   PDF_FEATURE_ORDER,
@@ -230,6 +231,15 @@ export function createPdfEditExtension(
       () => (edits.rotations.size > 0 ? edits.rotations : undefined),
       [edits.rotations],
     )
+    // saved annotations a pending delete, rewrite or move holds leave the page bitmaps
+    // (spec S12 "who draws"); the edit layers draw what replaces them
+    const hiddenAnnotIds = useMemo(() => {
+      const byPage = hiddenAnnotIdsByPage({
+        annotDeletes: edits.annotDeletes,
+        annotMoves: edits.annotMoves,
+      })
+      return byPage.size > 0 ? byPage : undefined
+    }, [edits.annotDeletes, edits.annotMoves])
 
     const hideDefaultEditToolbar = PDF_FEATURE_ORDER.some(
       (id) => chromes[id].hideDefaultEditToolbar,
@@ -297,6 +307,7 @@ export function createPdfEditExtension(
           : undefined,
       rotationDeltas,
       annotationMode,
+      hiddenAnnotIds,
       hideFastScrollbar: editing && (activeTool !== null || hideDefaultEditToolbar),
       textSelection: {
         modeKey: `${mode}:${activeTool ?? ''}:${hideDefaultEditToolbar ? 'custom' : ''}:${replacingFeature ?? ''}`,

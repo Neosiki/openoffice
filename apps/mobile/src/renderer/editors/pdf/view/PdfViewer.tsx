@@ -99,6 +99,8 @@ export interface PdfViewerProps {
   /** Unsaved rotations (clockwise degrees) by page; none while viewing. */
   readonly rotationDeltas?: ReadonlyMap<number, number>
   readonly annotationMode?: number
+  /** Saved annotations to leave out of each page's bitmap, by 0-based page (PdfPageCanvas) */
+  readonly hiddenAnnotIds?: ReadonlyMap<number, readonly string[]>
   readonly hideFastScrollbar?: boolean
   readonly renderPageOverlay?: (ctx: PdfPageOverlayContext) => ReactNode
   readonly textSelection?: PdfSelectionOptions
@@ -161,6 +163,7 @@ export const PdfViewer = forwardRef<PdfViewerHandle, PdfViewerProps>(function Pd
     hits,
     rotationDeltas,
     annotationMode,
+    hiddenAnnotIds,
     hideFastScrollbar,
     renderPageOverlay,
     textSelection,
@@ -462,6 +465,7 @@ export const PdfViewer = forwardRef<PdfViewerHandle, PdfViewerProps>(function Pd
                     rotationDelta={rotation}
                     rendered={rendered}
                     annotationMode={annotationMode}
+                    hiddenAnnotIds={hiddenAnnotIds?.get(i)}
                   />
                 )}
                 {pageHits?.rects.map((rect, k) => (
