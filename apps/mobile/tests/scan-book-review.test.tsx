@@ -951,4 +951,99 @@ describe('T14 review screen book features', () => {
     })
     expect(empty).toEqual({ kind: 'empty', draftId: 'd-empty' })
   })
+
+  it('launches book camera from Scan Home [Book], creates a new draft, and opens review with OCR off when ML Kit was declined', async () => {
+    const { host } = makeFakeHost()
+    await updateHomePrefs({ tipsSeen: [SCAN_MLKIT_DECLINED_TIP_ID] }, host.client)
+
+    const bookSrc = makeSource('s-home-book', { kind: 'book', layout: 'spread', finger: true })
+    const pL = makePage('p-hb-1', bookSrc.id, { part: 'left', look: 'clear' })
+    const pR = makePage('p-hb-2', bookSrc.id, { part: 'right', look: 'clear' })
+    const createdDraft = makeDraft('d-home-book', [bookSrc], [pL, pR])
+
+    const launchBookCameraSpy = vi.fn(async (_h: HomeHost, opts?: BookCameraLaunchOptions) => {
+      // Starting from home reserves a brand-new draft ID (no draftId passed in).
+      expect(opts?.draftId).toBeUndefined()
+      return { draftId: 'd-home-book', capturedCount: 1, cancelled: false }
+    })
+    const ingestDraftIncomingSpy = vi.fn(async (_h: HomeHost, draftId: string) => {
+      expect(draftId).toBe('d-home-book')
+      return {
+        draft: createdDraft,
+        ingestedSources: 1,
+        discardedIncomplete: 0,
+        addedPageIds: [pL.id, pR.id],
+      }
+    })
+    const openDraftSpy = vi.fn(async () => ({
+      lockToken: 'tok-hb',
+      draft: createdDraft,
+      ingestedFromIncoming: 0,
+    }))
+
+    mountFlow(host, {
+      checkCapability: async () => ANDROID_CAP,
+      listDrafts: async () => [],
+      launchBookCamera: launchBookCameraSpy,
+      ingestDraftIncoming: ingestDraftIncomingSpy,
+      openDraft: openDraftSpy,
+      closeDraft: async () => ({ ok: true }),
+      thumbnailDraftPage: async () => ({ bytesBase64: btoa('thumb'), width: 200, height: 280 }),
+      listRecentNames: async () => [],
+    })
+    await flush()
+
+    expect(byTestId('scan-home-step')).not.toBeNull()
+    const homeBookBtn = byTestId('scan-home-book')
+    expect(homeBookBtn).not.toBeNull()
+
+    clickEl(homeBookBtn)
+    await flush()
+
+    expect(launchBookCameraSpy).toHaveBeenCalledTimes(1)
+    expect(ingestDraftIncomingSpy).toHaveBeenCalledTimes(1)
+    expect(openDraftSpy).toHaveBeenCalledWith(host, 'd-home-book', expect.any(Object))
+    expect(byTestId('scan-review-step')).not.toBeNull()
+    expect(document.querySelectorAll('.scan-thumb-btn')).toHaveLength(2)
+    // Spec 4.1: ML Kit declined user can still use Book mode, with OCR forced off.
+    expect(byTestId('scan-ocr-switch')).toHaveProperty('disabled', true)
+    expect(byTestId('scan-ocr-switch')).toHaveProperty('checked', false)
+  })
+
+  it('stays on Scan Home without creating a draft on 0 shots, and shows permission fallback on permission denied', async () => {
+    const { host } = makeFakeHost()
+    let call = 0
+    const launchBookCameraSpy = vi.fn(async () => {
+      call += 1
+      if (call === 1) return { draftId: 'd-none', capturedCount: 0, cancelled: true }
+      throw new MobileCommandError({
+        code: 'PERMISSION_DENIED',
+        messageKey: 'mobile.scan.permissionDenied',
+        detail: 'camera denied',
+      })
+    })
+    const ingestSpy = vi.fn()
+
+    mountFlow(host, {
+      checkCapability: async () => ANDROID_CAP,
+      listDrafts: async () => [],
+      launchBookCamera: launchBookCameraSpy,
+      ingestDraftIncoming: ingestSpy,
+      listRecentNames: async () => [],
+    })
+    await flush()
+
+    // 1. 0 shots -> stays on Scan Home, never calls ingest
+    clickEl(byTestId('scan-home-book'))
+    await flush()
+    expect(ingestSpy).not.toHaveBeenCalled()
+    expect(byTestId('scan-home-step')).not.toBeNull()
+    expect(byTestId('scan-review-step')).toBeNull()
+
+    // 2. Permission denied -> shows permission-denied fallback with [Import from photos]
+    clickEl(byTestId('scan-home-book'))
+    await flush()
+    expect(byTestId('scan-unavailable-view')?.getAttribute('data-reason')).toBe('permissionDenied')
+    expect(byTestId('scan-fallback-import')).not.toBeNull()
+  })
 })

@@ -193,6 +193,14 @@ export interface ScanEnv {
     pageId: string,
     preferredLangs?: readonly string[],
   ) => Promise<ScanDraftRecognizeResult>
+  readonly markDraftExported?: (
+    host: HomeHost,
+    draftId: string,
+    exportedName?: string,
+  ) => Promise<ScanDraftDetail>
+  readonly listRecentNames?: (host: HomeHost) => Promise<string[]>
+  readonly recordRecentName?: (host: HomeHost, name: string) => Promise<string[]>
+  readonly copyText?: (text: string) => Promise<void>
   readonly deleteDraft?: (host: HomeHost, draftId: string) => Promise<{ ok: boolean }>
   readonly onFocusExistingDraft?: (draftId: string) => void
   /** Book camera launch slot wired by T14 (tested in T6 with `bookCameraReady`). */

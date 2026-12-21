@@ -28,6 +28,8 @@ import {
   launchBookCamera,
   launchDocumentScanner,
   listScanDrafts,
+  listScanRecentNames,
+  markScanDraftExported,
   openScanDraft,
   readScanDraftSource,
   recognizeScanDraftPage,
@@ -45,8 +47,10 @@ import {
   type ScanDraftSource,
   type ScanDraftSummary,
   type ScanLook,
+  type ScanOcrLine,
   type ScanPageFlag,
   type ScanPageSettingsPatch,
+  type ScanQuality,
   type ScanRenderDiagnostics,
   type ScanRotation90,
   type ScanSourceSettings,
@@ -54,12 +58,13 @@ import {
 import { bytesToBase64 } from '@genoffice/mobile-bridge/pdf-tools'
 import { isMobileCommandError, type MobileDocFormat } from '@genoffice/mobile-bridge/transport'
 import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent } from 'react'
+import { clearMobileAiPanelRequest, requestMobileAiPanelOnNextDocument } from '../../ai/runState'
 import { IconBack } from '../../components/MobileIcons'
 import { ScanWarningIcon } from '../../components/icons/scanReview'
 import { Button, EmptyState, IconButton, LinearProgress, Spinner, iconPx } from '../../ds'
 import type { HomeHost } from '../../home/homeHost'
 import { useKeepScreenOn } from '../../home/keepScreenOn'
-import { getHomePrefs, updateHomePrefs } from '../../home/prefsStore'
+import { getHomePrefs, updateHomePrefs, useHomePrefs } from '../../home/prefsStore'
 import { useMobileLocale, type MobileStringKey } from '../../i18n'
 import { useBackLayer } from '../../shell/backStack'
 import { useEditorOpens } from '../env'
@@ -73,6 +78,7 @@ import {
 } from './draftLockRegistry'
 import { ScanHomeStep } from './ScanHomeStep'
 import { ScanNoticeSheet } from './ScanNoticeSheet'
+import { ScanOutputOptions } from './ScanOutputOptions'
 import { ScanPageEditor } from './ScanPageEditor'
 import { resolvePageFlags } from './ScanPageFlagBadge'
 import { ScanResultSheet } from './ScanResultSheet'
@@ -82,11 +88,22 @@ import { openBookCamera } from './openBookCamera'
 import {
   buildScanOutput,
   defaultScanBaseName,
+  isScanStorageFullError,
+  sanitizeBaseName,
   zipScanFiles,
   type ScanOutputFormat,
+  type ScanPdfPaper,
   type ScanResultFile,
   type ScanReviewPage,
 } from './scanEngine'
+import {
+  buildSearchablePdfForAi,
+  classifyScanExportError,
+  collectScanPagesCopyText,
+  copyTextToClipboard,
+  type LastBuildMeta,
+} from './scanOutputActions'
+import { loadScanOutputPrefs, nextNumberedScanName, saveScanOutputPrefs } from './scanOutputPrefs'
 import {
   SCAN_MLKIT_DECLINED_TIP_ID,
   SCAN_MLKIT_NOTICE_TIP_ID,
@@ -105,7 +122,10 @@ type HostWithCopy = HomeHost & {
 }
 
 type ConfirmState =
-  { readonly kind: 'stop' } | { readonly kind: 'discard-draft' } | { readonly kind: 'offline-ocr' }
+  | { readonly kind: 'stop' }
+  | { readonly kind: 'discard-draft' }
+  | { readonly kind: 'offline-ocr' }
+  | { readonly kind: 'delete-after-export' }
 
 type DraftErrorKind = 'unsupportedVersion' | 'corrupt'
 
@@ -314,6 +334,7 @@ export default function ScanFlowScreen({ host, onClose, initialDraftId }: ScanFl
   const { t, lang } = useMobileLocale()
   const env = useScanEnv()
   const editorOpens = useEditorOpens()
+  const { prefs: homePrefs, isEditorOn } = useHomePrefs()
   const copyHost = host as HostWithCopy
 
   const ownerIdRef = useRef(`scan-flow-${nextOwnerSeq++}`)
@@ -373,9 +394,14 @@ export default function ScanFlowScreen({ host, onClose, initialDraftId }: ScanFl
     readonly url: string
   } | null>(null)
   const [loadingEditorPreview, setLoadingEditorPreview] = useState(false)
+  const initialOutputPrefs = useMemo(() => loadScanOutputPrefs(), [])
   const [fileName, setFileName] = useState(initialDefaultName)
-  const [format, setFormat] = useState<ScanOutputFormat>('pdf')
-  const [ocrEnabled, setOcrEnabled] = useState(true)
+  const [format, setFormat] = useState<ScanOutputFormat>(initialOutputPrefs.format)
+  const [paper, setPaper] = useState<ScanPdfPaper>(initialOutputPrefs.paper)
+  const [quality, setQuality] = useState<ScanQuality>(initialOutputPrefs.quality)
+  const [ocrEnabled, setOcrEnabled] = useState(initialOutputPrefs.ocrEnabled)
+  const [recentNames, setRecentNames] = useState<readonly string[]>([])
+  const lastBuildMetaRef = useRef<LastBuildMeta | null>(null)
   const [reviewError, setReviewError] = useState<MobileStringKey | null>(null)
   const [progress, setProgress] = useState<{
     readonly stage: 'ocr' | 'build'
@@ -641,8 +667,8 @@ export default function ScanFlowScreen({ host, onClose, initialDraftId }: ScanFl
         if (declined) {
           setMlKitBypassed(true)
           setOcrEnabled(false)
-        } else {
-          setOcrEnabled(cap.ocrSupported)
+        } else if (!cap.ocrSupported) {
+          setOcrEnabled(false)
         }
         if (initialDraftId) {
           void openExistingDraft(initialDraftId)
@@ -946,7 +972,7 @@ export default function ScanFlowScreen({ host, onClose, initialDraftId }: ScanFl
     void startNativeScan(capability, false)
   }, [capability, mlKitBypassed, openPhotoPicker, startNativeScan])
 
-  const handleHomeBook = useCallback(() => {
+  const handleHomeBook = useCallback(async () => {
     const tipsSeen = getHomePrefs().tipsSeen
     const effectiveBypass =
       mlKitBypassed ||
@@ -954,9 +980,57 @@ export default function ScanFlowScreen({ host, onClose, initialDraftId }: ScanFl
     if (effectiveBypass) {
       setMlKitBypassed(true)
       setOcrEnabled(false)
+      setFormat((cur) => (cur === 'txt' || cur === 'md' ? 'pdf' : cur))
     }
-    envRef.current.onScanBook?.({ mlKitBypassed: effectiveBypass })
-  }, [capability, mlKitBypassed])
+    if (envRef.current.onScanBook) {
+      envRef.current.onScanBook({ mlKitBypassed: effectiveBypass })
+      return
+    }
+
+    const defaultName = defaultScanBaseName(tRef.current('scanDefaultNamePrefix'))
+    setPhase('scanning')
+    const curHost = hostRef.current
+    const launchOverride = envRef.current.launchBookCamera
+    const ingestOverride = envRef.current.ingestDraftIncoming
+
+    const outcome = await openBookCamera({
+      client: curHost.client,
+      defaultName,
+      bridge: {
+        launchBookCamera: launchOverride
+          ? (opts) => launchOverride(curHost, opts)
+          : (opts) => launchBookCamera(curHost.client, opts),
+        ingestIncoming: ingestOverride
+          ? (did, opts) => ingestOverride(curHost, did, opts)
+          : (did, opts) => ingestScanDraftIncoming(curHost.client, did, opts),
+      },
+    })
+    if (!mountedRef.current || closedRef.current) return
+
+    if (outcome.kind === 'captured') {
+      draftIdRef.current = outcome.draft.id
+      setDraft(outcome.draft)
+      setFileName(outcome.draft.name)
+      setSelectedIndex(0)
+      setReviewError(null)
+      setResults(null)
+      setPhase('review')
+      void acquireLockIfNeeded(outcome.draft.id)
+      return
+    }
+    if (outcome.kind === 'permission-denied') {
+      setFallbackReason('permissionDenied')
+      setPhase('unavailable')
+      return
+    }
+    if (outcome.kind === 'unsupported' || outcome.kind === 'failed') {
+      hostRef.current.showToast({ message: tRef.current('scanErrFailed'), tone: 'error' })
+      setPhase('home')
+      return
+    }
+    // Cancelled or 0 shots: do not create a draft, stay on scan home (spec section 11).
+    setPhase('home')
+  }, [acquireLockIfNeeded, capability, mlKitBypassed])
 
   const handleHomeImportPhotos = useCallback(() => {
     const tipsSeen = getHomePrefs().tipsSeen
@@ -1295,6 +1369,68 @@ export default function ScanFlowScreen({ host, onClose, initialDraftId }: ScanFl
     }
   }, [refreshDraftList])
 
+  // Load recent export names once for the name-helper chips (spec section 6.5).
+  useEffect(() => {
+    let cancelled = false
+    const listFn = envRef.current.listRecentNames ?? ((h) => listScanRecentNames(h.client))
+    void listFn(hostRef.current)
+      .then((names) => {
+        if (!cancelled && mountedRef.current && Array.isArray(names)) {
+          setRecentNames(names)
+        }
+      })
+      .catch(() => undefined)
+    return () => {
+      cancelled = true
+    }
+  }, [])
+
+  const updateFormat = useCallback(
+    (next: ScanOutputFormat) => {
+      setFormat(next)
+      setReviewError(null)
+      saveScanOutputPrefs({ format: next, paper, quality, ocrEnabled })
+    },
+    [ocrEnabled, paper, quality],
+  )
+
+  const updatePaper = useCallback(
+    (next: ScanPdfPaper) => {
+      setPaper(next)
+      saveScanOutputPrefs({ format, paper: next, quality, ocrEnabled })
+    },
+    [format, ocrEnabled, quality],
+  )
+
+  const updateQuality = useCallback(
+    (next: ScanQuality) => {
+      setQuality(next)
+      saveScanOutputPrefs({ format, paper, quality: next, ocrEnabled })
+    },
+    [format, ocrEnabled, paper],
+  )
+
+  const updateOcrEnabled = useCallback(
+    (next: boolean) => {
+      setOcrEnabled(next)
+      saveScanOutputPrefs({ format, paper, quality, ocrEnabled: next })
+    },
+    [format, paper, quality],
+  )
+
+  const handlePickRecentName = useCallback(
+    (chipName: string) => {
+      const next = nextNumberedScanName(chipName, recentNames)
+      if (renameTimerRef.current) {
+        clearTimeout(renameTimerRef.current)
+        renameTimerRef.current = null
+      }
+      setFileName(next)
+      persistFileNameNow(next)
+    },
+    [persistFileNameNow, recentNames],
+  )
+
   // Stage 3: Processing & Result
   const runBuild = useCallback(
     async (overrideOcrEnabled?: boolean) => {
@@ -1323,12 +1459,17 @@ export default function ScanFlowScreen({ host, onClose, initialDraftId }: ScanFl
       setPhase('processing')
 
       const renderFn =
-        env.renderDraftPage ??
-        ((h, did, pid, quality) => renderScanDraftPage(h.client, did, pid, quality))
+        env.renderDraftPage ?? ((h, did, pid, q) => renderScanDraftPage(h.client, did, pid, q))
       const recognizeFn =
         env.recognizeDraftPage ??
         ((h, did, pid, langs) => recognizeScanDraftPage(h.client, did, pid, langs))
       const builder = env.buildOutput ?? buildScanOutput
+
+      const sourceById = new Map(activeDraft.sources.map((s) => [s.id, s]))
+      const pagesSig = readable
+        .map((p) => pageRenderSignature(p, sourceById.get(p.sourceId)))
+        .join('|')
+      const collectedOcr: Record<string, readonly ScanOcrLine[]> = {}
 
       // Rendered draft pages already apply quad, fine rotation, 90° rotation, and look,
       // so `buildScanOutput` receives rotation=0 to avoid double-rotating images or OCR boxes.
@@ -1344,18 +1485,22 @@ export default function ScanFlowScreen({ host, onClose, initialDraftId }: ScanFl
       const outcome = await builder({
         baseName: fileName,
         format,
+        paper,
+        quality,
         ocrEnabled: effectiveOcr,
         pages: buildPages,
         preferredLangs: preferredOcrLangsFor(lang),
         readPageBytes: async (page) => {
-          const rendered = await renderFn(host, activeDraft.id, page.pageId, 'original')
+          const rendered = await renderFn(host, activeDraft.id, page.pageId, quality)
           return rendered.bytes
         },
         recognizePage: async (page, preferredLangs) => {
           const res = await recognizeFn(host, activeDraft.id, page.pageId, preferredLangs)
+          collectedOcr[page.pageId] = res.lines
           return res.lines
         },
         isOfflineOcrError: isScanOfflineModelError,
+        isStorageFullError: isScanStorageFullError,
         onProgress: (stage, done, total) => {
           if (
             mountedRef.current &&
@@ -1374,6 +1519,14 @@ export default function ScanFlowScreen({ host, onClose, initialDraftId }: ScanFl
       if (!mountedRef.current || closedRef.current || isStale) return
 
       if (outcome.ok) {
+        lastBuildMetaRef.current = {
+          draftId: activeDraft.id,
+          pagesSig,
+          paper,
+          quality,
+          ocrEnabled: effectiveOcr,
+          ocrLinesByPage: collectedOcr,
+        }
         setResults(outcome.files)
         setPhase('result')
         return
@@ -1396,16 +1549,79 @@ export default function ScanFlowScreen({ host, onClose, initialDraftId }: ScanFl
         }
         return
       }
-      setReviewError(outcome.reason === 'too-large' ? 'scanErrTooLarge' : 'scanErrFailed')
+      setReviewError(
+        outcome.reason === 'storage-full'
+          ? 'scanErrStorageFull'
+          : outcome.reason === 'too-large'
+            ? 'scanErrTooLarge'
+            : 'scanErrFailed',
+      )
       setPhase('review')
     },
-    [env, fileName, format, host, lang, ocrAllowed, ocrEnabled, persistFileNameNow, thumbCache],
+    [
+      env,
+      fileName,
+      format,
+      host,
+      lang,
+      ocrAllowed,
+      ocrEnabled,
+      paper,
+      persistFileNameNow,
+      quality,
+      thumbCache,
+    ],
+  )
+
+  const recordExportSuccess = useCallback(async () => {
+    const activeDraft = draftRef.current
+    const cleanName = sanitizeBaseName(fileNameRef.current, activeDraft?.name ?? 'Scan')
+    if (
+      activeDraft &&
+      (activeDraft.id !== 'legacy-preview-draft' || envRef.current.markDraftExported)
+    ) {
+      const markFn =
+        envRef.current.markDraftExported ??
+        ((h, did, name) => markScanDraftExported(h.client, did, name))
+      try {
+        const updated = await markFn(hostRef.current, activeDraft.id, cleanName)
+        if (mountedRef.current && !closedRef.current && updated && Array.isArray(updated.pages)) {
+          setDraft(updated)
+        }
+      } catch {
+        // Export itself succeeded; failing to stamp exportedAt is non-fatal.
+      }
+      const listFn = envRef.current.listRecentNames ?? ((h) => listScanRecentNames(h.client))
+      void listFn(hostRef.current)
+        .then((names) => {
+          if (mountedRef.current && !closedRef.current && Array.isArray(names)) {
+            setRecentNames(names)
+          }
+        })
+        .catch(() => undefined)
+    }
+  }, [])
+
+  const toastErrorForExport = useCallback(
+    (err: unknown, fallback: MobileStringKey) => {
+      if (isCancelled(err)) return
+      host.showToast({ message: t(classifyScanExportError(err, fallback)), tone: 'error' })
+    },
+    [host, t],
   )
 
   const canOpenResult = (file: ScanResultFile) => {
     const fmt = formatOfResultFile(file)
     if (!fmt || !copyHost.openUntitledCopy) return false
     return fmt === 'pdf' ? editorOpens('pdf') : editorOpens('markdown')
+  }
+
+  const canAskAiResult = (file: ScanResultFile | undefined): boolean => {
+    if (!file || results?.length !== 1) return false
+    if (!homePrefs.aiEnabled) return false
+    const fmt = formatOfResultFile(file)
+    if (!fmt || !canOpenResult(file)) return false
+    return isEditorOn(fmt === 'pdf' ? 'pdf' : 'markdown')
   }
 
   const openResult = async (index: number) => {
@@ -1420,9 +1636,126 @@ export default function ScanFlowScreen({ host, onClose, initialDraftId }: ScanFl
         name: file.name,
         bytesBase64: bytesToBase64(file.bytes),
       })
-      if (opened !== false && mountedRef.current) closeCleanly()
+      if (opened !== false && mountedRef.current) {
+        await recordExportSuccess()
+        closeCleanly()
+      }
     } catch (err) {
-      if (!isCancelled(err)) host.showToast({ message: t('scanErrFailed'), tone: 'error' })
+      toastErrorForExport(err, 'scanErrFailed')
+    }
+  }
+
+  const handleAskAi = async (index: number) => {
+    setConfirm(null)
+    const file = results?.[index]
+    const open = copyHost.openUntitledCopy
+    const fmt = file ? formatOfResultFile(file) : null
+    if (!file || !open || !fmt || !canAskAiResult(file)) return
+
+    setBusy(true)
+    try {
+      let bytesToOpen = file.bytes
+      const activeDraft = draftRef.current
+      const meta = lastBuildMetaRef.current
+      const needsLazyOcrBake =
+        fmt === 'pdf' &&
+        ocrAllowed &&
+        activeDraft &&
+        activeDraft.pages.some((p) => !p.damaged) &&
+        !(meta && meta.draftId === activeDraft.id && meta.ocrEnabled)
+
+      if (needsLazyOcrBake && activeDraft) {
+        const baked = await buildSearchablePdfForAi({
+          host,
+          env,
+          draft: activeDraft,
+          fileName,
+          paper: meta?.paper ?? paper,
+          quality: meta?.quality ?? quality,
+          preferredLangs: preferredOcrLangsFor(lang),
+          thumbCache,
+        })
+        if (!mountedRef.current || closedRef.current) return
+        if (!baked.ok) {
+          host.showToast({ message: t(baked.errorKey), tone: 'error' })
+          return
+        }
+        bytesToOpen = baked.bytes
+      }
+
+      requestMobileAiPanelOnNextDocument()
+      let opened: boolean | void = false
+      try {
+        opened = await open.call(copyHost, {
+          format: fmt,
+          name: file.name,
+          bytesBase64: bytesToBase64(bytesToOpen),
+        })
+      } catch (err) {
+        clearMobileAiPanelRequest()
+        throw err
+      }
+      if (opened === false) {
+        clearMobileAiPanelRequest()
+        return
+      }
+      if (mountedRef.current) {
+        await recordExportSuccess()
+        closeCleanly()
+      }
+    } catch (err) {
+      toastErrorForExport(err, 'scanErrFailed')
+    } finally {
+      if (mountedRef.current) setBusy(false)
+    }
+  }
+
+  const handleCopyAllText = async () => {
+    const activeDraft = draftRef.current
+    const readable = activeDraft?.pages.filter((p) => !p.damaged) ?? []
+    if (!activeDraft || readable.length === 0) return
+
+    setBusy(true)
+    try {
+      const sourceById = new Map(activeDraft.sources.map((s) => [s.id, s]))
+      const pagesSig = readable
+        .map((p) => pageRenderSignature(p, sourceById.get(p.sourceId)))
+        .join('|')
+      const { text, nextMeta } = await collectScanPagesCopyText({
+        host,
+        env,
+        draft: activeDraft,
+        pagesSig,
+        preferredLangs: preferredOcrLangsFor(lang),
+        cachedMeta: lastBuildMetaRef.current,
+        fallbackPaper: paper,
+        fallbackQuality: quality,
+      })
+      lastBuildMetaRef.current = nextMeta
+      if (!text.trim()) {
+        host.showToast({ message: t('scanErrNoText'), tone: 'error' })
+        return
+      }
+      const copyFn = env.copyText ?? copyTextToClipboard
+      await copyFn(text)
+      if (mountedRef.current && !closedRef.current) {
+        host.showToast(t('scanCopiedTextToast'))
+      }
+    } catch (err) {
+      if (isScanOfflineModelError(err)) {
+        host.showToast({ message: t('scanOfflineOcrMessage'), tone: 'error' })
+      } else {
+        toastErrorForExport(err, 'scanErrCopyFailed')
+      }
+    } finally {
+      if (mountedRef.current) setBusy(false)
+    }
+  }
+
+  const promptDeleteAfterExport = () => {
+    const activeDraft = draftRef.current
+    if (activeDraft && activeDraft.id !== 'legacy-preview-draft') {
+      setConfirm({ kind: 'delete-after-export' })
     }
   }
 
@@ -1431,8 +1764,10 @@ export default function ScanFlowScreen({ host, onClose, initialDraftId }: ScanFl
     try {
       const shareFn = env.share ?? ((h, payload) => shareScanResult(h.client, payload))
       await shareFn(host, file)
+      await recordExportSuccess()
+      if (mountedRef.current && !closedRef.current) promptDeleteAfterExport()
     } catch (err) {
-      if (!isCancelled(err)) host.showToast({ message: t('scanErrShareFailed'), tone: 'error' })
+      toastErrorForExport(err, 'scanErrShareFailed')
     } finally {
       if (mountedRef.current) setBusy(false)
     }
@@ -1444,8 +1779,10 @@ export default function ScanFlowScreen({ host, onClose, initialDraftId }: ScanFl
       const saveFn = env.saveCopy ?? ((h, payload) => saveScanResultCopy(h.client, payload))
       await saveFn(host, file)
       host.showToast(t('scanSavedToast'))
+      await recordExportSuccess()
+      if (mountedRef.current && !closedRef.current) promptDeleteAfterExport()
     } catch (err) {
-      if (!isCancelled(err)) host.showToast({ message: t('scanErrSaveFailed'), tone: 'error' })
+      toastErrorForExport(err, 'scanErrSaveFailed')
     } finally {
       if (mountedRef.current) setBusy(false)
     }
@@ -1457,8 +1794,8 @@ export default function ScanFlowScreen({ host, onClose, initialDraftId }: ScanFl
     let zip: ScanResultFile | null = null
     try {
       zip = await zipScanFiles(results, fileName)
-    } catch {
-      host.showToast({ message: t('scanErrFailed'), tone: 'error' })
+    } catch (err) {
+      toastErrorForExport(err, 'scanErrFailed')
     } finally {
       if (mountedRef.current) setBusy(false)
     }
@@ -1567,7 +1904,7 @@ export default function ScanFlowScreen({ host, onClose, initialDraftId }: ScanFl
             busy={busy}
             bookCameraReady={env.bookCameraReady}
             onScanDocument={handleHomeDocument}
-            onScanBook={env.onScanBook ? handleHomeBook : undefined}
+            onScanBook={() => void handleHomeBook()}
             onImportPhotos={handleHomeImportPhotos}
             onOpenDraft={handleHomeOpenDraft}
             onDeleteDraft={(summary) => void handleHomeDeleteDraft(summary)}
@@ -1577,7 +1914,7 @@ export default function ScanFlowScreen({ host, onClose, initialDraftId }: ScanFl
         {phase === 'unavailable' && (
           <ScanUnavailableView
             reason={fallbackReason}
-            onImportPhotos={() => void openPhotoPicker(false)}
+            onImportPhotos={() => void openPhotoPicker(mlKitBypassed)}
             onRetry={
               capability
                 ? () => void startNativeScan(capability, (draft?.pages.length ?? 0) > 0)
@@ -1652,13 +1989,32 @@ export default function ScanFlowScreen({ host, onClose, initialDraftId }: ScanFl
             onDiscardDraft={() => setConfirm({ kind: 'discard-draft' })}
             onChangeFileName={handleChangeFileName}
             onBlurFileName={() => persistFileNameNow(fileName)}
-            onChangeFormat={(next) => {
-              setFormat(next)
-              setReviewError(null)
-            }}
-            onChangeOcr={setOcrEnabled}
+            onChangeFormat={updateFormat}
+            onChangeOcr={updateOcrEnabled}
             onCancel={leaveReviewToStart}
             onCreate={() => void runBuild()}
+            renderOutputOptions={() => (
+              <ScanOutputOptions
+                pages={draft.pages}
+                fileName={fileName}
+                recentNames={recentNames}
+                format={format}
+                paper={paper}
+                quality={quality}
+                ocrEnabled={ocrEnabled}
+                ocrAllowed={ocrAllowed}
+                ios15LatinOnly={ios15LatinOnly}
+                mlKitBypassed={mlKitBypassed}
+                busy={busy}
+                onChangeFileName={handleChangeFileName}
+                onBlurFileName={() => persistFileNameNow(fileName)}
+                onPickRecentName={handlePickRecentName}
+                onChangeFormat={updateFormat}
+                onChangePaper={updatePaper}
+                onChangeQuality={updateQuality}
+                onChangeOcr={updateOcrEnabled}
+              />
+            )}
           />
         )}
 
@@ -1717,11 +2073,15 @@ export default function ScanFlowScreen({ host, onClose, initialDraftId }: ScanFl
           busy={busy}
           canScanMore={canScanMore}
           canOpen={canOpenResult}
+          canCopyText={ocrAllowed && Boolean(draft?.pages.some((p) => !p.damaged))}
+          canAskAi={canAskAiResult(results[0])}
           onOpen={(index) => void openResult(index)}
           onShare={(index) => void handleShare(results[index]!)}
           onSave={(index) => void handleSave(results[index]!)}
           onZipShare={() => void handleZipExport('share')}
           onZipSave={() => void handleZipExport('save')}
+          onCopyAllText={() => void handleCopyAllText()}
+          onAskAi={(index) => void handleAskAi(index)}
           onScanMore={() => {
             setResults(null)
             if (capability) void startNativeScan(capability, true)
@@ -1768,9 +2128,21 @@ export default function ScanFlowScreen({ host, onClose, initialDraftId }: ScanFl
           actionLabel={t('scanCreateWithoutOcr')}
           onCancel={() => setConfirm(null)}
           onAction={() => {
-            setOcrEnabled(false)
+            updateOcrEnabled(false)
             void runBuild(false)
           }}
+        />
+      )}
+
+      {confirm?.kind === 'delete-after-export' && (
+        <ConfirmDialog
+          testId="scan-delete-after-export-confirm"
+          message={t('scanDeleteAfterExportConfirm')}
+          cancelLabel={t('scanDeleteAfterExportKeep')}
+          actionLabel={t('scanDeleteAfterExportDelete')}
+          danger
+          onCancel={() => setConfirm(null)}
+          onAction={() => void handleDiscardDraftConfirm()}
         />
       )}
     </div>
