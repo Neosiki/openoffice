@@ -37,28 +37,35 @@ export function useInkEngine(on: boolean): void {
   }, [on])
 }
 
-/** Writes one finished stroke (and its snapped shape as a second step) on `pageIndex`. */
+/**
+ * Writes one finished stroke (and its snapped shape as a second step) on `pageIndex`. Returns the
+ * id of the pending drawing that stands for it now (the shape when it snapped), or null when the
+ * edit was refused.
+ */
 export function commitWrittenStroke(
   ctx: PdfFeatureContext,
   pageIndex: number,
   stroke: WrittenStroke,
-): void {
+): string | null {
   const { services } = ctx
   const ink = { ...stroke.ink, pageIndex }
   recordInkTiming(ink, stroke.startMs, stroke.endMs)
   const plan = services.dispatch([{ op: 'addDrawing', drawing: ink }])
   if (plan.failures.length > 0) {
     services.showToast(ctx.t('pdfDrawRefused'))
-    return
+    return null
   }
-  if (!stroke.shape) return
-  const id = plan.records[0]?.created?.[0]
-  if (!id) return
+  const id = plan.records[0]?.created?.[0] ?? null
+  if (!stroke.shape || !id) return id
   const snapped = services.dispatch([
     { op: 'removeDrawing', id },
     { op: 'addDrawing', drawing: { ...stroke.shape, pageIndex } },
   ])
-  if (snapped.failures.length > 0) services.showToast(ctx.t('pdfDrawRefused'))
+  if (snapped.failures.length > 0) {
+    services.showToast(ctx.t('pdfDrawRefused'))
+    return id
+  }
+  return snapped.records[1]?.created?.[0] ?? null
 }
 
 export function useInkWriting(ctx: PdfFeatureContext, spec: InkWritingSpec): InkToolChrome {

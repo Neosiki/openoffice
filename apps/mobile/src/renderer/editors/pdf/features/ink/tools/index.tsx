@@ -33,6 +33,7 @@ export interface InkToolsChrome {
   readonly toolPanel: ReactNode | undefined
   readonly moreItems: readonly EditorQuickActionItem[]
   readonly blocksTextSelection: boolean
+  readonly hideDefaultEditToolbar: boolean
   /** Tells the module of `tool` that it was turned on or off from the bar. */
   onToolPress(active: boolean, tool: PdfToolId): void
 }
@@ -76,6 +77,7 @@ export function useInkToolModules(
             ?.chrome.toolPanel,
     moreItems: chromes.flatMap(({ chrome }) => chrome.moreItems ?? []),
     blocksTextSelection: chromes.some(({ chrome }) => chrome.blocksTextSelection),
+    hideDefaultEditToolbar: chromes.some(({ chrome }) => chrome.hideDefaultEditToolbar),
     onToolPress: (active, tool) => {
       for (const { module, chrome } of chromes) {
         if (module.tool === tool) chrome.onToolPress?.(active)

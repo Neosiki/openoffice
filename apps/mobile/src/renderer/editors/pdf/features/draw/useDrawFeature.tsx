@@ -114,6 +114,7 @@ export function useDrawFeature(ctx: PdfFeatureContext): PdfFeatureChrome {
     toolPanel: tools.toolPanel,
     moreItems: tools.moreItems,
     blocksTextSelection: tools.blocksTextSelection || undefined,
+    hideDefaultEditToolbar: tools.hideDefaultEditToolbar || undefined,
     stageExtras: tools.stageExtras,
     renderPageOverlay: (page: PdfFeaturePage) => {
       const drawings = byPage.get(page.pageIndex) ?? NO_DRAWINGS

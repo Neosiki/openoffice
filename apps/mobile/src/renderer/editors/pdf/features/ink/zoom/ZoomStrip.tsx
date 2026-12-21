@@ -1,0 +1,268 @@
+// The zoom writing strip (spec S10, pictures 09 and 10): a small bar (the pen slots, the eraser,
+// undo, the zoom and [Close]) over a writing area that shows the box of the page `zoom` times
+// larger. It is one dock in the stage column under the pages: on a tablet the handwriting row
+// stays above, on a phone the strip takes the bottom bar's place (the module says so).
+//
+// The writing area stacks what a page box stacks: the page picture (ZoomPicture), the settled
+// strokes (the ink layer's InkPageCanvas), the pending shapes and the eraser (the draw layer), and
+// the pen surface (the ink layer's InkWriteLayer). They all take a "page" whose geometry starts at
+// the box's corner and whose scale is the zoom (zoomModel `zoomSubGeom`), so what is written here
+// is written on the box's page, at the page's own size.
+import type { SmoothingStrength } from '@genoffice/ink-engine'
+import { useLayoutEffect, useRef, type ReactNode } from 'react'
+import type { PDFDocumentProxy } from 'pdfjs-dist'
+import { cssRgb, type LocalDrawing } from '../../../../../../../../pdf/src/renderer/DrawLayer'
+import type { Params } from '@genoffice/i18n'
+import { EditBar, iconPx, type EditBarItem } from '../../../../../ds'
+import { IconChevronRight, IconClose, IconUndo } from '../../../../../components/MobileIcons'
+import type { MobileStringKey } from '../../../../../i18n/strings'
+import type { PdfFeaturePage } from '../../../edit/types'
+import type { PenInputRouter } from '../../../../shared/penInput'
+import { DrawPageLayer } from '../../draw/DrawPageLayer'
+import { IconInkEraser } from '../icons'
+import { InkPageCanvas, InkWriteLayer, type InkStrokeItem, type WrittenStroke } from '../layer'
+import type { InkPenStyle } from '../layer'
+import { InkKindIcon, inkWidthSamplePx, presetLabel } from '../PresetWindow'
+import type { InkPreset } from '../types'
+import { ZoomPicture } from './ZoomPicture'
+import type { ZoomBox, ZoomSize } from './zoomModel'
+
+type T = (key: MobileStringKey, params?: Params) => string
+
+/** The strip's tool: the chosen pen slot writes, or the eraser erases. */
+export type ZoomStripTool = 'pen' | 'eraser'
+
+/** The writing area's size until it was measured (tests, a first frame): the phone default. */
+export const ZOOM_STRIP_FALLBACK_HEIGHT = 168
+
+export interface ZoomStripProps {
+  readonly t: T
+  /** A phone: three pen slots (narrow bar), the strip is the one bottom bar. */
+  readonly phone: boolean
+  readonly zoomText: string
+  readonly presets: readonly InkPreset[]
+  readonly slot: number
+  readonly tool: ZoomStripTool
+  readonly onSlot: (index: number) => void
+  readonly onEraser: () => void
+  readonly canUndo: boolean
+  readonly onUndo: () => void
+  readonly onNext: () => void
+  readonly onClose: () => void
+  /** The writing area was measured (CSS px). */
+  readonly onSize: (size: ZoomSize) => void
+  /** Everything below is null until the box is placed and the area measured. */
+  readonly view: ZoomStripView | null
+}
+
+export interface ZoomStripView {
+  readonly doc: PDFDocumentProxy
+  /** The page as the strip shows it: geometry from the box corner, scale = zoom. */
+  readonly page: PdfFeaturePage
+  /** The page's own geometry (the picture is drawn from it). */
+  readonly pageGeom: PdfFeaturePage['geom']
+  readonly box: ZoomBox
+  readonly zoom: number
+  readonly advanceRatio: number
+  readonly hiddenAnnotIds?: readonly string[]
+  readonly painted: readonly InkStrokeItem[]
+  readonly drawings: readonly LocalDrawing[]
+  readonly pen: InkPenStyle
+  readonly smoothing: SmoothingStrength
+  readonly shapeSnap: boolean
+  readonly fingerDraws: boolean
+  readonly router: PenInputRouter
+  readonly onStroke: (pageIndex: number, stroke: WrittenStroke) => void
+  readonly onErase: (ids: string[], gestureKey: string) => void
+}
+
+const noCommit = () => {}
+
+function measure(el: HTMLElement): ZoomSize {
+  const r = el.getBoundingClientRect()
+  const width = r.width || el.clientWidth || (typeof window !== 'undefined' ? window.innerWidth : 0)
+  const height = r.height || el.clientHeight || ZOOM_STRIP_FALLBACK_HEIGHT
+  return { width: Math.round(width), height: Math.round(height) }
+}
+
+export function ZoomStrip(props: ZoomStripProps) {
+  const { t, phone, presets, slot, tool, view } = props
+  const areaRef = useRef<HTMLDivElement | null>(null)
+  const onSizeRef = useRef(props.onSize)
+  useLayoutEffect(() => {
+    onSizeRef.current = props.onSize
+  })
+
+  // the writing area's size: measured now, and again when the window or the strip changes
+  useLayoutEffect(() => {
+    const el = areaRef.current
+    if (!el) return
+    let last = ''
+    const report = () => {
+      const size = measure(el)
+      const key = `${size.width}x${size.height}`
+      if (key === last) return
+      last = key
+      onSizeRef.current(size)
+    }
+    report()
+    const observer = typeof ResizeObserver === 'function' ? new ResizeObserver(report) : null
+    observer?.observe(el)
+    window.addEventListener('resize', report)
+    return () => {
+      observer?.disconnect()
+      window.removeEventListener('resize', report)
+    }
+  }, [])
+
+  const slots = presets.slice(0, phone ? 3 : presets.length)
+  const items: EditBarItem[] = [
+    ...slots.map(
+      (preset, index): EditBarItem => ({
+        id: `slot-${index}`,
+        kind: 'toggle',
+        pressed: tool === 'pen' && slot === index,
+        label: presetLabel(t, index, preset),
+        icon: (
+          <span className="m-pdf-ink-preset-glyph" aria-hidden="true">
+            <InkKindIcon kind={preset.kind} size={iconPx('m')} />
+            <span
+              className="m-pdf-ink-preset-line"
+              // the slot's document color and width, as it will write
+              style={{ background: cssRgb(preset.color), height: inkWidthSamplePx(preset.width) }}
+            />
+          </span>
+        ),
+        onPress: () => props.onSlot(index),
+        testId: `pdf-ink-zoom-slot-${index}`,
+      }),
+    ),
+    { id: 'sep', kind: 'separator' },
+    {
+      id: 'eraser',
+      kind: 'toggle',
+      pressed: tool === 'eraser',
+      label: t('pdfInkToolEraser'),
+      icon: <IconInkEraser size={iconPx('m')} />,
+      onPress: props.onEraser,
+      testId: 'pdf-ink-zoom-eraser',
+    },
+    {
+      id: 'undo',
+      label: t('undo'),
+      icon: <IconUndo size={iconPx('m')} />,
+      onPress: props.onUndo,
+      disabled: !props.canUndo,
+      testId: 'pdf-ink-zoom-undo',
+    },
+  ]
+  const trailing: EditBarItem[] = [
+    ...(phone
+      ? []
+      : [
+          {
+            id: 'zoom',
+            kind: 'custom' as const,
+            content: (
+              <span className="m-pdf-zoom-title" data-testid="pdf-ink-zoom-title">
+                {props.zoomText}
+              </span>
+            ),
+          },
+        ]),
+    {
+      id: 'close',
+      label: t('pdfInkZoomClose'),
+      icon: <IconClose size={iconPx('m')} />,
+      onPress: props.onClose,
+      testId: 'pdf-ink-zoom-close',
+    },
+  ]
+
+  let layers: ReactNode = null
+  if (view) {
+    const { page } = view
+    const advanceAt = page.width * view.advanceRatio
+    layers = (
+      <>
+        <ZoomPicture
+          doc={view.doc}
+          pageIndex={page.pageIndex}
+          geom={view.pageGeom}
+          x={view.box.x}
+          y={view.box.y}
+          zoom={view.zoom}
+          width={page.width}
+          height={page.height}
+          hiddenAnnotIds={view.hiddenAnnotIds}
+        />
+        <span className="m-pdf-zoom-baseline" aria-hidden="true" />
+        <span className="m-pdf-zoom-advance" aria-hidden="true" style={{ left: advanceAt }} />
+        {view.painted.length > 0 && (
+          // the painter keeps what it painted until the zoom or size changes; a moved box is a
+          // different picture, so it starts a new canvas
+          <InkPageCanvas
+            key={`${page.pageIndex}:${view.box.x}:${view.box.y}:${view.zoom}`}
+            page={page}
+            items={view.painted}
+          />
+        )}
+        <DrawPageLayer
+          page={page}
+          drawings={view.drawings}
+          active={tool === 'eraser'}
+          tool="eraser"
+          style={{ color: view.pen.color, width: view.pen.width }}
+          fingerDraws={view.fingerDraws}
+          router={view.router}
+          onCommit={noCommit}
+          onErase={view.onErase}
+        />
+        {tool === 'pen' && (
+          <InkWriteLayer
+            page={page}
+            pen={view.pen}
+            smoothing={view.smoothing}
+            shapeSnap={view.shapeSnap}
+            straight="off"
+            fingerDraws={view.fingerDraws}
+            router={view.router}
+            drawings={view.drawings}
+            onStroke={view.onStroke}
+            onErase={view.onErase}
+          />
+        )}
+      </>
+    )
+  }
+
+  return (
+    <div
+      className="m-pdf-zoom-dock"
+      data-layout={phone ? 'phone' : 'tablet'}
+      data-testid="pdf-ink-zoom-strip"
+    >
+      <EditBar label={t('pdfInkZoomBar')} items={items} trailing={trailing} />
+      <div className="m-pdf-zoom-body">
+        <div
+          ref={areaRef}
+          className="m-pdf-zoom-area"
+          role="group"
+          aria-label={t('pdfInkZoomStrip')}
+          data-testid="pdf-ink-zoom-area"
+        >
+          {layers}
+        </div>
+        <button
+          type="button"
+          className="m-pdf-zoom-next-btn"
+          onClick={props.onNext}
+          data-testid="pdf-ink-zoom-next"
+        >
+          <IconChevronRight size={iconPx('m')} />
+          <span>{t('pdfInkZoomNext')}</span>
+        </button>
+      </div>
+    </div>
+  )
+}
