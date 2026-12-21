@@ -82,11 +82,55 @@ sound_files() {
 part "sound files on a simulator" sound_files
 
 notes=$out/notes
+rm -rf "$notes" && mkdir -p "$notes"
+# Pulling the earphones out takes another way now and then: 10 times, each in its own run with at most
+# 60 s, one line each as it ends. Each note is kept (pulled, pulled-2, ...) and measured below.
+pulled() {
+  libraries aarch64-apple-ios-sim
+  cd "$here"
+  local derived=$out/derived i log run waited bad=0
+  xcodebuild build-for-testing -scheme IeumVoice -destination "platform=iOS Simulator,id=$udid" \
+    -derivedDataPath "$derived" > "$out/xcodebuild-pulled-build.log" 2>&1 ||
+    { grep -E "error:" "$out/xcodebuild-pulled-build.log" | head -20; return 1; }
+  for i in $(seq 1 10); do
+    log=$out/xcodebuild-pulled-$i.log
+    TEST_RUNNER_IEUM_VOICE_OUT=$notes xcodebuild test-without-building -scheme IeumVoice \
+      -destination "platform=iOS Simulator,id=$udid" -derivedDataPath "$derived" \
+      -only-testing:IeumVoiceTests/VoiceServiceTests/testGoesOnSharingAfterAnyOtherBreak \
+      > "$log" 2>&1 &
+    run=$! waited=0
+    while kill -0 "$run" 2>/dev/null && [[ $waited -lt 60 ]]; do
+      sleep 1
+      waited=$((waited + 1))
+    done
+    if kill -0 "$run" 2>/dev/null; then
+      echo "pulled $i: still running after 60 s"
+      grep -E "error:|Test Case" "$log" | tail -10 || true
+      xcrun simctl spawn "$udid" log show --last 70s --style compact \
+        --predicate "subsystem == 'com.ieumoffice.mobile'" 2>/dev/null | tail -30 || true
+      pkill -P "$run" 2>/dev/null || true
+      kill "$run" 2>/dev/null || true
+      wait "$run" 2>/dev/null || true
+      bad=1
+      continue
+    fi
+    wait "$run" 2>/dev/null || true
+    if grep -q "\*\* TEST SUCCEEDED \*\*" "$log"; then
+      echo "pulled $i: passed in about $waited s"
+    else
+      echo "pulled $i: failed after about $waited s"
+      grep -E "error:" "$log" | cut -c1-1500 | head -5 || true
+      bad=1
+    fi
+  done
+  return $bad
+}
+part "the earphones pulled out, 10 times" pulled
+
 recordings() {
   libraries aarch64-apple-ios-sim
   cd "$here"
   xcodebuild -list 2>&1 | tail -8
-  rm -rf "$notes" && mkdir -p "$notes"
   TEST_RUNNER_IEUM_HEAR_SOUND=$out/said.wav TEST_RUNNER_IEUM_HEAR_MS=$said_ms \
     TEST_RUNNER_IEUM_VOICE_OUT=$notes xcodebuild test -scheme IeumVoice \
     -destination "platform=iOS Simulator,id=$udid" -derivedDataPath "$out/derived" \
@@ -94,16 +138,6 @@ recordings() {
   grep -q "\*\* TEST SUCCEEDED \*\*" "$out/xcodebuild-test.log"
 }
 part "the recorder on a simulator" recordings
-# Pulling the earphones out takes another way now and then. Each of its notes is measured below.
-pulled() {
-  cd "$here"
-  TEST_RUNNER_IEUM_VOICE_OUT=$notes xcodebuild test -scheme IeumVoice \
-    -destination "platform=iOS Simulator,id=$udid" -derivedDataPath "$out/derived" \
-    -only-testing:IeumVoiceTests/VoiceServiceTests/testGoesOnSharingAfterAnyOtherBreak -test-iterations 25 \
-    2>&1 | tee "$out/xcodebuild-pulled.log" | grep -E "error:|Executed|\*\* TEST" || true
-  grep -q "\*\* TEST SUCCEEDED \*\*" "$out/xcodebuild-pulled.log"
-}
-part "the earphones pulled out, 25 times" pulled
 part "what is missing from the notes" "$here/measure.sh" "$notes"
 
 real_iphone() {
