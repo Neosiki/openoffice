@@ -62,6 +62,34 @@ export const pl = {
   homeHelpAiBody3:
     'Treść trafia do wybranej usługi AI tylko wtedy, gdy o coś poprosisz AI. Gdy znów wyłączysz AI, wszystkie przyciski AI znikną. W dokumentach Word i PPT, książkach EPUB i mapach myśli AI czyta i odpowiada, ale nie może jeszcze zmieniać dokumentu.',
 
+  homeHelpInkTitle: 'Pisanie odręczne w PDF',
+  homeHelpInkBody1:
+    'Stuknij [Edytuj] w pliku PDF, a pojawi się pasek pisania. Na tablecie lub w oknie o szerokości co najmniej 600 px jest to wiersz u góry, a na telefonie dolny pasek. Narzędzia, które się w nim nie mieszczą, są pod [Więcej narzędzi].',
+  homeHelpInkBody2:
+    'Są dwa pióra: [Pióro wieczne] i [Długopis]. Pióro wieczne pisze grubiej, im mocniej naciskasz; długopis zawsze pisze tą samą grubością. Pasek ma cztery miejsca na pióra, każde z rodzajem, kolorem i grubością. Stuknij wybrane miejsce jeszcze raz, aby otworzyć jego okno; zmiany zostają zapisane w tym miejscu.',
+  homeHelpInkBody3:
+    '[Zakreślacz odręczny] rysuje półprzezroczystą linię w dowolnym miejscu, niezależnie od tekstu. Stuknij go ponownie, aby wybrać kolor i grubość; wybór zostaje na tym urządzeniu. [Zakreślacz tekstu] koloruje tekst dokumentu.',
+  homeHelpInkBody4:
+    'Stuknij ponownie [Gumka], aby wybrać, jak i co ściera. [Całe linie] (domyślnie) usuwa każdą dotkniętą linię w całości, a [Fragmenty] tylko dotknięte miejsce. Wybierz [Wszystko], [Tylko pióra] lub [Tylko zakreślacze].',
+  homeHelpInkBody5:
+    'Gumka nigdy nie usuwa notatek, pól tekstowych, podpisów, linków, pól formularzy ani właściwej treści strony. Pomija też zakreślenia z notatką — stuknij je, aby je usunąć. Jeśli rysik ma przycisk boczny, działa jako gumka, dopóki go przytrzymujesz.',
+  homeHelpInkBody6:
+    'Otocz pismo narzędziem [Lasso], aby je zaznaczyć. Przeciągnij zaznaczenie, by je przesunąć, a uchwytami zmień rozmiar lub obróć. Menu zmienia kolor i grubość oraz ma Kopiuj, Wytnij, Wklej i Usuń.',
+  homeHelpInkBody7:
+    'Gdy [Pole tekstowe] jest włączone, stuknij puste miejsce, aby dodać pole tekstowe adnotacji. Przeciągnij pole, by je przesunąć, i stuknij, by je edytować. Stuknięcie tekstu dokumentu pozwala poprawić go na miejscu.',
+  homeHelpInkBody8:
+    '[Pisanie w powiększeniu] w [Menu pióra] otwiera duży pasek do pisania dla ramki na stronie. To, co tam napiszesz, trafia do ramki w mniejszym rozmiarze, a [Następne miejsce] przechodzi tam, gdzie piszesz dalej.',
+  homeHelpInkBody9:
+    'W [Menu pióra] włącz [Wyrównywanie kształtów], a narysowany kształt zostanie wyprostowany, gdy na końcu się zatrzymasz. Włącz [Cofanie stuknięciem palców], aby cofać stuknięciem dwoma palcami i ponawiać trzema.',
+  homeHelpInkBody10:
+    'Pisać można też w trybie czytania: przyłóż rysik do strony, a zacznie pisać ostatnio używanym narzędziem. Palce nadal przewijają i powiększają. Krótkie naciśnięcie rysikiem otwiera link lub zaczyna wypełnianie pola formularza, a długie zaznacza tekst. W dokumentach podpisanych certyfikatem nie pisze się bezpośrednio — najpierw stuknij [Edytuj].',
+  homeHelpInkBody11:
+    '[⋯] > [Porządkuj strony] > [Dodaj margines] robi miejsce do pisania z prawej lub na dole strony, w trzech szerokościach ([Wąski], [Średni], [Szeroki]), do wyboru [Ta strona] lub [Wszystkie strony]. [Usuń margines] najpierw pyta, jeśli coś jest w marginesie.',
+  homeHelpInkBody12:
+    '[Porządkuj strony] > [Wstaw stronę notatek za] dodaje za bieżącą stroną stronę tej samej wielkości na papierze [Pusty], [W linie] lub [W kratkę]. Widać ją od razu i od razu można na niej pisać.',
+  homeHelpInkBody13:
+    'Pismo zapisuje się w pliku po stuknięciu [Gotowe]. Pismo z innych aplikacji też można edytować, ale po zmianie koloru lub grubości albo częściowym starciu jest rysowane od nowa i może wyglądać trochę inaczej.',
+
   homeHelpFeedbackTitle: 'Wyślij opinię',
   homeHelpFeedbackBody:
     'Ankieta otworzy się w przeglądarce. Poniższe dane są kopiowane do schowka, aby można je było wkleić do ankiety. Aplikacja sama nic nie wysyła, a treść dokumentów nigdy nie jest dołączana.',

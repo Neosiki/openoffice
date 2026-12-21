@@ -48,6 +48,16 @@ Ferramentas de desenho: **Desenho livre, Retângulo, Elipse, Linha, Seta, Nota**
 
   Errou? O botão de limpar marcações apaga as marcações atuais para poder desenhar de novo.
 
+## Caneta e escrita à mão (Anotar)
+
+A guia Anotar tem quatro ferramentas para escrever à mão: **Caneta ▾**, **Marca-texto à mão**, **Caixa de texto de anotação** e **Borracha**. A caneta e as opções escolhidas ficam guardadas neste PC, e o que você escreve entra no arquivo ao salvar.
+
+- **Caneta**: em ▾ escolha **Caneta-tinteiro** ou **Esferográfica**, a espessura e a cor. A caneta-tinteiro muda de espessura conforme a pressão numa mesa digitalizadora; a esferográfica escreve sempre com a mesma espessura.
+- **Marca-texto à mão**: traça à mão uma linha translúcida que não segue o texto. Pause no fim para deixá-la reta. Clique com o botão direito para escolher cor e espessura.
+- **Caixa de texto de anotação**: clique na página para colocar uma caixa e digite. Dá para escolher fonte, tamanho, cor do texto e negrito. Arraste para mover, arraste a borda direita para mudar a largura e clique duas vezes para editar o texto. Outros apps de PDF a mostram como anotação, e o texto do documento não muda. É uma ferramenta diferente de **Adicionar texto**, que põe texto no documento. Uma caixa com respostas só pode ser movida ou excluída.
+- **Borracha**: remove inteiros os traços que toca, inclusive escrita, formas e marca-textos já salvos no arquivo. Nunca apaga assinaturas e pula destaques que têm nota; clique neles para excluí-los.
+- Se você apagar só alguns traços de uma escrita feita em outro app, o resto é redesenhado do jeito deste app e pode ficar um pouco diferente.
+
 ## Notas adesivas e fio de comentários
 
 - A **ferramenta de nota** coloca um alfinete e abre um cartão na margem para o texto (o nome do autor é configurável); depois de confirmar, guarda-o como uma anotação de Texto PDF padrão.

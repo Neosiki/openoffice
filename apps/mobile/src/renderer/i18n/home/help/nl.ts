@@ -61,6 +61,34 @@ export const nl = {
   homeHelpAiBody3:
     'Inhoud gaat alleen naar de AI-dienst die je hebt gekozen als je de AI iets vraagt. Zet je AI weer uit, dan verdwijnen alle AI-knoppen. In Word- en PPT-documenten, EPUB-boeken en mindmaps leest de AI mee en geeft antwoord, maar kan het document nog niet wijzigen.',
 
+  homeHelpInkTitle: 'Handschrift in pdf’s',
+  homeHelpInkBody1:
+    'Tik in een pdf op [Bewerken] en de schrijfbalk verschijnt. Op een tablet of in een venster van minstens 600 px breed is het een rij bovenaan; op een telefoon is het de onderste balk. Wat daar niet in past, staat onder [Meer hulpmiddelen].',
+  homeHelpInkBody2:
+    'Er zijn twee pennen: [Vulpen] en [Balpen]. De vulpen schrijft dikker naarmate je harder drukt; de balpen schrijft altijd even dik. De balk heeft vier penvakken, elk met een soort, kleur en dikte. Tik nogmaals op het gekozen vak om het venster te openen; wat je daar wijzigt, blijft in dat vak bewaard.',
+  homeHelpInkBody3:
+    'De [Handmarkeerstift] trekt overal een doorschijnende lijn, los van de tekst. Tik er nogmaals op om kleur en dikte te kiezen; de keuze blijft op dit apparaat. De [Tekstmarkeerstift] kleurt de tekst van het document.',
+  homeHelpInkBody4:
+    'Tik nogmaals op [Gum] om te kiezen hoe en wat hij wist. [Hele lijnen] (standaard) wist elke aangeraakte lijn helemaal, [Delen] alleen waar hij komt. Kies [Alles], [Alleen pennen] of [Alleen markeerstiften].',
+  homeHelpInkBody5:
+    'De gum wist nooit notities, tekstvakken, handtekeningen, links, formuliervelden of de eigen inhoud van de pagina. Markeringen met een notitie slaat hij ook over; tik daarop om ze te verwijderen. Heeft je pen een zijknop, dan gumt hij zolang je die ingedrukt houdt.',
+  homeHelpInkBody6:
+    'Omcirkel handschrift met [Lasso] om het te selecteren. Sleep de selectie om haar te verplaatsen en gebruik de grepen om het formaat te wijzigen of te draaien. Het menu wijzigt kleur en dikte en heeft Kopiëren, Knippen, Plakken en Verwijderen.',
+  homeHelpInkBody7:
+    'Met [Tekstvak] aan tik je op een lege plek om een tekstvak voor een aantekening toe te voegen. Sleep een vak om het te verplaatsen en tik erop om het te bewerken. Tikken op de tekst van het document bewerkt die ter plekke.',
+  homeHelpInkBody8:
+    '[Vergroot schrijven] in het [Penmenu] opent een grote schrijfstrook voor een kader op de pagina. Wat je daar schrijft, komt verkleind in het kader, en [Volgende plek] schuift door naar waar je verdergaat.',
+  homeHelpInkBody9:
+    'Zet in het [Penmenu] [Vormen rechtzetten] aan, dan wordt een getekende vorm rechtgezet als je aan het eind even stilhoudt. Zet [Ongedaan maken met vingertikken] aan om met twee vingers ongedaan te maken en met drie opnieuw te doen.',
+  homeHelpInkBody10:
+    'Ook in de leesmodus kun je schrijven: zet de pen op een pagina en hij schrijft met je laatste hulpmiddel. Vingers blijven scrollen en zoomen. Een korte druk met de pen opent een link of begint met het invullen van een formulierveld; een lange druk selecteert tekst. In documenten die met een certificaat zijn ondertekend, schrijf je niet direct; tik eerst op [Bewerken].',
+  homeHelpInkBody11:
+    "[⋯] > [Pagina's ordenen] > [Marge toevoegen] maakt rechts of onderaan een pagina ruimte om te schrijven, in drie stappen ([Smal], [Gemiddeld], [Breed]), voor [Deze pagina] of [Alle pagina's]. [Marge verwijderen] vraagt eerst als er iets in de marge staat.",
+  homeHelpInkBody12:
+    "[Pagina's ordenen] > [Notitiepagina erna invoegen] voegt na de huidige pagina een even grote pagina in, op [Leeg], [Gelinieerd] of [Geruit] papier. Die is meteen te zien en je kunt er meteen op schrijven.",
+  homeHelpInkBody13:
+    'Handschrift wordt in het bestand opgeslagen als je op [Gereed] tikt. Handschrift uit andere apps kun je ook bewerken, maar na een andere kleur of dikte of gedeeltelijk wissen wordt het opnieuw getekend en kan het er iets anders uitzien.',
+
   homeHelpFeedbackTitle: 'Feedback sturen',
   homeHelpFeedbackBody:
     'De enquête opent in je browser. De gegevens hieronder worden naar het klembord gekopieerd zodat je ze in de enquête kunt plakken. De app verstuurt zelf niets en de inhoud van documenten wordt nooit meegestuurd.',

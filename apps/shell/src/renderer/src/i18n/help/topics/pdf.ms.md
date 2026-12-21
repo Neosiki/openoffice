@@ -50,6 +50,16 @@ Alat lukis yang disediakan: **dakwat, segi empat, elips, garis lurus, anak panah
 
   Jika silap, tekan butang kosongkan tanda untuk menghapuskan tanda semasa dan melukis semula.
 
+## Pen dan tulisan tangan (Anotasi)
+
+Tab Anotasi ada empat alat untuk menulis dengan tangan: **Pen ▾**, **Penyerlah tangan**, **Kotak teks anotasi** dan **Pemadam**. Pen dan tetapan yang dipilih diingat pada PC ini, dan apa yang anda tulis masuk ke dalam fail semasa disimpan.
+
+- **Pen**: dalam ▾ pilih **Pen dakwat** atau **Pen mata bulat**, ketebalan dan warna. Pen dakwat berubah tebal mengikut tekanan pada tablet pen; pen mata bulat sentiasa menulis dengan ketebalan yang sama.
+- **Penyerlah tangan**: melukis garisan lut sinar dengan tangan, tidak terikat pada teks. Berhenti seketika di hujung untuk menjadikannya lurus. Klik kanan untuk memilih warna dan ketebalan.
+- **Kotak teks anotasi**: klik halaman untuk meletakkan kotak, kemudian taip. Anda boleh memilih fon, saiz, warna teks dan tebal. Seret kotak untuk mengalihkannya, seret tepi kanannya untuk menukar lebar, dan dwiklik untuk menyunting teks. Apl PDF lain memaparkannya sebagai anotasi, dan teks dokumen tidak berubah. Ini alat yang berbeza daripada **Tambah teks**, yang meletakkan teks ke dalam dokumen. Kotak yang ada balasan hanya boleh dialihkan atau dipadam.
+- **Pemadam**: memadam keseluruhan lakaran yang disentuhnya, termasuk tulisan, bentuk dan serlahan yang sudah disimpan dalam fail. Ia tidak pernah memadam tandatangan, dan serlahan yang ada nota dilangkau; klik serlahan itu untuk memadamnya.
+- Jika anda memadam hanya sebahagian lakaran daripada tulisan yang dibuat dalam apl lain, bakinya dilukis semula mengikut cara apl ini dan mungkin kelihatan sedikit berbeza.
+
 ## Nota melekat dan utas komen
 
 - **Alat nota** menetapkan pin dan membuka kad pada margin untuk teks tersebut, dengan nama pengarang yang boleh dikonfigurasikan. Setelah disahkan, ia disimpan sebagai anotasi teks PDF biasa.

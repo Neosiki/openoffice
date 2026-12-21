@@ -60,6 +60,34 @@ export const cs = {
   homeHelpAiBody3:
     'Obsah se odešle do zvolené služby AI jen tehdy, když AI o něco požádáte. Když AI znovu vypnete, všechna tlačítka AI zmizí. V dokumentech Word, PPT, knihách EPUB a myšlenkových mapách AI obsah čte a odpovídá, ale dokument zatím upravit nemůže.',
 
+  homeHelpInkTitle: 'Psaní rukou do PDF',
+  homeHelpInkBody1:
+    'Klepněte v PDF na [Upravit] a objeví se lišta pro psaní. Na tabletu nebo v okně širokém aspoň 600 px je to řádek nahoře, na telefonu spodní lišta. Nástroje, které se do ní nevejdou, jsou pod [Další nástroje].',
+  homeHelpInkBody2:
+    'Pera jsou dvě: [Plnicí pero] a [Propiska]. Plnicí pero píše tím silněji, čím víc přitlačíte; propiska píše pořád stejně silně. Lišta má čtyři místa pro pera, každé s druhem, barvou a tloušťkou. Dalším klepnutím na vybrané místo otevřete jeho okno; co tam změníte, zůstane v tom místě.',
+  homeHelpInkBody3:
+    '[Ruční zvýrazňovač] táhne průsvitnou čáru kamkoli, bez ohledu na text. Dalším klepnutím vyberete barvu a tloušťku; volba zůstane v tomto zařízení. [Zvýrazňovač textu] barví text dokumentu.',
+  homeHelpInkBody4:
+    'Dalším klepnutím na [Guma] vyberete, jak a co maže. [Celé tahy] (výchozí) odstraní každý dotčený tah celý, [Části] jen dotčené místo. Vyberte [Vše], [Jen pera] nebo [Jen zvýrazňovače].',
+  homeHelpInkBody5:
+    'Guma nikdy nemaže poznámky, textová pole, podpisy, odkazy, pole formulářů ani vlastní obsah stránky. Přeskakuje i zvýraznění s poznámkou; ta odstraníte klepnutím. Má-li vaše pero boční tlačítko, maže, dokud ho držíte.',
+  homeHelpInkBody6:
+    'Obtáhněte písmo nástrojem [Laso] a vyberete ho. Výběr přetažením posunete, úchyty změníte velikost nebo ho otočíte. Jeho nabídka mění barvu a tloušťku a nabízí Kopírovat, Vyjmout, Vložit a Smazat.',
+  homeHelpInkBody7:
+    'Se zapnutým [Textové pole] klepněte na prázdné místo a přidáte textové pole poznámky. Pole přetažením posunete a klepnutím upravíte. Klepnutím na text dokumentu ho upravíte přímo na místě.',
+  homeHelpInkBody8:
+    '[Psaní ve zvětšení] v [Nabídka pera] otevře velký pruh pro psaní k rámečku na stránce. Co do něj napíšete, se zmenšené vloží do rámečku, a [Další místo] posune psaní dál.',
+  homeHelpInkBody9:
+    'V [Nabídka pera] zapněte [Zarovnání tvarů] a nakreslený tvar se srovná, když se na konci zastavíte. Zapněte [Zpět klepnutím prstů] a krok vrátíte klepnutím dvěma prsty, třemi prsty ho zopakujete.',
+  homeHelpInkBody10:
+    'Psát můžete i v režimu čtení: přiložte pero ke stránce a začne psát naposledy použitým nástrojem. Prsty dál posouvají a zvětšují. Krátký stisk perem otevře odkaz nebo začne vyplňovat pole formuláře, dlouhý stisk vybere text. Do dokumentů podepsaných certifikátem se přímo nepíše; nejprve klepněte na [Upravit].',
+  homeHelpInkBody11:
+    '[⋯] > [Uspořádat stránky] > [Přidat okraj] udělá místo pro psaní vpravo nebo dole na stránce, ve třech šířkách ([Úzký], [Střední], [Široký]), pro [Tato stránka] nebo [Všechny stránky]. [Odebrat okraj] se nejdřív zeptá, je-li v okraji něco napsáno.',
+  homeHelpInkBody12:
+    '[Uspořádat stránky] > [Vložit stránku na poznámky za] přidá za aktuální stránku stejně velkou stránku s papírem [Prázdný], [Linkovaný] nebo [Čtverečkovaný]. Hned se zobrazí a hned se do ní dá psát.',
+  homeHelpInkBody13:
+    'Písmo se uloží do souboru, když klepnete na [Hotovo]. Upravit jde i písmo z jiných aplikací, ale po změně barvy nebo tloušťky či částečném smazání se překreslí a může vypadat trochu jinak.',
+
   homeHelpFeedbackTitle: 'Odeslat zpětnou vazbu',
   homeHelpFeedbackBody:
     'Dotazník se otevře v prohlížeči. Údaje níže se zkopírují do schránky, abyste je mohli vložit do dotazníku. Aplikace sama nic neodesílá a obsah dokumentů se nikdy nepřikládá.',

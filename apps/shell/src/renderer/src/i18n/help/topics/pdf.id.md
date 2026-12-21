@@ -48,6 +48,16 @@ Alat gambar: **Gambar, Persegi, Elips, Garis lurus, Panah, Catatan**, ditambah *
 
   Terlalu keliru? Tombol hapus tanda menghapus tanda saat ini sehingga Anda bisa menggambar ulang.
 
+## Pena dan tulisan tangan (Anotasi)
+
+Tab Anotasi punya empat alat untuk menulis tangan: **Pena ▾**, **Stabilo tangan**, **Kotak teks anotasi**, dan **Penghapus**. Pena dan pengaturan yang dipilih diingat di PC ini, dan tulisan Anda masuk ke file saat disimpan.
+
+- **Pena**: di ▾ pilih **Pena tinta** atau **Bolpoin**, ketebalan, dan warna. Pena tinta berubah tebal mengikuti tekanan pada tablet pena; bolpoin selalu menulis dengan ketebalan yang sama.
+- **Stabilo tangan**: menarik garis tembus pandang dengan tangan, tidak terikat pada teks. Berhenti sejenak di akhir untuk membuatnya lurus. Klik kanan untuk memilih warna dan ketebalan.
+- **Kotak teks anotasi**: klik halaman untuk menaruh kotak lalu ketik. Anda bisa memilih fon, ukuran, warna teks, dan tebal. Seret kotak untuk memindahkannya, seret tepi kanannya untuk mengubah lebar, dan klik dua kali untuk mengedit teks. Aplikasi PDF lain menampilkannya sebagai anotasi, dan teks dokumen tidak berubah. Ini alat yang berbeda dari **Tambah teks**, yang menaruh teks ke dalam dokumen. Kotak yang punya balasan hanya bisa dipindahkan atau dihapus.
+- **Penghapus**: menghapus utuh goresan yang tersentuh, termasuk tulisan, bentuk, dan stabilo yang sudah tersimpan di file. Tanda tangan tidak pernah dihapus, dan sorotan yang punya catatan dilewati; klik sorotan itu untuk menghapusnya.
+- Jika Anda hanya menghapus sebagian goresan dari tulisan yang dibuat di aplikasi lain, sisanya digambar ulang dengan cara aplikasi ini dan bisa tampak sedikit berbeda.
+
 ## Catatan tempel dan utas komentar
 
 - **Alat Catatan** menjatuhkan pin dan membuka kartu di margin untuk teks (nama penulis dapat diatur); setelah dikonfirmasi tersimpan sebagai anotasi Teks PDF standar.

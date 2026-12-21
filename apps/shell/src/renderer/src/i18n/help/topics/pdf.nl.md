@@ -48,6 +48,16 @@ Tekengereedschappen: **inkt, rechthoek, ellips, lijn, pijl, notitie**, plus de *
 
   Een fout gemaakt? De knop om markeringen te wissen haalt de huidige markeringen weg, zodat je opnieuw kunt tekenen.
 
+## Pen en handschrift (Annoteren)
+
+Het tabblad Annoteren heeft vier hulpmiddelen om met de hand te schrijven: **Pen ▾**, **Markeerstift uit de hand**, **Tekstvak voor aantekening** en **Gum**. De gekozen pen en instellingen worden op deze pc bewaard, en wat je schrijft komt bij het opslaan in het bestand.
+
+- **Pen**: kies bij ▾ **Vulpen** of **Balpen**, de dikte en de kleur. De vulpen wordt dikker of dunner met de druk op een tekentablet; de balpen schrijft altijd even dik.
+- **Markeerstift uit de hand**: trekt met de hand een doorschijnende lijn, los van de tekst. Houd aan het eind even stil voor een rechte lijn. Met rechtsklikken kies je kleur en dikte.
+- **Tekstvak voor aantekening**: klik op de pagina om een vak te plaatsen en typ. Je kunt lettertype, grootte, tekstkleur en vet kiezen. Sleep het vak om het te verplaatsen, sleep de rechterrand om de breedte te wijzigen en dubbelklik om de tekst te bewerken. Andere pdf-apps tonen het als aantekening en de tekst van het document verandert niet. Het is een ander hulpmiddel dan **Tekst toevoegen**, dat tekst in het document zet. Een vak met reacties kan alleen worden verplaatst of verwijderd.
+- **Gum**: wist aangeraakte lijnen helemaal, ook handschrift, vormen en markeringen die al in het bestand zijn opgeslagen. Handtekeningen wist hij nooit, en markeringen met een notitie slaat hij over; klik daarop om ze te verwijderen.
+- Wis je maar enkele lijnen van handschrift uit een andere app, dan wordt de rest op de manier van deze app opnieuw getekend en kan het er iets anders uitzien.
+
 ## Plaknotities en reactiedraden
 
 - Het **notitiegereedschap** zet een speld en opent een kaart in de marge voor de tekst (de auteursnaam is instelbaar); bevestigen slaat het op als een standaard pdf-tekstannotatie.

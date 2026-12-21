@@ -62,6 +62,34 @@ export const es = {
   homeHelpAiBody3:
     'El contenido solo se envía al servicio de IA que elegiste cuando le pides algo a la IA. Si vuelves a desactivarla, desaparecen todos los botones de IA. En documentos de Word y PPT, libros EPUB y mapas mentales, la IA lee y responde, pero todavía no puede cambiar el documento.',
 
+  homeHelpInkTitle: 'Escribir a mano en PDF',
+  homeHelpInkBody1:
+    'Toca [Editar] en un PDF y aparece la barra de escritura. En una tableta o en una ventana de 600 px de ancho o más es una fila arriba; en un teléfono es la barra inferior. Las herramientas que no caben en la barra del teléfono están en [Más herramientas].',
+  homeHelpInkBody2:
+    'Hay dos bolígrafos: [Pluma estilográfica] y [Bolígrafo]. La pluma engrosa el trazo cuanto más aprietas; el bolígrafo escribe siempre con el mismo grosor. La barra tiene cuatro espacios de bolígrafo, cada uno con tipo, color y grosor. Toca otra vez el espacio elegido para abrir su ventana; lo que cambies ahí se queda en ese espacio.',
+  homeHelpInkBody3:
+    'El [Resaltador a mano] traza una línea translúcida donde quieras, sin seguir el texto. Tócalo otra vez para elegir su color y grosor; la elección se guarda en este dispositivo. El [Resaltador de texto] colorea el texto del documento.',
+  homeHelpInkBody4:
+    'Toca otra vez [Borrador] para elegir cómo y qué borra. [Trazos enteros] (predeterminado) quita cada trazo que toca; [Partes] solo borra donde toca. Elige [Todo], [Solo bolígrafos] o [Solo resaltadores].',
+  homeHelpInkBody5:
+    'El borrador nunca quita notas, cuadros de texto, firmas, enlaces, campos de formulario ni el contenido propio de la página. También omite los resaltados que tienen una nota; tócalos para quitarlos. Si tu lápiz tiene un botón lateral, funciona como borrador mientras lo mantienes pulsado.',
+  homeHelpInkBody6:
+    'Rodea la escritura con el [Lazo] para seleccionarla. Arrastra la selección para moverla y usa sus tiradores para cambiar el tamaño o girarla. Su menú cambia el color y el grosor, y tiene Copiar, Cortar, Pegar y Eliminar.',
+  homeHelpInkBody7:
+    'Con [Cuadro de texto] activado, toca un lugar vacío para añadir un cuadro de texto de anotación. Arrástralo para moverlo y tócalo para editarlo. Tocar el texto del documento lo edita en su sitio.',
+  homeHelpInkBody8:
+    '[Escribir ampliado], en el [Menú del bolígrafo], abre una franja grande de escritura para un recuadro de la página. Lo que escribes ahí entra en el recuadro en tamaño reducido, y [Siguiente espacio] avanza a donde sigues escribiendo.',
+  homeHelpInkBody9:
+    'En el [Menú del bolígrafo], activa [Ajustar formas] y una forma que dibujes se endereza al hacer una pausa al final. Activa [Deshacer tocando con los dedos] para deshacer con dos dedos y rehacer con tres.',
+  homeHelpInkBody10:
+    'También puedes escribir en modo lectura: apoya el lápiz en una página y escribe con tu última herramienta. Los dedos siguen desplazando y ampliando. Una pulsación corta del lápiz abre un enlace o empieza a rellenar un campo de formulario; una pulsación larga selecciona texto. En los documentos firmados con certificado no se escribe directamente; toca primero [Editar].',
+  homeHelpInkBody11:
+    '[⋯] > [Organizar páginas] > [Añadir margen] deja espacio para escribir a la derecha o abajo de una página, en tres medidas ([Estrecho], [Medio], [Ancho]), en [Esta página] o en [Todas las páginas]. [Quitar margen] pregunta antes si hay algo escrito en el margen.',
+  homeHelpInkBody12:
+    '[Organizar páginas] > [Insertar página de notas después] añade tras la página actual otra del mismo tamaño, en papel [En blanco], [Rayado] o [Cuadriculado]. Se ve al instante y se puede escribir en ella enseguida.',
+  homeHelpInkBody13:
+    'La escritura se guarda en el archivo al tocar [Listo]. También puedes editar la escritura hecha en otras apps, pero tras cambiar el color o el grosor o borrar una parte se vuelve a dibujar y puede verse algo distinta.',
+
   homeHelpFeedbackTitle: 'Enviar comentarios',
   homeHelpFeedbackBody:
     'La encuesta se abre en el navegador. Los datos de abajo se copian al portapapeles para que los pegues en la encuesta. La aplicación no envía nada por sí misma y el contenido de los documentos nunca se incluye.',
