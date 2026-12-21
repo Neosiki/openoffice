@@ -538,7 +538,7 @@ describe('the stream', () => {
     const body = JSON.parse(service.calls[0]!.init.body as string)
     expect(JSON.stringify(body)).not.toContain('image_url')
     expect(body.model).toBe('solar-free')
-    expect(body.max_tokens).toBe(4096)
+    expect(body.max_tokens).toBe(16384)
     expect(body.reasoning_effort).toBe('low')
     expect(out).toEqual({ text: 'hello', truncated: true })
   })
@@ -556,7 +556,7 @@ describe('the stream', () => {
     await chatFreePartner(wd, { apiKey: '', model: '' }, 'sys', 'title this')
     const body = JSON.parse(service.calls[0]!.init.body as string)
     expect(body.reasoning_effort).toBe('low')
-    expect(body.max_tokens).toBe(4096)
+    expect(body.max_tokens).toBe(16384)
   })
 
   it('fits a long editing run under the 200-message cap before sending it', async () => {

@@ -26,8 +26,8 @@ import type { StreamWatchdog } from '../watchdog'
 import { freePartnerClient, freePartnerStop, type FreePartnerClient } from './client'
 import { fitFreePartnerRequest } from './fit'
 
-/** the service caps every answer at this many tokens */
-export const FREE_PARTNER_MAX_OUTPUT_TOKENS = 4096
+/** the most every answer may take: sent as `max_tokens`. 4096 cut long answers off (2026-12) */
+export const FREE_PARTNER_MAX_OUTPUT_TOKENS = 16384
 
 /**
  * Sent with every request: left out, the service thinks at `none` and edits
