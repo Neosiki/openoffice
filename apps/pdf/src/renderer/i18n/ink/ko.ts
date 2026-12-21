@@ -38,4 +38,12 @@ export const ko = {
     '답글이 달린 글상자는 글과 서식을 고칠 수 없습니다. 옮기거나 지울 수만 있습니다.',
   inkTextBoxTarget: '눌러서 고르기 · 끌어서 옮기기 · 두 번 눌러 글 고치기',
   inkTextBoxResize: '끌어서 상자 폭 바꾸기',
+  inkColorBlack: '검정',
+  inkColorBlue: '파랑',
+  inkColorRed: '빨강',
+  inkColorGreen: '초록',
+  inkColorYellow: '노랑',
+  inkColorPink: '분홍',
+  inkColorOrange: '주황',
+  inkEngineLoading: '필기 도구를 준비하고 있습니다. 잠시 뒤 다시 해 보세요.',
 } satisfies Record<keyof typeof zh, string>

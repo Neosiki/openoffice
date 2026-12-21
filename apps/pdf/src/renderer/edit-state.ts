@@ -191,9 +191,10 @@ export interface EditSnapshot {
   order: number[] | null
   metadata: MetadataInput | null
   /**
-   * Mobile-only buckets (spec S11, S13): page margins by original page index and
-   * in-place moves of saved drawn annotations. The PC editor has neither tool and
-   * leaves them absent; the ops treat absent as empty and add them only when used.
+   * Page margins by original page index (spec S11; only the mobile editor has the
+   * tool, the PC leaves it absent) and in-place moves of saved drawn annotations
+   * (spec S13; the mobile lasso and the PC annotation text box both move). The ops
+   * treat absent as empty and add a bucket only when used.
    */
   margins?: Map<number, PageMarginInput>
   annotMoves?: LocalAnnotMove[]

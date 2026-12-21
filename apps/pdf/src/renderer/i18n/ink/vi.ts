@@ -38,4 +38,12 @@ export const vi = {
     'Hộp văn bản có phản hồi không thể đổi chữ hoặc định dạng. Bạn chỉ có thể di chuyển hoặc xóa nó.',
   inkTextBoxTarget: 'Nhấp để chọn · kéo để di chuyển · nhấp đúp để sửa chữ',
   inkTextBoxResize: 'Kéo để đổi độ rộng hộp',
+  inkColorBlack: 'Đen',
+  inkColorBlue: 'Xanh dương',
+  inkColorRed: 'Đỏ',
+  inkColorGreen: 'Xanh lá',
+  inkColorYellow: 'Vàng',
+  inkColorPink: 'Hồng',
+  inkColorOrange: 'Cam',
+  inkEngineLoading: 'Công cụ viết tay vẫn đang được chuẩn bị. Hãy thử lại sau giây lát.',
 } satisfies Record<keyof typeof zh, string>

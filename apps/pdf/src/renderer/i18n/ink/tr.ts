@@ -41,4 +41,12 @@ export const tr = {
   inkTextBoxTarget:
     'Seçmek için tıklayın · taşımak için sürükleyin · metni düzenlemek için çift tıklayın',
   inkTextBoxResize: 'Kutu genişliğini değiştirmek için sürükleyin',
+  inkColorBlack: 'Siyah',
+  inkColorBlue: 'Mavi',
+  inkColorRed: 'Kırmızı',
+  inkColorGreen: 'Yeşil',
+  inkColorYellow: 'Sarı',
+  inkColorPink: 'Pembe',
+  inkColorOrange: 'Turuncu',
+  inkEngineLoading: 'El yazısı araçları hâlâ hazırlanıyor. Birazdan yeniden deneyin.',
 } satisfies Record<keyof typeof zh, string>

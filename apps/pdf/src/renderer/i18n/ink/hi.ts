@@ -39,4 +39,12 @@ export const hi = {
   inkTextBoxTarget:
     'चुनने के लिए क्लिक करें · खिसकाने के लिए खींचें · टेक्स्ट बदलने के लिए डबल-क्लिक करें',
   inkTextBoxResize: 'बॉक्स की चौड़ाई बदलने के लिए खींचें',
+  inkColorBlack: 'काला',
+  inkColorBlue: 'नीला',
+  inkColorRed: 'लाल',
+  inkColorGreen: 'हरा',
+  inkColorYellow: 'पीला',
+  inkColorPink: 'गुलाबी',
+  inkColorOrange: 'नारंगी',
+  inkEngineLoading: 'हस्तलेखन टूल अभी तैयार हो रहे हैं। थोड़ी देर में फिर से कोशिश करें।',
 } satisfies Record<keyof typeof zh, string>

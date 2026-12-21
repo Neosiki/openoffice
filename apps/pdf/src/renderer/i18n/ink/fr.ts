@@ -42,4 +42,13 @@ export const fr = {
   inkTextBoxTarget:
     'Cliquer pour sélectionner · glisser pour déplacer · double-cliquer pour modifier le texte',
   inkTextBoxResize: 'Faire glisser pour changer la largeur de la zone',
+  inkColorBlack: 'Noir',
+  inkColorBlue: 'Bleu',
+  inkColorRed: 'Rouge',
+  inkColorGreen: 'Vert',
+  inkColorYellow: 'Jaune',
+  inkColorPink: 'Rose',
+  inkColorOrange: 'Orange',
+  inkEngineLoading:
+    'Les outils d’écriture manuscrite sont en cours de préparation. Réessayez dans un instant.',
 } satisfies Record<keyof typeof zh, string>

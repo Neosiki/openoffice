@@ -36,4 +36,12 @@ export const he = {
     'בתיבת טקסט עם תגובות אי אפשר לשנות טקסט או עיצוב. אפשר רק להזיז או למחוק אותה.',
   inkTextBoxTarget: 'לחיצה לבחירה · גרירה להזזה · לחיצה כפולה לעריכת הטקסט',
   inkTextBoxResize: 'גררו כדי לשנות את רוחב התיבה',
+  inkColorBlack: 'שחור',
+  inkColorBlue: 'כחול',
+  inkColorRed: 'אדום',
+  inkColorGreen: 'ירוק',
+  inkColorYellow: 'צהוב',
+  inkColorPink: 'ורוד',
+  inkColorOrange: 'כתום',
+  inkEngineLoading: 'כלי כתב היד עדיין בהכנה. נסו שוב בעוד רגע.',
 } satisfies Record<keyof typeof zh, string>

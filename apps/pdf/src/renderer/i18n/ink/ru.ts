@@ -40,4 +40,13 @@ export const ru = {
   inkTextBoxTarget:
     'Щелчок — выбрать · перетаскивание — переместить · двойной щелчок — изменить текст',
   inkTextBoxResize: 'Перетащите, чтобы изменить ширину поля',
+  inkColorBlack: 'Чёрный',
+  inkColorBlue: 'Синий',
+  inkColorRed: 'Красный',
+  inkColorGreen: 'Зелёный',
+  inkColorYellow: 'Жёлтый',
+  inkColorPink: 'Розовый',
+  inkColorOrange: 'Оранжевый',
+  inkEngineLoading:
+    'Инструменты рукописного ввода ещё готовятся. Повторите попытку через мгновение.',
 } satisfies Record<keyof typeof zh, string>

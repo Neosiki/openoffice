@@ -13,20 +13,18 @@ export type InkNoticeKey =
 const pagesOf = (skipped: readonly { pageIndex: number }[]): string =>
   [...new Set(skipped.map((s) => s.pageIndex + 1))].sort((a, b) => a - b).join(', ')
 
-/** The save's skip reasons are internal English words; the first one goes raw at the end */
-const detail = (skipped: readonly { reason: string }[]): string => {
-  const reason = skipped.find((s) => s.reason)?.reason
-  return reason ? ` — ${reason}` : ''
-}
-
-/** One message per kind of skipped ink-tool change in a successful save */
+/**
+ * One message per kind of skipped ink-tool change in a successful save. The save's skip
+ * reasons are internal English words (not-found, embed-failed, …): they stay out of the
+ * translated message.
+ */
 export function inkSaveNotices(
   result: SavedOk,
   t: (key: InkNoticeKey, params: { pages: string }) => string,
 ): string[] {
   const out: string[] = []
-  const add = (key: InkNoticeKey, skipped: readonly { pageIndex: number; reason: string }[]) => {
-    if (skipped.length > 0) out.push(`${t(key, { pages: pagesOf(skipped) })}${detail(skipped)}`)
+  const add = (key: InkNoticeKey, skipped: readonly { pageIndex: number }[]) => {
+    if (skipped.length > 0) out.push(t(key, { pages: pagesOf(skipped) }))
   }
   add('inkRewriteSkipped', result.skippedRewrites ?? [])
   add('inkTextBoxSkipped', result.skippedFreeTexts ?? [])

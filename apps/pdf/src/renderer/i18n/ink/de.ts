@@ -41,4 +41,13 @@ export const de = {
   inkTextBoxTarget:
     'Klicken zum Auswählen · ziehen zum Verschieben · Doppelklick zum Bearbeiten des Texts',
   inkTextBoxResize: 'Ziehen, um die Breite des Felds zu ändern',
+  inkColorBlack: 'Schwarz',
+  inkColorBlue: 'Blau',
+  inkColorRed: 'Rot',
+  inkColorGreen: 'Grün',
+  inkColorYellow: 'Gelb',
+  inkColorPink: 'Rosa',
+  inkColorOrange: 'Orange',
+  inkEngineLoading:
+    'Die Handschriftwerkzeuge werden noch vorbereitet. Versuchen Sie es gleich noch einmal.',
 } satisfies Record<keyof typeof zh, string>

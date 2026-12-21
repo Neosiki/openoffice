@@ -40,4 +40,13 @@ export const es = {
     'Un cuadro de texto con respuestas no puede cambiar de texto ni de formato. Solo se puede mover o eliminar.',
   inkTextBoxTarget: 'Clic para seleccionar · arrastra para mover · doble clic para editar el texto',
   inkTextBoxResize: 'Arrastra para cambiar el ancho del cuadro',
+  inkColorBlack: 'Negro',
+  inkColorBlue: 'Azul',
+  inkColorRed: 'Rojo',
+  inkColorGreen: 'Verde',
+  inkColorYellow: 'Amarillo',
+  inkColorPink: 'Rosa',
+  inkColorOrange: 'Naranja',
+  inkEngineLoading:
+    'Las herramientas de escritura a mano aún se están preparando. Inténtalo de nuevo en un momento.',
 } satisfies Record<keyof typeof zh, string>

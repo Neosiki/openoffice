@@ -33,4 +33,12 @@ export const zh = {
   inkTextBoxReplied: '带回复的文本框无法修改文字和格式，只能移动或删除。',
   inkTextBoxTarget: '单击选择 · 拖动移动 · 双击编辑文字',
   inkTextBoxResize: '拖动以更改文本框宽度',
+  inkColorBlack: '黑色',
+  inkColorBlue: '蓝色',
+  inkColorRed: '红色',
+  inkColorGreen: '绿色',
+  inkColorYellow: '黄色',
+  inkColorPink: '粉色',
+  inkColorOrange: '橙色',
+  inkEngineLoading: '手写工具正在准备中，请稍后再试。',
 }

@@ -14,6 +14,11 @@
 // that tap's trailing click is swallowed (pressClickGuard.ts) so it cannot close what
 // opened.
 //
+// Every press goes through the editor's shared pen router (editors/shared/penInput.ts) with
+// `fingerAlwaysDraws`: a finger still paints after a pen was used, a palm that lands while
+// the pen paints is swallowed without ending the paint, and a pen that comes down over a
+// resting palm takes over from it.
+//
 // With no tool on (editing or viewing) there is no surface: the layer only listens to
 // the page's presses without taking them (`listenTaps`), so scrolling, long-press
 // selection, links and the viewer's double tap work as before. A quick tap on a markup
@@ -30,6 +35,7 @@ import type { PageSavedAnnots } from '../../../../../../../pdf/src/renderer/anno
 import type { MarkupType } from '../../../../../../../pdf/src/shared/ipc'
 import { NOTE_FALLBACK_COLOR } from '../../../../../../../pdf/src/renderer/DrawLayer'
 import type { EditSnapshot, PdfFeaturePage } from '../../edit/types'
+import type { PenInputRouter } from '../../../shared/penInput'
 import { isSparseTextPage, startsAreaHighlight } from './areaHighlight'
 import { noteRect, pageThreads } from './noteOps'
 import { swallowPressClick } from './pressClickGuard'
@@ -67,6 +73,8 @@ export interface AnnotPageLayerProps {
   readonly saved: PageSavedAnnots | undefined
   readonly runs: readonly TextRun[] | undefined
   readonly surface: AnnotSurfaceMode
+  /** The editor's shared pen/finger router (palm rejection). */
+  readonly router: PenInputRouter
   readonly showPins: boolean
   /** The paint being dragged on this page, if any. */
   readonly preview: AnnotPreview | null
@@ -289,11 +297,19 @@ export function AnnotPageLayer(props: AnnotPageLayerProps) {
   }
 
   const onPointerDown = (e: PointerEvent<HTMLDivElement>) => {
-    if (gestureRef.current) {
-      // a second finger: the page is the viewer's to zoom and pan
-      if (gestureRef.current.pointerId !== e.pointerId) dropGesture()
+    const current = gestureRef.current
+    if (current && current.pointerId === e.pointerId) return
+    const decision = props.router.down(e.pointerId, e.pointerType, { fingerAlwaysDraws: true })
+    // a pen over a resting palm, or a second finger (a zoom): the gesture so far is dropped
+    if (decision.abortLive) dropGesture()
+    // a second finger: the page is the viewer's to zoom and pan
+    if (decision.route === 'pass') return
+    if (decision.route === 'block') {
+      // a palm while the pen is down: swallowed, the pen's paint goes on
+      e.preventDefault()
       return
     }
+    if (gestureRef.current) dropGesture()
     const touch = e.pointerType === 'touch'
     const at = toPdf(e)
     const list = latest.current.runs
@@ -317,7 +333,11 @@ export function AnnotPageLayer(props: AnnotPageLayerProps) {
     }
     if ((press || area) && !touch) {
       // a mouse or pen keeps the drag even when it leaves the page
-      e.currentTarget.setPointerCapture?.(e.pointerId)
+      try {
+        e.currentTarget.setPointerCapture?.(e.pointerId)
+      } catch {
+        // a pointer the browser no longer tracks: the drag still works without capture
+      }
     }
   }
 
@@ -338,6 +358,7 @@ export function AnnotPageLayer(props: AnnotPageLayerProps) {
   }
 
   const finish = (e: PointerEvent<HTMLDivElement>, cancelled: boolean) => {
+    props.router.up(e.pointerId)
     const g = gestureRef.current
     if (!g || g.pointerId !== e.pointerId) return
     gestureRef.current = null

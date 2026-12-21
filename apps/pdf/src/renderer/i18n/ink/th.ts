@@ -37,4 +37,12 @@ export const th = {
   inkTextBoxReplied: 'กล่องข้อความที่มีการตอบกลับแก้ไขข้อความและรูปแบบไม่ได้ ทำได้เพียงย้ายหรือลบ',
   inkTextBoxTarget: 'คลิกเพื่อเลือก · ลากเพื่อย้าย · ดับเบิลคลิกเพื่อแก้ไขข้อความ',
   inkTextBoxResize: 'ลากเพื่อเปลี่ยนความกว้างของกล่อง',
+  inkColorBlack: 'ดำ',
+  inkColorBlue: 'น้ำเงิน',
+  inkColorRed: 'แดง',
+  inkColorGreen: 'เขียว',
+  inkColorYellow: 'เหลือง',
+  inkColorPink: 'ชมพู',
+  inkColorOrange: 'ส้ม',
+  inkEngineLoading: 'เครื่องมือเขียนด้วยลายมือยังเตรียมไม่เสร็จ ลองอีกครั้งในอีกสักครู่',
 } satisfies Record<keyof typeof zh, string>

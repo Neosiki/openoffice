@@ -39,4 +39,12 @@ export const ja = {
     '返信のあるテキストボックスは文字や書式を変更できません。移動か削除のみできます。',
   inkTextBoxTarget: 'クリックで選択・ドラッグで移動・ダブルクリックで文字を編集',
   inkTextBoxResize: 'ドラッグしてボックスの幅を変更',
+  inkColorBlack: '黒',
+  inkColorBlue: '青',
+  inkColorRed: '赤',
+  inkColorGreen: '緑',
+  inkColorYellow: '黄',
+  inkColorPink: 'ピンク',
+  inkColorOrange: 'オレンジ',
+  inkEngineLoading: '手書きツールを準備しています。しばらくしてからもう一度お試しください。',
 } satisfies Record<keyof typeof zh, string>

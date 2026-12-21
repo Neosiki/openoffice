@@ -42,4 +42,13 @@ export const nl = {
   inkTextBoxTarget:
     'Klik om te selecteren · sleep om te verplaatsen · dubbelklik om de tekst te bewerken',
   inkTextBoxResize: 'Sleep om de breedte van het vak te wijzigen',
+  inkColorBlack: 'Zwart',
+  inkColorBlue: 'Blauw',
+  inkColorRed: 'Rood',
+  inkColorGreen: 'Groen',
+  inkColorYellow: 'Geel',
+  inkColorPink: 'Roze',
+  inkColorOrange: 'Oranje',
+  inkEngineLoading:
+    'De handschriftgereedschappen worden nog voorbereid. Probeer het zo meteen opnieuw.',
 } satisfies Record<keyof typeof zh, string>

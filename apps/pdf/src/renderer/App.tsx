@@ -77,7 +77,8 @@ import { InkRibbon } from './ink/InkRibbon'
 import { planErase, savedDrawnOf } from './ink/ink-erase'
 import { groupInkForSave, recordInkTiming } from './ink/ink-group'
 import { inkSaveNotices, OncePerDocument } from './ink/ink-notices'
-import { loadInkPrefs, saveInkPrefs, type InkPrefs } from './ink/ink-prefs'
+import { markupsWithMemo } from './note-links'
+import { inkColorNames, loadInkPrefs, saveInkPrefs, type InkPrefs } from './ink/ink-prefs'
 import type { InkDrawing } from './ink/ink-stroke'
 import type { FreeTextDrawing } from './ink/ink-text'
 import { useSavedInk } from './ink/useSavedInk'
@@ -7246,6 +7247,13 @@ export default function App() {
     setDrawTool((v) => (v === tool ? null : tool))
   }
 
+  /** A pen, highlighter or eraser press before the handwriting engine loaded (spec S14) */
+  const inkEngineNotReady = () => {
+    showNotice(t('inkEngineLoading'))
+    // a load that failed is tried again; one in flight is shared
+    void initInkEngine().catch((err: unknown) => console.error('[pdf] ink engine:', err))
+  }
+
   const commitInkStroke = (origIdx: number, d: InkDrawing, startMs: number, endMs: number) => {
     const drawing: InkDrawing = { ...d, pageIndex: origIdx }
     // strokes written in a row share one annotation at save time (ink-group.ts)
@@ -7258,17 +7266,24 @@ export default function App() {
   const eraseInk = (origIdx: number, trail: number[], gesture: string) => {
     if (!isInkEngineReady()) return
     const snap = snapshot()
+    const deletedObjNums = new Set(snap.annotDeletes.map((d) => d.annot.objNum))
+    const pageMarkups = savedMarkups.get(origIdx) ?? []
     const plan = planErase(
       {
         pageIndex: origIdx,
         drawings: snap.drawings,
         markups: snap.markups,
         savedAnnots: savedInk.get(origIdx) ?? [],
-        savedMarkups: savedMarkups.get(origIdx) ?? [],
+        savedMarkups: pageMarkups,
         inUse: savedAnnotsInUse(snap),
-        deletedObjNums: new Set(snap.annotDeletes.map((d) => d.annot.objNum)),
-        markupHasMemo: (objNum) =>
-          findThreadRoot(noteThreadsOn(origIdx), savedNoteKey(objNum)) !== null,
+        deletedObjNums,
+        // the same memo rule as the mobile eraser: markup + note pairs and commented markups
+        memo: markupsWithMemo(
+          snap.markups,
+          origIdx,
+          pageMarkups.filter((m) => !deletedObjNums.has(m.objNum)),
+          noteThreadsOn(origIdx),
+        ),
       },
       trail,
     )
@@ -12015,6 +12030,7 @@ export default function App() {
                     textBoxHint: t('inkTextBoxHint'),
                     eraser: t('inkEraser'),
                     eraserHint: t('inkEraserHint'),
+                    colorNames: inkColorNames(t),
                   }}
                   onTool={armInkTool}
                   onPrefs={setInkPrefs}
@@ -14811,10 +14827,12 @@ export default function App() {
                                   selectSaved: t('inkSelectSaved'),
                                   textBoxTarget: t('inkTextBoxTarget'),
                                   textBoxResize: t('inkTextBoxResize'),
+                                  colorNames: inkColorNames(t),
                                 }}
                                 onStroke={(d, startMs, endMs) =>
                                   commitInkStroke(origIdx, d, startMs, endMs)
                                 }
+                                onEngineNotReady={inkEngineNotReady}
                                 onErase={(trail, gesture) => eraseInk(origIdx, trail, gesture)}
                                 onText={(d) => commitInkText(origIdx, d)}
                                 onPrefs={setInkPrefs}

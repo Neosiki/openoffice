@@ -42,4 +42,13 @@ export const it = {
   inkTextBoxTarget:
     'Clic per selezionare · trascina per spostare · doppio clic per modificare il testo',
   inkTextBoxResize: 'Trascina per cambiare la larghezza della casella',
+  inkColorBlack: 'Nero',
+  inkColorBlue: 'Blu',
+  inkColorRed: 'Rosso',
+  inkColorGreen: 'Verde',
+  inkColorYellow: 'Giallo',
+  inkColorPink: 'Rosa',
+  inkColorOrange: 'Arancione',
+  inkEngineLoading:
+    'Gli strumenti di scrittura a mano sono ancora in preparazione. Riprova tra un attimo.',
 } satisfies Record<keyof typeof zh, string>
