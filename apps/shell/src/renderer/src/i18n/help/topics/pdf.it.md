@@ -48,6 +48,16 @@ Strumenti di disegno: **inchiostro, rettangolo, ellisse, linea, freccia, nota**,
 
   Hai sbagliato? Il pulsante cancella contrassegni elimina i segni attuali, così puoi ridisegnare.
 
+## Penna e scrittura a mano (Annota)
+
+La scheda Annota ha quattro strumenti per scrivere a mano: **Penna ▾**, **Evidenziatore a mano**, **Casella di testo di annotazione** e **Gomma**. La penna e le impostazioni scelte restano su questo PC, e ciò che scrivi entra nel file al salvataggio.
+
+- **Penna**: da ▾ scegli **Stilografica** o **Biro**, lo spessore e il colore. La stilografica cambia spessore con la pressione su una tavoletta grafica; la biro scrive sempre con lo stesso spessore.
+- **Evidenziatore a mano**: traccia a mano una linea trasparente non legata al testo. Fermati un attimo alla fine per renderla dritta. Con il clic destro scegli colore e spessore.
+- **Casella di testo di annotazione**: fai clic sulla pagina per posizionare una casella e scrivi. Puoi scegliere carattere, dimensione, colore del testo e grassetto. Trascinala per spostarla, trascina il bordo destro per cambiarne la larghezza e fai doppio clic per modificare il testo. Le altre app PDF la mostrano come annotazione e il testo del documento non cambia. È uno strumento diverso da **Aggiungi testo**, che inserisce testo nel documento. Una casella con risposte si può solo spostare o eliminare. Se un'altra app modifica una casella e la ridisegna con il proprio carattere, il testo in alfabeti non latini, come il coreano o il cinese, può diventare illeggibile.
+- **Gomma**: toglie per intero i tratti che tocca, anche scrittura, forme ed evidenziazioni già salvate nel file. Non cancella mai le firme e salta le evidenziazioni con una nota; fai clic su di esse per eliminarle.
+- Se cancelli solo alcuni tratti di una scrittura fatta in un'altra app, il resto viene ridisegnato nel modo di questa app e può sembrare un po' diverso.
+
 ## Post-it e fili di commenti
 
 - Lo **strumento nota** posiziona un puntino e apre una scheda a margine per il testo (il nome dell'autore è configurabile); confermando, viene salvata come annotazione di testo PDF standard.

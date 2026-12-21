@@ -1,7 +1,9 @@
-// The Text box tool (spec 3.7, PC "insert text" and "edit text"): a tap on empty page
-// area opens a new text box (PC textInserts), a tap on document text opens its block
-// (PC text-block.ts) for editing in place (PC textEdits). Pending inserts and edits
-// preview on the page the PC way and can be reopened; inserts also move and delete.
+// The Text box tool (spec 3.7, S9; PC "annotation text box" and "edit text"): a tap on empty
+// page area opens a new annotation text box (a FreeText `freetext` drawing, freeTextModel.ts),
+// a tap on document text opens its block (PC text-block.ts) for editing in place (PC
+// textEdits). Text boxes, pending or saved in the file, reopen to change their text, style and
+// width, move by a drag and delete as a whole. Pending page-text inserts (PC textInserts, which
+// only the AI and older recovery copies still make) preview the PC way, reopen, move and delete.
 // Nothing here writes outside `services.dispatch`, and nothing changes unless the
 // document is in edit mode with this tool on.
 import './text.css'
@@ -17,9 +19,23 @@ import {
 import type { TextBlock } from '../../../../../../../pdf/src/renderer/text-block'
 import { joinBlockLines, spliceBlockText } from '../../../../../../../pdf/src/renderer/text-wrap'
 import type { TextEditInput } from '../../../../../../../pdf/src/shared/ipc'
+import type { SavedFreeTextRead } from '../../../../../../../pdf/src/shared/saved-annots'
 import { useBackLayer } from '../../../../shell/backStack'
+import { documentReadPassword } from '../../edit/readPassword'
 import type { Op, PdfFeatureChrome, PdfFeatureContext, PdfFeaturePage } from '../../edit/types'
+import { takeRedrawNotice } from '../ink/layer/savedInk'
 import type { PdfSelectedText } from '../../view/textSelectionModel'
+import {
+  freeTextBoxesOn,
+  freeTextDraftAt,
+  freeTextDraftOf,
+  freeTextDraftUnchanged,
+  freeTextEditOf,
+  moveTextBoxOps,
+  newFreeTextDrawing,
+  type FreeTextDraft,
+  type TextBoxItem,
+} from './freeTextModel'
 import { createPageText, type PageText } from './pageText'
 import { TextPageLayer } from './TextPageLayer'
 import { TextStyleBar } from './TextStyleBar'
@@ -36,7 +52,6 @@ import {
   editDraftUnchanged,
   editInputOf,
   fontIdsIn,
-  insertDraftAt,
   insertInputOf,
   insertStyleOf,
   lineDraftFor,
@@ -56,6 +71,14 @@ const BLOCK_SLOP_PX = 8
 
 type InsertStyle = Pick<InsertDraft, 'fontSize' | 'color' | 'font' | 'bold'>
 type SelectionRequest = PdfSelectedText & { readonly remove: boolean }
+
+/** The saved text boxes of one open document, by original page index (spec S12, T9 reader). */
+interface SavedBoxes {
+  readonly model: unknown
+  readonly byPage: ReadonlyMap<number, readonly SavedFreeTextRead[]>
+}
+
+const NO_SAVED: readonly SavedFreeTextRead[] = []
 
 export function useTextFeature(ctx: PdfFeatureContext): PdfFeatureChrome {
   const { editing, toolActive, services, model, edits, t } = ctx
@@ -99,6 +122,37 @@ export function useTextFeature(ctx: PdfFeatureContext): PdfFeatureChrome {
   })
   /** Scanned pages already told about, per document. */
   const scannedToldRef = useRef(new Set<number>())
+
+  // The file's own text boxes, read once per document when the tool first needs them: to pick
+  // and change them, and to draw one a pending move took off the page bitmap
+  const [savedBoxes, setSavedBoxes] = useState<SavedBoxes | null>(null)
+  const movesSavedBox = (edits.annotMoves ?? []).some((m) => m.annot.type === 'freetext')
+  const needSaved = (active || movesSavedBox) && savedBoxes?.model !== model
+  useEffect(() => {
+    if (!needSaved) return
+    let stale = false
+    const done = (byPage: Map<number, SavedFreeTextRead[]>) => {
+      if (!stale) setSavedBoxes({ model, byPage })
+    }
+    const pages = model.pages.map((_, i) => i)
+    const password = documentReadPassword(model)
+    void Promise.resolve()
+      .then(() => services.engine().readSavedAnnots(model.originalBytes, pages, password))
+      .then((answer) => {
+        const byPage = new Map<number, SavedFreeTextRead[]>()
+        for (const page of answer)
+          byPage.set(
+            page.pageIndex,
+            page.annots.filter((a): a is SavedFreeTextRead => a.type === 'freetext'),
+          )
+        done(byPage)
+      })
+      .catch(() => done(new Map()))
+    return () => {
+      stale = true
+    }
+  }, [model, needSaved, services])
+  const savedByPage = savedBoxes?.model === model ? savedBoxes.byPage : null
 
   // Page text is per document: a save reloads the document and starts over
   const pageText = useMemo<PageText>(() => createPageText(model), [model])
@@ -188,10 +242,10 @@ export function useTextFeature(ctx: PdfFeatureContext): PdfFeatureChrome {
     [probeEditDraft, setUserDraft],
   )
 
-  const openInsertAt = useCallback(
+  /** A new annotation text box whose top-left corner is the tap (spec S9). */
+  const openBoxAt = useCallback(
     (pageIndex: number, vx: number, vy: number) => {
-      const geom = ctxRef.current.pageGeom(pageIndex)
-      setUserDraft(insertDraftAt(pageIndex, geom, vx, vy, insertStyleRef.current))
+      setUserDraft(freeTextDraftAt(pageIndex, vx, vy, insertStyleRef.current))
     },
     [setUserDraft],
   )
@@ -410,17 +464,68 @@ export function useTextFeature(ctx: PdfFeatureContext): PdfFeatureChrome {
     [canDraw, dispatch, services, setDraft, t, toast],
   )
 
+  const commitFreeText = useCallback(
+    async (d: FreeTextDraft): Promise<boolean> => {
+      const rev = userRevRef.current
+      const geom = ctxRef.current.pageGeom(d.pageIndex)
+      if (d.target && freeTextDraftUnchanged(d, geom)) {
+        setDraft(null)
+        return true
+      }
+      const drawing = d.target ? null : newFreeTextDrawing(d, geom)
+      if (!d.target && !drawing) {
+        setDraft(null)
+        return true
+      }
+      // Glyphs no app font has are refused before the box goes in, not at save time (spec S9)
+      const text = drawing?.text ?? d.value
+      if (text.trim() !== '') {
+        const bad = await uncoverableChars(canDraw, text, d.font, d.bold).catch(() => [])
+        if (userRevRef.current !== rev || !draftRef.current) return false
+        if (bad.length > 0) {
+          toast(t('pdfTextCannotDraw', { chars: charList(bad) }), 'error')
+          return false
+        }
+      }
+      if (drawing) {
+        if (!dispatch([{ op: 'addDrawing', id: services.newId(), drawing }])) return false
+        insertStyleRef.current = {
+          fontSize: d.fontSize,
+          color: d.color,
+          font: d.font,
+          bold: d.bold,
+        }
+        setDraft(null)
+        return true
+      }
+      const edit = freeTextEditOf(d, geom)
+      if (edit.refused) {
+        // A box with replies only moves or goes as a whole (spec S12, S13): nothing to keep
+        toast(t('pdfInkTextReplied'), 'error')
+        setDraft(null)
+        return true
+      }
+      if (!dispatch(edit.ops)) return false
+      // counted with the eraser's and the lasso's notice: once per document in all
+      if (edit.redrawsOthers && takeRedrawNotice(services)) toast(t('pdfInkTextRedrawOthers'))
+      setDraft(null)
+      return true
+    },
+    [canDraw, dispatch, services, setDraft, t, toast],
+  )
+
   const commit = useCallback(async (): Promise<boolean> => {
     const d = draftRef.current
     if (!d) return true
     if (busyRef.current) return false
     setBusy(true)
     try {
+      if (d.kind === 'freetext') return await commitFreeText(d)
       return d.kind === 'insert' ? await commitInsert(d) : await commitEdit(d)
     } finally {
       setBusy(false)
     }
-  }, [commitEdit, commitInsert])
+  }, [commitEdit, commitFreeText, commitInsert])
 
   // An open box is part of the document: it counts as unsaved, and a save or share commits it first
   const hasDraft = draft !== null
@@ -462,7 +567,7 @@ export function useTextFeature(ctx: PdfFeatureContext): PdfFeatureChrome {
             scannedToldRef.current.add(pageIndex)
             toast(t('pdfTextScannedPage'))
           }
-          openInsertAt(pageIndex, vx, vy)
+          openBoxAt(pageIndex, vx, vy)
           return
         }
         const blocks = await pt.blocks(pageIndex)
@@ -470,10 +575,42 @@ export function useTextFeature(ctx: PdfFeatureContext): PdfFeatureChrome {
         const scale = c.viewer?.getScale() ?? 1
         const block = blockAt(blocks, px, py, BLOCK_SLOP_PX / Math.max(scale, 0.01))
         if (block) openBlock(pageIndex, block, py)
-        else openInsertAt(pageIndex, vx, vy)
+        else openBoxAt(pageIndex, vx, vy)
       })
     },
-    [commit, openBlock, openInsertAt, t, toast],
+    [commit, openBlock, openBoxAt, t, toast],
+  )
+
+  const onOpenBox = useCallback(
+    (item: TextBoxItem) => {
+      if (!activeRef.current || busyRef.current) return
+      if (draftRef.current) {
+        void commit()
+        return
+      }
+      const c = ctxRef.current
+      setUserDraft(freeTextDraftOf(item, c.pageGeom(item.pageIndex)))
+      // said as it opens, so nothing typed is lost to the refusal (spec S12)
+      if (item.source.kind === 'saved' && item.source.annot.hasReplies)
+        toast(c.t('pdfInkTextReplied'))
+    },
+    [commit, setUserDraft, toast],
+  )
+
+  const onMoveBox = useCallback(
+    (item: TextBoxItem, dx: number, dy: number) => {
+      if (!activeRef.current) return
+      dispatch(moveTextBoxOps(item, dx, dy))
+    },
+    [dispatch],
+  )
+
+  const onDraftWidth = useCallback(
+    (widthPt: number) => {
+      const d = draftRef.current
+      if (d?.kind === 'freetext') setUserDraft({ ...d, widthPt })
+    },
+    [setUserDraft],
   )
 
   const onOpenInsert = useCallback(
@@ -524,6 +661,15 @@ export function useTextFeature(ctx: PdfFeatureContext): PdfFeatureChrome {
   const onDelete = useCallback(() => {
     const d = draftRef.current
     if (!d || busyRef.current) return
+    if (d.kind === 'freetext') {
+      // a box in the document goes as a whole (a saved one with a pending move drops it first)
+      if (d.target) {
+        const edit = freeTextEditOf({ ...d, value: '' }, ctxRef.current.pageGeom(d.pageIndex))
+        if (!dispatch(edit.ops)) return
+      }
+      setDraft(null)
+      return
+    }
     if (d.kind === 'insert') {
       if (d.insertId && !dispatch([{ op: 'removeTextInsert', id: d.insertId }])) return
       setDraft(null)
@@ -542,10 +688,16 @@ export function useTextFeature(ctx: PdfFeatureContext): PdfFeatureChrome {
         page={page}
         inserts={edits.textInserts}
         edits={edits.textEdits}
+        boxes={freeTextBoxesOn(page.pageIndex, edits, savedByPage?.get(page.pageIndex) ?? NO_SAVED)}
         draft={draft && draft.pageIndex === page.pageIndex ? draft : null}
         active={active}
         inputLabel={t(draft?.kind === 'edit' ? 'pdfTextEditLabel' : 'pdfTextInputLabel')}
+        boxLabel={t('pdfInkToolTextBox')}
+        resizeLabel={t('pdfInkTextResize')}
         onTap={onTap}
+        onOpenBox={onOpenBox}
+        onMoveBox={onMoveBox}
+        onDraftWidth={onDraftWidth}
         onOpenInsert={onOpenInsert}
         onMoveInsert={onMoveInsert}
         onOpenEdit={onOpenEdit}
@@ -555,8 +707,11 @@ export function useTextFeature(ctx: PdfFeatureContext): PdfFeatureChrome {
     [
       active,
       draft,
-      edits.textEdits,
-      edits.textInserts,
+      edits,
+      onDraftWidth,
+      onMoveBox,
+      onOpenBox,
+      savedByPage,
       onMoveInsert,
       onOpenEdit,
       onOpenInsert,
@@ -572,7 +727,7 @@ export function useTextFeature(ctx: PdfFeatureContext): PdfFeatureChrome {
         t={t}
         busy={busy}
         state={
-          draft.kind === 'insert'
+          draft.kind !== 'edit'
             ? {
                 bold: draft.bold,
                 size: draft.fontSize,
@@ -592,28 +747,28 @@ export function useTextFeature(ctx: PdfFeatureContext): PdfFeatureChrome {
         }
         onBold={() =>
           patchDraft((d) =>
-            d.kind === 'insert'
+            d.kind !== 'edit'
               ? { ...d, bold: !d.bold }
               : withOptional(d, 'bold', d.bold ? undefined : (true as const)),
           )
         }
         onSize={(dir) =>
           patchDraft((d) =>
-            d.kind === 'insert'
+            d.kind !== 'edit'
               ? { ...d, fontSize: stepTextSize(d.fontSize, dir) }
               : withOptional(d, 'size', stepTextSize(d.size ?? d.fontSize, dir)),
           )
         }
         onColor={(color) =>
           patchDraft((d) =>
-            d.kind === 'insert'
+            d.kind !== 'edit'
               ? { ...d, color: color ?? DEFAULT_TEXT_COLOR }
               : withOptional(d, 'color', color),
           )
         }
         onFont={(font: TextFontId | undefined) =>
           patchDraft((d) =>
-            d.kind === 'insert'
+            d.kind !== 'edit'
               ? { ...d, font: font ?? DEFAULT_TEXT_FONT }
               : withOptional(d, 'font', font),
           )
@@ -640,9 +795,7 @@ export function useTextFeature(ctx: PdfFeatureContext): PdfFeatureChrome {
         run: (selection) => requestSelectionEdit(selection, true),
       },
     ],
-    onToolPress: (on) => {
-      if (on) toast(t('pdfTextHint'))
-    },
+    // what the tool does is said by the handwriting bar's text box module (ink/tools/textBoxLink)
     renderPageOverlay,
     // while typing, the style bar takes the edit bar's place instead of stacking on it
     // (apps/mobile/DESIGN.md, one bottom bar at a time)

@@ -13,7 +13,7 @@
  * own LICENSE (Apache-2.0) ships beside it as LICENSE.txt; the NOTICE that
  * license requires to travel with the work opens the generated file.
  *
- * The six Rust sections need cargo, and the rhwp one a sparse checkout of the
+ * The Rust sections need cargo, and the rhwp one a sparse checkout of the
  * rhwp tag (manifests only, cached under node_modules/.cache). Without them a
  * local build degrades to a pointer; with CI or IEUM_RELEASE set the gap is an
  * error, and electron-builder's beforePack rejects a notice that has it.
@@ -642,6 +642,14 @@ function imageEngineWasmCrates() {
   ])
 }
 
+/** Rust crates compiled into ink_engine_bg.wasm (bundled with the PDF editor's page) */
+function inkEngineWasmCrates() {
+  return linkedRustCrates(join(ROOT, 'packages/ink-engine/rust/Cargo.toml'), 'ink-engine', [
+    '--filter-platform',
+    RHWP_TARGET,
+  ])
+}
+
 /** Rust crates statically linked into the Tauri 2 Mobile backend (apps/mobile/src-tauri) */
 function mobileTauriCrates() {
   return linkedRustCrates(join(ROOT, 'apps/mobile/src-tauri/Cargo.toml'), 'ieumoffice-mobile')
@@ -811,6 +819,20 @@ if (imageEngineCrates === null) {
   out += ' packages/image-engine/rust/Cargo.lock for the full crate list.\n'
 } else {
   out += crateSection(imageEngineCrates)
+}
+
+const inkEngineCrates = inkEngineWasmCrates()
+out += hr('7d. Rust crates (ink-engine, compiled into ink_engine_bg.wasm)')
+out += `
+ink-engine (packages/ink-engine/rust) is built for ${RHWP_TARGET} and ships inside the PDF
+editor's page: smoothing handwriting, stroke outlines, shape recognition, eraser and lasso.
+`
+if (inkEngineCrates === null) {
+  gap('cargo metadata failed for packages/ink-engine/rust (is cargo on PATH?)')
+  out += '\ncargo metadata unavailable at generation time; see'
+  out += ' packages/ink-engine/rust/Cargo.lock for the full crate list.\n'
+} else {
+  out += crateSection(inkEngineCrates)
 }
 
 const GOTHIC_KR_COPYRIGHT = [
@@ -1127,7 +1149,7 @@ console.log(
     `${resolved.length} npm packages, ${crates?.length ?? 0} xlsx-sidecar crates, ` +
     `${wasmCrates?.length ?? 0} rhwp crates, ${sidecarCrates?.length ?? 0} parse-sidecar crates, ` +
     `${hwp5Crates?.length ?? 0} hwp5-wasm crates, ${printLayoutCrates?.length ?? 0} print-layout-wasm crates, ` +
-    `${whiteboardEngineCrates?.length ?? 0} whiteboard-engine crates, ${mobileCrates?.length ?? 0} mobile crates, ${imageEngineCrates?.length ?? 0} image-engine crates, draw.io ${drawio ? drawio.config.version : 'missing'}`,
+    `${whiteboardEngineCrates?.length ?? 0} whiteboard-engine crates, ${mobileCrates?.length ?? 0} mobile crates, ${imageEngineCrates?.length ?? 0} image-engine crates, ${inkEngineCrates?.length ?? 0} ink-engine crates, draw.io ${drawio ? drawio.config.version : 'missing'}`,
 )
 if (noText.length > 0) console.warn(`no license file published: ${noText.join(', ')}`)
 if (missing.size > 0) console.warn(`not installed, skipped: ${[...missing].join(', ')}`)

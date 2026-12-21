@@ -183,6 +183,12 @@ function click(el: Element | null, init: MouseEventInit = {}) {
   })
 }
 
+/** The bar's [Sign] (in the phone bar's fold-out row: unfolded first). */
+function signTool(): HTMLElement | null {
+  if (!q('pdf-tool-sign') && q('pdf-ink-expand')) click(q('pdf-ink-expand'))
+  return q('pdf-tool-sign')
+}
+
 function pointer(el: Element, type: string, x: number, y: number) {
   act(() => {
     el.dispatchEvent(
@@ -355,7 +361,7 @@ describe('placing a signature', () => {
   it('draws on the pad, remembers it and drops the PC-shaped image stamp where the page is tapped', async () => {
     const { doc, edit } = await startDoc()
     const host = mountWorkspace(doc)
-    click(q('pdf-tool-sign'))
+    click(signTool())
     expect(q('pdf-sign-sheet')).not.toBeNull()
     expect(q<HTMLButtonElement>('pdf-sign-confirm')!.disabled).toBe(true)
 
@@ -402,7 +408,7 @@ describe('placing a signature', () => {
 
     // placing ends the tool and selects the new stamp
     expect(q('pdf-sign-place-hint')).toBeNull()
-    expect(q('pdf-tool-sign')!.getAttribute('aria-pressed')).toBe('false')
+    expect(signTool()!.getAttribute('aria-pressed')).toBe('false')
     expect(q('pdf-sign-remove')).not.toBeNull()
 
     // one undo step
@@ -414,7 +420,7 @@ describe('placing a signature', () => {
     rememberSignature(imageSig('UkVN', 300, 100), window.localStorage, 1)
     const { doc, edit } = await startDoc()
     mountWorkspace(doc)
-    click(q('pdf-tool-sign'))
+    click(signTool())
     expect(document.querySelectorAll('[data-testid="pdf-sign-saved-pick"]')).toHaveLength(1)
     click(q('pdf-sign-saved-pick'))
     click(q('pdf-sign-catch-0'), { clientX: 0, clientY: 0 })
@@ -428,7 +434,7 @@ describe('placing a signature', () => {
     expect(input.rect[3]).toBeCloseTo(PAGE_H, 6)
     expect(loadSavedSignatures(window.localStorage)).toHaveLength(1)
 
-    click(q('pdf-tool-sign'))
+    click(signTool())
     click(q('pdf-sign-remember'))
     const pad = q('pdf-sign-pad')!
     pointer(pad, 'pointerdown', 10, 10)
@@ -438,8 +444,8 @@ describe('placing a signature', () => {
     expect(loadSavedSignatures(window.localStorage)).toHaveLength(1)
 
     // forgetting a remembered signature
-    click(q('pdf-tool-sign'))
-    click(q('pdf-tool-sign'))
+    click(signTool())
+    click(signTool())
     click(q('pdf-sign-saved-forget'))
     expect(loadSavedSignatures(window.localStorage)).toHaveLength(0)
   })
@@ -449,7 +455,7 @@ describe('placing a signature', () => {
     const { doc, edit } = await startDoc()
     const host = mountWorkspace(doc)
     const scale = pageScale(host)
-    click(q('pdf-tool-sign'))
+    click(signTool())
     click(q('pdf-sign-saved-pick'))
     const catcher = q('pdf-sign-catch-0')!
 
@@ -480,7 +486,7 @@ describe('placing a signature', () => {
     rememberSignature(imageSig('UkVN', 300, 100), window.localStorage, 1)
     const { doc, edit } = await startDoc()
     mountWorkspace(doc)
-    click(q('pdf-tool-sign'))
+    click(signTool())
     click(q('pdf-sign-saved-pick'))
     const catcher = q('pdf-sign-catch-0')!
     // a catcher that stays (another page's, or a refused drop) ignores the tap's click

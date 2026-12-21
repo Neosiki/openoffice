@@ -1,93 +1,50 @@
-// The "draw" feature (spec 3.5, 3.8): [Pen] turns the drawing tool on and swaps the edit
-// bar for the pen bar (PenBar.tsx); pages get a drawing layer; strokes become PC `addDrawing` ops and the eraser
-// `removeDrawing` ops, written only through the frame's dispatch in edit mode.
+// The "draw" feature (spec 3.5, S3): the host of the ink tool modules (features/ink/tools) behind
+// the handwriting bar's [Pen] slots, [Hand highlighter], [Eraser] and [Lasso]. Pages get a
+// drawing layer; strokes become PC `addDrawing` ops and the eraser `removeDrawing` ops, written
+// only through the frame's dispatch in edit mode. The bar itself lives in the edit frame.
 //
-// The eraser removes drawings that are not saved yet. Strokes and shapes already in
-// the file stay: the PC save code can delete saved markups, notes and polygons only
-// (`AnnotDeleteInput.subtype`), not saved Ink/Square/Circle/Line annotations.
+// Pen strokes live on the ink layer (features/ink/layer): every page in the render window gets a
+// canvas of its settled strokes (pending ones, and saved ones moved in place), and [Pen] and
+// [Hand highlighter] put their writing surface over it. The shape layer (DrawPageLayer.tsx) shows
+// pending shapes. A module that still uses that layer says so with `legacyDraw`: [Pen] draws the
+// shape of the bar's [Shapes] there (once, then back to strokes); [Eraser] has its own surface
+// (features/ink/eraser). The saved annotations of a page are read
+// (visible pages and their neighbours) while the eraser or the lasso is on, or when a saved one
+// was moved and this layer draws it.
 import './draw.css'
-import { useViewportLayout } from '../../../../shell/useViewportLayout'
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { DRAW_COLORS, type LocalDrawing } from '../../../../../../../pdf/src/renderer/DrawLayer'
-import { STROKE_WIDTH } from '../../../../../../../pdf/src/renderer/view-config'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef } from 'react'
+import type { LocalDrawing } from '../../../../../../../pdf/src/renderer/DrawLayer'
 import type { DrawingInput } from '../../../../../../../pdf/src/shared/ipc'
 import type { PdfFeatureChrome, PdfFeatureContext, PdfFeaturePage } from '../../edit/types'
+import { useInkToolModules } from '../ink/tools'
+import { canvasInkItems, InkPageCanvas, useInkLayer } from '../ink/layer'
 import { DrawPageLayer } from './DrawPageLayer'
-import { useBackLayer } from '../../../../shell/backStack'
-import { isStrokeDrawing, type DrawToolChoice, type Rgb } from './drawGeometry'
-import { isShapeTool, PenBar, type DrawShapeChoice, type PenPopover } from './PenBar'
-import {
-  createPenInputRouter,
-  fingerDrawsWith,
-  loadPenPrefs,
-  savePenPrefs,
-  type PenInputRouter,
-  type PenPrefs,
-} from '../../../shared/penInput'
+import { isStrokeDrawing } from './drawGeometry'
+import { fingerDrawsWith } from '../../../shared/penInput'
+
+export { PEN_FIRST_HINT_KEY } from '../ink/tools/penWriting'
 
 const NO_DRAWINGS: readonly LocalDrawing[] = []
 
-/** localStorage key: the "one finger draws, two fingers move" notice was shown (device only). */
-export const PEN_FIRST_HINT_KEY = 'ieum.mobile.pdf.penFirstHint'
-
-function storage(): Storage | null {
-  try {
-    return typeof window !== 'undefined' ? window.localStorage : null
-  } catch {
-    return null
-  }
-}
-
-/** True the first time on this device; remembers that it was asked. */
-function takeFirstHint(): boolean {
-  const store = storage()
-  try {
-    if (!store || store.getItem(PEN_FIRST_HINT_KEY)) return false
-    store.setItem(PEN_FIRST_HINT_KEY, '1')
-    return true
-  } catch {
-    return false
-  }
+/** Asks for the saved annotations of its page (and the neighbours) once it is in the render window. */
+function SavedInkReader({
+  pageIndex,
+  read,
+}: {
+  pageIndex: number
+  read: (pages: readonly number[]) => void
+}) {
+  useEffect(() => read([pageIndex]), [pageIndex, read])
+  return null
 }
 
 export function useDrawFeature(ctx: PdfFeatureContext): PdfFeatureChrome {
-  const { editing, toolActive, edits, t } = ctx
-  const { isTablet } = useViewportLayout()
-  const active = editing && toolActive
-
-  const [tool, setTool] = useState<DrawToolChoice>('ink')
-  const [lastShape, setLastShape] = useState<DrawShapeChoice | null>(null)
-  const [color, setColor] = useState<Rgb>(DRAW_COLORS[0]!.rgb)
-  const [width, setWidth] = useState(STROKE_WIDTH)
-  const [prefs, setPrefs] = useState<PenPrefs>(() => loadPenPrefs())
-  // one pen/finger state machine for every page layer of this document
-  const [router] = useState<PenInputRouter>(() =>
-    createPenInputRouter({
-      initial: prefs,
-      onChange: (next) => {
-        savePenPrefs(next)
-        setPrefs(next)
-      },
-    }),
-  )
-
-  // the small window over the pen bar; closes on an outside press and on back
-  const [popover, setPopover] = useState<PenPopover>(null)
-  const dockRef = useRef<HTMLDivElement | null>(null)
-  useEffect(() => {
-    if (!active) setPopover(null)
-  }, [active])
-  useBackLayer(active && popover !== null, () => setPopover(null))
-  useEffect(() => {
-    if (popover === null) return
-    const outside = (e: PointerEvent) => {
-      const dock = dockRef.current
-      if (dock && e.target instanceof Node && dock.contains(e.target)) return
-      setPopover(null)
-    }
-    window.addEventListener('pointerdown', outside, true)
-    return () => window.removeEventListener('pointerdown', outside, true)
-  }, [popover])
+  const { editing, edits, ink } = ctx
+  const router = ink.router
+  const tools = useInkToolModules(ctx)
+  const inkLayer = useInkLayer(ctx)
+  const legacy = editing ? tools.legacyDraw : null
+  const active = legacy !== null
 
   // a pointer released or cancelled off every page layer must not stay "down"
   useEffect(() => {
@@ -100,23 +57,27 @@ export function useDrawFeature(ctx: PdfFeatureContext): PdfFeatureChrome {
     }
   }, [router])
 
-  // the latest context for pointer handlers that outlive a render
+  // the latest context and layer state for pointer handlers that outlive a render
   const ctxRef = useRef(ctx)
+  const activeRef = useRef(active)
   useLayoutEffect(() => {
     ctxRef.current = ctx
+    activeRef.current = active
   })
 
   const onCommit = useCallback((pageIndex: number, input: DrawingInput) => {
     const current = ctxRef.current
-    if (!current.editing || !current.toolActive) return
+    if (!current.editing || !activeRef.current) return
     // PC App `commitDrawing`: the layer's drawing with its page
     const plan = current.services.dispatch([{ op: 'addDrawing', drawing: { ...input, pageIndex } }])
     if (plan.failures.length > 0) current.services.showToast(current.t('pdfDrawRefused'))
+    // a shape from [Shapes] is drawn once, then the pen writes strokes again
+    else if (input.kind !== 'ink' && current.ink.shape !== null) current.ink.setShape(null)
   }, [])
 
   const onErase = useCallback((ids: string[], gestureKey: string) => {
     const current = ctxRef.current
-    if (!current.editing || !current.toolActive) return
+    if (!current.editing || !activeRef.current) return
     const pending = new Set(current.services.getEdits().drawings.map((d) => d.id))
     const ops = ids.filter((id) => pending.has(id)).map((id) => ({ op: 'removeDrawing', id }))
     if (ops.length === 0) return
@@ -135,70 +96,54 @@ export function useDrawFeature(ctx: PdfFeatureContext): PdfFeatureChrome {
     return map
   }, [edits.drawings])
 
-  const fingerDraws = fingerDrawsWith(prefs)
-  const style = useMemo(() => ({ color, width }), [color, width])
+  // pages whose saved annotations this layer must know: a saved one moved in place is drawn here
+  const movedPages = useMemo(
+    () => new Set((edits.annotMoves ?? []).map((m) => m.annot.pageIndex)),
+    [edits.annotMoves],
+  )
+  const picksSaved = editing && (ctx.activeTool === 'eraser' || ctx.activeTool === 'lasso')
 
-  const chooseTool = (next: DrawToolChoice) => {
-    setTool(next)
-    setPopover(null)
-    if (isShapeTool(next)) setLastShape(next)
-    // the eraser cannot reach drawings already in the file; say so when it is chosen
-    if (next === 'eraser') ctx.services.showToast(t('pdfDrawEraserHint'))
-  }
+  const fingerDraws = fingerDrawsWith(ink.penPrefs)
+  const color = legacy?.color ?? ink.preset.color
+  const width = legacy?.width ?? ink.preset.width
+  const style = useMemo(() => ({ color, width }), [color, width])
+  const tool = legacy?.tool ?? 'ink'
 
   return {
-    onToolPress: (on) => {
-      if (!on) {
-        setPopover(null)
-        return
-      }
-      if (takeFirstHint()) ctx.services.showToast(t('pdfDrawFirstHint'))
-    },
-    // the pen bar takes the edit bar's place instead of stacking on it; a wide window
-    // keeps its toolbar under the header, so hiding it there would move the pages
-    ...(active
-      ? {
-          ...(isTablet ? {} : { hideDefaultEditToolbar: true }),
-          stageExtras: (
-            <PenBar
-              t={t}
-              tool={tool}
-              lastShape={lastShape}
-              color={color}
-              width={width}
-              fingerDraws={prefs.fingerDraws}
-              popover={popover}
-              dockRef={dockRef}
-              onTool={chooseTool}
-              onPopover={setPopover}
-              onColor={setColor}
-              onWidth={setWidth}
-              onFingerDraws={(on) => router.setFingerDraws(on)}
-              onClose={() => {
-                setPopover(null)
-                ctx.setActiveTool(null)
-              }}
-            />
-          ),
-        }
-      : {}),
+    onToolPress: tools.onToolPress,
+    toolPanel: tools.toolPanel,
+    toolHint: tools.toolHint,
+    moreItems: tools.moreItems,
+    blocksTextSelection: tools.blocksTextSelection || undefined,
+    hideDefaultEditToolbar: tools.hideDefaultEditToolbar || undefined,
+    stageExtras: tools.stageExtras,
     renderPageOverlay: (page: PdfFeaturePage) => {
       const drawings = byPage.get(page.pageIndex) ?? NO_DRAWINGS
       // a page marked for deletion takes no new drawings (the PC op would refuse them)
       const pageActive = active && !edits.deleted.has(page.pageIndex)
-      if (!pageActive && drawings.length === 0) return null
+      const extra = tools.renderPageOverlay?.(page)
+      const painted = page.rendered ? canvasInkItems(inkLayer.strokesOn(page.pageIndex)) : []
       return (
-        <DrawPageLayer
-          page={page}
-          drawings={drawings}
-          active={pageActive}
-          tool={tool}
-          style={style}
-          fingerDraws={fingerDraws}
-          router={router}
-          onCommit={onCommit}
-          onErase={onErase}
-        />
+        <>
+          {page.rendered && (picksSaved || movedPages.has(page.pageIndex)) && (
+            <SavedInkReader pageIndex={page.pageIndex} read={inkLayer.readSaved} />
+          )}
+          {painted.length > 0 && <InkPageCanvas page={page} items={painted} />}
+          {(pageActive || drawings.some((d) => d.input.kind !== 'ink')) && (
+            <DrawPageLayer
+              page={page}
+              drawings={drawings}
+              active={pageActive}
+              tool={tool}
+              style={style}
+              fingerDraws={fingerDraws}
+              router={router}
+              onCommit={onCommit}
+              onErase={onErase}
+            />
+          )}
+          {extra}
+        </>
       )
     },
   }

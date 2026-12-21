@@ -10,6 +10,7 @@ import { highlightStrings } from './strings-highlight'
 import { notesStrings } from './strings-notes'
 import { pageSelectStrings } from './strings-page-select'
 import { handPanStrings } from './strings-hand-pan'
+import { inkStrings } from './strings-ink'
 import { imageDropStrings } from './strings-image-drop'
 import { pdfDropStrings } from './strings-pdf-drop'
 import { ribbonScrollStrings } from './strings-ribbon-scroll'
@@ -2423,6 +2424,7 @@ export const strings = {
     ...notesStrings.zh,
     ...pageSelectStrings.zh,
     ...handPanStrings.zh,
+    ...inkStrings.zh,
     ...imageDropStrings.zh,
     ...pdfDropStrings.zh,
 
@@ -2905,6 +2907,7 @@ export const strings = {
     ...notesStrings.en,
     ...pageSelectStrings.en,
     ...handPanStrings.en,
+    ...inkStrings.en,
     ...imageDropStrings.en,
     ...pdfDropStrings.en,
 
@@ -3401,6 +3404,7 @@ export const strings = {
     ...notesStrings.vi,
     ...pageSelectStrings.vi,
     ...handPanStrings.vi,
+    ...inkStrings.vi,
     ...imageDropStrings.vi,
     ...pdfDropStrings.vi,
 
@@ -3901,6 +3905,7 @@ export const strings = {
     ...notesStrings.tr,
     ...pageSelectStrings.tr,
     ...handPanStrings.tr,
+    ...inkStrings.tr,
     ...imageDropStrings.tr,
     ...pdfDropStrings.tr,
 
@@ -4398,6 +4403,7 @@ export const strings = {
     ...notesStrings.ja,
     ...pageSelectStrings.ja,
     ...handPanStrings.ja,
+    ...inkStrings.ja,
     ...imageDropStrings.ja,
     ...pdfDropStrings.ja,
 
@@ -4894,6 +4900,7 @@ export const strings = {
     ...notesStrings.ko,
     ...pageSelectStrings.ko,
     ...handPanStrings.ko,
+    ...inkStrings.ko,
     ...imageDropStrings.ko,
     ...pdfDropStrings.ko,
 
@@ -5388,6 +5395,7 @@ export const strings = {
     ...notesStrings.fr,
     ...pageSelectStrings.fr,
     ...handPanStrings.fr,
+    ...inkStrings.fr,
     ...imageDropStrings.fr,
     ...pdfDropStrings.fr,
 
@@ -5895,6 +5903,7 @@ export const strings = {
     ...notesStrings.de,
     ...pageSelectStrings.de,
     ...handPanStrings.de,
+    ...inkStrings.de,
     ...imageDropStrings.de,
     ...pdfDropStrings.de,
 
@@ -6401,6 +6410,7 @@ export const strings = {
     ...notesStrings.es,
     ...pageSelectStrings.es,
     ...handPanStrings.es,
+    ...inkStrings.es,
     ...imageDropStrings.es,
     ...pdfDropStrings.es,
 
@@ -6904,6 +6914,7 @@ export const strings = {
     ...notesStrings.th,
     ...pageSelectStrings.th,
     ...handPanStrings.th,
+    ...inkStrings.th,
     ...imageDropStrings.th,
     ...pdfDropStrings.th,
 
@@ -7396,6 +7407,7 @@ export const strings = {
     ...notesStrings.id,
     ...pageSelectStrings.id,
     ...handPanStrings.id,
+    ...inkStrings.id,
     ...imageDropStrings.id,
     ...pdfDropStrings.id,
 
@@ -7896,6 +7908,7 @@ export const strings = {
     ...notesStrings.ru,
     ...pageSelectStrings.ru,
     ...handPanStrings.ru,
+    ...inkStrings.ru,
     ...imageDropStrings.ru,
     ...pdfDropStrings.ru,
 
@@ -8398,6 +8411,7 @@ export const strings = {
     ...notesStrings.ar,
     ...pageSelectStrings.ar,
     ...handPanStrings.ar,
+    ...inkStrings.ar,
     ...imageDropStrings.ar,
     ...pdfDropStrings.ar,
 
@@ -8891,6 +8905,7 @@ export const strings = {
     ...notesStrings.pt,
     ...pageSelectStrings.pt,
     ...handPanStrings.pt,
+    ...inkStrings.pt,
     ...imageDropStrings.pt,
     ...pdfDropStrings.pt,
 
@@ -9393,6 +9408,7 @@ export const strings = {
     ...notesStrings.it,
     ...pageSelectStrings.it,
     ...handPanStrings.it,
+    ...inkStrings.it,
     ...imageDropStrings.it,
     ...pdfDropStrings.it,
 
@@ -9899,6 +9915,7 @@ export const strings = {
     ...notesStrings.pl,
     ...pageSelectStrings.pl,
     ...handPanStrings.pl,
+    ...inkStrings.pl,
     ...imageDropStrings.pl,
     ...pdfDropStrings.pl,
 
@@ -10401,6 +10418,7 @@ export const strings = {
     ...notesStrings.cs,
     ...pageSelectStrings.cs,
     ...handPanStrings.cs,
+    ...inkStrings.cs,
     ...imageDropStrings.cs,
     ...pdfDropStrings.cs,
 
@@ -10900,6 +10918,7 @@ export const strings = {
     ...notesStrings.nl,
     ...pageSelectStrings.nl,
     ...handPanStrings.nl,
+    ...inkStrings.nl,
     ...imageDropStrings.nl,
     ...pdfDropStrings.nl,
 
@@ -11404,6 +11423,7 @@ export const strings = {
     ...notesStrings.ms,
     ...pageSelectStrings.ms,
     ...handPanStrings.ms,
+    ...inkStrings.ms,
     ...imageDropStrings.ms,
     ...pdfDropStrings.ms,
 
@@ -11905,6 +11925,7 @@ export const strings = {
     ...notesStrings.he,
     ...pageSelectStrings.he,
     ...handPanStrings.he,
+    ...inkStrings.he,
     ...imageDropStrings.he,
     ...pdfDropStrings.he,
 
@@ -12389,6 +12410,7 @@ export const strings = {
     ...notesStrings.hi,
     ...pageSelectStrings.hi,
     ...handPanStrings.hi,
+    ...inkStrings.hi,
     ...imageDropStrings.hi,
     ...pdfDropStrings.hi,
 
@@ -12887,6 +12909,7 @@ export const strings = {
     ...notesStrings['zh-TW'],
     ...pageSelectStrings['zh-TW'],
     ...handPanStrings['zh-TW'],
+    ...inkStrings['zh-TW'],
     ...imageDropStrings['zh-TW'],
     ...pdfDropStrings['zh-TW'],
 

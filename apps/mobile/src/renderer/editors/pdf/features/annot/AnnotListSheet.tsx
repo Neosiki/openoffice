@@ -1,7 +1,8 @@
 // The annotation list sheet (spec 3.7), from [More] while viewing and editing (also on a
 // document that cannot be edited). Rows come from annotList.ts: highlights, underlines,
-// squiggles, strikeouts and memos, saved or pending, anyone's, in page order and top to
-// bottom, a linked highlight + memo as one row, nothing of a page marked for deletion.
+// squiggles, strikeouts, memos and text boxes (ink spec S15, the box's first line),
+// saved or pending, anyone's, in page order and top to bottom, a linked highlight + memo
+// as one row, nothing of a page marked for deletion.
 // Pages are read one at a time while the sheet is open, with a progress line, and the
 // reading stops when it closes (no fixed page cap; a later open goes on where it was).
 // A tap on a row hands it to `onGo` (the feature closes the sheet, scrolls there and
@@ -9,6 +10,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { EmptyState, IconButton, LinearProgress, iconPx } from '../../../../ds'
 import { Sheet } from '../../../../components/Sheet'
+import { IconInkTextBox } from '../ink/icons'
 import type { EditSnapshot, PdfFeatureContext } from '../../edit/types'
 import type { PdfOpenedDocument } from '../../view'
 import {
@@ -17,7 +19,7 @@ import {
   type AnnotListPage,
   type AnnotListRow,
 } from './annotList'
-import { MARKUP_LABEL, SlotGlyph } from './HighlighterBar'
+import { MARKUP_LABEL, SlotGlyph } from './HighlighterPanel'
 import { IconAnnotDelete, IconAnnotList, IconAnnotNote } from './icons'
 
 /** How long (ms) the place a row leads to stays marked. Tunable. */
@@ -132,14 +134,32 @@ export function AnnotListSheet(props: AnnotListSheetProps) {
   }
 
   const kindLabel = (row: AnnotListRow): string =>
-    row.kind === 'note' ? t('pdfAnnotMemo') : t(MARKUP_LABEL[row.kind])
+    row.kind === 'note'
+      ? t('pdfAnnotMemo')
+      : row.kind === 'freetext'
+        ? t('pdfEditTextBox')
+        : t(MARKUP_LABEL[row.kind])
+
+  const chipGlyph = (row: AnnotListRow, memoChip: boolean) => {
+    if (memoChip) return <IconAnnotNote size={iconPx('m')} />
+    if (row.kind === 'freetext') return <IconInkTextBox size={iconPx('m')} />
+    if (row.kind === 'note') return null
+    return <SlotGlyph kind={row.kind} color={row.color} sample={t('pdfAnnotSlotSample')} />
+  }
 
   const renderRow = (row: AnnotListRow) => {
     const memoChip = row.kind === 'note' || row.linked
-    const main = row.area ? t('pdfAnnotListArea') : row.kind === 'note' ? null : row.text
+    // a text box shows its first line; a blank one shows its kind
+    const main = row.area
+      ? t('pdfAnnotListArea')
+      : row.kind === 'note'
+        ? null
+        : row.kind === 'freetext'
+          ? (row.text ?? kindLabel(row))
+          : row.text
     const meta = [
       row.author ?? null,
-      row.linked && row.kind !== 'note'
+      row.linked && row.kind !== 'note' && row.kind !== 'freetext'
         ? t('pdfAnnotListLinked', { kind: t(MARKUP_LABEL[row.kind]) })
         : null,
     ]
@@ -166,11 +186,7 @@ export function AnnotListSheet(props: AnnotListSheetProps) {
             }
             aria-hidden="true"
           >
-            {memoChip ? (
-              <IconAnnotNote size={iconPx('m')} />
-            ) : (
-              <SlotGlyph kind={row.kind} color={row.color} sample={t('pdfAnnotSlotSample')} />
-            )}
+            {chipGlyph(row, memoChip)}
           </span>
           <span className="m-pdf-annot-list-text">
             <span className="mobile-sr-only">{kindLabel(row)}</span>

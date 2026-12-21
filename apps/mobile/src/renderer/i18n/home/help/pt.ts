@@ -62,6 +62,34 @@ export const pt = {
   homeHelpAiBody3:
     'O conteúdo só vai para o serviço de IA escolhido quando você pede algo à IA. Desligue a IA de novo e todos os botões de IA desaparecem. Em documentos Word e PPT, livros EPUB e mapas mentais, a IA lê e responde, mas ainda não pode alterar o documento.',
 
+  homeHelpInkTitle: 'Escrever à mão em PDF',
+  homeHelpInkBody1:
+    'Toque em [Editar] num PDF e aparece a barra de escrita. Num tablet ou numa janela com 600 px de largura ou mais, ela é uma linha no topo; no telefone, é a barra de baixo. O que não cabe na barra do telefone fica em [Mais ferramentas].',
+  homeHelpInkBody2:
+    'Há duas canetas: [Caneta-tinteiro] e [Esferográfica]. A caneta-tinteiro engrossa o traço quanto mais você pressiona; a esferográfica escreve sempre com a mesma espessura. A barra tem quatro espaços de caneta, cada um com tipo, cor e espessura. Toque de novo no espaço escolhido para abrir sua janela; o que mudar ali fica guardado nesse espaço.',
+  homeHelpInkBody3:
+    'O [Marca-texto à mão] traça uma linha translúcida onde quiser, sem seguir o texto. Toque nele de novo para escolher cor e espessura; a escolha fica neste dispositivo. O [Marca-texto de texto] colore o texto do documento.',
+  homeHelpInkBody4:
+    'Toque de novo em [Borracha] para escolher como e o que ela apaga. [Traços inteiros] (padrão) remove cada traço tocado; [Partes] apaga só onde toca. Escolha [Tudo], [Só canetas] ou [Só marcadores].',
+  homeHelpInkBody5:
+    'A borracha nunca apaga notas, caixas de texto, assinaturas, links, campos de formulário nem o conteúdo próprio da página. Ela também pula destaques que têm nota; toque neles para removê-los. Se a sua caneta tem botão lateral, ela vira borracha enquanto você segura o botão.',
+  homeHelpInkBody6:
+    'Contorne a escrita com o [Laço] para selecioná-la. Arraste a seleção para movê-la e use as alças para redimensionar ou girar. O menu muda cor e espessura e tem Copiar, Recortar, Colar e Excluir.',
+  homeHelpInkBody7:
+    'Com [Caixa de texto] ligada, toque num espaço vazio para adicionar uma caixa de texto de anotação. Arraste a caixa para movê-la e toque nela para editar. Tocar no texto do documento edita esse texto no lugar. Se outro app editar uma caixa e a redesenhar com a própria fonte, textos em alfabetos não latinos, como coreano ou chinês, podem ficar ilegíveis.',
+  homeHelpInkBody8:
+    '[Escrever ampliado], na barra, abre uma faixa grande de escrita para um quadro da página; toque de novo para fechar. O que você escreve ali entra no quadro em tamanho menor, e [Próximo espaço] avança para onde você continua.',
+  homeHelpInkBody9:
+    '[Formas] desenha a última forma usada (no começo, um retângulo); toque de novo para escolher retângulo, círculo, linha ou seta. No [Menu da caneta], ligue [Ajustar formas] e uma forma desenhada fica certinha quando você pausa no fim. Ligue [Desfazer tocando com os dedos] para desfazer com dois dedos e refazer com três.',
+  homeHelpInkBody10:
+    'Também dá para escrever no modo de leitura: encoste a caneta na página e ela escreve com sua última ferramenta. Os dedos continuam rolando e ampliando. Um toque curto da caneta abre um link ou começa a preencher um campo de formulário; um toque longo seleciona texto. Documentos assinados com certificado não recebem escrita direta; toque antes em [Editar].',
+  homeHelpInkBody11:
+    '[⋯] > [Organizar páginas] > [Adicionar margem] abre espaço para escrever à direita ou embaixo da página, em três tamanhos ([Estreita], [Média], [Larga]), em [Esta página] ou [Todas as páginas]. [Remover margem] pergunta antes se houver algo escrito na margem.',
+  homeHelpInkBody12:
+    '[Organizar páginas] > [Inserir página de notas depois] adiciona após a página atual outra do mesmo tamanho, em papel [Em branco], [Pautado] ou [Quadriculado]. Ela aparece na hora e já aceita escrita.',
+  homeHelpInkBody13:
+    'A escrita é salva no arquivo quando você toca em [Concluir]. Escrita feita em outros apps também pode ser editada, mas depois de mudar cor ou espessura ou apagar uma parte ela é redesenhada e pode ficar um pouco diferente.',
+
   homeHelpFeedbackTitle: 'Enviar comentários',
   homeHelpFeedbackBody:
     'A pesquisa abre no navegador. Os dados abaixo são copiados para a área de transferência para você colá-los na pesquisa. O aplicativo não envia nada por conta própria, e o conteúdo dos documentos nunca é incluído.',

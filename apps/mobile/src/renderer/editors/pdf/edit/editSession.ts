@@ -10,18 +10,20 @@ import type { MobileDocSession } from '@genoffice/mobile-bridge/transport'
 import { isMobileCommandError } from '@genoffice/mobile-bridge/transport'
 import type { ActiveDocState } from '@genoffice/mobile-bridge/session-state'
 import { imageRectKey } from '../../../../../../pdf/src/renderer/ImageEditLayer'
+import { savedAnnotsInUse } from '../../../../../../pdf/src/renderer/edit-state'
 import type { EditSnapshot } from '../../../../../../pdf/src/renderer/edit-state'
 import type { OpContext } from '../../../../../../pdf/src/renderer/edit-ops'
 import type { MobileStringKey } from '../../../i18n/strings'
 import type { EditorHost, EditorPdfExportResult } from '../../editorKind'
 import { getPdfEngine, type PdfEngine, type PdfSaveResult } from '../engine'
 import type { PdfUnlockProbe } from '../openTypes'
-import type { PdfOpenedDocument } from '../view/model'
+import { setPendingPageGeometry, type PdfOpenedDocument } from '../view/model'
 import { openPdfModel } from '../view/openPdf'
 import { sharePdfOriginal } from '../view/startPdfDocument'
 import { createPdfEditStore, newEditId, type PdfEditStore } from './editStore'
 import { pickPdfFile } from './pickPdfFile'
 import { createRecoveryGate } from './recoveryGate'
+import { pendingPageGeometry } from './shownPages'
 import { hasIntactSignature } from './signatureRisk'
 import {
   assertAnnotationChoice,
@@ -101,6 +103,9 @@ const STRUCTURAL_OPS = new Set<Op['op']>([
   'deletePage',
   'setPageOrder',
   'insertBlankPage',
+  // page margins change the page box (spec S11)
+  'setPageMargin',
+  'clearPageMargin',
 ])
 
 function regionsValidForPageCount(regions: readonly RedactionInput[], pageCount: number): boolean {
@@ -184,10 +189,15 @@ export function createPdfEditSession(options: PdfEditSessionOptions): PdfEditSes
       ),
       fieldNames,
       radioGroups,
+      savedAnnotsInUse: savedAnnotsInUse(s),
     }
   }
 
   const store = createPdfEditStore({ context: opContext, newId: newEditId })
+  // pages added while editing have a geometry before the save writes them (spec S11 "note
+  // pages"): every `pdfPageGeom` of this session's documents answers for them, live
+  const blankGeometry = (index: number) => pendingPageGeometry(store.getSnapshot(), index)
+  setPendingPageGeometry(model, blankGeometry)
   /** Open inputs a feature has not committed yet (a text box being typed in). */
   const drafts = new Set<() => Promise<void>>()
   // a restored recovery copy is unsaved until it is written somewhere; an open draft is unsaved too
@@ -211,6 +221,7 @@ export function createPdfEditSession(options: PdfEditSessionOptions): PdfEditSes
     const previous = model
     if (previous === next) return
     model = next
+    setPendingPageGeometry(next, blankGeometry)
     notifyModelListeners()
     options.onModelReplaced?.(next, previous)
     if (!replaceOptions?.previousAlreadyDestroyed) {
@@ -236,15 +247,26 @@ export function createPdfEditSession(options: PdfEditSessionOptions): PdfEditSes
       unlockProbe,
     })
 
-  const noticeSkipped = (result: PdfSaveResult) => {
-    const skipped = [
+  /** What a save had to leave out, by page (null when nothing): the text and image edits, then
+      the ink tools' changes (rewrites, text boxes, margins, moves: skipped and said, decision 0259) */
+  const skippedNotice = (result: PdfSaveResult): string | null => {
+    const pagesOf = (skipped: readonly { pageIndex: number }[]) =>
+      [...new Set(skipped.map((s) => s.pageIndex + 1))].sort((a, b) => a - b).join(', ')
+    const edits = [
       ...result.skippedTextEdits,
       ...result.skippedTextInserts,
       ...result.skippedImageEdits,
     ]
-    if (skipped.length === 0) return
-    const pages = [...new Set(skipped.map((s) => s.pageIndex + 1))].sort((a, b) => a - b)
-    host.showToast(t('pdfEditSaveSkipped', { pages: pages.join(', ') }))
+    const ink = [
+      ...(result.skippedRewrites ?? []),
+      ...(result.skippedFreeTexts ?? []),
+      ...(result.skippedPageMargins ?? []),
+      ...(result.skippedAnnotMoves ?? []),
+    ]
+    const parts: string[] = []
+    if (edits.length > 0) parts.push(t('pdfEditSaveSkipped', { pages: pagesOf(edits) }))
+    if (ink.length > 0) parts.push(t('pdfInkSaveSkipped', { pages: pagesOf(ink) }))
+    return parts.length > 0 ? parts.join(' ') : null
   }
 
   const reportSaveError = (err: unknown) => {
@@ -346,6 +368,7 @@ export function createPdfEditSession(options: PdfEditSessionOptions): PdfEditSes
     store.setLocked(true)
     try {
       let bytes: Uint8Array
+      let skipped: string | null = null
       try {
         if (!hasEdits && annotations === 'keep') {
           // a clean copy is the source bytes (PC `copyOnly`)
@@ -357,7 +380,7 @@ export function createPdfEditSession(options: PdfEditSessionOptions): PdfEditSes
             annotations === 'keep' ? request : { ...request, annotations },
           )
           bytes = result.bytes
-          noticeSkipped(result)
+          skipped = skippedNotice(result)
         }
       } catch (err) {
         reportSaveError(err)
@@ -366,7 +389,8 @@ export function createPdfEditSession(options: PdfEditSessionOptions): PdfEditSes
       const session = await writeBytes(doc, bytes, saveAs)
       if (!session) return false
       await reloadAfterWrite(bytes, session, false)
-      host.showToast(t('savedNotice'))
+      // one toast at a time: what the save left out says more than "saved", so it comes last
+      host.showToast(skipped ?? t('savedNotice'))
       await host.refreshHome().catch(() => {})
       return true
     } finally {
@@ -593,6 +617,10 @@ export function createPdfEditSession(options: PdfEditSessionOptions): PdfEditSes
       return store.dispatch(ops, dispatchOptions)
     },
     getEdits: () => store.getSnapshot(),
+    undo: () => store.undo(),
+    redo: () => store.redo(),
+    canUndo: () => store.canUndo(),
+    canRedo: () => store.canRedo(),
     getModel: () => model,
     getSession: () => docSession,
     saveNow: () => save(docState(), false),

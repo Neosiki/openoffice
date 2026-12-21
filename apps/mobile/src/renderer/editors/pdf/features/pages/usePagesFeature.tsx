@@ -2,8 +2,9 @@
 // rotate, delete, reorder and blank pages are pending edits through the PC ops; pages
 // from another PDF are written into the file at once after the edits are saved.
 //
-// The viewer still draws the pages in file order, pending deletions included: each
-// page pending deletion gets a cover saying so, and a moved page says where it goes.
+// The viewer still draws the document's pages in file order, pending deletions included: each
+// page pending deletion gets a cover saying so, and a moved page says where it goes. Added
+// blank and note pages show in their place among them (edit/shownPages.ts).
 import './pages.css'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { Params } from '@genoffice/i18n'
@@ -16,6 +17,7 @@ import { useHomeRuntime } from '../../../../home/homeRuntime'
 import type { MobileStringKey } from '../../../../i18n/strings'
 import { useScanEnv } from '../../../../tools/scan/scanEnv'
 import { ScanInsertFlow, type ScanInsertReadyPayload } from '../../../../tools/scan/ScanInsertFlow'
+import { shownPageSlots } from '../../edit/shownPages'
 import type { Op, PdfFeatureChrome, PdfFeatureContext, PdfFeaturePage } from '../../edit/types'
 import { ImportSheet, type ImportDraft } from './ImportSheet'
 import {
@@ -33,6 +35,7 @@ import {
   type ImportPlace,
 } from './pageOps'
 import { PagesSheet } from './PagesSheet'
+import { usePageToolSheets } from '../ink/tools/pageTools'
 import { buildScanInsertPdf, scanInsertTargetSize } from './scanInsertPdf'
 
 export function usePagesFeature(ctx: PdfFeatureContext): PdfFeatureChrome {
@@ -53,6 +56,12 @@ export function usePagesFeature(ctx: PdfFeatureContext): PdfFeatureChrome {
   const documentPages = model.pages.length
   const visible = useMemo(() => visiblePages(edits, documentPages), [edits, documentPages])
   const selected = useMemo(() => inVisibleOrder(visible, picked), [visible, picked])
+  // where each page shows in the viewer (added pages in place); a page shown where it will
+  // be after the save carries no "moved" mark
+  const shownOrder = useMemo(
+    () => shownPageSlots(edits, documentPages)?.order ?? null,
+    [edits, documentPages],
+  )
   const writer = fileWriterOf(services)
 
   const disposePendingScan = useCallback(() => {
@@ -323,13 +332,21 @@ export function usePagesFeature(ctx: PdfFeatureContext): PdfFeatureChrome {
     }
     if (edits.order === null) return null
     const pos = visible.indexOf(page.pageIndex)
-    if (pos < 0 || pos === page.pageIndex) return null
+    const shownAt = shownOrder ? shownOrder.indexOf(page.pageIndex) : page.pageIndex
+    if (pos < 0 || pos === shownAt) return null
     return (
       <div className="m-pdf-pages-moved" data-testid={`pdf-pages-moved-${page.pageIndex}`}>
         {t('pdfPagesMovedLabel', { n: pos + 1 })}
       </div>
     )
   }
+
+  // the handwriting tools' Add margin and Insert a note page after (spec S11)
+  const pageTools = usePageToolSheets(ctx, {
+    anchorPage: () =>
+      selected[selected.length - 1] ?? ctx.viewer?.getCurrentPage() ?? visible[0] ?? null,
+    closeOrganizer: () => setOpen(false),
+  })
 
   const pendingMarks = edits.deleted.size > 0 || edits.order !== null
 
@@ -373,7 +390,9 @@ export function usePagesFeature(ctx: PdfFeatureContext): PdfFeatureChrome {
           onBlank={onBlank}
           onImport={writer ? () => void startImport() : null}
           onScanInsert={writer && homeHost ? startScanInsert : null}
+          extraActions={pageTools.actions}
         />
+        {pageTools.sheets}
         <ImportSheet
           draft={editing ? draft : null}
           t={t}

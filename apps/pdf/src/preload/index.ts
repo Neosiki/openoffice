@@ -340,6 +340,7 @@ const api: PdfApi = {
   removeSavedSignature: (id) => ipcRenderer.invoke(PDF_CHANNELS.removeSignature, id),
   getUsername: () => ipcRenderer.invoke(PDF_CHANNELS.getUsername),
   annotSubjects: (path) => ipcRenderer.invoke(PDF_CHANNELS.annotSubjects, path),
+  savedAnnots: (request) => ipcRenderer.invoke(PDF_CHANNELS.savedAnnots, request),
   // no path crosses: the main process uses the view's own PDF and its linked note
   noteOpen: (request) =>
     (

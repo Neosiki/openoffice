@@ -16,22 +16,56 @@ import type { EditorQuickActionItem } from '../../../shell/EditorShell'
 import type { PdfEngine } from '../engine'
 import type { PageGeom, PdfOpenedDocument, PdfPageOverlayContext, PdfViewerHandle } from '../view'
 import type { PdfSelectionAction } from '../view/textSelectionModel'
+import type { PdfInkState } from '../features/ink/types'
 
 export type { EditSnapshot, Op, OpContext, PlanResult, RedactionInput, StaticFormFillRecord }
 
 /** The feature slots, one folder each under editors/pdf/features/. */
 export type PdfFeatureId = 'annot' | 'draw' | 'sign' | 'form' | 'text' | 'pages' | 'link' | 'redact'
 
-/** The four buttons of the floating edit bar (design system 5.6), in bar order. */
-export type PdfToolId = 'pen' | 'highlighter' | 'textbox' | 'sign'
+/**
+ * The tools of the handwriting bar (spec S3, the approved layout in docs/plans/mobile-pdf-ink.md):
+ * [Pen] (the pen slots, and [Shapes]: the pen drawing a shape), [Hand highlighter],
+ * [Text highlighter] (`highlighter`, the markup tool of decision 0229), [Eraser], [Lasso],
+ * [Text box] and [Sign].
+ * Where each sits in the bar is features/ink/barLayout.ts.
+ */
+export type PdfToolId =
+  'pen' | 'handHighlighter' | 'highlighter' | 'eraser' | 'lasso' | 'textbox' | 'sign'
 
-/** Bar button → the feature that answers it. */
+/**
+ * Bar tool → the feature that answers it. The draw feature hosts the ink tool modules
+ * (features/ink/tools), so the writing tools all go to it except the text highlighter.
+ */
 export const PDF_TOOL_FEATURES: Readonly<Record<PdfToolId, PdfFeatureId>> = {
   pen: 'draw',
+  handHighlighter: 'draw',
   highlighter: 'annot',
+  eraser: 'draw',
+  lasso: 'draw',
   textbox: 'text',
   sign: 'sign',
 }
+
+/** Every bar tool, in bar order. */
+export const PDF_TOOLS: readonly PdfToolId[] = [
+  'pen',
+  'handHighlighter',
+  'highlighter',
+  'eraser',
+  'lasso',
+  'textbox',
+  'sign',
+]
+
+/** Tools whose drag on a page is theirs: the long-press text selection stays off while one is on. */
+export const PDF_TOOLS_WITHOUT_TEXT_SELECTION: ReadonlySet<PdfToolId> = new Set<PdfToolId>([
+  'pen',
+  'handHighlighter',
+  'eraser',
+  'lasso',
+  'sign',
+])
 
 /** [⋯] entries the frame owns, in sheet order → the feature that answers them. */
 export const PDF_MORE_FEATURES = ['pages', 'link', 'redact'] as const
@@ -107,6 +141,11 @@ export interface PdfEditServices {
   dispatch(ops: Op[], options?: PdfDispatchOptions): PlanResult
   /** The pending edits right now. */
   getEdits(): EditSnapshot
+  /** The app's one undo history (the bar's undo and redo, finger taps, the zoom writing strip). */
+  undo(): boolean
+  redo(): boolean
+  canUndo(): boolean
+  canRedo(): boolean
   /** The open document right now (it is replaced after a save or `reopenFromBytes`). */
   getModel(): PdfOpenedDocument
   getSession(): MobileDocSession
@@ -172,6 +211,8 @@ export interface PdfFeatureContext {
   /** The page's geometry with its pending rotation (PC `PageGeom`, for pdfRectToCss/viewToPdf/pdfToView). */
   pageGeom(pageIndex: number): PageGeom
   readonly services: PdfEditServices
+  /** The handwriting bar's state: pen slots, pen menu, the shared pen/finger router. */
+  readonly ink: PdfInkState
 }
 
 /** One page as a feature overlay sees it (mounted inside the page box, page CSS px). */
@@ -179,8 +220,18 @@ export type PdfFeaturePage = PdfPageOverlayContext
 
 /** What a feature adds to the Workspace. Every field is optional. */
 export interface PdfFeatureChrome {
-  /** Its bar button was pressed; `active` is whether its tool is now on (the frame toggles it). */
-  readonly onToolPress?: (active: boolean) => void
+  /**
+   * One of its bar tools was turned on (`active`) or off from the bar; `tool` says which (the
+   * draw feature answers several).
+   */
+  readonly onToolPress?: (active: boolean, tool: PdfToolId) => void
+  /**
+   * The window its bar tool opens when that tool, already on, is pressed again (the text
+   * highlighter's slots, later the eraser's options). Return it only while its tool is on.
+   */
+  readonly toolPanel?: ReactNode
+  /** A one-line hint by the handwriting bar while its tool is on (the lasso with nothing picked). */
+  readonly toolHint?: string
   /** Its More-sheet entry was pressed (pages: Organize pages, link: Insert link). */
   readonly onMorePress?: () => void
   /** Extra [⋯] rows, after the frame's own. */
@@ -204,7 +255,10 @@ export interface PdfFeatureChrome {
   readonly replaceTextSelectionActions?: boolean
   /** Notified when a long-press hits a page with no selectable text layer. */
   readonly onNoTextAtHold?: () => void
-  /** Hides the shell's default 4-tool edit bar so a dedicated feature bar can take its place. */
+  /**
+   * A dedicated feature bar takes the bottom bar's place (one bottom bar, DESIGN.md): on a phone
+   * the handwriting bar steps aside while it is shown.
+   */
   readonly hideDefaultEditToolbar?: boolean
 }
 

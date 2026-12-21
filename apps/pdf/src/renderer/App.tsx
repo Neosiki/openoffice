@@ -71,6 +71,27 @@ import {
   type Rgb,
 } from './selection-colors'
 import type { DrawTool, LocalDrawing, SavedNotePin } from './DrawLayer'
+import { initInkEngine, isInkEngineReady } from '@genoffice/ink-engine'
+import { InkLayer } from './ink/InkLayer'
+import { InkRibbon } from './ink/InkRibbon'
+import { planErase, savedDrawnOf } from './ink/ink-erase'
+import { groupInkForSave, recordInkTiming } from './ink/ink-group'
+import { inkSaveNotices, OncePerDocument } from './ink/ink-notices'
+import { markupsWithMemo } from './note-links'
+import { inkColorNames, loadInkPrefs, saveInkPrefs, type InkPrefs } from './ink/ink-prefs'
+import type { InkDrawing } from './ink/ink-stroke'
+import type { FreeTextDrawing } from './ink/ink-text'
+import { useSavedInk } from './ink/useSavedInk'
+import { pendingFreeTextDrafts } from './ink/ink-panel'
+import {
+  editTextBoxOps,
+  moveTextBoxOps,
+  textBoxesOnPage,
+  type TextBoxItem,
+  type TextBoxStyle,
+} from './ink/ink-textbox'
+import { hiddenAnnotIdsByPage } from './hidden-annots'
+import type { SavedEditableAnnot } from '../shared/saved-annots'
 import { NoteMarginColumn } from './NoteMargin'
 import type { NoteMarginDraft, NoteMarginThread } from './NoteMargin'
 import {
@@ -499,7 +520,7 @@ import type { LocalTextEdit, LocalTextInsert, TextDraft } from './text-edit-prev
 import { buildOcrBakeInserts } from './ocr-bake'
 import { planEditOps, reduceBucket } from './edit-ops'
 import type { Bucket, Op, OpContext, PlanResult } from './edit-ops'
-import { rectsNear } from './edit-state'
+import { drawnAnnotDeleteInput, isSavedDrawnAnnot, rectsNear, savedAnnotsInUse } from './edit-state'
 import { usePanDrag } from './pan-drag'
 import { useRibbonScroll } from './ribbon-scroll'
 import { useDragEdgeScroll } from './thumb-drag-scroll'
@@ -507,6 +528,7 @@ import type {
   StampConfig,
   SavedMarkupAnnot,
   LocalAnnotDelete,
+  LocalAnnotMove,
   LocalBlankPage,
   LocalFormField,
   LocalNoteEdit,
@@ -521,7 +543,6 @@ import {
   IconSquiggly,
   IconStrike,
   IconEditText,
-  IconInk,
   IconRect,
   IconEllipse,
   IconArrow,
@@ -609,7 +630,6 @@ import {
 GlobalWorkerOptions.workerSrc = workerUrl
 
 const DRAW_TOOLS = [
-  { tool: 'ink' as const, icon: IconInk, key: 'drawInk' as const },
   { tool: 'measure' as const, icon: IconMeasure, key: 'drawMeasure' as const },
   { tool: 'rect' as const, icon: IconRect, key: 'drawRect' as const },
   { tool: 'ellipse' as const, icon: IconEllipse, key: 'drawEllipse' as const },
@@ -884,6 +904,12 @@ export default function App() {
   const [annotDeletes, setAnnotDeletes] = useState<LocalAnnotDelete[]>([])
   const annotDeletesRef = useRef(annotDeletes)
   annotDeletesRef.current = annotDeletes
+  /** Pending in-place moves of saved annotation text boxes (spec S13; ink/ink-textbox.ts) */
+  const [annotMoves, setAnnotMoves] = useState<LocalAnnotMove[]>([])
+  const annotMovesRef = useRef(annotMoves)
+  annotMovesRef.current = annotMoves
+  /** Ids of the moves the save in flight writes; its reload drops exactly these */
+  const savingMoveIdsRef = useRef<Set<string>>(new Set())
   /** Pending content rewrites of saved note comments (one entry per note, latest text) */
   const [noteEdits, setNoteEdits] = useState<LocalNoteEdit[]>([])
   /** Mirrors for AI tool calls, which run several per turn before React re-renders */
@@ -1275,6 +1301,22 @@ export default function App() {
   /** Colored mirror behind the transparent-text textarea; scroll-synced to it */
   const draftGhostRef = useRef<HTMLDivElement | null>(null)
   const [drawColor, setDrawColor] = useState<[number, number, number]>(DRAW_COLORS[0]!.rgb)
+  /** PC ink tools (spec S14): pen, highlighter and text box settings, kept on this device */
+  const [inkPrefs, setInkPrefsState] = useState<InkPrefs>(() => loadInkPrefs())
+  const setInkPrefs = (next: InkPrefs) => {
+    setInkPrefsState(next)
+    saveInkPrefs(next)
+  }
+  /** A saved pen, shape or text box picked with no tool armed, for deleting */
+  const [inkSel, setInkSel] = useState<{
+    annot: SavedEditableAnnot
+    x: number
+    y: number
+  } | null>(null)
+  /** "Other apps' handwriting is redrawn" is told once per document (spec S12) */
+  const redrawNoticeRef = useRef(new OncePerDocument())
+  /** Eraser presses already told about a skipped memo highlight */
+  const memoNoticeRef = useRef<string | null>(null)
   const [colorOpen, setColorOpen] = useState(false)
   /** Note just placed with the note tool; its content is typed into a margin draft card */
   const [noteDraft, setNoteDraft] = useState<{ origIdx: number; at: [number, number] } | null>(null)
@@ -2018,6 +2060,8 @@ export default function App() {
         setRedactions([])
         redactionApplyConfirmedRef.current = false
         setAnnotDeletes([])
+        annotMovesRef.current = []
+        setAnnotMoves([])
         setNoteEdits([])
         setDrawings([])
         applyTextEdits(() => [])
@@ -2070,6 +2114,16 @@ export default function App() {
             return ni === undefined ? [] : [ni === mk.pageIndex ? mk : { ...mk, pageIndex: ni }]
           }),
         )
+        setAnnotMoves((prev) => {
+          const next = prev.flatMap((m) => {
+            if (savingMoveIdsRef.current.has(m.id)) return []
+            const ni = remap.get(m.annot.pageIndex)
+            if (ni === undefined) return []
+            return [ni === m.annot.pageIndex ? m : { ...m, annot: { ...m.annot, pageIndex: ni } }]
+          })
+          annotMovesRef.current = next
+          return next
+        })
         setAnnotDeletes((prev) =>
           prev.flatMap((d) => {
             if (saved.annotDeleteIds.has(d.id)) return []
@@ -3076,6 +3130,7 @@ export default function App() {
   const dirtyBesidesFormFields =
     markups.length > 0 ||
     annotDeletes.length > 0 ||
+    annotMoves.length > 0 ||
     noteEdits.length > 0 ||
     drawings.length > 0 ||
     textEdits.length > 0 ||
@@ -3141,6 +3196,7 @@ export default function App() {
   const snapshot = (): EditSnapshot => ({
     markups: markupsRef.current,
     annotDeletes: annotDeletesRef.current,
+    annotMoves: annotMovesRef.current,
     noteEdits: noteEditsRef.current,
     drawings: drawingsRef.current,
     textEdits: textEditsRef.current,
@@ -3190,6 +3246,8 @@ export default function App() {
         .map((f) => f.name),
       ...formFieldsRef.current.filter((f) => f.input.kind === 'radio').map((f) => f.input.name),
     ]),
+    // saved pen/shape/text-box annotations already held by a pending delete (spec S13)
+    savedAnnotsInUse: savedAnnotsInUse(snapshot()),
   })
 
   /**
@@ -3234,6 +3292,10 @@ export default function App() {
     if (touched.has('annotDeletes')) {
       annotDeletesRef.current = reduce('annotDeletes', annotDeletesRef.current)
       setAnnotDeletes(annotDeletesRef.current)
+    }
+    if (touched.has('annotMoves')) {
+      annotMovesRef.current = reduce('annotMoves', annotMovesRef.current) ?? []
+      setAnnotMoves(annotMovesRef.current)
     }
     if (touched.has('noteEdits')) {
       noteEditsRef.current = reduce('noteEdits', noteEditsRef.current)
@@ -3321,6 +3383,8 @@ export default function App() {
     formWidgetEditsRef.current = s.formWidgetEdits
     setFormWidgetEdits(s.formWidgetEdits)
     annotDeletesRef.current = s.annotDeletes
+    annotMovesRef.current = s.annotMoves ?? []
+    setAnnotMoves(annotMovesRef.current)
     noteEditsRef.current = s.noteEdits
     drawingsRef.current = s.drawings
     rotationsRef.current = s.rotations
@@ -3534,6 +3598,25 @@ export default function App() {
     setSavedNotes(new Map())
     setActiveNote(null)
     setNoteDraft(null)
+  }, [doc])
+
+  const savedInk = useSavedInk({
+    doc,
+    path: filePath,
+    pages: [...visibleRows].flatMap((r) => rows[r] ?? []),
+    password: diskPasswordRef.current,
+    enabled: !readOnly,
+  })
+  /** Saved annotations a pending delete, rewrite or move holds are hidden from the page
+      bitmap (spec S12 "who draws"), so an erased or rewritten stroke never shows twice */
+  const hiddenAnnotsByPage = useMemo(
+    () => hiddenAnnotIdsByPage({ annotDeletes, annotMoves }),
+    [annotDeletes, annotMoves],
+  )
+  /** A text box whose editor the selection popup asked to open */
+  const [textEditKey, setTextEditKey] = useState<string | null>(null)
+  useEffect(() => {
+    setInkSel(null)
   }, [doc])
 
   /** Load saved markup + note annotations for pages scrolled into view: markups so
@@ -6432,16 +6515,20 @@ export default function App() {
   ) => ({
     markups: markups.map(({ id: _id, ...rest }) => rest),
     ...(noteAuthor ? { annotationAuthor: noteAuthor } : {}),
-    annotDeletes: annotDeletes.map((d): AnnotDeleteInput => ({
-      pageIndex: d.annot.pageIndex,
-      objNum: d.annot.objNum,
-      subtype: d.annot.type,
-      rect: d.annot.rect,
-      // A note thread's comments all share the root's rect; contents disambiguates
-      ...('contents' in d.annot
-        ? { contents: d.annot.contents, quadPoints: d.annot.quadPoints }
-        : {}),
-    })),
+    annotDeletes: annotDeletes.map(
+      (d): AnnotDeleteInput =>
+        // saved pen, shape and text-box annotations (spec S13): rewrite key, FreeText contents
+        drawnAnnotDeleteInput(d) ?? {
+          pageIndex: d.annot.pageIndex,
+          objNum: d.annot.objNum,
+          subtype: d.annot.type,
+          rect: d.annot.rect,
+          // A note thread's comments all share the root's rect; contents disambiguates
+          ...(!isSavedDrawnAnnot(d.annot) && 'contents' in d.annot
+            ? { contents: d.annot.contents, quadPoints: d.annot.quadPoints }
+            : {}),
+        },
+    ),
     noteEdits: (noteFlush?.noteEdits ?? noteEdits).map((e): NoteEditInput => ({
       pageIndex: e.annot.pageIndex,
       objNum: e.annot.objNum,
@@ -6451,7 +6538,26 @@ export default function App() {
       oldContents: e.annot.contents,
       contents: e.contents,
     })),
-    drawings: (noteFlush?.drawings ?? drawings).map((d) => d.input),
+    ...(annotMoves.length > 0
+      ? {
+          annotMoves: annotMoves.map((m) => ({
+            pageIndex: m.annot.pageIndex,
+            objNum: m.annot.objNum,
+            subtype: m.annot.type,
+            rect: m.annot.rect,
+            ...(m.annot.contents !== undefined ? { contents: m.annot.contents } : {}),
+            dx: m.dx,
+            dy: m.dy,
+          })),
+        }
+      : {}),
+    drawings: groupInkForSave(
+      (noteFlush?.drawings ?? drawings).map((d) => d.input),
+      (pageIndex) => {
+        const g = pageGeomRef.current(pageIndex)
+        return [g.pw, g.ph]
+      },
+    ),
     textEdits: edits.map((e) => e.input),
     textInserts: [
       ...textInserts.map((insert) => insert.input),
@@ -6568,6 +6674,7 @@ export default function App() {
     }
     // What this save writes — the post-save reload subtracts exactly this, keeping
     // any edits the user makes while the write is in flight
+    savingMoveIdsRef.current = new Set(annotMoves.map((m) => m.id))
     const snapshot: SavedSnapshot = {
       markupIds: new Set(markups.map((mk) => mk.id)),
       annotDeleteIds: new Set(annotDeletes.map((d) => d.id)),
@@ -6624,6 +6731,7 @@ export default function App() {
       if (result.skippedImageEdits && result.skippedImageEdits.length > 0) {
         noticeSkippedImages(result.skippedImageEdits)
       }
+      for (const message of inkSaveNotices(result, t)) showNotice(message)
       // The write landed: a pending protection change is what the disk carries now
       if (pendingDiskPasswordRef.current !== undefined) {
         diskPasswordRef.current =
@@ -6872,6 +6980,7 @@ export default function App() {
     if (result.skippedImageEdits && result.skippedImageEdits.length > 0) {
       noticeSkippedImages(result.skippedImageEdits)
     }
+    for (const message of inkSaveNotices(result, t)) showNotice(message)
     if (applyingRedactions) {
       // The main process has committed this path and its read grant. Reload the
       // sanitized bytes, clearing undo/search state that could expose old content.
@@ -6938,6 +7047,7 @@ export default function App() {
       noteDraft !== null ||
       markups.length > 0 ||
       annotDeletes.length > 0 ||
+      annotMoves.length > 0 ||
       noteEdits.length > 0 ||
       drawings.length > 0 ||
       textEdits.length > 0 ||
@@ -7123,6 +7233,169 @@ export default function App() {
     if (plan.failures.length > 0) showNotice(plan.failures[0]!.error)
   }
 
+  // ── PC ink tools (spec S14): pen, hand highlighter, annotation text box, eraser ──
+
+  const armInkTool = (tool: 'pen' | 'highlighter' | 'eraser' | 'textbox') => {
+    setEditTextMode(false)
+    setTextDraft(null)
+    setPendingTextInsert(null)
+    setImagePick(null)
+    setEditImageMode(false)
+    setInkSel(null)
+    // the handwriting engine loads once; it is ready long before the first stroke ends
+    void initInkEngine().catch((err: unknown) => console.error('[pdf] ink engine:', err))
+    setDrawTool((v) => (v === tool ? null : tool))
+  }
+
+  /** A pen, highlighter or eraser press before the handwriting engine loaded (spec S14) */
+  const inkEngineNotReady = () => {
+    showNotice(t('inkEngineLoading'))
+    // a load that failed is tried again; one in flight is shared
+    void initInkEngine().catch((err: unknown) => console.error('[pdf] ink engine:', err))
+  }
+
+  const commitInkStroke = (origIdx: number, d: InkDrawing, startMs: number, endMs: number) => {
+    const drawing: InkDrawing = { ...d, pageIndex: origIdx }
+    // strokes written in a row share one annotation at save time (ink-group.ts)
+    recordInkTiming(drawing, startMs, endMs)
+    const plan = applyEditOps([{ op: 'addDrawing', drawing }])
+    if (plan.failures.length > 0) showNotice(plan.failures[0]!.error)
+  }
+
+  /** One stretch of an eraser press; the whole press is one undo step */
+  const eraseInk = (origIdx: number, trail: number[], gesture: string) => {
+    if (!isInkEngineReady()) return
+    const snap = snapshot()
+    const deletedObjNums = new Set(snap.annotDeletes.map((d) => d.annot.objNum))
+    const pageMarkups = savedMarkups.get(origIdx) ?? []
+    const plan = planErase(
+      {
+        pageIndex: origIdx,
+        drawings: snap.drawings,
+        markups: snap.markups,
+        savedAnnots: savedInk.get(origIdx) ?? [],
+        savedMarkups: pageMarkups,
+        inUse: savedAnnotsInUse(snap),
+        deletedObjNums,
+        // the same memo rule as the mobile eraser: markup + note pairs and commented markups
+        memo: markupsWithMemo(
+          snap.markups,
+          origIdx,
+          pageMarkups.filter((m) => !deletedObjNums.has(m.objNum)),
+          noteThreadsOn(origIdx),
+        ),
+      },
+      trail,
+    )
+    if (plan.skippedMemo && memoNoticeRef.current !== gesture) {
+      memoNoticeRef.current = gesture
+      showNotice(t('inkMemoSkip'))
+    }
+    if (plan.ops.length === 0) return
+    if (plan.redrawsOthers && redrawNoticeRef.current.take(filePath)) {
+      showNotice(t('inkRedrawOthers'))
+    }
+    const applied = applyEditOps(plan.ops, { coalesceKey: gesture })
+    if (applied.failures.length > 0) showNotice(applied.failures[0]!.error)
+  }
+
+  /** A typed annotation text box; false keeps its editor open */
+  const commitInkText = async (origIdx: number, d: FreeTextDrawing): Promise<boolean> => {
+    // glyphs no app font has are refused before the box goes in (spec S9)
+    const drawable = await window.pdfApi
+      .canDrawText(d.text, d.font, d.bold, false)
+      .catch(() => true)
+    if (!drawable) {
+      showNotice(t('inkTextUndrawable'))
+      return false
+    }
+    const plan = applyEditOpsRef.current([
+      { op: 'addDrawing', drawing: { ...d, pageIndex: origIdx } },
+    ])
+    if (plan.failures.length > 0) {
+      showNotice(plan.failures[0]!.error)
+      return false
+    }
+    return true
+  }
+
+  /** Delete the saved pen, shape or text box picked with no tool armed */
+  const deleteInkSel = () => {
+    const sel = inkSel
+    if (!sel) return
+    setInkSel(null)
+    const target = savedDrawnOf(sel.annot)
+    // a moved text box drops its pending move first (one change per saved annotation)
+    const moved = annotMovesRef.current.some(
+      (m) => m.annot.objNum === target.objNum && m.annot.type === target.type,
+    )
+    const plan = applyEditOps([
+      ...(moved ? [{ op: 'clearSavedAnnotMove', annot: target }] : []),
+      { op: 'deleteSavedAnnot', annot: target },
+    ])
+    if (plan.failures.length > 0) showNotice(plan.failures[0]!.error)
+    else showDeletedToast()
+  }
+
+  /** The annotation text boxes of a page as shown now, pending and saved */
+  const textBoxesOf = (origIdx: number): TextBoxItem[] =>
+    textBoxesOnPage({
+      pageIndex: origIdx,
+      drawings,
+      savedAnnots: savedInk.get(origIdx) ?? [],
+      annotDeletes,
+      annotMoves,
+    })
+
+  const selectTextBox = (item: TextBoxItem, x: number, y: number) => {
+    const at = popupPos(x, y)
+    if (item.source.kind === 'pending') {
+      setInkSel(null)
+      setSelected({ kind: 'drawing', id: item.source.id, ...at })
+    } else {
+      setSelected(null)
+      setInkSel({ annot: item.source.annot, ...at })
+    }
+  }
+
+  const moveTextBox = (item: TextBoxItem, dx: number, dy: number) => {
+    const plan = applyEditOps(moveTextBoxOps(item, dx, dy))
+    if (plan.failures.length > 0) showNotice(plan.failures[0]!.error)
+  }
+
+  /** New text, style or width of a text box; false keeps its editor open */
+  const editTextBox = async (
+    item: TextBoxItem,
+    next: { text: string; rect: [number, number, number, number]; style: TextBoxStyle },
+  ): Promise<boolean> => {
+    if (next.text.trim() !== '') {
+      // glyphs no app font has are refused, as for a new box (spec S9)
+      const drawable = await window.pdfApi
+        .canDrawText(next.text, next.style.font, next.style.bold, false)
+        .catch(() => true)
+      if (!drawable) {
+        showNotice(t('inkTextUndrawable'))
+        return false
+      }
+    }
+    const edit = editTextBoxOps(item, next)
+    if (edit.refused) {
+      showNotice(t('inkTextBoxReplied'))
+      return false
+    }
+    if (edit.redrawsOthers && redrawNoticeRef.current.take(filePath)) {
+      showNotice(t('inkRedrawOthers'))
+    }
+    const plan = applyEditOpsRef.current(edit.ops)
+    if (plan.failures.length > 0) {
+      showNotice(plan.failures[0]!.error)
+      return false
+    }
+    // a rewritten saved box lives on as its pending replacement
+    if (item.source.kind === 'saved') setInkSel(null)
+    return true
+  }
+
   /** Render stamps in current page order; page numbers depend on visList, so both preview and save compute fresh */
   const renderStamps = useCallback(
     (cfg: StampConfig, pages: number[]): StampInput[] =>
@@ -7214,7 +7487,16 @@ export default function App() {
         }
         return out
       })
-      drawing = { kind: 'ink', pageIndex: origIdx, color: signColor, width: 1.6, paths }
+      // a hand signature saved as ink carries the signature mark (spec S13), so the
+      // eraser and the lasso leave it alone
+      drawing = {
+        kind: 'ink',
+        pageIndex: origIdx,
+        color: signColor,
+        width: 1.6,
+        paths,
+        signature: true,
+      }
     }
     applyEditOps([{ op: 'addDrawing', drawing }])
     setPendingSign(null)
@@ -8109,7 +8391,7 @@ export default function App() {
       number,
       {
         rects: [number, number, number, number][]
-        annots: (SavedMarkupAnnot | SavedNoteAnnot)[]
+        annots: LocalAnnotDelete['annot'][]
         text: { probe: TextEditInput; rect: [number, number, number, number] }[]
       }
     >()
@@ -8207,7 +8489,13 @@ export default function App() {
         objNum: a.objNum,
         subtype: a.type,
         rect: a.rect,
-        ...('contents' in a ? { contents: a.contents, quadPoints: a.quadPoints } : {}),
+        ...(isSavedDrawnAnnot(a)
+          ? a.contents !== undefined
+            ? { contents: a.contents }
+            : {}
+          : 'contents' in a
+            ? { contents: a.contents, quadPoints: a.quadPoints }
+            : {}),
       }))
       const annotKey = excludedAnnots
         .map((a) => `${a.objNum}:${a.subtype}:${imageRectKey(a.rect)}`)
@@ -9456,6 +9744,7 @@ export default function App() {
     let deletedMarkups = 0
     for (const d of annotDeletes) {
       if (deleted.has(d.annot.pageIndex)) continue // its whole page is already excluded
+      if (isSavedDrawnAnnot(d.annot)) continue // a pen, shape or text box: not counted here
       if ('inReplyTo' in d.annot && d.annot.inReplyTo === null) deletedThreads++
       if (d.annot.type !== 'note') deletedMarkups++
     }
@@ -10444,6 +10733,11 @@ export default function App() {
       if ((e.key === 'Delete' || e.key === 'Backspace') && selected) {
         e.preventDefault()
         deleteSelected()
+        return
+      }
+      if ((e.key === 'Delete' || e.key === 'Backspace') && inkSel) {
+        e.preventDefault()
+        deleteInkSel()
         return
       }
       const inThumbsOrGrid =
@@ -11717,6 +12011,31 @@ export default function App() {
                 )}
                 {markupGroup}
                 <div className="ribbon-sep" />
+                <InkRibbon
+                  tool={drawTool}
+                  prefs={inkPrefs}
+                  disabled={readOnly}
+                  labels={{
+                    pen: t('inkPen'),
+                    penHint: t('inkPenHint'),
+                    penMenu: t('inkPenMenu'),
+                    fountain: t('inkFountain'),
+                    ballpoint: t('inkBallpoint'),
+                    kind: t('inkKind'),
+                    width: t('inkWidth'),
+                    color: t('inkColor'),
+                    highlighter: t('inkHighlighter'),
+                    highlighterHint: t('inkHighlighterHint'),
+                    textBox: t('inkTextBox'),
+                    textBoxHint: t('inkTextBoxHint'),
+                    eraser: t('inkEraser'),
+                    eraserHint: t('inkEraserHint'),
+                    colorNames: inkColorNames(t),
+                  }}
+                  onTool={armInkTool}
+                  onPrefs={setInkPrefs}
+                />
+                <div className="ribbon-sep" />
                 <div className="ribbon-group">
                   <div className="ribbon-group-items">
                     {DRAW_TOOLS.map(({ tool, icon: DrawIcon, key }) => (
@@ -12909,10 +13228,14 @@ export default function App() {
                 onActivate={activateAnnot}
                 onClose={() => setSidebar(null)}
                 onNotice={showNotice}
-                extraItems={suggestionDrafts(highlightPending, highlightSnap.run, t, (origIdx) => {
-                  const visIdx = visList.indexOf(origIdx)
-                  if (visIdx >= 0) scrollToPage(visIdx + 1)
-                })}
+                extraItems={[
+                  ...suggestionDrafts(highlightPending, highlightSnap.run, t, (origIdx) => {
+                    const visIdx = visList.indexOf(origIdx)
+                    if (visIdx >= 0) scrollToPage(visIdx + 1)
+                  }),
+                  // annotation text boxes typed and not saved yet (ink spec S15)
+                  ...pendingFreeTextDrafts(drawings, t),
+                ]}
                 facets={[categoryFacet(t)]}
                 categoryOf={(m) => aiHighlights.subjects.get(m.objNum)}
                 toolbar={
@@ -13297,6 +13620,7 @@ export default function App() {
                 setSelPopup(null)
                 setAskPop(null)
                 setSelected(null)
+                setInkSel(null)
                 clearLineHover()
                 clearBlockHover()
               }}
@@ -13307,10 +13631,12 @@ export default function App() {
                 // in handlePageClick before this runs)
                 if (
                   !(e.target as Element).closest?.(
-                    '.pdf-draw-shape, .pdf-note-pin, .pdf-stamp-preview, .pdf-textedit-preview, .pdf-textinsert-preview, .pdf-textedit-input, .pdf-imgedit-layer, .pdf-imgedit-under, .pdf-del-popup',
+                    '.pdf-draw-shape, .pdf-ink-hit, .pdf-note-pin, .pdf-stamp-preview, .pdf-textedit-preview, .pdf-textinsert-preview, .pdf-textedit-input, .pdf-imgedit-layer, .pdf-imgedit-under, .pdf-del-popup',
                   )
                 )
                   setSelected(null)
+                if (!(e.target as Element).closest?.('.pdf-ink-hit, .pdf-del-popup'))
+                  setInkSel(null)
                 if (!(e.target as Element).closest?.('.pdf-note-pin, .pdf-note-margin')) {
                   setActiveNote(null)
                   // With the note tool armed a click on a page (the draw layer) is a
@@ -13461,6 +13787,7 @@ export default function App() {
                                 rotationDelta={rotDelta(origIdx)}
                                 visible={rowVisible}
                                 onRenderState={pageRenderState}
+                                hiddenAnnotIds={hiddenAnnotsByPage.get(origIdx)}
                               />
                             ))}
                           {livePreview.has(origIdx) &&
@@ -14454,6 +14781,66 @@ export default function App() {
                                 onMove={readOnly ? undefined : moveDrawing}
                                 onResize={readOnly ? undefined : resizeDrawing}
                               />
+                              <InkLayer
+                                geom={geom}
+                                scale={scale}
+                                pageWidth={size.width}
+                                pageHeight={size.height}
+                                tool={readOnly ? null : drawTool}
+                                prefs={inkPrefs}
+                                savedAnnots={(savedInk.get(origIdx) ?? []).filter(
+                                  (a) =>
+                                    a.type !== 'freetext' &&
+                                    !hiddenAnnotsByPage.get(origIdx)?.includes(`${a.objNum}R`),
+                                )}
+                                textBoxes={textBoxesOf(origIdx)}
+                                selectedTextKey={
+                                  selected?.kind === 'drawing'
+                                    ? `P${selected.id}`
+                                    : inkSel?.annot.type === 'freetext' &&
+                                        inkSel.annot.pageIndex === origIdx
+                                      ? `S${inkSel.annot.objNum}`
+                                      : null
+                                }
+                                editTextKey={textEditKey}
+                                onEditTextOpened={() => {
+                                  setTextEditKey(null)
+                                  setSelected(null)
+                                  setInkSel(null)
+                                }}
+                                onSelectText={selectTextBox}
+                                onMoveText={moveTextBox}
+                                onEditText={editTextBox}
+                                selectable={!readOnly && !drawTool && ribbonTab !== 'formDesign'}
+                                selectedSavedKey={
+                                  inkSel?.annot.pageIndex === origIdx
+                                    ? `${inkSel.annot.objNum}:${inkSel.annot.type}`
+                                    : null
+                                }
+                                labels={{
+                                  textPlaceholder: t('inkTextPlaceholder'),
+                                  textDone: t('inkTextDone'),
+                                  textBold: t('inkTextBold'),
+                                  textFont: t('inkTextFont'),
+                                  textSize: t('inkTextSize'),
+                                  textColor: t('inkTextColor'),
+                                  selectSaved: t('inkSelectSaved'),
+                                  textBoxTarget: t('inkTextBoxTarget'),
+                                  textBoxResize: t('inkTextBoxResize'),
+                                  colorNames: inkColorNames(t),
+                                }}
+                                onStroke={(d, startMs, endMs) =>
+                                  commitInkStroke(origIdx, d, startMs, endMs)
+                                }
+                                onEngineNotReady={inkEngineNotReady}
+                                onErase={(trail, gesture) => eraseInk(origIdx, trail, gesture)}
+                                onText={(d) => commitInkText(origIdx, d)}
+                                onPrefs={setInkPrefs}
+                                onSelectSaved={(annot, x, y) => {
+                                  setSelected(null)
+                                  setInkSel({ annot, ...popupPos(x, y) })
+                                }}
+                              />
                               <RedactionLayer
                                 active={
                                   !readOnly && !redactionCopyInFlight && drawTool === 'redact'
@@ -15009,6 +15396,27 @@ export default function App() {
                 onClose={() => setAskPop(null)}
               />
             )}
+            {inkSel && !selected && (
+              <div
+                className="pdf-del-popup"
+                style={{ left: inkSel.x, top: inkSel.y }}
+                role="toolbar"
+              >
+                {inkSel.annot.type === 'freetext' && (
+                  <>
+                    <button type="button" onClick={() => setTextEditKey(`S${inkSel.annot.objNum}`)}>
+                      <IconFormText />
+                      {t('inkTextEdit')}
+                    </button>
+                    <span className="pdf-del-popup-sep" />
+                  </>
+                )}
+                <button type="button" className="pdf-del-popup-danger" onClick={deleteInkSel}>
+                  <IconTrash />
+                  {t('deleteAnnotation')}
+                </button>
+              </div>
+            )}
             {selected && !markupMenu && (
               <div
                 ref={delPopupRef}
@@ -15016,6 +15424,16 @@ export default function App() {
                 style={{ left: selected.x, top: selected.y }}
                 onMouseDown={(e) => e.preventDefault()}
               >
+                {selected.kind === 'drawing' &&
+                  drawings.find((d) => d.id === selected.id)?.input.kind === 'freetext' && (
+                    <>
+                      <button type="button" onClick={() => setTextEditKey(`P${selected.id}`)}>
+                        <IconFormText />
+                        {t('inkTextEdit')}
+                      </button>
+                      <span className="pdf-del-popup-sep" />
+                    </>
+                  )}
                 {selectedStaticTextTarget() && (
                   <>
                     <button

@@ -11,6 +11,7 @@ import {
   type SavedAnnotCounts,
 } from '../../../../../../pdf/src/renderer/annotation-catalog'
 import type { OutlineNode } from '../../../../../../pdf/src/renderer/OutlinePanel'
+import { isSavedDrawnAnnot, isSavedOtherAnnot } from '../../../../../../pdf/src/renderer/edit-state'
 import { pendingNoteKey } from '../../../../../../pdf/src/renderer/note-threads'
 import { renderStaticFormMark } from '../../../../../../pdf/src/renderer/static-form-fill'
 import type { PdfAiDeps } from '../../../../../../pdf/src/renderer/ai/tools'
@@ -152,6 +153,9 @@ function annotationSummaryOf(s: EditSnapshot, counts: SavedAnnotCounts | null): 
   let deletedMarkups = 0
   for (const d of s.annotDeletes) {
     if (s.deleted.has(d.annot.pageIndex)) continue
+    // a pen, shape or text box (ink spec S15), or a stamp, link or other annotation a
+    // margin removal takes (spec S11), is neither a note nor a markup
+    if (isSavedDrawnAnnot(d.annot) || isSavedOtherAnnot(d.annot)) continue
     if (d.annot.type === 'note') {
       if (d.annot.inReplyTo === null) deletedThreads++
     } else deletedMarkups++
