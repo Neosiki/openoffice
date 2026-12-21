@@ -36,5 +36,6 @@ export const ms = {
   musicNoSpeech:
     'Tiada klip yang mengandungi pertuturan, jadi tiada tempat untuk memperlahankan muzik.',
   musicDipFailed: 'Muzik tidak dapat diperlahankan semasa bercakap. {reason}',
-  musicStepChanged: 'Video telah berubah sejak itu, jadi ini tidak dapat dibuat asal.',
+  musicStepChanged:
+    'Video telah berubah sejak itu, jadi langkah ini tidak dapat dibuat asal atau dibuat semula.',
 } satisfies Record<keyof typeof zh, string>

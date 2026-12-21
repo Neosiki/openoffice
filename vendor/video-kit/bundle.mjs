@@ -169,14 +169,24 @@ export const CHANGES = [
       'const value = (globalThis.ieumFilmEdit ?? ((_root, _before, edited) => edited))(root, current.value, applyOps(start, ops), { undo });\n',
   },
   {
+    // and the server says what film the edit was made on, as it wrote it:
+    // with the fitting, and with what another write had put there first
+    name: 'the film an edit was written over',
+    where: 'plugins/film/server/film.mjs',
+    find: /return \{ text: done\.text, rev: done\.rev, view: rebased/g,
+    put: () =>
+      'return { ieumBefore: done.current.value ?? null, text: done.text, rev: done.rev, view: rebased',
+  },
+  {
     // The page works out how to undo an edit from the ops it sent; what the
     // server fitted with them (above) was not in them. Once the edit is
-    // written, the step is made to undo the film the server wrote
+    // written, the step it made (or made again) is made to undo the film the
+    // server wrote, back to the one it wrote it over
     // (`window.ieumStepWritten`, apps/video/host/editor-page.mjs).
     name: "the person's step undoes what was fitted with it",
-    find: /(const ([\w$]+)=\{undo:([\w$]+)\(([\w$]+),([\w$]+),([\w$]+)\),redo:\6,label:[\w$]+,at:Date\.now\(\),[^;]*;[\w$]+\([\w$]+=>([\w$]+)==="do"\?[\s\S]{0,1600}?,([\w$]+)=[\w$]+\.current===0\?([\w$]+)\.value:null;)/g,
-    put: (all, _head, step, inverse, before, after, ops, record, theirs, done) =>
-      `${all}window.ieumStepWritten?.(${step},{record:${record},before:${before},after:${after},theirs:${theirs},rebased:${done}.rebased,ops:${ops},inverse:${inverse}});`,
+    find: /(const ([\w$]+)=\{undo:([\w$]+)\(([\w$]+),([\w$]+),([\w$]+)\),redo:\6,label:[\w$]+,at:Date\.now\(\),[^;]*;[\w$]+\([\w$]+=>([\w$]+)==="do"\?[\w$]+\([\w$]+,\2\):([\w$]+)\?[\s\S]{0,600}?typeof ([\w$]+)\?\.rev!="string"[\s\S]{0,1600}?,[\w$]+=[\w$]+\.current===0\?\9\.value:null;)/g,
+    put: (all, _head, step, inverse, before, _after, ops, record, one, done) =>
+      `${all}window.ieumStepWritten?.(${step},{record:${record},one:${one},done:${done},before:${before},ops:${ops},inverse:${inverse}});`,
   },
   {
     // A step of the app's own (music dipped once speech was heard) goes into

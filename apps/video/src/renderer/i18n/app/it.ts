@@ -35,5 +35,6 @@ export const it = {
   musicNone: 'Questo video non ha musica adattata dall’app.',
   musicNoSpeech: 'Nessuna clip contiene parlato, quindi non c’è dove abbassare la musica.',
   musicDipFailed: 'Impossibile abbassare la musica durante il parlato. {reason}',
-  musicStepChanged: 'Il video è cambiato nel frattempo, quindi non è stato possibile annullare.',
+  musicStepChanged:
+    'Il video è cambiato nel frattempo, quindi questo passaggio non può essere annullato né ripetuto.',
 } satisfies Record<keyof typeof zh, string>

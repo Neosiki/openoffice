@@ -34,5 +34,5 @@ export const th = {
   musicNone: 'วิดีโอนี้ไม่มีเพลงที่แอปปรับให้',
   musicNoSpeech: 'ไม่มีคลิปที่มีเสียงพูด จึงไม่มีช่วงให้ลดเสียงเพลง',
   musicDipFailed: 'ลดเสียงเพลงขณะพูดไม่ได้ {reason}',
-  musicStepChanged: 'วิดีโอเปลี่ยนไปแล้ว จึงเลิกทำไม่ได้',
+  musicStepChanged: 'วิดีโอเปลี่ยนไปแล้ว จึงเลิกทำหรือทำซ้ำขั้นตอนนี้ไม่ได้',
 } satisfies Record<keyof typeof zh, string>

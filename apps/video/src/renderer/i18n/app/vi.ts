@@ -34,5 +34,5 @@ export const vi = {
   musicNone: 'Video này không có nhạc do ứng dụng tự điều chỉnh.',
   musicNoSpeech: 'Không có clip nào có tiếng nói nên không có chỗ để giảm nhạc.',
   musicDipFailed: 'Không thể giảm nhạc khi có người nói. {reason}',
-  musicStepChanged: 'Video đã thay đổi sau đó nên không thể hoàn tác.',
+  musicStepChanged: 'Video đã thay đổi sau đó nên không thể hoàn tác hoặc làm lại bước này.',
 } satisfies Record<keyof typeof zh, string>

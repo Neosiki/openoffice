@@ -34,5 +34,5 @@ export const he = {
   musicNone: 'בסרטון הזה אין מוזיקה שהאפליקציה מתאימה.',
   musicNoSpeech: 'אין קטע עם דיבור, ולכן אין היכן להנמיך את המוזיקה.',
   musicDipFailed: 'לא ניתן היה להנמיך את המוזיקה בזמן דיבור. {reason}',
-  musicStepChanged: 'הסרטון השתנה מאז, ולכן לא ניתן היה לבטל.',
+  musicStepChanged: 'הסרטון השתנה מאז, ולכן אי אפשר לבטל את השלב הזה או לבצע אותו שוב.',
 } satisfies Record<keyof typeof zh, string>

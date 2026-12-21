@@ -36,5 +36,6 @@ export const nl = {
   musicNoSpeech:
     'Geen enkele clip bevat spraak, dus er is geen plek om de muziek zachter te zetten.',
   musicDipFailed: 'De muziek kon bij spraak niet zachter worden gezet. {reason}',
-  musicStepChanged: 'De video is sindsdien gewijzigd, dus dit kon niet ongedaan worden gemaakt.',
+  musicStepChanged:
+    'De video is sindsdien gewijzigd, dus deze stap kan niet ongedaan worden gemaakt of opnieuw worden uitgevoerd.',
 } satisfies Record<keyof typeof zh, string>

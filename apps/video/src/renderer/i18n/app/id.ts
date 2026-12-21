@@ -35,5 +35,6 @@ export const id = {
   musicNoSpeech:
     'Tidak ada klip yang berisi ucapan, jadi tidak ada bagian untuk mengecilkan musik.',
   musicDipFailed: 'Musik tidak dapat dikecilkan saat bicara. {reason}',
-  musicStepChanged: 'Video sudah berubah sejak itu, jadi ini tidak dapat diurungkan.',
+  musicStepChanged:
+    'Video sudah berubah sejak itu, jadi langkah ini tidak dapat diurungkan atau diulang.',
 } satisfies Record<keyof typeof zh, string>

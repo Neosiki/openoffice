@@ -35,5 +35,5 @@ export const en = {
   musicNone: 'This video has no music the app fits.',
   musicNoSpeech: 'No clip has speech, so there is nowhere to lower the music.',
   musicDipFailed: "The music couldn't be lowered under speech. {reason}",
-  musicStepChanged: "The video changed since, so this couldn't be undone.",
+  musicStepChanged: "The video changed since, so this step can't be undone or redone.",
 } satisfies Record<keyof typeof zh, string>

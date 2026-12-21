@@ -16,6 +16,7 @@ import {
   heardSoFar,
   MUSIC_FILE,
   readWaits,
+  WAITING,
   // @ts-expect-error plain JavaScript of the host, without types
 } from '../host/music-fit.mjs'
 // @ts-expect-error plain JavaScript of the host, without types
@@ -64,7 +65,11 @@ let base = ''
 beforeAll(async () => {
   base = await mkdtemp(join(tmpdir(), 'music-fit-'))
 })
-afterAll(() => rm(base, { recursive: true, force: true }))
+afterAll(async () => {
+  // the hearing the last edits asked for runs a moment after them
+  await new Promise((done) => setTimeout(done, 500))
+  await rm(base, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 })
+})
 
 let projects = 0
 /** a project with the talk's files, and what was heard in them so far (file seconds) */
@@ -307,6 +312,88 @@ describe('the dip once speech is heard', () => {
   })
 })
 
+describe('what was heard for some files only', () => {
+  it('does not dip a song waiting for its hearing, in its putting in or in later edits', async () => {
+    const root = await project({ 'assets/talk.mp4': [[5, 10]] })
+    const { edit } = server(root, talk())
+    const added = edit(withKitTune(talk()))
+    expect(readWaits(root)['1'].state).toBe('pending')
+    expect(lineOf(music(added)[0])).toBeNull()
+    const cut = structuredClone(added)
+    cut.tracks[0].clips.pop()
+    const film = edit(cut)
+    expect(music(film)[0].time).toEqual([0, 23])
+    expect(lineOf(music(film)[0])).toBeNull()
+  })
+
+  it('does not dip a song whose hearing failed or was declined, as the film changes', async () => {
+    for (const state of ['failed', 'declined']) {
+      const root = await project({ 'assets/talk.mp4': [[5, 10]] })
+      const { edit } = server(root, talk())
+      const added = edit(withKitTune(talk()))
+      await writeFile(join(root, MUSIC_FILE), JSON.stringify({ dips: { 1: { src: TUNE, state } } }))
+      const cut = structuredClone(added)
+      cut.tracks[0].clips.pop()
+      expect(lineOf(music(edit(cut))[0])).toBeNull()
+    }
+  })
+
+  it('dips a song again once all of it was heard', async () => {
+    const root = await project({ 'assets/talk.mp4': [[5, 10]] })
+    const spans = new Map([
+      ['assets/talk.mp4', [[5, 10]] as [number, number][]],
+      ['assets/rocks.mp4', [] as [number, number][]],
+    ])
+    const { edit, fitting, state } = server(root, talk(), () => ({ kind: 'heard', spans }))
+    edit(withKitTune(talk()))
+    await fitting.settle(root)
+    expect(readWaits(root)['1'].state).toBe('done')
+    const cut = structuredClone(state.film!)
+    cut.tracks[0].clips.pop()
+    expect(lineOf(music(edit(cut))[0])).not.toBeNull()
+  })
+})
+
+describe('a piece of the music tab put in before there is a picture', () => {
+  const tuneAlone = (): Film => ({ stage: { w: 1280, h: 720 }, tracks: [] })
+
+  it('stays as it was put, marked, and a split of it is no new song', async () => {
+    const root = await project()
+    const { edit } = server(root, tuneAlone())
+    const film = edit(withKitTune(tuneAlone()))
+    const [clip] = film.tracks[0].clips
+    expect(clip.attrs).toEqual({ [WAITING]: '1' })
+    expect(clip.time).toEqual([0, 185.006])
+    const split = structuredClone(film)
+    split.tracks[0].clips = [
+      { ...clip, time: [0, 50] },
+      { ...structuredClone(clip), id: 'city-sunshine-2', at: 50, time: [50, 185.006] },
+    ]
+    expect(edit(split)).toEqual(split)
+    expect(existsSync(join(root, MUSIC_FILE))).toBe(false)
+  })
+
+  it('is fitted in the write that brings the picture, and never makes the film longer', async () => {
+    const root = await project()
+    const { edit } = server(root, tuneAlone())
+    const waiting = edit(withKitTune(tuneAlone()))
+    const split = structuredClone(waiting)
+    const [clip] = split.tracks[0].clips
+    split.tracks[0].clips = [
+      { ...clip, time: [0, 50] },
+      { ...structuredClone(clip), id: 'city-sunshine-2', at: 50, time: [50, 185.006] },
+    ]
+    const withPicture = { ...split, tracks: [...talk().tracks, ...split.tracks] }
+    const film = edit(withPicture)
+    const [song, ...more] = music(film)
+    expect(more).toEqual([])
+    expect(song.time).toEqual([0, 48])
+    expect(song.attrs?.['data-ieum-music']).toBe('1')
+    expect(song.attrs?.[WAITING]).toBeUndefined()
+    expect(Math.max(...film.tracks.flatMap((t) => t.clips).map(endOf))).toBe(48)
+  })
+})
+
 describe("the menu's dip", () => {
   const spans = new Map([['assets/talk.mp4', [[5, 10]] as [number, number][]]])
 
@@ -362,49 +449,96 @@ describe("the page's step of an edit the music was fitted in", () => {
   }
   const clip = (id: string, at: number) => ({ id, src: 'assets/a.mp4', at })
 
-  it('undoes the film the server wrote, the clips it fitted among those it touched', () => {
+  type Written = (s: unknown, w: unknown) => void
+  const ops = [{ op: 'props', edits: [{ clip: 'v', prop: 'at', value: 1 }] }]
+
+  it('undoes the film the server wrote back to the one it wrote it over, all it changed', () => {
     const { win } = page()
     const before = { tracks: [{ clips: [clip('v', 0), clip('m', 0)] }] }
-    const after = { tracks: [{ clips: [clip('v', 1), clip('m', 0)] }] }
-    const theirs = { tracks: [{ clips: [clip('v', 1), clip('m', 5), clip('m-2', 9)] }] }
-    const ops = [{ op: 'props', edits: [{ clip: 'v', prop: 'at', value: 1 }] }]
+    const over = { tracks: [{ clips: [clip('v', 0), clip('m', 0)] }] }
+    const value = { tracks: [{ clips: [clip('v', 1), clip('m', 5), clip('m-2', 9)] }] }
     const step = { undo: ['kit'] as unknown[] }
     const asked: unknown[] = []
     const inverse = (...args: unknown[]) => (asked.push(args), ['ours'])
-    const written = win.ieumStepWritten as (s: unknown, w: unknown) => void
-    written(step, { record: 'do', before, after, theirs, rebased: false, ops, inverse })
+    const done = { value, ieumBefore: over, rebased: false }
+    ;(win.ieumStepWritten as Written)(step, { record: 'do', done, before, ops, inverse })
     expect(step.undo).toEqual(['ours'])
     expect(asked).toEqual([
       [
-        before,
-        theirs,
+        over,
+        value,
         [
           ...ops,
+          { op: 'fields', clip: 'v', fields: {} },
           { op: 'fields', clip: 'm', fields: {} },
           { op: 'fields', clip: 'm-2', fields: {} },
         ],
       ],
     ])
     // the server's film is the person's own: not a program's write over their edits
-    expect((win.ieumOwnEdit as (f: unknown) => boolean)(theirs)).toBe(true)
+    expect((win.ieumOwnEdit as (f: unknown) => boolean)(value)).toBe(true)
   })
 
-  it('stays as the page made it when nothing was fitted, for an undo, or after another write', () => {
+  it('works it out also behind another edit being written, and over a write the page had not shown', () => {
+    const { win } = page()
+    const before = { tracks: [{ clips: [clip('v', 0)] }] }
+    // the app dipped the music just before: the server wrote the edit over that film
+    const over = { tracks: [{ clips: [clip('v', 0), clip('m', 3)] }] }
+    const value = { tracks: [{ clips: [clip('v', 1), clip('m', 3)] }] }
+    const asked: unknown[][] = []
+    const inverse = (...args: unknown[]) => (asked.push(args), ['ours'])
+    const step = { undo: ['kit'] }
+    ;(win.ieumStepWritten as Written)(step, {
+      record: 'do',
+      done: { value, ieumBefore: over, rebased: true },
+      before,
+      ops,
+      inverse,
+    })
+    expect(step.undo).toEqual(['ours'])
+    // what the other write did is not taken back with this edit
+    expect(asked[0][0]).toBe(over)
+    expect(asked[0][2]).toEqual([...ops, { op: 'fields', clip: 'v', fields: {} }])
+  })
+
+  it('works it out again when the step is made again, and knows the films of an undo as the own', () => {
     const { win } = page()
     const film = { tracks: [{ clips: [clip('v', 1)] }] }
-    const other = { tracks: [{ clips: [clip('v', 2)] }] }
-    const written = win.ieumStepWritten as (s: unknown, w: unknown) => void
+    const back = { tracks: [{ clips: [clip('v', 0)] }] }
     const inverse = () => ['ours']
-    for (const w of [
-      { record: 'do', after: film, theirs: structuredClone(film), rebased: false },
-      { record: 'undo', after: film, theirs: other, rebased: false },
-      { record: 'do', after: film, theirs: other, rebased: true },
-      { record: 'do', after: film, theirs: null, rebased: false },
-    ]) {
-      const step = { undo: ['kit'] }
-      written(step, { ...w, before: film, ops: [], inverse })
-      expect(step.undo).toEqual(['kit'])
-    }
+    const one = { undo: ['old'] }
+    const fresh = { undo: ['kit'] }
+    const written = win.ieumStepWritten as Written
+    written(fresh, {
+      record: 'redo',
+      one,
+      done: { value: film, ieumBefore: back },
+      before: back,
+      ops,
+      inverse,
+    })
+    expect(one.undo).toEqual(['ours'])
+    const undone = { tracks: [{ clips: [clip('v', 0), clip('m', 2)] }] }
+    const kept = { undo: ['old'] }
+    written(
+      { undo: [] },
+      { record: 'undo', one: kept, done: { value: undone }, before: film, ops, inverse },
+    )
+    expect(kept.undo).toEqual(['old'])
+    expect((win.ieumOwnEdit as (f: unknown) => boolean)(undone)).toBe(true)
+  })
+
+  it('stays as the page made it when the server wrote nothing', () => {
+    const { win } = page()
+    const step = { undo: ['kit'] }
+    ;(win.ieumStepWritten as Written)(step, {
+      record: 'do',
+      done: {},
+      before: { tracks: [] },
+      ops,
+      inverse: () => ['ours'],
+    })
+    expect(step.undo).toEqual(['kit'])
   })
 
   it("keeps the app's dip in the project's history, its undo and redo asked of the parent", async () => {
@@ -438,12 +572,19 @@ describe("the kit's code for it", () => {
     )
   })
 
-  it("has the page's step learn of the film written", () => {
+  it("has the page's step learn of the film written, and the server say what it wrote it over", () => {
     const kit =
-      'const gt={undo:fB(Nt,qe,je),redo:je,label:Te,at:Date.now(),...Dt?{outside:Dt}:{}};B(Be=>Ie==="do"?MS(Be,gt):Be);x=1;const pe={...st,rev:Be.view??Be.rev},Ce=P.current===0?Be.value:null;if(Ce){}'
+      'const gt={undo:fB(Nt,qe,je),redo:je,label:Te,at:Date.now(),...Dt?{outside:Dt}:{}};B(Be=>Ie==="do"?MS(Be,gt):We?qg(Be,We,Ie):Be);const ve=Q.current.then(async()=>{let Be;try{if(Be=await Yn.edit(e,U.current?.rev??null,je,Ie==="undo"),typeof Be?.rev!="string"||!Be.value)throw 1}catch(x){}P.current-=1;const pe={...st,rev:Be.view??Be.rev},Ce=P.current===0?Be.value:null;if(Ce){}'
     const code = withChanges('studio/ui/dist/assets/page.js', kit)
     expect(code).toContain(
-      'window.ieumStepWritten?.(gt,{record:Ie,before:Nt,after:qe,theirs:Ce,rebased:Be.rebased,ops:je,inverse:fB});if(Ce)',
+      'Ce=P.current===0?Be.value:null;window.ieumStepWritten?.(gt,{record:Ie,one:We,done:Be,before:Nt,ops:je,inverse:fB});if(Ce)',
+    )
+    const server = withChanges(
+      'plugins/film/server/film.mjs',
+      'return { text: done.text, rev: done.rev, view: rebased ? 1 : 2 };',
+    )
+    expect(server).toBe(
+      'return { ieumBefore: done.current.value ?? null, text: done.text, rev: done.rev, view: rebased ? 1 : 2 };',
     )
   })
 

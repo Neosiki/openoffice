@@ -35,7 +35,9 @@ import {
   holdMusic,
   insertMusic,
   isManagedMusic,
+  MIN_PIECE,
   musicGroups,
+  pictureEnd,
   spokenInFilm,
 } from './film-sound.mjs'
 import { librarySoundOf } from './sounds.mjs'
@@ -43,6 +45,11 @@ import { DONT_ASK_FILE, HEARD_DIR } from './speech.mjs'
 
 /** where a project keeps what its songs wait for */
 export const MUSIC_FILE = '.ieum/music.json'
+
+/** a piece of the music tab put in while the film had no picture: made a song of the app once it has one */
+export const WAITING = 'data-ieum-music-wait'
+/** a song's id on each of its clips (film-sound.mjs) */
+const GROUP = 'data-ieum-music'
 
 /** the clips hearing passes over: the app's sounds and the songs it fits */
 export const notHeard = (clip) => isManagedMusic(clip) || librarySoundOf(clip?.src) !== null
@@ -144,7 +151,13 @@ function setWaits(root, change) {
 function newlyPut(before, value) {
   const was = new Set(clipsOf(before).map((c) => c.id))
   return clipsOf(value)
-    .filter((c) => !was.has(c.id) && !isManagedMusic(c) && librarySoundOf(c.src)?.kind === 'music')
+    .filter(
+      (c) =>
+        !was.has(c.id) &&
+        !isManagedMusic(c) &&
+        !c.attrs?.[WAITING] &&
+        librarySoundOf(c.src)?.kind === 'music',
+    )
     .sort((a, b) => (a.at ?? 0) - (b.at ?? 0))
 }
 
@@ -183,12 +196,16 @@ export function createMusicFitting({
   showsProject = async () => true,
   log = () => {},
 }) {
-  /** a song put in at `at` (playhead seconds): the fitting, the dip if speech is known, the wait if not */
+  /**
+   * A song put in at `at` (playhead seconds), fitted. It dips at once when all the speech in the film was heard;
+   * else it waits for the hearing (`pending`) and is laid without dips: what was heard of some files would dip it
+   * only in part.
+   */
   function put(root, value, { src, at, kind, fileLength }, heard) {
-    const known = heard.size > 0 ? spokenInFilm(value, heard) : undefined
-    const done = insertMusic(value, { src, fileLength, playhead: at ?? 0, kind, spoken: known })
+    const waits = !allHeard(value, heard)
+    const spoken = !waits && heard.size > 0 ? spokenInFilm(value, heard) : undefined
+    const done = insertMusic(value, { src, fileLength, playhead: at ?? 0, kind, spoken })
     if (done.group !== null) {
-      const waits = !allHeard(done.value, heard)
       setWaits(root, (dips) => ({
         ...dips,
         [done.group]: { src, state: waits ? 'pending' : 'done' },
@@ -198,31 +215,77 @@ export function createMusicFitting({
     return done
   }
 
+  /**
+   * The music tab's pieces in the film, made songs of the app: those just put in, and those put in while the film
+   * had no picture (marked WAITING, which the kit copies to both halves of a split), once it has one. With no
+   * picture there is nothing to fit to: they stay as the person put them, marked.
+   */
+  function putTunes(root, before, value, heard) {
+    const fresh = newlyPut(before, value)
+    const waiting = clipsOf(value).filter((c) => c.attrs?.[WAITING] && !isManagedMusic(c))
+    if (!fresh.length && !waiting.length) return value
+    if (!(pictureEnd(value) >= MIN_PIECE)) {
+      if (!fresh.length) return value
+      const next = structuredClone(value)
+      const ids = new Set(fresh.map((c) => c.id))
+      for (const clip of clipsOf(next)) {
+        if (ids.has(clip.id)) clip.attrs = { ...clip.attrs, [WAITING]: '1' }
+      }
+      return next
+    }
+    // of a piece that waited and was split meanwhile, its first part stands for it
+    const first = new Map()
+    for (const clip of [...waiting].sort((a, b) => (a.at ?? 0) - (b.at ?? 0))) {
+      if (!first.has(clip.src)) first.set(clip.src, clip)
+    }
+    const tunes = [...first.values(), ...fresh].sort((a, b) => (a.at ?? 0) - (b.at ?? 0))
+    const gone = new Set([...waiting, ...fresh].map((c) => c.id))
+    let next = structuredClone(value)
+    for (const track of next.tracks) track.clips = track.clips.filter((c) => !gone.has(c.id))
+    next.tracks = next.tracks.filter((t) => t.clips.length || t.captions)
+    for (const clip of tunes) {
+      const fileLength = lengthOf(clip)
+      if (!fileLength) continue
+      const at = clip.at ?? 0
+      next = put(root, next, { src: clip.src, at, kind: 'library', fileLength }, heard).value
+    }
+    return next
+  }
+
+  /**
+   * Every song fitted to the picture again. A song whose dip is done dips anew where people speak, as far as that
+   * was heard; one that waits for its hearing, or never had one (the person said no, it failed), keeps its dips as
+   * they are: what was heard for other songs is not a dip of its.
+   */
+  function follow(root, value, heard) {
+    const carried = followMusic(value)
+    if (!heard.size) return carried
+    const waits = readWaits(root)
+    const fresh = new Set(
+      musicGroups(carried)
+        .filter((g) => waits[g.id]?.state === 'done' && waits[g.id]?.src === g.src)
+        .map((g) => g.id),
+    )
+    if (!fresh.size) return carried
+    const dipped = followMusic(value, { spoken: spokenInFilm(value, heard) })
+    const ids = (film) => JSON.stringify(clipsOf(film).map((c) => c.id))
+    // the two lay the songs out alike, and differ in the dips alone
+    if (ids(dipped) !== ids(carried)) return carried
+    const anew = new Map(clipsOf(dipped).map((c) => [c.id, c]))
+    for (const track of carried.tracks) {
+      track.clips = track.clips.map((c) =>
+        isManagedMusic(c) && fresh.has(c.attrs[GROUP]) ? anew.get(c.id) : c,
+      )
+    }
+    return carried
+  }
+
   function fit(root, before, edited, { undo = false } = {}) {
     try {
-      let value = edited
       const heard = heardSoFar(root)
-      if (!undo) {
-        for (const clip of newlyPut(before, value)) {
-          const fileLength = lengthOf(clip)
-          if (!fileLength) continue
-          const without = structuredClone(value)
-          for (const track of without.tracks)
-            track.clips = track.clips.filter((c) => c.id !== clip.id)
-          without.tracks = without.tracks.filter((t) => t.clips.length || t.captions)
-          const done = put(
-            root,
-            without,
-            { src: clip.src, at: clip.at ?? 0, kind: 'library', fileLength },
-            heard,
-          )
-          // no picture to put it under: the kit's clip stays as the person put it
-          if (done.group !== null) value = done.value
-        }
-      }
+      const value = undo ? edited : putTunes(root, before, edited, heard)
       if (!clipsOf(value).some(isManagedMusic)) return value
-      const spoken = heard.size > 0 ? spokenInFilm(value, heard) : undefined
-      const fitted = followMusic(value, { spoken })
+      const fitted = follow(root, value, heard)
       // speech not heard yet, in footage new to the film: heard once the edit is written
       if (!allHeard(fitted, heard)) later(root)
       return fitted
@@ -308,7 +371,14 @@ export function createMusicFitting({
       })
     if (result.kind === 'heard') {
       await dipStep(root, result.spans)
-      mark('done')
+      // every song that dips was dipped at all of the speech: from now on it dips anew as the film changes
+      const now = await latest(root)
+      setWaits(root, (dips) => {
+        for (const g of musicGroups(now ?? { tracks: [] })) {
+          if (g.dips || waiting.includes(g.id)) dips[g.id] = { src: g.src, state: 'done' }
+        }
+        return dips
+      })
     } else if (result.kind === 'none' || result.kind === 'off') mark('done')
     else if (result.kind === 'declined') mark('declined')
     else if (result.kind === 'failed') {

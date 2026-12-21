@@ -35,5 +35,6 @@ export const ja = {
   musicNone: 'この動画には、アプリが合わせる音楽がありません。',
   musicNoSpeech: '話し声のあるクリップがないため、音楽を下げる箇所がありません。',
   musicDipFailed: '話す間に音楽を下げられませんでした。{reason}',
-  musicStepChanged: 'その後に動画が変わったため、元に戻せませんでした。',
+  musicStepChanged:
+    'その後に動画が変わったため、この操作は元に戻すこともやり直すこともできません。',
 } satisfies Record<keyof typeof zh, string>

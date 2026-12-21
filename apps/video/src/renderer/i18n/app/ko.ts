@@ -34,5 +34,5 @@ export const ko = {
   musicNone: '이 영상에는 앱이 맞추는 음악이 없습니다.',
   musicNoSpeech: '말소리가 있는 클립이 없어 음악을 줄일 곳이 없습니다.',
   musicDipFailed: '말할 때 음악을 줄이지 못했습니다. {reason}',
-  musicStepChanged: '그 뒤로 영상이 바뀌어 되돌리지 못했습니다.',
+  musicStepChanged: '그 뒤로 영상이 바뀌어 되돌리거나 다시 할 수 없습니다.',
 } satisfies Record<keyof typeof zh, string>

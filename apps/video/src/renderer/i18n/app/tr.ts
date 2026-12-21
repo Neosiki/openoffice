@@ -35,5 +35,6 @@ export const tr = {
   musicNone: 'Bu videoda uygulamanın uyarladığı müzik yok.',
   musicNoSpeech: 'Konuşma içeren klip yok, bu yüzden müziğin kısılacağı bir yer yok.',
   musicDipFailed: 'Konuşma sırasında müzik kısılamadı. {reason}',
-  musicStepChanged: 'Video o zamandan beri değişti, bu yüzden geri alınamadı.',
+  musicStepChanged:
+    'Video o zamandan beri değişti, bu yüzden bu adım geri alınamaz veya yinelenemez.',
 } satisfies Record<keyof typeof zh, string>

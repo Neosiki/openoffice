@@ -36,5 +36,5 @@ export const fr = {
   musicNone: 'Cette vidéo n’a pas de musique ajustée par l’application.',
   musicNoSpeech: 'Aucun clip ne contient de parole : il n’y a rien sous quoi baisser la musique.',
   musicDipFailed: 'Impossible de baisser la musique pendant la parole. {reason}',
-  musicStepChanged: 'La vidéo a changé depuis : impossible d’annuler.',
+  musicStepChanged: 'La vidéo a changé depuis : cette étape ne peut être ni annulée ni rétablie.',
 } satisfies Record<keyof typeof zh, string>

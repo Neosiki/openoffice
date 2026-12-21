@@ -34,5 +34,5 @@ export const ar = {
   musicNone: 'لا يحتوي هذا الفيديو على موسيقى يضبطها التطبيق.',
   musicNoSpeech: 'لا يوجد مقطع فيه كلام، لذا لا يوجد موضع لخفض الموسيقى.',
   musicDipFailed: 'تعذّر خفض الموسيقى أثناء الكلام. {reason}',
-  musicStepChanged: 'تغيّر الفيديو بعد ذلك، لذا تعذّر التراجع.',
+  musicStepChanged: 'تغيّر الفيديو بعد ذلك، لذا لا يمكن التراجع عن هذه الخطوة أو إعادتها.',
 } satisfies Record<keyof typeof zh, string>

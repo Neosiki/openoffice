@@ -31,5 +31,5 @@ export const zh = {
   musicNone: '此视频中没有应用自动调整的音乐。',
   musicNoSpeech: '没有包含说话声的片段，无需调低音乐。',
   musicDipFailed: '无法在说话时调低音乐。{reason}',
-  musicStepChanged: '视频之后已有改动，无法撤销。',
+  musicStepChanged: '视频之后已有改动，无法撤销或重做此步骤。',
 }

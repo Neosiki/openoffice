@@ -35,5 +35,5 @@ export const cs = {
   musicNone: 'Toto video nemá hudbu, kterou aplikace přizpůsobuje.',
   musicNoSpeech: 'Žádný klip neobsahuje řeč, takže není kde hudbu ztišit.',
   musicDipFailed: 'Hudbu se při řeči nepodařilo ztišit. {reason}',
-  musicStepChanged: 'Video se mezitím změnilo, proto to nejde vrátit zpět.',
+  musicStepChanged: 'Video se mezitím změnilo, proto tento krok nejde vrátit zpět ani zopakovat.',
 } satisfies Record<keyof typeof zh, string>

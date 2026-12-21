@@ -37,5 +37,5 @@ export const de = {
     'Kein Clip enthält Sprache, daher gibt es keine Stelle, an der die Musik leiser werden müsste.',
   musicDipFailed: 'Die Musik konnte beim Sprechen nicht leiser gemacht werden. {reason}',
   musicStepChanged:
-    'Das Video wurde seitdem geändert, daher ließ sich das nicht rückgängig machen.',
+    'Das Video wurde seitdem geändert, daher lässt sich dieser Schritt weder rückgängig machen noch wiederholen.',
 } satisfies Record<keyof typeof zh, string>

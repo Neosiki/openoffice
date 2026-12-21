@@ -153,29 +153,34 @@ export function knowOwnEdits(page, kept) {
 
 /**
  * The page's step of an edit undoes what the server wrote for it. The server fits the app's music in the same write
- * (music-fit.mjs), which the ops the page sent do not say: the page's undo, worked out from those ops, would take the
- * edit back and leave the music as it was fitted to it. Once the edit is written, its undo is worked out again from
- * the film written, with every clip the fitting changed among those it touched. The film written is the person's
- * own, not another program's write over theirs. vendor/video-kit/bundle.mjs (CHANGES) calls this.
+ * (music-fit.mjs), which the ops the page sent do not say, and may have written them over a film the page had not
+ * shown yet (the app's own write a moment before). Undone as the page works it out from those ops, the edit would be
+ * taken back and the music left as it was fitted to it, or the undo refused. So once the edit is written (or made
+ * again), its undo is worked out anew: from the film the server wrote it over (`ieumBefore`, vendor/video-kit
+ * CHANGES) to the one it wrote, every clip that differs among those it touched. Each film the server writes for the
+ * person's edits is theirs, not another program's write over them. vendor/video-kit/bundle.mjs (CHANGES) calls this.
  * Runs in the page: nothing outside of the function is there.
  */
 export function fitSteps(page) {
   const rows = (film) =>
     new Map((film?.tracks ?? []).flatMap((t) => t.clips.map((c) => [c.id, JSON.stringify(c)])))
-  page.ieumStepWritten = (step, { record, before, after, theirs, rebased, ops, inverse }) => {
-    if (record !== 'do' || !theirs || rebased) return
-    if (JSON.stringify(theirs) === JSON.stringify(after)) return
-    const was = rows(after)
-    const now = rows(theirs)
-    const fitted = [...new Set([...was.keys(), ...now.keys()])]
+  page.ieumStepWritten = (step, { record, one, done, before, ops, inverse }) => {
+    const written = done?.value
+    if (!written) return
+    page.ieumOwnFilm?.(written)
+    const made = record === 'do' ? step : record === 'redo' ? one : null
+    if (!made) return
+    const over = done.ieumBefore ?? before
+    const was = rows(over)
+    const now = rows(written)
+    const touched = [...new Set([...was.keys(), ...now.keys()])]
       .filter((id) => was.get(id) !== now.get(id))
       .map((clip) => ({ op: 'fields', clip, fields: {} }))
     try {
-      step.undo = inverse(before, theirs, [...ops, ...fitted])
+      made.undo = inverse(over, written, [...ops, ...touched])
     } catch {
       /* the undo the page worked out stays: the server fits the music again as it is undone */
     }
-    page.ieumOwnFilm?.(theirs)
   }
 }
 

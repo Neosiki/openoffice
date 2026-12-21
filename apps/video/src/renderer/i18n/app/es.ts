@@ -35,5 +35,6 @@ export const es = {
   musicNone: 'Este vídeo no tiene música que ajuste la aplicación.',
   musicNoSpeech: 'Ningún clip tiene voz, así que no hay dónde bajar la música.',
   musicDipFailed: 'No se ha podido bajar la música al hablar. {reason}',
-  musicStepChanged: 'El vídeo ha cambiado desde entonces, así que no se ha podido deshacer.',
+  musicStepChanged:
+    'El vídeo ha cambiado desde entonces, así que este paso no se puede deshacer ni rehacer.',
 } satisfies Record<keyof typeof zh, string>
