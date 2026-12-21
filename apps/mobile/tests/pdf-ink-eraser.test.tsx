@@ -3,7 +3,7 @@
 // memo keeping one), and the tool on a page: one press is one undo step, the window remembers
 // its choices, saved strokes and highlights go at once, another app's handwriting cut in part is
 // redrawn after the notice, an annotation with replies goes whole, and the pen's side button
-// erases with this eraser while it is held.
+// erases with this eraser while it is held, whatever tool is chosen.
 import { readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { join, resolve } from 'node:path'
@@ -37,6 +37,7 @@ import {
   loadEraserOptions,
 } from '../src/renderer/editors/pdf/features/ink/eraser/eraserPrefs'
 import { pageInkStrokes } from '../src/renderer/editors/pdf/features/ink/layer'
+import { NATIVE_PEN_ERASER_EVENT } from '../src/renderer/editors/shared/penInput'
 import { linkedNoteOps } from '../src/renderer/editors/pdf/features/annot/noteLink'
 import type { PdfOpenedDocument } from '../src/renderer/editors/pdf/view/model'
 import { openPdfModel } from '../src/renderer/editors/pdf/view/openPdf'
@@ -716,6 +717,63 @@ describe('the eraser tool', () => {
     act(() => void edit.store.undo())
     expect(snapshot(edit).annotDeletes).toEqual([])
   }, 90_000)
+})
+
+describe('the pen’s side button under the other tools', () => {
+  afterEach(() => {
+    window.dispatchEvent(new CustomEvent(NATIVE_PEN_ERASER_EVENT, { detail: { active: false } }))
+  })
+
+  it('erases with the lasso on while the button is held, then the lasso picks again', async () => {
+    const { doc, edit } = await startDoc()
+    mountWorkspace(doc)
+    writeTwo(edit)
+    press('pdf-tool-lasso')
+    const lasso = q('pdf-ink-lasso-layer-0')!
+    const pts = path(client(lasso, 180, 350), client(lasso, 180, 250), 20)
+    pointer(lasso, 'pointerdown', 7, 'pen', pts[0]!, { button: 2, buttons: 2 })
+    for (const p of pts.slice(1))
+      pointer(lasso, 'pointermove', 7, 'pen', p, { button: -1, buttons: 2 })
+    pointer(lasso, 'pointerup', 7, 'pen', pts.at(-1)!, { button: 2, buttons: 0 })
+    const left = snapshot(edit).drawings.map((d) => (d.input as Ink).paths[0]![1])
+    expect(left).toEqual([200])
+    // no loop was drawn by the press
+    expect(q('pdf-ink-lasso-frame-0')).toBeNull()
+    // one undo brings it back
+    act(() => void edit.store.undo())
+    expect(snapshot(edit).drawings).toHaveLength(2)
+    // let go: the pen draws a loop and picks again
+    const loop: [number, number][] = [
+      client(lasso, 40, 230),
+      client(lasso, 320, 230),
+      client(lasso, 320, 170),
+      client(lasso, 40, 170),
+      client(lasso, 40, 230),
+    ]
+    drag(
+      lasso,
+      8,
+      loop.flatMap((pt, i) => (i === 0 ? [pt] : path(loop[i - 1]!, pt, 8).slice(1))),
+    )
+    expect(q('pdf-ink-lasso-frame-0')).not.toBeNull()
+    expect(snapshot(edit).drawings).toHaveLength(2)
+  }, 60_000)
+
+  it('erases under the text highlighter while the app reports the button held', async () => {
+    const { doc, edit } = await startDoc()
+    mountWorkspace(doc)
+    writeTwo(edit)
+    // the page's scale, read from the pen's surface before it goes
+    const pts = path(client(writeLayer(), 180, 230), client(writeLayer(), 180, 170), 10)
+    press('pdf-tool-highlighter')
+    const pageBox = document.querySelector('.m-pdf-ink-erase-anchor')!.parentElement!
+    window.dispatchEvent(new CustomEvent(NATIVE_PEN_ERASER_EVENT, { detail: { active: true } }))
+    pointer(pageBox, 'pointerdown', 9, 'pen', pts[0]!)
+    for (const p of pts.slice(1)) pointer(pageBox, 'pointermove', 9, 'pen', p)
+    pointer(pageBox, 'pointerup', 9, 'pen', pts.at(-1)!)
+    expect(snapshot(edit).drawings.map((d) => (d.input as Ink).paths[0]![1])).toEqual([300])
+    expect(snapshot(edit).markups).toEqual([])
+  }, 60_000)
 })
 
 /**

@@ -3,7 +3,8 @@
 // pen goes over are erased, pending or saved, one press being one undo step; saved ones vanish
 // from the page at once (the frame hides them from the page bitmap). The window ([Eraser]
 // pressed again) chooses whole strokes or parts and what to take, remembered on this device.
-// The pens' side-button eraser uses the same eraser (layer/useInkWriting.tsx).
+// The pen's side button erases with the same eraser under every tool: the pens' surface switches
+// by itself (layer/useInkWriting.tsx), the other tools through eraser/penButtonEraser.tsx.
 import '../eraser/eraser.css'
 import { useCallback, useState } from 'react'
 import type { PdfFeatureContext, PdfFeaturePage } from '../../../edit/types'
@@ -12,13 +13,15 @@ import { EraserPanel } from '../eraser/EraserPanel'
 import type { EraserOptions } from '../eraser/erasePlan'
 import { loadEraserOptions, saveEraserOptions } from '../eraser/eraserPrefs'
 import { InkEraseLayer } from '../eraser/InkEraseLayer'
+import { penButtonPathFor, usePenButtonEraser } from '../eraser/penButtonEraser'
 import { useInkEraser } from '../eraser/useInkEraser'
 import { useInkEngine } from '../layer/useInkWriting'
 import type { InkToolChrome, InkToolModule } from '../types'
 
 function useEraser(ctx: PdfFeatureContext): InkToolChrome {
   const on = ctx.editing && ctx.activeTool === 'eraser'
-  useInkEngine(on)
+  const buttonPath = ctx.editing && penButtonPathFor(ctx.activeTool, ctx.ink.shape !== null)
+  useInkEngine(on || buttonPath)
   const eraser = useInkEraser(ctx)
   const [options, setOptions] = useState<EraserOptions>(loadEraserOptions)
   const change = useCallback((next: EraserOptions) => {
@@ -26,7 +29,9 @@ function useEraser(ctx: PdfFeatureContext): InkToolChrome {
     saveEraserOptions(next)
   }, [])
 
-  if (!on) return {}
+  const anchor = usePenButtonEraser(ctx, eraser, buttonPath)
+
+  if (!on) return anchor ? { renderPageOverlay: anchor } : {}
   const { ink, edits, t } = ctx
   return {
     blocksTextSelection: true,

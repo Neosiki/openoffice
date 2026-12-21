@@ -19,6 +19,12 @@
   pointer-events: none;
 }
 
+.m-pdf-ink-erase-anchor {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
 .m-pdf-ink-eraser {
   display: flex;
   flex-direction: column;
