@@ -45,4 +45,8 @@ export const hi = {
   pdfInkMoreTools: 'और उपकरण',
   pdfInkFold: 'समेटें',
   pdfInkRedrawOthers: 'दूसरे ऐप में लिखी लिखावट थोड़ी अलग दिखेगी।',
+  pdfInkDirectHint: 'पेन लगाते ही लिखना शुरू हो जाता है। उंगली से स्क्रॉल और ज़ूम करें।',
+  pdfInkDirectHintOk: 'समझ गया',
+  pdfInkDirectSigned:
+    'यह दस्तावेज़ प्रमाणपत्र से हस्ताक्षरित है, इसलिए पेन सीधे नहीं लिखता। लिखने के लिए [संपादित करें] पर टैप करें।',
 } as const satisfies Record<keyof typeof zh, string>

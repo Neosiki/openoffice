@@ -45,4 +45,8 @@ export const cs = {
   pdfInkMoreTools: 'Další nástroje',
   pdfInkFold: 'Sbalit',
   pdfInkRedrawOthers: 'Rukopis z jiných aplikací bude vypadat trochu jinak.',
+  pdfInkDirectHint: 'Přiložte pero a hned pište. Prstem posouváte a přibližujete.',
+  pdfInkDirectHintOk: 'Rozumím',
+  pdfInkDirectSigned:
+    'Tento dokument má podpis certifikátem, proto pero nepíše hned. Chcete-li psát, klepněte na [Upravit].',
 } as const satisfies Record<keyof typeof zh, string>

@@ -45,4 +45,8 @@ export const th = {
   pdfInkMoreTools: 'เครื่องมือเพิ่มเติม',
   pdfInkFold: 'ย่อ',
   pdfInkRedrawOthers: 'ลายมือที่เขียนในแอปอื่นจะดูต่างไปเล็กน้อย',
+  pdfInkDirectHint: 'แตะปากกาลงบนหน้าเพื่อเขียนได้ทันที ใช้นิ้วเลื่อนและซูม',
+  pdfInkDirectHintOk: 'เข้าใจแล้ว',
+  pdfInkDirectSigned:
+    'เอกสารนี้มีลายเซ็นใบรับรอง ปากกาจึงไม่เขียนทันที หากต้องการเขียน ให้แตะ [แก้ไข]',
 } as const satisfies Record<keyof typeof zh, string>

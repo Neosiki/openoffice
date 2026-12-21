@@ -45,4 +45,8 @@ export const he = {
   pdfInkMoreTools: 'כלים נוספים',
   pdfInkFold: 'קיפול',
   pdfInkRedrawOthers: 'כתב יד מאפליקציות אחרות ייראה מעט אחרת.',
+  pdfInkDirectHint: 'געו בעט בדף כדי לכתוב מיד. באצבע גוללים ומגדילים.',
+  pdfInkDirectHintOk: 'הבנתי',
+  pdfInkDirectSigned:
+    'המסמך חתום באישור דיגיטלי, ולכן העט לא כותב מיד. כדי לכתוב, הקישו על [ערוך].',
 } as const satisfies Record<keyof typeof zh, string>

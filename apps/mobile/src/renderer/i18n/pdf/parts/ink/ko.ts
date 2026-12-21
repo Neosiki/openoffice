@@ -45,4 +45,7 @@ export const ko = {
   pdfInkMoreTools: '도구 더 보기',
   pdfInkFold: '접기',
   pdfInkRedrawOthers: '다른 앱에서 쓴 필기는 모양이 조금 바뀝니다.',
+  pdfInkDirectHint: '펜을 대면 바로 써집니다. 손가락으로는 넘기고 확대합니다.',
+  pdfInkDirectHintOk: '알겠어요',
+  pdfInkDirectSigned: '인증서로 서명된 문서라 펜으로 바로 쓰지 않습니다. 쓰려면 [편집]을 누르세요.',
 } as const satisfies Record<keyof typeof zh, string>

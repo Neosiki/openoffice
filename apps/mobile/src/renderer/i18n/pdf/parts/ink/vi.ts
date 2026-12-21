@@ -45,4 +45,8 @@ export const vi = {
   pdfInkMoreTools: 'Thêm công cụ',
   pdfInkFold: 'Thu gọn',
   pdfInkRedrawOthers: 'Nét viết tay từ ứng dụng khác sẽ trông hơi khác.',
+  pdfInkDirectHint: 'Chạm bút vào trang để viết ngay. Dùng ngón tay để cuộn và thu phóng.',
+  pdfInkDirectHintOk: 'Đã hiểu',
+  pdfInkDirectSigned:
+    'Tài liệu này có chữ ký chứng thư số nên bút không viết ngay. Để viết, hãy chạm [Chỉnh sửa].',
 } as const satisfies Record<keyof typeof zh, string>

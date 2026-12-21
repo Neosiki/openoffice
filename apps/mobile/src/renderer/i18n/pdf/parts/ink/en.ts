@@ -45,4 +45,8 @@ export const en = {
   pdfInkMoreTools: 'More tools',
   pdfInkFold: 'Fold',
   pdfInkRedrawOthers: 'Handwriting from other apps will look slightly different.',
+  pdfInkDirectHint: 'Touch the pen to the page to write. Use your finger to scroll and zoom.',
+  pdfInkDirectHintOk: 'Got it',
+  pdfInkDirectSigned:
+    'This document has a certificate signature, so the pen does not write right away. To write, tap [Edit].',
 } as const satisfies Record<keyof typeof zh, string>

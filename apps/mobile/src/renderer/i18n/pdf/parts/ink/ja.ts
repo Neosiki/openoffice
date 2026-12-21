@@ -45,4 +45,8 @@ export const ja = {
   pdfInkMoreTools: 'その他のツール',
   pdfInkFold: '閉じる',
   pdfInkRedrawOthers: '他のアプリで書いた手書きは見た目が少し変わります。',
+  pdfInkDirectHint: 'ペンを当てるとすぐに書けます。指ではスクロールと拡大をします。',
+  pdfInkDirectHintOk: 'OK',
+  pdfInkDirectSigned:
+    '証明書で署名された文書のため、ペンですぐには書きません。書くには[編集]をタップしてください。',
 } as const satisfies Record<keyof typeof zh, string>

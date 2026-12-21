@@ -45,4 +45,9 @@ export const es = {
   pdfInkMoreTools: 'Más herramientas',
   pdfInkFold: 'Plegar',
   pdfInkRedrawOthers: 'La escritura hecha en otras aplicaciones cambiará un poco de aspecto.',
+  pdfInkDirectHint:
+    'Apoya el lápiz para escribir al instante. Con el dedo te desplazas y haces zoom.',
+  pdfInkDirectHintOk: 'Entendido',
+  pdfInkDirectSigned:
+    'Este documento tiene una firma con certificado, así que el lápiz no escribe directamente. Para escribir, toca [Editar].',
 } as const satisfies Record<keyof typeof zh, string>

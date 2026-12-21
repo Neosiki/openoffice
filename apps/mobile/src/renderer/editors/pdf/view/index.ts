@@ -17,6 +17,7 @@ export {
   PdfViewer,
   type PdfPageHits,
   type PdfPageOverlayContext,
+  type PdfPenDirect,
   type PdfViewerHandle,
   type PdfViewerProps,
   type PdfViewState,
