@@ -145,6 +145,45 @@ describe('fetching a piece of music', () => {
     expect(fetch).not.toHaveBeenCalled()
   })
 
+  it('reaches nothing that only looks like the release of the app', async () => {
+    const fetch = serves(TUNE)
+    for (const url of [
+      `${MUSIC_RELEASE}../../other/releases/download/x/tune.ogg`,
+      `${MUSIC_RELEASE}video-music-1/%2e%2e/%2e%2e/tune.ogg`,
+      `${MUSIC_RELEASE}video-music-1/..%2f..%2ftune.ogg`,
+      'https://github.com.example.org/pblsketch/openoffice/releases/download/v/tune.ogg',
+      'https://someone@github.com/pblsketch/openoffice/releases/download/v/tune.ogg',
+      'http://github.com/pblsketch/openoffice/releases/download/v/tune.ogg',
+      'https://github.com:8443/pblsketch/openoffice/releases/download/v/tune.ogg',
+      'https://github.com/pblsketch/openoffice/releases/download',
+      'not an address',
+    ]) {
+      const result = await fetcherOf(fetch, { tune: file(TUNE, url) })('tune')
+      expect(result, url).toEqual({ ok: false, reason: 'refused' })
+    }
+    expect(fetch).not.toHaveBeenCalled()
+  })
+
+  it('lets go of a body longer than the file pinned at once', async () => {
+    const cancel = vi.fn(async () => {})
+    let sent = 0
+    // a body that would go on for ever: the fetch stops reading it and tells it to stop sending
+    const body = {
+      cancel,
+      async *[Symbol.asyncIterator]() {
+        for (;;) {
+          sent++
+          yield new Uint8Array(TUNE.subarray(0, 30_000))
+        }
+      },
+    }
+    const fetch = vi.fn(async () => ({ ok: true, body }) as unknown as Response)
+    expect(await fetcherOf(fetch)('tune')).toEqual({ ok: false, reason: 'mismatch' })
+    expect(cancel).toHaveBeenCalled()
+    expect(sent).toBeLessThan(5)
+    expect(kept()).toEqual([])
+  })
+
   it('fetches nothing that is not listed, nor by a name that is no name', async () => {
     const fetch = serves(TUNE)
     const fetchMusic = fetcherOf(fetch)

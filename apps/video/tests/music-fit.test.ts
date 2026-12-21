@@ -13,14 +13,13 @@ import { fitSteps, knowOwnEdits, ownSteps, stepsInTurn } from '../host/editor-pa
 import { holdMusic, musicGroups } from '../host/film-sound.mjs'
 import {
   createMusicFitting,
-  heardSoFar,
   MUSIC_FILE,
   readWaits,
   WAITING,
   // @ts-expect-error plain JavaScript of the host, without types
 } from '../host/music-fit.mjs'
 // @ts-expect-error plain JavaScript of the host, without types
-import { HEARD_DIR } from '../host/speech.mjs'
+import { createSpeechHearing, HEARD_DIR, heardSoFar } from '../host/speech.mjs'
 
 type Clip = {
   id: string
@@ -73,10 +72,13 @@ afterAll(async () => {
 
 let projects = 0
 /** a project with the talk's files, and what was heard in them so far (file seconds) */
-async function project(heard: Record<string, [number, number][]> = {}): Promise<string> {
+async function project(
+  heard: Record<string, [number, number][]> = {},
+  more: string[] = [],
+): Promise<string> {
   const root = join(base, `p${++projects}`)
   await mkdir(join(root, 'assets'), { recursive: true })
-  for (const name of ['talk.mp4', 'rocks.mp4']) {
+  for (const name of ['talk.mp4', 'rocks.mp4', ...more]) {
     await writeFile(join(root, 'assets', name), `the picture of ${name}`)
   }
   let n = 0
@@ -224,6 +226,82 @@ describe('an edit of the picture', () => {
     expect(heardSoFar(root)).toEqual(new Map([['assets/talk.mp4', [[1, 2]]]]))
     await writeFile(join(root, 'assets', 'talk.mp4'), 'another recording')
     expect(heardSoFar(root)).toEqual(new Map())
+  })
+})
+
+describe('which clips the music waits on', () => {
+  it('reads what was heard in a file whose name has % or # in it', async () => {
+    const odd = (src: string): Film => ({
+      stage: { w: 1280, h: 720 },
+      tracks: [{ clips: [{ id: 'one', src, time: [0, 20] }] }],
+    })
+    for (const name of ['50% take.mp4', 'take #2.mp4']) {
+      const src = `assets/${name}`
+      const root = await project({ [src]: [[5, 10]] }, [name])
+      const { edit } = server(root, odd(src))
+      const film = edit(withKitTune(odd(src)))
+      expect(music(film)[0].time).toEqual([0, 20])
+      expect(lineOf(music(film)[0])).not.toBeNull()
+      expect(readWaits(root)['1'].state).toBe('done')
+    }
+  })
+
+  it('waits on every kind of video the kit plays, not only the common ones', async () => {
+    const root = await project({ 'assets/talk.mp4': [[5, 10]], 'assets/rocks.mp4': [] }, [
+      'old.ogv',
+    ])
+    const withOld = (): Film => {
+      const film = talk()
+      film.tracks.push({ clips: [{ id: 'old', src: 'assets/old.ogv', time: [0, 5] }] })
+      return film
+    }
+    const { edit } = server(root, withOld())
+    edit(withKitTune(withOld()))
+    expect(readWaits(root)['1'].state).toBe('pending')
+  })
+
+  it('stops looking at a video once it is found to have no sound', async () => {
+    const root = await project({ 'assets/talk.mp4': [[5, 10]], 'assets/rocks.mp4': [] }, [
+      'silent.mp4',
+    ])
+    const probed: string[] = []
+    let models = 0
+    let film: Film | null = talk()
+    const fitting = createMusicFitting({
+      heardSpeech: createSpeechHearing({
+        askShell: async () => {
+          throw new Error('nothing is to be heard')
+        },
+        ffmpeg: () => ({ done: Promise.resolve() }),
+        available: true,
+        probe: async (_root: string, src: string) => {
+          probed.push(src)
+          return { audio: src !== 'assets/silent.mp4' }
+        },
+      }),
+      latest: async () => film,
+      step: async () => null,
+      hasModel: async () => {
+        models++
+        return true
+      },
+      showsProject: async () => true,
+    })
+    const edit = (next: Film) => (film = fitting.fit(root, film, next))
+    const laid = edit(withKitTune(talk()))
+    expect(readWaits(root)['1'].state).toBe('done')
+    const withSilent = (): Film => {
+      const next = structuredClone(laid)
+      next.tracks.push({ clips: [{ id: 'quiet', src: 'assets/silent.mp4', time: [0, 5] }] })
+      return next
+    }
+    for (let i = 0; i < 3; i++) {
+      edit(withSilent())
+      await new Promise((wait) => setTimeout(wait, 300))
+      await fitting.settle(root)
+    }
+    expect(probed).toEqual(['assets/silent.mp4'])
+    expect(models).toBe(0)
   })
 })
 

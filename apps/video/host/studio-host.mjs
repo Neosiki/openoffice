@@ -78,10 +78,9 @@ hearWith((await fromKit('studio/server/providers/local.mjs')).default, {
   ffmpeg,
   available: canHear,
 })
-const { clipKind } = await fromKit('plugins/film/lib/film-core.mjs')
 const { probe } = await fromKit('studio/server/derived.mjs')
 music = createMusicFitting({
-  heardSpeech: createSpeechHearing({ askShell, ffmpeg, available: canHear, clipKind, probe }),
+  heardSpeech: createSpeechHearing({ askShell, ffmpeg, available: canHear, probe }),
   latest: (root) => editor.latest(root),
   step: (args) => editor.step(args),
   // the tab showing the project hears of it: a step for its undo, a hearing that failed

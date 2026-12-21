@@ -1,7 +1,8 @@
 /**
  * Background music the app fits to a film: where its clips sit, how they fade, and how far they dip while people
- * speak. Pure: no file, no clock, no kit. Every function takes a film's value (`{ tracks }`, the kit's) and returns a
- * new one; what it is given is left as it was.
+ * speak. Pure: no clock, no kit, and no file but the app's list of sounds (sounds.mjs), which tells its own sounds
+ * from the person's. Every function takes a film's value (`{ tracks }`, the kit's) and returns a new one; what it is
+ * given is left as it was.
  *
  *   insertMusic(value, { src, fileLength, playhead, kind, spoken?, media? }) -> { value, group }
  *       puts a song in from the playhead (or 0) to the end of the picture, repeated or cut, faded, at MUSIC_LEVEL;
@@ -11,6 +12,7 @@
  *   dipMusic(value, spoken, { force?, media? }) writes the dips while people speak on every song that still dips;
  *       `force` (a group id, a list of them, or true) dips a stopped song again, keeping its whole-clip level.
  *   spokenInFilm(value, heard, { media? })      where people speak in the film, from what was heard in each file.
+ *   canHoldSpeech(clip, track)                  whether people may be heard speaking in a clip: the one rule of it.
  *   musicGroups(value, { media? })              each managed song: id, src, kind, follows, dips, stoppedBy, clips.
  *   holdMusic(value, group, 'length'|'volume')  stops one side of a song from outside (a dip taken back).
  *   pictureEnd(value, { media? })               the end of the film's picture: what music is fitted to.
@@ -37,6 +39,7 @@
  * 0 or as written; shortened as the kit shortens them) and the dip line (every point on the line written, each
  * written point inside it there) it was given; otherwise the song stops dipping.
  */
+import { librarySoundOf } from './sounds.mjs'
 
 /** the share of its own level a song is laid at, under people's voices */
 export const MUSIC_LEVEL = 0.35
@@ -126,7 +129,7 @@ const extOf = (src) => {
   return dot > 0 ? s.slice(dot + 1).toLowerCase() : ''
 }
 /** 'sound', 'video', 'still', 'page' or null, as the kit's kindOf: a video's sound alone is a sound */
-function kindOf(clip) {
+export function kindOf(clip) {
   if (/\.html?$/i.test(String(clip?.src ?? ''))) return 'page'
   const ext = extOf(clip?.src)
   if (STILL_EXT.has(ext)) return 'still'
@@ -135,6 +138,21 @@ function kindOf(clip) {
 }
 
 export const isManagedMusic = (clip) => typeof clip?.attrs?.[ATTR.group] === 'string'
+
+/**
+ * Whether people may be heard speaking in `clip` on `track`: a video or a sound that plays, on a track that is heard
+ * (not muted, not hidden; captions are no sound). Never a clip turned off, muted or at volume 0, the app's music it
+ * fits, or a sound of the app's library (its effects and music). The one rule of it: what is heard for music
+ * (speech.mjs), what music waits for (music-fit.mjs) and where it dips (spokenInFilm). A video file with no sound in
+ * it is told only by looking into the file (speech.mjs).
+ */
+export function canHoldSpeech(clip, track) {
+  if (!clip || track?.captions || track?.muted || track?.hidden) return false
+  if (clip.disabled || clip.muted || (clip.volume !== undefined && !(clip.volume > 0))) return false
+  if (isManagedMusic(clip) || librarySoundOf(clip.src) !== null) return false
+  const kind = kindOf(clip)
+  return kind === 'video' || kind === 'sound'
+}
 
 /** where a clip is: on the film [at, end), in its file [from, to); null when its end is not known */
 function placed(clip, media) {
@@ -543,6 +561,34 @@ function endAt(p, t, fadeOut) {
   return true
 }
 
+/**
+ * A song kept from reaching past the picture's end `E` and nothing else: pieces past it go, one across it ends there
+ * with the song's fade out. The pieces left, in order.
+ */
+function cutAtPicture(g, E, fadeOut) {
+  const left = []
+  for (const p of g.pieces) {
+    if (p.end <= E + EPS) left.push(p)
+    else if (p.at < E - EPS && endAt(p, E, fadeOut)) {
+      p.clip.attrs[ATTR.clip] = clipRecord(p)
+      left.push(p)
+    } else removeClip(p)
+  }
+  return left
+}
+
+/**
+ * A song on a locked track, which the app otherwise leaves as it is: cut at the picture's end, as music never makes
+ * the film longer than its picture. What it is written to span follows the cut, so it follows again once unlocked.
+ */
+function cutLocked(g, E) {
+  if (!g.pieces.some((p) => p.end > E + EPS)) return
+  const left = cutAtPicture(g, E, groupFades(g)[1])
+  if (!left.length) return
+  const total = tidy(left.reduce((sum, p) => sum + (p.to - p.from) / p.speed, 0))
+  for (const p of left) p.clip.attrs[ATTR.span] = write(left[0].at, left.at(-1).end, E, total)
+}
+
 /** the song's clips laid out anew; the level and a hand-drawn line come from the piece that played there */
 function relay(value, g, canon, keepLines) {
   const old = g.pieces
@@ -643,7 +689,10 @@ function refit(source, { follow, spoken, force, media }) {
   const emptied = new Set(value.tracks.filter((t) => t.clips.some(isManagedMusic)))
   const speech = spoken ? bridge(spoken, DIP_BRIDGE) : null
   for (const g of readGroups(value)) {
-    if (g.locked) continue
+    if (g.locked) {
+      if (follow) cutLocked(g, E)
+      continue
+    }
     const holds = detectHolds(g, E)
     const forced = isForced(force, g.id)
     if (forced) holds.delete('volume')
@@ -670,14 +719,7 @@ function refit(source, { follow, spoken, force, media }) {
       }
     } else if (follow) {
       // a stopped song is never lengthened or moved, only kept from reaching past the picture
-      pieces = []
-      for (const p of g.pieces) {
-        if (p.end <= E + EPS) pieces.push(p)
-        else if (p.at < E - EPS && endAt(p, E, fades[1])) {
-          p.clip.attrs[ATTR.clip] = clipRecord(p)
-          pieces.push(p)
-        } else removeClip(p)
-      }
+      pieces = cutAtPicture(g, E, fades[1])
     }
     if (!pieces.length) continue
     if (!keepsVolume) for (const p of pieces) setDip(p, spans)
@@ -724,7 +766,10 @@ export function insertMusic(
   const emptied = new Set(value.tracks.filter((t) => t.clips.some(isManagedMusic)))
   const groups = readGroups(value)
   for (const g of groups) {
-    if (g.locked) continue
+    if (g.locked) {
+      cutLocked(g, E)
+      continue
+    }
     const holds = detectHolds(g, E)
     const fadeOut = groupFades(g)[1]
     const left = []
@@ -823,20 +868,19 @@ export function musicGroups(value, { media } = {}) {
 
 /**
  * Where people speak in the film now, from what was heard in each file (`heard`: a Map or object of file ->
- * [[from, to], ...] in the file's seconds), through the clips that play it: heard clips only (not turned off, not
- * silent, not on a muted track), never managed music.
+ * [[from, to], ...] in the file's seconds), through the clips that play it: only clips that can hold speech
+ * (canHoldSpeech).
  * @returns {[number, number][]} film seconds, in order, overlapping ones joined
  */
 export function spokenInFilm(value, heard, { media } = {}) {
   const spansOf = (src) => (heard instanceof Map ? heard.get(src) : heard?.[src])
   const out = []
   for (const track of value.tracks) {
-    if (track.captions || track.muted) continue
     for (const clip of track.clips) {
-      if (isManagedMusic(clip) || clip.disabled || clip.volume === 0) continue
+      if (!canHoldSpeech(clip, track)) continue
       const spans = spansOf(clip.src)
       const p = Array.isArray(spans) ? placed(clip, media) : null
-      if (!p || (p.kind !== 'video' && p.kind !== 'sound')) continue
+      if (!p) continue
       for (const [a, b] of spans) {
         const lo = Math.max(a, p.from)
         const hi = Math.min(b, p.to)

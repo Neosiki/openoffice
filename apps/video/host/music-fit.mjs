@@ -31,9 +31,10 @@
  * A dip made after hearing is a step of its own (`step`), told to the page (`tell`) so its undo takes it back. Undone,
  * that song stops dipping for good (as if its volume had been changed by hand) until the menu or the AI asks again.
  */
-import { mkdirSync, readFileSync, readdirSync, renameSync, statSync, writeFileSync } from 'node:fs'
-import { dirname, isAbsolute, join, relative, resolve } from 'node:path'
+import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
+import { dirname, join } from 'node:path'
 import {
+  canHoldSpeech,
   dipMusic,
   followMusic,
   holdMusic,
@@ -45,7 +46,7 @@ import {
   spokenInFilm,
 } from './film-sound.mjs'
 import { librarySoundOf } from './sounds.mjs'
-import { DONT_ASK_FILE, HEARD_DIR } from './speech.mjs'
+import { heardSoFar } from './speech.mjs'
 
 /** where a project keeps what its songs wait for */
 export const MUSIC_FILE = '.ieum/music.json'
@@ -55,75 +56,8 @@ export const WAITING = 'data-ieum-music-wait'
 /** a song's id on each of its clips (film-sound.mjs) */
 const GROUP = 'data-ieum-music'
 
-/** the clips hearing passes over: the app's sounds and the songs it fits */
-export const notHeard = (clip) => isManagedMusic(clip) || librarySoundOf(clip?.src) !== null
-
 const clipsOf = (value) => (value?.tracks ?? []).flatMap((t) => t.clips ?? [])
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b)
-
-/** `src`'s file in the project, or null when it is not inside it */
-function fileIn(root, src) {
-  if (typeof src !== 'string' || !src) return null
-  const file = resolve(root, decodeURI(src.split('#')[0]))
-  const rel = relative(resolve(root), file)
-  return !rel || rel.startsWith('..') || isAbsolute(rel) ? null : file
-}
-
-/** words as [start, end] seconds of their file, those that touch or overlap as one (as speech.mjs reads them) */
-function spansOf(words) {
-  const out = []
-  for (const { start, end } of [...words].sort((a, b) => a.start - b.start)) {
-    if (!(Number.isFinite(start) && Number.isFinite(end) && end > start)) continue
-    const last = out.at(-1)
-    if (last && start <= last[1]) last[1] = Math.max(last[1], end)
-    else out.push([start, end])
-  }
-  return out
-}
-
-/* ── what was heard, read as an edit is written ──────────────────────────── */
-
-/** files of what was heard, as last parsed: by path, with the size and time they were parsed at */
-const parsed = new Map()
-
-/**
- * What was heard in the project's media so far (speech.mjs keeps it in HEARD_DIR, one file per media file, with the
- * size and time of the file it was heard from): file -> [[from, to], ...] in that file's seconds. Read at once, as
- * an edit is being written; a media file changed since it was heard counts as not heard.
- */
-export function heardSoFar(root) {
-  const dir = join(root, HEARD_DIR)
-  const dontAsk = resolve(root, DONT_ASK_FILE)
-  let names
-  try {
-    names = readdirSync(dir)
-  } catch {
-    return new Map()
-  }
-  const out = new Map()
-  for (const name of names) {
-    const file = join(dir, name)
-    if (!name.endsWith('.json') || resolve(file) === dontAsk) continue
-    let kept
-    try {
-      const now = statSync(file)
-      const was = parsed.get(file)
-      if (was && was.size === now.size && was.mtimeMs === now.mtimeMs) kept = was.kept
-      else {
-        kept = JSON.parse(readFileSync(file, 'utf8'))
-        parsed.set(file, { size: now.size, mtimeMs: now.mtimeMs, kept })
-      }
-    } catch {
-      continue
-    }
-    const media = fileIn(root, kept?.src)
-    if (!media || !Array.isArray(kept.words)) continue
-    const now = statSync(media, { throwIfNoEntry: false })
-    if (!now || now.size !== kept.size || now.mtimeMs !== kept.mtimeMs) continue
-    out.set(kept.src, spansOf(kept.words))
-  }
-  return out
-}
 
 /* ── what songs wait for, kept beside the film ───────────────────────────── */
 
@@ -173,19 +107,14 @@ function lengthOf(clip) {
   return Number.isFinite(ms) && ms > 0 ? ms / 1000 : null
 }
 
-/** whether every clip that may hold speech was heard: then a song put in now dips at once */
+/**
+ * whether every clip that can hold speech (canHoldSpeech) was heard, or found to have no sound (speech.mjs): then a
+ * song put in now dips at once
+ */
 function allHeard(value, heard) {
   for (const track of value.tracks ?? []) {
-    if (track.muted || track.hidden || track.captions) continue
     for (const clip of track.clips) {
-      if (notHeard(clip) || clip.disabled || clip.muted || clip.volume === 0) continue
-      if (
-        !/\.(mp4|m4v|mov|webm|mkv|avi|mts|m2ts|mpg|mpeg|mp3|m4a|wav|aac|ogg|oga|opus|flac|aiff?|caf|weba)(#|$)/i.test(
-          clip.src,
-        )
-      )
-        continue
-      if (!heard.has(clip.src)) return false
+      if (canHoldSpeech(clip, track) && !heard.has(clip.src)) return false
     }
   }
   return true
@@ -382,10 +311,13 @@ export function createMusicFitting({
     if (!waiting.length) {
       // footage new to the film: heard only when the model is here (never asked for), and only for songs that dip
       if (![...groups.values()].some((g) => g.dips)) return
-      if (allHeard(value, heardSoFar(root)) || !(await hasModel())) return
+      if (allHeard(value, heardSoFar(root))) return
+      // nothing left to hear (a video without sound is found so once, and kept as heard): no model to ask about
+      if (heardSpeech.toHear && !(await heardSpeech.toHear(root, { film: value })).length) return
+      if (!(await hasModel())) return
     }
     if (!(await showsProject(root))) return
-    const result = await heardSpeech(root, { film: value, exclude: notHeard, explicit: false })
+    const result = await heardSpeech(root, { film: value, explicit: false })
     const mark = (state) =>
       setWaits(root, (dips) => {
         for (const id of waiting) if (dips[id]) dips[id] = { ...dips[id], state }
@@ -442,7 +374,7 @@ export function createMusicFitting({
     const groups = value ? musicGroups(value) : []
     if (!groups.length) return { kind: 'noMusic' }
     const picked = groups.filter((g) => g.clips.some((id) => clips.includes(id))).map((g) => g.id)
-    const result = await heardSpeech(root, { film: value, exclude: notHeard, explicit: true })
+    const result = await heardSpeech(root, { film: value, explicit: true })
     if (result.kind !== 'heard') return result
     const done = await dipStep(root, result.spans, {
       force: picked.length ? picked : undefined,

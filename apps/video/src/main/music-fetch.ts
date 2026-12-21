@@ -17,6 +17,31 @@ import { join } from 'node:path'
 
 /** Where every piece is fetched from: the app's releases on GitHub. */
 export const MUSIC_RELEASE = 'https://github.com/pblsketch/openoffice/releases/download/'
+const RELEASE = new URL(MUSIC_RELEASE)
+
+/**
+ * Whether `url` is a file of the app's releases: https, github.com itself (no other port, no user), and a path
+ * under the releases' that, read as an address reads it, stays there (no `..`, written or escaped).
+ */
+export function isReleaseFile(url: string): boolean {
+  let address: URL
+  try {
+    address = new URL(url)
+  } catch {
+    return false
+  }
+  if (address.protocol !== 'https:' || address.origin !== RELEASE.origin) return false
+  if (address.username || address.password) return false
+  const path = address.pathname
+  if (!path.startsWith(RELEASE.pathname) || path.length === RELEASE.pathname.length) return false
+  let read: string
+  try {
+    read = decodeURIComponent(path)
+  } catch {
+    return false
+  }
+  return !url.includes('..') && !read.split(/[/\\]/).includes('..')
+}
 
 /** A piece's file as sounds.json pins it. */
 export interface MusicFile {
@@ -134,9 +159,11 @@ async function fetchOne(
 ): Promise<MusicFetchResult> {
   const path = join(dir, `${slug}${EXTENSION}`)
   if (await isThere(path, file)) return OK
-  if (!from && !file.url.startsWith(MUSIC_RELEASE)) return failed('refused')
+  if (!from && !isReleaseFile(file.url)) return failed('refused')
   // opened only when it is read, so a file that is not there is a failure like any other
   let chunks: () => AsyncIterable<Uint8Array>
+  /** the connection let go of, once what came is not wanted */
+  let letGo = async (): Promise<void> => {}
   if (from) chunks = () => createReadStream(join(from, `${slug}${EXTENSION}`))
   else {
     let response: Response
@@ -149,8 +176,10 @@ async function fetchOne(
       return failed('offline')
     }
     if (!response.ok || !response.body) return failed('refused')
-    const body = response.body as unknown as AsyncIterable<Uint8Array>
+    const stream = response.body
+    const body = stream as unknown as AsyncIterable<Uint8Array>
     chunks = () => body
+    letGo = () => stream.cancel().catch(() => {})
   }
   await mkdir(dir, { recursive: true })
   const part = `${path}.part`
@@ -158,10 +187,13 @@ async function fetchOne(
   try {
     right = await written(part, chunks, file)
   } catch {
+    await letGo()
     await rm(part, { force: true })
     return failed('offline')
   }
   if (!right) {
+    // more than the file pinned, or another file: nothing more of it is read
+    await letGo()
     await rm(part, { force: true })
     return failed('mismatch')
   }

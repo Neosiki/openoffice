@@ -13,13 +13,14 @@
  *
  * Music that steps back while people speak (`createSpeechHearing`):
  *
- *   const heardSpeech = createSpeechHearing({ askShell, ffmpeg, available, clipKind, probe })
+ *   const heardSpeech = createSpeechHearing({ askShell, ffmpeg, available, probe })
  *   await heardSpeech(root, { film, exclude, explicit, signal })
- *     film      the film's value as read (`{ tracks }`); heard are the clips of
- *               a sound or a video on a track neither muted nor hidden, not
- *               turned off, muted or at volume 0, whose file has sound
- *     exclude   (clip) => true for a clip not to hear: library music and sound
- *               effects, the music the app lays down
+ *     film      the film's value as read (`{ tracks }`); heard are the clips
+ *               that can hold speech (film-sound.mjs canHoldSpeech: a sound or
+ *               a video on a track neither muted nor hidden, not turned off,
+ *               muted or at volume 0, not the app's own sounds or music) whose
+ *               file has sound
+ *     exclude   (clip) => true for another clip not to hear
  *     explicit  the person or the AI asked for it (the menu, a tool); without
  *               it, it was asked for by music going in
  *     → { kind: 'heard', spans }  spans: Map of each heard clip's `src` to
@@ -33,6 +34,8 @@
  *                                 not explicit, before in this project
  *     → { kind: 'failed', reason } a sentence to show once; nothing is changed
  *     → { kind: 'stopped' }       `signal` called it off
+ *   await heardSpeech.toHear(root, { film, exclude })
+ *     the files of those clips not heard yet, without hearing or asking
  *
  * Asking: with no model on this computer, the person is asked the question of
  * automatic captions. A no is kept in the project (DONT_ASK_FILE); music going
@@ -41,7 +44,10 @@
  *
  * What is heard is kept in the project (HEARD_DIR, one file per media file,
  * with the size and time of the file it was heard from) and not heard again
- * while the file stays the same. It is not kept beside the media file, where
+ * while the file stays the same; `heardSoFar` reads it at once, for an edit
+ * being written. A video found to have no sound is kept there too, as one in
+ * which nothing is said (`silent`), so it is not looked into again; captions
+ * still hear it for themselves. It is not kept beside the media file, where
  * the kit makes captions from: the kit puts a caption track on a film with none
  * as soon as anything in it has words there (caption-tracks.mjs
  * syncSpeechCaptions), and no captions come of music. When captions are asked
@@ -50,9 +56,11 @@
  * way.
  */
 import { createHash } from 'node:crypto'
-import { mkdir, mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises'
+import { readdirSync, readFileSync, statSync } from 'node:fs'
+import { mkdir, mkdtemp, rm, stat, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { dirname, isAbsolute, join, relative, resolve } from 'node:path'
+import { dirname, join, resolve, sep } from 'node:path'
+import { canHoldSpeech, kindOf } from './film-sound.mjs'
 
 /** the only thing the kit's "local" service makes here, and with what */
 const MODELS = { asr: [{ id: 'cohere-transcribe-2-nano', name: 'Cohere Transcribe 2 Nano' }] }
@@ -67,32 +75,106 @@ export const DECLINED = '[declined] '
 /** each hearing's number with the shell, for captions and music alike */
 let runs = 0
 
-/** `src`'s file in the project, or null when it is not inside it */
-function fileOf(root, src) {
-  if (typeof src !== 'string' || !src) return null
-  const file = resolve(root, src)
-  const rel = relative(resolve(root), file)
-  return !rel || rel.startsWith('..') || isAbsolute(rel) ? null : file
+/** a src with a scheme (https:, data:) is an address, not a file of the project (the kit's film-doc.mjs) */
+const ADDRESS = /^[a-z][a-z0-9+.-]*:/i
+
+/**
+ * A clip's file in the project, as the kit finds it (film-doc.mjs srcHref, then media-links.mjs fileOf): `src` is
+ * the file's path, its `%`, `#` and `?` escaped to make it an address, read as one from the project's folder, and
+ * its escapes read back. Null for an address, or a path that leads out of the project.
+ */
+export function srcFile(root, src) {
+  if (typeof src !== 'string' || !src || ADDRESS.test(src)) return null
+  let path
+  try {
+    const href = src.replace(/[%#?]/g, (c) => encodeURIComponent(c))
+    path = new URL(href, 'http://film/').pathname.replace(/(?:%[0-9a-f]{2})+/gi, (m) => {
+      try {
+        return decodeURIComponent(m)
+      } catch {
+        return m
+      }
+    })
+  } catch {
+    return null
+  }
+  const home = resolve(root)
+  const file = resolve(join(home, path))
+  return file.startsWith(home + sep) ? file : null
 }
 
 const keptFile = (root, src) =>
   join(root, HEARD_DIR, `${createHash('sha256').update(src).digest('hex').slice(0, 24)}.json`)
 
-/** What was heard in `src`, while the file is still the one it was heard from. */
-async function keptHearing(root, src) {
-  const file = fileOf(root, src)
-  if (!file) return null
-  const [kept, now] = await Promise.all([
-    readFile(keptFile(root, src), 'utf8').then(JSON.parse, () => null),
-    stat(file).catch(() => null),
-  ])
-  if (!kept || !now || kept.src !== src) return null
-  if (kept.size !== now.size || kept.mtimeMs !== now.mtimeMs) return null
-  return Array.isArray(kept.words) ? { text: String(kept.text ?? ''), words: kept.words } : null
+/** files of what was heard, as last parsed: by path, with the size and time they were parsed at */
+const parsed = new Map()
+
+/**
+ * What a file of HEARD_DIR keeps, while the media file it was heard from is as it was then:
+ * `{ src, text, words, silent }`, or null.
+ */
+function readKept(root, file) {
+  let kept
+  try {
+    const now = statSync(file)
+    const was = parsed.get(file)
+    if (was && was.size === now.size && was.mtimeMs === now.mtimeMs) kept = was.kept
+    else {
+      kept = JSON.parse(readFileSync(file, 'utf8'))
+      parsed.set(file, { size: now.size, mtimeMs: now.mtimeMs, kept })
+    }
+  } catch {
+    return null
+  }
+  const media = srcFile(root, kept?.src)
+  if (!media || !Array.isArray(kept.words)) return null
+  const now = statSync(media, { throwIfNoEntry: false })
+  if (!now || now.size !== kept.size || now.mtimeMs !== kept.mtimeMs) return null
+  return {
+    src: kept.src,
+    text: String(kept.text ?? ''),
+    words: kept.words,
+    silent: kept.silent === true,
+  }
 }
 
-async function keepHearing(root, src, heard) {
-  const now = await stat(fileOf(root, src))
+/** Everything heard and kept in the project, by `src`: only what is still of the file as it is now. */
+function keptAll(root) {
+  const dir = join(root, HEARD_DIR)
+  const dontAsk = resolve(root, DONT_ASK_FILE)
+  let names
+  try {
+    names = readdirSync(dir)
+  } catch {
+    return new Map()
+  }
+  const out = new Map()
+  for (const name of names) {
+    const file = join(dir, name)
+    if (!name.endsWith('.json') || resolve(file) === dontAsk) continue
+    const kept = readKept(root, file)
+    if (kept) out.set(kept.src, kept)
+  }
+  return out
+}
+
+/** What was heard and kept, for captions: never a file kept as silent, which captions hear for themselves. */
+function keptHearing(root, src) {
+  const kept = readKept(root, keptFile(root, src))
+  return kept?.src === src && !kept.silent ? kept : null
+}
+
+/**
+ * What was heard in the project's media so far, read at once (as an edit is being written): `src` -> [[from, to],
+ * ...] in that file's seconds, words said together as one; [] for a file with nothing said in it, or no sound. A
+ * media file changed since it was heard is not in it.
+ */
+export function heardSoFar(root) {
+  return new Map([...keptAll(root)].map(([src, kept]) => [src, spansOf(kept.words)]))
+}
+
+async function keepHearing(root, src, heard, { silent = false } = {}) {
+  const now = await stat(srcFile(root, src))
   const file = keptFile(root, src)
   await mkdir(dirname(file), { recursive: true })
   await writeFile(
@@ -103,10 +185,11 @@ async function keepHearing(root, src, heard) {
       mtimeMs: now.mtimeMs,
       text: heard.text,
       words: heard.words,
+      ...(silent ? { silent } : {}),
     }),
   )
   // the person has the model now: music may ask again
-  await rm(join(root, DONT_ASK_FILE), { force: true })
+  if (!silent) await rm(join(root, DONT_ASK_FILE), { force: true })
 }
 
 /** The model is there, or the person is asked; their no is told apart from a failure. */
@@ -134,7 +217,8 @@ async function hearFile({ askShell, ffmpeg }, root, src, signal) {
     dir = await mkdtemp(join(tmpdir(), 'ieum-speech-'))
     const samples = join(dir, 'speech.f32')
     const format = ['-vn', '-ac', '1', '-ar', '16000', '-f', 'f32le']
-    await ffmpeg(['-i', join(root, src), ...format, samples], { what: 'reading the speech' }).done
+    await ffmpeg(['-i', srcFile(root, src), ...format, samples], { what: 'reading the speech' })
+      .done
     signal?.throwIfAborted()
     return await askShell('hearSpeech', { run, root, samples })
   } finally {
@@ -154,7 +238,7 @@ export function hearWith(service, { askShell, ffmpeg, available }) {
   service.run = async (verb, args, { root, signal }) => {
     if (verb !== 'asr' || !available) throw new Error(`this app does not do ${verb}`)
     // heard already, for music: the same words, not heard again (unless asked to)
-    let heard = args.force === true ? null : await keptHearing(root, args.src)
+    let heard = args.force === true ? null : keptHearing(root, args.src)
     if (!heard) {
       heard = await hearFile({ askShell, ffmpeg }, root, args.src, signal)
       await keepHearing(root, args.src, heard).catch(() => {})
@@ -183,30 +267,34 @@ function spansOf(words) {
 
 /**
  * Hearing when people speak, for music to step back then; see the top of this
- * file. `clipKind(src)`: the kit's 'video' | 'sound' | …; `probe(root, src)`:
- * the kit's, whether a video has sound (`audio`); without it, every video does.
+ * file. `probe(root, src)`: the kit's, whether a video has sound (`audio`);
+ * without it, every video does.
  */
-export function createSpeechHearing({ askShell, ffmpeg, available, clipKind, probe }) {
+export function createSpeechHearing({ askShell, ffmpeg, available, probe }) {
   /** one hearing of a file at a time, shared by whoever asks */
   const going = new Map()
 
-  async function hasSound(root, clip) {
-    const kind = clipKind(clip.src)
-    if (kind === 'sound') return true
-    if (kind !== 'video') return false
-    if (!probe) return true
-    return (await probe(root, clip.src).catch(() => null))?.audio === true
+  /** whether a file has sound: a video's is looked into once, and one found to have none is kept as silent */
+  async function hasSound(root, src, kept) {
+    if (kindOf({ src }) !== 'video' || !probe) return true
+    if (kept) return !kept.silent
+    const facts = await probe(root, src).catch(() => null)
+    if (!facts || facts.audio === true) return Boolean(facts)
+    await keepHearing(root, src, { text: '', words: [] }, { silent: true }).catch(() => {})
+    return false
   }
 
   /** the media files heard in the film, each once */
   async function soundFiles(root, film, exclude) {
     const files = new Set()
+    const seen = new Set()
+    const kept = keptAll(root)
     for (const track of film?.tracks ?? []) {
-      if (track.muted || track.hidden) continue
       for (const clip of track.clips ?? []) {
-        if (clip.disabled || clip.muted || (clip.volume !== undefined && clip.volume <= 0)) continue
-        if (files.has(clip.src) || !fileOf(root, clip.src) || exclude(clip)) continue
-        if (await hasSound(root, clip)) files.add(clip.src)
+        if (!canHoldSpeech(clip, track) || seen.has(clip.src) || exclude(clip)) continue
+        seen.add(clip.src)
+        if (!srcFile(root, clip.src)) continue
+        if (await hasSound(root, clip.src, kept.get(clip.src))) files.add(clip.src)
       }
     }
     return [...files]
@@ -226,17 +314,14 @@ export function createSpeechHearing({ askShell, ffmpeg, available, clipKind, pro
     return going.get(key)
   }
 
-  return async function heardSpeech(
-    root,
-    { film, exclude = () => false, explicit = false, signal } = {},
-  ) {
+  async function heardSpeech(root, { film, exclude = () => false, explicit = false, signal } = {}) {
     const files = await soundFiles(root, film, exclude)
     if (!files.length) return { kind: 'none' }
     const spans = new Map()
     const unheard = []
+    const kept = keptAll(root)
     for (const src of files) {
-      const kept = await keptHearing(root, src)
-      if (kept) spans.set(src, spansOf(kept.words))
+      if (kept.has(src)) spans.set(src, spansOf(kept.get(src).words))
       else unheard.push(src)
     }
     if (!unheard.length) return { kind: 'heard', spans }
@@ -259,6 +344,13 @@ export function createSpeechHearing({ askShell, ffmpeg, available, clipKind, pro
     }
     return { kind: 'heard', spans }
   }
+
+  heardSpeech.toHear = async (root, { film, exclude = () => false } = {}) => {
+    const files = await soundFiles(root, film, exclude)
+    const kept = keptAll(root)
+    return files.filter((src) => !kept.has(src))
+  }
+  return heardSpeech
 }
 
 /**
