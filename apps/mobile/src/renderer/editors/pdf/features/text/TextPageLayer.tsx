@@ -1,6 +1,8 @@
 // One page of the Text box tool: the pending inserts and edits drawn the PC way
-// (text-edit-preview.tsx: cover the old run, draw the new text), the tap catcher of the
-// active tool, and the input box of the open draft.
+// (text-edit-preview.tsx: cover the old run, draw the new text), the annotation text boxes
+// (spec S9: pending ones and saved ones the page bitmap no longer draws, laid out like the
+// save; every box is a pick, drag and reopen target while the tool is on), the tap catcher of
+// the active tool, and the input box of the open draft.
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react'
 import {
   pdfRectToCss,
@@ -18,7 +20,21 @@ import {
   type LocalTextInsert,
 } from '../../../../../../../pdf/src/renderer/text-edit-preview'
 import type { PdfFeaturePage } from '../../edit/types'
-import { fontCss, type TextDraft } from './textModel'
+import {
+  FREETEXT_LINE_HEIGHT,
+  FREETEXT_PADDING,
+  MIN_FREETEXT_WIDTH,
+  dragToPdf,
+  freeTextLines,
+  freeTextMeasure,
+  freeTextRectOf,
+  freeTextViewBox,
+  freeTextWidthOf,
+  unitRgbToHex,
+  type FreeTextDraft,
+  type TextBoxItem,
+} from './freeTextModel'
+import { fontCss, isTextFontId, type TextDraft } from './textModel'
 
 /** Finger travel (CSS px) under which a press counts as a tap, not a scroll or a drag. */
 const TAP_SLOP = 10
@@ -27,16 +43,27 @@ export interface TextPageLayerProps {
   readonly page: PdfFeaturePage
   readonly inserts: readonly LocalTextInsert[]
   readonly edits: readonly LocalTextEdit[]
+  /** The annotation text boxes of the page as they show now. */
+  readonly boxes: readonly TextBoxItem[]
   /** The open draft, when it is on this page. */
   readonly draft: TextDraft | null
   /** The tool is on in edit mode: the layer takes taps. */
   readonly active: boolean
   readonly inputLabel: string
+  /** Name of an annotation text box target. */
+  readonly boxLabel: string
+  /** Name of the width handle of the box being typed in. */
+  readonly resizeLabel: string
   onTap(pageIndex: number, vx: number, vy: number): void
   onOpenInsert(id: string): void
   onMoveInsert(id: string, origin: [number, number]): void
   onOpenEdit(id: string): void
   onDraftValue(value: string): void
+  onOpenBox(item: TextBoxItem): void
+  /** Moved by (dx, dy) PDF points. */
+  onMoveBox(item: TextBoxItem, dx: number, dy: number): void
+  /** The width handle set the open box's width, in points. */
+  onDraftWidth(widthPt: number): void
 }
 
 const pointIn = (e: { clientX: number; clientY: number }, el: Element, scale: number) => {
@@ -48,7 +75,15 @@ export function TextPageLayer(props: TextPageLayerProps) {
   const { page, inserts, edits, draft, active } = props
   const { geom, scale, pageIndex } = page
   const draftOwned = new Set(
-    draft ? [draft.kind === 'insert' ? draft.insertId : draft.editId].filter(Boolean) : [],
+    draft
+      ? [
+          draft.kind === 'insert'
+            ? draft.insertId
+            : draft.kind === 'edit'
+              ? draft.editId
+              : draft.target?.key,
+        ].filter(Boolean)
+      : [],
   )
   return (
     <div
@@ -93,8 +128,29 @@ export function TextPageLayer(props: TextPageLayerProps) {
             onMove={(origin) => props.onMoveInsert(ins.id, origin)}
           />
         ))}
+      {props.boxes
+        .filter((item) => !draftOwned.has(item.key))
+        .map((item) => (
+          <FreeTextBox
+            key={item.key}
+            item={item}
+            geom={geom}
+            scale={scale}
+            active={active}
+            label={props.boxLabel}
+            onOpen={() => props.onOpenBox(item)}
+            onMove={(dx, dy) => props.onMoveBox(item, dx, dy)}
+          />
+        ))}
       {draft && draft.pageIndex === pageIndex && (
-        <DraftBox draft={draft} page={page} label={props.inputLabel} onValue={props.onDraftValue} />
+        <DraftBox
+          draft={draft}
+          page={page}
+          label={props.inputLabel}
+          resizeLabel={props.resizeLabel}
+          onValue={props.onDraftValue}
+          onWidth={props.onDraftWidth}
+        />
       )}
     </div>
   )
@@ -220,18 +276,28 @@ function DraftBox({
   draft,
   page,
   label,
+  resizeLabel,
   onValue,
+  onWidth,
 }: {
   draft: TextDraft
   page: PdfFeaturePage
   label: string
+  resizeLabel: string
   onValue: (value: string) => void
+  onWidth: (widthPt: number) => void
 }) {
   const ref = useRef<HTMLTextAreaElement>(null)
   const { geom, scale } = page
   let box: CSSProperties
   let cover: CSSProperties | null = null
-  if (draft.kind === 'insert') {
+  if (draft.kind === 'freetext') {
+    box = freeTextDraftStyle(draft, page)
+    // a saved box the bitmap still draws is hidden under the input while it is typed in
+    const target = draft.target
+    if (target && target.source.kind === 'saved' && !target.drawnByLayer)
+      cover = pdfRectToCss(geom, target.rect, scale)
+  } else if (draft.kind === 'insert') {
     const [vx, vy] = pdfToView(geom, draft.origin[0], draft.origin[1])
     const left = vx * scale
     const lineH = draft.fontSize * 1.2 * scale
@@ -269,7 +335,9 @@ function DraftBox({
     }
     cover = pdfRectToCss(geom, unionCover(draft.rect, draft.cover), scale)
   }
-  const wraps = draft.kind === 'edit' && !!draft.block
+  const wraps =
+    (draft.kind === 'edit' && !!draft.block) ||
+    (draft.kind === 'freetext' && draft.widthPt !== undefined)
   // Grow with the text: the page shows every line being typed
   useLayoutEffect(() => {
     const el = ref.current
@@ -304,6 +372,205 @@ function DraftBox({
         onPointerDown={(e) => e.stopPropagation()}
         onPointerUp={(e) => e.stopPropagation()}
       />
+      {draft.kind === 'freetext' && (
+        <WidthHandle draft={draft} page={page} label={resizeLabel} onWidth={onWidth} />
+      )}
     </>
+  )
+}
+
+/** Where the box being typed in sits and how its text looks: the save's padding and lines. */
+function freeTextDraftStyle(d: FreeTextDraft, page: PdfFeaturePage): CSSProperties {
+  const { geom, scale } = page
+  const k = scale * (geom.userUnit ?? 1)
+  const box = freeTextViewBox(freeTextRectOf(d, geom), geom)
+  return {
+    left: d.at[0] * scale,
+    top: d.at[1] * scale,
+    width: freeTextWidthOf(d, geom) * k,
+    minHeight: box.h * scale,
+    boxSizing: 'border-box',
+    padding: FREETEXT_PADDING * k,
+    fontSize: d.fontSize * k,
+    lineHeight: `${d.fontSize * FREETEXT_LINE_HEIGHT * k}px`,
+    fontFamily: fontCss(d.font),
+    fontWeight: d.bold ? 700 : 400,
+    color: d.color,
+  }
+}
+
+/** The handle on the right edge of the box being typed in: a drag sets the box width. */
+function WidthHandle({
+  draft,
+  page,
+  label,
+  onWidth,
+}: {
+  draft: FreeTextDraft
+  page: PdfFeaturePage
+  label: string
+  onWidth: (widthPt: number) => void
+}) {
+  const { geom, scale } = page
+  const k = scale * (geom.userUnit ?? 1)
+  const width = freeTextWidthOf(draft, geom)
+  const startRef = useRef<{ id: number; x: number; width: number } | null>(null)
+  const lineH = draft.fontSize * FREETEXT_LINE_HEIGHT * k
+  return (
+    <div
+      className="m-pdf-text-box-resize"
+      role="slider"
+      aria-label={label}
+      aria-valuenow={Math.round(width)}
+      data-testid="pdf-text-box-resize"
+      style={{
+        left: draft.at[0] * scale + width * k,
+        top: draft.at[1] * scale + FREETEXT_PADDING * k + lineH / 2,
+      }}
+      onPointerDown={(e) => {
+        // the input keeps the focus (and the keyboard stays up) while the handle is dragged
+        e.preventDefault()
+        e.stopPropagation()
+        e.currentTarget.setPointerCapture?.(e.pointerId)
+        startRef.current = { id: e.pointerId, x: e.clientX, width }
+      }}
+      onPointerMove={(e) => {
+        const start = startRef.current
+        if (!start || start.id !== e.pointerId) return
+        onWidth(Math.max(MIN_FREETEXT_WIDTH, start.width + (e.clientX - start.x) / k))
+      }}
+      onPointerUp={(e) => {
+        e.stopPropagation()
+        const start = startRef.current
+        startRef.current = null
+        if (!start || start.id !== e.pointerId) return
+        onWidth(Math.max(MIN_FREETEXT_WIDTH, start.width + (e.clientX - start.x) / k))
+      }}
+      onPointerCancel={() => {
+        startRef.current = null
+      }}
+    />
+  )
+}
+
+/**
+ * One annotation text box. A pending box, or a saved one moved in this session (the page bitmap
+ * leaves it out), is drawn here the way the save lays it out; a saved box still in place is
+ * drawn by the bitmap and only gets a target while the tool is on. While on, a tap reopens the
+ * box and a drag moves it.
+ */
+function FreeTextBox({
+  item,
+  geom,
+  scale,
+  active,
+  label,
+  onOpen,
+  onMove,
+}: {
+  item: TextBoxItem
+  geom: PageGeom
+  scale: number
+  active: boolean
+  label: string
+  onOpen: () => void
+  onMove: (dx: number, dy: number) => void
+}) {
+  const [drag, setDragState] = useState<DragState | null>(null)
+  const dragRef = useRef<DragState | null>(null)
+  const setDrag = (next: DragState | null) => {
+    dragRef.current = next
+    setDragState(next)
+  }
+  const drawn = item.source.kind === 'pending' || item.drawnByLayer
+  if (!drawn && !active) return null
+  const box = freeTextViewBox(item.rect, geom)
+  const k = scale * (geom.userUnit ?? 1)
+  const { font, bold, fontSize, color } = item.style
+  const moved = drag
+    ? Math.hypot(drag.to[0] - drag.from[0], drag.to[1] - drag.from[1]) > TAP_SLOP
+    : false
+  const style: CSSProperties = {
+    left: box.x * scale,
+    top: box.y * scale,
+    width: box.w * scale,
+    height: box.h * scale,
+    ...(drawn
+      ? {
+          padding: FREETEXT_PADDING * k,
+          fontSize: fontSize * k,
+          lineHeight: `${fontSize * FREETEXT_LINE_HEIGHT * k}px`,
+          fontFamily: fontCss(isTextFontId(font) ? font : undefined),
+          fontWeight: bold ? 700 : 400,
+          color: unitRgbToHex(color),
+        }
+      : {}),
+    ...(drag && moved
+      ? {
+          transform: `translate(${drag.to[0] - drag.from[0]}px, ${drag.to[1] - drag.from[1]}px)`,
+        }
+      : {}),
+  }
+  const lines = drawn
+    ? freeTextLines(
+        item.text,
+        box.widthPt,
+        freeTextMeasure(isTextFontId(font) ? font : 'arial', bold, fontSize),
+      )
+    : []
+  return (
+    <div
+      className="m-pdf-text-box"
+      style={style}
+      role={active ? 'button' : undefined}
+      aria-label={active ? `${label}: ${item.text}` : undefined}
+      data-testid="pdf-text-box"
+      data-source={item.source.kind}
+      data-text={item.text}
+      data-drawn={drawn || undefined}
+      data-moving={moved || undefined}
+      onPointerDown={
+        active
+          ? (e) => {
+              e.stopPropagation()
+              e.currentTarget.setPointerCapture?.(e.pointerId)
+              setDrag({ id: e.pointerId, from: [e.clientX, e.clientY], to: [e.clientX, e.clientY] })
+            }
+          : undefined
+      }
+      onPointerMove={
+        active
+          ? (e) => {
+              const cur = dragRef.current
+              if (cur && cur.id === e.pointerId) setDrag({ ...cur, to: [e.clientX, e.clientY] })
+            }
+          : undefined
+      }
+      onPointerUp={
+        active
+          ? (e) => {
+              e.stopPropagation()
+              const cur = dragRef.current
+              setDrag(null)
+              if (!cur || cur.id !== e.pointerId) return
+              const dx = e.clientX - cur.from[0]
+              const dy = e.clientY - cur.from[1]
+              if (Math.hypot(dx, dy) <= TAP_SLOP) {
+                onOpen()
+                return
+              }
+              const [px, py] = dragToPdf(geom, scale, dx, dy)
+              onMove(px, py)
+            }
+          : undefined
+      }
+      onPointerCancel={active ? () => setDrag(null) : undefined}
+    >
+      {lines.map((line, i) => (
+        <div key={i} className="m-pdf-text-box-line">
+          {line === '' ? '\u00a0' : line}
+        </div>
+      ))}
+    </div>
   )
 }
