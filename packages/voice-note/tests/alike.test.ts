@@ -155,6 +155,35 @@ describe('the suggestion in a note', () => {
   })
 })
 
+describe('two people told apart', () => {
+  // The new result hears the first and the third person as one voice.
+  const redo = heardFrom([
+    start('redo'),
+    voices('5@0-4000 6@4000-7000 5@7000-9000 8@9000-10000'),
+    piece(0, 10_000, '하나.@0-3900 둘.@4000-6900 셋.@7000-8900 넷.@9000-9900'),
+  ])
+
+  it('stay apart when the text is made anew and hears them as one voice', () => {
+    const told = dismissAlike(suggested([1, 3]), [A, C])
+    const { transcript } = withRedo(told, redo)
+    const said = (who: string) => transcript.turns.filter(({ speaker }) => speaker === who)
+    expect(said(A).map(({ text }) => text)).toEqual(['하나.'])
+    expect(said(C).map(({ text }) => text)).toEqual(['셋.'])
+    expect(transcript.lanes.filter(({ speaker }) => speaker === C)).toEqual([
+      { speaker: C, startMs: 7000, endMs: 8900 },
+    ])
+    expect(transcript.lanes.filter(({ speaker }) => speaker === A)).toEqual([
+      { speaker: A, startMs: 0, endMs: 4000 },
+    ])
+    expect(transcript.notAlike).toEqual([[A, C]])
+  })
+
+  it('who were not told apart become one, as the new result hears them', () => {
+    const { transcript } = withRedo(plain, redo)
+    expect(transcript.turns.filter(({ speaker }) => speaker === A)).toHaveLength(2)
+  })
+})
+
 describe('the answer', () => {
   /** Makes the edit and checks that one undo and one redo are exact. */
   const once = (note: VoiceNote, edit: (note: VoiceNote) => VoiceNote): VoiceNote => {

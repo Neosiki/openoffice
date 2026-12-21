@@ -71,7 +71,9 @@ function withSuggestion(note: VoiceNote, heard: Heard, old: readonly Turn[]): Vo
   if (!heard.alike?.length || heard.stretches === null) return note
   if (transcript.state !== 'done' || alikeRuns.includes(heard.run)) return note
   const gaps = note.notes.gaps.map((gap) => gap.atMs)
-  const people = new People(transcript, heard, new Voices(heard.stretches), old, gaps)
+  // A result kept for its voices alone has no words to follow: the note's text has them.
+  const known = heard.pieces.length > 0 ? old : transcript.turns
+  const people = new People(transcript, heard, new Voices(heard.stretches), known, gaps)
   const listed = new Set(transcript.speakers.map(({ id }) => id))
   const found = readGroups(heard.alike, (voice) => {
     const speaker = people.find(voice as number)
@@ -117,9 +119,13 @@ function bringIn(
   const known = new Set([...voices.spans.keys()].filter((voice) => people.find(voice) !== null))
   for (const { voice } of fresh) if (people.find(voice) === null) people.add(voice)
 
+  const apart = keptApart(transcript, old)
   const said = fresh.map(({ word, voice }): SaidWord => {
     const overlap = isOverlapped(word, voices, (other) => people.find(other) ?? `voice ${other}`)
-    return { word, speaker: people.find(voice)!, overlap }
+    // A word belongs where most of it is.
+    const parts = apart(people.find(voice)!, word)
+    const most = parts.reduce((a, b) => (b.endMs - b.startMs > a.endMs - a.startMs ? b : a))
+    return { word, speaker: most.speaker, overlap }
   })
   const { turns } = transcript
   const last = turns[turns.length - 1]
@@ -138,7 +144,12 @@ function bringIn(
     if (speaker === null) continue
     const since = known.has(voice) ? fromMs : heard.fromMs
     for (const lane of voices.within(voice, heard.fromMs, durationMs)) {
-      if (lane.startMs >= since && lane.startMs < nextMs) lanes.push({ speaker, ...lane })
+      if (lane.startMs < since || lane.startMs >= nextMs) continue
+      const parts = apart(speaker, lane)
+      // What is left beside the end of an old turn is only its edge.
+      lanes.push(
+        ...parts.filter((part) => parts.length === 1 || part.endMs - part.startMs >= OVERLAP_MS),
+      )
     }
   }
   return {
@@ -157,6 +168,36 @@ function bringIn(
 
 const middle = ({ startMs, endMs }: { startMs: number; endMs: number }): number =>
   (startMs + endMs) / 2
+
+type Span = { startMs: number; endMs: number }
+
+/**
+ * Two people the person said are not the same stay apart, whatever a new result
+ * hears: where the old text gave one of them a stretch, the one the new result
+ * gives it to cannot be the other. The rest goes to whom the result says.
+ */
+function keptApart(
+  { notAlike = [] }: Transcript,
+  old: readonly Turn[],
+): (speaker: string, span: Span) => (Span & { speaker: string })[] {
+  const isApart = (a: string, b: string): boolean =>
+    a !== b && notAlike.some((pair) => pair.includes(a) && pair.includes(b))
+  return (speaker, { startMs, endMs }) => {
+    const out: (Span & { speaker: string })[] = []
+    let at = startMs
+    for (const turn of notAlike.length === 0 ? [] : old) {
+      if (turn.endMs <= at || !isApart(speaker, turn.speaker)) continue
+      if (turn.startMs >= endMs) break
+      const from = Math.max(at, turn.startMs)
+      const to = Math.min(endMs, turn.endMs)
+      if (from > at) out.push({ speaker, startMs: at, endMs: from })
+      out.push({ speaker: turn.speaker, startMs: from, endMs: to })
+      at = to
+    }
+    if (at < endMs || out.length === 0) out.push({ speaker, startMs: at, endMs })
+    return out
+  }
+}
 
 /**
  * Where the recording was interrupted two sounds touch, and the engine may hear

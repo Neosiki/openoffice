@@ -1,4 +1,5 @@
 export * from './model/types'
+export { isSoundName } from './model/parse'
 export { VoiceNoteError, type VoiceNoteErrorCode } from './model/errors'
 export { newId, newNoteId } from './model/ids'
 export { createNote, withSoundLengths, type NewSegment } from './model/create'

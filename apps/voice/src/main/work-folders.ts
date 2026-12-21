@@ -17,11 +17,11 @@
  * in `session.json`.
  *
  * **This is the only file of the app that deletes sound.** Each way to do it is
- * a function of its own (`discard`, `soundIsSaved`, `soundIsRemoved`), and there
- * are no others. `forgetDecoded` takes away copies that can be made again.
+ * a function of its own (`discard`, `soundIsSaved`; `finishDeletions` ends what
+ * they began), and there are no others. `forgetDecoded` takes away copies that can be made again.
  */
 import { randomUUID } from 'node:crypto'
-import { appendFile, lstat, mkdir, readdir, readFile, rm, stat } from 'node:fs/promises'
+import { appendFile, lstat, mkdir, readdir, readFile, rename, rm, stat } from 'node:fs/promises'
 import { join } from 'node:path'
 import { atomicWriteFile, writeJsonAtomic } from '@genoffice/electron-utils/atomic-write'
 import {
@@ -162,6 +162,10 @@ export class WorkFolders implements Folders {
     return rm(this.file(name, file), REMOVE)
   }
 
+  adoptRedo(name: string): Promise<void> {
+    return rename(this.file(name, 'redo.json'), this.file(name, 'heard.json'))
+  }
+
   async readDraft(name: string): Promise<KeptDraft | null> {
     const draft = parse<KeptDraft>(await readText(this.file(name, 'draft.json')))
     return draft?.transcript && draft.notes ? draft : null
@@ -245,11 +249,6 @@ export class WorkFolders implements Folders {
     if (!keepText) return this.removeAll(name)
     // What was decoded stays while there is something left to hear.
     await this.removeSound(name)
-  }
-
-  /** "Delete the sound and keep the text", of a note whose file has none any more. */
-  soundIsRemoved(name: string): Promise<void> {
-    return this.removeAll(name)
   }
 
   /** Deletes a folder that holds no sound, only text its note file has by now. */

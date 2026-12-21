@@ -113,6 +113,12 @@ export class Computer {
         addHeard: (name: string, file: HeardFile, record: HeardRecord) =>
           later(void (of(name)[file] = (of(name)[file] ?? '') + heardLine(record))),
         removeHeard: (name: string, file: HeardFile) => later(void delete of(name)[file]),
+        adoptRedo: (name: string) => {
+          const folder = of(name)
+          folder['heard.json'] = folder['redo.json']
+          delete folder['redo.json']
+          return later(undefined)
+        },
         readDraft: (name: string) => later(of(name).draft ?? null),
         writeDraft: (name: string, draft: KeptDraft) => later(void (of(name).draft = draft)),
         removeDraft: (name: string) => later(void delete of(name).draft),

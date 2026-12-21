@@ -665,7 +665,10 @@ export class NoteDoc<Code extends string = string> extends Listeners<DocEvents<C
   }
 
   private comparing(heard: Heard | null, only: boolean): Pick<HearingOrder, 'alike' | 'stretches'> {
-    if (this.host.hearer.cannotCompare || heard?.alike || !(only || this.again)) return {}
+    if (this.host.hearer.cannotCompare || heard?.alike) return {}
+    // The words of a redo come first: once it is the note's text, it is compared as any other.
+    const first = this.again && !this.host.folders.adoptRedo
+    if (!only && !first) return {}
     const { stretches } = heard ?? {}
     return { alike: only ? 'only' : 'first', ...(stretches && { stretches }) }
   }
@@ -732,6 +735,19 @@ export class NoteDoc<Code extends string = string> extends Listeners<DocEvents<C
     })
   }
 
+  /** The text heard again is the note's: its voices are compared as those of any result. */
+  private async takeRedo(): Promise<void> {
+    const { redo, work } = this
+    const { adoptRedo } = this.host.folders
+    if (!redo || !work || !adoptRedo) return this.forgetRedo()
+    this.again = false
+    this.redo = null
+    await adoptRedo.call(this.host.folders, work.name)
+    this.heard = redo
+    work.note = { ...work.note, comparedIn: 0 }
+    await this.host.folders.writeNote(work.name, work.note)
+  }
+
   private async forgetRedo(): Promise<void> {
     this.again = false
     this.redo = null
@@ -762,7 +778,10 @@ export class NoteDoc<Code extends string = string> extends Listeners<DocEvents<C
         madeOn: this.madeOn,
         ...(own && { own }),
       })
-      if (tookRedo && this.redoIsComplete) await this.forgetRedo()
+      if (tookRedo && this.redoIsComplete) {
+        await this.takeRedo()
+        this.compare()
+      }
     })
   }
 
@@ -855,6 +874,8 @@ export class NoteDoc<Code extends string = string> extends Listeners<DocEvents<C
         return { soundMissing: before.some(({ segment }) => !there.has(segment.file)) }
       } finally {
         goOn()
+        // A redo that was taken with this save is compared now.
+        this.compare()
       }
     })
   }
@@ -1087,7 +1108,7 @@ export class NoteDoc<Code extends string = string> extends Listeners<DocEvents<C
     await this.pointAdded(path, () => ({ fileStamp: disk.stamp, contents }))
     const all = this.folders()
     const unfinished = disk.opened.note.transcript.state !== 'done'
-    if (tookRedo) await this.forgetRedo().catch(() => {})
+    if (tookRedo) await this.takeRedo().catch(() => {})
     this.path = path
     this.opened = disk.opened
     this.stamp = disk.stamp

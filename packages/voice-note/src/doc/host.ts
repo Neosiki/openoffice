@@ -100,6 +100,12 @@ export interface Folders {
   readHeard(name: string, file: HeardFile): Promise<Heard | null>
   addHeard(name: string, file: HeardFile, record: HeardRecord): Promise<void>
   removeHeard(name: string, file: HeardFile): Promise<void>
+  /**
+   * `redo.json` becomes `heard.json`, in its place: the text heard again is the
+   * note's text now. Without it, which voices are one person is asked before the
+   * words of a redo, as there is no later chance.
+   */
+  adoptRedo?(name: string): Promise<void>
   readDraft(name: string): Promise<KeptDraft | null>
   writeDraft(name: string, draft: KeptDraft): Promise<void>
   removeDraft(name: string): Promise<void>
