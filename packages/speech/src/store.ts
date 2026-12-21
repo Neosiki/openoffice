@@ -214,15 +214,14 @@ export class ModelStore {
       for (const [i, url] of places.entries()) {
         try {
           await fetchTo(part, url, model, this.fetch, going.stop.signal, tell)
-          break
+          if ((await hashOf(part, going.stop.signal)) === model.sha256) break
+          await rm(part, REMOVE)
+          throw new SpeechError('wrong-file', 'the file is not the one expected')
         } catch (error) {
+          // A place that does not answer, or answers with another file, leaves the next to try.
           const last = i === places.length - 1
-          if (last || going.stop.signal.aborted || !isConnection(error)) throw error
+          if (last || going.stop.signal.aborted || !isTriedElsewhere(error)) throw error
         }
-      }
-      if ((await hashOf(part, going.stop.signal)) !== model.sha256) {
-        await rm(part, REMOVE)
-        throw new SpeechError('wrong-file', 'the file is not the one expected')
       }
       await rename(part, path)
     } catch (error) {
@@ -233,8 +232,8 @@ export class ModelStore {
 
 const PICKED = 'picked.part'
 
-const isConnection = (error: unknown): boolean =>
-  error instanceof SpeechError && error.code === 'connection'
+const isTriedElsewhere = (error: unknown): boolean =>
+  error instanceof SpeechError && (error.code === 'connection' || error.code === 'wrong-file')
 
 /** What the disk said, without the names of files its own message has. */
 function asSpeechError(error: unknown): unknown {

@@ -350,7 +350,7 @@ PDF 편집기 화면 ── pdfApi.structure.* ──→ 셸 메인(pdf-structur
 - 무료 검색: Parallel의 무료 검색, 실패하면 DuckDuckGo.
 - GitHub 릴리스(`pblsketch/ieumoffice`): 자동 업데이트와 설치 파일 배포.
 - Hugging Face(`huggingface.co`): 녹음 노트와 영상 자막의 모델 파일. 사람이 받겠다고 했을 때 한 번 받는다(결정 0250, 0256). 두 기능 모두 설치본에서는 꺼져 있다.
-- GitHub 릴리스(`pblsketch/ieumoffice-models`): 위 모델 파일의 사본. Hugging Face가 응답하지 않거나 파일을 주지 않을 때만 같은 요청을 보낸다. 휴대폰은 말소리 찾는 모델까지 셋을 받고, PC는 그 모델을 빌드 때 `vendor/speech-kit/kit.json`대로 받으므로 사본을 쓰지 않는다.
+- GitHub 릴리스(`pblsketch/ieumoffice-models`): 위 모델 파일의 사본. Hugging Face가 응답하지 않거나, 파일을 주지 않거나, 다른 파일을 줄 때만 같은 요청을 보낸다. 휴대폰은 말소리 찾는 모델까지 셋을 받고, PC는 그 모델을 빌드 때 `vendor/speech-kit/kit.json`대로 받으므로 사본을 쓰지 않는다.
 - 키 방식 제공자와 키 방식 검색·이미지 서비스, 파일 검색 재정렬 서비스, 마크다운 편집기의 이미지 올리기 대상: 사용자가 설정에 넣은 경우에만.
 - 사용자 MCP 서버(결정 0100): 사람이 등록한 서버에만, AI가 그 도구를 부를 때 닿는다. 내 PC 서버의 실행 환경은 사람이 "받기"를 눌렀을 때만 받는다. Node.js는 `nodejs.org`, uv는 `github.com/astral-sh/uv`의 릴리스, Python은 uv가 자기 목록대로 받는다(python-build-standalone 빌드).
 - 주소로 문서 읽기(`read_url`·`read-url`): 입력한 주소가 그 사이트로 간다. 비공개 GitHub 파일을 읽을 때의 GitHub 읽기 토큰은 `api.github.com`에만 실린다.

@@ -92,7 +92,11 @@ internal class ModelFetch(
             }
             val whole = model.getLong("bytes")
             if (model.getLong("have") < whole && !come(model, whole)) continue
-            if (!HearCore.accept(model.getString("file")) && ++refused == TRIES) throw Ended("damaged")
+            if (HearCore.accept(model.getString("file"))) continue
+            // Another file than the one expected: the copy is asked next, as on a computer. Only
+            // when two came wrong does it end.
+            place += 1
+            if (++refused == TRIES) throw Ended("damaged")
         }
     }
 
