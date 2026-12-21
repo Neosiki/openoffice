@@ -206,11 +206,21 @@ internal class RecorderNotices(private val context: Context, language: String?) 
     companion object {
         /** Texts in the language the app is set to, which need not be the phone's. */
         fun texts(context: Context, language: String?): Context {
-            if (language.isNullOrBlank()) return context
+            // One the app has no texts in, such as "auto" (the language a note is spoken in, sent
+            // by mistake), leaves the phone's instead of falling to the English of values/.
+            val locale = language?.takeIf { it.isNotBlank() }?.let(Locale::forLanguageTag)
+            if (locale == null || locale.language !in LANGUAGES) return context
             val configuration = Configuration(context.resources.configuration)
-            configuration.setLocale(Locale.forLanguageTag(language))
+            configuration.setLocale(locale)
             return context.createConfigurationContext(configuration)
         }
+
+        /** The languages with a values-<qualifier>/ieum_voice.xml, English being values/. Android
+         *  has called Hebrew and Indonesian iw and in. */
+        internal val LANGUAGES = setOf(
+            "en", "ko", "zh", "ja", "fr", "de", "es", "pt", "it", "nl", "pl", "cs", "ru", "tr", "vi",
+            "id", "in", "ms", "th", "hi", "ar", "he", "iw",
+        )
 
         const val ID = 0x7601
         private const val RECORDING = "voice-recording"

@@ -11,13 +11,19 @@ public struct VoiceTexts {
     private let table: [String: String]
 
     public init(language: String?, device: String) {
-        let wanted = language ?? Locale.preferredLanguages.first ?? "en"
+        // One the app has no texts in, such as "auto" (the language a note is spoken in, sent by
+        // mistake), leaves the phone's; one the phone's is not in either gets English.
+        let wanted = [language, Locale.preferredLanguages.first].compactMap { $0 }
+            .first { Self.tables[Self.short($0)] != nil } ?? "en"
         self.language = wanted
         self.device = device
-        // "ko-KR" uses "ko". The phone writes "zh-Hant-TW" for what the app calls "zh-TW".
-        let traditional = ["zh-Hant", "zh-TW", "zh-HK", "zh-MO"].contains { wanted.hasPrefix($0) }
-        let short = traditional ? "zh-TW" : String(wanted.prefix { $0 != "-" })
-        table = Self.tables[short] ?? Self.english
+        table = Self.tables[Self.short(wanted)] ?? Self.english
+    }
+
+    /// "ko-KR" uses "ko". The phone writes "zh-Hant-TW" for what the app calls "zh-TW".
+    static func short(_ language: String) -> String {
+        let traditional = ["zh-Hant", "zh-TW", "zh-HK", "zh-MO"].contains { language.hasPrefix($0) }
+        return traditional ? "zh-TW" : String(language.prefix { $0 != "-" })
     }
 
     func callAsFunction(_ key: String, _ value: String = "") -> String {
