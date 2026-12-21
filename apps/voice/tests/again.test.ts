@@ -1,6 +1,6 @@
 /** "Transcribe again" with the note of the main process and the note of the page, joined as the bridge joins them. */
 import { afterEach, beforeEach, expect, it } from 'vitest'
-import { draftOf, replaceTurnText } from '@genoffice/voice-note'
+import { alikeGroups, draftOf, replaceTurnText } from '@genoffice/voice-note'
 import type { NoteDoc } from '../src/main/note-doc'
 import { readNoteFile } from '../src/main/note-file'
 import { OpenNote } from '../src/renderer/note/open-note'
@@ -90,4 +90,26 @@ it('only [Stop] throws away what it has so far', async () => {
   await doc.hearAgain('en')
   place.speech.allow(4)
   await until('the new text', () => textOf(open.note) === 'third0 third1 third2 third3')
+})
+
+it('asks which voices are one person on the page as soon as the new text is taken', async () => {
+  const path = place.file('b.voicenote')
+  const doc = await place.open({ session: await place.recorded({ seconds: 4 }) })
+  await doc.save(draftOf(doc.saved), path)
+  place.speech.voices = 2
+  place.speech.allow(4)
+  doc.goOn()
+  await until('the text', () => doc.saved.transcript.state === 'done')
+  await until('the voices compared', () => doc.heard?.alike !== null)
+  const open = shownBy(doc)
+  expect(alikeGroups(open.note)).toEqual([])
+
+  place.speech.word = 'again'
+  place.speech.alike = [[1, 2]]
+  await doc.hearAgain('en')
+  place.speech.allow(4)
+  await until('the new text', () => textOf(open.note) === 'again0 again1 again2 again3')
+  await open.writeDraft()
+  await until('the question', () => alikeGroups(open.note).length > 0)
+  expect(alikeGroups(open.note)[0]).toHaveLength(2)
 })

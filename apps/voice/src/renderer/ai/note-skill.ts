@@ -6,6 +6,7 @@
 import type { AgentSkill, ToolExecution } from '@genoffice/agent-core'
 import { brandText, type Lang } from '@genoffice/i18n'
 import {
+  alikeGroups,
   checkTurnEdits,
   formatNoteTime,
   noteTextForAi,
@@ -13,11 +14,21 @@ import {
   replaceTurnTexts,
   speakerNames,
   type TurnEditRefusal,
+  type VoiceNote,
 } from '@genoffice/voice-note'
 import { noteLabels } from '../../shared/labels'
 import type { AiRun, NoteAiHost } from './run'
 
 const PAGE_CHARS = 24_000
+
+/**
+ * Whether a name would take away the question whether two voices are the same
+ * person. Different names tell them apart, and only the user may do that.
+ */
+function endsQuestion(before: VoiceNote, after: VoiceNote): boolean {
+  const open = new Set(alikeGroups(after).map((group) => JSON.stringify(group)))
+  return alikeGroups(before).some((group) => !open.has(JSON.stringify(group)))
+}
 const KINDS = ['hwp', 'docx', 'md'] as const
 
 const SYSTEM_PROMPT = `You are the assistant inside GenOffice Voice Notes. The user recorded a meeting, an interview or a lecture, and a program on their own device wrote down who said what and when. You work with that text.
@@ -248,8 +259,14 @@ export function createNoteSkill(deps: NoteSkillDeps): AgentSkill {
       } else if (!wanted) lines.push(`- no name for ${quoted}`)
       else {
         const named = renameSpeaker(next, found[0]![0], wanted)
-        if (named !== next) done++
-        next = named
+        if (endsQuestion(next, named)) {
+          lines.push(
+            `- ${quoted} may be the same person as another speaker; the user answers that first`,
+          )
+        } else {
+          if (named !== next) done++
+          next = named
+        }
       }
     }
     if (next !== note) deps.run().edit(deps.host(), next, done)

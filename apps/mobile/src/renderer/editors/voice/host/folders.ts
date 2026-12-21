@@ -157,6 +157,11 @@ export class PhoneFolders implements Folders {
     await this.bridge.writeFolder(name, 'draft.json', JSON.stringify(draft))
   }
 
+  /** Tried once: when the engine still holds the note, the next opening tries again. */
+  async adoptRedo(name: string): Promise<void> {
+    await this.bridge.adoptHeard(name)
+  }
+
   async removeDraft(name: string): Promise<void> {
     await this.bridge.removeFolder(name, 'draft')
   }

@@ -28,6 +28,8 @@ export const ja = {
   microphoneOpening: 'マイクを開いています',
   microphoneNotAllowed: 'GenOffice はマイクを使えません。システムの設定で許可してください。',
   microphoneFailed: 'マイクを開けませんでした。接続を確認して、もう一度お試しください。',
+  microphoneRecording:
+    '別のタブで録音中のため、マイクはそちらが使っています。［録音を開始］を押すとその録音に移ります。',
   microphoneNone: 'マイクが接続されていません。マイクを接続してください。',
   openSettings: '設定を開く',
   tryAgain: 'もう一度試す',

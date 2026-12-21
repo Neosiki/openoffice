@@ -43,7 +43,7 @@ import { NoteText } from './NoteText'
 type Open =
   | { readonly sheet: 'speakers' | 'listen' | 'items' | 'again' | 'delete-sound' }
   | { readonly sheet: 'who'; readonly turn: string }
-  | { readonly sheet: 'export'; readonly whole: boolean }
+  | { readonly sheet: 'export'; readonly whole: boolean; readonly asNote?: boolean }
 
 export function NoteScreen({
   doc,
@@ -78,6 +78,10 @@ export function NoteScreen({
     return () => void delete document.documentElement.dataset.voiceNote
   }, [])
   useEffect(watchComposing, [])
+  useEffect(
+    () => doc.onShareAsked(() => setOpen({ sheet: 'export', whole: false, asNote: true })),
+    [doc],
+  )
 
   // Right after a recording, and for an audio file, the models are asked for once. Later there is the button.
   const { justRecorded } = view
@@ -249,7 +253,7 @@ export function NoteScreen({
       saveState={saving ? 'saving' : view.saved && !view.dirty && !view.behind ? 'saved' : 'dirty'}
       onSave={() => finishLetters(frame.onSave)}
       onDone={() => finishLetters(frame.onDone)}
-      onShare={() => setOpen({ sheet: 'export', whole: false })}
+      onShare={() => setOpen({ sheet: 'export', whole: false, asNote: true })}
       quickActions={[
         {
           id: 'undo',
@@ -459,6 +463,7 @@ export function NoteScreen({
         doc={doc}
         view={view}
         whole={open?.sheet === 'export' && open.whole}
+        asNote={open?.sheet === 'export' && open.asNote === true}
         onClose={close}
       />
       <HomeConfirmDialog

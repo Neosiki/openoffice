@@ -28,6 +28,8 @@ export const he = {
   microphoneOpening: 'המיקרופון נפתח',
   microphoneNotAllowed: 'ל-GenOffice אין הרשאה להשתמש במיקרופון. אשרו זאת בהגדרות המערכת.',
   microphoneFailed: 'לא ניתן היה לפתוח את המיקרופון. בדקו את החיבור ונסו שוב.',
+  microphoneRecording:
+    'כרטיסייה אחרת מקליטה, ולכן המיקרופון נשאר אצלה. לחצו על „התחלת הקלטה” כדי לעבור אליה.',
   microphoneNone: 'לא מחובר מיקרופון. חברו אחד.',
   openSettings: 'פתיחת ההגדרות',
   tryAgain: 'ניסיון חוזר',

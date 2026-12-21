@@ -5,6 +5,7 @@ import {
   existsSync,
   mkdirSync,
   mkdtempSync,
+  readdirSync,
   readFileSync,
   rmSync,
   writeFileSync,
@@ -435,6 +436,17 @@ describe('a recording', () => {
     await other.load('start')
   })
 
+  it('leaves the microphone to the recorder: another tab does not open it to show how loud it is', async () => {
+    await recording()
+    const other = new Tab()
+    await other.load('start')
+    await other.ask('meter-start', null)
+    expect(other.contents.sent.at(-1)).toEqual([
+      'voice:meter',
+      { type: 'failed', why: 'recording' },
+    ])
+  })
+
   it('becomes a note in its tab, and the person is asked what becomes of it', async () => {
     const { tab, recorder } = await recording()
     const memo = await tab.ask<{ atMs: number }>('add-item', { kind: 'memo', text: 'ask again' })
@@ -482,6 +494,23 @@ describe('a recording', () => {
     expect(note.manifest.durationMs).toBe(2_000)
     expect(note.notes.items).toMatchObject([{ atMs: 1_000 }])
     expect(recorder.left).toBe(false)
+  })
+
+  it('keeps its late marks when the recorder died instead of cutting the sound', async () => {
+    const { tab, recorder } = await recording()
+    for (const atMs of [1_000, 4_000]) {
+      await tab.ask('add-item', { kind: 'mark', text: '', atMs })
+    }
+    // All of the sound is there, found again after the recorder's death.
+    recorder.discardAndFinish = () => {
+      recorder.end({ reason: 'recovered', complete: true })
+      return Promise.resolve()
+    }
+    await tab.ask('command', { type: 'discard-and-finish', confirmFromMs: 2_000 })
+    await until('a reload', () => tab.contents.sent.at(-1)?.[0] === 'voice:reload')
+    const { note } = await tab.load('note')
+    expect(note.manifest.durationMs).toBe(5_000)
+    expect(note.notes.items).toMatchObject([{ atMs: 1_000 }, { atMs: 4_000 }])
   })
 
   it('can only be thrown away by its page right after it ended', async () => {
@@ -539,6 +568,14 @@ describe('a recording', () => {
     expect(await tab.load('recording')).toMatchObject({ trouble: null })
     expect(main.recordingTrayEntry()).toMatchObject({ tooltip: '녹음 중' })
     expect(await tab.ask('command', { type: 'finish' })).toBe(true)
+  })
+
+  it('that the recorder is silent about is still shown as recording beside the clock', async () => {
+    const { recorder } = await recording()
+    recorder.emit('stalled', true)
+    expect(main.recordingTrayEntry()).toMatchObject({ tooltip: '녹음 중' })
+    recorder.emit('interrupted')
+    expect(main.recordingTrayEntry()).toMatchObject({ tooltip: '녹음 잠시 멈춤' })
   })
 
   it('is only steered by its own tab', async () => {
@@ -774,6 +811,18 @@ describe('closing the window or ending the app', () => {
     expect(FakeRecording.running).toBeNull()
     expect(main.recordingTrayEntry()).toBeNull()
     expect(await main.listUnsavedRecordings()).toHaveLength(1)
+  })
+
+  it('stays when the recording cannot be finished, so that it is not recorded on unseen', async () => {
+    const { recorder } = await recording()
+    // The recorder lives on and holds its folder, and the app cannot reach it.
+    silent.recorder = true
+    recorder.emit('lost', 'internal')
+    electron.answers = ['녹음 마치고 닫기']
+    expect(await main.requestVoiceWindowClose(window)).toBe('stay')
+    expect(electron.questions.at(-1)).toContain('아직 마치지 못했습니다')
+    expect(FakeRecording.running).toBe(recorder)
+    expect(main.recordingTrayEntry()).not.toBeNull()
   })
 
   it('on purpose tells the recorder not to start the app again', async () => {
@@ -1039,6 +1088,20 @@ describe('a note in a tab', () => {
     tab.close()
     electron.answers = ['되살리기']
     expect((await new Tab({ path: place('회의.voicenote') }).load('note')).restored).toBe(true)
+  })
+
+  it('that MCP closes without saving leaves nothing to bring back', async () => {
+    const { tab, shown } = await savedNote()
+    await tab.ask('draft', renamed(shown.note))
+    main.voiceDiscardOnClose(tab.contents as never)
+    tab.close()
+    const sessions = join(electron.userData, 'voice', 'sessions')
+    const drafts = () =>
+      readdirSync(sessions).filter((name) => existsSync(join(sessions, name, 'draft.json')))
+    await until('the changes are let go', () => drafts().length === 0)
+    const again = await new Tab({ path: place('회의.voicenote') }).load('note')
+    expect(again.restored).toBeFalsy()
+    expect(electron.questions).toEqual([])
   })
 
   it('that was changed elsewhere is saved under another name with what was brought back', async () => {

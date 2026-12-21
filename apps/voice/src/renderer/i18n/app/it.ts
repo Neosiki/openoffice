@@ -29,6 +29,8 @@ export const it = {
   microphoneNotAllowed:
     'GenOffice non può usare il microfono. Consentilo nelle impostazioni del sistema.',
   microphoneFailed: 'Impossibile aprire il microfono. Controlla il collegamento e riprova.',
+  microphoneRecording:
+    'Un’altra scheda sta registrando, quindi il microfono resta a lei. Premi Avvia registrazione per andarci.',
   microphoneNone: 'Nessun microfono collegato. Collegane uno.',
   openSettings: 'Apri impostazioni',
   tryAgain: 'Riprova',

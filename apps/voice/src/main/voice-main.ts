@@ -678,15 +678,12 @@ async function takeRecording(view: View, session: string): Promise<View | null> 
   return there
 }
 
-/** An Opus file that was begun and got no sound. */
-const EMPTY_SOUND_BYTES = 4_096
-
 /** A recording that was finished before any sound came in is none. */
 async function dropEmpty(doc: NoteDoc, session: string): Promise<boolean> {
   const { folders, tool } = voice()
   const { durationMs } = await tool.recover(folders.dir(session))
   // Sound that cannot be measured is kept all the same.
-  if (durationMs > 0 || (await folders.soundBytes(session)) > EMPTY_SOUND_BYTES) return false
+  if (durationMs > 0 || !(await folders.holdsNoSound(session))) return false
   await doc.discardRecording(session)
   return true
 }
@@ -828,6 +825,8 @@ async function command(order: RecordingCommand): Promise<boolean> {
 async function startMeter(view: View, microphone: string | null): Promise<void> {
   stopMeter(view)
   const tellPage = (event: MeterEvent): void => send(view, VOICE_CHANNELS.meter, event)
+  // The recorder may need its microphone back, and some systems give it to one program only.
+  if (voice().desk.busy) return tellPage({ type: 'failed', why: 'recording' })
   let meter: MicrophoneMeter
   try {
     meter = await MicrophoneMeter.start(withProgram(await voice().recorder()), microphone)
@@ -1097,7 +1096,7 @@ async function finishAndSettle(
   const { desk } = voice()
   const session = desk.live?.session
   if (session === undefined) return true
-  let hangs = false
+  let failed: 'recording' | 'settling' | null = null
   settling.add(session)
   try {
     await desk.finish()
@@ -1105,15 +1104,17 @@ async function finishAndSettle(
     // Nobody else opens a note meanwhile: it may be this one.
     else await inTurn(await keysOf({ session }), () => settleWithoutTab(window, session))
   } catch (error) {
-    // Else the sound is in its folder and in the list of unsaved recordings.
-    hangs = error instanceof NoAnswer
+    // A recording that goes on keeps its window: closed, it would record on unseen.
+    // One that ended has its sound in its folder and in the list of unsaved recordings.
+    failed = error instanceof NoAnswer || desk.live?.session === session ? 'recording' : 'settling'
   } finally {
     settling.delete(session)
     if (view) send(view, VOICE_CHANNELS.reload)
     tellListeners()
   }
-  if (hangs) await tell(window, tm('noAnswerMsg'))
-  return !hangs
+  if (failed === 'recording') await tell(window, tm('noAnswerMsg'))
+  if (failed === 'settling') await tell(window, tm('endedUnsettledMsg'))
+  return failed !== 'recording'
 }
 
 async function settleInTab(
@@ -1185,6 +1186,12 @@ export async function requestVoiceClose(contents: WebContents): Promise<boolean>
   if (answer === 'save') return voiceTriggerSave(contents)
   view.mayDrop = true
   return true
+}
+
+/** "Don't Save" for a tab that MCP or the AI closes without saving: its changes go with it. */
+export function voiceDiscardOnClose(contents: WebContents): void {
+  const view = views.get(contents.id)
+  if (view && !(view.session && voice().desk.isLive(view.session))) view.mayDrop = true
 }
 
 /**

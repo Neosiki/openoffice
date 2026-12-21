@@ -46,6 +46,8 @@ export const es = {
 
   noAnswerMsg:
     'El programa de grabación no responde, así que la grabación aún no ha terminado. El sonido obtenido hasta ahora está en este equipo. Inténtalo de nuevo en un momento.',
+  endedUnsettledMsg:
+    'La grabación ha terminado. El sonido está en la lista de grabaciones sin guardar de este equipo.',
 
   settleMsg: '¿Guardar la grabación?',
   settleDetail:

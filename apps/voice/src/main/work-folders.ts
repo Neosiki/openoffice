@@ -17,12 +17,13 @@
  * in `session.json`.
  *
  * **This is the only file of the app that deletes sound.** Each way to do it is
- * a function of its own (`discard`, `soundIsSaved`, `soundIsRemoved`), and there
- * are no others. `forgetDecoded` takes away copies that can be made again.
+ * a function of its own (`discard`, `soundIsSaved`; `finishDeletions` ends what
+ * they began), and there are no others. `forgetDecoded` takes away copies that can be made again.
  */
 import { randomUUID } from 'node:crypto'
-import { appendFile, lstat, mkdir, readdir, readFile, rm, stat } from 'node:fs/promises'
+import { appendFile, lstat, mkdir, readdir, readFile, rename, rm, stat } from 'node:fs/promises'
 import { join } from 'node:path'
+import { setTimeout as pause } from 'node:timers/promises'
 import { atomicWriteFile, writeJsonAtomic } from '@genoffice/electron-utils/atomic-write'
 import {
   heardLine,
@@ -43,6 +44,9 @@ const REMOVE = { force: true, recursive: true, maxRetries: 10, retryDelay: 100 }
 /** Opened sound files, decoded for the engine. */
 const DECODED = /^sound16k[\w-]*\.tmp$/
 const KINDS = ['recording', 'import', 'append', 'transcribe']
+
+const ADOPT_TRIES = 20
+const ADOPT_AGAIN_MS = 100
 
 const isMissing = (error: unknown): boolean => (error as NodeJS.ErrnoException).code === 'ENOENT'
 
@@ -162,6 +166,21 @@ export class WorkFolders implements Folders {
     return rm(this.file(name, file), REMOVE)
   }
 
+  /** Another program, a virus scanner above all, may hold `heard.json` for a moment. */
+  async adoptRedo(name: string): Promise<void> {
+    for (let tries = 1; ; tries++) {
+      try {
+        return await rename(this.file(name, 'redo.json'), this.file(name, 'heard.json'))
+      } catch (error) {
+        const held = ['EPERM', 'EBUSY', 'EACCES'].includes(
+          (error as NodeJS.ErrnoException).code ?? '',
+        )
+        if (!held || tries >= ADOPT_TRIES) throw error
+        await pause(ADOPT_AGAIN_MS)
+      }
+    }
+  }
+
   async readDraft(name: string): Promise<KeptDraft | null> {
     const draft = parse<KeptDraft>(await readText(this.file(name, 'draft.json')))
     return draft?.transcript && draft.notes ? draft : null
@@ -197,6 +216,25 @@ export class WorkFolders implements Folders {
     return sizes.reduce((sum, size) => sum + size, 0)
   }
 
+  /**
+   * Whether every sound file is an Opus file that holds no sound: a whole head,
+   * and pages that end where the sound would begin. Anything else, a damaged
+   * head too, may hold sound that a person can hear.
+   */
+  async holdsNoSound(name: string): Promise<boolean> {
+    const dir = this.file(name, 'audio')
+    const names = await readdir(dir).catch((error) => {
+      if (isMissing(error)) return []
+      throw error
+    })
+    for (const file of names) {
+      const path = join(dir, file)
+      if ((await stat(path)).size > EMPTY_OPUS_BYTES) return false
+      if (!isEmptyOpus(await readFile(path))) return false
+    }
+    return true
+  }
+
   /** The length of a recording that ended as it should; any other has to be measured first. */
   async finishedLength(name: string): Promise<number | null> {
     const session = parse<{ state?: string; durationMs?: number }>(
@@ -226,11 +264,6 @@ export class WorkFolders implements Folders {
     if (!keepText) return this.removeAll(name)
     // What was decoded stays while there is something left to hear.
     await this.removeSound(name)
-  }
-
-  /** "Delete the sound and keep the text", of a note whose file has none any more. */
-  soundIsRemoved(name: string): Promise<void> {
-    return this.removeAll(name)
   }
 
   /** Deletes a folder that holds no sound, only text its note file has by now. */
@@ -289,3 +322,30 @@ export class WorkFolders implements Folders {
 }
 
 const byFile = (a: { file: string }, b: { file: string }): number => a.file.localeCompare(b.file)
+
+/** An Opus file this long holds sound, whatever it is. */
+const EMPTY_OPUS_BYTES = 4_096
+
+/** An Ogg Opus file whose pages all end at or before its pre-skip: no sound came in. */
+export function isEmptyOpus(bytes: Uint8Array): boolean {
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength)
+  const named = (at: number, name: string): boolean =>
+    String.fromCharCode(...bytes.subarray(at, at + name.length)) === name
+  let preSkip = -1
+  for (let page = 0, at = 0; at < bytes.length; page++) {
+    if (at + 27 > bytes.length || !named(at, 'OggS')) return false
+    const segments = bytes[at + 26]!
+    const start = at + 27 + segments
+    if (start > bytes.length) return false
+    const end = bytes.subarray(at + 27, start).reduce((sum, size) => sum + size, start)
+    if (end > bytes.length) return false
+    if (page === 0) {
+      if (end - start < 19 || !named(start, 'OpusHead')) return false
+      preSkip = view.getUint16(start + 10, true)
+    } else if (page === 1) {
+      if (!named(start, 'OpusTags')) return false
+    } else if (view.getBigInt64(at + 6, true) > BigInt(preSkip)) return false
+    at = end
+  }
+  return preSkip >= 0
+}

@@ -45,6 +45,8 @@ export const vi = {
 
   noAnswerMsg:
     'Chương trình ghi âm không trả lời nên việc ghi âm chưa kết thúc. Âm thanh đến lúc này vẫn ở trên máy tính này. Lát nữa hãy thử lại.',
+  endedUnsettledMsg:
+    'Đã kết thúc ghi âm. Âm thanh nằm trong danh sách bản ghi chưa lưu trên máy tính này.',
 
   settleMsg: 'Lưu bản ghi âm?',
   settleDetail:

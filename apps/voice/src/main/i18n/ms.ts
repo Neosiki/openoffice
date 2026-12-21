@@ -45,6 +45,8 @@ export const ms = {
 
   noAnswerMsg:
     'Program perakam tidak menjawab, jadi rakaman belum ditamatkan. Bunyi setakat ini ada pada komputer ini. Cuba lagi sebentar nanti.',
+  endedUnsettledMsg:
+    'Rakaman sudah ditamatkan. Bunyinya ada dalam senarai rakaman yang belum disimpan pada komputer ini.',
 
   settleMsg: 'Simpan rakaman?',
   settleDetail:

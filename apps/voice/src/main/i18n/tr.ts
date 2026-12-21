@@ -45,6 +45,7 @@ export const tr = {
 
   noAnswerMsg:
     'Kayıt programı yanıt vermiyor, bu yüzden kayıt henüz bitmedi. Şimdiye kadarki ses bu bilgisayarda. Biraz sonra yeniden deneyin.',
+  endedUnsettledMsg: 'Kayıt bitti. Ses, bu bilgisayardaki kaydedilmemiş ses kayıtları listesinde.',
 
   settleMsg: 'Ses kaydı dosyaya kaydedilsin mi?',
   settleDetail:

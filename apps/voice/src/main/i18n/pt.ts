@@ -45,6 +45,8 @@ export const pt = {
 
   noAnswerMsg:
     'O programa de gravação não responde, então a gravação ainda não foi encerrada. O som até agora está neste computador. Tente novamente em instantes.',
+  endedUnsettledMsg:
+    'A gravação foi encerrada. O som está na lista de gravações não salvas deste computador.',
 
   settleMsg: 'Salvar a gravação?',
   settleDetail:

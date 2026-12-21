@@ -28,6 +28,8 @@ export const id = {
   microphoneOpening: 'Membuka mikrofon',
   microphoneNotAllowed: 'GenOffice tidak boleh memakai mikrofon. Izinkan di pengaturan sistem.',
   microphoneFailed: 'Mikrofon tidak dapat dibuka. Periksa sambungannya lalu coba lagi.',
+  microphoneRecording:
+    'Tab lain sedang merekam, jadi mikrofon tetap dipakai olehnya. Tekan Mulai merekam untuk pergi ke sana.',
   microphoneNone: 'Tidak ada mikrofon yang tersambung. Sambungkan satu.',
   openSettings: 'Buka pengaturan',
   tryAgain: 'Coba lagi',

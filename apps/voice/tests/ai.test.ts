@@ -83,9 +83,9 @@ afterEach(async () => {
 const rest = async () => {
   for (let i = 0; i < 12; i++) await act(() => new Promise((done) => setTimeout(done, 0)))
 }
-async function show(readOnly = false): Promise<void> {
+async function show(readOnly = false, note = talk()): Promise<void> {
   page.screen = noteScreenOf({
-    note: talk(),
+    note,
     filePath: 'C:\\secret-folder\\secret-name.voicenote',
     title: 'secret-name',
     sounds: [{ file: 'secret-sound', startMs: 0, durationMs: 60_000, url: 'secret-url' }],
@@ -287,6 +287,31 @@ describe('what it changes', () => {
     await revert()
     expect(card().dataset.state).toBe('refused')
     expect(texts()).toEqual(['내가 고친 글', '인쇄는 삼백 부로 하죠'])
+  })
+
+  it('names nobody apart who may be the same person: only the person answers that', async () => {
+    const note = talk()
+    await show(false, {
+      ...note,
+      transcript: { ...note.transcript, alike: [['secret-voice-0', 'secret-voice-1']] },
+    })
+    expect(host.querySelector('.vn-alike')).not.toBeNull()
+    await ask(
+      '이름 붙여 줘',
+      call('name_speakers', { names: [{ speaker: '화자 2', name: '박' }] }),
+      [{ type: 'delta', text: '못 했습니다' }],
+    )
+    expect(names()).toEqual(['김하나', '화자 2'])
+    expect(resultOf(1)).toContain('may be the same person as another speaker')
+    expect(host.querySelector('.vn-alike')).not.toBeNull()
+    // The same name tells nobody apart.
+    await ask(
+      '이름 붙여 줘',
+      call('name_speakers', { names: [{ speaker: '화자 2', name: '김하나' }] }),
+      [{ type: 'delta', text: '했습니다' }],
+    )
+    expect(names()).toEqual(['김하나', '김하나'])
+    expect(host.querySelector('.vn-alike')).not.toBeNull()
   })
 
   it('is nothing in a note that can only be read', async () => {

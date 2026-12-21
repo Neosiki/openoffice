@@ -13,7 +13,7 @@ export interface Meter {
   level: number
   /** There was sound a moment ago. */
   heard: boolean
-  trouble: 'failed' | 'not-allowed' | null
+  trouble: 'failed' | 'not-allowed' | 'recording' | null
   power: PowerStatus | null
   diskLow: boolean
 }

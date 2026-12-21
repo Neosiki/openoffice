@@ -29,6 +29,8 @@ export const ms = {
   microphoneNotAllowed:
     'GenOffice tidak boleh menggunakan mikrofon. Benarkan dalam tetapan sistem.',
   microphoneFailed: 'Mikrofon tidak dapat dibuka. Semak sambungan dan cuba lagi.',
+  microphoneRecording:
+    'Tab lain sedang merakam, jadi mikrofon kekal dengannya. Tekan Mula merakam untuk pergi ke sana.',
   microphoneNone: 'Tiada mikrofon disambungkan. Sambungkan satu.',
   openSettings: 'Buka tetapan',
   tryAgain: 'Cuba lagi',

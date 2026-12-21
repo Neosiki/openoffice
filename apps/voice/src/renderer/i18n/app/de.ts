@@ -30,6 +30,8 @@ export const de = {
     'GenOffice darf das Mikrofon nicht verwenden. Erlaube es in den Systemeinstellungen.',
   microphoneFailed:
     'Das Mikrofon konnte nicht geöffnet werden. Prüfe den Anschluss und versuche es erneut.',
+  microphoneRecording:
+    'In einem anderen Tab läuft eine Aufnahme, deshalb bleibt das Mikrofon bei ihr. Mit „Aufnahme starten“ gelangst du dorthin.',
   microphoneNone: 'Es ist kein Mikrofon angeschlossen. Schließe eines an.',
   openSettings: 'Einstellungen öffnen',
   tryAgain: 'Erneut versuchen',

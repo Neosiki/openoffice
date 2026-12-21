@@ -15,7 +15,9 @@ export interface TrayEntry {
 }
 
 export function trayEntryOf(live: LiveRecording, open: () => void): TrayEntry {
-  const going = live.status.state === 'recording' && live.trouble === null
+  // A recorder that is silent for a while is still recording, as far as anyone knows.
+  const going =
+    live.status.state === 'recording' && (live.trouble === null || live.trouble === 'silent')
   const tooltip = tm(going ? 'trayRecording' : 'trayPaused')
   return {
     tooltip,

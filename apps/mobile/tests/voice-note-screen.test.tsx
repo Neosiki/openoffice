@@ -356,6 +356,17 @@ describe('giving it away', () => {
     await until(() => !isOpen('voice-export'))
   })
 
+  it('chooses the note file on [Share], and sends only its text until more is chosen', async () => {
+    await openFromComputer()
+    await press('editor-share-btn')
+    await until(() => isOpen('voice-export'))
+    await press('voice-export-make')
+    await until(() => phone.shared.length === 1)
+    expect(phone.shared[0]!.name).toBe('회의.voicenote')
+    const sent = await openNote(bytesSource(phone.shared[0]!.bytes))
+    expect([sent.sounds.size, sent.note.notes.items.length]).toEqual([0, 0])
+  })
+
   it('gives a copy without the sound unless the person wants it', async () => {
     await openFromComputer()
     await press('editor-share-btn')
@@ -413,10 +424,19 @@ describe('the rest of what can be done', () => {
     await press('editor-more-voice-again')
     await press('voice-again-ok')
     await until(() => phone.hearing)
-    expect(phone.hearing).toMatchObject({ redo: true, alike: 'first' })
+    // The words first: which voices are one person is asked of the new text afterwards.
+    expect(phone.hearing).toMatchObject({ redo: true })
+    expect(phone.hearing).not.toHaveProperty('alike')
     expect(phone.hearing).not.toHaveProperty('stretches')
     await act(async () => phone.hear([SAID[0]!, { ...SAID[1]!, endMs: 40_000 } as HeardRecord]))
-    await until(() => said().includes('시작합시다.'))
+    await until(() => said().join(' ').includes('시작합시다.'))
+    // The text heard again is the note's now, in the place of the old one.
+    await until(() => command('mobile_voice_heard_adopt').length === 1)
+    const folder = `voice/sessions/${command('mobile_voice_heard_adopt')[0]!.args.session}`
+    expect([
+      phone.files.has(`${folder}/heard.json`),
+      phone.files.has(`${folder}/redo.json`),
+    ]).toEqual([true, false])
     await press('editor-mode-toggle')
     await press(document.querySelector('[aria-label="실행취소"]'))
     expect(said()).toContain('예산부터 보겠습니다.')
