@@ -56,6 +56,7 @@
     "@genoffice/agent-core": "*",
     "@genoffice/ai-provider": "*",
     "@genoffice/print-layout": "*",
-    "@genoffice/project-store": "*"
+    "@genoffice/project-store": "*",
+    "katex": "^0.18.2"
   }
 }
