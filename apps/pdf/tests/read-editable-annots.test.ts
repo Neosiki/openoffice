@@ -1,12 +1,22 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest'
-import { PDFDocument, PDFHexString, PDFName, PDFString, type PDFDict, type PDFPage } from 'pdf-lib'
+import {
+  PDFDocument,
+  PDFHexString,
+  PDFName,
+  PDFString,
+  degrees,
+  type PDFDict,
+  type PDFPage,
+} from 'pdf-lib'
 import { strokeOutline } from '@genoffice/ink-engine'
 import { addInkAnnot } from '../src/main/ink-annot'
 import { growPageMargin } from '../src/main/page-margin'
 import { appendAnnot } from '../src/main/annot-write'
 import { encryptDocument, permissionsFromP } from '../src/main/pdf-crypt'
 import { readEditableAnnots } from '../src/main/read-editable-annots'
+import { applySaveRequest } from '../src/main/save-pdf'
+import type { SavePdfRequest } from '../src/shared/ipc'
 import type { SavedFreeTextRead, SavedInkRead, SavedShapeRead } from '../src/shared/saved-annots'
 
 /**
@@ -359,5 +369,117 @@ describe('readEditableAnnots', () => {
     const [page] = await readEditableAnnots(locked, [0], { password: 'pw' })
     const other = page!.annots.find((a) => a.objNum === nums.other) as SavedInkRead
     expect(other.authorRaw).toBe('다른 사람')
+  })
+})
+
+describe('shapes this app wrote (no /RD: the box comes from the appearance)', () => {
+  const RECT: [number, number, number, number] = [50.25, 60.5, 180.75, 140]
+  const request = (extra: Partial<SavePdfRequest>): SavePdfRequest => ({
+    path: '/x.pdf',
+    markups: [],
+    drawings: [],
+    formValues: [],
+    stamps: [],
+    ...extra,
+  })
+
+  async function blankPage(rotation: number): Promise<Uint8Array> {
+    const doc = await PDFDocument.create()
+    doc.addPage([300, 400]).setRotation(degrees(rotation))
+    return doc.save({ useObjectStreams: false })
+  }
+
+  async function onlyShape(bytes: Uint8Array): Promise<SavedShapeRead> {
+    const [page] = await readEditableAnnots(bytes, [0])
+    expect(page!.annots).toHaveLength(1)
+    return page!.annots[0] as SavedShapeRead
+  }
+
+  for (const rotation of [0, 90]) {
+    for (const kind of ['rect', 'ellipse'] as const) {
+      it(`gives back the drawn ${kind} box exactly, and a rewrite keeps its size (/Rotate ${rotation})`, async () => {
+        const subtype = kind === 'rect' ? 'square' : 'circle'
+        const drawing = {
+          pageIndex: 0,
+          kind,
+          color: [0, 0, 1] as [number, number, number],
+          width: 4,
+        }
+        const first = await applySaveRequest(
+          await blankPage(rotation),
+          request({ drawings: [{ ...drawing, rect: RECT }] }),
+        )
+        const read1 = await onlyShape(first.bytes)
+        expect(read1).toMatchObject({ type: subtype, width: 4, points: RECT })
+        // the stored /Rect is the box padded by width + 2
+        expect(read1.rect).toEqual([44.25, 54.5, 186.75, 146])
+
+        // a rewrite (color change) with the box read back
+        const second = await applySaveRequest(
+          first.bytes,
+          request({
+            annotDeletes: [
+              { pageIndex: 0, objNum: read1.objNum, subtype, rect: read1.rect, replaceKey: 'k' },
+            ],
+            drawings: [
+              {
+                ...drawing,
+                color: [1, 0, 0],
+                rect: read1.points as [number, number, number, number],
+                replaces: 'k',
+              },
+            ],
+          }),
+        )
+        const read2 = await onlyShape(second.bytes)
+        expect(read2.color).toEqual([1, 0, 0])
+        expect(read2.points).toEqual(RECT)
+        expect(read2.rect).toEqual(read1.rect)
+      })
+    }
+  }
+
+  it('maps another app’s appearance through its /BBox and /Matrix onto /Rect', async () => {
+    const doc = await PDFDocument.create()
+    const page = doc.addPage([300, 400])
+    // a 100 x 70 form drawn at the origin and scaled by its matrix to 200 x 140,
+    // shown in a /Rect of the same size: the square's line sits 4 units inside
+    const ap = doc.context.register(
+      doc.context.stream('q 1 0 0 RG 2 w 2 2 96 66 re S Q', {
+        Type: 'XObject',
+        Subtype: 'Form',
+        BBox: [0, 0, 100, 70],
+        Matrix: [2, 0, 0, 2, 0, 0],
+      }),
+    )
+    const sq = addRaw(doc, page, { Subtype: 'Square', Rect: [50, 50, 250, 190], AP: { N: ap } })
+    // an ellipse drawn with four curves, like most writers do
+    const k = 0.5523
+    const curve = (cx: number, cy: number, rx: number, ry: number) =>
+      [
+        `${cx + rx} ${cy} m`,
+        `${cx + rx} ${cy + k * ry} ${cx + k * rx} ${cy + ry} ${cx} ${cy + ry} c`,
+        `${cx - k * rx} ${cy + ry} ${cx - rx} ${cy + k * ry} ${cx - rx} ${cy} c`,
+        `${cx - rx} ${cy - k * ry} ${cx - k * rx} ${cy - ry} ${cx} ${cy - ry} c`,
+        `${cx + k * rx} ${cy - ry} ${cx + rx} ${cy - k * ry} ${cx + rx} ${cy} c`,
+        'S',
+      ].join('\n')
+    const ap2 = doc.context.register(
+      doc.context.flateStream(curve(50, 30, 45, 25), {
+        Type: 'XObject',
+        Subtype: 'Form',
+        BBox: [0, 0, 100, 60],
+      }),
+    )
+    const circ = addRaw(doc, page, {
+      Subtype: 'Circle',
+      Rect: [100, 300, 200, 360],
+      AP: { N: ap2 },
+    })
+    const bytes = await doc.save({ useObjectStreams: false })
+    const [read] = await readEditableAnnots(bytes, [0])
+    const byNum = (n: number) => read!.annots.find((a) => a.objNum === n) as SavedShapeRead
+    expect(byNum(objNumOf(doc, sq)).points).toEqual([54, 54, 246, 186])
+    expect(byNum(objNumOf(doc, circ)).points).toEqual([105, 305, 195, 355])
   })
 })

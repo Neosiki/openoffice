@@ -14,8 +14,10 @@ import {
   PDFHexString,
   PDFName,
   PDFNumber,
+  PDFRawStream,
   PDFRef,
   PDFString,
+  decodePDFRawStream,
   type PDFObject,
   type PDFPage,
 } from 'pdf-lib'
@@ -191,11 +193,15 @@ function readShape(
 
   let points: number[] | undefined
   if (type === 'square' || type === 'circle') {
+    // /RD says where the shape sits; without it the appearance does (this app's
+    // writer pads /Rect by width + 2 and writes no /RD), and failing both the
+    // border is taken to lie inside /Rect
     const rd = numbersOf(doc, dict.get(PDFName.of('RD')))
+    const drawn = rd && rd.length === 4 ? null : appearanceShapeBox(doc, dict, rect)
     const [l, b, r, t] = rd && rd.length === 4 ? rd : [width / 2, width / 2, width / 2, width / 2]
-    const box: PdfRect = [rect[0] + l!, rect[1] + b!, rect[2] - r!, rect[3] - t!]
+    const inset: PdfRect = [rect[0] + l!, rect[1] + b!, rect[2] - r!, rect[3] - t!]
     // an inset wider than the rect leaves the rect itself
-    points = box[0] <= box[2] && box[1] <= box[3] ? box : [...rect]
+    points = drawn ?? (inset[0] <= inset[2] && inset[1] <= inset[3] ? inset : [...rect])
   } else if (type === 'line') {
     const l = numbersOf(doc, dict.get(PDFName.of('L')))
     if (l && l.length === 4) points = l
@@ -231,6 +237,146 @@ function readShape(
   const created = textOf(doc, dict.get(PDFName.of('CreationDate')))
   if (created !== undefined) out.creationDateRaw = created
   return out
+}
+
+type Matrix = [number, number, number, number, number, number]
+
+const IDENTITY: Matrix = [1, 0, 0, 1, 0, 0]
+
+/** m × n: first m, then n (PDF row-vector order) */
+function multiply(m: Matrix, n: Matrix): Matrix {
+  return [
+    m[0] * n[0] + m[1] * n[2],
+    m[0] * n[1] + m[1] * n[3],
+    m[2] * n[0] + m[3] * n[2],
+    m[2] * n[1] + m[3] * n[3],
+    m[4] * n[0] + m[5] * n[2] + n[4],
+    m[4] * n[1] + m[5] * n[3] + n[5],
+  ]
+}
+
+const apply = (m: Matrix, x: number, y: number): [number, number] => [
+  m[0] * x + m[2] * y + m[4],
+  m[1] * x + m[3] * y + m[5],
+]
+
+const PATH_TOKEN =
+  /\/[^\s/[\]()<>{}%]+|\((?:\\.|[^\\)])*\)|<<|>>|<[^>]*>|\[|\]|[+-]?(?:\d+\.?\d*|\.\d+)|[A-Za-z'"*]+|%[^\r\n]*/g
+
+/**
+ * The bounds of the path points an appearance content stream draws, in its own
+ * space (form space): rectangle corners (re) and on-curve points (m, l, c, v, y),
+ * through q/Q and cm. On-curve points are the extremes of a four-curve ellipse,
+ * which is how ellipses are written. Null when it draws no path or holds an
+ * inline image.
+ */
+function pathBounds(content: string): PdfRect | null {
+  let ctm: Matrix = IDENTITY
+  const stack: Matrix[] = []
+  let nums: number[] = []
+  let box: PdfRect | null = null
+  const add = (x: number, y: number) => {
+    const [px, py] = apply(ctm, x, y)
+    if (!Number.isFinite(px) || !Number.isFinite(py)) return
+    box = box
+      ? [Math.min(box[0], px), Math.min(box[1], py), Math.max(box[2], px), Math.max(box[3], py)]
+      : [px, py, px, py]
+  }
+  for (const [token] of content.matchAll(PATH_TOKEN)) {
+    const n = Number(token)
+    if (token !== '' && !Number.isNaN(n) && /^[-+.\d]/.test(token)) {
+      nums.push(n)
+      continue
+    }
+    const at = (k: number) => nums.slice(nums.length - k)
+    switch (token) {
+      case 'BI':
+        return null
+      case 'q':
+        stack.push(ctm)
+        break
+      case 'Q':
+        ctm = stack.pop() ?? IDENTITY
+        break
+      case 'cm':
+        if (nums.length >= 6) ctm = multiply(at(6) as Matrix, ctm)
+        break
+      case 're':
+        if (nums.length >= 4) {
+          const [x, y, w, h] = at(4) as [number, number, number, number]
+          add(x, y)
+          add(x + w, y)
+          add(x, y + h)
+          add(x + w, y + h)
+        }
+        break
+      case 'm':
+      case 'l':
+        if (nums.length >= 2) add(...(at(2) as [number, number]))
+        break
+      case 'c':
+        if (nums.length >= 6) add(...(at(2) as [number, number]))
+        break
+      case 'v':
+      case 'y':
+        if (nums.length >= 4) add(...(at(2) as [number, number]))
+        break
+    }
+    nums = []
+  }
+  return box
+}
+
+const round2 = (v: number): number => Math.round(v * 100) / 100
+
+/**
+ * The square's or circle's box from its normal appearance: the path bounds mapped
+ * through the form's /Matrix and then onto /Rect the way viewers place an
+ * appearance (its transformed /BBox stretched to /Rect). Null when there is no
+ * usable appearance stream.
+ */
+function appearanceShapeBox(doc: PDFDocument, dict: PDFDict, rect: PdfRect): PdfRect | null {
+  const ap = resolved(doc, dict.get(PDFName.of('AP')))
+  if (!(ap instanceof PDFDict)) return null
+  const stream = resolved(doc, ap.get(PDFName.of('N')))
+  if (!(stream instanceof PDFRawStream)) return null
+  let content: string
+  try {
+    content = new TextDecoder('latin1').decode(decodePDFRawStream(stream).decode())
+  } catch {
+    return null
+  }
+  const bounds = pathBounds(content)
+  if (!bounds) return null
+  const bbox = numbersOf(doc, stream.dict.get(PDFName.of('BBox')))
+  if (!bbox || bbox.length !== 4) return null
+  const m = numbersOf(doc, stream.dict.get(PDFName.of('Matrix')))
+  const matrix: Matrix = m && m.length === 6 ? (m as Matrix) : IDENTITY
+  const corners = (b: PdfRect): PdfRect => {
+    const pts = [
+      apply(matrix, b[0], b[1]),
+      apply(matrix, b[2], b[1]),
+      apply(matrix, b[0], b[3]),
+      apply(matrix, b[2], b[3]),
+    ]
+    const xs = pts.map((p) => p[0])
+    const ys = pts.map((p) => p[1])
+    return [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)]
+  }
+  const shown = corners(bbox as PdfRect)
+  const drawn = corners(bounds)
+  const sw = shown[2] - shown[0]
+  const sh = shown[3] - shown[1]
+  if (!(sw > 0) || !(sh > 0)) return null
+  const sx = (rect[2] - rect[0]) / sw
+  const sy = (rect[3] - rect[1]) / sh
+  const box: PdfRect = [
+    round2(rect[0] + (drawn[0] - shown[0]) * sx),
+    round2(rect[1] + (drawn[1] - shown[1]) * sy),
+    round2(rect[0] + (drawn[2] - shown[0]) * sx),
+    round2(rect[1] + (drawn[3] - shown[1]) * sy),
+  ]
+  return box[0] < box[2] && box[1] < box[3] ? box : null
 }
 
 function signatureOf(dict: PDFDict): boolean {

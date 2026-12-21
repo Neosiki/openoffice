@@ -74,8 +74,10 @@ export interface SavedShapeRead extends SavedAnnotCommon {
   width: number
   /**
    * The drawn geometry:
-   * - square, circle: the shape's box [x1,y1,x2,y2]: /Rect inset by /RD when the
-   *   file has it, else by half the width (the border is drawn inside /Rect)
+   * - square, circle: the shape's box [x1,y1,x2,y2] (the stroke's centre line):
+   *   /Rect inset by /RD when the file has it, else the path its appearance draws
+   *   (exactly the box this app's writer was given, so a rewrite keeps the size),
+   *   else /Rect inset by half the width
    * - line: /L [x1,y1,x2,y2]
    * - polygon, polyline: /Vertices [x1,y1,x2,y2,…]
    */
