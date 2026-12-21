@@ -39,6 +39,7 @@ import { fileURLToPath } from 'node:url'
 import { gunzipSync } from 'node:zlib'
 import { KEY_START } from '../../apps/video/host/film-looks.mjs'
 import { libraryEntries } from '../../apps/video/host/library.mjs'
+import { MUSIC_PLACE } from '../../apps/video/host/sounds.mjs'
 import { KIT_FONT, TITLE_FONT, TITLE_FONTS, titleFaces } from '../../apps/video/host/titles.mjs'
 import { globToRegExp, isSafeEntryName } from '../drawio/bundle.mjs'
 import * as korean from './korean-captions.mjs'
@@ -285,6 +286,32 @@ export const CHANGES = [
     where: SOUND_LIBRARY,
     find: /\(read\('index\.json', \{ version: 1, groups: \{\}, items: \[\] \}\)\)/g,
     put: (read) => `((globalThis.ieumSounds?.index ?? ((own) => own))${read})`,
+  },
+  {
+    // The app's music is fetched the first time it is heard or put in
+    // (apps/video/src/main/music-fetch.ts), as the kit's own sounds are: the
+    // page shows it fetching and says when it could not be, and waits before
+    // it puts one in. Its place is the app's (`ieum-music/`), never the maker's.
+    name: "the app's music, fetched before it is put in",
+    find: /(=>([\w$]+)\.id\.startsWith\("audio\/"\)\|\|)(?=\2\.id\.startsWith\("stickers\/emoji\/"\))/g,
+    put: (_all, start, item) =>
+      `${start}${item}.id.startsWith(${JSON.stringify(`${MUSIC_PLACE}/`)})||`,
+  },
+  {
+    // and the server counts it among what is to be fetched first
+    name: "the app's music among what is fetched first",
+    where: SOUND_LIBRARY,
+    find: /(\|\| PUBLISHED\.some\(\(part\) => item\.id\.startsWith\(part\)\));/g,
+    put: (_all, kit) => `${kit} || globalThis.ieumSounds?.fetches?.(item.id) === true;`,
+  },
+  {
+    // and has the app fetch it (sound-library.mjs `fetch`): a file, or null
+    // when it could not be; any other place (undefined) as the kit does
+    name: "the app's music, fetched by the app",
+    where: SOUND_LIBRARY,
+    find: / {2}if \(isCommunity\(rel\)\) return fetchCommunity\(libraryCache\(\), rel\);\n/g,
+    put: (start) =>
+      `${start}  const ieum = globalThis.ieumSounds?.fetch?.(rel);\n  if (ieum !== undefined) return ieum;\n`,
   },
   {
     // An export draws captions whose words are timed frame by frame, as one

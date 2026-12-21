@@ -15,11 +15,18 @@
  *
  * A place is never out of its folder: no `..`, no absolute path, no link that
  * leads out, as the kit's own `inside()` refuses. Music not fetched yet is not
- * there (null), so the kit does not offer it as a file.
+ * there (null), so the kit does not offer it as a file. Two more hooks there
+ * fetch it first: the kit counts a piece of music among what is fetched before
+ * it is put in (`fetches`), and fetches it through the app (`fetch`). Only the
+ * app's main process connects outside; this process asks it.
  */
 import { existsSync, readFileSync, realpathSync, statSync } from 'node:fs'
 import { isAbsolute, join, relative, sep } from 'node:path'
 import { EFFECTS_PLACE, EXTENSION, MUSIC_PLACE, soundEntries } from './sounds.mjs'
+
+/** A piece of music's place, by its name: `ieum-music/<slug>.ogg`. */
+const MUSIC_FILE = new RegExp(`^${MUSIC_PLACE}/([a-z0-9][a-z0-9-]*)\\${EXTENSION}$`)
+const musicSlug = (rel) => (typeof rel === 'string' && MUSIC_FILE.exec(rel)?.[1]) || null
 
 /** One name of a place: letters, digits, dots, dashes and underscores, never `.` or `..`. */
 const PART = /^[\w-][\w.-]*$/
@@ -56,16 +63,19 @@ function readList(soundsDir) {
 /**
  * What the kit's library asks of the app's sounds.
  * `soundsDir`: the app's folder of sounds (sounds.json, effects/, music/waves/);
- * `musicDir`: the folder music is fetched into, if any.
+ * `musicDir`: the folder music is fetched into, if any;
+ * `fetchMusic(slug)`: has the app fetch a piece into it (`{ ok }`), if it can.
  */
-export function soundLibrary({ soundsDir, musicDir }) {
+export function soundLibrary({ soundsDir, musicDir, fetchMusic = null }) {
   /** read when the kit first reads its index */
   let sounds = null
   const listed = () => (sounds ??= readList(soundsDir))
   /** the index as merged for each index the kit read: the kit keeps its own merge while it is the same */
   const merged = new WeakMap()
+  /** the pieces being fetched, by name: two asking at once wait for one */
+  const fetching = new Map()
 
-  return {
+  const library = {
     /** The kit's index with the sounds' groups and items after its own; one of the kit's of the same id stays. */
     index(own) {
       if (!own || typeof own !== 'object') return own
@@ -103,5 +113,34 @@ export function soundLibrary({ soundsDir, musicDir }) {
       if (rest.length !== 1 || !inPlace.endsWith(EXTENSION)) return null
       return fileIn(musicDir, inPlace)
     },
+
+    /** Whether a place is a piece of music, fetched before it is heard or put in. */
+    fetches(rel) {
+      return musicSlug(rel) !== null
+    },
+
+    /**
+     * A piece of music fetched first when it is not here: its file, or null
+     * when it could not be fetched; undefined for any other place, which the
+     * kit fetches as it does.
+     */
+    fetch(rel) {
+      const slug = musicSlug(rel)
+      if (slug === null) return undefined
+      const here = library.locate(rel)
+      if (here || !fetchMusic) return Promise.resolve(here ?? null)
+      const was = fetching.get(slug)
+      if (was) return was
+      const job = Promise.resolve()
+        .then(() => fetchMusic(slug))
+        .then(
+          () => library.locate(rel) ?? null,
+          () => null,
+        )
+        .finally(() => fetching.delete(slug))
+      fetching.set(slug, job)
+      return job
+    },
   }
+  return library
 }
