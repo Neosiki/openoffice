@@ -382,3 +382,197 @@ done:
   Pop $0
 FunctionEnd
 !endif
+
+; What is in the install folder goes when the app is uninstalled or updated:
+; the stock uninstaller removes the folder whole (uninstaller.nsh, RMDir /r),
+; and an update runs the uninstaller of the install that is there. A silent
+; install takes "/D=" as it is, so "/S /D=C:\" put the app at the top of a
+; drive, and its removal would take the drive's files along. Folders that others
+; share are never removed whole now, a silent install goes into a folder of its
+; own as the directory page makes sure (assistedInstaller.nsh, instFilesPre),
+; and an install that is already in such a folder is not updated, because its
+; uninstaller cannot be changed.
+
+; $R5 is 0 when ${FOLDER} is one that others share, else 1. A trailing "\" and
+; the case of letters make no difference.
+!macro GenOfficeIsUnshared FOLDER
+  Push $R2
+  Push $R3
+  Push $R4
+  Push $R6
+  StrCpy $R2 "${FOLDER}"
+  StrCpy $R3 $R2 1 -1
+  ${If} $R3 == "\"
+    StrCpy $R2 $R2 -1
+  ${EndIf}
+  ; the folder that holds the person's own: C:\Users
+  StrCpy $R4 $PROFILE
+  StrLen $R3 $R4
+  ${Do}
+    IntOp $R3 $R3 - 1
+    ${If} $R3 <= 0
+      ${ExitDo}
+    ${EndIf}
+    StrCpy $R6 $R4 1 $R3
+    ${If} $R6 == "\"
+      StrCpy $R4 $R4 $R3
+      ${ExitDo}
+    ${EndIf}
+  ${Loop}
+  StrCpy $R5 1
+  StrLen $R3 $R2
+  ; empty or a drive (C:)
+  ${If} $R3 < 4
+  ${OrIf} $R2 == $WINDIR
+  ${OrIf} $R2 == $SYSDIR
+  ${OrIf} $R2 == $PROGRAMFILES
+  ${OrIf} $R2 == $PROGRAMFILES32
+  ${OrIf} $R2 == $PROGRAMFILES64
+  ${OrIf} $R2 == $LOCALAPPDATA
+  ${OrIf} $R2 == "$LOCALAPPDATA\Programs"
+  ${OrIf} $R2 == $APPDATA
+  ${OrIf} $R2 == $PROFILE
+  ${OrIf} $R2 == $R4
+  ${OrIf} $R2 == $DESKTOP
+  ${OrIf} $R2 == $DOCUMENTS
+  ${OrIf} $R2 == $TEMP
+    StrCpy $R5 0
+  ${EndIf}
+  ; a share of the network itself (\\server\share): one "\" after the server
+  StrCpy $R3 $R2 2
+  ${If} $R3 == "\\"
+    StrCpy $R4 0
+    StrLen $R3 $R2
+    ${Do}
+      IntOp $R3 $R3 - 1
+      ${If} $R3 < 2
+        ${ExitDo}
+      ${EndIf}
+      StrCpy $R6 $R2 1 $R3
+      ${If} $R6 == "\"
+        IntOp $R4 $R4 + 1
+      ${EndIf}
+    ${Loop}
+    ${If} $R4 < 2
+      StrCpy $R5 0
+    ${EndIf}
+  ${EndIf}
+  Pop $R6
+  Pop $R4
+  Pop $R3
+  Pop $R2
+!macroend
+
+; $R5 is 1 when the last part of ${FOLDER} names the app, in any case, else 0
+!macro GenOfficeNamesApp FOLDER
+  Push $R2
+  Push $R3
+  Push $R4
+  Push $R6
+  StrCpy $R2 "${FOLDER}"
+  StrCpy $R3 $R2 1 -1
+  ${If} $R3 == "\"
+    StrCpy $R2 $R2 -1
+  ${EndIf}
+  ; the last part
+  StrLen $R3 $R2
+  ${Do}
+    IntOp $R3 $R3 - 1
+    ${If} $R3 < 0
+      ${ExitDo}
+    ${EndIf}
+    StrCpy $R4 $R2 1 $R3
+    ${If} $R4 == "\"
+      IntOp $R3 $R3 + 1
+      StrCpy $R2 $R2 "" $R3
+      ${ExitDo}
+    ${EndIf}
+  ${Loop}
+  StrCpy $R5 0
+  StrLen $R6 "${APP_FILENAME}"
+  StrLen $R3 $R2
+  IntOp $R3 $R3 - $R6
+  ${DoWhile} $R3 >= 0
+    StrCpy $R4 $R2 $R6 $R3
+    ; StrCmp, under ==, does not look at the case
+    ${If} $R4 == "${APP_FILENAME}"
+      StrCpy $R5 1
+      ${ExitDo}
+    ${EndIf}
+    IntOp $R3 $R3 - 1
+  ${Loop}
+  Pop $R6
+  Pop $R4
+  Pop $R3
+  Pop $R2
+!macroend
+
+!ifndef BUILD_UNINSTALLER
+  ; an install that is there: an update runs its uninstaller on its folder
+  !macro GenOfficeRefuseSharedInstall ROOT
+    ReadRegStr $R0 ${ROOT} "${INSTALL_REGISTRY_KEY}" InstallLocation
+    ${If} $R0 != ""
+      !insertmacro GenOfficeIsUnshared $R0
+      ${If} $R5 == 0
+        ; the stock words for an old install that cannot be removed
+        MessageBox MB_OK|MB_ICONEXCLAMATION "$(uninstallFailed): $R0" /SD IDOK
+        SetErrorLevel 2
+        Quit
+      ${EndIf}
+    ${EndIf}
+  !macroend
+
+  !macro customInit
+    Push $R0
+    Push $R5
+    !insertmacro GenOfficeRefuseSharedInstall HKCU
+    !insertmacro GenOfficeRefuseSharedInstall HKLM
+    !insertmacro GenOfficeIsUnshared $INSTDIR
+    StrCpy $R0 $R5
+    !insertmacro GenOfficeNamesApp $INSTDIR
+    ${If} $R0 == 0
+    ${OrIf} $R5 == 0
+      StrCpy $R0 $INSTDIR 1 -1
+      ${If} $R0 == "\"
+        StrCpy $INSTDIR $INSTDIR -1
+      ${EndIf}
+      StrCpy $INSTDIR "$INSTDIR\${APP_FILENAME}"
+    ${EndIf}
+    Pop $R5
+    Pop $R0
+  !macroend
+!endif
+
+; The stock removal (uninstaller.nsh), but never of a folder that others share.
+!macro customRemoveFiles
+  Push $R5
+  !insertmacro GenOfficeIsUnshared $INSTDIR
+  ${if} $R5 == 0
+    DetailPrint "Not removed, others share it: $INSTDIR"
+  ${else}
+    ${if} ${isUpdated}
+      CreateDirectory "$PLUGINSDIR\old-install"
+
+      Push ""
+      Call un.atomicRMDir
+      Pop $R0
+
+      ${if} $R0 != 0
+        DetailPrint "File is busy, aborting: $R0"
+
+        # Attempt to restore previous directory
+        Push ""
+        Call un.restoreFiles
+        Pop $R0
+
+        Abort `Can't rename "$INSTDIR" to "$PLUGINSDIR\old-install".`
+      ${endif}
+    ${endif}
+
+    # Move out of $INSTDIR so it can be removed
+    SetOutPath $TEMP
+    # Remove all files (or remaining shallow directories from the block above)
+    RMDir /r $INSTDIR
+  ${endif}
+  Pop $R5
+!macroend
