@@ -520,6 +520,7 @@ import {
   recordingHoldsQuit,
   systemIsEnding,
   voiceHoldsEnd,
+  windowsComeBack,
 } from './voice-shell'
 import { openWhiteboardChecked } from './whiteboard-open-gate'
 import type { WhiteboardMenuCommand } from '../../../whiteboard/src/shared/ipc'
@@ -12928,6 +12929,7 @@ app.whenReady().then(async () => {
   )
 
   app.on('activate', () => {
+    windowsComeBack()
     if (BrowserWindow.getAllWindows().length === 0) createShellWindow()
   })
 })

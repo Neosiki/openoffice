@@ -28,6 +28,8 @@ export const cs = {
   microphoneOpening: 'Otevírání mikrofonu',
   microphoneNotAllowed: 'GenOffice nesmí používat mikrofon. Povolte to v nastavení systému.',
   microphoneFailed: 'Mikrofon se nepodařilo otevřít. Zkontrolujte připojení a zkuste to znovu.',
+  microphoneRecording:
+    'V jiné kartě se nahrává, mikrofon proto zůstává jí. Stisknutím Spustit nahrávání na ni přejdete.',
   microphoneNone: 'Není připojen žádný mikrofon. Připojte ho.',
   openSettings: 'Otevřít nastavení',
   tryAgain: 'Zkusit znovu',

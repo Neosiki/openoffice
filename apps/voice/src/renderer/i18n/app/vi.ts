@@ -29,6 +29,8 @@ export const vi = {
   microphoneNotAllowed:
     'GenOffice không được phép dùng micrô. Hãy cho phép trong cài đặt hệ thống.',
   microphoneFailed: 'Không thể mở micrô. Hãy kiểm tra kết nối và thử lại.',
+  microphoneRecording:
+    'Một thẻ khác đang ghi âm nên micrô vẫn thuộc về thẻ đó. Nhấn Bắt đầu ghi âm để chuyển đến đó.',
   microphoneNone: 'Chưa kết nối micrô nào. Hãy kết nối một micrô.',
   openSettings: 'Mở cài đặt',
   tryAgain: 'Thử lại',

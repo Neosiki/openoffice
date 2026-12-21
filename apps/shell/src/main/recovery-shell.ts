@@ -45,6 +45,7 @@ import {
   whiteboardViewIdentity,
 } from '../../../whiteboard/src/main/whiteboard-main'
 import { imageMarkDontSave, imageRecoveryIdentity } from '../../../image/src/main/image-main'
+import { voiceDiscardOnClose } from '../../../voice/src/main/voice-main'
 import type { DocumentTabKind, TabKind } from '../shared/tabs-api'
 import {
   planLaunch,
@@ -285,6 +286,7 @@ export function discardEditorRecovery(kind: TabKind, contents: WebContents): voi
   else if (kind === 'diagram') discardDiagramRecovery(contents)
   else if (kind === 'whiteboard') whiteboardMarkDontSave(contents)
   else if (kind === 'image') imageMarkDontSave(contents)
+  else if (kind === 'voice') voiceDiscardOnClose(contents)
 }
 
 /** the untitled documents' copies are listed under their real tab titles */

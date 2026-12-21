@@ -28,6 +28,8 @@ export const pl = {
   microphoneOpening: 'Otwieranie mikrofonu',
   microphoneNotAllowed: 'GenOffice nie może używać mikrofonu. Zezwól na to w ustawieniach systemu.',
   microphoneFailed: 'Nie udało się otworzyć mikrofonu. Sprawdź połączenie i spróbuj ponownie.',
+  microphoneRecording:
+    'W innej karcie trwa nagrywanie, więc mikrofon zostaje przy niej. Naciśnij Rozpocznij nagrywanie, aby tam przejść.',
   microphoneNone: 'Nie podłączono mikrofonu. Podłącz go.',
   openSettings: 'Otwórz ustawienia',
   tryAgain: 'Spróbuj ponownie',

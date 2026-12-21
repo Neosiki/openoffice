@@ -28,6 +28,7 @@ export const zhTW = {
   microphoneOpening: '正在開啟麥克風',
   microphoneNotAllowed: 'GenOffice 無法使用麥克風。請在系統設定中允許。',
   microphoneFailed: '無法開啟麥克風。請檢查連線後重試。',
+  microphoneRecording: '另一個分頁正在錄音，因此麥克風仍由它使用。按［開始錄音］即可前往該錄音。',
   microphoneNone: '沒有連接麥克風。請連接一個。',
   openSettings: '開啟設定',
   tryAgain: '再試一次',

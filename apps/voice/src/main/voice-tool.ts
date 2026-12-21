@@ -14,6 +14,12 @@ export class VoiceToolError extends Error {
   }
 }
 
+/** The name of a failure in what the tool wrote: its last line, as a warning may come before it. */
+export function failureOf(written: string): string {
+  const answer = written.trimEnd().split('\n').at(-1) ?? ''
+  return (JSON.parse(answer) as { error: string }).error
+}
+
 /** The tool lies beside the recorder, in an installed app and in a build of this repository. */
 export function toolBeside(recorder: string): string {
   return join(
@@ -86,7 +92,7 @@ export class VoiceTool {
       child.once('close', (code) => {
         try {
           if (code === 0) return resolve(JSON.parse(said))
-          reject(new VoiceToolError((JSON.parse(failed) as { error: string }).error))
+          reject(new VoiceToolError(failureOf(failed)))
         } catch {
           reject(new VoiceToolError('internal'))
         }

@@ -23,6 +23,7 @@ export interface OpenedSound {
 
 function soundText(meter: Meter): StringKey {
   if (meter.trouble === 'not-allowed') return 'microphoneNotAllowed'
+  if (meter.trouble === 'recording') return 'microphoneRecording'
   if (meter.trouble) return meter.microphones.length === 0 ? 'microphoneNone' : 'microphoneFailed'
   if (!meter.opened) return 'microphoneOpening'
   return meter.heard ? 'soundComes' : 'soundQuiet'
@@ -185,7 +186,7 @@ function Choices({
         <p className="vn-cap" role="status">
           {t(soundText(meter))}
         </p>
-        {meter.trouble && (
+        {meter.trouble && meter.trouble !== 'recording' && (
           <div className="vn-row">
             {meter.trouble === 'not-allowed' && (
               <Button onClick={() => window.voiceApi.openMicrophoneSettings()}>
@@ -233,7 +234,6 @@ function Choices({
         <p className="vn-cap">{t('tellOthers')}</p>
         {meter.diskLow && <p className="vn-cap">{t('diskShort')}</p>}
         {power?.battery && <p className="vn-cap">{t('lidStops')}</p>}
-        {power?.battery && power.screenKeptOn && <p className="vn-cap">{t('screenStaysOn')}</p>}
       </div>
     </>
   )

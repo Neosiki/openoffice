@@ -26,6 +26,7 @@ export const zh = {
   microphoneOpening: '正在打开麦克风',
   microphoneNotAllowed: 'GenOffice 不能使用麦克风。请在系统设置中允许。',
   microphoneFailed: '无法打开麦克风。请检查连接后重试。',
+  microphoneRecording: '另一个标签页正在录音，因此麦克风仍由它使用。按［开始录音］即可前往该录音。',
   microphoneNone: '没有连接麦克风。请连接一个。',
   openSettings: '打开设置',
   tryAgain: '重试',

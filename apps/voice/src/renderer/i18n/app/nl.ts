@@ -30,6 +30,8 @@ export const nl = {
     'GenOffice mag de microfoon niet gebruiken. Sta het toe in de systeeminstellingen.',
   microphoneFailed:
     'De microfoon kon niet worden geopend. Controleer de aansluiting en probeer het opnieuw.',
+  microphoneRecording:
+    'Een ander tabblad neemt op, dus de microfoon blijft daarbij. Druk op Opname starten om erheen te gaan.',
   microphoneNone: 'Er is geen microfoon aangesloten. Sluit er een aan.',
   openSettings: 'Instellingen openen',
   tryAgain: 'Opnieuw proberen',

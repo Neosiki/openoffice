@@ -56,6 +56,11 @@ let heldInstall: (() => void) | null = null
 let askingToQuit = false
 let systemEnding = false
 
+/** The Dock icon on a Mac, also when a recording sent the windows away. */
+export function windowsComeBack(): void {
+  comeBack()
+}
+
 function comeBack(): void {
   const windows = away
   away = []

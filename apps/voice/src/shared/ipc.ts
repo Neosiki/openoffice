@@ -216,7 +216,8 @@ export type RecordingCommand =
 export type MeterEvent =
   | { type: 'microphones'; microphones: Microphone[] }
   | { type: 'opened'; microphone: Microphone }
-  | { type: 'failed'; why: 'failed' | 'not-allowed' }
+  /** `recording`: another tab records, and the recorder has the microphone to itself. */
+  | { type: 'failed'; why: 'failed' | 'not-allowed' | 'recording' }
   | { type: 'level'; level: number }
   | { type: 'computer'; power: PowerStatus; diskLow: boolean }
   | { type: 'ended' }

@@ -28,6 +28,8 @@ export const en = {
   microphoneOpening: 'Opening the microphone',
   microphoneNotAllowed: 'GenOffice may not use the microphone. Allow it in the system settings.',
   microphoneFailed: 'The microphone could not be opened. Check the connection and try again.',
+  microphoneRecording:
+    'Another tab is recording, so the microphone stays with it. Press Start recording to go there.',
   microphoneNone: 'No microphone is connected. Connect one.',
   openSettings: 'Open settings',
   tryAgain: 'Try again',

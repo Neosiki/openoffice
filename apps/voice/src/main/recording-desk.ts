@@ -236,7 +236,9 @@ export class RecordingDesk extends EventEmitter<DeskEvents> {
     if (this.current !== live) return
     const { cutAtMs } = this
     this.cutAtMs = null
-    if (cutAtMs !== null) this.keepItems(live.items.filter(({ atMs }) => atMs <= cutAtMs))
+    // Only a recorder that ended as asked cut its sound. One that died over it left all of it.
+    const cut = cutAtMs !== null && finished.reason === 'person'
+    if (cut) this.keepItems(live.items.filter(({ atMs }) => atMs <= cutAtMs))
     else if (this.unwritten) this.writeItems()
     this.unwritten = false
     this.current = null
