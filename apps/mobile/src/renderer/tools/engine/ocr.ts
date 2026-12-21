@@ -1,6 +1,6 @@
 /**
  * Worker-side PDFium page rendering and visible-text skip judgment for mobile
- * "Scan PDF OCR" (T7). Mirrors PC `apps/pdf/src/main/ocr-pdf.ts`:
+ * "Scan PDF OCR". Mirrors PC `apps/pdf/src/main/ocr-pdf.ts`:
  * - skips pages with any visible Unicode character unless `reocrExisting` is true
  * - renders each target page at 200 DPI capped at 2400px on the long side
  * - extracts unrotated CropBox + /Rotate geometry for `ocr-bake.ts`

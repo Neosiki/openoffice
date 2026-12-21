@@ -1,5 +1,5 @@
 /**
- * Helper actions for the Document Scan result stage (T5):
+ * Helper actions for the Document Scan result stage:
  * clipboard copying (with lazy OCR + draft OCR cache reuse), lazy OCR baking for
  * [Ask AI] on image-only PDFs, and storage-full / out-of-memory error classification.
  */

@@ -23,4 +23,8 @@ export const ar = {
   scanStorageDeleteAllBody:
     'سيتم حذف {count} حزمة مسح محفوظة ({size}) نهائياً. لا يمكن التراجع عن ذلك.',
   scanShortcutDisabledToast: 'فعّل أدوات PDF في الإعدادات لاستخدام مسح المستندات.',
+  scanHomeDraftDeleteBusy: 'لا يمكن حذف حزمة مسح مفتوحة أو قيد الالتقاط.',
+  scanStorageDeleteAllPartial:
+    'تم تفريغ {size}. تم الاحتفاظ بعدد {remaining} من الحزم قيد الاستخدام.',
+  scanStorageDeleteAllBusy: 'لا يمكن حذف {remaining} من حزم المسح قيد الاستخدام حالياً.',
 } as const satisfies Record<keyof typeof zh, string>

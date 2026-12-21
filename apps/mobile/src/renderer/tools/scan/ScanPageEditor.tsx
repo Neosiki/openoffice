@@ -7,7 +7,7 @@
  * - 4 look presets (Original / Clear / Grayscale / Black & white) + [Apply to all pages]
  * - [Reset] to restore the page's default settings for its source kind
  *
- * Exposes `renderBookSection` so T14 can plug in source kind, layout, split line, and finger
+ * Exposes `renderBookSection` for source kind, layout, split line, and finger
  * removal controls cleanly without rewriting this view.
  */
 import { bytesToBase64 } from '@genoffice/mobile-bridge/pdf-tools'

@@ -1,4 +1,4 @@
-// Strings of the scan "insert" area, owned by T8. zh defines the keys.
+// Strings of the scan "insert" area (PDF editor scan-to-insert flow). zh defines the keys.
 export const zh = {
   scanInsertEntry: '扫描插入',
   scanInsertTitle: '扫描并插入',

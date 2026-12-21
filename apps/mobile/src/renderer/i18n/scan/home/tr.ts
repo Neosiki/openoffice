@@ -24,4 +24,7 @@ export const tr = {
   scanStorageDeleteAllBody:
     'Kayıtlı {count} tarama paketini ({size}) kalıcı olarak siler. Bu işlem geri alınamaz.',
   scanShortcutDisabledToast: 'Belge taramayı kullanmak için Ayarlar’da PDF araçlarını açın.',
+  scanHomeDraftDeleteBusy: 'Açık olan veya çekim yapılan tarama grubu silinemez.',
+  scanStorageDeleteAllPartial: '{size} boşaltıldı. Kullanımdaki {remaining} tarama grubu korundu.',
+  scanStorageDeleteAllBusy: 'Şu anda kullanımda olan {remaining} tarama grubu silinemez.',
 } as const satisfies Record<keyof typeof zh, string>

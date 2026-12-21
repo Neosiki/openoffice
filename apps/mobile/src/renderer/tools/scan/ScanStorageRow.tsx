@@ -8,6 +8,7 @@ import type { AppPlatform } from '@genoffice/mobile-bridge/home'
 import {
   deleteAllScanDrafts,
   getScanDraftStorageUsage,
+  isScanDraftInUseError,
   type ScanDraftStorageUsage,
 } from '@genoffice/mobile-bridge/scan'
 import { useCallback, useEffect, useState } from 'react'
@@ -71,11 +72,29 @@ export function ScanStorageRow({ host, platform, onBytes }: ScanStorageRowProps)
       const res = await deleteAllScanDrafts(client)
       setConfirming(false)
       const freed = typeof res?.freedBytes === 'number' ? res.freedBytes : 0
-      host.showToast(t('homeSetStorageCleared', { size: formatBytes(freed, lang) }))
+      const deleted = typeof res?.deletedCount === 'number' ? res.deletedCount : 0
+      const skipped = typeof res?.skippedCount === 'number' ? res.skippedCount : 0
+      if (skipped > 0 && deleted === 0) {
+        host.showToast({
+          message: t('scanStorageDeleteAllBusy', { remaining: skipped }),
+          tone: 'error',
+        })
+      } else if (skipped > 0) {
+        host.showToast({
+          message: t('scanStorageDeleteAllPartial', {
+            size: formatBytes(freed, lang),
+            remaining: skipped,
+          }),
+          tone: 'info',
+        })
+      } else {
+        host.showToast(t('homeSetStorageCleared', { size: formatBytes(freed, lang) }))
+      }
       await reload()
-    } catch {
+    } catch (err) {
       setConfirming(false)
-      host.showToast({ message: t('homeSetFailed'), tone: 'error' })
+      const msgKey = isScanDraftInUseError(err) ? 'scanHomeDraftDeleteBusy' : 'homeSetFailed'
+      host.showToast({ message: t(msgKey), tone: 'error' })
     } finally {
       setBusy(false)
     }

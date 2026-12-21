@@ -84,7 +84,7 @@ export interface ScanReviewStepProps {
   readonly onBatchRotatePages: (pageIds: readonly string[]) => void
   readonly onBatchSetLook: (pageIds: readonly string[], look: ScanLook) => void
   readonly onScanMore: () => void
-  /** Wired by T14; when omitted, the Book button stays hidden via `canShowBookScanAction`. */
+  /** Opens the book camera; when omitted, the Book button stays hidden via `canShowBookScanAction`. */
   readonly onScanBook?: () => void
   readonly onImportPhotos: () => void
   readonly onDiscardDraft: () => void

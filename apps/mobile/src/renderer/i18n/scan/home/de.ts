@@ -26,4 +26,10 @@ export const de = {
     'Löscht {count} gespeicherte Scan-Stapel ({size}) dauerhaft. Dies kann nicht rückgängig gemacht werden.',
   scanShortcutDisabledToast:
     'Aktiviere PDF-Werkzeuge in den Einstellungen, um Dokumente zu scannen.',
+  scanHomeDraftDeleteBusy:
+    'Ein geöffneter oder gerade aufnehmender Scan-Stapel kann nicht gelöscht werden.',
+  scanStorageDeleteAllPartial:
+    '{size} freigegeben. {remaining} verwendete Scan-Stapel wurden behalten.',
+  scanStorageDeleteAllBusy:
+    '{remaining} derzeit verwendete Scan-Stapel können nicht gelöscht werden.',
 } as const satisfies Record<keyof typeof zh, string>

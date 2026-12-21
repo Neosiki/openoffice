@@ -1,7 +1,7 @@
 import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { MobileClient } from '@genoffice/mobile-bridge/transport'
+import { MobileCommandError, type MobileClient } from '@genoffice/mobile-bridge/transport'
 import type {
   ScanCapability,
   ScanDraftDetail,
@@ -212,7 +212,7 @@ afterEach(() => {
   resetIncomingForTest()
 })
 
-describe('T6 scan home screen and draft list', () => {
+describe('scan home screen and draft list', () => {
   it('renders scan home actions, empty state, and shows [Book] according to bookAvailability', async () => {
     const { host } = makeFakeHost()
     mount(
@@ -671,5 +671,41 @@ describe('T6 scan home screen and draft list', () => {
     expect(byTestId('scan-review-step')).not.toBeNull()
     expect(byTestId('scan-ocr-switch')).toHaveProperty('disabled', false)
     expect(byTestId('scan-ocr-switch')).toHaveProperty('checked', true)
+  })
+
+  it('shows a short busy error toast and keeps the row when deleting a locked or capturing draft fails', async () => {
+    const { host, toasts } = makeFakeHost()
+    const deleteDraft = vi.fn(async () => {
+      throw new MobileCommandError({
+        code: 'INVALID_ARGUMENT',
+        messageKey: 'mobile.scan.draftBusy',
+        detail: 'd-busy',
+      })
+    })
+
+    mount(
+      <ScanEnvProvider
+        value={{
+          checkCapability: async () => IOS16_CAP,
+          listDrafts: async () => [makeSummary('d-busy', { name: '촬영 중 묶음' })],
+          deleteDraft,
+        }}
+      >
+        <ScanFlowScreen host={host} onClose={vi.fn()} />
+      </ScanEnvProvider>,
+    )
+    await flush()
+
+    clickEl(byTestId('scan-draft-menu-d-busy'))
+    await flush()
+    clickEl(byTestId('scan-draft-menu-delete'))
+    await flush()
+    const confirmBtn = byTestId('scan-draft-delete-confirm')?.querySelectorAll('button')[1] ?? null
+    clickEl(confirmBtn)
+    await flush()
+
+    expect(deleteDraft).toHaveBeenCalledWith(host, 'd-busy')
+    expect(byTestId('scan-draft-row-d-busy')).not.toBeNull()
+    expect(toasts.some((m) => m.includes('열려 있거나 촬영 중인'))).toBe(true)
   })
 })

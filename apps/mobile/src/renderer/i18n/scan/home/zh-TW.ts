@@ -21,4 +21,7 @@ export const zhTW = {
   scanStorageDeleteAllTitle: '要刪除全部進行中的掃描嗎？',
   scanStorageDeleteAllBody: '將永久刪除 {count} 組已儲存的掃描（{size}）。此動作無法復原。',
   scanShortcutDisabledToast: '請在設定中開啟 PDF 工具以使用文件掃描。',
+  scanHomeDraftDeleteBusy: '無法刪除正在開啟或拍攝中的掃描組。',
+  scanStorageDeleteAllPartial: '已釋放 {size}。保留了 {remaining} 個使用中的掃描組。',
+  scanStorageDeleteAllBusy: '無法刪除目前使用中的 {remaining} 個掃描組。',
 } as const satisfies Record<keyof typeof zh, string>

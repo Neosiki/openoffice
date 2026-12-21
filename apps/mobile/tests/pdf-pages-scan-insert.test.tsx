@@ -1,5 +1,5 @@
 /**
- * PDF editor "Scan to insert" (mobile v2 track V2, T8; spec §2-3, §3, §8):
+ * PDF editor "Scan to insert" (spec §2-3, §3, §8):
  * - Opens scan flow in ephemeral temp-draft mode (`hidden: true`) from [Organize pages]
  * - Start screen offers [Document], [Book] (only when available), [Import from photos]
  *   with no in-progress draft list
@@ -22,6 +22,7 @@ import type {
   ScanCapability,
   ScanDraftDetail,
   ScanDraftPage,
+  ScanDraftRenderedPage,
   ScanDraftSource,
   ScanOcrLine,
 } from '@genoffice/mobile-bridge/scan'
@@ -1072,7 +1073,7 @@ describe('PDF editor Organize pages: Scan to insert flow', () => {
     expect(tracker.addHiddenFlags[0]).toBeFalsy()
   })
 
-  it('reuses ScanReviewStep in insert mode so T14 book camera and book source controls work inside temp drafts', async () => {
+  it('reuses ScanReviewStep in insert mode so book camera and book source controls work inside temp drafts', async () => {
     const tracker = createFakeDraftTracker()
     const bytes = await multiSizePdf([{ text: 'P1', size: [400, 600] }])
     const { doc } = await startPdfDoc(bytes, tracker)
@@ -1170,7 +1171,7 @@ describe('PDF editor Organize pages: Scan to insert flow', () => {
     expect(q('scan-filename-input')).toBeNull()
     expect(q('scan-discard-draft')).toBeNull()
 
-    // Tapping the page opens ScanPageEditor with T14's Book source settings tab
+    // Tapping the page opens ScanPageEditor with the Book source settings tab
     click('scan-thumb-0')
     await settle(() => q('scan-editor-tab-book') !== null)
     click('scan-editor-tab-book')
@@ -1213,6 +1214,56 @@ describe('PDF editor Organize pages: Scan to insert flow', () => {
         cacheKey: 'ocr-prep',
         cached: false,
         lines: [{ text: 'OCR Ready', box: { x0: 0.1, y0: 0.4, x1: 0.9, y1: 0.55 } }],
+      })
+    })
+    await settle(() => toasts.includes(tk('pdfPagesImportDone', { n: 1 })))
+    expect(q('pdf-pages-scan-preparing')).toBeNull()
+  }, 60_000)
+
+  it('shows preparing progress screen while building scan insert even when OCR is disabled', async () => {
+    saveScanOutputPrefs({ ...DEFAULT_SCAN_OUTPUT_PREFS, ocrEnabled: false })
+    const tracker = createFakeDraftTracker()
+    const bytes = await multiSizePdf([{ text: 'P1', size: [400, 600] }])
+    const { doc, toasts } = await startPdfDoc(bytes, tracker)
+    let resolveRender!: (res: ScanDraftRenderedPage) => void
+    const baseEnv = tracker.makeEnv()
+    mountWorkspace(doc, {
+      ...baseEnv,
+      renderDraftPage: vi.fn(
+        () =>
+          new Promise<ScanDraftRenderedPage>((resolve) => {
+            resolveRender = resolve
+          }),
+      ),
+    })
+
+    openOrganizer()
+    click('pdf-pages-scan-insert')
+    await settle(() => q('scan-insert-start-step') !== null)
+    click('scan-home-doc')
+    await settle(() => q('scan-insert-review-step') !== null)
+    click('scan-insert-confirm')
+    await settle(() => q('pdf-pages-import-sheet') !== null)
+    click('pdf-pages-import-confirm')
+
+    // Preparing screen must appear even though OCR is turned off.
+    await settle(() => q('pdf-pages-scan-preparing') !== null)
+    expect(q('pdf-pages-import-sheet')).toBeNull()
+    expect(q('pdf-pages-scan-preparing')?.textContent).toContain(tk('scanInsertPreparing'))
+
+    act(() => {
+      resolveRender({
+        bytes: makeMinimalJpeg(800, 1200),
+        cacheKey: 'ck-no-ocr',
+        diagnostics: {
+          dewarpFailed: false,
+          splitFailed: false,
+          fingerOverText: false,
+          possibleDuplicate: false,
+          width: 800,
+          height: 1200,
+          passthrough: true,
+        },
       })
     })
     await settle(() => toasts.includes(tk('pdfPagesImportDone', { n: 1 })))

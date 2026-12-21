@@ -1,4 +1,4 @@
-// Strings of the scan "output" area, owned by T5. zh defines the keys.
+// Strings of the scan "output" area (save settings, recent names, and result actions). zh defines the keys.
 export const zh = {
   scanPaperLabel: '纸张大小',
   scanPaperImageSize: '原始页面大小',

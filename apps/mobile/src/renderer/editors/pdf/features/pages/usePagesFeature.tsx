@@ -225,8 +225,7 @@ export function usePagesFeature(ctx: PdfFeatureContext): PdfFeatureChrome {
       return
     }
     setBusy(true)
-    const showPreparing = current.kind === 'scan' && Boolean(current.scan?.ocrEnabled)
-    if (showPreparing) setScanPreparing(true)
+    if (current.kind === 'scan') setScanPreparing(true)
     try {
       let otherBytes = current.other
       if (current.kind === 'scan' && current.scan) {

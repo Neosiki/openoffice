@@ -26,4 +26,9 @@ export const nl = {
     'Verwijdert {count} opgeslagen scanbundels ({size}) definitief. Dit kan niet ongedaan worden gemaakt.',
   scanShortcutDisabledToast:
     'Schakel PDF-hulpmiddelen in via Instellingen om documenten te scannen.',
+  scanHomeDraftDeleteBusy:
+    'Een geopende scanbundel of een bundel die wordt vastgelegd kan niet worden verwijderd.',
+  scanStorageDeleteAllPartial: '{size} vrijgemaakt. {remaining} bundels in gebruik zijn bewaard.',
+  scanStorageDeleteAllBusy:
+    '{remaining} scanbundels die in gebruik zijn kunnen niet worden verwijderd.',
 } as const satisfies Record<keyof typeof zh, string>

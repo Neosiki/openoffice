@@ -27,6 +27,9 @@ export const FULL_FRAME_QUAD: ScanQuad = {
 }
 
 const MIN_QUAD_AREA = 0.01
+/** Matches `scan-engine`'s `validate_quad` double-signed-area and edge cross-product thresholds. */
+const MIN_QUAD_AREA2 = 1e-5
+const STRICT_CONVEX_CROSS_EPS = 1e-7
 
 function roundCoord(v: number): number {
   return Math.round(Math.max(0, Math.min(1, v)) * 10000) / 10000
@@ -44,8 +47,42 @@ function quadArea(q: ScanQuad): number {
 }
 
 /**
- * Updates one corner of `quad`, clamping coordinates into [0, 1] and keeping the quad
- * strictly non-degenerate so `scan-engine` never rejects the resulting geometry.
+ * Mirrors `scan-engine/src/geometry.rs::validate_quad`:
+ * finite corners in [0, 1], non-degenerate area (`|area2| >= 1e-5`), and strict convexity
+ * (all four consecutive edge cross products share the same non-zero sign outside `±1e-7`).
+ */
+export function isStrictlyConvexQuad(q: ScanQuad): boolean {
+  const pts = [q.topLeft, q.topRight, q.bottomRight, q.bottomLeft]
+  for (const p of pts) {
+    if (!Number.isFinite(p.x) || !Number.isFinite(p.y)) return false
+    if (p.x < 0 || p.x > 1 || p.y < 0 || p.y > 1) return false
+  }
+  let area2 = 0
+  for (let i = 0; i < 4; i++) {
+    const a = pts[i]!
+    const b = pts[(i + 1) % 4]!
+    area2 += a.x * b.y - b.x * a.y
+  }
+  if (Math.abs(area2) < MIN_QUAD_AREA2) return false
+
+  let allPos = true
+  let allNeg = true
+  for (let i = 0; i < 4; i++) {
+    const p0 = pts[i]!
+    const p1 = pts[(i + 1) % 4]!
+    const p2 = pts[(i + 2) % 4]!
+    const cross = (p1.x - p0.x) * (p2.y - p1.y) - (p1.y - p0.y) * (p2.x - p1.x)
+    if (!(cross > STRICT_CONVEX_CROSS_EPS)) allPos = false
+    if (!(cross < -STRICT_CONVEX_CROSS_EPS)) allNeg = false
+  }
+  return allPos || allNeg
+}
+
+/**
+ * Updates one corner of `quad`, clamping coordinates into [0, 1] and enforcing the same strict
+ * convexity and non-degeneracy checks as `scan-engine`'s `validate_quad` (keeping the dragged
+ * corner at its last valid position when a candidate is concave, collinear, self-intersecting,
+ * or below the minimum interactive handle gap/area).
  */
 export function clampQuadPoint(
   quad: ScanQuad,
@@ -53,20 +90,20 @@ export function clampQuadPoint(
   rawX: number,
   rawY: number,
 ): ScanQuad {
+  if (!Number.isFinite(rawX) || !Number.isFinite(rawY)) return quad
   const x = roundCoord(rawX)
   const y = roundCoord(rawY)
   const candidate: ScanQuad = {
     ...quad,
     [corner]: { x, y },
   }
-  // Keep corners in sensible relative order to prevent self-intersecting bow-tie quads.
   const minGap = 0.05
   const validOrder =
     candidate.topLeft.x + minGap <= candidate.topRight.x &&
     candidate.bottomLeft.x + minGap <= candidate.bottomRight.x &&
     candidate.topLeft.y + minGap <= candidate.bottomLeft.y &&
     candidate.topRight.y + minGap <= candidate.bottomRight.y
-  if (!validOrder || quadArea(candidate) < MIN_QUAD_AREA) {
+  if (!validOrder || quadArea(candidate) < MIN_QUAD_AREA || !isStrictlyConvexQuad(candidate)) {
     return quad
   }
   return candidate

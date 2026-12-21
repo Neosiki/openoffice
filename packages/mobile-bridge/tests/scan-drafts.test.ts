@@ -12,7 +12,9 @@ import {
   getScanDraftStorageUsage,
   ingestScanDraftIncoming,
   isScanDraftAlreadyOpenError,
+  isScanDraftBusyError,
   isScanDraftCorruptError,
+  isScanDraftInUseError,
   isScanDraftUnsupportedVersionError,
   listScanDrafts,
   listScanRecentNames,
@@ -301,7 +303,9 @@ describe('mobile-bridge scan draft commands', () => {
         return { names: ['Quiz 1'] }
       }
       if (cmd === 'mobile_scan_draft_delete') return { ok: true }
-      if (cmd === 'mobile_scan_draft_delete_all') return { deletedCount: 2, freedBytes: 4096 }
+      if (cmd === 'mobile_scan_draft_delete_all') {
+        return { deletedCount: 2, freedBytes: 4096, skippedCount: 1 }
+      }
       return { draftCount: 2, totalBytes: 4096 }
     })
 
@@ -321,7 +325,11 @@ describe('mobile-bridge scan draft commands', () => {
     expect(await deleteScanDraft(client, 'd-1')).toEqual({ ok: true })
     expect(invoke).toHaveBeenCalledWith('mobile_scan_draft_delete', { draftId: 'd-1' })
 
-    expect(await deleteAllScanDrafts(client)).toEqual({ deletedCount: 2, freedBytes: 4096 })
+    expect(await deleteAllScanDrafts(client)).toEqual({
+      deletedCount: 2,
+      freedBytes: 4096,
+      skippedCount: 1,
+    })
     expect(invoke).toHaveBeenCalledWith('mobile_scan_draft_delete_all', undefined)
 
     expect(await getScanDraftStorageUsage(client)).toEqual({ draftCount: 2, totalBytes: 4096 })
@@ -332,6 +340,10 @@ describe('mobile-bridge scan draft commands', () => {
     const alreadyOpen = new MobileCommandError({
       code: 'INVALID_ARGUMENT',
       messageKey: 'mobile.scan.draftAlreadyOpen',
+    })
+    const busy = new MobileCommandError({
+      code: 'INVALID_ARGUMENT',
+      messageKey: 'mobile.scan.draftBusy',
     })
     const unsupported = new MobileCommandError({
       code: 'INVALID_ARGUMENT',
@@ -348,6 +360,11 @@ describe('mobile-bridge scan draft commands', () => {
 
     expect(isScanDraftAlreadyOpenError(alreadyOpen)).toBe(true)
     expect(isScanDraftAlreadyOpenError(unsupported)).toBe(false)
+    expect(isScanDraftBusyError(busy)).toBe(true)
+    expect(isScanDraftBusyError(alreadyOpen)).toBe(false)
+    expect(isScanDraftInUseError(alreadyOpen)).toBe(true)
+    expect(isScanDraftInUseError(busy)).toBe(true)
+    expect(isScanDraftInUseError(unsupported)).toBe(false)
     expect(isScanDraftUnsupportedVersionError(unsupported)).toBe(true)
     expect(isScanDraftCorruptError(corrupt)).toBe(true)
     expect(isScanDraftCorruptError(damaged)).toBe(true)

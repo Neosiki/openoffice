@@ -1,4 +1,4 @@
-// Strings of the scan "home" area, owned by T6. zh defines the keys.
+// Strings of the scan "home" area (entry screen, draft list, and storage row). zh defines the keys.
 export const zh = {
   scanHomeActionDocument: '文档',
   scanHomeActionBook: '书籍',
@@ -20,4 +20,7 @@ export const zh = {
   scanStorageDeleteAllTitle: '要删除全部进行中的扫描吗？',
   scanStorageDeleteAllBody: '将永久删除 {count} 组已保存的扫描（{size}）。此操作无法撤销。',
   scanShortcutDisabledToast: '请在设置中开启 PDF 工具以使用文档扫描。',
+  scanHomeDraftDeleteBusy: '无法删除正在打开或拍摄中的扫描组。',
+  scanStorageDeleteAllPartial: '已释放 {size}。保留了 {remaining} 个使用中的扫描组。',
+  scanStorageDeleteAllBusy: '无法删除当前使用中的 {remaining} 个扫描组。',
 } as const

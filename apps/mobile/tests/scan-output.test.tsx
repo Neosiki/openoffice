@@ -1,5 +1,5 @@
 /**
- * Unit and UI integration tests for T5: scan output settings (7 papers, 3 qualities + estimated
+ * Unit and UI integration tests for scan output settings (7 papers, 3 qualities + estimated
  * size, persistence), recent name chips + numbering, result sheet ([Copy all text], [Ask AI]
  * visibility and lazy OCR baking, post-export delete prompt, exported marking), and storage/OOM
  * error notices (spec sections 6.5, 6.6, 6.7, 11).
@@ -282,7 +282,7 @@ describe('scanOutputPrefs pure helpers', () => {
   })
 })
 
-describe('T5 output settings UI, recent names, and quality/paper plumbing', () => {
+describe('scan output settings UI, recent names, and quality/paper plumbing', () => {
   it('renders 7 paper sizes, 3 qualities with estimated size, recent name chips, and remembers settings', async () => {
     const { host } = makeFakeHost()
     const draft = makeDraft(2)
@@ -421,7 +421,7 @@ describe('T5 output settings UI, recent names, and quality/paper plumbing', () =
   })
 })
 
-describe('T5 result sheet: copy all text, Ask AI, post-export delete prompt, exported marking, errors', () => {
+describe('scan result sheet: copy all text, Ask AI, post-export delete prompt, exported marking, errors', () => {
   it('copies recognized text in page order with blank line between pages, lazily running OCR when off', async () => {
     const { host, toasts } = makeFakeHost()
     const draft = makeDraft(2)

@@ -89,11 +89,12 @@ export interface ScanBuildOptions {
   ) => Promise<readonly NormalizedOcrLine[]>
   readonly bakePdfText?: (pdfBytes: Uint8Array, inserts: TextInsertInput[]) => Promise<Uint8Array>
   readonly rotateJpeg?: (bytes: Uint8Array, rotation: ScanRotation) => Promise<Uint8Array>
-  /** Stages a JPEG page on disk so multi-page JPEG exports avoid keeping all JPEGs in RAM. */
-  readonly stageJpeg?: (
-    page: ScanReviewPage,
-    rotatedBytes?: Uint8Array,
-  ) => Promise<{
+  /**
+   * Stages a JPEG page on disk so multi-page JPEG exports avoid keeping all JPEGs in RAM.
+   * Rotation is applied solely by `scan-engine` via persisted page settings, so `stageJpeg`
+   * takes only the page descriptor without reading or re-rotating bytes in JS.
+   */
+  readonly stageJpeg?: (page: ScanReviewPage) => Promise<{
     readonly pageId: string
     readonly sizeBytes: number
     readonly sessionId?: string
@@ -399,13 +400,7 @@ export async function buildScanOutput(options: ScanBuildOptions): Promise<ScanBu
             ? `${baseName}.jpg`
             : `${baseName}-${String(i + 1).padStart(padWidth, '0')}.jpg`
         if (options.stageJpeg && !page.inlineBytes) {
-          const staged =
-            page.rotation === 0
-              ? await options.stageJpeg(page)
-              : await options.stageJpeg(
-                  page,
-                  await rotate(await options.readPageBytes(page), page.rotation),
-                )
+          const staged = await options.stageJpeg(page)
           files.push({
             name,
             mime: 'image/jpeg',

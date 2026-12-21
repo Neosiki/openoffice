@@ -1,5 +1,5 @@
 /**
- * Mobile PDF tools "Scan PDF OCR" engine and pipeline tests (T7).
+ * Mobile PDF tools "Scan PDF OCR" engine and pipeline tests.
  *
  * Exercises real PDFium wasm rendering (200 DPI, 2400px long-side cap),
  * PC-identical visible-text skip detection (`hasVisibleText`), fake on-device

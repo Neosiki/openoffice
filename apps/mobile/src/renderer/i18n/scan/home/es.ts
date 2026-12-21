@@ -26,4 +26,7 @@ export const es = {
     'Elimina permanentemente {count} lotes guardados ({size}). Esta acción no se puede deshacer.',
   scanShortcutDisabledToast:
     'Activa Herramientas PDF en Configuración para usar el escaneo de documentos.',
+  scanHomeDraftDeleteBusy: 'No se puede eliminar un lote de escaneo que está abierto o capturando.',
+  scanStorageDeleteAllPartial: 'Se liberaron {size}. Se conservaron {remaining} lotes en uso.',
+  scanStorageDeleteAllBusy: 'No se pueden eliminar {remaining} lotes de escaneo que están en uso.',
 } as const satisfies Record<keyof typeof zh, string>

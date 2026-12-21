@@ -25,4 +25,9 @@ export const fr = {
   scanStorageDeleteAllBody:
     'Supprime définitivement {count} lots enregistrés ({size}). Cette action est irréversible.',
   scanShortcutDisabledToast: 'Activez Outils PDF dans les paramètres pour numériser des documents.',
+  scanHomeDraftDeleteBusy: 'Impossible de supprimer un lot en cours d’ouverture ou de capture.',
+  scanStorageDeleteAllPartial:
+    '{size} libérés. {remaining} lots en cours d’utilisation ont été conservés.',
+  scanStorageDeleteAllBusy:
+    'Impossible de supprimer {remaining} lots de numérisation actuellement utilisés.',
 } as const satisfies Record<keyof typeof zh, string>

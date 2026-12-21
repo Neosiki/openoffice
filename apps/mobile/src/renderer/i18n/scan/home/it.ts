@@ -26,4 +26,8 @@ export const it = {
     'Elimina definitivamente {count} gruppi di scansione salvati ({size}). Questa azione non può essere annullata.',
   scanShortcutDisabledToast:
     'Attiva Strumenti PDF nelle Impostazioni per usare la scansione documenti.',
+  scanHomeDraftDeleteBusy: 'Impossibile eliminare un gruppo di scansioni aperto o in acquisizione.',
+  scanStorageDeleteAllPartial: 'Liberati {size}. Mantenuti {remaining} gruppi in uso.',
+  scanStorageDeleteAllBusy:
+    'Impossibile eliminare {remaining} gruppi di scansioni attualmente in uso.',
 } as const satisfies Record<keyof typeof zh, string>

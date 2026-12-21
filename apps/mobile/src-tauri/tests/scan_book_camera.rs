@@ -92,7 +92,7 @@ fn book_camera_launch_uses_draft_store_incoming_and_ingests_captured_pages() {
     assert_eq!(calls[0].settings, BookCameraSettings::default());
     assert!(calls[0].incoming_dir.join("shot-001.jpg").is_file());
 
-    // Handing the returned draft_id to T3's ingest_incoming imports the captured original.
+    // Handing the returned draft_id to the draft store's ingest_incoming imports the captured original.
     let ingested = store.ingest_incoming(&result.draft_id, None, false).unwrap();
     assert_eq!(ingested.ingested_sources, 1);
     assert_eq!(ingested.added_page_ids.len(), 1);

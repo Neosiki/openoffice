@@ -496,7 +496,7 @@ afterEach(() => {
   }
 })
 
-describe('T14 review screen book features', () => {
+describe('scan review screen book features', () => {
   it('switches source kind, layout, spread order, finger removal, preserves look/rotation, and cleans up shrunk pages', async () => {
     const { host } = makeFakeHost()
     const s1 = makeSource('s1', { kind: 'document', layout: 'single', finger: false })

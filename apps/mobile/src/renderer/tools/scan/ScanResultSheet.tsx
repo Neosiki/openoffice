@@ -1,5 +1,5 @@
 /**
- * Result sheet for Document Scan (spec section 6.6, matching T3 ResultSheet pattern).
+ * Result sheet for Document Scan (spec section 6.6, matching the PDF tools ResultSheet pattern).
  *
  * Single result (PDF / single JPEG / .txt / .md): [Open] [Share] [Save copy] +
  * [Copy all text] + [Ask AI] (when AI is on, result is PDF/.txt/.md, and its editor is on) +

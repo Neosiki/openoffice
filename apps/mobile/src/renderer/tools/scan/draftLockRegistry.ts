@@ -29,16 +29,22 @@ export function getScanRendererSessionNonce(): string {
 /**
  * Adopts the current renderer session nonce once on the native draft store so any locks left
  * over from a previous renderer reload are evicted before opening drafts.
+ * If adoption fails transiently, the cached promise is cleared so the next scan open retries.
  */
 export function ensureScanDraftSessionAdopted(
   adoptFn: (sessionNonce: string) => Promise<unknown>,
 ): Promise<void> {
   const nonce = getScanRendererSessionNonce()
   if (!adoptedSessionPromise) {
-    adoptedSessionPromise = Promise.resolve()
+    const attempt = Promise.resolve()
       .then(() => adoptFn(nonce))
       .then(() => undefined)
-      .catch(() => undefined)
+      .catch(() => {
+        if (adoptedSessionPromise === attempt) {
+          adoptedSessionPromise = null
+        }
+      })
+    adoptedSessionPromise = attempt
   }
   return adoptedSessionPromise
 }

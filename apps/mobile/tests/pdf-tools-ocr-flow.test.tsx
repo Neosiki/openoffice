@@ -1,5 +1,5 @@
 /**
- * Mobile PDF tools "Scan PDF OCR" UI flow tests (T7):
+ * Mobile PDF tools "Scan PDF OCR" UI flow tests:
  * - catalog entry, icon, PC name/description
  * - Android first-use ML Kit notice (same `scanMlKitNotice:v1` tip id as Document Scan)
  *   - accepting saves the tip and unlocks the tool

@@ -1,5 +1,5 @@
 /**
- * Lazy entry wrapper for PDF editor "Scan to insert" mode (mobile v2 track V2, T8).
+ * Lazy entry wrapper for PDF editor "Scan to insert" mode.
  *
  * Ensures the scan UI bundle and shared full-screen flow styles load only when the user
  * invokes "Scan to insert" inside the PDF page organizer.
