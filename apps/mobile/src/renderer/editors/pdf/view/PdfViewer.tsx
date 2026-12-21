@@ -78,6 +78,16 @@ export interface PdfPageHits {
   readonly activeRects: readonly PdfRect[]
 }
 
+/**
+ * Writing with a pen straight from view mode (spec S4): every pointer that goes down on a page is
+ * shown here first (capture phase); the handler keeps the pens it writes with.
+ */
+export interface PdfPenDirect {
+  pageDown(event: PointerEvent, page: HTMLElement, pageIndex: number): void
+  /** The text selection's answer to a pen's long press: a word was picked (true) or none. */
+  holdResult(pointerId: number, word: boolean): void
+}
+
 export interface PdfViewerHandle {
   scrollToPage(pageIndex: number): void
   /** Brings a PDF user-space rect of a page into view (a third from the top). */
@@ -110,6 +120,8 @@ export interface PdfViewerProps {
   readonly hiddenAnnotIds?: ReadonlyMap<number, readonly string[]>
   readonly hideFastScrollbar?: boolean
   readonly renderPageOverlay?: (ctx: PdfPageOverlayContext) => ReactNode
+  /** View mode: a pen on a page starts writing (spec S4). */
+  readonly penDirect?: PdfPenDirect
   readonly textSelection?: PdfSelectionOptions
   readonly labels: {
     readonly page: (pageNo: number) => string
@@ -174,6 +186,7 @@ export const PdfViewer = forwardRef<PdfViewerHandle, PdfViewerProps>(function Pd
     hiddenAnnotIds,
     hideFastScrollbar,
     renderPageOverlay,
+    penDirect,
     textSelection,
     labels,
   },
@@ -464,6 +477,11 @@ export const PdfViewer = forwardRef<PdfViewerHandle, PdfViewerProps>(function Pd
                 data-rendered={rendered}
                 role="group"
                 aria-label={labels.page(i + 1)}
+                onPointerDownCapture={
+                  penDirect
+                    ? (e) => penDirect.pageDown(e.nativeEvent, e.currentTarget, i)
+                    : undefined
+                }
               >
                 {model.failedPages.has(i + 1) ? (
                   <div className="m-pdf-page-broken">{labels.brokenPage}</div>

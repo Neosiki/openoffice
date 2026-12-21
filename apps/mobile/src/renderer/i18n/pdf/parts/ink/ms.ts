@@ -45,4 +45,8 @@ export const ms = {
   pdfInkMoreTools: 'Lagi alat',
   pdfInkFold: 'Lipat',
   pdfInkRedrawOthers: 'Tulisan tangan daripada aplikasi lain akan kelihatan sedikit berbeza.',
+  pdfInkDirectHint: 'Sentuhkan pen untuk terus menulis. Gunakan jari untuk menatal dan mengezum.',
+  pdfInkDirectHintOk: 'Faham',
+  pdfInkDirectSigned:
+    'Dokumen ini mempunyai tandatangan sijil, jadi pen tidak terus menulis. Untuk menulis, ketik [Sunting].',
 } as const satisfies Record<keyof typeof zh, string>

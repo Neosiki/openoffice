@@ -45,4 +45,9 @@ export const fr = {
   pdfInkMoreTools: 'Plus d’outils',
   pdfInkFold: 'Replier',
   pdfInkRedrawOthers: 'L’écriture faite dans d’autres applications changera légèrement d’aspect.',
+  pdfInkDirectHint:
+    'Posez le stylet pour écrire aussitôt. Le doigt sert à faire défiler et à zoomer.',
+  pdfInkDirectHintOk: 'Compris',
+  pdfInkDirectSigned:
+    'Ce document porte une signature par certificat : le stylet n’écrit pas directement. Pour écrire, touchez [Modifier].',
 } as const satisfies Record<keyof typeof zh, string>

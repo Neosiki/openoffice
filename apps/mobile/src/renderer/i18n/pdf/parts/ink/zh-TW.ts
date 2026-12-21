@@ -45,4 +45,7 @@ export const zhTW = {
   pdfInkMoreTools: '更多工具',
   pdfInkFold: '收合',
   pdfInkRedrawOthers: '在其他應用程式中書寫的筆跡外觀會略有變化。',
+  pdfInkDirectHint: '筆一碰到就能書寫。手指用來翻頁和縮放。',
+  pdfInkDirectHintOk: '知道了',
+  pdfInkDirectSigned: '這是以憑證簽署的文件，筆不會直接書寫。要書寫，請點按[編輯]。',
 } as const satisfies Record<keyof typeof zh, string>

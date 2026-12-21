@@ -34,6 +34,7 @@ import {
 import { IconPdfLink, IconPdfPages, IconPdfRedact } from './icons'
 import { PdfSaveAsSheet } from './PdfSaveAsSheet'
 import { PdfSignedSaveSheet } from './PdfSignedSaveSheet'
+import { usePenDirectWrite } from './usePenDirectWrite'
 import {
   PDF_MORE_FEATURES,
   PDF_TOOL_FEATURES,
@@ -171,6 +172,8 @@ export function createPdfEditExtension(
       ink: inkHandle.state,
     })
     const chromes = usePdfFeatureChromes(features, contextFor)
+    // a pen on a page in view mode switches to edit mode and writes (spec S4)
+    const penDirect = usePenDirectWrite({ ...ctx, session, ink: inkHandle.state, setActiveTool })
 
     // the bar turns one tool on (or all off) and tells the feature that answers it
     const selectTool = (tool: PdfToolId | null) => {
@@ -295,6 +298,7 @@ export function createPdfEditExtension(
               onTool={selectTool}
             />
           )}
+          {penDirect.hint}
           {PDF_FEATURE_ORDER.map((id) =>
             chromes[id].stageExtras ? (
               <Fragment key={id}>{chromes[id].stageExtras}</Fragment>
@@ -329,6 +333,7 @@ export function createPdfEditExtension(
       pageGrowth,
       annotationMode,
       hiddenAnnotIds,
+      penDirect: penDirect.writer,
       hideFastScrollbar: editing && (activeTool !== null || hideDefaultEditToolbar),
       textSelection: {
         modeKey: `${mode}:${activeTool ?? ''}:${hideDefaultEditToolbar ? 'custom' : ''}:${replacingFeature ?? ''}`,

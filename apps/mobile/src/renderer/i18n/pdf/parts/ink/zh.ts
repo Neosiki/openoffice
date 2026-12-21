@@ -45,4 +45,7 @@ export const zh = {
   pdfInkMoreTools: '更多工具',
   pdfInkFold: '收起',
   pdfInkRedrawOthers: '在其他应用中书写的笔迹外观会略有变化。',
+  pdfInkDirectHint: '落笔即可书写。手指用于翻页和缩放。',
+  pdfInkDirectHintOk: '知道了',
+  pdfInkDirectSigned: '这是带证书签名的文档，笔不会直接书写。要书写，请点按[编辑]。',
 } as const

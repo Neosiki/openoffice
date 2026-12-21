@@ -45,4 +45,8 @@ export const pt = {
   pdfInkMoreTools: 'Mais ferramentas',
   pdfInkFold: 'Recolher',
   pdfInkRedrawOthers: 'A escrita feita em outros apps ficará com aparência um pouco diferente.',
+  pdfInkDirectHint: 'Encoste a caneta para escrever na hora. Use o dedo para rolar e ampliar.',
+  pdfInkDirectHintOk: 'Entendi',
+  pdfInkDirectSigned:
+    'Este documento tem assinatura com certificado, por isso a caneta não escreve diretamente. Para escrever, toque em [Editar].',
 } as const satisfies Record<keyof typeof zh, string>
