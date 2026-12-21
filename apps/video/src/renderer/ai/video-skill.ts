@@ -7,10 +7,12 @@
  * `<video>` tags (with the clips the user has selected and the playhead). No
  * frame and no sound of the video is ever sent to the model: what is said is
  * written down on this computer (`caption_speech`), and the model gets the text.
+ * The app's sound effects and music reach it only as names, groups, lengths and
+ * what they suit (`host/film-sounds.mjs`): it picks them without hearing them.
  */
 import type { AgentSkill, AgentToolDef } from '@genoffice/agent-core'
 import { brandText } from '@genoffice/i18n'
-import type { VideoApplyResult, VideoSpeechResult } from '../../shared/ipc'
+import type { VideoApplyResult, VideoDipResult, VideoSpeechResult } from '../../shared/ipc'
 import { t } from '../i18n/locale'
 // @ts-expect-error plain JavaScript shared with the server process, without types
 import { FILTERS, TRANSITIONS } from '../../../host/library.mjs'
@@ -23,6 +25,7 @@ export const VIDEO_TOOL_NAMES = {
   read: 'read_video',
   apply: 'apply_video_ops',
   captions: 'caption_speech',
+  dip: 'dip_music',
 } as const
 
 /** What the tools reach in the editor: the project on screen, through the app. */
@@ -36,6 +39,8 @@ export interface VideoAiHost {
   /** makes caption lines of what is said, in place of those there when `replace` */
   captionSpeech(replace: boolean): Promise<VideoSpeechResult>
   stopCaptionSpeech(): void
+  /** dips the app's music while people speak, as the menu does: the songs of these clips, else all that still dip */
+  dipMusic(clips: string[]): Promise<VideoDipResult>
   /** takes one applied call back; false when something else changed the video after it */
   undo(token: string): Promise<boolean>
 }
@@ -60,6 +65,8 @@ const OP_LIST = [
   'remove_color {clips, color?, strength?}: take a plain background of one color (read from the picture\'s edge without `color`) out of these clips, so the track below shows there; "none" brings it back. The clips must lie on a track above the new background. strength, 0 to 1, takes more or fewer similar colors.',
   `add_title {text, start, end?, look?, place?, size?, in?, loop?, out?}: words over the picture: a title, a name, a label; 5 s without \`end\`. place: ${keys(TITLE_PLACES)}; size: ${keys(TITLE_SIZES)}. look: ${slugs(TITLE_LOOKS)}. in (how it comes): ${slugs(TITLE_MOTIONS.in)}. loop (while shown): ${slugs(TITLE_MOTIONS.loop)}. out: ${slugs(TITLE_MOTIONS.out)}.`,
   'edit_title {clip, text?, look?, place?, size?, in?, loop?, out?}: change a title of the table; "none" takes a look or a motion off. Its times change with move and set.',
+  "add_sound {sound, at}: put one of the app's sound effects (the table lists them) in at a film second, or at each second of a list (`at: [3, 10]`), as it is: full volume, its own length.",
+  "lay_music {music | file, at?}: lay one song of the app's music (the table lists them) from `at` (without it, the playhead) to the end of the picture: repeated or cut to fit, faded in and out, low under voices. From then on the app keeps it fitted: it follows the length of the video and dips while people speak. Songs of the app already there end where it starts. With `file` instead of `music`, a sound file of the media list is laid the same way; only when the user asks for that file as background music.",
   'set_captions {lines}: replace all caption lines.',
   'add_caption {start, end, text}, edit_caption {caption, start?, end?, text?}, remove_caption {caption}: one caption line.',
   'set_frame {width, height}: the size of the picture in pixels (1920x1080 wide, 1080x1920 upright).',
@@ -76,6 +83,8 @@ const OP_NAMES = [
   'transition',
   'filter',
   'remove_color',
+  'add_sound',
+  'lay_music',
   'add_title',
   'edit_title',
   'set_captions',
@@ -121,8 +130,13 @@ export const VIDEO_TOOLS: readonly AgentToolDef[] = [
               seconds: num('transition: its length, 0.1 to 5; usually left out.'),
               strength: num('filter, remove_color: 0 to 1.'),
               caption: str('A caption id from the table (c1, c2, ...).'),
-              file: str('insert: a file exactly as the media list names it.'),
-              at: num('Film second.'),
+              file: str('insert, lay_music: a file exactly as the media list names it.'),
+              sound: str('add_sound: a sound effect by its name in the table.'),
+              music: str('lay_music: a song of the app by its name in the table.'),
+              at: {
+                description: 'Film second. add_sound also takes a list of them.',
+                anyOf: [{ type: 'number' }, { type: 'array', items: { type: 'number' } }],
+              },
               from: num('cut_range: first film second to take out.'),
               to: num('cut_range: film second the cut ends at.'),
               track: num('Track number from the table.'),
@@ -179,7 +193,34 @@ export const VIDEO_TOOLS: readonly AgentToolDef[] = [
       },
     },
   },
+  {
+    name: VIDEO_TOOL_NAMES.dip,
+    description:
+      "Have the app's music dip while people speak, where it does not: when the user asks for it, or for a song whose volume was changed and so stopped dipping. The speech is heard on the user's computer, never sent; the first time the user is asked whether the speech model may be downloaded. Makes no caption lines.",
+    inputSchema: {
+      type: 'object',
+      properties: {
+        clips: {
+          type: 'array',
+          items: { type: 'string' },
+          description:
+            'Clip ids of the songs to dip, even ones that stopped dipping. Without them, every song of the app that still dips.',
+        },
+      },
+    },
+  },
 ]
+
+/** What the model is told of a dip that did not happen, by what came of it. */
+const DIP_TOLD: Record<string, string> = {
+  unchanged: 'The music already dips where people speak; nothing changed.',
+  noMusic: 'There is no music of the app in the video; lay a song with lay_music first.',
+  none: 'No clip of the video has sound, so there is no speech to dip the music for.',
+  declined:
+    'The user chose not to download the speech model, so the music cannot dip while people speak. It stays laid low under the video.',
+  off: 'This build cannot hear speech, so the music cannot dip.',
+  stopped: 'Stopped before the speech was heard; nothing changed.',
+}
 
 export const VIDEO_SYSTEM_PROMPT = [
   'You are the assistant inside GenOffice Video, a video editor. A video has tracks; a track holds clips one after another. A clip plays a part of a file (its "file part") at a place on the film (its "film from-to"). Captions are lines with a start, an end and a text.',
@@ -202,7 +243,15 @@ export const VIDEO_SYSTEM_PROMPT = [
   '- Caption lines: 1 to 2 short lines at a time, usually 1 to 6 seconds, none over another. Write captions only from text the user gave you or from the caption lines there; never invent what is said. When the user wants captions and gives no text, call caption_speech.',
   '- Caption lines made by caption_speech follow the cuts by themselves. To cut by what is said ("take out where I repeat myself"), make them first, then use their times. They can have small mistakes in names and rare words: correct those you are sure of with edit_caption when the user asks.',
   '- Tracks marked locked belong to the user: leave them.',
-  '- You cannot export the video, record, make pictures or music, or bring in files. The user drops files onto the timeline and exports from the File menu.',
+  '- You cannot export the video, record, make pictures or new music, or bring in files. The user drops files onto the timeline and exports from the File menu.',
+  '',
+  '## Sound effects and music',
+  `- The app's own sound effects and songs are listed in the table with their names, groups, lengths and what they suit. You do not hear them either: pick by those, and never say or suggest that you listened (no "it sounds right", no "들어 보니"). Say which one you picked by its name.`,
+  '- add_sound for an effect. "On every cut" means the film seconds where a clip of the picture starts after another, from the table; put them in one add_sound with a list of times.',
+  '- lay_music for background music. Pick the song whose group and words suit what the user asked ("잔잔한" is the calm group); when they named no mood, pick one that suits the kind of video. Ask only when nothing in the list fits what they asked.',
+  "- A song lies at volume 0.35, low under voices. To make it louder or quieter, set volume on every clip of that song (the table names a song's clips); about 0.5 to 0.7 is louder. A song whose volume was set no longer dips while people speak; if the user asks why, say so in one short line, and dip_music dips it again when they want.",
+  '- The app keeps its songs fitted to the length of the video by itself: do not move or trim them to follow your cuts. A song moved or trimmed by hand stops following.',
+  '- Neither makes caption lines; do not make captions unless the user asks.',
   '',
   '## Conversation',
   '- Answer questions about the video directly, without changing it.',
@@ -261,6 +310,29 @@ export function createVideoSkill(deps: VideoSkillDeps): AgentSkill {
             mutated: made.changed === true,
             summary: t('aiToolSpeech', { count: made.lines ?? 0 }),
           }
+        }
+        if (call.name === VIDEO_TOOL_NAMES.dip) {
+          const clips = Array.isArray(call.input.clips) ? call.input.clips.map(String) : []
+          const stop = (): void => host.stopCaptionSpeech()
+          signal?.addEventListener('abort', stop, { once: true })
+          const dipped = await host
+            .dipMusic(clips)
+            .finally(() => signal?.removeEventListener('abort', stop))
+          if (dipped.kind === 'dipped') {
+            if (dipped.token) deps.onApplied?.(dipped.token, 1)
+            return {
+              output: `The music of the app now dips while people speak.\n\nThe video now:\n<video>\n${await host.read()}\n</video>`,
+              mutated: true,
+              summary: t('aiToolApply', { count: 1 }),
+            }
+          }
+          if (dipped.kind === 'unchanged') {
+            return { output: DIP_TOLD.unchanged!, mutated: false, summary: call.name }
+          }
+          return failed(
+            DIP_TOLD[dipped.kind] ??
+              `Hearing the speech failed${dipped.reason ? `: ${dipped.reason}` : ''}. The music stays laid low.`,
+          )
         }
         if (call.name !== VIDEO_TOOL_NAMES.apply) return failed(`unknown tool: ${call.name}`)
         const ops = call.input.ops

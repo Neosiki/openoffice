@@ -39,6 +39,7 @@ import { fileURLToPath } from 'node:url'
 import { gunzipSync } from 'node:zlib'
 import { KEY_START } from '../../apps/video/host/film-looks.mjs'
 import { libraryEntries } from '../../apps/video/host/library.mjs'
+import { MUSIC_PLACE } from '../../apps/video/host/sounds.mjs'
 import { KIT_FONT, TITLE_FONT, TITLE_FONTS, titleFaces } from '../../apps/video/host/titles.mjs'
 import { globToRegExp, isSafeEntryName } from '../drawio/bundle.mjs'
 import * as korean from './korean-captions.mjs'
@@ -146,6 +147,8 @@ const NO_MODELS = {
 }
 const literally = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 const PAGE = /^studio\/ui\/dist\/.*\.js$/
+/** the kit's library on its server: what it lists, and where its files are */
+const SOUND_LIBRARY = 'studio/server/library.mjs'
 const HANGUL = '/\\p{Script=Hangul}/u'
 
 /**
@@ -155,6 +158,65 @@ const HANGUL = '/\\p{Script=Hangul}/u'
  * sight is hidden by apps/video/host/editor-page.mjs instead.
  */
 export const CHANGES = [
+  {
+    // The app's music follows the picture (apps/video/host/music-fit.mjs). A
+    // person's edit is fitted in the same write, so the film is never written
+    // without its music fitted, and one step holds both.
+    name: "the app's music, fitted in the person's edit",
+    where: 'plugins/film/server/film.mjs',
+    find: /const value = applyOps\(start, ops\);\n/g,
+    put: () =>
+      'const value = (globalThis.ieumFilmEdit ?? ((_root, _before, edited) => edited))(root, current.value, applyOps(start, ops), { undo });\n',
+  },
+  {
+    // and the server says what film the edit was made on, as it wrote it:
+    // with the fitting, and with what another write had put there first
+    name: 'the film an edit was written over',
+    where: 'plugins/film/server/film.mjs',
+    find: /return \{ text: done\.text, rev: done\.rev, view: rebased/g,
+    put: () =>
+      'return { ieumBefore: done.current.value ?? null, text: done.text, rev: done.rev, view: rebased',
+  },
+  {
+    // The page works out how to undo an edit from the ops it sent; what the
+    // server fitted with them (above) was not in them. Once the edit is
+    // written, the step it made (or made again) is made to undo the film the
+    // server wrote, back to the one it wrote it over
+    // (`window.ieumStepWritten`, apps/video/host/editor-page.mjs).
+    name: "the person's step undoes what was fitted with it",
+    find: /(const ([\w$]+)=\{undo:([\w$]+)\(([\w$]+),([\w$]+),([\w$]+)\),redo:\6,label:[\w$]+,at:Date\.now\(\),[^;]*;[\w$]+\([\w$]+=>([\w$]+)==="do"\?[\w$]+\([\w$]+,\2\):([\w$]+)\?[\s\S]{0,600}?typeof ([\w$]+)\?\.rev!="string"[\s\S]{0,1600}?,[\w$]+=[\w$]+\.current===0\?\9\.value:null;)/g,
+    put: (all, _head, step, inverse, before, _after, ops, record, one, done) =>
+      `${all}window.ieumStepWritten?.(${step},{record:${record},one:${one},done:${done},before:${before},ops:${ops},inverse:${inverse}});`,
+  },
+  {
+    // An undo pressed while the edit before it is still being written would
+    // take the step as the page worked it out from its ops, on the film as
+    // the page had it, not as the server wrote it with the music fitted. The
+    // page's undo and redo wait for the writes going on, and for the film
+    // written to be the one shown, then take the step that was next when the
+    // key was pressed (`window.ieumStepReady`, editor-page.mjs).
+    name: "undo and redo after the edit's write",
+    find: /(const [\w$]+=([\w$]+)\.current;if\(![\w$]+\|\|![\w$]+\.length\)return Promise\.resolve\(null\);[\s\S]{0,4000}?([\w$]+)\.current\.then\(async\(\)=>\{const [\w$]+=await [\w$]+\.outside\[[\s\S]{0,3000}?)([\w$]+)\.current\(\(\)=>\{(const ([\w$]+)=([\w$]+)\(([\w$]+)\.current,"undo"\);return \6\?[\w$]+\(\6,"undo"\):void 0)\}\)(\},\[[\w$]+\]\),[\w$]+=[\w$]+\.useCallback\(\(\)=>\{)\4\.current\(\(\)=>\{(const ([\w$]+)=\7\(\8\.current,"redo"\);return \11\?[\w$]+\(\11,"redo"\):void 0)\}\)/g,
+    put: (_all, head, shown, queue, turn, undo, _u, next, steps, between, redo) => {
+      // the step taken is the one that was next when the key was pressed: an app's step written meanwhile waits
+      const ready = (body, kind) =>
+        body.replace(
+          `=${next}(${steps}.current,"${kind}");`,
+          `=window.ieumStepReady?await window.ieumStepReady(${queue},"${kind}",()=>${steps}.current,()=>${shown}.current):${next}(${steps}.current,"${kind}");`,
+        )
+      return `${head}${turn}.current(async()=>{${ready(undo, 'undo')}})${between}${turn}.current(async()=>{${ready(redo, 'redo')}})`
+    },
+  },
+  {
+    // A step of the app's own (music dipped once speech was heard) goes into
+    // the page's history, so the page's undo takes it back as well. The
+    // history keeps such steps of other files (`record`); the page finds a
+    // project's by its id (editor-page.mjs).
+    name: "the app's own steps in the page's history",
+    find: /(function [\w$]+\(([\w$]+),[\w$]+,[\w$]+,[\w$]+,\{presentOnDraw:[\s\S]{0,20000}?)(return\{film:[\w$]+\?\.value\?\?null,rev:[\w$]+\?\.rev\?\?null,[\s\S]{0,200}?record:([\w$]+),)/g,
+    put: (_all, head, project, ret, record) =>
+      `${head}(window.ieumRecords??={})[${project}]=${record};${ret}`,
+  },
   {
     // The page takes any save of the film by others as a program writing over
     // the person's edits: a clip that no longer starts where an edit put it
@@ -264,6 +326,51 @@ export const CHANGES = [
     name: 'no choice of the other ways',
     find: /[\w$]+\.jsx\([\w$]+,\{label:[\w$]+\("plugin\.cut\.videoEffects\.mode"\),value:[^{}]*?options:\[1,4,2,0,3\]\.map\([\w$]+=>\(\{[^{}]*\{[\w$]+\}[^{}]*\}\)\),onCommit:[\w$]+=>[\w$]+\.commit\(\(\)=>\(\{[^{}]*\}\)\)\}\),/g,
     put: () => '',
+  },
+  {
+    // The app's sound effects and music come with the app, not with this
+    // bundle, so a sound changes without a new pack. The server process sets
+    // `globalThis.ieumSounds` before it loads the kit
+    // (apps/video/host/sound-library.mjs): a place of the sounds is found
+    // there, a file or null; any other place (undefined) as the kit does.
+    name: "the app's sounds, where the library finds a file",
+    where: SOUND_LIBRARY,
+    find: /function located\(\/\*\* @type \{string\} \*\/ rel\) \{\n/g,
+    put: (start) =>
+      `${start}  const ieum = globalThis.ieumSounds?.locate(rel);\n  if (ieum !== undefined) return ieum;\n`,
+  },
+  {
+    // and their groups and things in the index the library reads
+    name: "the app's sounds in the library's index",
+    where: SOUND_LIBRARY,
+    find: /\(read\('index\.json', \{ version: 1, groups: \{\}, items: \[\] \}\)\)/g,
+    put: (read) => `((globalThis.ieumSounds?.index ?? ((own) => own))${read})`,
+  },
+  {
+    // The app's music is fetched the first time it is heard or put in
+    // (apps/video/src/main/music-fetch.ts), as the kit's own sounds are: the
+    // page shows it fetching and says when it could not be, and waits before
+    // it puts one in. Its place is the app's (`ieum-music/`), never the maker's.
+    name: "the app's music, fetched before it is put in",
+    find: /(=>([\w$]+)\.id\.startsWith\("audio\/"\)\|\|)(?=\2\.id\.startsWith\("stickers\/emoji\/"\))/g,
+    put: (_all, start, item) =>
+      `${start}${item}.id.startsWith(${JSON.stringify(`${MUSIC_PLACE}/`)})||`,
+  },
+  {
+    // and the server counts it among what is to be fetched first
+    name: "the app's music among what is fetched first",
+    where: SOUND_LIBRARY,
+    find: /(\|\| PUBLISHED\.some\(\(part\) => item\.id\.startsWith\(part\)\));/g,
+    put: (_all, kit) => `${kit} || globalThis.ieumSounds?.fetches?.(item.id) === true;`,
+  },
+  {
+    // and has the app fetch it (sound-library.mjs `fetch`): a file, or null
+    // when it could not be; any other place (undefined) as the kit does
+    name: "the app's music, fetched by the app",
+    where: SOUND_LIBRARY,
+    find: / {2}if \(isCommunity\(rel\)\) return fetchCommunity\(libraryCache\(\), rel\);\n/g,
+    put: (start) =>
+      `${start}  const ieum = globalThis.ieumSounds?.fetch?.(rel);\n  if (ieum !== undefined) return ieum;\n`,
   },
   {
     // An export draws captions whose words are timed frame by frame, as one
