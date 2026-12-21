@@ -142,7 +142,12 @@
         "page": "https://bigsoundbank.com/whoosh-4-s1796.html",
         "author": "Joseph SARDIN",
         "download": "https://bigsoundbank.com/UPLOAD/flac/1796.flac",
-        "sha256": "b205f4843bd06ebd7f6ae2ffba259e2bb669f009f350b5ecdf196a36dda18153"
+        "sha256": "b205f4843bd06ebd7f6ae2ffba259e2bb669f009f350b5ecdf196a36dda18153",
+        "cut": {
+          "start": 0,
+          "end": 0.85,
+          "fadeOut": 0.1
+        }
       },
       "durationMs": 723
     },
@@ -180,7 +185,10 @@
         "page": "https://bigsoundbank.com/whoosh-5-s1797.html",
         "author": "Joseph SARDIN",
         "download": "https://bigsoundbank.com/UPLOAD/flac/1797.flac",
-        "sha256": "effefd7a40ff61b245e49f036f370caad113f37803ffa9bb57122d0d3090ae94"
+        "sha256": "effefd7a40ff61b245e49f036f370caad113f37803ffa9bb57122d0d3090ae94",
+        "cut": {
+          "start": 0
+        }
       },
       "durationMs": 435
     },
@@ -254,7 +262,12 @@
         "page": "https://bigsoundbank.com/bass-tom-1-s2338.html",
         "author": "Joseph SARDIN",
         "download": "https://bigsoundbank.com/UPLOAD/flac/2338.flac",
-        "sha256": "62becd0497e5ecf8303fd53aefac988f83ffa3cfc99dd7eb461082ce6f5515e6"
+        "sha256": "62becd0497e5ecf8303fd53aefac988f83ffa3cfc99dd7eb461082ce6f5515e6",
+        "cut": {
+          "start": 0,
+          "end": 1.15,
+          "fadeOut": 0.3
+        }
       },
       "durationMs": 1148
     },
@@ -292,7 +305,12 @@
         "page": "https://bigsoundbank.com/counter-bell-3-s2531.html",
         "author": "Joseph SARDIN",
         "download": "https://bigsoundbank.com/UPLOAD/flac/2531.flac",
-        "sha256": "9c322257ae36b12e2c50c29291650e291c3415effa5b10c3acf55f8e9c547002"
+        "sha256": "9c322257ae36b12e2c50c29291650e291c3415effa5b10c3acf55f8e9c547002",
+        "cut": {
+          "start": 0,
+          "end": 2.5,
+          "fadeOut": 1
+        }
       },
       "durationMs": 2396
     },
@@ -366,7 +384,12 @@
         "page": "https://bigsoundbank.com/clock-s0007.html",
         "author": "Joseph SARDIN",
         "download": "https://bigsoundbank.com/UPLOAD/bwf-en/0007.wav",
-        "sha256": "e80957071d2f6d12099666b7564e2029d45ee593733585318a35faf85144ec3c"
+        "sha256": "e80957071d2f6d12099666b7564e2029d45ee593733585318a35faf85144ec3c",
+        "cut": {
+          "start": 0.17,
+          "end": 4.17,
+          "fadeOut": 0.005
+        }
       },
       "durationMs": 4007
     },
@@ -422,7 +445,12 @@
         "page": "https://bigsoundbank.com/battery-joke-s0433.html",
         "author": "SimonLacelle",
         "download": "https://bigsoundbank.com/UPLOAD/bwf-en/0433.wav",
-        "sha256": "fcaccb2b26429964d1e134ed50870e9e15fe31cd5b20fb45e0e6e1ccf58890e5"
+        "sha256": "fcaccb2b26429964d1e134ed50870e9e15fe31cd5b20fb45e0e6e1ccf58890e5",
+        "cut": {
+          "start": 0,
+          "end": 2.6,
+          "fadeOut": 0.8
+        }
       },
       "durationMs": 2607
     },
@@ -442,7 +470,12 @@
         "page": "https://freesound.org/people/SamuelGremaud/sounds/517633/",
         "author": "SamuelGremaud",
         "download": "https://cdn.freesound.org/previews/517/517633_8031303-hq.mp3",
-        "sha256": "48a54d876805ad23c8b754cdd03ed9595d5ffaa506c27e833cecd991fcbdc39c"
+        "sha256": "48a54d876805ad23c8b754cdd03ed9595d5ffaa506c27e833cecd991fcbdc39c",
+        "cut": {
+          "start": 3.3,
+          "end": 5.9,
+          "fadeOut": 0.1
+        }
       },
       "durationMs": 2354
     },
@@ -462,7 +495,12 @@
         "page": "https://freesound.org/people/kirbydx/sounds/175409/",
         "author": "kirbydx",
         "download": "https://cdn.freesound.org/previews/175/175409_1326576-hq.mp3",
-        "sha256": "6f2ca31e4280fa98eaa5050b7c572694ca3e4f3c0906f4304da1adca70fd003d"
+        "sha256": "6f2ca31e4280fa98eaa5050b7c572694ca3e4f3c0906f4304da1adca70fd003d",
+        "cut": {
+          "start": 0,
+          "end": 5,
+          "fadeOut": 0.1
+        }
       },
       "durationMs": 4792
     },
@@ -482,7 +520,12 @@
         "page": "https://bigsoundbank.com/applause-from-40-people-7-s3523.html",
         "author": "Joseph SARDIN",
         "download": "https://bigsoundbank.com/UPLOAD/flac/3523.flac",
-        "sha256": "74779de9d268ea9c239b4f7cde7dceb73b0224d4c54032fedc6d60f630bb54b4"
+        "sha256": "74779de9d268ea9c239b4f7cde7dceb73b0224d4c54032fedc6d60f630bb54b4",
+        "cut": {
+          "start": 0,
+          "end": 7.5,
+          "fadeOut": 1.5
+        }
       },
       "durationMs": 7498
     },
@@ -502,7 +545,12 @@
         "page": "https://bigsoundbank.com/shouts-and-applauses-of-teens-1-s0236.html",
         "author": "DenisChardonnet",
         "download": "https://bigsoundbank.com/UPLOAD/bwf-en/0236.wav",
-        "sha256": "5728c2dd46beca2cced469034193a4469b1f2357d20d9db638dfd11288dd3a87"
+        "sha256": "5728c2dd46beca2cced469034193a4469b1f2357d20d9db638dfd11288dd3a87",
+        "cut": {
+          "start": 0,
+          "end": 3.7,
+          "fadeOut": 0.4
+        }
       },
       "durationMs": 3707
     },
@@ -522,7 +570,12 @@
         "page": "https://freesound.org/people/Kinoton/sounds/383207/",
         "author": "Kinoton",
         "download": "https://cdn.freesound.org/previews/383/383207_2247456-hq.mp3",
-        "sha256": "3861fcc77a3eb876ea28dc0752557116f19d56275aa17cafe9c3df1a40b38aaa"
+        "sha256": "3861fcc77a3eb876ea28dc0752557116f19d56275aa17cafe9c3df1a40b38aaa",
+        "cut": {
+          "start": 10.4,
+          "end": 14.5,
+          "fadeOut": 0.3
+        }
       },
       "durationMs": 3644
     },
@@ -562,7 +615,12 @@
         "page": "https://bigsoundbank.com/quick-imac-keyboard-s1731.html",
         "author": "Joseph SARDIN",
         "download": "https://bigsoundbank.com/UPLOAD/flac/1731.flac",
-        "sha256": "ee0eddf24d2fa84b30b0b49ddff95aff30485204456062ed37fdecda13941e8b"
+        "sha256": "ee0eddf24d2fa84b30b0b49ddff95aff30485204456062ed37fdecda13941e8b",
+        "cut": {
+          "start": 0,
+          "end": 3.5,
+          "fadeOut": 0.08
+        }
       },
       "durationMs": 3361
     },
@@ -602,7 +660,11 @@
         "page": "https://bigsoundbank.com/door-s0015.html",
         "author": "Joseph SARDIN",
         "download": "https://bigsoundbank.com/UPLOAD/bwf-en/0015.wav",
-        "sha256": "7e00dc599d45f99c33bfbaa28dc93dde193ed06330f402030bdca5f87c41ddbb"
+        "sha256": "7e00dc599d45f99c33bfbaa28dc93dde193ed06330f402030bdca5f87c41ddbb",
+        "cut": {
+          "start": 3.3,
+          "fadeOut": 0.05
+        }
       },
       "durationMs": 766
     },
@@ -622,7 +684,12 @@
         "page": "https://bigsoundbank.com/coins-2-s0194.html",
         "author": "Joseph SARDIN",
         "download": "https://bigsoundbank.com/UPLOAD/bwf-en/0194.wav",
-        "sha256": "1efc145533bb9f58b91b534a50781bb190aa40949d758118b009ecaa0e69d9bd"
+        "sha256": "1efc145533bb9f58b91b534a50781bb190aa40949d758118b009ecaa0e69d9bd",
+        "cut": {
+          "start": 1,
+          "end": 2.6,
+          "fadeOut": 0.1
+        }
       },
       "durationMs": 1475
     },
@@ -642,7 +709,13 @@
         "page": "https://bigsoundbank.com/summer-rain-on-terrace-s1019.html",
         "author": "Joseph SARDIN",
         "download": "https://bigsoundbank.com/UPLOAD/flac/1019.flac",
-        "sha256": "dcdf6917041694404ba26072a4fe7e6e60f5009ea7afe0d199339bc22ded861d"
+        "sha256": "dcdf6917041694404ba26072a4fe7e6e60f5009ea7afe0d199339bc22ded861d",
+        "cut": {
+          "start": 0,
+          "end": 15,
+          "fadeIn": 0.3,
+          "fadeOut": 1.5
+        }
       },
       "durationMs": 15007
     }

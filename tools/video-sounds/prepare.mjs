@@ -29,6 +29,25 @@ const LIST = join(SOUNDS, 'sounds.json')
 export const LOUDNESS = -16
 export const PEAK = -1
 const BITRATE = '128k'
+/** how far a short sound may pass its peak into a fast limiter to come nearer LOUDNESS (dB) */
+const EFFECT_SQUEEZE = 6
+/** a mono original on both sides at its own level (ffmpeg's own upmix lowers it by 3 dB) */
+const BOTH_SIDES = 'pan=stereo|c0=c0|c1=c0,'
+
+const channelsOf = (file) =>
+  Number(
+    spawnSyncText('ffprobe', [
+      '-v',
+      'error',
+      '-select_streams',
+      'a:0',
+      '-show_entries',
+      'stream=channels',
+      '-of',
+      'csv=p=0',
+      file,
+    ]).trim(),
+  )
 /** the release the music is published to; its files are named `<slug>.ogg` */
 export const MUSIC_RELEASE =
   'https://github.com/pblsketch/openoffice/releases/download/video-music-1'
@@ -42,8 +61,8 @@ function spawnSyncText(cmd, args) {
   return `${done.stdout}${done.stderr}`
 }
 
-/** Loudness by ffmpeg's summary: { lufs, peak } (peak in dBTP). */
-function summary(file) {
+/** Loudness by ffmpeg's summary, after `before` (filters): { lufs, peak } (peak in dBTP). */
+function summary(file, before = '') {
   const child = spawnSyncText('ffmpeg', [
     '-hide_banner',
     '-nostats',
@@ -52,7 +71,7 @@ function summary(file) {
     '-map',
     '0:a:0',
     '-af',
-    'ebur128=peak=true',
+    `${before}ebur128=peak=true`,
     '-f',
     'null',
     '-',
@@ -83,13 +102,17 @@ const seconds = (file) =>
  * waveform picture as the kit draws them (960 × 80, light on clear).
  */
 export function prepareOne(source, out, wave, { limit = false } = {}) {
-  const { lufs, peak } = summary(source)
-  // the gain the loudness asks for, held back so the true peak stays under PEAK
-  const gain = limit ? LOUDNESS - lufs : Math.min(LOUDNESS - lufs, PEAK - 0.3 - peak)
-  // music may lose a few loud instants to a limiter; a short sound keeps its attack whole
-  const hold = limit
-    ? `,alimiter=limit=${10 ** ((PEAK - 1) / 20)}:attack=5:release=80:level=false`
-    : ''
+  const sides = channelsOf(source) === 1 ? BOTH_SIDES : ''
+  const { lufs, peak } = summary(source, sides)
+  // Music may lose a few loud instants to a limiter. A short, sharp sound (a
+  // key, a knock) is mostly peak: it may pass into a fast limiter by at most
+  // EFFECT_SQUEEZE, so it comes near the others and keeps most of its attack.
+  const room = PEAK - 0.3 - peak
+  const gain = limit ? LOUDNESS - lufs : Math.min(LOUDNESS - lufs, room + EFFECT_SQUEEZE)
+  const hold =
+    gain > room
+      ? `,alimiter=limit=${10 ** ((PEAK - 1) / 20)}:attack=${limit ? 5 : 1}:release=${limit ? 80 : 40}:level=false`
+      : ''
   mkdirSync(dirname(out), { recursive: true })
   spawnSyncText('ffmpeg', [
     '-hide_banner',
@@ -101,9 +124,7 @@ export function prepareOne(source, out, wave, { limit = false } = {}) {
     '-map_metadata',
     '-1',
     '-af',
-    `volume=${gain.toFixed(2)}dB${hold},aresample=48000`,
-    '-ac',
-    '2',
+    `${sides}volume=${gain.toFixed(2)}dB${hold},aresample=48000`,
     '-c:a',
     'libopus',
     '-b:a',

@@ -47,7 +47,7 @@ export function soundEntries(sounds = soundList()) {
     name: sound.name,
     durationMs: sound.durationMs,
     tags: sound.tags ?? [],
-    ...(sound.author ? { by: sound.author } : {}),
+    ...((sound.author ?? sound.source?.author) ? { by: sound.author ?? sound.source.author } : {}),
     license: 'CC0-1.0',
   })
   return {
