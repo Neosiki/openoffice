@@ -481,7 +481,9 @@ function patchRowAttributes(attributes: string, op: AxisAttributeOp): string {
   if ('style' in op) return attributes
   let patched = attributes
   if ('size' in op) {
-    patched = patched.replace(/\s*ht="[^"]*"/, '').replace(/\s*customHeight="[^"]*"/, '')
+    // Require leading whitespace: `\s*ht=` would match the tail of
+    // `customHeight=` and leave a malformed bare `customHeig` attribute.
+    patched = patched.replace(/\s+ht="[^"]*"/, '').replace(/\s+customHeight="[^"]*"/, '')
     if (op.size !== null) patched += ` ht="${formatSize(op.size)}" customHeight="1"`
   } else if ('level' in op) {
     patched = patched.replace(/\s*outlineLevel="[^"]*"/, '')
