@@ -1,4 +1,4 @@
-// Home-screen line icons for mobile v2 track V2 scan (owned by T6).
+// Home-screen line icons for mobile document scan.
 // Uses SvgIcon directly so components/icons/index.ts stays untouched.
 import { SvgIcon, type IconProps } from './svgIcon'
 

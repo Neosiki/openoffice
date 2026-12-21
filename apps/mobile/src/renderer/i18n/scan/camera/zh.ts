@@ -1,4 +1,4 @@
-// Strings of the scan "camera" area, owned by T12. zh defines the keys.
+// Strings of the scan "camera" area (book camera controls, hints, and permissions). zh defines the keys.
 export const zh = {
   scanCameraTitle: '书籍扫描',
   scanCameraClose: '关闭',

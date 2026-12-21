@@ -135,7 +135,7 @@ afterEach(() => {
   }
 })
 
-describe('T6 app icon scan shortcuts native config', () => {
+describe('app icon scan shortcuts native config', () => {
   it('declares Android static shortcut fragment, xml resource, drawable icon, and 22-language labels', () => {
     expect(ANDROID_VALUE_DIRS).toHaveLength(LANGS.length)
 

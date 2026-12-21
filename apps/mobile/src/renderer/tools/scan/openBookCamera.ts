@@ -2,8 +2,8 @@
  * Reusable launcher for the native book camera + `incoming/` drop-zone ingest
  * (spec sections 4.2, 5.1, 11).
  *
- * Shared by the review screen's [Scan more - Book] action (T14) and designed to be reused
- * by the scan home screen [Book] button and PDF insert flow without duplicating bridge logic.
+ * Shared by the review screen's [Scan more - Book] action, scan home [Book] button,
+ * and PDF insert flow without duplicating bridge logic.
  */
 import {
   ingestScanDraftIncoming,

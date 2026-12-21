@@ -88,7 +88,7 @@ export interface ScanEnv {
       readonly mode: 'save' | 'share'
     },
   ) => Promise<{ name: string }>
-  // Persistent scan draft bridge overrides (T3/T4/T6)
+  // Persistent scan draft bridge overrides (store, review, and home flows)
   readonly adoptSession?: (
     host: HomeHost,
     sessionNonce: string,
@@ -195,7 +195,7 @@ export interface ScanEnv {
   readonly copyText?: (text: string) => Promise<void>
   readonly deleteDraft?: (host: HomeHost, draftId: string) => Promise<{ ok: boolean }>
   readonly onFocusExistingDraft?: (draftId: string) => void
-  /** Book camera launch slot wired by T14 (tested in T6 with `bookCameraReady`). */
+  /** Book camera launch hook (tested alongside `bookCameraReady`). */
   readonly onScanBook?: (options: { readonly mlKitBypassed: boolean }) => void
   /** Test override for the scan home [Book] visibility gate. */
   readonly bookCameraReady?: boolean
@@ -218,7 +218,7 @@ export interface ScanEnv {
 export interface ScanFlowProps {
   readonly host: HomeHost
   readonly onClose: () => void
-  /** Optional persistent draft ID to open directly into the review stage (used by T6). */
+  /** Optional persistent draft ID to open directly into the review stage. */
   readonly initialDraftId?: string
 }
 

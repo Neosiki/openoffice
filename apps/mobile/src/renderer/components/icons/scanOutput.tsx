@@ -1,4 +1,4 @@
-// Output and result-sheet line icons for mobile v2 track V2 scan (T5).
+// Output and result-sheet line icons for mobile document scan.
 // Uses SvgIcon directly so the shared components/icons/index.ts stays untouched.
 import { SvgIcon, type IconProps } from './svgIcon'
 

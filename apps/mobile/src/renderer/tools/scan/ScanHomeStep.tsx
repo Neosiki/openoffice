@@ -1,7 +1,7 @@
 /**
  * Scan home screen (spec section 4.1, section 10):
- *   - Entry actions: [Document] (OS scanner), [Book] (hidden behind a single gate until T14
- *     wires the book camera), and [Import from photos].
+ *   - Entry actions: [Document] (OS scanner), [Book] (gated by `canShowScanHomeBookAction`
+ *     and device book availability), and [Import from photos].
  *   - In-progress scan bundles list: name, page count, modified time, first-page thumbnail,
  *     "Exported" badge, tap to open review (or focus existing view), and row menu [Delete]
  *     with permanent deletion confirmation.
@@ -65,7 +65,7 @@ export interface ScanHomeStepProps {
   /** Test override passed through to `canShowScanHomeBookAction`. */
   readonly bookCameraReady?: boolean
   readonly onScanDocument: () => void
-  /** Wired by T14; kept hidden until `SCAN_HOME_BOOK_CAMERA_READY` is true. */
+  /** Opens the book camera; hidden when omitted or unavailable via `canShowScanHomeBookAction`. */
   readonly onScanBook?: () => void
   readonly onImportPhotos: () => void
   readonly onOpenDraft: (draft: ScanDraftSummary) => void

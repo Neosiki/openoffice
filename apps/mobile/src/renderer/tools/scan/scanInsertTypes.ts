@@ -1,5 +1,5 @@
 /**
- * Shared types for PDF editor "Scan to insert" mode (mobile v2 track V2, T8; spec §3, §8).
+ * Shared types for PDF editor "Scan to insert" mode (spec §3, §8).
  * Kept dependency-free so lazy wrappers and PDF page organizer share the contract cleanly.
  */
 import type { ScanDraftDetail, ScanQuality } from '@genoffice/mobile-bridge/scan'

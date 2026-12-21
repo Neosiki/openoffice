@@ -1,5 +1,5 @@
 /**
- * Screen-side orchestrator for the mobile PDF tool "Scan PDF OCR" (T7).
+ * Screen-side orchestrator for the mobile PDF tool "Scan PDF OCR".
  *
  * Bridges the three layers without breaking module boundaries:
  * 1. `PdfToolsEngine.scanForOcr` (tools worker): renders target pages at 200 DPI

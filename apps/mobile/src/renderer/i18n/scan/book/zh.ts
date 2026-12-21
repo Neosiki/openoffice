@@ -1,4 +1,4 @@
-// Strings of the scan "book" area, owned by T14. zh defines the keys.
+// Strings of the scan "book" area (source kind, spread layout, split line, finger removal). zh defines the keys.
 export const zh = {
   scanBookTabSource: '原图设置',
   scanBookKindLabel: '处理类型',

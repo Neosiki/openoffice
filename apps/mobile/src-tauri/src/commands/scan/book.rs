@@ -1,5 +1,5 @@
 //! Book camera launch command bridging WebView requests to the native camera screen
-//! and T3's `ScanDraftStore` `incoming/` drop zone.
+//! and the persistent `ScanDraftStore` `incoming/` drop zone.
 
 use crate::commands::scan::draft_store::ScanDraftStore;
 use crate::commands::scan::{map_scan_error, run_blocking};
@@ -38,7 +38,7 @@ pub fn launch_book_camera_impl(
         ));
     }
 
-    // Reuse T3's draft store drop-zone reservation: validates an existing draft
+    // Reuse the draft store drop-zone reservation: validates an existing draft
     // or reserves a new draft ID without creating an empty folder on disk.
     let target = store.prepare_incoming(draft_id)?;
 

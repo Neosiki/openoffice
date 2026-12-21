@@ -1,4 +1,4 @@
-// Strings of the scan "review" area, owned by T4. zh defines the keys.
+// Strings of the scan "review" area (page list, editor, re-crop, looks, and flags). zh defines the keys.
 export const zh = {
   scanAddDocument: '继续拍摄 — 文档',
   scanAddBook: '继续拍摄 — 书籍',

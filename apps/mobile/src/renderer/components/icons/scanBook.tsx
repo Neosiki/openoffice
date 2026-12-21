@@ -1,4 +1,4 @@
-// Book source adjustment icons for mobile v2 track V2 scan (T14).
+// Book source adjustment icons for mobile document scan.
 // Uses SvgIcon directly so shared components/icons/index.ts stays untouched.
 import { SvgIcon, type IconProps } from './svgIcon'
 
