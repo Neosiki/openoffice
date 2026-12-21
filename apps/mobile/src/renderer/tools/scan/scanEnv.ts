@@ -33,7 +33,7 @@ export interface ScanEnv {
   readonly checkCapability?: (host: HomeHost) => Promise<ScanCapability>
   readonly launchScanner?: (
     host: HomeHost,
-    options?: { readonly sessionId?: string; readonly maxPages?: number },
+    options?: { readonly sessionId?: string },
   ) => Promise<ScanLaunchResult>
   readonly importImage?: (
     host: HomeHost,

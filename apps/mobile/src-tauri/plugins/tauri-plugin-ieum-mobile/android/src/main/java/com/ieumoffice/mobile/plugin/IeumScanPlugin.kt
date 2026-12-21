@@ -16,7 +16,6 @@ import java.util.concurrent.Executors
 class LaunchScannerArgs {
     var destDir: String = ""
     var startIndex: Int = 1
-    var maxPages: Int? = null
 }
 
 @InvokeArg
@@ -91,7 +90,6 @@ class IeumScanPlugin(private val activity: Activity) : Plugin(activity) {
             ioExecutor = ioExecutor,
             destDir = args.destDir,
             startIndex = args.startIndex.coerceAtLeast(1),
-            maxPages = args.maxPages,
             invoke = invoke,
         )
     }
@@ -111,6 +109,7 @@ class IeumScanPlugin(private val activity: Activity) : Plugin(activity) {
             context = activity.applicationContext,
             ioExecutor = ioExecutor,
             imagePath = args.imagePath,
+            preferredLangs = args.preferredLangs,
             invoke = invoke,
         )
     }

@@ -141,7 +141,6 @@ pub trait NativeScanBridge: Send + Sync {
         &self,
         dest_dir: &Path,
         start_index: u32,
-        max_pages: Option<u32>,
     ) -> Result<Vec<ScannedPageFile>, NativeScanError>;
 
     /// Runs on-device OCR on the image at `image_path` and returns normalized bottom-left lines.
@@ -201,7 +200,6 @@ impl NativeScanBridge for HostScanBridge {
         &self,
         dest_dir: &Path,
         start_index: u32,
-        max_pages: Option<u32>,
     ) -> Result<Vec<ScannedPageFile>, NativeScanError> {
         let next = self.scanner_outcomes.lock().unwrap().pop_front().ok_or_else(|| {
             NativeScanError::new(
@@ -212,9 +210,8 @@ impl NativeScanBridge for HostScanBridge {
         let mock_pages = next?;
         std::fs::create_dir_all(dest_dir)
             .map_err(|e| NativeScanError::new(NativeScanErrorKind::IoError, e.to_string()))?;
-        let limit = max_pages.map(|n| n as usize).unwrap_or(mock_pages.len());
         let mut out = Vec::new();
-        for (offset, page) in mock_pages.into_iter().take(limit).enumerate() {
+        for (offset, page) in mock_pages.into_iter().enumerate() {
             let page_num = start_index.saturating_add(offset as u32);
             let file_name = format!("page-{page_num:03}.jpg");
             let dest_path = dest_dir.join(&file_name);

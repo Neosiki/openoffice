@@ -41,7 +41,7 @@ fn host_scan_bridge_writes_pages_and_runs_ocr() {
             thumb_base64: "BAUG".into(),
         },
     ]));
-    let pages = bridge.launch_scanner(&tmp, 1, Some(10)).unwrap();
+    let pages = bridge.launch_scanner(&tmp, 1).unwrap();
     assert_eq!(pages.len(), 2);
     assert_eq!(pages[0].file_name, "page-001.jpg");
     assert_eq!(pages[1].file_name, "page-002.jpg");
@@ -62,7 +62,38 @@ fn host_scan_bridge_writes_pages_and_runs_ocr() {
         .unwrap();
     assert_eq!(lines.len(), 1);
     assert_eq!(lines[0].text, "안녕하세요");
-    assert_eq!(bridge.recorded_ocr_calls().len(), 1);
+    assert_eq!(
+        bridge.recorded_ocr_calls(),
+        vec![(
+            tmp.join("page-001.jpg").to_string_lossy().to_string(),
+            vec!["ko-KR".to_string(), "en-US".to_string()],
+        )]
+    );
+
+    let _ = std::fs::remove_dir_all(&tmp);
+}
+
+#[test]
+fn host_scan_bridge_records_preferred_langs_in_order() {
+    let tmp = std::env::temp_dir().join(format!("ieum-scan-langs-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&tmp);
+    std::fs::create_dir_all(&tmp).unwrap();
+    let img = tmp.join("page-001.jpg");
+    std::fs::write(&img, [0xFF, 0xD8, 0xFF, 0xD9]).unwrap();
+
+    let bridge = HostScanBridge::new();
+    bridge
+        .recognize_text(&img, &["ja-JP".into(), "ko-KR".into(), "en-US".into()])
+        .unwrap();
+    bridge.recognize_text(&img, &[]).unwrap();
+
+    let recorded = bridge.recorded_ocr_calls();
+    assert_eq!(recorded.len(), 2);
+    assert_eq!(
+        recorded[0].1,
+        vec!["ja-JP".to_string(), "ko-KR".to_string(), "en-US".to_string()]
+    );
+    assert!(recorded[1].1.is_empty());
 
     let _ = std::fs::remove_dir_all(&tmp);
 }
@@ -85,15 +116,15 @@ fn host_scan_bridge_maps_cancel_permission_and_offline_errors() {
     )));
 
     assert_eq!(
-        bridge.launch_scanner(&tmp, 1, None).unwrap_err().kind,
+        bridge.launch_scanner(&tmp, 1).unwrap_err().kind,
         NativeScanErrorKind::UserCancelled
     );
     assert_eq!(
-        bridge.launch_scanner(&tmp, 1, None).unwrap_err().kind,
+        bridge.launch_scanner(&tmp, 1).unwrap_err().kind,
         NativeScanErrorKind::PermissionDenied
     );
     assert_eq!(
-        bridge.launch_scanner(&tmp, 1, None).unwrap_err().kind,
+        bridge.launch_scanner(&tmp, 1).unwrap_err().kind,
         NativeScanErrorKind::OfflineModelRequired
     );
 }

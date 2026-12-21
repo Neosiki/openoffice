@@ -890,4 +890,41 @@ describe('V2 ScanFlow UI and flows', () => {
     )
     expect(share).not.toHaveBeenCalled()
   })
+
+  it('launches scanner without maxPages and forwards preferredLangs to OCR', async () => {
+    const { host } = makeFakeHost()
+    await updateHomePrefs({ tipsSeen: [SCAN_MLKIT_NOTICE_TIP_ID] }, host.client)
+    const launchScanner = vi.fn(async () => ({
+      sessionId: 'sess-langs',
+      pages: [{ pageId: 'page-001.jpg', width: 1000, height: 1400, thumbBase64: '' }],
+    }))
+    const recognizePage = vi.fn(async () => [
+      {
+        text: 'Hello',
+        box: { x0: 0.1, y0: 0.7, x1: 0.5, y1: 0.8 },
+        confidence: 0.95,
+      },
+    ])
+
+    mountScan(host, {
+      checkCapability: async () => ANDROID_CAP,
+      launchScanner,
+      recognizePage,
+    })
+    await flush()
+
+    expect(launchScanner).toHaveBeenCalledWith(host, {})
+    clickEl(byTestId('scan-add-more'))
+    await flush()
+    expect(launchScanner).toHaveBeenLastCalledWith(host, { sessionId: 'sess-langs' })
+
+    clickEl(byTestId('scan-format-txt'))
+    await flush()
+    clickEl(byTestId('scan-review-create'))
+    await flush()
+    expect(recognizePage).toHaveBeenCalledWith(host, 'sess-langs', 'page-001.jpg', [
+      'ko-KR',
+      'en-US',
+    ])
+  })
 })
