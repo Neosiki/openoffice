@@ -80,3 +80,15 @@ export function IconPagesCheck(props: IconProps) {
     </SvgIcon>
   )
 }
+
+export function IconPagesScanInsert(props: IconProps) {
+  return (
+    <SvgIcon {...props}>
+      <path d="M4.5 8.5V6a1.5 1.5 0 011.5-1.5h2.5" />
+      <path d="M15.5 4.5H18A1.5 1.5 0 0119.5 6v2.5" />
+      <path d="M19.5 15.5V18a1.5 1.5 0 01-1.5 1.5h-2.5" />
+      <path d="M8.5 19.5H6A1.5 1.5 0 014.5 18v-2.5" />
+      <path d="M5 12h14" />
+    </SvgIcon>
+  )
+}
