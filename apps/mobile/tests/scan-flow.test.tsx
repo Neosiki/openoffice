@@ -3,12 +3,20 @@ import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { MobileClient } from '@genoffice/mobile-bridge/transport'
 import { MobileCommandError } from '@genoffice/mobile-bridge/transport'
-import type { ScanCapability } from '@genoffice/mobile-bridge/scan'
+import type {
+  ScanCapability,
+  ScanDraftDetail,
+  ScanDraftPage,
+  ScanDraftSource,
+  ScanPageSettingsPatch,
+  ScanRotation90,
+} from '@genoffice/mobile-bridge/scan'
 import type { HomeHost } from '../src/renderer/home/homeHost'
 import { resetHomePrefsForTest, updateHomePrefs } from '../src/renderer/home/prefsStore'
 import { MobileLocaleProvider } from '../src/renderer/i18n'
 import { SCAN_MLKIT_NOTICE_TIP_ID, ScanEnvProvider, type ScanEnv } from '../src/renderer/tools/scan'
 import ScanFlowScreen, { prepareImportedPhoto } from '../src/renderer/tools/scan/ScanFlow'
+import { resetOpenScanDraftRegistryForTest } from '../src/renderer/tools/scan/draftLockRegistry'
 import { readScanImageInfo } from '../src/renderer/tools/engine/scanOps'
 
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
@@ -19,6 +27,7 @@ const ANDROID_CAP: ScanCapability = {
   ocrSupported: true,
   koreanOcrSupported: true,
   usesMlKit: true,
+  hasCamera: true,
 }
 
 const IOS16_CAP: ScanCapability = {
@@ -27,6 +36,7 @@ const IOS16_CAP: ScanCapability = {
   ocrSupported: true,
   koreanOcrSupported: true,
   usesMlKit: false,
+  hasCamera: true,
 }
 
 const IOS15_CAP: ScanCapability = {
@@ -35,6 +45,228 @@ const IOS15_CAP: ScanCapability = {
   ocrSupported: true,
   koreanOcrSupported: false,
   usesMlKit: false,
+  hasCamera: true,
+}
+
+const TINY_JPEG = Uint8Array.from([
+  0xff, 0xd8, 0xff, 0xc0, 0x00, 0x11, 8, 0x00, 0x10, 0x00, 0x0c, 3, 1, 0x11, 0, 2, 0x11, 0, 3, 0x11,
+  0, 0xff, 0xd9,
+])
+
+function makeInMemoryDraftStore() {
+  let draft: ScanDraftDetail | null = null
+  let nextSeq = 1
+
+  const ensureDraft = (defaultName?: string): ScanDraftDetail => {
+    if (draft) return draft
+    draft = {
+      id: `draft-${nextSeq++}`,
+      formatVersion: 1,
+      name: defaultName ?? '스캔 2026-12-22 10-00',
+      createdAt: 1_700_000_000_000,
+      updatedAt: 1_700_000_000_000,
+      hidden: false,
+      sources: [],
+      pages: [],
+      hasDamagedPages: false,
+      damagedPageIds: [],
+    }
+    return draft
+  }
+
+  const addSourceAndPage = (
+    origin: 'document-scanner' | 'photo',
+    defaultName?: string,
+  ): { source: ScanDraftSource; page: ScanDraftPage } => {
+    const cur = ensureDraft(defaultName)
+    const seq = nextSeq++
+    const sid = `src-${seq}`
+    const pid = `page-${seq}`
+    const source: ScanDraftSource = {
+      id: sid,
+      file: `${sid}.jpg`,
+      sha256: `sha-${sid}`,
+      origin,
+      settings: {
+        formatVersion: 1,
+        kind: 'document',
+        layout: 'single',
+        split: null,
+        finger: false,
+        order: 'left-first',
+      },
+      diagnostics: {
+        dewarpFailed: false,
+        splitFailed: false,
+        fingerOverText: false,
+        possibleDuplicate: false,
+        width: 1000,
+        height: 1400,
+      },
+    }
+    const page: ScanDraftPage = {
+      id: pid,
+      sourceId: sid,
+      part: 'whole',
+      settings: {
+        formatVersion: 1,
+        part: 'whole',
+        quad: null,
+        fineRotation: 0,
+        rotation90: 0,
+        look: 'original',
+      },
+      flags: [],
+      damaged: false,
+      width: 1000,
+      height: 1400,
+    }
+    draft = {
+      ...cur,
+      sources: [...cur.sources, source],
+      pages: [...cur.pages, page],
+    }
+    return { source, page }
+  }
+
+  const addSessionPagesToDraft = vi.fn(
+    async (
+      _h: HomeHost,
+      payload: {
+        readonly draftId?: string
+        readonly sessionId: string
+        readonly pageIds: readonly string[]
+        readonly defaultName?: string
+      },
+    ) => {
+      const addedSourceIds: string[] = []
+      const addedPageIds: string[] = []
+      for (const _pid of payload.pageIds) {
+        const { source, page } = addSourceAndPage('document-scanner', payload.defaultName)
+        addedSourceIds.push(source.id)
+        addedPageIds.push(page.id)
+      }
+      return { draft: draft!, addedSourceIds, addedPageIds }
+    },
+  )
+
+  const addPhotoToDraft = vi.fn(
+    async (
+      _h: HomeHost,
+      payload: {
+        readonly draftId?: string
+        readonly bytes: Uint8Array
+        readonly defaultName?: string
+      },
+    ) => {
+      const { source, page } = addSourceAndPage('photo', payload.defaultName)
+      return { draft: draft!, addedSourceIds: [source.id], addedPageIds: [page.id] }
+    },
+  )
+
+  const openDraft = vi.fn(async (_h: HomeHost, _draftId: string) => ({
+    lockToken: 'tok-mem',
+    draft: draft!,
+    ingestedFromIncoming: 0,
+  }))
+
+  const closeDraft = vi.fn(async () => ({ ok: true }))
+  const deleteDraft = vi.fn(async () => ({ ok: true }))
+  const renameDraft = vi.fn(async (_h: HomeHost, _draftId: string, name: string) => {
+    draft = { ...draft!, name }
+    return draft
+  })
+  const reorderPages = vi.fn(async (_h: HomeHost, _draftId: string, pageIds: readonly string[]) => {
+    const byId = new Map(draft!.pages.map((p) => [p.id, p]))
+    draft = { ...draft!, pages: pageIds.map((id) => byId.get(id)!).filter(Boolean) }
+    return draft
+  })
+  const updatePageSettings = vi.fn(
+    async (_h: HomeHost, _draftId: string, pageId: string, patch: ScanPageSettingsPatch) => {
+      draft = {
+        ...draft!,
+        pages: draft!.pages.map((p) =>
+          p.id === pageId
+            ? {
+                ...p,
+                settings: {
+                  ...p.settings,
+                  ...(patch.rotation90 !== undefined ? { rotation90: patch.rotation90 } : {}),
+                  ...(patch.fineRotation !== undefined ? { fineRotation: patch.fineRotation } : {}),
+                  ...(patch.look !== undefined ? { look: patch.look } : {}),
+                  ...(patch.quad !== undefined ? { quad: patch.quad } : {}),
+                },
+              }
+            : p,
+        ),
+      }
+      return draft
+    },
+  )
+  const deletePages = vi.fn(async (_h: HomeHost, _draftId: string, pageIds: readonly string[]) => {
+    const rm = new Set(pageIds)
+    draft = { ...draft!, pages: draft!.pages.filter((p) => !rm.has(p.id)) }
+    return draft
+  })
+  const thumbnailDraftPage = vi.fn(async (_h: HomeHost, _draftId: string, pageId: string) => ({
+    bytesBase64: btoa(`t-${pageId}`),
+    width: 200,
+    height: 280,
+  }))
+  const renderDraftPage = vi.fn(async () => ({
+    bytes: TINY_JPEG,
+    cacheKey: 'ck-mem',
+    diagnostics: {
+      dewarpFailed: false,
+      splitFailed: false,
+      fingerOverText: false,
+      possibleDuplicate: false,
+      passthrough: true,
+      width: 1000,
+      height: 1400,
+    },
+  }))
+  const recognizeDraftPage = vi.fn(async () => ({
+    cacheKey: 'ocr-mem',
+    cached: false,
+    lines: [] as Array<{
+      text: string
+      box: { x0: number; y0: number; x1: number; y1: number }
+      confidence?: number
+    }>,
+  }))
+
+  return {
+    getDraft: () => draft,
+    env: {
+      openDraft,
+      closeDraft,
+      deleteDraft,
+      renameDraft,
+      addSessionPagesToDraft,
+      addPhotoToDraft,
+      reorderPages,
+      updatePageSettings,
+      deletePages,
+      thumbnailDraftPage,
+      renderDraftPage,
+      recognizeDraftPage,
+    } satisfies Partial<ScanEnv>,
+    spies: {
+      openDraft,
+      closeDraft,
+      deleteDraft,
+      renameDraft,
+      addSessionPagesToDraft,
+      addPhotoToDraft,
+      reorderPages,
+      updatePageSettings,
+      deletePages,
+      thumbnailDraftPage,
+      renderDraftPage,
+      recognizeDraftPage,
+    },
+  }
 }
 
 function makeFakeHost() {
@@ -99,10 +331,17 @@ function mountScan(host: HomeHost, env: ScanEnv, onClose = vi.fn()) {
   return { container, onClose }
 }
 
-async function flush(ms = 10) {
+async function flush(ms = 15) {
   await act(async () => {
     await new Promise((r) => setTimeout(r, ms))
   })
+}
+
+async function waitUntil(pred: () => boolean, timeoutMs = 3000) {
+  const deadline = Date.now() + timeoutMs
+  while (!pred() && Date.now() < deadline) {
+    await flush(20)
+  }
 }
 
 const byTestId = (id: string) => document.querySelector<HTMLElement>(`[data-testid="${id}"]`)
@@ -116,6 +355,7 @@ function clickEl(el: HTMLElement | null) {
 
 beforeEach(() => {
   resetHomePrefsForTest()
+  resetOpenScanDraftRegistryForTest()
 })
 
 afterEach(() => {
@@ -125,10 +365,11 @@ afterEach(() => {
   }
 })
 
-describe('V2 ScanFlow UI and flows', () => {
-  it('shows Android first-use ML Kit notice once, records acceptance, and launches scanner', async () => {
+describe('V2 ScanFlow UI and flows (draft-backed)', () => {
+  it('shows Android first-use ML Kit notice once, records acceptance, launches scanner into a draft, and keeps draft on close', async () => {
     const { host, setAppPrefs } = makeFakeHost()
     await updateHomePrefs({ tipsSeen: [] }, host.client)
+    const store = makeInMemoryDraftStore()
     const launchScanner = vi.fn(async () => ({
       sessionId: 'sess-android',
       pages: [{ pageId: 'page-001.jpg', width: 1200, height: 1700, thumbBase64: 'AQID' }],
@@ -136,6 +377,7 @@ describe('V2 ScanFlow UI and flows', () => {
     const discardSession = vi.fn(async () => ({ ok: true }))
 
     mountScan(host, {
+      ...store.env,
       checkCapability: async () => ANDROID_CAP,
       launchScanner,
       discardSession,
@@ -153,20 +395,23 @@ describe('V2 ScanFlow UI and flows', () => {
       expect.objectContaining({ tipsSeen: expect.arrayContaining([SCAN_MLKIT_NOTICE_TIP_ID]) }),
     )
     expect(launchScanner).toHaveBeenCalledTimes(1)
+    expect(store.spies.addSessionPagesToDraft).toHaveBeenCalledTimes(1)
+    // Temp OS scanner session is discarded immediately once copied into the draft.
+    expect(discardSession).toHaveBeenCalledWith(host, 'sess-android')
     expect(byTestId('scan-review-step')).not.toBeNull()
 
-    // Closing review discards the temp session immediately.
+    // Closing review releases the lock and preserves the draft (does not delete it).
     clickEl(byTestId('scan-review-cancel'))
     await flush()
-    expect(discardSession).toHaveBeenCalledWith(host, 'sess-android')
+    expect(store.spies.closeDraft).toHaveBeenCalledTimes(1)
+    expect(store.spies.deleteDraft).not.toHaveBeenCalled()
   })
 
   it('bypasses ML Kit completely when [Import from photos] is chosen on Android notice', async () => {
     const { host } = makeFakeHost()
     await updateHomePrefs({ tipsSeen: [] }, host.client)
+    const store = makeInMemoryDraftStore()
     const launchScanner = vi.fn()
-    const importImage = vi.fn()
-    const recognizePage = vi.fn()
     const buildOutput = vi.fn(async (opts) => {
       expect(opts.ocrEnabled).toBe(false)
       return {
@@ -176,15 +421,12 @@ describe('V2 ScanFlow UI and flows', () => {
         ],
       }
     })
-    const photo = new File([new Uint8Array([0xff, 0xd8, 0xff, 0xd9])], 'photo.jpg', {
-      type: 'image/jpeg',
-    })
+    const photo = new File([TINY_JPEG], 'photo.jpg', { type: 'image/jpeg' })
 
     mountScan(host, {
+      ...store.env,
       checkCapability: async () => ANDROID_CAP,
       launchScanner,
-      importImage,
-      recognizePage,
       buildOutput,
       pickPhotos: async () => [photo],
     })
@@ -194,7 +436,7 @@ describe('V2 ScanFlow UI and flows', () => {
     await flush()
 
     expect(launchScanner).not.toHaveBeenCalled()
-    expect(importImage).not.toHaveBeenCalled()
+    expect(store.spies.addPhotoToDraft).toHaveBeenCalledTimes(1)
     expect(byTestId('scan-review-step')).not.toBeNull()
     // OCR switch is disabled and text-only formats are disabled when ML Kit is bypassed.
     expect(byTestId('scan-ocr-switch')).toHaveProperty('disabled', true)
@@ -204,20 +446,23 @@ describe('V2 ScanFlow UI and flows', () => {
     clickEl(byTestId('scan-review-create'))
     await flush()
     expect(buildOutput).toHaveBeenCalledTimes(1)
-    expect(recognizePage).not.toHaveBeenCalled()
+    expect(store.spies.recognizeDraftPage).not.toHaveBeenCalled()
     expect(byTestId('scan-result-sheet')).not.toBeNull()
   })
 
   it('skips ML Kit notice on iOS and shows iOS 15 English-only OCR hint', async () => {
     const { host } = makeFakeHost()
+    const store = makeInMemoryDraftStore()
     const launchScanner = vi.fn(async () => ({
       sessionId: 'sess-ios15',
       pages: [{ pageId: 'page-001.jpg', width: 1200, height: 1700, thumbBase64: '' }],
     }))
 
     mountScan(host, {
+      ...store.env,
       checkCapability: async () => IOS15_CAP,
       launchScanner,
+      discardSession: async () => ({ ok: true }),
     })
     await flush()
 
@@ -228,21 +473,16 @@ describe('V2 ScanFlow UI and flows', () => {
 
   it('shows unavailable fallback for permission denied and supports photo import with OCR', async () => {
     const { host } = makeFakeHost()
-    const importImage = vi.fn(async () => ({
-      sessionId: 'sess-import',
-      page: { pageId: 'page-001.jpg', width: 1000, height: 1400, thumbBase64: '' },
-    }))
-    const photo = new File([new Uint8Array([0xff, 0xd8, 0xff, 0xd9])], 'doc.jpg', {
-      type: 'image/jpeg',
-    })
+    const store = makeInMemoryDraftStore()
+    const photo = new File([TINY_JPEG], 'doc.jpg', { type: 'image/jpeg' })
 
     mountScan(host, {
+      ...store.env,
       checkCapability: async () => ({
         ...IOS16_CAP,
         scannerSupported: false,
         unavailableReason: 'permissionDenied',
       }),
-      importImage,
       pickPhotos: async () => [photo],
     })
     await flush()
@@ -251,20 +491,21 @@ describe('V2 ScanFlow UI and flows', () => {
     clickEl(byTestId('scan-fallback-import'))
     await flush()
 
-    expect(importImage).toHaveBeenCalledTimes(1)
+    expect(store.spies.addPhotoToDraft).toHaveBeenCalledTimes(1)
     expect(byTestId('scan-review-step')).not.toBeNull()
-    // On-device OCR stays enabled for imported photos (owner decision 4).
+    // On-device OCR stays enabled for imported photos.
     expect(byTestId('scan-ocr-switch')).toHaveProperty('disabled', false)
     expect(byTestId('scan-ocr-switch')).toHaveProperty('checked', true)
   })
 
   it('supports reorder, rotate, delete, scan-more, format-OCR sync, and no-text refusal', async () => {
     const { host } = makeFakeHost()
+    const store = makeInMemoryDraftStore()
     let calls = 0
     const launchScanner = vi.fn(async () => {
       calls += 1
       return {
-        sessionId: 'sess-edit',
+        sessionId: `sess-edit-${calls}`,
         pages:
           calls === 1
             ? [
@@ -277,15 +518,17 @@ describe('V2 ScanFlow UI and flows', () => {
     const buildOutput = vi.fn(async () => ({ ok: false as const, reason: 'no-text' as const }))
 
     mountScan(host, {
+      ...store.env,
       checkCapability: async () => IOS16_CAP,
       launchScanner,
+      discardSession: async () => ({ ok: true }),
       buildOutput,
     })
     await flush()
 
     expect(document.querySelectorAll('.scan-thumb-btn')).toHaveLength(2)
 
-    // Rotate page 0 -> 90 deg
+    // Rotate page 0 -> 90 deg via draft bridge
     clickEl(byTestId('scan-page-rotate'))
     await flush()
     expect(byTestId('scan-thumb-0')?.querySelector('img')?.getAttribute('data-rot')).toBe('90')
@@ -295,7 +538,7 @@ describe('V2 ScanFlow UI and flows', () => {
     await flush()
     expect(byTestId('scan-thumb-1')?.getAttribute('aria-current')).toBe('true')
 
-    // Scan more appends page 3
+    // Scan more appends page 3 into the same draft
     clickEl(byTestId('scan-add-more'))
     await flush()
     expect(document.querySelectorAll('.scan-thumb-btn')).toHaveLength(3)
@@ -324,6 +567,7 @@ describe('V2 ScanFlow UI and flows', () => {
 
   it('offers image-only PDF fallback when offline OCR model is not downloaded', async () => {
     const { host } = makeFakeHost()
+    const store = makeInMemoryDraftStore()
     let attempt = 0
     const buildOutput = vi.fn(async (opts) => {
       attempt += 1
@@ -338,11 +582,13 @@ describe('V2 ScanFlow UI and flows', () => {
     })
 
     mountScan(host, {
+      ...store.env,
       checkCapability: async () => IOS16_CAP,
       launchScanner: async () => ({
         sessionId: 'sess-off',
         pages: [{ pageId: 'page-001.jpg', width: 1000, height: 1400, thumbBase64: '' }],
       }),
+      discardSession: async () => ({ ok: true }),
       buildOutput,
     })
     await flush()
@@ -359,7 +605,7 @@ describe('V2 ScanFlow UI and flows', () => {
     expect(byTestId('scan-result-sheet')).not.toBeNull()
   })
 
-  it('handles result sheet Open/Save/Share, discard confirm, and multi-JPEG ZIP actions', async () => {
+  it('handles result sheet Open/Save/Share without showing legacy discard confirm', async () => {
     const { host, openUntitledCopy, toasts } = makeFakeHost()
     const saveCopy = vi.fn(async () => ({ name: 'saved.pdf' }))
     const share = vi.fn(async () => ({ ok: true }))
@@ -376,7 +622,7 @@ describe('V2 ScanFlow UI and flows', () => {
             pageId: 'page-001.jpg',
             width: 1000,
             height: 1400,
-            rotation: 0,
+            rotation: 0 as ScanRotation90,
             thumbBase64: '',
           },
         ],
@@ -394,19 +640,16 @@ describe('V2 ScanFlow UI and flows', () => {
     )
     await flush()
 
-    // Closing before save/share asks for discard confirmation
-    clickEl(byTestId('scan-back-btn'))
-    await flush()
-    expect(byTestId('scan-discard-confirm')).not.toBeNull()
-    const cancelDiscard = byTestId('scan-discard-confirm')?.querySelectorAll('button')[0] ?? null
-    clickEl(cancelDiscard)
-    await flush()
-
-    // Save marks handled and shows toast
+    // Save shows saved toast
     clickEl(byTestId('scan-result-save'))
     await flush()
     expect(saveCopy).toHaveBeenCalledTimes(1)
     expect(toasts).toContain('저장했습니다.')
+
+    // Share invokes share handler
+    clickEl(byTestId('scan-result-share'))
+    await flush()
+    expect(share).toHaveBeenCalledTimes(1)
 
     // Open calls openUntitledCopy and closes flow
     clickEl(byTestId('scan-result-open'))
@@ -434,15 +677,20 @@ describe('V2 ScanFlow UI and flows', () => {
     expect(byTestId('scan-fallback-retry')).not.toBeNull()
   })
 
-  it('does not relaunch scanner or discard session when parent re-renders with fresh host/onClose', async () => {
+  it('does not relaunch scanner or close draft when parent re-renders with fresh host/onClose', async () => {
     const { host } = makeFakeHost()
+    const store = makeInMemoryDraftStore()
     const checkCapability = vi.fn(async () => IOS16_CAP)
     const launchScanner = vi.fn(async () => ({
       sessionId: 'sess-stable',
       pages: [{ pageId: 'page-001.jpg', width: 1000, height: 1400, thumbBase64: '' }],
     }))
-    const discardSession = vi.fn(async () => ({ ok: true }))
-    const env: ScanEnv = { checkCapability, launchScanner, discardSession }
+    const env: ScanEnv = {
+      ...store.env,
+      checkCapability,
+      launchScanner,
+      discardSession: async () => ({ ok: true }),
+    }
 
     const container = document.createElement('div')
     document.body.appendChild(container)
@@ -476,12 +724,13 @@ describe('V2 ScanFlow UI and flows', () => {
     await flush()
     expect(checkCapability).toHaveBeenCalledTimes(1)
     expect(launchScanner).toHaveBeenCalledTimes(1)
-    expect(discardSession).not.toHaveBeenCalled()
+    expect(store.spies.closeDraft).not.toHaveBeenCalled()
     expect(byTestId('scan-review-step')).not.toBeNull()
   })
 
   it('ignores stale cancelled or completed build results after Stop and immediate rebuild', async () => {
     const { host } = makeFakeHost()
+    const store = makeInMemoryDraftStore()
     type DeferredOutcome = {
       resolve: (
         v:
@@ -512,11 +761,13 @@ describe('V2 ScanFlow UI and flows', () => {
     )
 
     mountScan(host, {
+      ...store.env,
       checkCapability: async () => IOS16_CAP,
       launchScanner: async () => ({
         sessionId: 'sess-race',
         pages: [{ pageId: 'page-001.jpg', width: 1000, height: 1400, thumbBase64: '' }],
       }),
+      discardSession: async () => ({ ok: true }),
       buildOutput,
     })
     await flush()
@@ -543,7 +794,7 @@ describe('V2 ScanFlow UI and flows', () => {
     expect(runs[1]!.signal?.aborted).toBe(false)
     expect(byTestId('scan-processing')).not.toBeNull()
 
-    // Stale run #1 settles late with cancelled (and tries to report progress): must NOT overwrite run #2.
+    // Stale run #1 settles late with cancelled: must NOT overwrite run #2.
     act(() => {
       runs[0]!.onProgress?.('build', 1, 1)
       runs[0]!.resolve({ ok: false, reason: 'cancelled' })
@@ -565,61 +816,48 @@ describe('V2 ScanFlow UI and flows', () => {
     expect(byTestId('scan-result-sheet')?.textContent).toContain('second-run.pdf')
   })
 
-  it('discards orphaned native session when ScanFlow closes before first photo import resolves', async () => {
+  it('discards orphaned native session when ScanFlow closes before scanner launch resolves', async () => {
     const { host } = makeFakeHost()
-    let resolveImport!: (res: {
+    const store = makeInMemoryDraftStore()
+    let resolveLaunch!: (res: {
       sessionId: string
-      page: { pageId: string; width: number; height: number; thumbBase64: string }
+      pages: Array<{ pageId: string; width: number; height: number; thumbBase64: string }>
     }) => void
-    const importImage = vi.fn(
+    const launchScanner = vi.fn(
       () =>
         new Promise<{
           sessionId: string
-          page: { pageId: string; width: number; height: number; thumbBase64: string }
+          pages: Array<{ pageId: string; width: number; height: number; thumbBase64: string }>
         }>((resolve) => {
-          resolveImport = resolve
+          resolveLaunch = resolve
         }),
     )
     const discardSession = vi.fn(async () => ({ ok: true }))
-    const photo1 = new File([new Uint8Array([0xff, 0xd8, 0xff, 0xd9])], 'p1.jpg', {
-      type: 'image/jpeg',
-    })
-    const photo2 = new File([new Uint8Array([0xff, 0xd8, 0xff, 0xd9])], 'p2.jpg', {
-      type: 'image/jpeg',
-    })
 
     mountScan(host, {
-      checkCapability: async () => ({
-        ...IOS16_CAP,
-        scannerSupported: false,
-        unavailableReason: 'permissionDenied',
-      }),
-      importImage,
+      ...store.env,
+      checkCapability: async () => IOS16_CAP,
+      launchScanner,
       discardSession,
-      pickPhotos: async () => [photo1, photo2],
     })
     await flush()
+    expect(launchScanner).toHaveBeenCalledTimes(1)
 
-    clickEl(byTestId('scan-fallback-import'))
-    await flush()
-    expect(importImage).toHaveBeenCalledTimes(1)
-
-    // Unmount ScanFlow before the first importImage response returns.
+    // Unmount ScanFlow before the scanner returns.
     const mounted = roots.pop()!
     act(() => mounted.root.unmount())
     mounted.container.remove()
 
-    // Now the late first response arrives with a brand-new session id.
     act(() => {
-      resolveImport({
-        sessionId: 'sess-orphan-import',
-        page: { pageId: 'page-001.jpg', width: 800, height: 1200, thumbBase64: '' },
+      resolveLaunch({
+        sessionId: 'sess-orphan-launch',
+        pages: [{ pageId: 'page-001.jpg', width: 800, height: 1200, thumbBase64: '' }],
       })
     })
     await flush()
 
-    expect(discardSession).toHaveBeenCalledWith(host, 'sess-orphan-import')
-    expect(importImage).toHaveBeenCalledTimes(1)
+    expect(discardSession).toHaveBeenCalledWith(host, 'sess-orphan-launch')
+    expect(store.spies.addSessionPagesToDraft).not.toHaveBeenCalled()
   })
 
   it('re-encodes small imported JPEGs via canvas when EXIF orientation is not 1', async () => {
@@ -627,7 +865,6 @@ describe('V2 ScanFlow UI and flows', () => {
       new Uint8Array([
         0xff,
         0xd8,
-        // APP1 Exif segment (34 bytes including length)
         0xff,
         0xe1,
         0x00,
@@ -638,7 +875,6 @@ describe('V2 ScanFlow UI and flows', () => {
         0x66,
         0x00,
         0x00,
-        // TIFF header (II, 42, offset 8)
         0x49,
         0x49,
         0x2a,
@@ -647,7 +883,6 @@ describe('V2 ScanFlow UI and flows', () => {
         0x00,
         0x00,
         0x00,
-        // 1 IFD entry: tag 0x0112 (Orientation), SHORT (3), count 1, value = orientation
         0x01,
         0x00,
         0x12,
@@ -666,7 +901,6 @@ describe('V2 ScanFlow UI and flows', () => {
         0x00,
         0x00,
         0x00,
-        // SOF0
         0xff,
         0xc0,
         0x00,
@@ -736,81 +970,48 @@ describe('V2 ScanFlow UI and flows', () => {
     }
   })
 
-  it('asks for confirmation on review Back when pages exist, and closes immediately when empty', async () => {
+  it('closes review immediately without discard confirmation while keeping draft persisted', async () => {
     const { host } = makeFakeHost()
-    const discardSession = vi.fn(async () => ({ ok: true }))
+    const store = makeInMemoryDraftStore()
     const onClose = vi.fn()
 
     mountScan(
       host,
       {
+        ...store.env,
         checkCapability: async () => IOS16_CAP,
         launchScanner: async () => ({
           sessionId: 'sess-review-back',
           pages: [{ pageId: 'page-001.jpg', width: 1000, height: 1400, thumbBase64: '' }],
         }),
-        discardSession,
+        discardSession: async () => ({ ok: true }),
       },
       onClose,
     )
     await flush()
 
-    // Pressing Back in review with 1 captured page opens discard confirm.
     clickEl(byTestId('scan-back-btn'))
-    await flush()
-    expect(byTestId('scan-discard-confirm')).not.toBeNull()
-    expect(onClose).not.toHaveBeenCalled()
-    expect(discardSession).not.toHaveBeenCalled()
-
-    // Cancel keeps user in review.
-    const cancelBtn = byTestId('scan-discard-confirm')?.querySelectorAll('button')[0] ?? null
-    clickEl(cancelBtn)
     await flush()
     expect(byTestId('scan-discard-confirm')).toBeNull()
-    expect(byTestId('scan-review-step')).not.toBeNull()
-
-    // Confirming discard closes and cleans up session.
-    clickEl(byTestId('scan-back-btn'))
-    await flush()
-    const discardBtn = byTestId('scan-discard-confirm')?.querySelectorAll('button')[1] ?? null
-    clickEl(discardBtn)
-    await flush()
-    expect(discardSession).toHaveBeenCalledWith(host, 'sess-review-back')
+    expect(byTestId('scan-discard-draft-confirm')).toBeNull()
+    expect(store.spies.closeDraft).toHaveBeenCalledTimes(1)
+    expect(store.spies.deleteDraft).not.toHaveBeenCalled()
     expect(onClose).toHaveBeenCalledTimes(1)
-
-    // Unmount first instance before mounting the 0-page instance.
-    const firstMounted = roots.pop()!
-    act(() => firstMounted.root.unmount())
-    firstMounted.container.remove()
-
-    // When 0 pages remain, Back closes immediately without a confirmation dialog.
-    const onCloseEmpty = vi.fn()
-    mountScan(
-      host,
-      {
-        initialPhase: 'review',
-        initialCapability: IOS16_CAP,
-        initialPages: [],
-      },
-      onCloseEmpty,
-    )
-    await flush()
-    clickEl(byTestId('scan-back-btn'))
-    await flush()
-    expect(byTestId('scan-discard-confirm')).toBeNull()
-    expect(onCloseEmpty).toHaveBeenCalledTimes(1)
   })
 
   it('shows offline OCR model guidance instead of generic failure for .txt and .md formats', async () => {
     const { host } = makeFakeHost()
+    const store = makeInMemoryDraftStore()
     const buildOutput = vi.fn(async () => ({ ok: false as const, reason: 'offline-ocr' as const }))
 
     mountScan(host, {
+      ...store.env,
       checkCapability: async () => IOS16_CAP,
       launchScanner: async () => ({
         sessionId: 'sess-txt-offline',
         pages: [{ pageId: 'page-001.jpg', width: 1000, height: 1400, thumbBase64: '' }],
       }),
+      discardSession: async () => ({ ok: true }),
       buildOutput,
     })
     await flush()
@@ -828,29 +1029,23 @@ describe('V2 ScanFlow UI and flows', () => {
     }
   })
 
-  it('streams multi-page JPEG exports and ZIP from disk without loading unrotated JPEGs or JSZip', async () => {
+  it('renders multi-page JPEG exports from draft storage and zips them for save/share', async () => {
     const { host, toasts } = makeFakeHost()
-    const readPage = vi.fn(async () => new Uint8Array([0xff, 0xd8, 0xff, 0xd9]))
-    const stageJpegOutput = vi.fn(async (_h, payload: { sourcePageId?: string }) => ({
-      pageId: payload.sourcePageId ?? 'out-rot.jpg',
-      sizeBytes: 2048,
-    }))
-    const exportPagesZip = vi.fn(async () => ({ name: 'scan.zip' }))
-    const saveCopy = vi.fn()
-    const share = vi.fn()
+    const store = makeInMemoryDraftStore()
+    const saveCopy = vi.fn(async () => ({ name: 'scan.zip' }))
+    const share = vi.fn(async () => ({ ok: true }))
 
     mountScan(host, {
+      ...store.env,
       checkCapability: async () => IOS16_CAP,
       launchScanner: async () => ({
-        sessionId: 'sess-zip-disk',
+        sessionId: 'sess-zip-draft',
         pages: [
           { pageId: 'page-001.jpg', width: 1000, height: 1400, thumbBase64: '' },
           { pageId: 'page-002.jpg', width: 1000, height: 1400, thumbBase64: '' },
         ],
       }),
-      readPage,
-      stageJpegOutput,
-      exportPagesZip,
+      discardSession: async () => ({ ok: true }),
       saveCopy,
       share,
     })
@@ -861,70 +1056,64 @@ describe('V2 ScanFlow UI and flows', () => {
     clickEl(byTestId('scan-review-create'))
     await flush()
 
-    // Unrotated pages stay on disk without reading bytes into WebView memory.
-    expect(readPage).not.toHaveBeenCalled()
-    expect(stageJpegOutput).toHaveBeenCalledTimes(2)
+    expect(store.spies.renderDraftPage).toHaveBeenCalledTimes(2)
     expect(byTestId('scan-result-sheet')).not.toBeNull()
 
     clickEl(byTestId('scan-result-zip-save'))
-    await flush()
-    expect(exportPagesZip).toHaveBeenCalledWith(
+    await waitUntil(() => saveCopy.mock.calls.length > 0)
+    expect(saveCopy).toHaveBeenCalledWith(
       host,
-      expect.objectContaining({
-        sessionId: 'sess-zip-disk',
-        mode: 'save',
-        entries: [
-          expect.objectContaining({ pageId: 'page-001.jpg' }),
-          expect.objectContaining({ pageId: 'page-002.jpg' }),
-        ],
-      }),
+      expect.objectContaining({ mime: 'application/zip' }),
     )
-    expect(saveCopy).not.toHaveBeenCalled()
     expect(toasts).toContain('저장했습니다.')
 
     clickEl(byTestId('scan-result-zip-share'))
-    await flush()
-    expect(exportPagesZip).toHaveBeenCalledWith(
-      host,
-      expect.objectContaining({ sessionId: 'sess-zip-disk', mode: 'share' }),
-    )
-    expect(share).not.toHaveBeenCalled()
+    await waitUntil(() => share.mock.calls.length > 0)
+    expect(share).toHaveBeenCalledWith(host, expect.objectContaining({ mime: 'application/zip' }))
   })
 
-  it('launches scanner without maxPages and forwards preferredLangs to OCR', async () => {
+  it('launches scanner without maxPages and forwards preferredLangs to draft OCR', async () => {
     const { host } = makeFakeHost()
     await updateHomePrefs({ tipsSeen: [SCAN_MLKIT_NOTICE_TIP_ID] }, host.client)
+    const store = makeInMemoryDraftStore()
+    store.spies.recognizeDraftPage.mockResolvedValue({
+      cacheKey: 'ocr-1',
+      cached: false,
+      lines: [
+        {
+          text: 'Hello',
+          box: { x0: 0.1, y0: 0.7, x1: 0.5, y1: 0.8 },
+          confidence: 0.95,
+        },
+      ],
+    })
     const launchScanner = vi.fn(async () => ({
       sessionId: 'sess-langs',
       pages: [{ pageId: 'page-001.jpg', width: 1000, height: 1400, thumbBase64: '' }],
     }))
-    const recognizePage = vi.fn(async () => [
-      {
-        text: 'Hello',
-        box: { x0: 0.1, y0: 0.7, x1: 0.5, y1: 0.8 },
-        confidence: 0.95,
-      },
-    ])
 
     mountScan(host, {
+      ...store.env,
       checkCapability: async () => ANDROID_CAP,
       launchScanner,
-      recognizePage,
+      discardSession: async () => ({ ok: true }),
     })
     await flush()
 
     expect(launchScanner).toHaveBeenCalledWith(host, {})
     clickEl(byTestId('scan-add-more'))
     await flush()
-    expect(launchScanner).toHaveBeenLastCalledWith(host, { sessionId: 'sess-langs' })
+    expect(launchScanner).toHaveBeenLastCalledWith(host, {})
 
     clickEl(byTestId('scan-format-txt'))
     await flush()
     clickEl(byTestId('scan-review-create'))
     await flush()
-    expect(recognizePage).toHaveBeenCalledWith(host, 'sess-langs', 'page-001.jpg', [
-      'ko-KR',
-      'en-US',
-    ])
+    expect(store.spies.recognizeDraftPage).toHaveBeenCalledWith(
+      host,
+      store.getDraft()!.id,
+      store.getDraft()!.pages[0]!.id,
+      ['ko-KR', 'en-US'],
+    )
   })
 })
