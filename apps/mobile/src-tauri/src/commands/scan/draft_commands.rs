@@ -2,10 +2,11 @@
 
 use crate::commands::files::OkResult;
 use crate::commands::scan::draft_store::{
-    BatchPageOp, DraftDeleteAllResult, DraftDetail, DraftIncomingTarget, DraftIngestResult,
-    DraftMutationResult, DraftOcrCacheRead, DraftOcrCacheWrite, DraftOpenResult, DraftRecentNames,
-    DraftRecognizeResult, DraftRenderedPage, DraftSourceBytes, DraftStorageUsage, DraftSummary,
-    DraftThumbnail, PageSettingsPatch, ScanDraftStore,
+    BatchPageOp, DraftAdoptSessionResult, DraftDeleteAllResult, DraftDetail, DraftIncomingTarget,
+    DraftIngestResult, DraftMutationResult, DraftOcrCacheRead, DraftOcrCacheWrite, DraftOpenResult,
+    DraftRecentNames, DraftRecognizeResult, DraftRenderedPage, DraftSourceBytes,
+    DraftStagedJpegResult, DraftStorageUsage, DraftSummary, DraftThumbnail, PageSettingsPatch,
+    ScanDraftStore,
 };
 use crate::commands::scan::{MobileScanState, run_blocking};
 use crate::error::{MobileError, MobileErrorCode, MobileResult};
@@ -25,13 +26,23 @@ pub async fn mobile_scan_draft_list(
 }
 
 #[tauri::command]
+pub async fn mobile_scan_draft_adopt_session(
+    store: State<'_, Arc<ScanDraftStore>>,
+    session_nonce: String,
+) -> MobileResult<DraftAdoptSessionResult> {
+    let store = store.inner().clone();
+    run_blocking(move || store.adopt_session(&session_nonce)).await
+}
+
+#[tauri::command]
 pub async fn mobile_scan_draft_open(
     store: State<'_, Arc<ScanDraftStore>>,
     draft_id: String,
     owner_id: Option<String>,
+    session_nonce: Option<String>,
 ) -> MobileResult<DraftOpenResult> {
     let store = store.inner().clone();
-    run_blocking(move || store.open(&draft_id, owner_id.as_deref())).await
+    run_blocking(move || store.open(&draft_id, owner_id.as_deref(), session_nonce.as_deref())).await
 }
 
 #[tauri::command]
@@ -39,10 +50,11 @@ pub async fn mobile_scan_draft_close(
     store: State<'_, Arc<ScanDraftStore>>,
     draft_id: String,
     lock_token: Option<String>,
+    session_nonce: Option<String>,
 ) -> MobileResult<OkResult> {
     let store = store.inner().clone();
     run_blocking(move || {
-        store.close(&draft_id, lock_token.as_deref())?;
+        store.close(&draft_id, lock_token.as_deref(), session_nonce.as_deref())?;
         Ok(OkResult { ok: true })
     })
     .await
@@ -53,9 +65,17 @@ pub async fn mobile_scan_draft_create_temp(
     store: State<'_, Arc<ScanDraftStore>>,
     default_name: Option<String>,
     owner_id: Option<String>,
+    session_nonce: Option<String>,
 ) -> MobileResult<DraftOpenResult> {
     let store = store.inner().clone();
-    run_blocking(move || store.create_temp(default_name.as_deref(), owner_id.as_deref())).await
+    run_blocking(move || {
+        store.create_temp(
+            default_name.as_deref(),
+            owner_id.as_deref(),
+            session_nonce.as_deref(),
+        )
+    })
+    .await
 }
 
 #[tauri::command]
@@ -208,6 +228,29 @@ pub async fn mobile_scan_draft_render_page(
     let store = store.inner().clone();
     run_blocking(move || {
         store.render_page(&draft_id, &page_id, quality.unwrap_or(Quality::Original))
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn mobile_scan_draft_stage_jpeg_output(
+    store: State<'_, Arc<ScanDraftStore>>,
+    session_state: State<'_, Arc<MobileScanState>>,
+    draft_id: String,
+    page_id: String,
+    quality: Option<Quality>,
+    session_id: Option<String>,
+) -> MobileResult<DraftStagedJpegResult> {
+    let store = store.inner().clone();
+    let session_state = session_state.inner().clone();
+    run_blocking(move || {
+        store.stage_jpeg_output(
+            session_state.as_ref(),
+            &draft_id,
+            &page_id,
+            quality.unwrap_or(Quality::Original),
+            session_id.as_deref(),
+        )
     })
     .await
 }

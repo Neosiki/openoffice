@@ -17,17 +17,18 @@ use crate::commands::scan::{
 use crate::error::{MobileError, MobileErrorCode, MobileResult};
 use base64::{Engine as _, engine::general_purpose::STANDARD as B64};
 use scan_engine::{
-    Look, MAX_FINE_ROTATION_DEG, PageLayout, PagePart, PageSettings, Quad, Quality,
+    Look, ORIGINAL_REENCODE_JPEG_QUALITY, PageLayout, PagePart, PageSettings, Quad, Quality,
     RenderDiagnostics, Rotation90, SETTINGS_FORMAT_VERSION, ScanError, SourceKind, SourceSettings,
     SpreadOrder,
 };
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
+use std::cmp::Ordering;
 use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::io::Write as _;
 use std::path::{Path, PathBuf};
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 use std::time::{SystemTime, UNIX_EPOCH};
 use tauri_plugin_ieum_mobile::fs::NativeFileBridge;
 use tauri_plugin_ieum_mobile::scan::{NativeOcrLine, NativeScanBridge};
@@ -49,6 +50,7 @@ pub const MAX_RECENT_EXPORT_NAMES: usize = 5;
 pub const DEFAULT_THUMB_MAX_LONG_SIDE: u32 = 320;
 
 const DRAFT_FILE_NAME: &str = "draft.json";
+const DRAFT_CORRUPT_BACKUP_NAME: &str = "draft.json.corrupt";
 const HIDDEN_MARKER_FILE: &str = ".hidden";
 const SOURCES_SUBDIR: &str = "sources";
 const INCOMING_SUBDIR: &str = "incoming";
@@ -159,6 +161,25 @@ pub struct DraftDetail {
     pub pages: Vec<DraftPageView>,
     pub has_damaged_pages: bool,
     pub damaged_page_ids: Vec<String>,
+    #[serde(default)]
+    pub draft_deleted: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DraftAdoptSessionResult {
+    pub released_count: usize,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DraftStagedJpegResult {
+    pub session_id: String,
+    pub page_id: String,
+    pub size_bytes: u64,
+    pub cache_key: String,
+    pub diagnostics: RenderDiagnostics,
+    pub flags: Vec<PageFlag>,
 }
 
 /// Summary row shown in the scan home screen's draft list.
@@ -348,6 +369,7 @@ struct StoredRecentNames {
 struct OpenLock {
     token: String,
     owner_id: Option<String>,
+    session_nonce: Option<String>,
 }
 
 /// Managed persistent scan draft store backed by `<app_data>/scan-drafts/`.
@@ -355,7 +377,8 @@ pub struct ScanDraftStore {
     app_data_dir: PathBuf,
     drafts_root: PathBuf,
     recent_names_path: PathBuf,
-    lock: Mutex<()>,
+    draft_locks: Mutex<HashMap<String, Arc<Mutex<()>>>>,
+    recent_names_lock: Mutex<()>,
     open_locks: Mutex<HashMap<String, OpenLock>>,
 }
 
@@ -400,6 +423,11 @@ fn map_engine_error(err: ScanError) -> MobileError {
             MobileErrorCode::InvalidArgument,
             "mobile.scan.invalidSetting",
             msg,
+        ),
+        ScanError::SplitFailed => MobileError::with_detail(
+            MobileErrorCode::InvalidArgument,
+            "mobile.scan.splitFailed",
+            "could not detect book spine to split spread",
         ),
         ScanError::EncodeFailed(msg) => {
             MobileError::with_detail(MobileErrorCode::InternalError, "mobile.scan.failed", msg)
@@ -465,22 +493,35 @@ fn dir_size(path: &Path) -> u64 {
 
 fn merge_page_flags_from_diagnostics(
     existing: &[PageFlag],
+    source_diag: &SourceDiagnostics,
     diag: &RenderDiagnostics,
 ) -> Vec<PageFlag> {
     let mut flags = Vec::with_capacity(4);
     if diag.dewarp_failed {
         flags.push(PageFlag::DewarpFailed);
     }
-    if diag.split_failed {
+    if diag.split_failed || source_diag.split_failed {
         flags.push(PageFlag::SplitFailed);
     }
     if diag.finger_over_text {
         flags.push(PageFlag::FingerOverText);
     }
-    if diag.possible_duplicate || existing.contains(&PageFlag::PossibleDuplicate) {
+    if diag.possible_duplicate
+        || source_diag.possible_duplicate
+        || existing.contains(&PageFlag::PossibleDuplicate)
+    {
         flags.push(PageFlag::PossibleDuplicate);
     }
     flags
+}
+
+fn enrich_render_diagnostics(
+    mut diag: RenderDiagnostics,
+    source_diag: &SourceDiagnostics,
+) -> RenderDiagnostics {
+    diag.split_failed |= source_diag.split_failed;
+    diag.possible_duplicate |= source_diag.possible_duplicate;
+    diag
 }
 
 fn default_look_for_source(kind: SourceKind) -> Look {
@@ -509,92 +550,82 @@ fn rotate_ccw_90(r: Rotation90) -> Rotation90 {
 }
 
 fn validate_source_settings(settings: &SourceSettings) -> MobileResult<()> {
-    if settings.format_version != SETTINGS_FORMAT_VERSION {
-        return Err(MobileError::with_detail(
-            MobileErrorCode::InvalidArgument,
-            "mobile.scan.draftUnsupportedVersion",
-            format!("source settings formatVersion {}", settings.format_version),
-        ));
-    }
-    if let Some(split) = settings.split
-        && (!split.top_x.is_finite()
-            || !split.bottom_x.is_finite()
-            || split.top_x <= 0.0
-            || split.top_x >= 1.0
-            || split.bottom_x <= 0.0
-            || split.bottom_x >= 1.0)
-    {
-        return Err(MobileError::with_detail(
-            MobileErrorCode::InvalidArgument,
-            "mobile.scan.invalidSetting",
-            "split line x coordinates must be strictly within (0.0, 1.0)",
-        ));
-    }
-    Ok(())
+    scan_engine::validate_source_settings(settings).map_err(map_engine_error)
 }
 
 fn validate_page_settings(settings: &PageSettings) -> MobileResult<()> {
-    if settings.format_version != SETTINGS_FORMAT_VERSION {
-        return Err(MobileError::with_detail(
-            MobileErrorCode::InvalidArgument,
-            "mobile.scan.draftUnsupportedVersion",
-            format!("page settings formatVersion {}", settings.format_version),
-        ));
-    }
-    if !settings.fine_rotation.is_finite()
-        || settings.fine_rotation < -MAX_FINE_ROTATION_DEG
-        || settings.fine_rotation > MAX_FINE_ROTATION_DEG
-    {
-        return Err(MobileError::with_detail(
-            MobileErrorCode::InvalidArgument,
-            "mobile.scan.invalidSetting",
-            format!(
-                "fineRotation must be within [-{MAX_FINE_ROTATION_DEG}, {MAX_FINE_ROTATION_DEG}]"
-            ),
-        ));
-    }
-    if let Some(quad) = &settings.quad {
-        for pt in quad.corners() {
-            if !pt.x.is_finite()
-                || !pt.y.is_finite()
-                || pt.x < 0.0
-                || pt.x > 1.0
-                || pt.y < 0.0
-                || pt.y > 1.0
-            {
-                return Err(MobileError::with_detail(
-                    MobileErrorCode::InvalidArgument,
-                    "mobile.scan.invalidSetting",
-                    "quad corners must be finite and within [0.0, 1.0]",
-                ));
-            }
-        }
-        // Reject zero-area / collinear quads.
-        let [tl, tr, br, bl] = quad.corners();
-        let area2 = (tl.x * tr.y - tr.x * tl.y)
-            + (tr.x * br.y - br.x * tr.y)
-            + (br.x * bl.y - bl.x * br.y)
-            + (bl.x * tl.y - tl.x * bl.y);
-        if area2.abs() < 1e-6 {
-            return Err(MobileError::with_detail(
-                MobileErrorCode::InvalidArgument,
-                "mobile.scan.invalidSetting",
-                "quad area is too small",
-            ));
-        }
-    }
-    Ok(())
+    scan_engine::validate_page_settings(settings).map_err(map_engine_error)
 }
 
 fn inspect_image_header(bytes: &[u8]) -> MobileResult<(u32, u32)> {
-    let out = scan_engine::render(
-        bytes,
-        &SourceSettings::default(),
-        &PageSettings::default(),
-        Quality::Original,
-    )
-    .map_err(map_engine_error)?;
-    Ok((out.diagnostics.width, out.diagnostics.height))
+    scan_engine::inspect_dimensions(bytes).map_err(map_engine_error)
+}
+
+/// Natural numeric-aware filename comparison (`shot-9999.jpg` < `shot-10000.jpg`).
+fn natural_cmp(a: &str, b: &str) -> Ordering {
+    let ab = a.as_bytes();
+    let bb = b.as_bytes();
+    let mut i = 0usize;
+    let mut j = 0usize;
+
+    while i < ab.len() && j < bb.len() {
+        let ad = ab[i].is_ascii_digit();
+        let bd = bb[j].is_ascii_digit();
+        if ad && bd {
+            let a_start = i;
+            while i < ab.len() && ab[i].is_ascii_digit() {
+                i += 1;
+            }
+            let b_start = j;
+            while j < bb.len() && bb[j].is_ascii_digit() {
+                j += 1;
+            }
+            let a_trim = trim_leading_zeros(&ab[a_start..i]);
+            let b_trim = trim_leading_zeros(&bb[b_start..j]);
+            match a_trim.len().cmp(&b_trim.len()).then_with(|| a_trim.cmp(b_trim)) {
+                Ordering::Equal => continue,
+                non_eq => return non_eq,
+            }
+        } else {
+            match ab[i].cmp(&bb[j]) {
+                Ordering::Equal => {
+                    i += 1;
+                    j += 1;
+                }
+                non_eq => return non_eq,
+            }
+        }
+    }
+    ab.len().cmp(&bb.len()).then_with(|| a.cmp(b))
+}
+
+fn trim_leading_zeros(digits: &[u8]) -> &[u8] {
+    let first_nz = digits
+        .iter()
+        .position(|&b| b != b'0')
+        .unwrap_or(digits.len());
+    &digits[first_nz..]
+}
+
+/// Resolves `layout == Spread && split == None` by running `scan_engine::detect_spine`.
+/// Stores the detected split line when found; otherwise falls back to `layout = Single`
+/// and returns `true` (`split_failed`) so only one page is created with `PageFlag::SplitFailed`.
+fn resolve_spread_settings(bytes: &[u8], settings: &mut SourceSettings) -> bool {
+    if settings.layout == PageLayout::Spread && settings.split.is_none() {
+        match scan_engine::detect_spine(bytes) {
+            Ok(det) if det.found && det.split.is_some() => {
+                settings.split = det.split;
+                false
+            }
+            _ => {
+                settings.layout = PageLayout::Single;
+                settings.split = None;
+                true
+            }
+        }
+    } else {
+        false
+    }
 }
 
 fn is_valid_safe_filename(name: &str) -> bool {
@@ -640,13 +671,16 @@ fn build_pages_for_source(
     settings: &SourceSettings,
     quad: Option<Quad>,
     possible_duplicate: bool,
+    split_failed: bool,
 ) -> Vec<DraftPage> {
     let look = default_look_for_source(settings.kind);
-    let flags = if possible_duplicate {
-        vec![PageFlag::PossibleDuplicate]
-    } else {
-        Vec::new()
-    };
+    let mut flags = Vec::with_capacity(2);
+    if split_failed {
+        flags.push(PageFlag::SplitFailed);
+    }
+    if possible_duplicate {
+        flags.push(PageFlag::PossibleDuplicate);
+    }
     let parts: Vec<PagePart> = match settings.layout {
         PageLayout::Single => vec![PagePart::Whole],
         PageLayout::Spread => match settings.order {
@@ -686,7 +720,8 @@ enum LoadedDraft {
 
 impl ScanDraftStore {
     /// Initializes the draft store under `<app_data_dir>/scan-drafts/`, applies iOS backup
-    /// exclusion on the root folder, and sweeps any leftover hidden temporary drafts.
+    /// exclusion on the root folder, sweeps leftover hidden temporary drafts, recovers
+    /// orphaned completed `incoming/` shots from crashes, and sweeps empty 0-page drafts.
     pub fn new(app_data_dir: PathBuf, bridge: Option<&dyn NativeFileBridge>) -> Self {
         let drafts_root = app_data_dir.join(SCAN_DRAFTS_DIR_NAME);
         let recent_names_path = app_data_dir.join(RECENT_NAMES_FILE_NAME);
@@ -699,15 +734,32 @@ impl ScanDraftStore {
             app_data_dir,
             drafts_root,
             recent_names_path,
-            lock: Mutex::new(()),
+            draft_locks: Mutex::new(HashMap::new()),
+            recent_names_lock: Mutex::new(()),
             open_locks: Mutex::new(HashMap::new()),
         };
         store.cleanup_hidden_drafts_on_startup();
+        store.recover_orphaned_incoming_on_startup();
+        store.cleanup_empty_drafts_on_startup();
         store
     }
 
     pub fn drafts_root(&self) -> &Path {
         &self.drafts_root
+    }
+
+    fn draft_lock(&self, draft_id: &str) -> Arc<Mutex<()>> {
+        let mut map = self.draft_locks.lock().unwrap_or_else(|p| p.into_inner());
+        map.entry(draft_id.to_string())
+            .or_insert_with(|| Arc::new(Mutex::new(())))
+            .clone()
+    }
+
+    fn remove_draft_lock_entry(&self, draft_id: &str) {
+        self.draft_locks
+            .lock()
+            .unwrap_or_else(|p| p.into_inner())
+            .remove(draft_id);
     }
 
     fn draft_dir(&self, draft_id: &str) -> MobileResult<PathBuf> {
@@ -731,6 +783,46 @@ impl ScanDraftStore {
             if let Ok(text) = fs::read_to_string(dir.join(DRAFT_FILE_NAME))
                 && let Ok(val) = serde_json::from_str::<serde_json::Value>(&text)
                 && val.get("hidden").and_then(|v| v.as_bool()) == Some(true)
+            {
+                let _ = fs::remove_dir_all(&dir);
+            }
+        }
+    }
+
+    /// Recovers completed `incoming/` shots left behind without `draft.json` by a prior crash.
+    /// Runs only at app startup when no camera capture can be in progress.
+    fn recover_orphaned_incoming_on_startup(&self) {
+        let Ok(entries) = fs::read_dir(&self.drafts_root) else {
+            return;
+        };
+        for entry in entries.flatten() {
+            let dir = entry.path();
+            if !dir.is_dir() || dir.join(HIDDEN_MARKER_FILE).exists() {
+                continue;
+            }
+            let Some(id) = dir.file_name().and_then(|n| n.to_str()) else {
+                continue;
+            };
+            if validate_opaque_id(id, "draftId").is_err() {
+                continue;
+            }
+            if !dir.join(DRAFT_FILE_NAME).exists() && dir.join(INCOMING_SUBDIR).is_dir() {
+                let _ = self.ingest_incoming_locked(id, None, false);
+            }
+        }
+    }
+
+    /// Sweeps valid 0-page drafts at app startup (never touches unknown-version or corrupt drafts).
+    fn cleanup_empty_drafts_on_startup(&self) {
+        let Ok(entries) = fs::read_dir(&self.drafts_root) else {
+            return;
+        };
+        for entry in entries.flatten() {
+            let dir = entry.path();
+            if !dir.is_dir() {
+                continue;
+            }
+            if matches!(self.read_draft_file(&dir), Ok(LoadedDraft::Valid(d)) if d.pages.is_empty())
             {
                 let _ = fs::remove_dir_all(&dir);
             }
@@ -810,13 +902,15 @@ impl ScanDraftStore {
         Ok(dir.join(SOURCES_SUBDIR).join(file_name))
     }
 
+    /// Fast metadata-only source health check (file exists and size > 0) using persisted
+    /// dimensions from `draft.json`; full pixel decode verification is deferred to render time.
     fn validate_source_health(dir: &Path, source: &DraftSource) -> Option<(u32, u32)> {
         let path = Self::source_path(dir, &source.file).ok()?;
-        let bytes = fs::read(&path).ok()?;
-        if bytes.is_empty() {
+        let meta = fs::metadata(&path).ok()?;
+        if !meta.is_file() || meta.len() == 0 {
             return None;
         }
-        inspect_image_header(&bytes).ok()
+        Some((source.diagnostics.width, source.diagnostics.height))
     }
 
     fn build_detail(&self, draft_id: &str, dir: &Path, draft: &DraftFile) -> DraftDetail {
@@ -859,6 +953,7 @@ impl ScanDraftStore {
             pages,
             has_damaged_pages,
             damaged_page_ids,
+            draft_deleted: false,
         }
     }
 
@@ -874,7 +969,7 @@ impl ScanDraftStore {
             .filter_map(|e| e.file_name().into_string().ok())
             .filter(|name| is_valid_safe_filename(name) && !is_incomplete_incoming_name(name))
             .collect();
-        files.sort();
+        files.sort_by(|a, b| natural_cmp(a, b));
 
         let now = now_ms();
         let mut sources = Vec::new();
@@ -901,7 +996,7 @@ impl ScanDraftStore {
                     ..Default::default()
                 },
             });
-            pages.extend(build_pages_for_source(&source_id, &settings, None, false));
+            pages.extend(build_pages_for_source(&source_id, &settings, None, false, false));
         }
 
         if sources.is_empty() {
@@ -943,10 +1038,78 @@ impl ScanDraftStore {
             if !path.is_file() {
                 continue;
             }
+            if path
+                .file_name()
+                .and_then(|n| n.to_str())
+                .is_some_and(|n| n.starts_with('.'))
+            {
+                continue;
+            }
             let keep = path
                 .file_stem()
                 .and_then(|s| s.to_str())
                 .is_some_and(|stem| valid_keys.contains(stem));
+            if !keep {
+                let _ = fs::remove_file(&path);
+            }
+        }
+    }
+
+    /// Removes rendered JPEG and thumbnail cache files that no longer match any current page's
+    /// settings, skipping hidden in-flight `.tmp` atomic-write files.
+    fn prune_orphaned_cache(&self, dir: &Path, draft: &DraftFile) {
+        let cache_dir = dir.join(CACHE_SUBDIR);
+        let Ok(entries) = fs::read_dir(&cache_dir) else {
+            return;
+        };
+        let source_map: HashMap<&str, &DraftSource> = draft
+            .sources
+            .iter()
+            .map(|s| (s.id.as_str(), s))
+            .collect();
+
+        let mut valid_ckeys: HashSet<String> = HashSet::new();
+        let mut valid_rkeys: HashSet<String> = HashSet::new();
+        for p in &draft.pages {
+            let Some(src) = source_map.get(p.source_id.as_str()) else {
+                continue;
+            };
+            valid_ckeys.insert(scan_engine::cache_key(
+                &src.sha256,
+                &src.settings,
+                &p.settings,
+            ));
+            for q in [Quality::Original, Quality::Balanced, Quality::Compact] {
+                valid_rkeys.insert(scan_engine::render_cache_key(
+                    &src.sha256,
+                    &src.settings,
+                    &p.settings,
+                    q,
+                ));
+            }
+        }
+
+        for entry in entries.flatten() {
+            let path = entry.path();
+            if !path.is_file() {
+                continue;
+            }
+            let Some(name) = path.file_name().and_then(|n| n.to_str()) else {
+                continue;
+            };
+            if name.starts_with('.') {
+                continue;
+            }
+            let keep = if let Some(rest) = name.strip_prefix("thumb-") {
+                let ckey = rest.split('-').next().unwrap_or("");
+                valid_ckeys.contains(ckey)
+            } else if let Some(rkey) = name.strip_suffix(".diag.json") {
+                valid_rkeys.contains(rkey)
+            } else if let Some(rkey) = name.strip_suffix(".jpg") {
+                valid_rkeys.contains(rkey)
+            } else {
+                false
+            };
             if !keep {
                 let _ = fs::remove_file(&path);
             }
@@ -990,7 +1153,7 @@ impl ScanDraftStore {
             .filter(|e| e.path().is_file())
             .filter_map(|e| e.file_name().into_string().ok())
             .collect();
-        all_names.sort();
+        all_names.sort_by(|a, b| natural_cmp(a, b));
 
         let mut discarded_incomplete = 0usize;
         let mut image_files = Vec::new();
@@ -1103,7 +1266,7 @@ impl ScanDraftStore {
                 .as_ref()
                 .and_then(|m| m.origin)
                 .unwrap_or(DraftSourceOrigin::BookCamera);
-            let settings = meta
+            let mut settings = meta
                 .as_ref()
                 .and_then(|m| m.settings.clone())
                 .filter(|s| validate_source_settings(s).is_ok())
@@ -1115,9 +1278,16 @@ impl ScanDraftStore {
                     },
                     ..Default::default()
                 });
+            let split_failed = resolve_spread_settings(&bytes, &mut settings);
             let possible_duplicate = meta.as_ref().is_some_and(|m| m.possible_duplicate);
 
-            let new_pages = build_pages_for_source(&source_id, &settings, None, possible_duplicate);
+            let new_pages = build_pages_for_source(
+                &source_id,
+                &settings,
+                None,
+                possible_duplicate,
+                split_failed,
+            );
             for p in &new_pages {
                 added_page_ids.push(p.id.clone());
             }
@@ -1128,6 +1298,7 @@ impl ScanDraftStore {
                 origin,
                 settings,
                 diagnostics: SourceDiagnostics {
+                    split_failed,
                     possible_duplicate,
                     width,
                     height,
@@ -1170,39 +1341,65 @@ impl ScanDraftStore {
         }
     }
 
-    fn sync_page_flags_locked(
+    fn sync_page_flags_if_current(
         &self,
+        draft_id: &str,
         dir: &Path,
-        draft: &mut DraftFile,
         page_id: &str,
+        expected_cache_key: &str,
         diag: &RenderDiagnostics,
     ) -> MobileResult<Vec<PageFlag>> {
-        let page = draft
-            .pages
-            .iter_mut()
-            .find(|p| p.id == page_id)
-            .ok_or_else(|| {
-                MobileError::with_detail(
-                    MobileErrorCode::InvalidArgument,
-                    "mobile.scan.pageNotFound",
-                    page_id.to_string(),
-                )
-            })?;
-        let next_flags = merge_page_flags_from_diagnostics(&page.flags, diag);
-        if page.flags != next_flags {
-            page.flags = next_flags.clone();
-            self.write_draft_file(dir, draft)?;
+        let draft_mutex = self.draft_lock(draft_id);
+        let _guard = draft_mutex.lock().unwrap_or_else(|p| p.into_inner());
+        let Ok(mut draft) = self.load_valid_or_err(dir, draft_id) else {
+            return Ok(merge_page_flags_from_diagnostics(
+                &[],
+                &SourceDiagnostics::default(),
+                diag,
+            ));
+        };
+        let Some(page_idx) = draft.pages.iter().position(|p| p.id == page_id) else {
+            return Ok(merge_page_flags_from_diagnostics(
+                &[],
+                &SourceDiagnostics::default(),
+                diag,
+            ));
+        };
+        let source_diag = draft
+            .sources
+            .iter()
+            .find(|s| s.id == draft.pages[page_idx].source_id)
+            .cloned();
+        let Some(source) = source_diag else {
+            return Ok(draft.pages[page_idx].flags.clone());
+        };
+        let current_key = scan_engine::cache_key(
+            &source.sha256,
+            &source.settings,
+            &draft.pages[page_idx].settings,
+        );
+        if current_key != expected_cache_key {
+            // Page settings changed while rendering in parallel; keep current flags untouched.
+            return Ok(draft.pages[page_idx].flags.clone());
+        }
+        let next_flags = merge_page_flags_from_diagnostics(
+            &draft.pages[page_idx].flags,
+            &source.diagnostics,
+            diag,
+        );
+        if draft.pages[page_idx].flags != next_flags {
+            draft.pages[page_idx].flags = next_flags.clone();
+            self.write_draft_file(dir, &draft)?;
         }
         Ok(next_flags)
     }
 
-    fn render_thumbnail_locked(
-        &self,
+    fn compute_thumbnail_unlocked(
         dir: &Path,
         source: &DraftSource,
         page: &DraftPage,
         max_long_side: u32,
-    ) -> MobileResult<(String, u32, u32, RenderDiagnostics)> {
+    ) -> MobileResult<(String, u32, u32, String, RenderDiagnostics)> {
         let clamped = max_long_side.clamp(32, 1024);
         let ckey = scan_engine::cache_key(&source.sha256, &source.settings, &page.settings);
         let cache_dir = dir.join(CACHE_SUBDIR);
@@ -1212,7 +1409,8 @@ impl ScanDraftStore {
             && let Ok(diag) = serde_json::from_str::<RenderDiagnostics>(&diag_str)
             && let Ok((width, height)) = inspect_image_header(&cached)
         {
-            return Ok((B64.encode(cached), width, height, diag));
+            let enriched = enrich_render_diagnostics(diag, &source.diagnostics);
+            return Ok((B64.encode(cached), width, height, ckey, enriched));
         }
         let src_path = Self::source_path(dir, &source.file)?;
         let src_bytes = fs::read(&src_path).map_err(|e| {
@@ -1224,19 +1422,21 @@ impl ScanDraftStore {
         })?;
         let out = scan_engine::thumbnail(&src_bytes, &source.settings, &page.settings, clamped)
             .map_err(map_engine_error)?;
+        let enriched = enrich_render_diagnostics(out.diagnostics, &source.diagnostics);
         let _ = write_bytes_atomic(&thumb_path, &out.bytes);
-        if let Ok(diag_json) = serde_json::to_vec(&out.diagnostics) {
+        if let Ok(diag_json) = serde_json::to_vec(&enriched) {
             let _ = write_bytes_atomic(&diag_path, &diag_json);
         }
         Ok((
             B64.encode(&out.bytes),
-            out.diagnostics.width,
-            out.diagnostics.height,
-            out.diagnostics,
+            enriched.width,
+            enriched.height,
+            ckey,
+            enriched,
         ))
     }
 
-    fn first_page_thumb(&self, dir: &Path, draft: &DraftFile) -> (Option<String>, Option<String>) {
+    fn first_page_thumb(dir: &Path, draft: &DraftFile) -> (Option<String>, Option<String>) {
         let Some(first) = draft.pages.first() else {
             return (None, None);
         };
@@ -1244,17 +1444,16 @@ impl ScanDraftStore {
         let Some(src) = draft.sources.iter().find(|s| s.id == first.source_id) else {
             return (Some(first_id), None);
         };
-        let thumb = self
-            .render_thumbnail_locked(dir, src, first, DEFAULT_THUMB_MAX_LONG_SIDE)
+        let thumb = Self::compute_thumbnail_unlocked(dir, src, first, DEFAULT_THUMB_MAX_LONG_SIDE)
             .ok()
-            .map(|(b64, _, _, _)| b64);
+            .map(|(b64, _, _, _, _)| b64);
         (Some(first_id), thumb)
     }
 
-    /// Lists all visible (non-hidden) drafts, newest updated first.
-    /// Automatically recovers completed `incoming/` shots left behind by a crash.
+    /// Lists all visible (non-hidden, non-empty) drafts, newest updated first.
+    /// Does not touch active `incoming/` directories so ongoing camera captures and `.tmp` files
+    /// are never disturbed.
     pub fn list(&self) -> MobileResult<Vec<DraftSummary>> {
-        let _guard = self.lock.lock().unwrap_or_else(|p| p.into_inner());
         let Ok(entries) = fs::read_dir(&self.drafts_root) else {
             return Ok(Vec::new());
         };
@@ -1280,31 +1479,32 @@ impl ScanDraftStore {
             if dir.join(HIDDEN_MARKER_FILE).exists() {
                 continue;
             }
-            // Recover orphaned incoming/ captures when no draft.json was written yet.
             if !dir.join(DRAFT_FILE_NAME).exists() {
-                if dir.join(INCOMING_SUBDIR).is_dir() {
-                    let _ = self.ingest_incoming_locked(&id, None, false);
-                }
-                if !dir.join(DRAFT_FILE_NAME).exists() {
-                    continue;
-                }
+                continue;
             }
 
+            let loaded = {
+                let draft_mutex = self.draft_lock(&id);
+                let _guard = draft_mutex.lock().unwrap_or_else(|p| p.into_inner());
+                self.read_draft_file(&dir)
+            };
+
             let is_open = open_ids.contains(&id);
-            match self.read_draft_file(&dir) {
+            match loaded {
                 Ok(LoadedDraft::Valid(draft)) => {
-                    if draft.hidden {
+                    if draft.hidden || draft.pages.is_empty() {
                         continue;
                     }
-                    let (first_page_id, thumb_base64) = self.first_page_thumb(&dir, &draft);
-                    let damaged = draft.pages.iter().any(|p| {
-                        draft
-                            .sources
-                            .iter()
-                            .find(|s| s.id == p.source_id)
-                            .and_then(|s| Self::validate_source_health(&dir, s))
-                            .is_none()
-                    });
+                    let (first_page_id, thumb_base64) = Self::first_page_thumb(&dir, &draft);
+                    let source_health: HashMap<&str, bool> = draft
+                        .sources
+                        .iter()
+                        .map(|s| (s.id.as_str(), Self::validate_source_health(&dir, s).is_some()))
+                        .collect();
+                    let damaged = draft
+                        .pages
+                        .iter()
+                        .any(|p| !source_health.get(p.source_id.as_str()).copied().unwrap_or(false));
                     summaries.push(DraftSummary {
                         id,
                         format_version: draft.format_version,
@@ -1369,16 +1569,51 @@ impl ScanDraftStore {
         Ok(summaries)
     }
 
+    /// Adopts a new renderer session nonce and drops all locks belonging to any other session
+    /// (cleaning up any abandoned hidden temporary drafts whose locks were evicted).
+    pub fn adopt_session(&self, session_nonce: &str) -> MobileResult<DraftAdoptSessionResult> {
+        validate_opaque_id(session_nonce, "sessionNonce")?;
+        let evicted_ids: Vec<String> = {
+            let mut locks = self.open_locks.lock().unwrap_or_else(|p| p.into_inner());
+            let stale: Vec<String> = locks
+                .iter()
+                .filter(|(_, l)| l.session_nonce.as_deref() != Some(session_nonce))
+                .map(|(id, _)| id.clone())
+                .collect();
+            for id in &stale {
+                locks.remove(id);
+            }
+            stale
+        };
+        let released_count = evicted_ids.len();
+        for id in evicted_ids {
+            let _ = self.discard_temp_draft(&id);
+        }
+        Ok(DraftAdoptSessionResult { released_count })
+    }
+
     /// Opens a draft with an exclusive in-process lock, ingesting any completed `incoming/` shots.
-    pub fn open(&self, draft_id: &str, owner_id: Option<&str>) -> MobileResult<DraftOpenResult> {
+    pub fn open(
+        &self,
+        draft_id: &str,
+        owner_id: Option<&str>,
+        session_nonce: Option<&str>,
+    ) -> MobileResult<DraftOpenResult> {
         let dir = self.draft_dir(draft_id)?;
-        let _guard = self.lock.lock().unwrap_or_else(|p| p.into_inner());
+        if let Some(nonce) = session_nonce {
+            validate_opaque_id(nonce, "sessionNonce")?;
+        }
+        let draft_mutex = self.draft_lock(draft_id);
+        let _guard = draft_mutex.lock().unwrap_or_else(|p| p.into_inner());
 
         // Check existing lock before mutating anything on disk.
         let reused_token = {
             let locks = self.open_locks.lock().unwrap_or_else(|p| p.into_inner());
             if let Some(existing) = locks.get(draft_id) {
-                if owner_id.is_some() && existing.owner_id.as_deref() == owner_id {
+                if owner_id.is_some()
+                    && existing.owner_id.as_deref() == owner_id
+                    && existing.session_nonce.as_deref() == session_nonce
+                {
                     Some(existing.token.clone())
                 } else {
                     return Err(MobileError::with_detail(
@@ -1414,6 +1649,10 @@ impl ScanDraftStore {
             }
             Ok(LoadedDraft::Corrupt) => {
                 if let Some(salvaged) = self.salvage_corrupt_draft(&dir) {
+                    let corrupt_src = dir.join(DRAFT_FILE_NAME);
+                    let corrupt_backup = dir.join(DRAFT_CORRUPT_BACKUP_NAME);
+                    let _ = fs::copy(&corrupt_src, &corrupt_backup);
+                    self.write_draft_file(&dir, &salvaged)?;
                     salvaged_from_corrupt = true;
                     salvaged
                 } else {
@@ -1451,6 +1690,7 @@ impl ScanDraftStore {
             OpenLock {
                 token: token.clone(),
                 owner_id: owner_id.map(str::to_string),
+                session_nonce: session_nonce.map(str::to_string),
             },
         );
 
@@ -1461,15 +1701,32 @@ impl ScanDraftStore {
         })
     }
 
-    /// Releases the open lock. Hidden temporary drafts are deleted immediately on close.
-    pub fn close(&self, draft_id: &str, lock_token: Option<&str>) -> MobileResult<()> {
+    /// Releases the open lock only when `lock_token` (and `session_nonce` if bound) match the
+    /// active lock holder. Hidden temporary drafts are deleted once closed.
+    pub fn close(
+        &self,
+        draft_id: &str,
+        lock_token: Option<&str>,
+        session_nonce: Option<&str>,
+    ) -> MobileResult<()> {
         let dir = self.draft_dir(draft_id)?;
-        let _guard = self.lock.lock().unwrap_or_else(|p| p.into_inner());
+        if let Some(nonce) = session_nonce {
+            validate_opaque_id(nonce, "sessionNonce")?;
+        }
+        let draft_mutex = self.draft_lock(draft_id);
+        let _guard = draft_mutex.lock().unwrap_or_else(|p| p.into_inner());
         {
             let mut locks = self.open_locks.lock().unwrap_or_else(|p| p.into_inner());
-            if let Some(existing) = locks.get(draft_id)
-                && (lock_token.is_none() || lock_token == Some(existing.token.as_str()))
-            {
+            if let Some(existing) = locks.get(draft_id) {
+                let token_matches = lock_token == Some(existing.token.as_str());
+                let session_matches = existing.session_nonce.as_deref() == session_nonce;
+                if !token_matches || !session_matches {
+                    return Err(MobileError::with_detail(
+                        MobileErrorCode::InvalidArgument,
+                        "mobile.scan.invalidLockToken",
+                        "matching lockToken is required to close an open draft",
+                    ));
+                }
                 locks.remove(draft_id);
             }
         }
@@ -1477,6 +1734,30 @@ impl ScanDraftStore {
             || matches!(self.read_draft_file(&dir), Ok(LoadedDraft::Valid(d)) if d.hidden);
         if is_hidden {
             let _ = fs::remove_dir_all(&dir);
+            self.remove_draft_lock_entry(draft_id);
+        }
+        Ok(())
+    }
+
+    /// Internal cleanup path for an unlocked hidden temporary draft (used after session adoption
+    /// or insert-flow abort when no lock is held).
+    pub fn discard_temp_draft(&self, draft_id: &str) -> MobileResult<()> {
+        let dir = self.draft_dir(draft_id)?;
+        let draft_mutex = self.draft_lock(draft_id);
+        let _guard = draft_mutex.lock().unwrap_or_else(|p| p.into_inner());
+        if self
+            .open_locks
+            .lock()
+            .unwrap_or_else(|p| p.into_inner())
+            .contains_key(draft_id)
+        {
+            return Ok(());
+        }
+        let is_hidden = dir.join(HIDDEN_MARKER_FILE).exists()
+            || matches!(self.read_draft_file(&dir), Ok(LoadedDraft::Valid(d)) if d.hidden);
+        if is_hidden {
+            let _ = fs::remove_dir_all(&dir);
+            self.remove_draft_lock_entry(draft_id);
         }
         Ok(())
     }
@@ -1486,9 +1767,14 @@ impl ScanDraftStore {
         &self,
         default_name: Option<&str>,
         owner_id: Option<&str>,
+        session_nonce: Option<&str>,
     ) -> MobileResult<DraftOpenResult> {
-        let _guard = self.lock.lock().unwrap_or_else(|p| p.into_inner());
+        if let Some(nonce) = session_nonce {
+            validate_opaque_id(nonce, "sessionNonce")?;
+        }
         let id = Uuid::new_v4().to_string();
+        let draft_mutex = self.draft_lock(&id);
+        let _guard = draft_mutex.lock().unwrap_or_else(|p| p.into_inner());
         let dir = self.drafts_root.join(&id);
         let now = now_ms();
         let draft = DraftFile {
@@ -1508,6 +1794,7 @@ impl ScanDraftStore {
             OpenLock {
                 token: token.clone(),
                 owner_id: owner_id.map(str::to_string),
+                session_nonce: session_nonce.map(str::to_string),
             },
         );
         let detail = self.build_detail(&id, &dir, &draft);
@@ -1550,7 +1837,9 @@ impl ScanDraftStore {
         default_name: Option<&str>,
         hidden: bool,
     ) -> MobileResult<DraftIngestResult> {
-        let _guard = self.lock.lock().unwrap_or_else(|p| p.into_inner());
+        validate_opaque_id(draft_id, "draftId")?;
+        let draft_mutex = self.draft_lock(draft_id);
+        let _guard = draft_mutex.lock().unwrap_or_else(|p| p.into_inner());
         self.ingest_incoming_locked(draft_id, default_name, hidden)
     }
 
@@ -1592,22 +1881,20 @@ impl ScanDraftStore {
                 ));
             }
             let dims = inspect_image_header(&bytes)?;
-            items.push((bytes, dims));
+            items.push((bytes, dims, None));
         }
 
-        let _guard = self.lock.lock().unwrap_or_else(|p| p.into_inner());
-        self.append_sources_locked(
+        self.append_sources(
             draft_id,
             DraftSourceOrigin::DocumentScanner,
             items,
             default_name,
             hidden,
-            false,
         )
     }
 
     /// Adds one imported photo into a draft, creating the draft when `draft_id` is `None`.
-    /// When `detect_quad` is true, runs `scan_engine::detect_document` for initial crop corners.
+    /// When `detect_quad` is true, runs `scan_engine::detect_document` outside any draft lock.
     pub fn add_photo(
         &self,
         draft_id: Option<&str>,
@@ -1631,48 +1918,55 @@ impl ScanDraftStore {
             ));
         }
         let dims = inspect_image_header(bytes)?;
-        let _guard = self.lock.lock().unwrap_or_else(|p| p.into_inner());
-        self.append_sources_locked(
+        let quad = if detect_quad {
+            scan_engine::detect_document(bytes)
+                .ok()
+                .filter(|d| d.found && d.quad != Quad::full_frame())
+                .map(|d| d.quad)
+        } else {
+            None
+        };
+        self.append_sources(
             draft_id,
             DraftSourceOrigin::Photo,
-            vec![(bytes.to_vec(), dims)],
+            vec![(bytes.to_vec(), dims, quad)],
             default_name,
             hidden,
-            detect_quad,
         )
     }
 
-    fn append_sources_locked(
+    fn append_sources(
         &self,
         draft_id: Option<&str>,
         origin: DraftSourceOrigin,
-        items: Vec<(Vec<u8>, (u32, u32))>,
+        items: Vec<(Vec<u8>, (u32, u32), Option<Quad>)>,
         default_name: Option<&str>,
         hidden: bool,
-        detect_quad: bool,
     ) -> MobileResult<DraftMutationResult> {
-        let now = now_ms();
-        let (id, dir, mut draft) = match draft_id {
+        let id = match draft_id {
             Some(existing) => {
-                let dir = self.draft_dir(existing)?;
-                let loaded = self.load_valid_or_err(&dir, existing)?;
-                (existing.to_string(), dir, loaded)
+                validate_opaque_id(existing, "draftId")?;
+                existing.to_string()
             }
-            None => {
-                let id = Uuid::new_v4().to_string();
-                let dir = self.drafts_root.join(&id);
-                let fresh = DraftFile {
-                    format_version: DRAFT_FORMAT_VERSION,
-                    name: default_draft_name(default_name),
-                    created_at: now,
-                    updated_at: now,
-                    exported_at: None,
-                    hidden,
-                    sources: Vec::new(),
-                    pages: Vec::new(),
-                };
-                (id, dir, fresh)
-            }
+            None => Uuid::new_v4().to_string(),
+        };
+        let draft_mutex = self.draft_lock(&id);
+        let _guard = draft_mutex.lock().unwrap_or_else(|p| p.into_inner());
+
+        let now = now_ms();
+        let dir = self.drafts_root.join(&id);
+        let mut draft = match draft_id {
+            Some(existing) => self.load_valid_or_err(&dir, existing)?,
+            None => DraftFile {
+                format_version: DRAFT_FORMAT_VERSION,
+                name: default_draft_name(default_name),
+                created_at: now,
+                updated_at: now,
+                exported_at: None,
+                hidden,
+                sources: Vec::new(),
+                pages: Vec::new(),
+            },
         };
 
         let sources_dir = dir.join(SOURCES_SUBDIR);
@@ -1681,23 +1975,14 @@ impl ScanDraftStore {
         let mut added_source_ids = Vec::with_capacity(items.len());
         let mut added_page_ids = Vec::with_capacity(items.len());
 
-        for (bytes, (width, height)) in items {
+        for (bytes, (width, height), quad) in items {
             let source_id = format!("src-{}", Uuid::new_v4().simple());
             let (ext, _) = detect_image_ext_and_mime(&bytes);
             let file_name = format!("{source_id}.{ext}");
             write_bytes_atomic(&sources_dir.join(&file_name), &bytes)?;
 
-            let quad = if detect_quad {
-                scan_engine::detect_document(&bytes)
-                    .ok()
-                    .filter(|d| d.found && d.quad != Quad::full_frame())
-                    .map(|d| d.quad)
-            } else {
-                None
-            };
-
             let settings = SourceSettings::default();
-            let new_pages = build_pages_for_source(&source_id, &settings, quad, false);
+            let new_pages = build_pages_for_source(&source_id, &settings, quad, false, false);
             for p in &new_pages {
                 added_page_ids.push(p.id.clone());
             }
@@ -1732,7 +2017,8 @@ impl ScanDraftStore {
     pub fn rename(&self, draft_id: &str, name: &str) -> MobileResult<DraftDetail> {
         let clean = sanitize_scan_file_name(name)?;
         let dir = self.draft_dir(draft_id)?;
-        let _guard = self.lock.lock().unwrap_or_else(|p| p.into_inner());
+        let draft_mutex = self.draft_lock(draft_id);
+        let _guard = draft_mutex.lock().unwrap_or_else(|p| p.into_inner());
         let mut draft = self.load_valid_or_err(&dir, draft_id)?;
         draft.name = clean;
         draft.updated_at = now_ms();
@@ -1744,16 +2030,52 @@ impl ScanDraftStore {
     /// Updates a source's settings and rebuilds its pages according to spec sections 6.2, 6.3, 11:
     /// existing pages preserve their look and rotations (with Document -> Book adopting `Clear`
     /// when a page was still on `Original`), newly created pages take the source's default look,
-    /// and any dropped pages have their cached OCR files and flags cleared.
+    /// `possible_duplicate` flags are preserved from source diagnostics, spread requests without
+    /// a split line run `detect_spine` (falling back to Single + `SplitFailed` if undetectable),
+    /// and any dropped/stale OCR and cache files are pruned.
     pub fn update_source_settings(
         &self,
         draft_id: &str,
         source_id: &str,
-        new_settings: SourceSettings,
+        mut new_settings: SourceSettings,
     ) -> MobileResult<DraftDetail> {
         validate_source_settings(&new_settings)?;
         let dir = self.draft_dir(draft_id)?;
-        let _guard = self.lock.lock().unwrap_or_else(|p| p.into_inner());
+        let draft_mutex = self.draft_lock(draft_id);
+
+        // Resolve automatic spine detection outside the draft lock when Spread has no split line.
+        let split_failed = if new_settings.layout == PageLayout::Spread
+            && new_settings.split.is_none()
+        {
+            let src_path = {
+                let _guard = draft_mutex.lock().unwrap_or_else(|p| p.into_inner());
+                let draft = self.load_valid_or_err(&dir, draft_id)?;
+                let src = draft
+                    .sources
+                    .iter()
+                    .find(|s| s.id == source_id)
+                    .ok_or_else(|| {
+                        MobileError::with_detail(
+                            MobileErrorCode::InvalidArgument,
+                            "mobile.scan.sourceNotFound",
+                            source_id.to_string(),
+                        )
+                    })?;
+                Self::source_path(&dir, &src.file)?
+            };
+            let bytes = fs::read(&src_path).map_err(|e| {
+                MobileError::with_detail(
+                    MobileErrorCode::CorruptContainer,
+                    "mobile.scan.pageDamaged",
+                    e.to_string(),
+                )
+            })?;
+            resolve_spread_settings(&bytes, &mut new_settings)
+        } else {
+            false
+        };
+
+        let _guard = draft_mutex.lock().unwrap_or_else(|p| p.into_inner());
         let mut draft = self.load_valid_or_err(&dir, draft_id)?;
 
         let src_idx = draft
@@ -1786,6 +2108,21 @@ impl ScanDraftStore {
             .cloned()
             .collect();
         draft.pages.retain(|p| p.source_id != source_id);
+
+        let is_possible_duplicate = draft.sources[src_idx].diagnostics.possible_duplicate
+            || old_pages
+                .iter()
+                .any(|p| p.flags.contains(&PageFlag::PossibleDuplicate));
+        draft.sources[src_idx].diagnostics.possible_duplicate = is_possible_duplicate;
+        draft.sources[src_idx].diagnostics.split_failed = split_failed;
+
+        let mut initial_flags = Vec::with_capacity(2);
+        if split_failed {
+            initial_flags.push(PageFlag::SplitFailed);
+        }
+        if is_possible_duplicate {
+            initial_flags.push(PageFlag::PossibleDuplicate);
+        }
 
         let inherited_look = |old: &DraftPage| -> Look {
             if switched_to_book && old.settings.look == Look::Original {
@@ -1828,8 +2165,7 @@ impl ScanDraftStore {
                         rotation90: prev.settings.rotation90,
                         look: inherited_look(prev),
                     },
-                    // Flags are recomputed on the next render; drop stale flags when layout/settings change.
-                    flags: Vec::new(),
+                    flags: initial_flags.clone(),
                 }
             } else {
                 DraftPage {
@@ -1844,7 +2180,7 @@ impl ScanDraftStore {
                         rotation90: Rotation90::Deg0,
                         look: default_look,
                     },
-                    flags: Vec::new(),
+                    flags: initial_flags.clone(),
                 }
             };
             rebuilt.push(page);
@@ -1858,6 +2194,7 @@ impl ScanDraftStore {
 
         self.write_draft_file(&dir, &draft)?;
         self.prune_orphaned_ocr(&dir, &draft);
+        self.prune_orphaned_cache(&dir, &draft);
         Ok(self.build_detail(draft_id, &dir, &draft))
     }
 
@@ -1868,7 +2205,8 @@ impl ScanDraftStore {
         patch: PageSettingsPatch,
     ) -> MobileResult<DraftDetail> {
         let dir = self.draft_dir(draft_id)?;
-        let _guard = self.lock.lock().unwrap_or_else(|p| p.into_inner());
+        let draft_mutex = self.draft_lock(draft_id);
+        let _guard = draft_mutex.lock().unwrap_or_else(|p| p.into_inner());
         let mut draft = self.load_valid_or_err(&dir, draft_id)?;
 
         let page_idx = draft
@@ -1922,6 +2260,7 @@ impl ScanDraftStore {
         draft.exported_at = None;
         self.write_draft_file(&dir, &draft)?;
         self.prune_orphaned_ocr(&dir, &draft);
+        self.prune_orphaned_cache(&dir, &draft);
         Ok(self.build_detail(draft_id, &dir, &draft))
     }
 
@@ -1939,7 +2278,8 @@ impl ScanDraftStore {
             ));
         }
         let dir = self.draft_dir(draft_id)?;
-        let _guard = self.lock.lock().unwrap_or_else(|p| p.into_inner());
+        let draft_mutex = self.draft_lock(draft_id);
+        let _guard = draft_mutex.lock().unwrap_or_else(|p| p.into_inner());
         let mut draft = self.load_valid_or_err(&dir, draft_id)?;
         let target_set: HashSet<&str> = page_ids.iter().map(String::as_str).collect();
         let mut touched = 0usize;
@@ -1971,12 +2311,14 @@ impl ScanDraftStore {
         draft.exported_at = None;
         self.write_draft_file(&dir, &draft)?;
         self.prune_orphaned_ocr(&dir, &draft);
+        self.prune_orphaned_cache(&dir, &draft);
         Ok(self.build_detail(draft_id, &dir, &draft))
     }
 
     pub fn reorder_pages(&self, draft_id: &str, page_ids: &[String]) -> MobileResult<DraftDetail> {
         let dir = self.draft_dir(draft_id)?;
-        let _guard = self.lock.lock().unwrap_or_else(|p| p.into_inner());
+        let draft_mutex = self.draft_lock(draft_id);
+        let _guard = draft_mutex.lock().unwrap_or_else(|p| p.into_inner());
         let mut draft = self.load_valid_or_err(&dir, draft_id)?;
 
         if page_ids.len() != draft.pages.len() {
@@ -2009,6 +2351,8 @@ impl ScanDraftStore {
         Ok(self.build_detail(draft_id, &dir, &draft))
     }
 
+    /// Deletes one or more pages. When deleting the final remaining page(s), deletes the draft
+    /// directory and releases its open lock, returning `draft_deleted: true`.
     pub fn delete_pages(&self, draft_id: &str, page_ids: &[String]) -> MobileResult<DraftDetail> {
         if page_ids.is_empty() {
             return Err(MobileError::with_detail(
@@ -2018,7 +2362,8 @@ impl ScanDraftStore {
             ));
         }
         let dir = self.draft_dir(draft_id)?;
-        let _guard = self.lock.lock().unwrap_or_else(|p| p.into_inner());
+        let draft_mutex = self.draft_lock(draft_id);
+        let _guard = draft_mutex.lock().unwrap_or_else(|p| p.into_inner());
         let mut draft = self.load_valid_or_err(&dir, draft_id)?;
         let remove_set: HashSet<&str> = page_ids.iter().map(String::as_str).collect();
         let before = draft.pages.len();
@@ -2029,6 +2374,29 @@ impl ScanDraftStore {
                 "mobile.scan.pageNotFound",
                 "none of the specified pageIds exist",
             ));
+        }
+
+        if draft.pages.is_empty() {
+            self.open_locks
+                .lock()
+                .unwrap_or_else(|p| p.into_inner())
+                .remove(draft_id);
+            let _ = fs::remove_dir_all(&dir);
+            self.remove_draft_lock_entry(draft_id);
+            return Ok(DraftDetail {
+                id: draft_id.to_string(),
+                format_version: draft.format_version,
+                name: draft.name,
+                created_at: draft.created_at,
+                updated_at: now_ms(),
+                exported_at: None,
+                hidden: draft.hidden,
+                sources: Vec::new(),
+                pages: Vec::new(),
+                has_damaged_pages: false,
+                damaged_page_ids: Vec::new(),
+                draft_deleted: true,
+            });
         }
 
         // Remove unreferenced sources and their image files.
@@ -2053,6 +2421,7 @@ impl ScanDraftStore {
         draft.exported_at = None;
         self.write_draft_file(&dir, &draft)?;
         self.prune_orphaned_ocr(&dir, &draft);
+        self.prune_orphaned_cache(&dir, &draft);
         Ok(self.build_detail(draft_id, &dir, &draft))
     }
 
@@ -2085,13 +2454,14 @@ impl ScanDraftStore {
         Ok((page, source))
     }
 
-    fn render_page_bytes_locked(
-        &self,
+    /// Renders a page (or reads it from disk cache) without holding any draft lock.
+    fn compute_render_unlocked(
         dir: &Path,
         source: &DraftSource,
         page: &DraftPage,
         quality: Quality,
-    ) -> MobileResult<(Vec<u8>, String, RenderDiagnostics, PathBuf)> {
+    ) -> MobileResult<(Vec<u8>, String, String, RenderDiagnostics, PathBuf)> {
+        let ckey = scan_engine::cache_key(&source.sha256, &source.settings, &page.settings);
         let rkey =
             scan_engine::render_cache_key(&source.sha256, &source.settings, &page.settings, quality);
         let cache_dir = dir.join(CACHE_SUBDIR);
@@ -2101,7 +2471,8 @@ impl ScanDraftStore {
         if let (Ok(bytes), Ok(diag_str)) = (fs::read(&cached_jpg), fs::read_to_string(&cached_diag))
             && let Ok(diag) = serde_json::from_str::<RenderDiagnostics>(&diag_str)
         {
-            return Ok((bytes, rkey, diag, cached_jpg));
+            let enriched = enrich_render_diagnostics(diag, &source.diagnostics);
+            return Ok((bytes, rkey, ckey, enriched, cached_jpg));
         }
 
         let src_path = Self::source_path(dir, &source.file)?;
@@ -2114,16 +2485,17 @@ impl ScanDraftStore {
         })?;
         let out = scan_engine::render(&src_bytes, &source.settings, &page.settings, quality)
             .map_err(map_engine_error)?;
+        let enriched = enrich_render_diagnostics(out.diagnostics, &source.diagnostics);
 
-        if out.diagnostics.passthrough {
-            return Ok((out.bytes, rkey, out.diagnostics, src_path));
+        if enriched.passthrough {
+            return Ok((out.bytes, rkey, ckey, enriched, src_path));
         }
 
         let _ = write_bytes_atomic(&cached_jpg, &out.bytes);
-        if let Ok(diag_json) = serde_json::to_vec(&out.diagnostics) {
+        if let Ok(diag_json) = serde_json::to_vec(&enriched) {
             let _ = write_bytes_atomic(&cached_diag, &diag_json);
         }
-        Ok((out.bytes, rkey, out.diagnostics, cached_jpg))
+        Ok((out.bytes, rkey, ckey, enriched, cached_jpg))
     }
 
     pub fn render_page(
@@ -2133,17 +2505,79 @@ impl ScanDraftStore {
         quality: Quality,
     ) -> MobileResult<DraftRenderedPage> {
         let dir = self.draft_dir(draft_id)?;
-        let _guard = self.lock.lock().unwrap_or_else(|p| p.into_inner());
-        let mut draft = self.load_valid_or_err(&dir, draft_id)?;
-        let (bytes, cache_key, diagnostics) = {
-            let (page, source) = Self::find_page_and_source(&draft, page_id)?;
-            let (bytes, cache_key, diagnostics, _) =
-                self.render_page_bytes_locked(&dir, source, page, quality)?;
-            (bytes, cache_key, diagnostics)
+        let (page, source) = {
+            let draft_mutex = self.draft_lock(draft_id);
+            let _guard = draft_mutex.lock().unwrap_or_else(|p| p.into_inner());
+            let draft = self.load_valid_or_err(&dir, draft_id)?;
+            let (p, s) = Self::find_page_and_source(&draft, page_id)?;
+            (p.clone(), s.clone())
         };
-        let flags = self.sync_page_flags_locked(&dir, &mut draft, page_id, &diagnostics)?;
+        let (bytes, cache_key, ckey, diagnostics, _) =
+            Self::compute_render_unlocked(&dir, &source, &page, quality)?;
+        let flags = self.sync_page_flags_if_current(draft_id, &dir, page_id, &ckey, &diagnostics)?;
         Ok(DraftRenderedPage {
             bytes_base64: B64.encode(bytes),
+            cache_key,
+            diagnostics,
+            flags,
+        })
+    }
+
+    /// Renders a draft page as JPEG and stages it inside `MobileScanState`'s native export temp
+    /// session so per-page save/share and streaming ZIP export (`mobile_scan_save_page_copy`,
+    /// `mobile_scan_share_page`, `mobile_scan_export_pages_zip`) work directly from disk.
+    pub fn stage_jpeg_output(
+        &self,
+        session_state: &MobileScanState,
+        draft_id: &str,
+        page_id: &str,
+        quality: Quality,
+        session_id: Option<&str>,
+    ) -> MobileResult<DraftStagedJpegResult> {
+        let dir = self.draft_dir(draft_id)?;
+        let (page, source) = {
+            let draft_mutex = self.draft_lock(draft_id);
+            let _guard = draft_mutex.lock().unwrap_or_else(|p| p.into_inner());
+            let draft = self.load_valid_or_err(&dir, draft_id)?;
+            let (p, s) = Self::find_page_and_source(&draft, page_id)?;
+            (p.clone(), s.clone())
+        };
+        let (bytes, cache_key, ckey, diagnostics, disk_path) =
+            Self::compute_render_unlocked(&dir, &source, &page, quality)?;
+        let flags = self.sync_page_flags_if_current(draft_id, &dir, page_id, &ckey, &diagnostics)?;
+
+        let (sid, out_dir, _idx) = session_state.ensure_session(session_id)?;
+        let file_name = format!("out-{}.jpg", Uuid::new_v4().simple());
+        let dest = out_dir.join(&file_name);
+
+        let is_jpeg = bytes.len() >= 2 && bytes[0] == 0xFF && bytes[1] == 0xD8;
+        let size_bytes = if is_jpeg && disk_path.is_file() {
+            fs::copy(&disk_path, &dest).map_err(io_err)?
+        } else if is_jpeg {
+            fs::write(&dest, &bytes).map_err(io_err)?;
+            bytes.len() as u64
+        } else {
+            // Passthrough PNG with default settings: transcode to upright baseline JPEG.
+            let jpeg_bytes =
+                scan_engine::encode_upright_jpeg(&bytes, ORIGINAL_REENCODE_JPEG_QUALITY)
+                    .map_err(map_engine_error)?;
+            fs::write(&dest, &jpeg_bytes).map_err(io_err)?;
+            jpeg_bytes.len() as u64
+        };
+
+        if !session_state.has_session(&sid) {
+            let _ = fs::remove_dir_all(&out_dir);
+            return Err(MobileError::with_detail(
+                MobileErrorCode::UserCancelled,
+                "mobile.scan.cancelled",
+                "scan session was discarded",
+            ));
+        }
+
+        Ok(DraftStagedJpegResult {
+            session_id: sid,
+            page_id: file_name,
+            size_bytes,
             cache_key,
             diagnostics,
             flags,
@@ -2153,20 +2587,23 @@ impl ScanDraftStore {
     /// Reads the untouched immutable original image for a source (used by the re-crop editor).
     pub fn read_source(&self, draft_id: &str, source_id: &str) -> MobileResult<DraftSourceBytes> {
         let dir = self.draft_dir(draft_id)?;
-        let _guard = self.lock.lock().unwrap_or_else(|p| p.into_inner());
-        let draft = self.load_valid_or_err(&dir, draft_id)?;
-        let source = draft
-            .sources
-            .iter()
-            .find(|s| s.id == source_id)
-            .ok_or_else(|| {
-                MobileError::with_detail(
-                    MobileErrorCode::InvalidArgument,
-                    "mobile.scan.sourceNotFound",
-                    source_id.to_string(),
-                )
-            })?;
-        let path = Self::source_path(&dir, &source.file)?;
+        let path = {
+            let draft_mutex = self.draft_lock(draft_id);
+            let _guard = draft_mutex.lock().unwrap_or_else(|p| p.into_inner());
+            let draft = self.load_valid_or_err(&dir, draft_id)?;
+            let source = draft
+                .sources
+                .iter()
+                .find(|s| s.id == source_id)
+                .ok_or_else(|| {
+                    MobileError::with_detail(
+                        MobileErrorCode::InvalidArgument,
+                        "mobile.scan.sourceNotFound",
+                        source_id.to_string(),
+                    )
+                })?;
+            Self::source_path(&dir, &source.file)?
+        };
         let bytes = fs::read(&path).map_err(|e| {
             MobileError::with_detail(
                 MobileErrorCode::CorruptContainer,
@@ -2191,18 +2628,20 @@ impl ScanDraftStore {
         max_long_side: Option<u32>,
     ) -> MobileResult<DraftThumbnail> {
         let dir = self.draft_dir(draft_id)?;
-        let _guard = self.lock.lock().unwrap_or_else(|p| p.into_inner());
-        let mut draft = self.load_valid_or_err(&dir, draft_id)?;
-        let (bytes_base64, width, height, diagnostics) = {
-            let (page, source) = Self::find_page_and_source(&draft, page_id)?;
-            self.render_thumbnail_locked(
-                &dir,
-                source,
-                page,
-                max_long_side.unwrap_or(DEFAULT_THUMB_MAX_LONG_SIDE),
-            )?
+        let (page, source) = {
+            let draft_mutex = self.draft_lock(draft_id);
+            let _guard = draft_mutex.lock().unwrap_or_else(|p| p.into_inner());
+            let draft = self.load_valid_or_err(&dir, draft_id)?;
+            let (p, s) = Self::find_page_and_source(&draft, page_id)?;
+            (p.clone(), s.clone())
         };
-        let flags = self.sync_page_flags_locked(&dir, &mut draft, page_id, &diagnostics)?;
+        let (bytes_base64, width, height, ckey, diagnostics) = Self::compute_thumbnail_unlocked(
+            &dir,
+            &source,
+            &page,
+            max_long_side.unwrap_or(DEFAULT_THUMB_MAX_LONG_SIDE),
+        )?;
+        let flags = self.sync_page_flags_if_current(draft_id, &dir, page_id, &ckey, &diagnostics)?;
         Ok(DraftThumbnail {
             bytes_base64,
             width,
@@ -2214,7 +2653,8 @@ impl ScanDraftStore {
 
     pub fn read_ocr(&self, draft_id: &str, page_id: &str) -> MobileResult<DraftOcrCacheRead> {
         let dir = self.draft_dir(draft_id)?;
-        let _guard = self.lock.lock().unwrap_or_else(|p| p.into_inner());
+        let draft_mutex = self.draft_lock(draft_id);
+        let _guard = draft_mutex.lock().unwrap_or_else(|p| p.into_inner());
         let draft = self.load_valid_or_err(&dir, draft_id)?;
         let (page, source) = Self::find_page_and_source(&draft, page_id)?;
         let key = scan_engine::cache_key(&source.sha256, &source.settings, &page.settings);
@@ -2244,7 +2684,8 @@ impl ScanDraftStore {
         lines: &[NativeOcrLine],
     ) -> MobileResult<DraftOcrCacheWrite> {
         let dir = self.draft_dir(draft_id)?;
-        let _guard = self.lock.lock().unwrap_or_else(|p| p.into_inner());
+        let draft_mutex = self.draft_lock(draft_id);
+        let _guard = draft_mutex.lock().unwrap_or_else(|p| p.into_inner());
         let draft = self.load_valid_or_err(&dir, draft_id)?;
         let (page, source) = Self::find_page_and_source(&draft, page_id)?;
         let key = scan_engine::cache_key(&source.sha256, &source.settings, &page.settings);
@@ -2262,6 +2703,7 @@ impl ScanDraftStore {
     }
 
     /// Runs on-device OCR on a draft page with automatic cache reuse keyed by `scan_engine::cache_key`.
+    /// Rendering and native OCR both execute without holding any draft lock.
     pub fn recognize_page(
         &self,
         draft_id: &str,
@@ -2269,12 +2711,13 @@ impl ScanDraftStore {
         scan_bridge: &dyn NativeScanBridge,
         preferred_langs: &[String],
     ) -> MobileResult<DraftRecognizeResult> {
-        let (dir, key, image_path) = {
-            let dir = self.draft_dir(draft_id)?;
-            let _guard = self.lock.lock().unwrap_or_else(|p| p.into_inner());
+        let dir = self.draft_dir(draft_id)?;
+        let draft_mutex = self.draft_lock(draft_id);
+        let (page, source, key) = {
+            let _guard = draft_mutex.lock().unwrap_or_else(|p| p.into_inner());
             let draft = self.load_valid_or_err(&dir, draft_id)?;
-            let (page, source) = Self::find_page_and_source(&draft, page_id)?;
-            let key = scan_engine::cache_key(&source.sha256, &source.settings, &page.settings);
+            let (p, s) = Self::find_page_and_source(&draft, page_id)?;
+            let key = scan_engine::cache_key(&s.sha256, &s.settings, &p.settings);
             let ocr_path = dir.join(OCR_SUBDIR).join(format!("{key}.json"));
             if let Ok(text) = fs::read_to_string(&ocr_path)
                 && let Ok(stored) = serde_json::from_str::<StoredOcrFile>(&text)
@@ -2287,16 +2730,16 @@ impl ScanDraftStore {
                     lines: stored.lines,
                 });
             }
-            let (_, _, _, disk_path) =
-                self.render_page_bytes_locked(&dir, source, page, Quality::Original)?;
-            (dir, key, disk_path)
+            (p.clone(), s.clone(), key)
         };
 
+        let (_, _, _, _, image_path) =
+            Self::compute_render_unlocked(&dir, &source, &page, Quality::Original)?;
         let lines = scan_bridge
             .recognize_text(&image_path, preferred_langs)
             .map_err(map_scan_error)?;
 
-        let _guard = self.lock.lock().unwrap_or_else(|p| p.into_inner());
+        let _guard = draft_mutex.lock().unwrap_or_else(|p| p.into_inner());
         let stored = StoredOcrFile {
             format_version: DRAFT_FORMAT_VERSION,
             key: key.clone(),
@@ -2317,14 +2760,22 @@ impl ScanDraftStore {
         exported_name: Option<&str>,
     ) -> MobileResult<DraftDetail> {
         let dir = self.draft_dir(draft_id)?;
-        let _guard = self.lock.lock().unwrap_or_else(|p| p.into_inner());
-        let mut draft = self.load_valid_or_err(&dir, draft_id)?;
-        draft.exported_at = Some(now_ms());
-        self.write_draft_file(&dir, &draft)?;
+        let detail = {
+            let draft_mutex = self.draft_lock(draft_id);
+            let _guard = draft_mutex.lock().unwrap_or_else(|p| p.into_inner());
+            let mut draft = self.load_valid_or_err(&dir, draft_id)?;
+            draft.exported_at = Some(now_ms());
+            self.write_draft_file(&dir, &draft)?;
+            self.build_detail(draft_id, &dir, &draft)
+        };
         if let Some(name) = exported_name {
+            let _rn_guard = self
+                .recent_names_lock
+                .lock()
+                .unwrap_or_else(|p| p.into_inner());
             let _ = self.record_recent_name_locked(name);
         }
-        Ok(self.build_detail(draft_id, &dir, &draft))
+        Ok(detail)
     }
 
     fn load_recent_names_locked(&self) -> Vec<String> {
@@ -2361,33 +2812,41 @@ impl ScanDraftStore {
     }
 
     pub fn recent_names(&self) -> MobileResult<Vec<String>> {
-        let _guard = self.lock.lock().unwrap_or_else(|p| p.into_inner());
+        let _guard = self
+            .recent_names_lock
+            .lock()
+            .unwrap_or_else(|p| p.into_inner());
         Ok(self.load_recent_names_locked())
     }
 
     pub fn record_recent_name(&self, name: &str) -> MobileResult<Vec<String>> {
-        let _guard = self.lock.lock().unwrap_or_else(|p| p.into_inner());
+        let _guard = self
+            .recent_names_lock
+            .lock()
+            .unwrap_or_else(|p| p.into_inner());
         self.record_recent_name_locked(name)
     }
 
     pub fn delete(&self, draft_id: &str) -> MobileResult<()> {
         let dir = self.draft_dir(draft_id)?;
-        let _guard = self.lock.lock().unwrap_or_else(|p| p.into_inner());
+        let draft_mutex = self.draft_lock(draft_id);
+        let _guard = draft_mutex.lock().unwrap_or_else(|p| p.into_inner());
         self.open_locks
             .lock()
             .unwrap_or_else(|p| p.into_inner())
             .remove(draft_id);
-        match fs::remove_dir_all(&dir) {
+        let res = match fs::remove_dir_all(&dir) {
             Ok(()) => Ok(()),
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
             Err(e) => Err(io_err(e)),
-        }
+        };
+        self.remove_draft_lock_entry(draft_id);
+        res
     }
 
     /// Permanently deletes all visible drafts while keeping `<app_data>/scan-drafts/` intact
     /// so its iOS backup-exclusion attribute remains preserved.
     pub fn delete_all(&self) -> MobileResult<DraftDeleteAllResult> {
-        let _guard = self.lock.lock().unwrap_or_else(|p| p.into_inner());
         let Ok(entries) = fs::read_dir(&self.drafts_root) else {
             return Ok(DraftDeleteAllResult {
                 deleted_count: 0,
@@ -2396,13 +2855,16 @@ impl ScanDraftStore {
         };
         let mut deleted_count = 0usize;
         let mut freed_bytes = 0u64;
-        let mut locks = self.open_locks.lock().unwrap_or_else(|p| p.into_inner());
-
         for entry in entries.flatten() {
             let dir = entry.path();
             if !dir.is_dir() {
                 continue;
             }
+            let Some(id) = dir.file_name().and_then(|n| n.to_str()) else {
+                continue;
+            };
+            let draft_mutex = self.draft_lock(id);
+            let _guard = draft_mutex.lock().unwrap_or_else(|p| p.into_inner());
             if dir.join(HIDDEN_MARKER_FILE).exists() {
                 continue;
             }
@@ -2411,9 +2873,11 @@ impl ScanDraftStore {
             }
             let size = dir_size(&dir);
             if fs::remove_dir_all(&dir).is_ok() {
-                if let Some(id) = dir.file_name().and_then(|n| n.to_str()) {
-                    locks.remove(id);
-                }
+                self.open_locks
+                    .lock()
+                    .unwrap_or_else(|p| p.into_inner())
+                    .remove(id);
+                self.remove_draft_lock_entry(id);
                 deleted_count += 1;
                 freed_bytes = freed_bytes.saturating_add(size);
             }
@@ -2424,9 +2888,8 @@ impl ScanDraftStore {
         })
     }
 
-    /// Reports the count and total disk usage of visible (non-hidden) drafts.
+    /// Reports the count and total disk usage of visible (non-hidden, non-empty) drafts.
     pub fn storage_usage(&self) -> MobileResult<DraftStorageUsage> {
-        let _guard = self.lock.lock().unwrap_or_else(|p| p.into_inner());
         let Ok(entries) = fs::read_dir(&self.drafts_root) else {
             return Ok(DraftStorageUsage {
                 draft_count: 0,
@@ -2443,7 +2906,8 @@ impl ScanDraftStore {
             if dir.join(HIDDEN_MARKER_FILE).exists() {
                 continue;
             }
-            if matches!(self.read_draft_file(&dir), Ok(LoadedDraft::Valid(d)) if d.hidden) {
+            if matches!(self.read_draft_file(&dir), Ok(LoadedDraft::Valid(d)) if d.hidden || d.pages.is_empty())
+            {
                 continue;
             }
             draft_count += 1;
