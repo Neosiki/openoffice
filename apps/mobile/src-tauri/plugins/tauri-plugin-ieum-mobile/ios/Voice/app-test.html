@@ -8,12 +8,18 @@
     const call = (name, args) => window.__TAURI_INTERNALS__.invoke(name, args)
     const sleep = (ms) => new Promise((done) => setTimeout(done, ms))
     const say = (text) => document.body.append(text, document.createElement('br'))
-    const begin = (session, resume = false) =>
-      call('mobile_voice_begin', { what: { session, language: 'ko', resume } })
+    // How far a step got, for app-test.sh to read when the screen shows nothing.
+    const mark = (at) => localStorage.setItem('at', at)
+    const begin = async (session, resume = false) => {
+      mark('begin ' + session)
+      await call('mobile_voice_begin', { what: { session, language: 'ko', resume } })
+      mark('begun ' + session)
+    }
     let told = 0
     addEventListener('ieum:voice-recorder', () => (told += 1))
 
     async function state() {
+      mark('state')
       const now = await call('mobile_voice_state')
       say(JSON.stringify(now))
       return now
@@ -71,12 +77,15 @@
     ;(async () => {
       const step = Number(localStorage.getItem('step') ?? 0)
       localStorage.setItem('step', step + 1)
+      mark('step ' + step)
       say('step ' + step)
       try {
         await steps[step]?.()
+        mark('done ' + step)
         say('done')
       } catch (error) {
         const why = String(error?.message ?? error).replace(/[^A-Za-z0-9]+/g, '-')
+        mark('failed ' + why)
         say('failed: ' + why)
         await begin(('failed-' + step + '-' + why).slice(0, 60)).catch(() => {})
       }

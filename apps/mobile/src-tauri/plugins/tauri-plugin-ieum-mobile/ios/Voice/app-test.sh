@@ -52,8 +52,16 @@ until_seen() { # <step> <test>
     if ((SECONDS - started > 120)); then
       echo "step $1: the page left nothing in two minutes"
       xcrun simctl io "$udid" screenshot "$out/step-$1.png" 2>/dev/null || true
+      echo "== what the recorder has"; ls -lR "$voice" || true
+      [ -d "$voice/sessions" ] && cp -R "$voice/sessions" "$out/app-notes"
+      echo "== the step the page keeps"
+      find "$data/Library" -name "localstorage.sqlite3" -print \
+        -exec sqlite3 {} "select key, hex(value) from ItemTable" \; 2>/dev/null || true
+      echo "== the app's log"
       xcrun simctl spawn "$udid" log show --last 3m --style compact \
-        --predicate "process == 'IeumOffice'" 2>/dev/null | tail -80 || true
+        --predicate "process == 'IeumOffice' AND NOT (subsystem BEGINSWITH 'com.apple.UIKit' \
+OR subsystem BEGINSWITH 'com.apple.BackBoard' OR category == 'ProcessSuspension')" 2>/dev/null |
+        grep -v "Removing .* notification\|^ *\"\|^ *)$" | tail -250 || true
       exit 1
     fi
     sleep 1
