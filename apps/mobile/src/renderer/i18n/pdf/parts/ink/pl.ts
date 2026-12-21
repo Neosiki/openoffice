@@ -45,4 +45,8 @@ export const pl = {
   pdfInkMoreTools: 'Więcej narzędzi',
   pdfInkFold: 'Zwiń',
   pdfInkRedrawOthers: 'Pismo z innych aplikacji będzie wyglądać nieco inaczej.',
+  pdfInkDirectHint: 'Przyłóż pióro, aby od razu pisać. Palcem przewijasz i powiększasz.',
+  pdfInkDirectHintOk: 'Rozumiem',
+  pdfInkDirectSigned:
+    'Ten dokument ma podpis certyfikatem, więc pióro nie pisze od razu. Aby pisać, stuknij [Edytuj].',
 } as const satisfies Record<keyof typeof zh, string>

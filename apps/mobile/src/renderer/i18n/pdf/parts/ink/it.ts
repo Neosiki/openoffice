@@ -45,4 +45,8 @@ export const it = {
   pdfInkMoreTools: 'Altri strumenti',
   pdfInkFold: 'Comprimi',
   pdfInkRedrawOthers: 'La scrittura fatta in altre app cambierà leggermente aspetto.',
+  pdfInkDirectHint: 'Appoggia la penna per scrivere subito. Con il dito scorri e ingrandisci.',
+  pdfInkDirectHintOk: 'Ho capito',
+  pdfInkDirectSigned:
+    'Questo documento ha una firma con certificato, quindi la penna non scrive subito. Per scrivere, tocca [Modifica].',
 } as const satisfies Record<keyof typeof zh, string>

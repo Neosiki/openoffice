@@ -45,4 +45,8 @@ export const nl = {
   pdfInkMoreTools: 'Meer hulpmiddelen',
   pdfInkFold: 'Inklappen',
   pdfInkRedrawOthers: 'Handschrift uit andere apps ziet er daarna iets anders uit.',
+  pdfInkDirectHint: 'Zet de pen neer om meteen te schrijven. Met je vinger scrol en zoom je.',
+  pdfInkDirectHintOk: 'Begrepen',
+  pdfInkDirectSigned:
+    'Dit document heeft een certificaathandtekening, dus de pen schrijft niet meteen. Tik op [Bewerken] om te schrijven.',
 } as const satisfies Record<keyof typeof zh, string>

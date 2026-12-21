@@ -45,4 +45,9 @@ export const de = {
   pdfInkMoreTools: 'Weitere Werkzeuge',
   pdfInkFold: 'Einklappen',
   pdfInkRedrawOthers: 'Handschrift aus anderen Apps sieht danach etwas anders aus.',
+  pdfInkDirectHint:
+    'Setzen Sie den Stift auf, um sofort zu schreiben. Mit dem Finger blättern und zoomen Sie.',
+  pdfInkDirectHintOk: 'Verstanden',
+  pdfInkDirectSigned:
+    'Dieses Dokument ist mit einem Zertifikat signiert, daher schreibt der Stift nicht sofort. Tippen Sie zum Schreiben auf [Bearbeiten].',
 } as const satisfies Record<keyof typeof zh, string>

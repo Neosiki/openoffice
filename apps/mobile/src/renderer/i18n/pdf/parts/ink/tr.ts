@@ -45,4 +45,9 @@ export const tr = {
   pdfInkMoreTools: 'Daha fazla araç',
   pdfInkFold: 'Daralt',
   pdfInkRedrawOthers: 'Başka uygulamalarda yazılan el yazısı biraz farklı görünecek.',
+  pdfInkDirectHint:
+    'Hemen yazmak için kalemi sayfaya dokundurun. Parmağınızla kaydırır ve yakınlaştırırsınız.',
+  pdfInkDirectHintOk: 'Anladım',
+  pdfInkDirectSigned:
+    'Bu belgede sertifika imzası var, bu yüzden kalem hemen yazmaz. Yazmak için [Düzenle] öğesine dokunun.',
 } as const satisfies Record<keyof typeof zh, string>

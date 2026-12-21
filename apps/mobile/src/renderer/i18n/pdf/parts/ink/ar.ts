@@ -45,4 +45,7 @@ export const ar = {
   pdfInkMoreTools: 'أدوات أخرى',
   pdfInkFold: 'طي',
   pdfInkRedrawOthers: 'ستبدو الكتابة اليدوية من تطبيقات أخرى مختلفة قليلًا.',
+  pdfInkDirectHint: 'المس الصفحة بالقلم لتكتب فورًا. استخدم إصبعك للتمرير والتكبير.',
+  pdfInkDirectHintOk: 'حسنًا',
+  pdfInkDirectSigned: 'هذا المستند موقّع بشهادة، لذا لا يكتب القلم مباشرة. للكتابة، اضغط [تحرير].',
 } as const satisfies Record<keyof typeof zh, string>

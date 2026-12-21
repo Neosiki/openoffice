@@ -34,6 +34,7 @@ import {
   PdfViewer,
   type PdfPageHits,
   type PdfPageOverlayContext,
+  type PdfPenDirect,
   type PdfViewerHandle,
   type PdfViewState,
 } from './PdfViewer'
@@ -77,6 +78,8 @@ export interface PdfWorkspaceChrome {
   readonly hiddenAnnotIds?: ReadonlyMap<number, readonly string[]>
   readonly hideFastScrollbar?: boolean
   readonly textSelection?: Omit<PdfSelectionOptions, 'lang'>
+  /** View mode: a pen on a page writes at once (spec S4); left out, a pen scrolls like a finger. */
+  readonly penDirect?: PdfPenDirect
 }
 
 export interface PdfDocumentOptions {
@@ -406,7 +409,16 @@ export function startPdfDocument(
             hiddenAnnotIds={chrome.hiddenAnnotIds}
             hideFastScrollbar={chrome.hideFastScrollbar}
             renderPageOverlay={chrome.renderPageOverlay}
-            textSelection={{ enabled: true, modeKey: mode, ...chrome.textSelection, lang }}
+            penDirect={mode === 'view' ? chrome.penDirect : undefined}
+            textSelection={{
+              enabled: true,
+              modeKey: mode,
+              // view mode: a pen held still on text picks it, as a finger does (spec S4)
+              pen: mode === 'view',
+              onPenHold: mode === 'view' ? chrome.penDirect?.holdResult : undefined,
+              ...chrome.textSelection,
+              lang,
+            }}
             labels={labels}
           />
           {pageCount > 0 && chrome.showDefaultEditToolbar !== false && (
