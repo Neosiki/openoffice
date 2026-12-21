@@ -131,6 +131,39 @@ pulled() {
 }
 part "the earphones pulled out, 30 times" pulled
 
+# Not for merging: the late piece test against the old way, which took any piece as sound. It is to
+# fail there, with the time that went unwritten.
+old_late() {
+  cd "$here"
+  local file=Sources/IeumVoice/VoiceRecorder.swift i log run waited
+  cp "$file" "$out/VoiceRecorder.swift.kept"
+  perl -0pi -e 's/\n\s*guard sound\.bootMs > openedAt\.value else \{ return \}//' "$file"
+  if grep -q "guard sound.bootMs > openedAt.value" "$file"; then
+    cp "$out/VoiceRecorder.swift.kept" "$file"
+    echo "the old way was not put back"
+    return 1
+  fi
+  xcodebuild build-for-testing -scheme IeumVoice -destination "platform=iOS Simulator,id=$udid" \
+    -derivedDataPath "$out/derived-old" > "$out/xcodebuild-old-build.log" 2>&1 || true
+  cp "$out/VoiceRecorder.swift.kept" "$file"
+  for i in 1 2 3; do
+    log=$out/xcodebuild-old-$i.log
+    xcodebuild test-without-building -scheme IeumVoice \
+      -destination "platform=iOS Simulator,id=$udid" -derivedDataPath "$out/derived-old" \
+      -only-testing:IeumVoiceTests/VoiceServiceTests/testALatePieceOfAnEngineThatIsGoneIsLeftOut \
+      > "$log" 2>&1 &
+    run=$! waited=0
+    while kill -0 "$run" 2>/dev/null && [[ $waited -lt 60 ]]; do
+      sleep 1
+      waited=$((waited + 1))
+    done
+    kill "$run" 2>/dev/null || true
+    wait "$run" 2>/dev/null || true
+    echo "old late piece $i: $(grep -ho 'XCTAssert[A-Za-z]* failed: ([^)]*) is[^(]*([^)]*)' "$log" | head -1)"
+  done
+}
+part "the late piece test with the old way (not for merging)" old_late
+
 recordings() {
   libraries $sim
   cd "$here"
