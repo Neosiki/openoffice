@@ -414,7 +414,8 @@ pub struct Machine {
     device: Option<Device>,
     /// The microphone sound last came from, to notice a switch.
     heard_from: Option<Device>,
-    attempt: usize,
+    /// The microphones that did not work in this round. By name: the list may change meanwhile.
+    tried: Vec<Option<String>>,
     told_no_microphone: bool,
     told_not_allowed: bool,
     told_open_app: bool,
@@ -530,7 +531,7 @@ impl Machine {
             devices: None,
             device: None,
             heard_from: None,
-            attempt: 0,
+            tried: Vec::new(),
             told_no_microphone: false,
             told_not_allowed: false,
             told_open_app: false,
@@ -753,7 +754,7 @@ impl Machine {
         }
         self.end_break(start);
         self.mic = Mic::Live;
-        self.attempt = 0;
+        self.tried.clear();
         self.rested = false;
         self.told_no_microphone = false;
         self.told_not_allowed = false;
@@ -1107,12 +1108,15 @@ impl Machine {
         list
     }
 
+    /// The best one that has not failed in this round.
+    fn untried(&self) -> Option<Option<String>> {
+        let mut list = self.candidates();
+        list.retain(|d| !self.tried.contains(d));
+        list.into_iter().next()
+    }
+
     fn open_microphone(&mut self, now: Now) {
-        let list = self.candidates();
-        let device = list
-            .get(self.attempt % list.len().max(1))
-            .cloned()
-            .flatten();
+        let device = self.untried().flatten();
         self.device = device.as_ref().map(|id| self.describe(id));
         self.on_chosen = device == self.chosen;
         self.asked.clone_from(&device);
@@ -1146,7 +1150,7 @@ impl Machine {
     /// Asks for a microphone the system holds. It stays held until real sound
     /// comes, because some systems open it and give zeros.
     fn try_held(&mut self, now: Now) {
-        self.attempt = 0;
+        self.tried.clear();
         self.open_microphone(now);
         self.mic = Mic::Held(now.boot_ms + self.limits.held_retry_ms);
     }
@@ -1157,7 +1161,7 @@ impl Machine {
         if self.hold.is_some() {
             self.try_held(now);
         } else {
-            self.attempt = 0;
+            self.tried.clear();
             self.open_microphone(now);
         }
     }
@@ -1202,14 +1206,12 @@ impl Machine {
 
     /// This microphone did not work: the next one, or a rest after the last.
     fn try_next(&mut self, now: Now) {
-        self.attempt += 1;
-        if self.attempt.is_multiple_of(self.candidates().len()) {
+        self.tried.push(self.asked.clone());
+        if self.untried().is_none() {
             if self.mic != Mic::Closed {
                 self.commands.push(Command::Close { number: None });
             }
-            self.mic = Mic::Waiting(now.boot_ms + self.limits.retry_ms);
-            // The list may be longer in the next round.
-            self.attempt = 0;
+            self.rest(now);
             self.rested = true;
             if !self.told_no_microphone {
                 self.told_no_microphone = true;
@@ -1218,6 +1220,12 @@ impl Machine {
         } else {
             self.open_microphone(now);
         }
+    }
+
+    /// No microphone is asked for until the next round, unless a new one appears.
+    fn rest(&mut self, now: Now) {
+        self.mic = Mic::Waiting(now.boot_ms + self.limits.retry_ms);
+        self.tried.clear();
     }
 
     fn set_devices(&mut self, devices: Vec<Device>, now: Now) {
@@ -1240,7 +1248,6 @@ impl Machine {
             self.device = Some(known.cloned().unwrap_or(device));
         }
         if new && self.mode == Mode::Running && matches!(self.mic, Mic::Waiting(_)) {
-            self.attempt = 0;
             self.open_microphone(now);
         }
     }
@@ -1421,7 +1428,7 @@ impl Machine {
                     self.told_not_allowed = true;
                     self.notify(Notice::MicrophoneNotAllowed);
                 }
-                self.mic = Mic::Waiting(now.boot_ms + self.limits.retry_ms);
+                self.rest(now);
             }
             OpenError::Failed => self.try_next(now),
         }
@@ -1553,10 +1560,7 @@ impl Machine {
                 self.begin_break(Reason::Microphone, now);
                 self.try_next(now);
             }
-            Mic::Waiting(until) if now_ms >= until => {
-                // `attempt` stands at the start of the list again.
-                self.open_microphone(now);
-            }
+            Mic::Waiting(until) if now_ms >= until => self.open_microphone(now),
             Mic::Held(until) if now_ms >= until => self.try_held(now),
             _ => {}
         }

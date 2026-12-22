@@ -1892,3 +1892,57 @@ fn a_stream_started_again_without_missing_anything_is_no_break() {
     s.record(1_000);
     assert!(s.gaps().is_empty(), "3 ms is how exact the stamps are");
 }
+
+#[test]
+fn a_list_that_comes_before_the_failure_skips_no_microphone() {
+    // Pulled out: the stream is lost, the list comes without it, and only then the open fails.
+    let mut s = with_usb();
+    s.lost();
+    s.event(devices(&["built-in"]));
+    s.fails(OpenError::Failed);
+    assert_eq!(s.opens, [Some("usb".into()), Some("built-in".into())]);
+    assert!(s.notices.is_empty(), "{:?}", s.notices);
+
+    // It shrinks in the middle of a round, and grows.
+    let mut s = Sim::new(Platform::Computer, Some("usb"));
+    s.event(devices(&["bad", "good", "usb"]));
+    s.opened("usb");
+    s.record(5_000);
+    s.lost();
+    s.fails(OpenError::Failed);
+    assert_eq!(s.opens.last(), Some(&Some("bad".into())));
+    s.event(devices(&["bad", "good"]));
+    s.fails(OpenError::Failed);
+    assert_eq!(s.opens.last(), Some(&Some("good".into())));
+    s.event(devices(&["new", "bad", "good"]));
+    s.fails(OpenError::Failed);
+    assert_eq!(s.opens.last(), Some(&Some("new".into())));
+    assert!(s.notices.is_empty(), "{:?}", s.notices);
+}
+
+#[test]
+fn every_microphone_is_asked_for_once_before_a_rest() {
+    let mut s = with_usb();
+    s.event(devices(&["a", "b", "usb"]));
+    s.lost();
+    for _ in 0..10 {
+        // The list changes all the time, but nothing new is in it.
+        for list in [&["b", "usb", "a"][..], &["a", "b"], &["a", "b", "usb"]] {
+            s.event(devices(list));
+        }
+        let left = s.opens.len();
+        s.fails(OpenError::Failed);
+        if s.opens.len() == left {
+            break;
+        }
+    }
+    let mut opens = s.opens.clone();
+    opens.sort();
+    assert_eq!(opens, ["a", "b", "usb"].map(|id| Some(id.to_owned())));
+    assert_eq!(s.notices, [Notice::NoMicrophone]);
+    s.clear();
+    s.silent(2_900);
+    assert!(s.opens.is_empty(), "three seconds of rest");
+    s.silent(200);
+    assert_eq!(s.opens, [Some("usb".into())]);
+}
