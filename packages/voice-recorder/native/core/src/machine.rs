@@ -317,7 +317,7 @@ pub struct Break {
 const RESTARTED_LEAST_MS: u64 = 10;
 
 /// Nothing is missed in these: a person wanted it, or the computer was off.
-fn is_rest(reason: &Reason) -> bool {
+pub(crate) fn is_rest(reason: &Reason) -> bool {
     matches!(reason, Reason::Pause | Reason::Sleep)
 }
 

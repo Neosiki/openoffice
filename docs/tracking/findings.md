@@ -46,7 +46,6 @@
 
 - **조건.** 2026-12-22에 PC와 모바일의 녹음 노트를 처음부터 끝까지 읽고 시험했다. 저장소 주인이 고른 22건은 바로 고쳤고, 아래는 확인했지만 고치지 않은 것 가운데 다시 볼 값이 있는 것이다. 괄호는 점검 번호와 볼 파일이다.
 - **보이는 것: 녹음이 빠지거나 끝났는데 까닭을 알기 어렵다.**
-  - 끊긴 채 녹음기가 꺼진 녹음을 거기서 마치면, 노트 끝에 "끊김"이 적히지 않는다(core-4, `packages/voice-recorder/native/core/src/session.rs`의 `recover`). 소리는 모두 남는다.
   - PC에서 앱 없이 10분이 지났거나 시스템이 끝낸 녹음이 목록에 보통 녹음처럼 보인다. 왜 끝났는지는 `session.json`에만 있다(pc-recorder-16, `apps/voice/src/main/unsaved.ts`).
   - Android에서 녹음하는 동안에도 앱이 Google Play 업데이트를 권하고 시작한다. 설치되면 녹음이 끊길 것이다. 실제로 해 보지는 않았다(android-35, `apps/mobile/src/renderer/home/appUpdate.ts`).
   - 디스크가 거의 찼을 때 받아쓰기 모델을 받거나 연 소리 파일을 다시 풀면 남은 공간을 보지 않아, 돌고 있던 녹음이 공간 부족으로 끝날 수 있다(pc-main-22, `packages/speech/src/store.ts`).

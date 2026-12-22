@@ -36,7 +36,9 @@
 //! has none (`disk.rs`).
 //!
 //! While a recording runs, `durationMs`, `soundUntil` and `audio` are a few
-//! seconds old; everything else is written as soon as it changes.
+//! seconds old; everything else is written as soon as it changes. While something
+//! is being missed it is written every minute all the same: how old the file is
+//! then says how long the recorder lived to miss it.
 
 use std::fs::{self, File, OpenOptions};
 use std::io::{self, BufReader, Read, Write};
@@ -46,8 +48,9 @@ use std::time::UNIX_EPOCH;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
-use crate::clock::to_iso;
+use crate::clock::{from_iso, to_iso};
 use crate::disk::{Disk, Handle, Lock, Real, patiently};
+use crate::machine::is_rest;
 use crate::opus_file::{self, Measured};
 use crate::{Error, PER_MS, Result};
 
@@ -391,7 +394,10 @@ pub(crate) fn open(dir: &Path) -> Result<Opened> {
             // another program holding the file must not stop a recording.
             let file = OpenOptions::new().write(true).open(&path);
             let _ = file.and_then(|f| {
+                // It goes on saying when the last sound came.
+                let changed = f.metadata()?.modified();
                 f.set_len(bytes)?;
+                changed.and_then(|t| f.set_modified(t))?;
                 f.sync_all()
             });
         }
@@ -565,7 +571,9 @@ pub fn recover(dir: &Path) -> Result<Session> {
     s.duration_ms = duration_ms;
     s.audio = audio;
     s.confirm_from_ms = None;
-    s.open_gap = None;
+    let open = s.open_gap.take();
+    s.gaps
+        .extend(open.and_then(|g| missed_in(dir, &sounds, duration_ms, &g)));
     s.gaps
         .iter_mut()
         .for_each(|g| g.at_ms = g.at_ms.min(duration_ms));
@@ -582,6 +590,30 @@ pub fn recover(dir: &Path) -> Result<Session> {
     Ok(s)
 }
 
+/// The break that was open in `session.json` when the recorder died: it had lived in it for a while,
+/// or sound had come back and the file did not say so yet. How long that was is only known from when
+/// the files were written, and it was a moment at the least. `None` for a pause or a sleep: in those
+/// nothing is missed.
+pub(crate) fn missed_in(
+    dir: &Path,
+    sounds: &[Sound],
+    duration_ms: u64,
+    open: &OpenGap,
+) -> Option<Gap> {
+    let behind = duration_ms.saturating_sub(open.at_ms);
+    let until = if behind > 0 {
+        last_written(dir, sounds)
+    } else {
+        written(dir, FILE)
+    };
+    let length = (until.zip(from_iso(&open.since))).map_or(0, |(t, s)| t - s - behind as i64);
+    (!is_rest(&open.reason)).then(|| Gap {
+        at_ms: open.at_ms.min(duration_ms),
+        length_ms: length.max(1) as u64,
+        reason: open.reason.clone(),
+    })
+}
+
 /// When a file of the folder was last written to, in milliseconds since 1970.
 pub(crate) fn written(dir: &Path, name: &str) -> Option<i64> {
     let changed = fs::metadata(dir.join(name)).ok()?.modified().ok()?;
@@ -596,7 +628,8 @@ fn first_written(dir: &Path, sounds: &[Sound]) -> Option<i64> {
 
 /// About when the last sound was recorded, for a folder that lost its account.
 pub(crate) fn last_written(dir: &Path, sounds: &[Sound]) -> Option<i64> {
-    written(dir, &sounds.last()?.name())
+    // One that a recorder began and died in says nothing of it.
+    written(dir, &sounds.iter().rfind(|s| s.samples > 0)?.name())
 }
 
 #[cfg(test)]
