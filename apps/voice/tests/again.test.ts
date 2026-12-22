@@ -120,6 +120,55 @@ it('asks which voices are one person on the page as soon as the new text is take
   expect(alikeGroups(open.note)[0]).toHaveLength(2)
 })
 
+it('asks on the page about an earlier new text, once a later one is undone', async () => {
+  const path = place.file('e.voicenote')
+  const doc = await place.open({ session: await place.recorded({ seconds: 4 }) })
+  await doc.save(draftOf(doc.saved), path)
+  place.speech.voices = 2
+  place.speech.allow(4)
+  doc.goOn()
+  await until('the text', () => doc.saved.transcript.state === 'done')
+  await until('the voices compared', () => doc.heard?.alike !== null)
+  const open = shownBy(doc)
+  const again = async (word: string) => {
+    place.speech.word = word
+    await doc.hearAgain('en')
+    place.speech.allow(4)
+    const text = [0, 1, 2, 3].map((i) => `${word}${i}`).join(' ')
+    await until(`the text ${word}`, () => textOf(open.note) === text)
+  }
+  // The first of them is undone and redone before its voices are compared.
+  const { hearNote } = place.speech
+  let isBusy = true
+  let waiting = 0
+  place.speech.hearNote = async (note, options) => {
+    if (note.alike !== 'only' || !isBusy) return hearNote.call(place.speech, note, options)
+    waiting++
+    await new Promise<void>((_, stopped) =>
+      options.signal.addEventListener('abort', () => stopped(options.signal.reason as Error)),
+    )
+  }
+  await again('one')
+  await until('its comparison', () => waiting === 1)
+  open.undoStep()
+  open.redoStep()
+  await open.writeDraft()
+  await until('its comparison once more', () => waiting === 2)
+  isBusy = false
+  await again('two')
+  await until('the voices of the second compared', () => {
+    const { heard } = doc
+    return heard?.alike && heard.pieces[0]!.words[0]!.text === 'two0'
+  })
+  place.speech.alike = [[1, 2]]
+  open.undoStep()
+  await open.writeDraft()
+  expect(textOf(open.note)).toBe('one0 one1 one2 one3')
+  await until('the question in the app', () => alikeGroups(doc.now).length > 0)
+  await until('some rest', () => place.speech.running === 0)
+  expect(alikeGroups(open.note)).toHaveLength(1)
+})
+
 describe('new text that is undone', () => {
   /** The whole of it is on the page. */
   async function whole(saved: boolean) {
@@ -262,13 +311,15 @@ describe('an answer about the voices of one result', () => {
     place.speech.hearNote = async (note, { signal, onRecord }) => {
       const again = place.speech.word === 'again'
       if (note.alike === 'only') {
-        comparing = place.speech.word
+        // Which of the two it is asked about, its numbers tell.
+        const isFirst = note.stretches?.[0]?.voice === 1
+        comparing = isFirst ? 'w' : 'again'
         await new Promise<void>((done, stopped) => {
           answer = done
           signal.addEventListener('abort', () => stopped(signal.reason as Error))
         }).finally(() => (comparing = null))
-        // A and B, as the second result calls them. In the first one these are B and C.
-        return onRecord({ kind: 'alike', groups: again ? [[2, 3]] : [] })
+        // A and B. What the second result calls them are B and C in the first one.
+        return onRecord({ kind: 'alike', groups: isFirst ? [[1, 2]] : [[2, 3]] })
       }
       const at = (i: number) => ({ startMs: i * 2_000, endMs: i * 2_000 + 1_900 })
       const words = ['A', 'B', 'C'].map((who, i) => ({
@@ -298,9 +349,12 @@ describe('an answer about the voices of one result', () => {
     await until('the second comparison', () => comparing === 'again')
     open.undoStep()
     expect(textOf(open.note)).toBe('wA wB wC')
-    await open.writeDraft()
+    // It comes for the second one while the first is shown, which is compared after that.
     answer()
-    await until('the end of it', () => doc.heard?.alike)
+    await open.writeDraft()
+    await until('the comparison of what is shown', () => comparing === 'w')
+    answer()
+    await until('the answer about it', () => doc.heard?.alike && comparing === null)
     const said = (id: string) =>
       open.note.transcript.turns.find(({ speaker }) => speaker === id)?.text
     expect(alikeGroups(open.note).map((group) => group.map(said).sort())).toEqual([['wA', 'wB']])

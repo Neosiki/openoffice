@@ -5,8 +5,8 @@
 import {
   absorbHeard,
   addRecord,
-  hasTextOf,
   NoteHistory,
+  resultOf,
   withRedo,
   type Heard,
   type HeardRecord,
@@ -58,9 +58,8 @@ export class OpenNote {
   private redo: Heard | null
   /** The page has taken the newest redo. It may have been undone since. */
   private tookRedo = false
-  /** What was heard for the text before a redo, and for the redo that was taken. */
-  private first: Heard | null
-  private again: Heard | null = null
+  /** Every result whose text this page has shown, by its `run`, oldest first. */
+  private readonly results = new Map<string, Heard>()
   /** Counts what the person did, to know whether more came while it was being saved. */
   private steps = 0
   /**
@@ -79,7 +78,7 @@ export class OpenNote {
   ) {
     this.history = new NoteHistory(screen.note, !screen.restored)
     this.redo = screen.redo
-    this.first = screen.heard
+    if (screen.heard) this.results.set(screen.heard.run, screen.heard)
     this.view = {
       note: screen.note,
       title: screen.title,
@@ -122,8 +121,7 @@ export class OpenNote {
 
   /** What was heard for the text that is shown: an undo goes back to the one before. */
   private get heard(): Heard | null {
-    const { again } = this
-    return again && hasTextOf(this.history.note, again) ? again : this.first
+    return resultOf(this.history.note, this.results.values())
   }
 
   get note(): VoiceNote {
@@ -289,14 +287,9 @@ export class OpenNote {
       this.redo = addRecord(begins ? null : this.redo, record)
       return this.takeRedo()
     }
-    const isAgain = this.again?.run === run
-    const heard = addRecord(
-      isAgain ? this.again : this.first?.run === run ? this.first : null,
-      record,
-    )
+    const heard = addRecord(this.results.get(run) ?? null, record)
     if (!heard) return
-    if (isAgain) this.again = heard
-    else this.first = heard
+    this.results.set(run, heard)
     // The app does the same with the text it keeps, whichever that is.
     absorbHeard(this.history, heard)
     this.show()
@@ -310,7 +303,7 @@ export class OpenNote {
     if (next === this.history.note) return
     this.redo = null
     this.tookRedo = true
-    this.again = taken
+    this.results.set(taken.run, { ...taken, isRedo: true })
     this.history.edit(next)
     this.stepped()
     // At once: only from this draft the app knows that the person has seen it.

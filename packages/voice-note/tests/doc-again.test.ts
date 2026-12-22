@@ -5,11 +5,14 @@
 import { describe, expect, it, vi } from 'vitest'
 
 import {
+  alikeGroups,
   draftOf,
   mergeSpeakers,
   NoteDoc,
   replaceTurnText,
   withRedo,
+  type HearingOrder,
+  type HearingTold,
   type NoteHost,
   type VoiceNote,
 } from '../src/index'
@@ -458,5 +461,251 @@ describe('the rest of a redo', () => {
     const next = await computer.openedAgain()
     expect([said(next.now), next.redo]).toEqual([NEW, null])
     expect(said(next.saved)).toBe(said(old))
+  })
+})
+
+/**
+ * More than one result in one opening: whatever was heard or answered belongs to the one it was
+ * ordered for, and the text the person has says which of them is the note's.
+ */
+describe('one result after another', () => {
+  // A and B are one person. Every result numbers A, B and C in another way.
+  const NUMBERS: Record<string, readonly [number, number, number]> = {
+    old: [1, 2, 3],
+    one: [1, 2, 3],
+    two: [2, 3, 1],
+  }
+  const saidBy = (run: string) => `${run}A. ${run}B. ${run}C.`
+  const asked = (note: VoiceNote) =>
+    alikeGroups(note).map((group) =>
+      group.map((id) => note.transcript.turns.find(({ speaker }) => speaker === id)?.text).sort(),
+    )
+
+  /** A saved note that was heard as `old`; `again` hears the next one and the page takes it. */
+  async function several() {
+    const computer = new Computer()
+    const runs = ['old', 'one', 'two']
+    computer.words = (_order, told) => {
+      const run = runs.shift()!
+      const [a, b, c] = NUMBERS[run]!
+      return tell(told, [
+        start(run),
+        voices(`${a}@0-3000 ${b}@3000-6000 ${c}@6000-10000`),
+        piece(0, 10_000, `${run}A.@0-2900 ${run}B.@3000-5900 ${run}C.@6000-9900`),
+      ])
+    }
+    /** Answers the comparison that is going on, truly. */
+    let answer: (() => Promise<void>) | null = null
+    computer.compare = (told) =>
+      new Promise((done) => {
+        const { stretches } = computer.orders.at(-1)!
+        const at = (ms: number) => stretches!.find(({ startMs }) => startMs === ms)!.voice
+        const groups = [[at(0), at(3000)]]
+        answer = async () => {
+          answer = null
+          await tell(told, [{ kind: 'alike', groups }])
+          done()
+        }
+        told.signal.addEventListener('abort', () => done())
+      })
+    const doc = await computer.open()
+    doc.goOn()
+    await rest()
+    await doc.save(draftOf(doc.saved), PATH)
+    doc.dirty = false
+    await rest()
+    const again = async () => {
+      await doc.hearAgain('en')
+      await vi.waitFor(() => expect(doc.redo?.nextMs).toBe(10_000))
+      await rest()
+      const taken = withRedo(doc.now, doc.redo!)
+      await doc.keepDraft(draftOf(taken), true)
+      await rest()
+      return taken
+    }
+    const answered = async () => {
+      while (answer) {
+        await answer()
+        await rest()
+      }
+    }
+    return { computer, doc, again, answered }
+  }
+
+  it('never reads the answer for one with the numbers of another', async () => {
+    const { computer, doc, again, answered } = await several()
+    const old = doc.now
+    const one = await again()
+    // Undone and redone before its voices were compared.
+    await doc.dropDraft()
+    expect(said(doc.now)).toBe(said(old))
+    await doc.keepDraft(draftOf(one), false)
+    await again()
+    expect([said(doc.now), computer.comparing]).toEqual([saidBy('two'), 1])
+    await doc.keepDraft(draftOf(one), false)
+    await answered()
+    expect(said(doc.now)).toBe(saidBy('one'))
+    expect(asked(doc.now)).toEqual([['oneA.', 'oneB.']])
+    await doc.save(draftOf(doc.now), PATH)
+    doc.dirty = false
+    await doc.close()
+    expect(asked(await computer.inFile())).toEqual([['oneA.', 'oneB.']])
+    expect(computer.folders.size).toBe(0)
+  })
+
+  it('does so neither when the new one could not become the note’s result at first', async () => {
+    const { computer, doc, again, answered } = await several()
+    computer.adoptFails = true
+    const one = await again()
+    await doc.dropDraft()
+    await rest()
+    expect([said(doc.now), computer.comparing]).toEqual([saidBy('old'), 1])
+    await doc.keepDraft(draftOf(one), false)
+    await answered()
+    expect(asked(doc.now)).toEqual([['oneA.', 'oneB.']])
+  })
+
+  it('still asks about the old text when the new one is undone, at once or later', async () => {
+    for (const later of [false, true]) {
+      const { computer, doc, again, answered } = await several()
+      expect(computer.comparing).toBe(1)
+      await again()
+      if (later) await rest()
+      await doc.dropDraft()
+      await rest()
+      await answered()
+      expect(said(doc.now)).toBe(saidBy('old'))
+      expect(asked(doc.now)).toEqual([['oldA.', 'oldB.']])
+      expect(asked(await computer.inFile())).toEqual([['oldA.', 'oldB.']])
+    }
+  })
+
+  it('still asks about the new text of the file when an undo of it is not saved', async () => {
+    const { computer, doc, again, answered } = await several()
+    const old = doc.now
+    const one = await again()
+    await doc.save(draftOf(one), PATH, true)
+    await doc.keepDraft(draftOf(old), false)
+    await rest()
+    await doc.close()
+    const next = await computer.open()
+    next.goOn()
+    await rest()
+    await answered()
+    expect(asked(next.now)).toEqual([['oneA.', 'oneB.']])
+  })
+})
+
+describe('a text that waits where it was stopped', () => {
+  /** A saved note whose redo was undone and redone; then more was recorded, and that is stopped. */
+  async function stoppedInWhatWasAdded() {
+    const page = await heardAgain({ saved: true })
+    const { computer, doc, taken } = page
+    await doc.keepDraft(draftOf(taken), true)
+    await doc.dropDraft()
+    await doc.keepDraft(draftOf(taken), false)
+    await doc.save(draftOf(taken), PATH)
+    doc.dirty = false
+    await doc.recordMore((onto) => {
+      const createdAt = '2026-12-21T06:00:00.000Z'
+      computer.folders.set('more', {
+        note: { ...onto, kind: 'append', createdAt, savedPath: null },
+      })
+      return Promise.resolve('more')
+    })
+    await doc.reload()
+    computer.words = async (_order, told) => {
+      const half = piece(10_000, 15_000, '셋.@10000-14900')
+      await tell(told, [start('third', 10_000), voices('1@0-20000'), half])
+      return forever(told)
+    }
+    doc.goOn()
+    await vi.waitFor(() => expect(said(doc.now)).toBe(`${NEW} 셋.`))
+    await doc.stopHearing()
+    return page
+  }
+
+  it('waits on when a word is corrected, also at the next opening', async () => {
+    const { computer, doc } = await stoppedInWhatWasAdded()
+    const { turns } = doc.now.transcript
+    await doc.keepDraft(draftOf(replaceTurnText(doc.now, turns[0]!.id, 'right.')), false)
+    expect(doc.hearing.state).toEqual({ kind: 'stopped' })
+    await doc.save(draftOf(doc.now), PATH)
+    doc.dirty = false
+    await rest()
+    expect(doc.hearing.state).toEqual({ kind: 'stopped' })
+    expect((await computer.inFile()).transcript.state).toBe('stopped')
+    await doc.close()
+    const orders = computer.orders.length
+    const next = await computer.openedAgain()
+    next.goOn()
+    await rest()
+    expect([next.hearing.state, computer.orders.length]).toEqual([{ kind: 'stopped' }, orders])
+  })
+
+  /** The old text was stopped halfway, heard again, and the new one is in the file. */
+  async function halfBefore(speaking: string) {
+    const computer = new Ended()
+    computer.compare = forever
+    const heard = (order: HearingOrder, told: HearingTold) => {
+      if (order.file === 'redo.json') {
+        const all = piece(0, 10_000, 'wrong.@0-4900 language.@5000-9900')
+        return tell(told, [start('again'), voices(speaking), all])
+      }
+      if (order.fromMs > 0) {
+        const rest = piece(order.fromMs, 10_000, '둘.@5000-9900')
+        return tell(told, [start('rest', order.fromMs), voices(speaking), rest])
+      }
+      const half = piece(0, 5000, '하나.@0-4900')
+      return tell(told, [start('run'), voices(speaking), half]).then(() => forever(told))
+    }
+    computer.words = heard
+    const doc = await computer.open()
+    doc.goOn()
+    await vi.waitFor(() => expect(said(doc.saved)).toBe('하나.'))
+    await doc.stopHearing()
+    await doc.save(draftOf(doc.saved), PATH)
+    const old = doc.now
+    await doc.hearAgain('en')
+    await vi.waitFor(() => expect(doc.redo?.nextMs).toBe(10_000))
+    const taken = withRedo(old, doc.redo!)
+    await doc.keepDraft(draftOf(taken), true)
+    await doc.save(draftOf(taken), PATH, true)
+    doc.dirty = false
+    await rest()
+    expect(said(await computer.inFile())).toBe(NEW)
+    return { computer, doc, old }
+  }
+
+  it.each([
+    ['one voice', '1@0-10000'],
+    ['two voices, not compared yet', '1@0-5000 2@5000-10000'],
+  ])('is alone in the note and in its file when it comes back (%s)', async (_, speaking) => {
+    const { computer, doc, old } = await halfBefore(speaking)
+    await doc.keepDraft(draftOf(old), false)
+    expect([said(doc.now), doc.hearing.state]).toEqual(['하나.', { kind: 'stopped' }])
+    await doc.save(draftOf(old), PATH)
+    doc.dirty = false
+    await rest()
+    expect(doc.hearing.state).toEqual({ kind: 'stopped' })
+    expect([said(doc.now), said(await computer.inFile())]).toEqual(['하나.', '하나.'])
+    await doc.goOnHearing()
+    await vi.waitFor(() => expect(said(doc.now)).toBe(OLD))
+    await rest()
+    expect(said(await computer.inFile())).toBe(OLD)
+  })
+
+  it('is alone as well after a crash, and goes on from where it was', async () => {
+    const { computer, doc, old } = await halfBefore('1@0-5000 2@5000-10000')
+    await doc.keepDraft(draftOf(old), false)
+    await doc.close({ keepDrafts: true })
+    const next = await computer.openedAgain()
+    next.goOn()
+    await rest()
+    expect([said(next.now), said(next.saved)]).toEqual(['하나.', NEW])
+    expect(next.hearing.state).toEqual({ kind: 'stopped' })
+    await next.goOnHearing()
+    await vi.waitFor(() => expect(said(next.now)).toBe(OLD))
+    expect(said(next.saved)).toBe(NEW)
   })
 })

@@ -4,10 +4,10 @@
  */
 import {
   absorbHeard,
-  hasTextOf,
   DocError,
   draftOf,
   NoteHistory,
+  resultOf,
   withRedo,
   writeNoteToSend,
   type Heard,
@@ -98,9 +98,8 @@ export class VoiceDocument implements NoteBookForAi {
   private readonly stops: (() => void)[] = []
   private open: OpenDoc | null = null
   private history: NoteHistory | null = null
-  /** What was heard for the text before a redo, and for the redo that was taken. */
-  private first: Heard | null = null
-  private again: Heard | null = null
+  /** Every result whose text was shown, by its `run`, oldest first. */
+  private results = new Map<string, Heard>()
   /** The newest redo was taken. It may have been undone since. */
   private tookRedo = false
   private steps = 0
@@ -223,8 +222,7 @@ export class VoiceDocument implements NoteBookForAi {
       // One that the note goes on with, or the redo that was taken, whichever text is shown.
       const { heard } = doc
       if (!heard) return
-      if (this.again?.run === heard.run) this.again = heard
-      else this.first = heard
+      this.results.set(heard.run, heard)
       if (this.history) absorbHeard(this.history, heard)
       this.showNote()
     })
@@ -238,8 +236,8 @@ export class VoiceDocument implements NoteBookForAi {
   private read(): void {
     const { doc } = this.open!
     this.history = new NoteHistory(doc.now, doc.edited === null)
-    this.first = doc.heardNow
-    this.again = null
+    const { heardNow } = doc
+    this.results = new Map(heardNow && [[heardNow.run, heardNow]])
     this.tookRedo = this.apart = false
     this.marked = null
     this.takeRedo()
@@ -248,8 +246,7 @@ export class VoiceDocument implements NoteBookForAi {
 
   /** What was heard for the text that is shown: an undo goes back to the one before. */
   private get heard(): Heard | null {
-    const { again, history } = this
-    return again && history && hasTextOf(history.note, again) ? again : this.first
+    return this.history && resultOf(this.history.note, this.results.values())
   }
 
   private get view(): NoteView | null {
@@ -506,7 +503,7 @@ export class VoiceDocument implements NoteBookForAi {
     const next = withRedo(history.note, redo)
     if (next === history.note) return
     this.tookRedo = true
-    this.again = redo
+    this.results.set(redo.run, { ...redo, isRedo: true })
     history.edit(next)
     this.stepped()
     // At once: only from this draft `doc` knows that the person has seen it.
