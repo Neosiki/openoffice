@@ -1,7 +1,7 @@
 # 0260. 스캔을 묶음으로 기기에 남기고, 책 모드는 앱의 카메라 화면과 기기 안 처리 엔진 하나로 한다
 
 - 날짜: 2026-12-22
-- 상태: 확정(저장소 주인). 구현됨, Android 실기기·iOS 시험 빌드·실물 책 사진 조율 남음
+- 상태: 확정(저장소 주인). 구현됨, Android 태블릿 실기기 확인함, 휴대폰 실기기·iOS 시험 빌드·실물 책 사진 조율 남음
 - 관련 결정: [0180](0180-mobile-scope-and-design-system.md), [0185](0185-mobile-v1-pdf-tools-and-shared-ops.md), [0193](0193-mobile-v2-base-floating-row-and-test-app.md), [0194](0194-mobile-v2-track-owner-decisions.md), [0197](0197-mobile-backup-exclusion-vault-recovery.md), [0211](0211-mobile-first-run-access-guide.md)
 - 관련 계획: [scan-upgrade.md](../../plans/scan-upgrade.md), [mobile-v2/scan.md](../../plans/mobile-v2/scan.md)
 
@@ -37,5 +37,5 @@
 
 - 1단계(묶음 저장소·검토 고치기·저장 설정과 기억·이름 칩·결과 화면 복사/[AI에게 묻기]·PDF 편집기 스캔해서 넣기·PDF 도구 스캔 PDF 글자 인식·앱 바로가기·B5)와 2단계(엔진 책 기능·JNI/C ABI 다리·Android/iOS 책 카메라·검토 화면 책 기능)가 구현됐다.
 - Android에 `android.permission.CAMERA`가 추가되어 첫 실행 접근 안내(22개 언어), `PRIVACY.md`, `README.md`/`README.en.md`를 갱신했다. 사진은 기기 밖으로 나가지 않으며 ML Kit 지표 고지(결정 0194)는 그대로다. Google Play 데이터 보안 신고 갱신 초안을 `docs/plans/scan-upgrade.md` 7.1절에 남겼다.
-- Android 실기기 종합 확인, 저장소 밖 실물 책 사진으로 엔진 조율값 맞추기, iOS TestFlight 확인 뒤 `bookScanIos` 켜기가 남아 있다.
+- Galaxy Tab S7+ 확인을 마쳤다. 쪽을 실제로 넘길 때의 촬영과 휴대폰 실기기 확인, 저장소 밖 실물 책 사진으로 엔진 조율값 맞추기, iOS TestFlight 확인 뒤 `bookScanIos` 켜기가 남아 있다.
 - 실물 책 사진은 저작권 문제로 저장소에 넣지 않고, 자동 시험은 코드로 합성한 그림만 쓴다.

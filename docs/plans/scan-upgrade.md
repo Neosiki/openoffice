@@ -1,6 +1,6 @@
 # 모바일 문서 스캔 고도화 계획
 
-상태: **구현됨(2026-12-22), 사람 확인 남음: Android 실기기, iOS 시험 빌드, 실물 책 사진으로 조율** · 결정 [0260](../tracking/decisions/0260-mobile-scan-bundles-and-book-camera.md) · 바탕 설계: [mobile-v2/scan.md](mobile-v2/scan.md), [mobile-scope.md](mobile-scope.md), [mobile-design-system.md](mobile-design-system.md), [결정 0194](../tracking/decisions/0194-mobile-v2-track-owner-decisions.md).
+상태: **구현됨(2026-12-22), Android 태블릿 실기기 확인함. 사람 확인 남음: 쪽 넘김 촬영·휴대폰 실기기, iOS 시험 빌드, 실물 책 사진으로 조율** · 결정 [0260](../tracking/decisions/0260-mobile-scan-bundles-and-book-camera.md) · 바탕 설계: [mobile-v2/scan.md](mobile-v2/scan.md), [mobile-scope.md](mobile-scope.md), [mobile-design-system.md](mobile-design-system.md), [결정 0194](../tracking/decisions/0194-mobile-v2-track-owner-decisions.md).
 
 ---
 
@@ -228,7 +228,7 @@ Android에 카메라 권한(`android.permission.CAMERA`, 책 모드 전용)을 �
 
 ### 사람 확인 (남음)
 
-- **Android 실기기**: Galaxy Tab S7+와 Galaxy S21에 CI APK를 깔아 [문서]·[책]·이어 하기·저장 설정·결과 화면·PDF 넣기·PDF 도구 글자 인식·앱 바로가기·권한 거절을 확인한다. 기기 파일은 전후 목록을 견줘 새로 생긴 이름만 지운다.
+- **Android 실기기**: Galaxy Tab S7+에서는 시험 앱으로 12개 항목을 확인했다(2026-12-22, 결함 3건을 고쳐 다시 확인). 남은 것은 쪽을 실제로 넘길 때 한 장씩 찍히는지와, 휴대폰 크기(Galaxy S21)에서 [문서]·[책]·이어 하기·저장 설정·결과 화면·PDF 넣기·PDF 도구 글자 인식·앱 바로가기·권한 거절이다. 기기 파일은 전후 목록을 견줘 새로 생긴 이름만 지운다.
 - **실물 책 사진으로 조율**: 탭·폰으로 찍은 실제 책 사진을 저장소 밖 폴더에 두고 12절 조율값을 맞춘다. 사진과 결과 그림은 저장소·PR·이슈에 올리지 않는다.
 - **iOS 시험 빌드**: TestFlight 시험 빌드를 올려 iPhone에서 책 모드를 확인한 뒤 `bookScanIos`를 켠다(8절).
 - **Google Play 데이터 보안 신고**: 7.1절 초안대로 Play Console에서 카메라 권한 추가를 반영해 확인한다.
