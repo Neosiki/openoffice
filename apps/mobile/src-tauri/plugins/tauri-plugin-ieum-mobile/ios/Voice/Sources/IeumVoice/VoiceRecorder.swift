@@ -342,7 +342,15 @@ final class VoiceRecorder {
         settle()
         board.take(Self.alerts + ["stopped"])
         if !endedByScreen {
-            put("ended", line["reason"] as? String == "disk" ? "ended-disk" : "ended")
+            switch line["reason"] as? String {
+            case "disk": put("ended", "ended-disk")
+            case "person": put("ended", "ended")
+            default:
+                // The recorder gave up: nobody finished it. The words Android has for it.
+                let note = VoiceNote(
+                    title: texts("open-app"), text: texts("ended-disk-text"), loud: true)
+                board.put("ended", note, after: 0, session: session)
+            }
         }
         told(line)
     }

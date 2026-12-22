@@ -308,6 +308,21 @@ describe('voice notes in the iPhone project', () => {
     expect(without()).toEqual(TODAY)
   })
 
+  it('says that a recording is finished only when a person finished it', () => {
+    const swift = read(VOICE, 'Sources/IeumVoice/VoiceRecorder.swift')
+    const over = swift.slice(
+      swift.indexOf('private func over('),
+      swift.indexOf('private func listen('),
+    )
+    expect(over).toMatch(/case "disk": put\("ended", "ended-disk"\)/)
+    expect(over).toMatch(/case "person": put\("ended", "ended"\)/)
+    // The words of Android: the title says that it stopped, the text that nothing is lost.
+    expect(over).toMatch(
+      /default:[\s\S]*?VoiceNote\(\s*title: texts\("open-app"\), text: texts\("ended-disk-text"\)/,
+    )
+    expect(over.match(/"ended"\)/g)).toHaveLength(1)
+  })
+
   it('compiles them into no other build', () => {
     const own = ['IeumVoicePlugin.swift', 'IeumHearingPlugin.swift']
     for (const file of own) {
