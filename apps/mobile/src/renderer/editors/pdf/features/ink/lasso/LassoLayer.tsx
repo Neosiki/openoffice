@@ -26,6 +26,7 @@ import type { LassoMenuAnchor } from './LassoMenu'
 import {
   IDENTITY,
   applyAffine,
+  keepOnPage,
   rotationAbout,
   scalingAbout,
   translation,
@@ -157,16 +158,18 @@ function ghostPaths(sel: LassoSelection, page: PdfFeaturePage): GhostPath[] {
   const unit = page.geom.userUnit ?? 1
   const out: GhostPath[] = []
   for (const s of sel.strokes) {
-    const pts: number[] = []
-    for (let i = 0; i + 1 < s.points.length; i += 2)
-      pts.push(...pdfToView(page.geom, s.points[i]!, s.points[i + 1]!))
-    out.push({
-      points: pts,
-      closed: false,
-      color: cssRgb(s.color),
-      width: s.width * unit,
-      box: false,
-    })
+    for (const line of [s.points, ...(s.heads ?? [])]) {
+      const pts: number[] = []
+      for (let i = 0; i + 1 < line.length; i += 2)
+        pts.push(...pdfToView(page.geom, line[i]!, line[i + 1]!))
+      out.push({
+        points: pts,
+        closed: false,
+        color: cssRgb((s.unstroked && s.fill) || s.color),
+        width: s.width * unit,
+        box: false,
+      })
+    }
   }
   for (const b of sel.boxes) {
     const [x0, y0] = pdfToView(page.geom, b.rect[0], b.rect[1])
@@ -305,7 +308,8 @@ export function LassoLayer(props: LassoLayerProps) {
       paintLoop(g.points)
       return
     }
-    setPreview(gestureTransform(g, viewPoint(e)))
+    const { bounds: picked, page: on } = propsRef.current
+    setPreview(keepOnPage(gestureTransform(g, viewPoint(e)), picked, on.geom))
   }
 
   const onPointerUp = (e: ReactPointerEvent<SVGSVGElement>) => {

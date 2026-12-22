@@ -20,6 +20,8 @@ export const de = {
   pdfTextCannotDraw: 'Diese Zeichen können nicht hinzugefügt werden: {chars}',
   pdfTextFontSubstituted: 'Diese Zeichen werden in einer anderen Schrift dargestellt: {chars}',
   pdfTextScannedPage: 'Diese Seite enthält keinen Text. Sie können nur neuen Text hinzufügen.',
+  pdfTextFailed:
+    'Der Text konnte nicht in das Dokument eingefügt werden. Ihre Eingabe ist noch da; bitte versuchen Sie es erneut.',
   pdfTextNoMatch: 'Dieser Text kann nicht bearbeitet werden: Er wurde im Dokument nicht gefunden.',
   pdfTextOverflow: 'Der bearbeitete Text würde den Text darunter überlappen. Bitte kürzen Sie ihn.',
   pdfTextSelectionEdit: 'Text bearbeiten',

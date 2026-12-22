@@ -37,7 +37,7 @@ import {
 } from '../../hwpPageSelectionModel'
 import { selectionQuads, textRunsOf, type TextRun } from '../features/annot/textRuns'
 import type { PdfPageLayout } from './layout'
-import { pdfPageGeom, type PdfOpenedDocument } from './model'
+import type { PageGeom, PdfOpenedDocument } from './model'
 import {
   allTextRange,
   clientToPdf,
@@ -88,7 +88,8 @@ interface Props {
   scrollRef: RefObject<HTMLDivElement | null>
   model: PdfOpenedDocument
   layout: PdfPageLayout
-  rotationDeltas?: ReadonlyMap<number, number>
+  /** The viewer's own page geometry (unsaved rotation and margin included). */
+  geomOf: (pageIndex: number) => PageGeom
   options: PdfSelectionOptions
 }
 
@@ -120,7 +121,7 @@ async function readPageTextRuns(page: PDFPageProxy): Promise<TextRun[]> {
   return textRunsOf(items, styles)
 }
 
-export function PdfTextSelection({ scrollRef, model, layout, rotationDeltas, options }: Props) {
+export function PdfTextSelection({ scrollRef, model, layout, geomOf, options }: Props) {
   const { enabled, modeKey, lang } = options
   const [selection, setSelection] = useState<Selection | null>(null)
   const [menuVisible, setMenuVisible] = useState(false)
@@ -139,8 +140,8 @@ export function PdfTextSelection({ scrollRef, model, layout, rotationDeltas, opt
   const generation = useRef(0)
   const runCache = useRef(new Map<number, Promise<readonly TextRun[]>>())
   const grip = useRef<{ id: number; edge: 'start' | 'end'; dx: number; dy: number } | null>(null)
-  const geometry = useRef(rotationDeltas)
-  geometry.current = rotationDeltas
+  const geometry = useRef(geomOf)
+  geometry.current = geomOf
   const noTextRef = useRef(options.onNoTextAtHold)
   noTextRef.current = options.onNoTextAtHold
   const penRef = useRef({ on: options.pen === true, onHold: options.onPenHold })
@@ -224,7 +225,7 @@ export function PdfTextSelection({ scrollRef, model, layout, rotationDeltas, opt
       const active = current.current
       const page = pageElement(surface, p.pageIndex)
       if (!p.word || !active || !page) return
-      const geom = pdfPageGeom(model, p.pageIndex, geometry.current?.get(p.pageIndex))
+      const geom = geometry.current(p.pageIndex)
       const at = clientToPdf(geom, page.getBoundingClientRect(), p.latestX, p.latestY)
       const caret = selectionCaret(active.runs, ...at)
       if (caret) publish({ ...active, range: extendWord(p.word, caret) })
@@ -264,7 +265,7 @@ export function PdfTextSelection({ scrollRef, model, layout, rotationDeltas, opt
         p.held = true
         setMenuVisible(false)
         const request = ++generation.current
-        const geom = pdfPageGeom(model, pageIndex, geometry.current?.get(pageIndex))
+        const geom = geometry.current(pageIndex)
         const at = clientToPdf(geom, page.getBoundingClientRect(), p.x, p.y)
         void runs.then((list) => {
           if (request !== generation.current || page !== pageElement(surface, pageIndex)) return
@@ -398,7 +399,7 @@ export function PdfTextSelection({ scrollRef, model, layout, rotationDeltas, opt
       if (!selected) continue
       const { range, runs } = selected
       const box = page.getBoundingClientRect()
-      const geom = pdfPageGeom(model, pageIndex, rotationDeltas?.get(pageIndex))
+      const geom = geomOf(pageIndex)
       const scale = box.width / geomDispSize(geom).width
       const offsetX = box.left - left
       const offsetY = box.top - top
@@ -421,7 +422,7 @@ export function PdfTextSelection({ scrollRef, model, layout, rotationDeltas, opt
       }
     }
     setVisual({ layout: edges, width, height, highlights })
-  }, [layout, model, revision, rotationDeltas, scrollRef, selection])
+  }, [geomOf, layout, revision, scrollRef, selection])
 
   const showMenu = enabled && menuVisible && !!visual?.layout
   useLayoutEffect(() => {
@@ -506,7 +507,7 @@ export function PdfTextSelection({ scrollRef, model, layout, rotationDeltas, opt
     if (!drag || drag.id !== event.pointerId || !active || !scroll) return
     const page = pageElement(scroll, active.pageIndex)
     if (!page) return
-    const geom = pdfPageGeom(model, active.pageIndex, rotationDeltas?.get(active.pageIndex))
+    const geom = geomOf(active.pageIndex)
     const at = clientToPdf(
       geom,
       page.getBoundingClientRect(),

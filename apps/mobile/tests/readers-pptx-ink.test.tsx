@@ -1032,6 +1032,41 @@ describe('PPTX ink UI flow, non-modal sheet, gestures, and tablet layout', () =>
   )
 
   it(
+    'keeps the slide while the pen writes and a palm moves beside it',
+    async () => {
+      await mountPptx('edit')
+      const layer = byTestId('pptx-ink-layer')!
+      const stage = byTestId('pptx-stage')!
+      const at = (type: string, el: Element, pointerId: number, kind: string, x: number) =>
+        dispatchPointer(el, type, { pointerId, pointerType: kind, clientX: x, clientY: 100 })
+      const swipe = (pointerId: number) => {
+        at('pointerdown', stage, pointerId, 'touch', 300)
+        at('pointermove', stage, pointerId, 'touch', 150)
+        at('pointerup', stage, pointerId, 'touch', 100)
+      }
+      // the palm rests first; the pen comes down and the palm slides and lifts
+      at('pointerdown', stage, 40, 'touch', 300)
+      at('pointerdown', layer, 41, 'pen', 100)
+      at('pointermove', stage, 40, 'touch', 150)
+      at('pointerup', stage, 40, 'touch', 100)
+      swipe(42)
+      // two contacts of a hand do not zoom either
+      at('pointerdown', stage, 43, 'touch', 300)
+      at('pointerdown', stage, 44, 'touch', 340)
+      at('pointermove', stage, 44, 'touch', 500)
+      expect(stage.getAttribute('data-zoomed')).toBeNull()
+      at('pointerup', stage, 43, 'touch', 300)
+      at('pointerup', stage, 44, 'touch', 500)
+      expect(byTestId('pptx-position')!.textContent).toBe('1 / 5')
+      at('pointerup', layer, 41, 'pen', 100)
+      // with the pen away a finger turns the slide
+      swipe(45)
+      expect(byTestId('pptx-position')!.textContent).toBe('2 / 5')
+    },
+    SLOW,
+  )
+
+  it(
     'keeps side-by-side notes layout on tablets (>=840px) while drawing',
     async () => {
       await mountPptx('edit', 1024)

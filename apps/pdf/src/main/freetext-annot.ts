@@ -29,7 +29,7 @@ import {
   PDFString,
 } from 'pdf-lib'
 import type { PDFDocument, PDFObject, PDFPage } from 'pdf-lib'
-import { appendAnnot, pdfDateString, stringAsRead } from './annot-write'
+import { appendAnnot, pdfDateString, pdfTextOf, setRewriteText, stringAsRead } from './annot-write'
 import { fontCoversText, mappedGlyph } from './font-cmap'
 import { isTruetype } from './font-locate'
 import { identityCffCharset, subsetTtf } from './font-subset'
@@ -357,26 +357,53 @@ const ROTATION_MATRIX: Record<number, number[] | undefined> = {
   270: [0, -1, 1, 0, 0, 0],
 }
 
-/** The appearance's content stream: lines wrapped to the box, top to bottom */
+/** The box's text wrapped to its width with the face it is drawn in */
+function layoutLines(d: FreeTextDrawing, face: EmbeddedFace, width: number): string[] {
+  const { tables, bytes } = face
+  const advancePt = (s: string) => {
+    let w = 0
+    for (const ch of s) w += tables.advance(mappedGlyph(bytes, ch.codePointAt(0)!))
+    return (w / tables.upm) * d.fontSize
+  }
+  const inner = Math.max(1, width - 2 * FREETEXT_PADDING_PT)
+  return d.text
+    .replace(/\r\n?/g, '\n')
+    .split('\n')
+    .flatMap((p) => (p.trim() ? wrapTextMeasured(p, inner, advancePt) : ['']))
+}
+
+/**
+ * How much taller the box must be for `lineCount` lines, 0 when they fit. The screen
+ * measures with the browser's fonts, and one char outside the chosen font moves the whole
+ * text to a wider fallback face here, so there can be more lines than the box was made for.
+ */
+function missingHeight(lineCount: number, fontSize: number, height: number): number {
+  const text = lineCount * fontSize * FREETEXT_LINE_HEIGHT
+  // a tight box keeps its size as long as every line lies inside it
+  if (FREETEXT_PADDING_PT + text <= height + 0.01) return 0
+  return round2(text + 2 * FREETEXT_PADDING_PT - height)
+}
+
+/** The rect grown by `extra` on the side that is the bottom on screen for the page's rotation */
+function grownDown(rect: readonly number[], rotate: number, extra: number): number[] {
+  const [x1, y1, x2, y2] = rect as [number, number, number, number]
+  if (rotate === 90) return [x1, y1, round2(x2 + extra), y2]
+  if (rotate === 180) return [x1, y1, x2, round2(y2 + extra)]
+  if (rotate === 270) return [round2(x1 - extra), y1, x2, y2]
+  return [x1, round2(y1 - extra), x2, y2]
+}
+
+/** The appearance's content stream: the laid-out lines, top to bottom */
 function appearanceOps(
   d: FreeTextDrawing,
   face: EmbeddedFace,
   syntheticBold: boolean,
+  lines: readonly string[],
   width: number,
   height: number,
 ): string {
   const { tables, bytes } = face
   const size = d.fontSize
-  const advancePt = (s: string) => {
-    let w = 0
-    for (const ch of s) w += tables.advance(mappedGlyph(bytes, ch.codePointAt(0)!))
-    return (w / tables.upm) * size
-  }
-  const inner = Math.max(1, width - 2 * FREETEXT_PADDING_PT)
-  const lines = d.text
-    .replace(/\r\n?/g, '\n')
-    .split('\n')
-    .flatMap((p) => (p.trim() ? wrapTextMeasured(p, inner, advancePt) : ['']))
   const pitch = size * FREETEXT_LINE_HEIGHT
   // The baseline sits where CSS puts it with this line-height: half the leading,
   // then the ascent (hhea, as browsers read it)
@@ -464,13 +491,20 @@ export async function writeFreeTextAnnots(
     const { page, drawing: d } = items[index]!
     const ctx = pdfDoc.context
     const [x1, y1, x2, y2] = d.rect.map(round2) as [number, number, number, number]
-    const rect = [Math.min(x1, x2), Math.min(y1, y2), Math.max(x1, x2), Math.max(y1, y2)]
-    const w = rect[2]! - rect[0]!
-    const h = rect[3]! - rect[1]!
+    let rect = [Math.min(x1, x2), Math.min(y1, y2), Math.max(x1, x2), Math.max(y1, y2)]
     const rotate = pageRotation(page)
-    const [vw, vh] = rotate % 180 === 0 ? [w, h] : [h, w]
+    /** Width and height of the box as shown */
+    const shown = (): [number, number] => {
+      const w = rect[2]! - rect[0]!
+      const h = rect[3]! - rect[1]!
+      return rotate % 180 === 0 ? [w, h] : [h, w]
+    }
+    const lines = layoutLines(d, face, shown()[0])
+    const extra = missingHeight(lines.length, d.fontSize, shown()[1])
+    if (extra > 0) rect = grownDown(rect, rotate, extra)
+    const [vw, vh] = shown()
     const matrix = ROTATION_MATRIX[rotate]
-    const ap = ctx.stream(appearanceOps(d, face, syntheticBold, vw, vh), {
+    const ap = ctx.stream(appearanceOps(d, face, syntheticBold, lines, vw, vh), {
       Type: 'XObject',
       Subtype: 'Form',
       BBox: [0, 0, vw, vh],
@@ -508,6 +542,7 @@ export async function writeFreeTextAnnots(
         annot.set(PDFName.of('CreationDate'), stringAsRead(d.creationDateRaw))
       }
       annot.set(PDFName.of('M'), PDFString.of(pdfDateString(opts.nowMs ?? Date.now())))
+      setRewriteText(annot, { subjectRaw: d.subjectRaw, nameRaw: d.nameRaw })
     } else {
       annot.set(PDFName.of('T'), PDFHexString.fromText(opts.author || DEFAULT_AUTHOR))
     }
@@ -557,10 +592,6 @@ export interface SavedFreeTextAnnot {
 const FONT_ID_OF = Object.fromEntries(
   Object.entries(FREETEXT_FONT_NAMES).map(([id, name]) => [name, id as FreeTextFontId]),
 ) as Record<string, FreeTextFontId | undefined>
-
-function textOf(obj: PDFObject | undefined): string | undefined {
-  return obj instanceof PDFString || obj instanceof PDFHexString ? obj.decodeText() : undefined
-}
 
 const numberOf = (obj: PDFObject | undefined): number | undefined =>
   obj instanceof PDFNumber && Number.isFinite(obj.asNumber()) ? obj.asNumber() : undefined
@@ -648,14 +679,14 @@ export function readFreeTextAnnots(pdfDoc: PDFDocument, pageIndex: number): Save
       pageIndex,
       objNum: ref.objectNumber,
       rect: [Math.min(x1, x2), Math.min(y1, y2), Math.max(x1, x2), Math.max(y1, y2)],
-      text: textOf(dict.lookup(PDFName.of('Contents'))) ?? '',
+      text: pdfTextOf(dict.lookup(PDFName.of('Contents'))) ?? '',
       ours: ownStyle(dict),
-      da: parseDefaultAppearance(textOf(dict.lookup(PDFName.of('DA')))),
+      da: parseDefaultAppearance(pdfTextOf(dict.lookup(PDFName.of('DA')))),
       hasReplies: repliedTo.has(ref.objectNumber),
     }
-    const author = textOf(dict.lookup(PDFName.of('T')))
+    const author = pdfTextOf(dict.lookup(PDFName.of('T')))
     if (author !== undefined) item.authorRaw = author
-    const created = textOf(dict.lookup(PDFName.of('CreationDate')))
+    const created = pdfTextOf(dict.lookup(PDFName.of('CreationDate')))
     if (created !== undefined) item.creationDateRaw = created
     out.push(item)
   }

@@ -19,6 +19,7 @@ export const he = {
   pdfTextCannotDraw: 'לא ניתן להוסיף את התווים האלה: {chars}',
   pdfTextFontSubstituted: 'התווים האלה יוצגו בגופן אחר: {chars}',
   pdfTextScannedPage: 'בעמוד הזה אין טקסט. אפשר רק להוסיף טקסט חדש.',
+  pdfTextFailed: 'לא ניתן היה להכניס את הטקסט למסמך. מה שהוקלד עדיין כאן; נסו שוב.',
   pdfTextNoMatch: 'לא ניתן לערוך את הטקסט הזה: הוא לא נמצא במסמך.',
   pdfTextOverflow: 'הטקסט הערוך יחפוף לטקסט שמתחתיו. נא לקצר אותו.',
   pdfTextSelectionEdit: 'עריכת טקסט',

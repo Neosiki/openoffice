@@ -76,13 +76,13 @@ export const ms = {
   homeHelpInkBody6:
     'Bulatkan tulisan dengan [Laso] untuk memilihnya. Seret pilihan untuk mengalihkannya, dan guna pemegangnya untuk mengubah saiz atau memutar. Menunya menukar warna dan ketebalan, dan ada Salin, Potong, Tampal dan Padam.',
   homeHelpInkBody7:
-    'Dengan [Kotak teks] dihidupkan, ketik tempat kosong untuk menambah kotak teks anotasi. Seret kotak untuk mengalihkannya dan ketik untuk menyuntingnya. Mengetik teks dokumen menyunting teks itu di tempatnya. Jika apl lain mengubah kotak dan melukisnya semula dengan fonnya sendiri, teks tulisan bukan Latin seperti Korea atau Cina mungkin kelihatan rosak.',
+    'Dengan [Kotak teks] dihidupkan, ketik tempat kosong untuk menambah kotak teks anotasi. Seret kotak untuk mengalihkannya dan ketik untuk menyuntingnya. Mengetik teks dokumen menyunting teks itu di tempatnya. Kotak teks menerima tulisan Korea, huruf Latin asas dan angka; aksara lain ditolak apabila anda selesai menaip.',
   homeHelpInkBody8:
     '[Tulis dengan zum] pada bar membuka jalur tulisan besar untuk satu kotak pada halaman; ketik sekali lagi untuk menutupnya. Apa yang anda tulis di situ masuk ke dalam kotak dalam saiz kecil, dan [Tempat seterusnya] beralih ke tempat anda menyambung.',
   homeHelpInkBody9:
     '[Bentuk] melukis bentuk yang terakhir anda gunakan (mula-mula segi empat); ketik sekali lagi untuk memilih segi empat, bulatan, garisan atau anak panah. Dalam [Menu pen], hidupkan [Kemaskan bentuk] dan bentuk yang dilukis akan diluruskan apabila anda berhenti seketika di hujung. Hidupkan [Buat asal dengan ketikan jari] untuk buat asal dengan ketikan dua jari dan buat semula dengan tiga jari.',
   homeHelpInkBody10:
-    'Anda juga boleh menulis dalam mod bacaan: letakkan pen pada halaman dan ia terus menulis dengan alat terakhir anda. Jari masih menatal dan mengezum. Tekanan pendek pen membuka pautan atau mula mengisi medan borang; tekanan lama memilih teks. Dokumen yang ditandatangani dengan sijil tidak boleh terus ditulis; ketik [Sunting] dahulu.',
+    'Anda juga boleh menulis dalam mod bacaan: letakkan pen pada halaman dan ia terus menulis dengan pen atau penyerlah terakhir anda. Jari masih menatal dan mengezum. Tekanan pendek pen membuka pautan atau mula mengisi medan borang; tekanan lama memilih teks. Dokumen yang ditandatangani dengan sijil tidak boleh terus ditulis; ketik [Sunting] dahulu.',
   homeHelpInkBody11:
     '[⋯] > [Susun halaman] > [Tambah jidar] memberi ruang menulis di kanan atau bawah halaman, dalam tiga saiz ([Sempit], [Sederhana], [Lebar]), untuk [Halaman ini] atau [Semua halaman]. [Buang jidar] bertanya dahulu jika ada sesuatu dalam jidar.',
   homeHelpInkBody12:

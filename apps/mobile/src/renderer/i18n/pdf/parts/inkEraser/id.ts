@@ -9,4 +9,5 @@ export const id = {
   pdfInkEraserFilterPen: 'Pena saja',
   pdfInkEraserFilterHighlighter: 'Stabilo saja',
   pdfInkEraserMemoSkipped: 'Ketuk sorotan bercatatan untuk menghapusnya',
+  pdfInkEraserRepliedWhole: 'Tulisan tangan yang memiliki balasan selalu dihapus utuh',
 } as const satisfies Record<keyof typeof zh, string>

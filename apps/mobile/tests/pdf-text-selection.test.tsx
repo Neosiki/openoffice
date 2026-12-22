@@ -3,7 +3,7 @@ import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { PdfTextSelection } from '../src/renderer/editors/pdf/view/PdfTextSelection'
 import { computePageLayout } from '../src/renderer/editors/pdf/view/layout'
-import type { PdfOpenedDocument } from '../src/renderer/editors/pdf/view/model'
+import { pdfPageGeom, type PdfOpenedDocument } from '../src/renderer/editors/pdf/view/model'
 import { textRunsOf } from '../src/renderer/editors/pdf/features/annot/textRuns'
 import {
   rangeText,
@@ -82,6 +82,7 @@ function mount(
           scrollRef={scroll}
           model={model}
           layout={layout}
+          geomOf={(i) => pdfPageGeom(model, i)}
           options={{
             lang: 'en',
             enabled,
@@ -174,6 +175,7 @@ describe('direct PDF text selection', () => {
             scrollRef={scroll}
             model={fixture()}
             layout={layout}
+            geomOf={(i) => pdfPageGeom(fixture(), i)}
             options={{ lang: 'en', enabled: true, modeKey: 'view', pen: true, onPenHold }}
           />
         </>,

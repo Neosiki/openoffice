@@ -46,6 +46,8 @@ export interface SlideGestureOptions {
   readonly singlePointer?: SlideSinglePointerMode
   /** The screen language runs from the right: left and right swap. */
   readonly rtl: boolean
+  /** A pen is writing right now: other touches (a resting palm) neither turn nor zoom. */
+  readonly penDown?: () => boolean
   readonly onNext: () => void
   readonly onPrev: () => void
   /** Two fingers are zooming / no longer are. */
@@ -206,7 +208,18 @@ export function useSlideGestures(options: SlideGestureOptions): SlideGestures {
     pan.current = { from, x: viewRef.current.x, y: viewRef.current.y }
   }
 
+  /** A palm on the stage while a pen writes: what it began is dropped, for good. */
+  const isPalm = (e: PointerEvent<HTMLElement>): boolean => {
+    if (e.pointerType !== 'touch' || !optionsRef.current.penDown?.()) return false
+    pointers.current.clear()
+    gesture.current = null
+    pan.current = null
+    setPinch(null)
+    return true
+  }
+
   const end = (e: PointerEvent<HTMLElement>, cancelled: boolean) => {
+    if (isPalm(e)) return
     if (!pointers.current.has(e.pointerId)) return
     pointers.current.delete(e.pointerId)
     const left = [...pointers.current.values()]
@@ -249,6 +262,7 @@ export function useSlideGestures(options: SlideGestureOptions): SlideGestures {
     stageRef,
     handlers: {
       onPointerDown(e) {
+        if (isPalm(e)) return
         const p = point(e)
         const mode = singleMode()
         pointers.current.set(e.pointerId, p)
@@ -278,7 +292,7 @@ export function useSlideGestures(options: SlideGestureOptions): SlideGestures {
         }
       },
       onPointerMove(e) {
-        if (!pointers.current.has(e.pointerId)) return
+        if (!pointers.current.has(e.pointerId) || isPalm(e)) return
         const p = point(e)
         pointers.current.set(e.pointerId, p)
         const g = gesture.current

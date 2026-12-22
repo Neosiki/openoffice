@@ -9,4 +9,5 @@ export const de = {
   pdfInkEraserFilterPen: 'Nur Stifte',
   pdfInkEraserFilterHighlighter: 'Nur Textmarker',
   pdfInkEraserMemoSkipped: 'Markierungen mit Notiz zum Löschen antippen',
+  pdfInkEraserRepliedWhole: 'Handschrift mit Antworten wird immer ganz gelöscht',
 } as const satisfies Record<keyof typeof zh, string>

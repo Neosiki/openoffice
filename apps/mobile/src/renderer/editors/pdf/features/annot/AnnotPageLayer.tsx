@@ -116,12 +116,13 @@ const SQUIGGLE_POINTS = Array.from({ length: 21 }, (_, k) => {
   return `${k * 5},${y}`
 }).join(' ')
 
-function PendingMarkups({
+/** Unsaved text highlights and lines (also shown in the zoom writing strip). */
+export function PendingMarkups({
   markups,
   page,
   testId = 'pdf-annot-pending-markup',
 }: {
-  markups: LocalMarkup[]
+  markups: readonly LocalMarkup[]
   page: PdfFeaturePage
   testId?: string
 }) {

@@ -27,7 +27,6 @@ export const tr = {
   pdfInkPagesCountLink: 'bağlantılar: {n}',
   pdfInkPagesCountOther: 'diğer ek açıklamalar: {n}',
   pdfInkPagesCountFormField: 'form alanları: {n}',
-  pdfInkPagesRemovePending: 'Bu kenar boşluğu kaydedince kalkar',
   pdfInkPagesReadFailed: 'Kenar boşluğundakiler okunamadı.',
   pdfInkPagesReading: 'Kenar boşluğu denetleniyor',
   pdfInkPagesNoteAdd: 'Arkasına not sayfası ekle',

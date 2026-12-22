@@ -1,8 +1,8 @@
 // Ink tool module "pageTools" (T17): page margins and note pages (spec S11), reached from
 // [⋯] → Organize pages (the approved layout). Two halves:
 // - the module (hosted by the draw feature) marks margins on the pages while editing: a dashed
-//   line where the page ended before it was grown, and a cover over a margin whose removal
-//   is pending;
+//   line where the page ended before it was grown (a page whose margin removal is pending is
+//   already shown at its old size, view/pageGrowth.ts);
 // - `usePageToolSheets` (hosted by the pages feature) adds the organizer's two actions and
 //   their sheets: Add margin (side, scope, width; Remove margin with its question) and Insert
 //   a note page after (blank, lined or squared paper). The viewer shows a new note page in its
@@ -13,23 +13,27 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { iconPx } from '../../../../../ds'
 import { pdfRectToCss } from '../../../../../../../../pdf/src/renderer/annotations'
 import type { NotePaper } from '../../../../../../../../pdf/src/shared/ipc'
-import type { SavedPageAnnots } from '../../../../../../../../pdf/src/shared/saved-annots'
+import type { PdfRect, SavedPageAnnots } from '../../../../../../../../pdf/src/shared/saved-annots'
 import type { MobileStringKey } from '../../../../../i18n/strings'
 import type { PdfFeatureContext, PdfFeaturePage } from '../../../edit/types'
 import { pdfPageGeom } from '../../../view/model'
+import { grownPageGeom, growthOf } from '../../../view/pageGrowth'
 import { blankPageOp, visiblePages } from '../../pages/pageOps'
 import { IconMarginAdd, IconNotePage } from '../pageTools/icons'
 import { knownSavedMargins, loadMarginFacts, loadSavedMargins } from '../pageTools/marginFacts'
 import {
   countedKinds,
-  growMarginOps,
   loadNotePaper,
+  marginBaseGeom,
   marginRemovalKind,
   marginTargetPages,
+  originalVisibleBox,
   pageBoxOf,
+  planMarginGrow,
   planMarginRemoval,
   saveNotePaper,
   type MarginItemKind,
+  type MarginRemovalPlan,
   type MarginScope,
   type MarginSide,
   type MarginStep,
@@ -61,8 +65,11 @@ export function marginItemList(
 
 // ── the page marks (module) ────────────────────────────────────────────────
 
+/** Rounding of page sizes to CSS pixels does not count as a margin. */
+const MARGIN_EDGE_SLACK_PX = 1
+
 function usePageTools(ctx: PdfFeatureContext): InkToolChrome {
-  const { model, edits, editing, t } = ctx
+  const { model, edits, editing } = ctx
   const margins = edits.margins
   const [saved, setSaved] = useState(() => knownSavedMargins(model))
   // a pending margin change needs the file's record to draw the original page edge
@@ -86,51 +93,28 @@ function usePageTools(ctx: PdfFeatureContext): InkToolChrome {
     const pending = margins?.get(page.pageIndex)
     const record = saved?.get(page.pageIndex)
     const original = record?.originalBox && !record.marginBoxChanged ? record.originalBox : null
-    let edge: { left: number; top: number; width: number; height: number } | null = null
-    if (pending && 'remove' in pending) {
-      if (!original) return null
-      edge = pdfRectToCss(page.geom, original.cropBox ?? original.mediaBox, page.scale)
-      return (
-        <div
-          className="m-pdf-ink-margin-cover"
-          data-testid={`pdf-ink-margin-cover-${page.pageIndex}`}
-        >
-          <div
-            className="m-pdf-ink-margin-strip"
-            style={{ left: edge.left + edge.width, top: 0, right: 0, bottom: 0 }}
-          />
-          <div
-            className="m-pdf-ink-margin-strip"
-            style={{
-              left: 0,
-              top: edge.top + edge.height,
-              width: edge.left + edge.width,
-              bottom: 0,
-            }}
-          />
-          <span className="m-pdf-ink-margin-cover-label">{t('pdfInkPagesRemovePending')}</span>
-        </div>
-      )
-    }
-    if (pending) {
-      // the pending grow is on the shown right or bottom: the original page is the rest
-      const unit = page.geom.userUnit ?? 1
-      const grown = pending.amount * unit * page.scale
-      edge =
-        pending.side === 'right'
-          ? { left: 0, top: 0, width: page.width - grown, height: page.height }
-          : { left: 0, top: 0, width: page.width, height: page.height - grown }
+    let box: PdfRect
+    if (original && !(pending && 'remove' in pending) && !pending?.removeSaved) {
       // a page grown before as well: its first edge is the one to show
-      if (original)
-        edge = pdfRectToCss(page.geom, original.cropBox ?? original.mediaBox, page.scale)
-    } else if (original) {
-      edge = pdfRectToCss(page.geom, original.cropBox ?? original.mediaBox, page.scale)
+      box = originalVisibleBox(original)
+    } else if (pending && !('remove' in pending)) {
+      box = pageBoxOf(marginBaseGeom(pdfPageGeom(model, page.pageIndex), pending))
+    } else {
+      return null
     }
-    if (!edge) return null
+    const edge = pdfRectToCss(page.geom, box, page.scale)
+    // a page turned since has its margin on another side of the screen
+    const sides = [
+      edge.left > MARGIN_EDGE_SLACK_PX && 'left',
+      edge.top > MARGIN_EDGE_SLACK_PX && 'top',
+      edge.left + edge.width < page.width - MARGIN_EDGE_SLACK_PX && 'right',
+      edge.top + edge.height < page.height - MARGIN_EDGE_SLACK_PX && 'bottom',
+    ].filter(Boolean)
     return (
       <div
         className="m-pdf-ink-margin-edge"
         style={edge}
+        data-sides={sides.join(' ')}
         aria-hidden="true"
         data-testid={`pdf-ink-margin-edge-${page.pageIndex}`}
       />
@@ -239,15 +223,29 @@ export function usePageToolSheets(
 
   const grow = () => {
     if (!editingRef.current || blockedByRedactions() || targets.length === 0) return
-    const ops = growMarginOps(targets, side, step, (p) =>
-      pdfPageGeom(model, p, edits.rotations.get(p) ?? 0),
+    const current = services.getEdits()
+    const plan = planMarginGrow(
+      targets,
+      side,
+      step,
+      current,
+      (p) => pdfPageGeom(model, p, current.rotations.get(p) ?? 0),
+      (p) => saved?.get(p),
     )
-    const plan = services.dispatch(ops)
-    if (plan.failures.length > 0) {
-      services.showToast({ message: t('pdfPagesActionFailed'), tone: 'error' })
+    askOrApply(plan)
+  }
+
+  /** Runs the batch at once, or asks first when it deletes something the person made. */
+  const askOrApply = (plan: Pick<MarginRemovalPlan, 'ops' | 'counts'>) => {
+    if (plan.counts.size === 0) {
+      // nothing in the margin: no question (mockup 12)
+      if (dispatchOrSay([...plan.ops])) setMarginOpen(false)
       return
     }
-    setMarginOpen(false)
+    setAsk({
+      message: t('pdfInkPagesRemoveAsk', { list: marginItemList(t, plan.counts) }),
+      ops: [...plan.ops],
+    })
   }
 
   const remove = async () => {
@@ -269,6 +267,13 @@ export function usePageToolSheets(
       current,
       (p) => facts.get(p) ?? null,
       (p) => pageBoxOf(pdfPageGeom(model, p)),
+      (p) =>
+        pageBoxOf(
+          grownPageGeom(
+            pdfPageGeom(model, p, current.rotations.get(p) ?? 0),
+            growthOf(current.margins?.get(p)),
+          ),
+        ),
     )
     if (plan.blocked.size > 0) {
       services.showToast({
@@ -277,16 +282,7 @@ export function usePageToolSheets(
       })
       return
     }
-    if (plan.ops.length === 0) return
-    if (plan.counts.size === 0) {
-      // nothing in the margin: no question (mockup 12)
-      if (dispatchOrSay([...plan.ops])) setMarginOpen(false)
-      return
-    }
-    setAsk({
-      message: t('pdfInkPagesRemoveAsk', { list: marginItemList(t, plan.counts) }),
-      ops: [...plan.ops],
-    })
+    if (plan.ops.length > 0) askOrApply(plan)
   }
 
   const dispatchOrSay = (ops: Parameters<typeof services.dispatch>[0]): boolean => {

@@ -5,18 +5,21 @@
  * shape annotations of the page as click targets (to pick and delete), and every
  * annotation text box, pending or saved, to pick, drag, widen by its right edge
  * and open again for its text and style (double click, or a click with the text
- * box tool; spec S9). Signatures (a signature mark, or bound to a signature field)
- * are never offered to that pick (spec S12 "signature", S14), and a pen, highlighter
- * or eraser press before the handwriting engine is ready is refused with a notice
- * (`onEngineNotReady`) instead of vanishing on release.
+ * box tool; spec S9). A saved highlighter stroke has no target here: the page's own
+ * click picks it (ink-pick.ts), so the words under it stay selectable. Signatures (a
+ * signature mark, or bound to a signature field) are never offered to that pick (spec
+ * S12 "signature", S14), and a pen, highlighter or eraser press before the handwriting
+ * engine is ready is refused with a notice (`onEngineNotReady`) instead of vanishing on
+ * release.
  *
  * Coordinates: the layer is the page box in CSS pixels; samples are kept in view
  * units at 100% (pixels / zoom) and the pure modules map them to PDF space. The
  * stroke being written is drawn by updating one SVG element in place, without a
  * React render per pointer move (spec S5 "performance").
  */
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { isInkEngineReady } from '@genoffice/ink-engine'
+import { shortcutLetterOf } from '@genoffice/ui'
 import type {
   KeyboardEvent as ReactKeyboardEvent,
   PointerEvent as ReactPointerEvent,
@@ -24,10 +27,11 @@ import type {
 } from 'react'
 import { pdfToView, viewToPdf } from '../annotations'
 import type { PageGeom } from '../annotations'
-import { cssRgb, type DrawTool } from '../DrawLayer'
+import { cssRgb, HIGHLIGHTER_PREVIEW_OPACITY, type DrawTool } from '../DrawLayer'
 import { EDIT_FONTS, type FreeTextFontId } from '../../shared/ipc'
 import type { SavedEditableAnnot } from '../../shared/saved-annots'
 import { savedAnnotKey } from '../edit-state'
+import { isHighlighterInk } from './ink-pick'
 import {
   buildInkStroke,
   heldAtEnd,
@@ -36,15 +40,15 @@ import {
   type PenSample,
 } from './ink-stroke'
 import {
-  buildFreeText,
-  freeTextBox,
+  MIN_FREETEXT_WIDTH,
   freeTextBoxWithWidth,
   freeTextLines,
   freeTextMeasure,
+  freeTextRoom,
   freeTextViewBox,
-  type FreeTextDrawing,
 } from './ink-text'
-import type { TextBoxItem, TextBoxStyle } from './ink-textbox'
+import { inkDraftFrame, type InkDrafts, type InkTextDraft } from './ink-text-draft'
+import { boxShiftInPage, textBoxEditView, type TextBoxItem, type TextBoxStyle } from './ink-textbox'
 import { FreeTextSvg } from './FreeTextSvg'
 import {
   HIGHLIGHTER_WIDTHS,
@@ -62,9 +66,6 @@ const ERASER_PX_MOUSE = 12
 
 /** PointerEvent.buttons bit of a pen's eraser end */
 const PEN_ERASER_BUTTONS = 32
-
-/** Narrowest a text box can be made by its edge, in points */
-const MIN_TEXT_BOX_WIDTH = 16
 
 /** Two clicks on one text box within this many ms open it for editing */
 const DOUBLE_CLICK_MS = 450
@@ -84,7 +85,11 @@ export interface InkLayerLabels {
 }
 
 export interface InkLayerProps {
+  /** Original page index */
+  pageIndex: number
   geom: PageGeom
+  /** The unsaved part of the page's rotation in degrees */
+  pendingRotation?: number
   scale: number
   /** Page display size at 100% */
   pageWidth: number
@@ -109,8 +114,12 @@ export interface InkLayerProps {
   onEngineNotReady: () => void
   /** One stretch of the eraser trail (PDF space [x, y, r, …]); `gesture` names the press */
   onErase: (trail: number[], gesture: string) => void
-  /** A finished text box; resolves false to keep the editor open (text it cannot draw) */
-  onText: (d: FreeTextDrawing) => Promise<boolean>
+  /** The text box being typed (of any page) */
+  drafts: InkDrafts
+  /** Put the typed box in the document and close it; resolves false when it stays open */
+  onFinishText: () => Promise<boolean>
+  /** Leave the typed box without keeping what was typed */
+  onCancelText: () => void
   onPrefs: (prefs: InkPrefs) => void
   onSelectSaved: (annot: SavedEditableAnnot, clientX: number, clientY: number) => void
   onSelectText: (item: TextBoxItem, clientX: number, clientY: number) => void
@@ -180,20 +189,6 @@ function viewBox(rect: readonly number[], geom: PageGeom, scale: number) {
   }
 }
 
-interface TextDraft {
-  /** Top-left in view units at 100% */
-  at: [number, number]
-  text: string
-  style: TextBoxStyle
-  /** The box being edited; null for a new one */
-  target: TextBoxItem | null
-  /** The edited box's width in points (it keeps it); null for a new box, sized to its text */
-  widthPt: number | null
-}
-
-const sameStyle = (a: TextBoxStyle, b: TextBoxStyle): boolean =>
-  a.font === b.font && a.fontSize === b.fontSize && a.bold === b.bold && sameRgb(a.color, b.color)
-
 /** A drag on a text box: moving it, or widening it by its right edge */
 interface TextDrag {
   item: TextBoxItem
@@ -205,6 +200,7 @@ interface TextDrag {
 
 export function InkLayer(props: InkLayerProps): ReactElement {
   const {
+    pageIndex,
     geom,
     scale,
     pageWidth,
@@ -218,6 +214,7 @@ export function InkLayer(props: InkLayerProps): ReactElement {
     selectedTextKey,
     editTextKey,
     labels,
+    drafts,
   } = props
   const inkTool =
     tool === 'pen' || tool === 'highlighter' || tool === 'eraser' || tool === 'textbox'
@@ -226,18 +223,20 @@ export function InkLayer(props: InkLayerProps): ReactElement {
   const cursorRef = useRef<SVGCircleElement>(null)
   /** The press in progress */
   const press = useRef<{
-    kind: 'stroke' | 'erase'
+    kind: 'pen' | 'highlighter' | 'erase'
     pointerId: number
     pointerType: string
     samples: PenSample[]
     startMs: number
     gesture: string
     last: [number, number] | null
+    /** Eraser radius in screen pixels */
     radius: number
   } | null>(null)
-  const [draft, setDraft] = useState<TextDraft | null>(null)
-  const draftRef = useRef(draft)
-  draftRef.current = draft
+  const draft = useSyncExternalStore(drafts.subscribe, () => {
+    const d = drafts.get()
+    return d?.pageIndex === pageIndex ? d : null
+  })
   const textRef = useRef<HTMLTextAreaElement>(null)
   const [drag, setDrag] = useState<TextDrag | null>(null)
   const lastClick = useRef<{ key: string; at: number } | null>(null)
@@ -250,9 +249,20 @@ export function InkLayer(props: InkLayerProps): ReactElement {
     color: prefs.textColor,
   })
 
+  /** Start typing in a box; one still open on another page is finished first */
+  const openDraft = (d: Omit<InkTextDraft, 'id' | 'pageIndex'>) => {
+    if (!drafts.get()) {
+      drafts.open({ ...d, pageIndex })
+      return
+    }
+    void props.onFinishText().then((done) => {
+      if (done && !drafts.get()) drafts.open({ ...d, pageIndex })
+    })
+  }
+
   const openEditor = (item: TextBoxItem) => {
-    const box = freeTextViewBox(item.rect, geom)
-    setDraft({
+    const box = textBoxEditView(item, geom, props.pendingRotation)
+    openDraft({
       at: [box.x, box.y],
       text: item.text,
       style: item.style,
@@ -273,9 +283,9 @@ export function InkLayer(props: InkLayerProps): ReactElement {
   }, [editTextKey])
 
   const setDraftStyle = (style: TextBoxStyle) => {
-    const d = draftRef.current
-    if (!d) return
-    setDraft({ ...d, style })
+    const d = draft && drafts.get()
+    if (!d || d.finishing) return
+    drafts.set({ ...d, style })
     // a new box's style is remembered for the next one; an edited box keeps its own
     if (!d.target)
       props.onPrefs({
@@ -292,57 +302,33 @@ export function InkLayer(props: InkLayerProps): ReactElement {
     return [(e.clientX - box.left) / scale, (e.clientY - box.top) / scale]
   }
 
-  const commitText = async (): Promise<void> => {
-    const d = draftRef.current
-    if (!d) return
-    const measure = freeTextMeasure(d.style.font, d.style.bold, d.style.fontSize)
-    if (d.target) {
-      if (d.text === d.target.text && sameStyle(d.style, d.target.style)) {
-        setDraft(null)
-        return
-      }
-      const width = d.widthPt ?? freeTextViewBox(d.target.rect, geom).widthPt
-      const lines = freeTextLines(d.text.trimEnd(), width, measure)
-      const rect = freeTextBoxWithWidth({
-        at: d.at,
-        width,
-        lineCount: lines.length,
-        fontSize: d.style.fontSize,
-        geom,
-      })
-      if (await props.onEditText(d.target, { text: d.text, rect, style: d.style }))
-        setDraft((cur) => (cur === d ? null : cur))
-      return
-    }
-    const lines = d.text.trimEnd().split('\n').map(measure)
-    const drawing = buildFreeText({
-      pageIndex: 0,
-      text: d.text,
-      rect: freeTextBox({ at: d.at, lineWidths: lines, fontSize: d.style.fontSize, geom }),
-      fontSize: d.style.fontSize,
-      color: d.style.color,
-      bold: d.style.bold,
-      font: d.style.font,
-    })
-    if (!drawing) {
-      setDraft(null)
-      return
-    }
-    if (await props.onText(drawing)) setDraft((cur) => (cur === d ? null : cur))
-  }
-  const commitTextRef = useRef(commitText)
-  commitTextRef.current = commitText
+  // a tool put away during a press (Escape, H) ends it: what the pointer still draws until
+  // it lifts belongs to no tool
+  useEffect(() => {
+    press.current = null
+    clearLive()
+  }, [tool])
 
   // arming another tool keeps what was typed
   useEffect(() => {
-    if (tool !== null && tool !== 'textbox' && draftRef.current) void commitTextRef.current()
+    if (tool !== null && tool !== 'textbox' && draft) void props.onFinishText()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [tool])
 
+  const openedHere = useRef<number | null>(draft?.id ?? null)
   useEffect(() => {
-    if (draft) textRef.current?.focus()
-    // focus only when a new box opens
+    const box = textRef.current
+    if (!draft || !box) return
+    // a box coming back into view with its page takes the keyboard only when nothing has it
+    const fresh = openedHere.current !== draft.id
+    openedHere.current = draft.id
+    const free = !document.activeElement || document.activeElement === document.body
+    if (!fresh && !free) return
+    box.focus({ preventScroll: !fresh })
+    box.setSelectionRange(box.value.length, box.value.length)
+    // focus only when a box opens
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [draft?.at[0], draft?.at[1]])
+  }, [draft?.id])
 
   const eraseStretch = (to: [number, number]) => {
     const p = press.current
@@ -351,7 +337,9 @@ export function InkLayer(props: InkLayerProps): ReactElement {
     const [ax, ay] = viewToPdf(geom, from[0], from[1])
     const [bx, by] = viewToPdf(geom, to[0], to[1])
     p.last = to
-    props.onErase([ax, ay, p.radius, bx, by, p.radius], p.gesture)
+    // the trail is in PDF units; a page's user unit makes one of them several view pixels
+    const r = p.radius / scale / unit
+    props.onErase([ax, ay, r, bx, by, r], p.gesture)
   }
 
   const moveCursor = (at: [number, number] | null, radius: number) => {
@@ -365,6 +353,11 @@ export function InkLayer(props: InkLayerProps): ReactElement {
     c.setAttribute('cx', String(at[0] * scale))
     c.setAttribute('cy', String(at[1] * scale))
     c.setAttribute('r', String(radius))
+  }
+
+  const clearLive = () => {
+    liveRef.current?.setAttribute('visibility', 'hidden')
+    liveRef.current?.setAttribute('points', '')
   }
 
   const appendLive = (pts: PenSample[]) => {
@@ -404,10 +397,20 @@ export function InkLayer(props: InkLayerProps): ReactElement {
     const penEraser = e.pointerType === 'pen' && (e.buttons & PEN_ERASER_BUTTONS) !== 0
     if (e.button !== 0 && !penEraser) return
     e.preventDefault()
+    // one press at a time: a palm or a second finger neither ends nor joins the stroke being
+    // written. Only a pen takes over from a finger. The same pointer again means its release
+    // was lost, so that press is over.
+    const held = press.current
+    if (
+      held &&
+      held.pointerId !== e.pointerId &&
+      !(e.pointerType === 'pen' && held.pointerType === 'touch')
+    )
+      return
     if (tool === 'textbox') {
-      if (draftRef.current) {
+      if (drafts.get()) {
         // a click outside the open box finishes it; the next click opens a new one
-        void commitTextRef.current()
+        void props.onFinishText()
         return
       }
       const at = viewAt(e)
@@ -420,7 +423,7 @@ export function InkLayer(props: InkLayerProps): ReactElement {
           return at[0] >= r.x && at[0] <= r.x + r.w && at[1] >= r.y && at[1] <= r.y + r.h
         })
       if (hit) openEditor(hit)
-      else setDraft({ at, text: '', style: prefsStyle(), target: null, widthPt: null })
+      else openDraft({ at, text: '', style: prefsStyle(), target: null, widthPt: null })
       return
     }
     // strokes and the eraser need the engine; it loads when a tool is armed
@@ -444,7 +447,7 @@ export function InkLayer(props: InkLayerProps): ReactElement {
         startMs: Date.now(),
         gesture: `ink-erase:${e.pointerId}:${e.timeStamp}`,
         last: null,
-        radius: px / scale,
+        radius: px,
       }
       moveCursor(at, px)
       eraseStretch(at)
@@ -452,7 +455,7 @@ export function InkLayer(props: InkLayerProps): ReactElement {
     }
     const first = { x: at[0], y: at[1], t: e.timeStamp, p: e.pressure }
     press.current = {
-      kind: 'stroke',
+      kind: tool === 'pen' ? 'pen' : 'highlighter',
       pointerId: e.pointerId,
       pointerType: e.pointerType,
       samples: [first],
@@ -463,7 +466,8 @@ export function InkLayer(props: InkLayerProps): ReactElement {
     }
     liveRef.current?.setAttribute('points', '')
     liveRef.current?.setAttribute('visibility', 'visible')
-    appendLive([first])
+    // twice: a line of one point paints nothing, a zero-length one paints its round cap
+    appendLive([first, first])
   }
 
   const onPointerMove = (e: ReactPointerEvent<SVGSVGElement>) => {
@@ -477,7 +481,7 @@ export function InkLayer(props: InkLayerProps): ReactElement {
     if (e.pointerId !== p.pointerId) return
     if (p.kind === 'erase') {
       const at = viewAt(e)
-      moveCursor(at, p.radius * scale)
+      moveCursor(at, p.radius)
       eraseStretch(at)
       return
     }
@@ -491,10 +495,9 @@ export function InkLayer(props: InkLayerProps): ReactElement {
     if (!p || e.pointerId !== p.pointerId) return
     press.current = null
     if (p.kind === 'erase') return
-    liveRef.current?.setAttribute('visibility', 'hidden')
-    liveRef.current?.setAttribute('points', '')
+    clearLive()
     if (cancelled) return
-    const pen = tool === 'pen'
+    const pen = p.kind === 'pen'
     const drawing = buildInkStroke({
       tool: pen ? prefs.penKind : 'highlighter',
       samples: p.samples,
@@ -512,6 +515,10 @@ export function InkLayer(props: InkLayerProps): ReactElement {
     })
     if (drawing) props.onStroke(drawing, p.startMs, Date.now())
   }
+
+  /** The width (points) a drag of the right edge gives a box: no further than the page */
+  const draggedWidth = (box: { x: number; w: number }, by: number): number =>
+    Math.max(MIN_FREETEXT_WIDTH, Math.min((box.w + by) / unit, freeTextRoom(box.x, geom)))
 
   const startDrag = (
     e: ReactPointerEvent<SVGElement>,
@@ -531,6 +538,13 @@ export function InkLayer(props: InkLayerProps): ReactElement {
     setDrag({ item, mode, pointerId: e.pointerId, from: at, to: at })
   }
 
+  /** How far a drag moves its box (PDF points): no further than the page */
+  const draggedBy = (d: TextDrag): { dx: number; dy: number } => {
+    const [ax, ay] = viewToPdf(geom, d.from[0], d.from[1])
+    const [bx, by] = viewToPdf(geom, d.to[0], d.to[1])
+    return boxShiftInPage(d.item.rect, bx - ax, by - ay, geom)
+  }
+
   const moveDrag = (e: ReactPointerEvent<SVGElement>) => {
     if (drag && e.pointerId === drag.pointerId) setDrag({ ...drag, to: viewAt(e) })
   }
@@ -544,7 +558,7 @@ export function InkLayer(props: InkLayerProps): ReactElement {
     if (d.mode === 'resize') {
       if (!moved) return
       const box = freeTextViewBox(d.item.rect, geom)
-      const width = Math.max(MIN_TEXT_BOX_WIDTH, (box.w + d.to[0] - d.from[0]) / unit)
+      const width = draggedWidth(box, d.to[0] - d.from[0])
       const { style } = d.item
       const lines = freeTextLines(
         d.item.text,
@@ -573,37 +587,65 @@ export function InkLayer(props: InkLayerProps): ReactElement {
       props.onSelectText(d.item, e.clientX, e.clientY)
       return
     }
-    const [ax, ay] = viewToPdf(geom, d.from[0], d.from[1])
-    const [bx, by] = viewToPdf(geom, d.to[0], d.to[1])
-    props.onMoveText(d.item, bx - ax, by - ay)
+    const { dx, dy } = draggedBy(d)
+    props.onMoveText(d.item, dx, dy)
   }
 
   const onTextKey = (e: ReactKeyboardEvent<HTMLTextAreaElement>) => {
-    // keys typed into the box never reach the editor's shortcuts
-    e.stopPropagation()
+    // keys typed into the box never reach the editor's shortcuts, but Save and Print take
+    // the open box along
+    const command = e.ctrlKey || e.metaKey
+    const letter = shortcutLetterOf(e.nativeEvent) ?? e.key.toLowerCase()
+    if (!(command && (letter === 's' || letter === 'p'))) e.stopPropagation()
     if (e.key === 'Escape') {
       e.preventDefault()
-      setDraft(null)
-    } else if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
+      props.onCancelText()
+    } else if (e.key === 'Enter' && command) {
       e.preventDefault()
-      void commitText()
+      void props.onFinishText()
     }
   }
 
-  const live = tool === 'pen' || tool === 'highlighter'
   const liveColor = tool === 'pen' ? prefs.penColor : prefs.highlighterColor
   const liveWidth =
     (tool === 'pen'
       ? (PEN_WIDTHS[prefs.penWidth] ?? PEN_WIDTHS[1])
-      : (HIGHLIGHTER_WIDTHS[prefs.highlighterWidth] ?? HIGHLIGHTER_WIDTHS[1])) * scale
+      : (HIGHLIGHTER_WIDTHS[prefs.highlighterWidth] ?? HIGHLIGHTER_WIDTHS[1])) *
+    unit *
+    scale
   const draftStyle = draft?.style ?? prefsStyle()
+  const draftFrame = draft && inkDraftFrame(draft, geom)
+  const draftBox = draftFrame && freeTextViewBox(draftFrame.rect, geom)
   const fontCss = EDIT_FONTS.find((f) => f.id === draftStyle.font)?.css
   const selected = savedAnnots.find((a) => savedAnnotKey(a) === selectedSavedKey)
   const selectedText = textBoxes.find((b) => b.key === selectedTextKey)
   const textTargets = !inkTool && selectable && !draft
+  const liveLine = (
+    <polyline
+      ref={liveRef}
+      className={tool === 'pen' ? 'pdf-doc-ink' : undefined}
+      visibility="hidden"
+      fill="none"
+      stroke={cssRgb(liveColor)}
+      strokeWidth={liveWidth}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      opacity={tool === 'highlighter' ? HIGHLIGHTER_PREVIEW_OPACITY : undefined}
+    />
+  )
 
   return (
     <>
+      {tool === 'highlighter' && (
+        <svg
+          className="pdf-ink-multiply"
+          width={pageWidth * scale}
+          height={pageHeight * scale}
+          aria-hidden
+        >
+          {liveLine}
+        </svg>
+      )}
       <svg
         ref={svgRef}
         className={`pdf-ink-layer${inkTool ? ` pdf-ink-active pdf-ink-${tool}` : ''}`}
@@ -613,6 +655,9 @@ export function InkLayer(props: InkLayerProps): ReactElement {
         onPointerMove={onPointerMove}
         onPointerUp={(e) => finish(e, false)}
         onPointerCancel={(e) => finish(e, true)}
+        // a release the browser never sends (the capture was taken away) must not leave the
+        // layer waiting for it; after a normal release there is no press left to finish
+        onLostPointerCapture={(e) => finish(e, false)}
         onPointerLeave={() => {
           if (!press.current) moveCursor(null, 0)
         }}
@@ -620,7 +665,7 @@ export function InkLayer(props: InkLayerProps): ReactElement {
         {!inkTool &&
           selectable &&
           savedAnnots
-            .filter((a) => !isSignature(a))
+            .filter((a) => !isSignature(a) && !isHighlighterInk(a))
             .map((a) => (
               <g
                 key={savedAnnotKey(a)}
@@ -640,14 +685,9 @@ export function InkLayer(props: InkLayerProps): ReactElement {
             ))}
         {textBoxes.map((b) =>
           b.drawnByLayer && draft?.target?.key !== b.key ? (
-            <FreeTextSvg
-              key={`draw-${b.key}`}
-              rect={b.rect}
-              text={b.text}
-              {...b.style}
-              geom={geom}
-              scale={scale}
-            />
+            <g key={`draw-${b.key}`} className="pdf-doc-ink">
+              <FreeTextSvg rect={b.rect} text={b.text} {...b.style} geom={geom} scale={scale} />
+            </g>
           ) : null,
         )}
         {textTargets &&
@@ -702,26 +742,16 @@ export function InkLayer(props: InkLayerProps): ReactElement {
           })()}
         {drag &&
           (() => {
-            const r = viewBox(drag.item.rect, geom, scale)
-            const dx = (drag.to[0] - drag.from[0]) * scale
-            const dy = (drag.to[1] - drag.from[1]) * scale
-            return drag.mode === 'move' ? (
-              <rect
-                className="pdf-ink-selected"
-                x={r.x + dx}
-                y={r.y + dy}
-                width={r.w}
-                height={r.h}
-              />
-            ) : (
-              <rect
-                className="pdf-ink-selected"
-                x={r.x}
-                y={r.y}
-                width={Math.max(MIN_TEXT_BOX_WIDTH * unit * scale, r.w + dx)}
-                height={r.h}
-              />
-            )
+            const [x0, y0, x1, y1] = drag.item.rect
+            const { dx, dy } = drag.mode === 'move' ? draggedBy(drag) : { dx: 0, dy: 0 }
+            const r = viewBox([x0 + dx, y0 + dy, x1 + dx, y1 + dy], geom, scale)
+            const w =
+              drag.mode === 'move'
+                ? r.w
+                : draggedWidth(freeTextViewBox(drag.item.rect, geom), drag.to[0] - drag.from[0]) *
+                  unit *
+                  scale
+            return <rect className="pdf-ink-selected" x={r.x} y={r.y} width={w} height={r.h} />
           })()}
         {selected &&
           (() => {
@@ -736,36 +766,32 @@ export function InkLayer(props: InkLayerProps): ReactElement {
               />
             )
           })()}
-        {live && (
-          <polyline
-            ref={liveRef}
-            visibility="hidden"
-            fill="none"
-            stroke={cssRgb(liveColor)}
-            strokeWidth={liveWidth}
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            opacity={tool === 'highlighter' ? 0.4 : undefined}
-            style={tool === 'highlighter' ? { mixBlendMode: 'multiply' } : undefined}
-          />
-        )}
+        {tool === 'pen' && liveLine}
         {tool === 'eraser' && (
           <circle ref={cursorRef} className="pdf-ink-eraser-cursor" visibility="hidden" r={0} />
         )}
       </svg>
-      {draft && (
+      {draft && draftFrame && draftBox && (
         <div
           className="pdf-ink-textbox"
-          style={{ left: draft.at[0] * scale, top: draft.at[1] * scale }}
+          style={{ left: draftBox.x * scale, top: draftBox.y * scale }}
           onPointerDown={(e) => e.stopPropagation()}
         >
-          <div className="pdf-ink-textbar" role="toolbar">
+          <div
+            className="pdf-ink-textbar"
+            role="toolbar"
+            // the buttons leave the keyboard in the text; the lists need it while they are open
+            onMouseDown={(e) => {
+              if (!(e.target as Element).closest('select')) e.preventDefault()
+            }}
+          >
             <select
               aria-label={labels.textFont}
               value={draftStyle.font}
-              onChange={(e) =>
+              onChange={(e) => {
                 setDraftStyle({ ...draftStyle, font: e.target.value as FreeTextFontId })
-              }
+                textRef.current?.focus()
+              }}
             >
               {EDIT_FONTS.map((f) => (
                 <option key={f.id} value={f.id}>
@@ -776,7 +802,10 @@ export function InkLayer(props: InkLayerProps): ReactElement {
             <select
               aria-label={labels.textSize}
               value={draftStyle.fontSize}
-              onChange={(e) => setDraftStyle({ ...draftStyle, fontSize: Number(e.target.value) })}
+              onChange={(e) => {
+                setDraftStyle({ ...draftStyle, fontSize: Number(e.target.value) })
+                textRef.current?.focus()
+              }}
             >
               {[...new Set([...TEXT_SIZES, draftStyle.fontSize])]
                 .sort((a, b) => a - b)
@@ -811,15 +840,16 @@ export function InkLayer(props: InkLayerProps): ReactElement {
             <button
               type="button"
               className="pdf-ink-textbar-done"
-              onClick={() => void commitText()}
+              onClick={() => void props.onFinishText()}
             >
               {labels.textDone}
             </button>
           </div>
           <textarea
             ref={textRef}
-            className={`pdf-ink-textarea${draft.target ? ' is-edit' : ''}`}
+            className={`pdf-ink-textarea${draft.target ? ' is-edit' : ''}${draftFrame.wraps ? ' wraps' : ''}`}
             value={draft.text}
+            readOnly={draft.finishing === true}
             placeholder={labels.textPlaceholder}
             rows={Math.max(1, draft.text.split('\n').length)}
             style={{
@@ -827,9 +857,14 @@ export function InkLayer(props: InkLayerProps): ReactElement {
               fontSize: draftStyle.fontSize * unit * scale,
               fontWeight: draftStyle.bold ? 700 : 400,
               color: cssRgb(draftStyle.color),
-              ...(draft.widthPt !== null ? { width: draft.widthPt * unit * scale } : {}),
+              ...(draftFrame.wraps
+                ? { width: draftBox.w * scale }
+                : { maxWidth: freeTextRoom(draftBox.x, geom) * unit * scale }),
             }}
-            onChange={(e) => setDraft({ ...draft, text: e.target.value })}
+            onChange={(e) => {
+              const d = drafts.get()
+              if (d && d.id === draft.id && !d.finishing) drafts.set({ ...d, text: e.target.value })
+            }}
             onKeyDown={onTextKey}
           />
         </div>

@@ -14,7 +14,11 @@ import { PDFArray, PDFDict, PDFDocument, PDFName, StandardFonts } from 'pdf-lib'
 import type { MobileClient, MobileDocSession } from '@genoffice/mobile-bridge/transport'
 import { savedDrawnOf } from '../../pdf/src/renderer/ink/ink-erase'
 import type { DrawingInput } from '../../pdf/src/shared/ipc'
-import type { SavedEditableAnnot, SavedInkRead } from '../../pdf/src/shared/saved-annots'
+import type {
+  SavedEditableAnnot,
+  SavedInkRead,
+  SavedShapeRead,
+} from '../../pdf/src/shared/saved-annots'
 import type { EditorHost } from '../src/renderer/editors/editorKind'
 import {
   buildSavePdfRequest,
@@ -37,10 +41,13 @@ import {
   createSavedInkStore,
   isOurSavedAnnot,
   pageInkStrokes,
+  paintInkItem,
+  readSavedPages,
   takeRedrawNotice,
   useInkLayer,
   writtenInk,
   type InkLayerApi,
+  type InkPaintContext,
 } from '../src/renderer/editors/pdf/features/ink/layer'
 import { savePenPrefs } from '../src/renderer/editors/shared/penInput'
 import type { PdfOpenedDocument } from '../src/renderer/editors/pdf/view/model'
@@ -724,34 +731,86 @@ describe('saved strokes', () => {
     expect(again[0]).toBe(moved[0])
   }, 60_000)
 
-  it('reads only the asked pages and their neighbours, in one read', async () => {
-    const read = vi.fn(async (_bytes: Uint8Array, pages: number[]) =>
-      pages.map((pageIndex) => ({
-        pageIndex,
-        annots: [],
-        originalBox: null,
-        marginBoxChanged: false,
-        marginAnnots: [],
-      })),
-    )
-    const model = {
+  const answerOf = (pages: number[]) =>
+    pages.map((pageIndex) => ({
+      pageIndex,
+      annots: [],
+      originalBox: null,
+      marginBoxChanged: false,
+      marginAnnots: [],
+    }))
+  const pagesModel = (count: number) =>
+    ({
       originalBytes: new Uint8Array([1]),
       password: null,
-      pages: Array.from({ length: 10 }, () => ({})),
-    } as unknown as PdfOpenedDocument
+      pages: Array.from({ length: count }, () => ({})),
+    }) as unknown as PdfOpenedDocument
+  const ticks = async () => {
+    for (let i = 0; i < 20; i++) await Promise.resolve()
+  }
+
+  it('reads the whole file once, whatever pages come into view and whoever asks', async () => {
+    const read = vi.fn(async (_bytes: Uint8Array, pages: number[]) => answerOf(pages))
+    const model = pagesModel(100)
     const store = createSavedInkStore(model, read)
-    store.request([4])
-    store.request([5])
-    expect(store.get(4)).toBeUndefined()
-    await Promise.resolve()
-    await Promise.resolve()
+    const seen = vi.fn()
+    store.subscribe(seen)
+    // the pages scrolled past come one after another, before the first answer and after it
+    for (let page = 0; page < 50; page++) {
+      store.request([page])
+      expect(store.get(page)).toBeUndefined()
+    }
+    await ticks()
+    for (let page = 50; page < 100; page++) store.request([page])
+    await ticks()
     expect(read).toHaveBeenCalledTimes(1)
-    expect(read.mock.calls[0]![1]).toEqual([3, 4, 5, 6])
-    store.request([5, 0])
-    await Promise.resolve()
-    expect(read.mock.calls[1]![1]).toEqual([0, 1])
-    await Promise.resolve()
-    expect(store.get(6)).toEqual([])
+    expect(read.mock.calls[0]![1]).toEqual(Array.from({ length: 100 }, (_, i) => i))
+    expect(store.get(99)).toEqual([])
+    expect(seen).toHaveBeenCalledTimes(1)
+    // the margins and the text boxes take the same read
+    await readSavedPages(model, read)
+    expect(read).toHaveBeenCalledTimes(1)
+    // a page added while editing is not in the file: no read for it
+    const other = createSavedInkStore(pagesModel(2), read)
+    other.request([2])
+    await ticks()
+    expect(other.get(2)).toEqual([])
+    expect(read).toHaveBeenCalledTimes(1)
+  })
+
+  it('reads again when the worker was stopped during the read, a few times at most', async () => {
+    const read = vi
+      .fn(async (_bytes: Uint8Array, pages: number[]) => answerOf(pages))
+      .mockRejectedValueOnce(new Error('pdf engine disposed'))
+    const store = createSavedInkStore(pagesModel(3), read)
+    store.subscribe(() => {})
+    store.request([0])
+    await ticks()
+    expect(read).toHaveBeenCalledTimes(2)
+    expect(store.get(0)).toEqual([])
+
+    const broken = vi.fn(async () => {
+      throw new Error('pdf engine worker failed')
+    })
+    const dead = createSavedInkStore(pagesModel(3), broken)
+    dead.subscribe(() => {})
+    dead.request([0])
+    await ticks()
+    dead.request([1])
+    await ticks()
+    expect(broken).toHaveBeenCalledTimes(3)
+    expect(dead.get(0)).toEqual([])
+
+    // the document was closed (nobody listens): no new worker for it, until someone asks again
+    const closed = vi.fn(async (_bytes: Uint8Array, pages: number[]) => answerOf(pages))
+    closed.mockRejectedValueOnce(new Error('pdf engine disposed'))
+    const quiet = createSavedInkStore(pagesModel(3), closed)
+    quiet.request([0])
+    await ticks()
+    expect(closed).toHaveBeenCalledTimes(1)
+    quiet.request([0])
+    await ticks()
+    expect(quiet.get(0)).toEqual([])
   })
 
   it('reads a file locked by an owner password alone with the empty password', async () => {
@@ -825,6 +884,86 @@ describe('saved strokes', () => {
     // a fresh document says it again
     expect(takeRedrawNotice({})).toBe(true)
   }, 60_000)
+})
+
+// ── how a moved saved shape is painted (decision 0259, 14: it keeps its look) ───────────────
+
+describe('a saved shape moved in place', () => {
+  const shape = (over: Partial<SavedShapeRead>): SavedShapeRead => ({
+    type: 'square',
+    pageIndex: 0,
+    objNum: 21,
+    rect: [48, 98, 152, 202],
+    hasReplies: false,
+    signature: false,
+    color: [1, 0, 0],
+    interiorColor: null,
+    width: 2,
+    points: [50, 100, 150, 200],
+    ...over,
+  })
+
+  /** What the canvas is told for a shape moved by (20, 30), in page view units. */
+  function paint(annot: SavedShapeRead): string[] {
+    const [item] = pageInkStrokes({
+      pageIndex: 0,
+      drawings: [],
+      saved: [annot],
+      annotDeletes: [],
+      annotMoves: [{ id: 'm', annot: savedDrawnOf(annot), dx: 20, dy: 30 }],
+    })
+    expect(item!.painter).toBe('canvas')
+    const log: string[] = []
+    const ctx = new Proxy({} as Record<string, unknown>, {
+      get: (target, name: string) =>
+        target[name] ??
+        ((...args: unknown[]) => {
+          const at = args.map((v) => (typeof v === 'number' ? Math.round(v) : v)).join(',')
+          if (name === 'fill') log.push(`fill ${String(target.fillStyle)}`)
+          else if (name === 'stroke') log.push(`stroke ${String(target.strokeStyle)}`)
+          else if (name !== 'save' && name !== 'restore') log.push(`${name} ${at}`)
+        }),
+      set: (target, name: string, value) => {
+        target[name] = value
+        return true
+      },
+    })
+    paintInkItem(
+      ctx as unknown as InkPaintContext,
+      { geom: { pw: 400, ph: 500, rot: 0 }, scale: 1 },
+      item!,
+    )
+    return log
+  }
+
+  it('keeps an arrow’s head at the end that has it', () => {
+    const line = { type: 'line' as const, points: [50, 200, 200, 200] }
+    const end = paint(shape({ ...line, lineEndings: ['None', 'OpenArrow'] }))
+    expect(end.filter((c) => c.startsWith('moveTo'))).toHaveLength(2)
+    // the head goes through the tip, now at (220, 230): view y is 500 - 230
+    expect(end.filter((c) => c === 'lineTo 220,270')).toHaveLength(2)
+    expect(end.at(-1)).toBe('stroke rgb(255, 0, 0)')
+    const start = paint(shape({ ...line, lineEndings: ['ClosedArrow', 'None'] }))
+    expect(start).toContain('lineTo 70,270')
+    expect(paint(shape(line)).filter((c) => c.startsWith('moveTo'))).toHaveLength(1)
+  })
+
+  it('fills a filled shape and draws no line it does not have', () => {
+    const both = paint(shape({ interiorColor: [0, 1, 0] }))
+    expect(both).toContain('fill rgb(0, 255, 0)')
+    expect(both.at(-1)).toBe('stroke rgb(255, 0, 0)')
+    const onlyFill = paint(shape({ color: null, interiorColor: [0, 1, 0] }))
+    expect(onlyFill.at(-1)).toBe('fill rgb(0, 255, 0)')
+    expect(onlyFill.some((c) => c.startsWith('stroke'))).toBe(false)
+  })
+
+  it('shows a measuring line’s label', () => {
+    const line = { type: 'line' as const, points: [50, 200, 200, 200] }
+    const log = paint(shape({ ...line, contents: '2.35 m', measure: true }))
+    expect(log.at(-1)).toBe('fillText 2.35 m,145,264')
+    // a comment on somebody's line is not a label
+    expect(paint(shape({ ...line, contents: 'check this' })).join()).not.toContain('fillText')
+  })
 })
 
 // ── performance (spec S5) ───────────────────────────────────────────────────

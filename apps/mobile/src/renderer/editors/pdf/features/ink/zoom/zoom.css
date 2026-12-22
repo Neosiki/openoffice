@@ -109,6 +109,18 @@
   pointer-events: none;
 }
 
+/* unsaved highlights, text and signatures of the page: seen, never touched. No stacking of its
+   own, so a highlight still multiplies with the page picture under it. */
+.m-pdf-zoom-edits {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.m-pdf-zoom-edits * {
+  pointer-events: none;
+}
+
 /* the writing line and the advance line: guides on screen only, never saved */
 .m-pdf-zoom-baseline {
   position: absolute;

@@ -20,7 +20,6 @@ export const pt = {
   pdfAnnotAreaNotice: 'Esta página não tem texto, então arrastar destaca um retângulo.',
   pdfAnnotAreaKindNotice: 'Áreas sem texto são destacadas.',
   pdfAnnotViewActionDropped: 'O modo de edição não abriu, então nada foi marcado. Toque novamente.',
-  pdfAnnotCloseBar: 'Fechar',
   pdfAnnotStripLabel: 'Editar marcação',
   pdfAnnotStripAuthor: 'Marcado por {name}',
   pdfAnnotAddNote: 'Adicionar nota',

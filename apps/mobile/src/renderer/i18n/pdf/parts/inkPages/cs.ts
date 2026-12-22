@@ -27,7 +27,6 @@ export const cs = {
   pdfInkPagesCountLink: 'odkazy: {n}',
   pdfInkPagesCountOther: 'jiné anotace: {n}',
   pdfInkPagesCountFormField: 'pole formuláře: {n}',
-  pdfInkPagesRemovePending: 'Tento okraj se při uložení odebere',
   pdfInkPagesReadFailed: 'Obsah okraje se nepodařilo načíst.',
   pdfInkPagesReading: 'Kontroluje se okraj',
   pdfInkPagesNoteAdd: 'Vložit stránku na poznámky za',

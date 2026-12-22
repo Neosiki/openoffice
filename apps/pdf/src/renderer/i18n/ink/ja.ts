@@ -30,6 +30,7 @@ export const ja = {
     'このフォントにない文字があります。別のフォントを選ぶか、その文字を削除してください。',
   inkRedrawOthers: '他のアプリで書いた手書きは見た目が少し変わります。',
   inkMemoSkip: 'メモ付きの蛍光ペンはクリックして削除してください。',
+  inkRepliedWhole: '返信のある手書きは丸ごと削除されます。',
   inkRewriteSkipped: '{pages} ページのペン書きの変更を保存できず、元のままにしました',
   inkTextBoxSkipped: '{pages} ページの注釈テキストボックスを保存できませんでした',
   inkMarginSkipped: '{pages} ページの余白の変更を保存できませんでした',

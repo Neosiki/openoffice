@@ -21,7 +21,6 @@ export const de = {
   pdfAnnotAreaKindNotice: 'Stellen ohne Text werden hervorgehoben.',
   pdfAnnotViewActionDropped:
     'Der Bearbeitungsmodus wurde nicht geöffnet, daher wurde nichts markiert. Bitte erneut tippen.',
-  pdfAnnotCloseBar: 'Schließen',
   pdfAnnotStripLabel: 'Markierung bearbeiten',
   pdfAnnotStripAuthor: 'Markiert von {name}',
   pdfAnnotAddNote: 'Notiz hinzufügen',

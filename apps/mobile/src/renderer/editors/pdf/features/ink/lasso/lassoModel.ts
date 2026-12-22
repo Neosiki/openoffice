@@ -15,6 +15,8 @@
 // - An annotation with replies is picked whole and may only be moved or deleted (spec S13); other
 //   actions leave it and count it in `refused`.
 // - Text boxes are never rotated; the caller hides the rotate handle when one is picked.
+// - A saved arrow stays an arrow and a measuring line keeps its label. A comment written on a saved
+//   drawing stays with it through a rewrite (the save copies it) and never goes into a copy.
 //
 // Geometry: the transform of a gesture is an affine map of page view units at 100% (y down, the
 // page as shown, rotation applied). It is turned into PDF user space through the page geometry, so
@@ -46,7 +48,7 @@ import type {
   SavedShapeRead,
 } from '../../../../../../../../pdf/src/shared/saved-annots'
 import type { Rgb } from '../../draw/drawGeometry'
-import { inkStrokeTargets, type InkStrokeItem } from '../layer/inkItems'
+import { inkStrokeTargets, isArrowEnding, type InkStrokeItem } from '../layer/inkItems'
 
 type Rect = [number, number, number, number]
 type InkDrawing = Extract<DrawingInput, { kind: 'ink' }>
@@ -215,13 +217,33 @@ export function selectionBounds(sel: LassoSelection, geom: PageGeom): ViewBox | 
   }
   for (const s of sel.strokes) {
     const pad = (s.width * unit) / 2
-    for (let i = 0; i + 1 < s.points.length; i += 2) add(s.points[i]!, s.points[i + 1]!, pad)
+    for (const line of [s.points, ...(s.heads ?? [])])
+      for (let i = 0; i + 1 < line.length; i += 2) add(line[i]!, line[i + 1]!, pad)
   }
   for (const b of sel.boxes) {
     add(b.rect[0], b.rect[1], 0)
     add(b.rect[2], b.rect[3], 0)
   }
   return Number.isFinite(x0) ? { x0, y0, x1, y1 } : null
+}
+
+/** The shift nearest to `shift` that keeps lo..hi inside 0..size (or covering it, when longer). */
+function shiftInside(lo: number, hi: number, size: number, shift: number): number {
+  const room = size - (hi - lo)
+  return Math.min(Math.max(lo + shift, Math.min(0, room)), Math.max(0, room)) - lo
+}
+
+/**
+ * A move that would carry the picked things (`bounds`) past the page's edge stops at the edge:
+ * out there nothing shows them, on screen or in the file. Other transforms stay as they are.
+ */
+export function keepOnPage(m: Affine, bounds: ViewBox | null, geom: PageGeom): Affine {
+  if (!bounds || !isTranslation(m) || isIdentity(m)) return m
+  const { width, height } = geomDispSize(geom)
+  return translation(
+    shiftInside(bounds.x0, bounds.x1, width, m[4]),
+    shiftInside(bounds.y0, bounds.y1, height, m[5]),
+  )
 }
 
 // ── drawings as they are now ────────────────────────────────────────────────
@@ -310,13 +332,18 @@ function savedShape(a: SavedShapeRead, dx: number, dy: number): DrawingInput {
     case 'circle':
       return { ...base, kind: 'ellipse', rect: normRect(p) }
     case 'line': {
-      const arrow = (a.lineEndings?.[1] ?? '').includes('Arrow')
+      const from: [number, number] = [p[0]!, p[1]!]
+      const to: [number, number] = [p[2]!, p[3]!]
+      if (a.measure && a.contents) return { ...base, kind: 'measure', from, to, label: a.contents }
+      const [start, end] = a.lineEndings ?? []
+      // an arrow drawing has its head at `to`: one with a head at its start only is turned round
+      const back = isArrowEnding(start) && !isArrowEnding(end)
       // the PC layer builds lines and arrows with the measure tool's empty label
       return {
         ...base,
-        kind: arrow ? 'arrow' : 'line',
-        from: [p[0]!, p[1]!],
-        to: [p[2]!, p[3]!],
+        kind: back || isArrowEnding(end) ? 'arrow' : 'line',
+        from: back ? to : from,
+        to: back ? from : to,
         label: '',
       } as DrawingInput
     }
@@ -407,6 +434,7 @@ export function mapDrawing(d: DrawingInput, f: PdfMap, o: MapOptions): DrawingIn
     }
     case 'line':
     case 'arrow':
+    case 'measure':
       return { ...d, from: f(d.from[0], d.from[1]), to: f(d.to[0], d.to[1]) }
     case 'polygon':
       return { ...d, vertices: d.vertices.map(([x, y]) => f(x, y)) }
@@ -685,11 +713,13 @@ function movedBy(page: LassoPage, a: SavedEditableAnnot): [number, number] | nul
   return m ? [m.dx, m.dy] : null
 }
 
-/** Move, resize or rotate the selection by a view-space transform. */
-export const planTransform = (page: LassoPage, sel: LassoSelection, m: Affine): LassoPlan =>
-  isIdentity(m)
+/** Move, resize or rotate the selection by a view-space transform (a move stays on the page). */
+export function planTransform(page: LassoPage, sel: LassoSelection, drag: Affine): LassoPlan {
+  const m = keepOnPage(drag, selectionBounds(sel, page.geom), page.geom)
+  return isIdentity(m)
     ? { ops: [], select: [], redrawsOthers: false, refused: 0 }
     : planChange(page, sel, { kind: 'transform', m })
+}
 
 /** New color and/or width for the selection. */
 export const planRestyle = (page: LassoPage, sel: LassoSelection, style: LassoStyle): LassoPlan =>
@@ -761,6 +791,7 @@ const drawingPoints = (d: DrawingInput): number[] => {
       return [...d.rect]
     case 'line':
     case 'arrow':
+    case 'measure':
       return [...d.from, ...d.to]
     case 'polygon':
       return d.vertices.flat()

@@ -29,6 +29,7 @@ export const cs = {
   inkTextUndrawable: 'V tomto písmu chybí některé znaky. Zvolte jiné písmo nebo je odstraňte.',
   inkRedrawOthers: 'Rukopis z jiných aplikací bude vypadat trochu jinak.',
   inkMemoSkip: 'Zvýraznění s poznámkou odstraníte tak, že na něj kliknete a smažete ho.',
+  inkRepliedWhole: 'Rukopis s odpověďmi se maže vždy celý.',
   inkRewriteSkipped: 'Změny psaní na stránce {pages} nebylo možné uložit a zůstaly beze změny',
   inkTextBoxSkipped: 'Textová pole poznámek na stránce {pages} nebylo možné uložit',
   inkMarginSkipped: 'Změny okrajů na stránce {pages} nebylo možné uložit',

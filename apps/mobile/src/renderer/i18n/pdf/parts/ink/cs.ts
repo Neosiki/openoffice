@@ -34,7 +34,6 @@ export const cs = {
   pdfInkSmoothingMedium: 'Střední',
   pdfInkSmoothingHigh: 'Vysoké',
   pdfInkToolZoomWriting: 'Psaní ve zvětšení',
-  pdfInkToolZoomWritingHint: 'Pište do zvětšeného rámečku na stránce',
   pdfInkToolHandHighlighter: 'Ruční zvýrazňovač',
   pdfInkToolTextHighlighter: 'Zvýrazňovač textu',
   pdfInkToolEraser: 'Guma',
@@ -52,4 +51,6 @@ export const cs = {
   pdfInkHandHighlighterHint: 'Uloží se v tomto zařízení',
   pdfInkSaveSkipped:
     'Některé změny psaní, textových polí nebo okrajů na stránce {pages} nebylo možné uložit.',
+  pdfInkEngineFailed:
+    'Modul pro psaní rukou se nepodařilo načíst, proto se tento tah nezachoval. Zkuste ho napsat znovu.',
 } as const satisfies Record<keyof typeof zh, string>

@@ -285,6 +285,38 @@ export function wasm_simplify_indices(points, stride, epsilon) {
 }
 
 /**
+ * @param {Float64Array | number[]} points
+ * @param {number} width
+ * @param {string} tool_name
+ * @param {boolean} use_pressure
+ * @param {number} epsilon
+ * @returns {Uint32Array}
+ */
+export function wasm_simplify_stroke(points, width, tool_name, use_pressure, epsilon) {
+    const val3 = +width;
+    const val4 = +use_pressure;
+    const val5 = +epsilon;
+    let ptr0, len0, ptr1, len1;
+    try {
+        ptr0 = passArrayF64ToWasm0(points, wasm.__wbindgen_malloc);
+        len0 = WASM_VECTOR_LEN;
+        ptr1 = passStringToWasm0(tool_name, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+        len1 = WASM_VECTOR_LEN;
+    } catch (e) {
+        if (ptr1) { wasm.__wbindgen_free(ptr1, len1 * 1, 1); }
+        if (ptr0) { wasm.__wbindgen_free(ptr0, len0 * 8, 8); }
+        throw e;
+    }
+    const ret = wasm.wasm_simplify_stroke(ptr0, len0, val3, ptr1, len1, val4, val5);
+    if (ret[3]) {
+        throw takeFromExternrefTable0(ret[2]);
+    }
+    var v6 = getArrayU32FromWasm0(ret[0], ret[1]).slice();
+    wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+    return v6;
+}
+
+/**
  * @param {Float64Array | number[]} samples
  * @param {string} strength_name
  * @param {number} units_per_px

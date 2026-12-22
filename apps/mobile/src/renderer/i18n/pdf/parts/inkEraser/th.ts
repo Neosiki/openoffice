@@ -9,4 +9,5 @@ export const th = {
   pdfInkEraserFilterPen: 'เฉพาะปากกา',
   pdfInkEraserFilterHighlighter: 'เฉพาะปากกาเน้นข้อความ',
   pdfInkEraserMemoSkipped: 'แตะไฮไลต์ที่มีโน้ตเพื่อลบ',
+  pdfInkEraserRepliedWhole: 'ลายมือที่มีการตอบกลับจะถูกลบทั้งหมดเสมอ',
 } as const satisfies Record<keyof typeof zh, string>

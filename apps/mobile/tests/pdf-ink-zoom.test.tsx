@@ -6,10 +6,11 @@
 import { readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { join, resolve } from 'node:path'
-import { act, type ReactNode } from 'react'
+import { act, useState, type ReactNode } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { degrees, PDFDocument, StandardFonts } from 'pdf-lib'
+import type { PDFDocumentProxy } from 'pdfjs-dist'
 import type { MobileClient, MobileDocSession } from '@genoffice/mobile-bridge/transport'
 import { pdfToView, viewToPdf, type PageGeom } from '../../pdf/src/renderer/annotations'
 import type { DrawingInput } from '../../pdf/src/shared/ipc'
@@ -41,6 +42,10 @@ import {
   ZOOM_WRITING_PREFS_KEY,
   type ZoomBox,
 } from '../src/renderer/editors/pdf/features/ink/zoom/zoomModel'
+import {
+  ZOOM_PICTURE_DELAY_MS,
+  ZoomPicture,
+} from '../src/renderer/editors/pdf/features/ink/zoom/ZoomPicture'
 import { pdfPageGeom, type PdfOpenedDocument } from '../src/renderer/editors/pdf/view/model'
 import { openPdfModel } from '../src/renderer/editors/pdf/view/openPdf'
 import { pcUnlockProbe } from '../src/renderer/editors/pdf/view/pcEngineHooks'
@@ -578,6 +583,179 @@ describe('zoom writing strip', () => {
     for (let i = 0; i < 40 && boxNow().pageIndex === 3; i++) click('pdf-ink-zoom-next')
     // page 1 goes away on save: the box skips it
     expect(boxNow().pageIndex).toBe(2)
+  })
+
+  it('shows the paper of a note page that is not in the file yet, where the box is', async () => {
+    const { doc, edit } = await startDoc(1)
+    const plan = edit.services.dispatch([
+      { op: 'insertBlankPage', after: 0, pageIndex: 1, width: 400, height: 500, paper: 'lined' },
+    ] as never)
+    expect(plan.failures).toEqual([])
+    mountWorkspace(doc)
+    openZoom()
+    await settle()
+    const area = q('pdf-ink-zoom-area')!
+    expect(area.querySelector('[data-testid="pdf-note-paper"]')).toBeNull()
+    expect(area.querySelector('.m-pdf-zoom-picture')).not.toBeNull()
+    for (let i = 0; i < 40 && boxNow().pageIndex === 0; i++) click('pdf-ink-zoom-next')
+    const box = boxNow()
+    expect(box.pageIndex).toBe(1)
+    // the paper takes the place of the picture of the page before it
+    expect(area.querySelector('.m-pdf-zoom-picture')).toBeNull()
+    const lines = [...area.querySelectorAll('[data-testid="pdf-note-paper"] line')]
+    const pageLines = [
+      ...document.querySelectorAll(
+        '.m-pdf-page[data-page="1"] [data-testid="pdf-note-paper"] line',
+      ),
+    ]
+    expect(lines.length).toBeGreaterThan(5)
+    expect(lines).toHaveLength(pageLines.length)
+    // each line where the box shows it: the page's place, less the box corner, times the zoom
+    const zoom = 390 / box.w
+    const y = (el: Element) => Number(el.getAttribute('y1'))
+    lines.forEach((el, i) =>
+      expect(y(el)).toBeCloseTo((y(pageLines[i]!) / box.scale - box.y) * zoom, 1),
+    )
+  })
+
+  it('never keeps the picture of another page, also when the new one cannot be drawn', async () => {
+    const drawable = {
+      rotate: 0,
+      view: [0, 0, 400, 500],
+      getViewport: () => ({ width: 400, height: 500 }),
+      render: () => ({ promise: Promise.resolve(), cancel: () => {} }),
+      getAnnotations: async () => [],
+    }
+    const proxy = {
+      getPage: async (n: number) => {
+        if (n > 1) throw new Error('no such page')
+        return drawable
+      },
+    } as unknown as PDFDocumentProxy
+    let show: (at: { page: number; x: number }) => void = () => {}
+    function Picture() {
+      const [at, setAt] = useState({ page: 0, x: 0 })
+      show = setAt
+      return (
+        <ZoomPicture
+          doc={proxy}
+          pageIndex={at.page}
+          geom={{ pw: 400, ph: 500, rot: 0 }}
+          x={at.x}
+          y={0}
+          zoom={2}
+          width={300}
+          height={100}
+        />
+      )
+    }
+    const drawn = () =>
+      act(async () => {
+        await new Promise((r) => setTimeout(r, ZOOM_PICTURE_DELAY_MS + 40))
+      })
+    const host = mount(<Picture />)
+    await drawn()
+    const first = host.querySelector('canvas')
+    expect(first).not.toBeNull()
+    // moved on the same page: the old picture stays until the new one is there
+    act(() => show({ page: 0, x: 50 }))
+    expect(host.querySelector('canvas')).toBe(first)
+    await drawn()
+    expect(host.querySelector('canvas')).not.toBe(first)
+    // another page: gone at once
+    act(() => show({ page: 1, x: 50 }))
+    expect(host.querySelector('canvas')).toBeNull()
+    await drawn()
+    expect(host.querySelector('canvas')).toBeNull()
+  })
+
+  it('shows unsaved highlights, text boxes and signatures under the pen', async () => {
+    const { doc, edit, model } = await startDoc()
+    mountWorkspace(doc)
+    openZoom()
+    await settle()
+    const box = boxNow()
+    const g = pdfPageGeom(model, 0)
+    const [x1, y1] = viewToPdf(g, box.x + 10, box.y + 10)
+    const [x2, y2] = viewToPdf(g, box.x + 90, box.y + 30)
+    const rect = [Math.min(x1, x2), Math.min(y1, y2), Math.max(x1, x2), Math.max(y1, y2)]
+    let plan: ReturnType<typeof edit.services.dispatch>
+    act(() => {
+      plan = edit.services.dispatch([
+        {
+          op: 'addMarkup',
+          markup: {
+            pageIndex: 0,
+            type: 'highlight',
+            color: [1, 1, 0],
+            quads: [[x1, y1, x2, y1, x1, y2, x2, y2]],
+          },
+        },
+        {
+          op: 'addDrawing',
+          drawing: {
+            kind: 'freetext',
+            pageIndex: 0,
+            rect,
+            text: 'boxed',
+            font: 'arial',
+            bold: false,
+            fontSize: 12,
+            color: [0, 0, 0],
+          },
+        },
+        {
+          op: 'addDrawing',
+          drawing: { kind: 'image', pageIndex: 0, rect, image: 'AAAA' },
+        },
+      ] as never)
+    })
+    expect(plan!.failures).toEqual([])
+    await settle()
+    const area = q('pdf-ink-zoom-area')!
+    const mark = area.querySelector<HTMLElement>('[data-type="highlight"]')!
+    const zoom = 390 / box.w
+    expect(parseFloat(mark.style.left)).toBeCloseTo(10 * zoom, 3)
+    expect(parseFloat(mark.style.top)).toBeCloseTo(10 * zoom, 3)
+    expect(parseFloat(mark.style.width)).toBeCloseTo(80 * zoom, 3)
+    const text = area.querySelector<HTMLElement>('[data-testid="pdf-text-box"]')!
+    expect(text.dataset.text).toBe('boxed')
+    expect(parseFloat(text.style.left)).toBeCloseTo(10 * zoom, 3)
+    expect(area.querySelector('[data-testid="pdf-sign-placed"] img')).not.toBeNull()
+    // only shown: the pen writes over them
+    line(stripWrite(), 1, 'pen', [20, 80], [200, 80])
+    expect(edit.store.getSnapshot().drawings).toHaveLength(3)
+  })
+
+  it('leaves the box where it is while a stroke is being written', async () => {
+    const { doc, edit, model } = await startDoc()
+    mountWorkspace(doc)
+    openZoom()
+    await settle()
+    const before = boxNow()
+    const el = stripWrite()
+    pointer(el, 'pointerdown', 1, 'pen', [10, 80])
+    pointer(el, 'pointermove', 1, 'pen', [70, 80])
+    click('pdf-ink-zoom-next')
+    const boxEl = q('pdf-ink-zoom-box')!
+    pointer(boxEl, 'pointerdown', 5, 'touch', [100, 100])
+    pointer(boxEl, 'pointermove', 5, 'touch', [130, 140])
+    pointer(boxEl, 'pointerup', 5, 'touch', [130, 140])
+    const handle = q('pdf-ink-zoom-resize')!
+    pointer(handle, 'pointerdown', 6, 'touch', [300, 300])
+    pointer(handle, 'pointermove', 6, 'touch', [260, 300])
+    pointer(handle, 'pointerup', 6, 'touch', [260, 300])
+    pointer(stripWrite(), 'pointermove', 1, 'pen', [90, 80])
+    pointer(stripWrite(), 'pointerup', 1, 'pen', [100, 80])
+    expect(boxNow()).toEqual(before)
+    const g = pdfPageGeom(model, 0)
+    const zoom = 390 / before.w
+    const path = inks(edit)[0]!.paths[0]!
+    expect(path[0]!).toBeCloseTo(stripToPdf(g, before, zoom, 10, 80)[0], 0)
+    expect(path.at(-2)!).toBeCloseTo(stripToPdf(g, before, zoom, 100, 80)[0], 0)
+    // with the pen up [Next] moves it again
+    click('pdf-ink-zoom-next')
+    expect(boxNow().x).toBeGreaterThan(before.x)
   })
 
   it('drags the box with a finger and resizes it by its corner, kept on this device', async () => {

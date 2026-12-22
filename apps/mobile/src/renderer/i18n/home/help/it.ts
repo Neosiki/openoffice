@@ -76,13 +76,13 @@ export const it = {
   homeHelpInkBody6:
     'Circonda la scrittura con il [Lazo] per selezionarla. Trascina la selezione per spostarla e usa le maniglie per ridimensionarla o ruotarla. Il menu cambia colore e spessore e offre Copia, Taglia, Incolla ed Elimina.',
   homeHelpInkBody7:
-    "Con [Casella di testo] attiva, tocca un punto vuoto per aggiungere una casella di testo di annotazione. Trascinala per spostarla e toccala per modificarla. Toccare il testo del documento lo modifica sul posto. Se un'altra app modifica una casella e la ridisegna con il proprio carattere, il testo in alfabeti non latini, come il coreano o il cinese, può diventare illeggibile.",
+    'Con [Casella di testo] attiva, tocca un punto vuoto per aggiungere una casella di testo di annotazione. Trascinala per spostarla e toccala per modificarla. Toccare il testo del documento lo modifica sul posto. Una casella di testo accetta il coreano, le lettere latine di base e le cifre; gli altri caratteri vengono rifiutati quando confermi.',
   homeHelpInkBody8:
     '[Scrivi ingrandito], nella barra, apre una grande striscia di scrittura per un riquadro della pagina; toccalo di nuovo per chiuderla. Quello che scrivi lì entra nel riquadro in piccolo, e [Spazio successivo] passa al punto in cui continui.',
   homeHelpInkBody9:
     '[Forme] disegna l’ultima forma usata (all’inizio un rettangolo); toccalo di nuovo per scegliere rettangolo, cerchio, linea o freccia. Nel [Menu penna] attiva [Correggi forme]: una forma disegnata si raddrizza quando ti fermi un attimo alla fine. Attiva [Annulla toccando con le dita] per annullare con due dita e ripetere con tre.',
   homeHelpInkBody10:
-    "Puoi scrivere anche in lettura: appoggia la penna su una pagina e scrive con l'ultimo strumento usato. Le dita continuano a scorrere e ingrandire. Una pressione breve della penna apre un link o avvia la compilazione di un campo modulo; una pressione lunga seleziona il testo. Sui documenti firmati con certificato non si scrive direttamente: tocca prima [Modifica].",
+    "Puoi scrivere anche in lettura: appoggia la penna su una pagina e scrive con l'ultima penna o l'ultimo evidenziatore usato. Le dita continuano a scorrere e ingrandire. Una pressione breve della penna apre un link o avvia la compilazione di un campo modulo; una pressione lunga seleziona il testo. Sui documenti firmati con certificato non si scrive direttamente: tocca prima [Modifica].",
   homeHelpInkBody11:
     "[⋯] > [Organizza pagine] > [Aggiungi margine] fa spazio per scrivere a destra o in basso nella pagina, in tre misure ([Stretto], [Medio], [Largo]), su [Questa pagina] o [Tutte le pagine]. [Rimuovi margine] chiede prima se nel margine c'è qualcosa.",
   homeHelpInkBody12:

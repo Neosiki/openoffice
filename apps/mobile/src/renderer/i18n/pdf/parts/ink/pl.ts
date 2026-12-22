@@ -2,8 +2,8 @@ import type { zh } from './zh'
 
 export const pl = {
   pdfInkBar: 'Narzędzia pisma odręcznego',
-  pdfInkPreset: 'Pióro {n}',
-  pdfInkPresetLabel: 'Pióro {n}: {kind}, {color}, {width}',
+  pdfInkPreset: 'Rysik {n}',
+  pdfInkPresetLabel: 'Rysik {n}: {kind}, {color}, {width}',
   pdfInkPresetHint: 'Zmiany zapisują się w tym miejscu',
   pdfInkKind: 'Rodzaj',
   pdfInkFountain: 'Pióro wieczne',
@@ -14,7 +14,7 @@ export const pl = {
   pdfInkWidthMedium: 'Średnia',
   pdfInkWidthThick: 'Gruba',
   pdfInkWidthHeavy: 'Bardzo gruba',
-  pdfInkPenMenu: 'Menu pióra',
+  pdfInkPenMenu: 'Menu rysika',
   pdfInkPenMenuHint: 'Zapamiętane na tym urządzeniu',
   pdfInkShapes: 'Kształty',
   pdfInkShapeRect: 'Prostokąt',
@@ -34,7 +34,6 @@ export const pl = {
   pdfInkSmoothingMedium: 'Średnie',
   pdfInkSmoothingHigh: 'Wysokie',
   pdfInkToolZoomWriting: 'Pisanie w powiększeniu',
-  pdfInkToolZoomWritingHint: 'Pisz w powiększonej ramce na stronie',
   pdfInkToolHandHighlighter: 'Zakreślacz odręczny',
   pdfInkToolTextHighlighter: 'Zakreślacz tekstu',
   pdfInkToolEraser: 'Gumka',
@@ -45,11 +44,13 @@ export const pl = {
   pdfInkMoreTools: 'Więcej narzędzi',
   pdfInkFold: 'Zwiń',
   pdfInkRedrawOthers: 'Pismo z innych aplikacji będzie wyglądać nieco inaczej.',
-  pdfInkDirectHint: 'Przyłóż pióro, aby od razu pisać. Palcem przewijasz i powiększasz.',
+  pdfInkDirectHint: 'Przyłóż rysik, aby od razu pisać. Palcem przewijasz i powiększasz.',
   pdfInkDirectHintOk: 'Rozumiem',
   pdfInkDirectSigned:
-    'Ten dokument ma podpis certyfikatem, więc pióro nie pisze od razu. Aby pisać, stuknij [Edytuj].',
+    'Ten dokument ma podpis certyfikatem, więc rysik nie pisze od razu. Aby pisać, stuknij [Edytuj].',
   pdfInkHandHighlighterHint: 'Zapamiętane na tym urządzeniu',
   pdfInkSaveSkipped:
     'Nie udało się zapisać części zmian pisma odręcznego, pól tekstowych lub marginesów na stronie {pages}.',
+  pdfInkEngineFailed:
+    'Nie udało się wczytać silnika pisma odręcznego, więc ta kreska nie została zachowana. Spróbuj napisać ją ponownie.',
 } as const satisfies Record<keyof typeof zh, string>

@@ -26,7 +26,6 @@ export const vi = {
   pdfInkPagesCountLink: 'liên kết: {n}',
   pdfInkPagesCountOther: 'chú thích khác: {n}',
   pdfInkPagesCountFormField: 'ô biểu mẫu: {n}',
-  pdfInkPagesRemovePending: 'Lề này sẽ mất khi lưu',
   pdfInkPagesReadFailed: 'Không đọc được nội dung trong lề.',
   pdfInkPagesReading: 'Đang kiểm tra lề',
   pdfInkPagesNoteAdd: 'Chèn trang ghi chú phía sau',

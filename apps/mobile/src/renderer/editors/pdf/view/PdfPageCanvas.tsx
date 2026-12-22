@@ -68,8 +68,15 @@ export function PdfPageCanvas({
   hiddenAnnotIds,
 }: PdfPageCanvasProps) {
   const holderRef = useRef<HTMLDivElement>(null)
-  // a stable dependency for the render effect; the list itself is read through the key
   const hiddenKey = hiddenAnnotIdsKey(hiddenAnnotIds)
+  /** The list the bitmap should be drawn with; a change of it alone asks for one more render. */
+  const wantedKeyRef = useRef(hiddenKey)
+  const redrawRef = useRef<(() => void) | null>(null)
+  // before the render effect: a render that starts in the same commit takes the new list
+  useEffect(() => {
+    wantedKeyRef.current = hiddenKey
+    redrawRef.current?.()
+  }, [hiddenKey])
   useEffect(() => {
     const holder = holderRef.current
     if (!holder) return
@@ -80,64 +87,81 @@ export function PdfPageCanvas({
     }
     let cancelled = false
     let renderTask: RenderTask | null = null
-    void (async () => {
-      try {
-        const page = await doc.getPage(pageNo)
-        if (cancelled) return
-        const viewport = page.getViewport({ scale, rotation: (page.rotate + rotationDelta) % 360 })
-        const dpr = pageRenderDpr(viewport.width, viewport.height, window.devicePixelRatio)
-        const canvas = document.createElement('canvas')
-        canvas.width = Math.floor(viewport.width * dpr)
-        canvas.height = Math.floor(viewport.height * dpr)
-        canvas.style.width = `${Math.floor(viewport.width)}px`
-        canvas.style.height = `${Math.floor(viewport.height)}px`
-        const plan = await planHiddenAnnotRender(
-          doc,
-          page,
-          hiddenKey ? hiddenKey.split(',') : [],
-          annotationMode,
-        ).catch(() => ({ annotationMode, storageIds: [] }))
-        if (cancelled) {
-          releaseCanvas(canvas)
-          return
-        }
-        renderTask = withHiddenAnnots(doc.annotationStorage, plan.storageIds, () =>
-          page.render({
-            canvas,
-            viewport,
-            annotationMode: plan.annotationMode,
-            transform: dpr !== 1 ? [dpr, 0, 0, dpr, 0, 0] : undefined,
-          }),
-        )
-        try {
-          await renderTask.promise
-        } catch {
-          releaseCanvas(canvas)
-          return // cancelled
-        }
-        if (cancelled) {
-          releaseCanvas(canvas)
-          return
-        }
-        const textDiv = document.createElement('div')
-        textDiv.className = 'textLayer'
-        releaseCanvases(holder)
-        holder.replaceChildren(canvas, textDiv)
-        const textLayer = new TextLayer({
-          textContentSource: page.streamTextContent(),
-          container: textDiv,
-          viewport,
-        })
-        await textLayer.render().catch(() => {})
-      } catch {
-        // a page PDF.js cannot draw stays blank; the probe already reported it
+
+    /** Draws the page once without the annotations of `key`, and shows it. */
+    const draw = async (key: string) => {
+      const page = await doc.getPage(pageNo)
+      if (cancelled) return
+      const viewport = page.getViewport({ scale, rotation: (page.rotate + rotationDelta) % 360 })
+      const dpr = pageRenderDpr(viewport.width, viewport.height, window.devicePixelRatio)
+      const canvas = document.createElement('canvas')
+      canvas.width = Math.floor(viewport.width * dpr)
+      canvas.height = Math.floor(viewport.height * dpr)
+      canvas.style.width = `${Math.floor(viewport.width)}px`
+      canvas.style.height = `${Math.floor(viewport.height)}px`
+      const plan = await planHiddenAnnotRender(
+        doc,
+        page,
+        key ? key.split(',') : [],
+        annotationMode,
+      ).catch(() => ({ annotationMode, storageIds: [] }))
+      if (cancelled) {
+        releaseCanvas(canvas)
+        return
       }
-    })()
+      renderTask = withHiddenAnnots(doc.annotationStorage, plan.storageIds, () =>
+        page.render({
+          canvas,
+          viewport,
+          annotationMode: plan.annotationMode,
+          transform: dpr !== 1 ? [dpr, 0, 0, dpr, 0, 0] : undefined,
+        }),
+      )
+      try {
+        await renderTask.promise
+      } catch {
+        releaseCanvas(canvas)
+        return // cancelled
+      }
+      if (cancelled) {
+        releaseCanvas(canvas)
+        return
+      }
+      const textDiv = document.createElement('div')
+      textDiv.className = 'textLayer'
+      releaseCanvases(holder)
+      holder.replaceChildren(canvas, textDiv)
+      const textLayer = new TextLayer({
+        textContentSource: page.streamTextContent(),
+        container: textDiv,
+        viewport,
+      })
+      void textLayer.render().catch(() => {})
+    }
+
+    // The eraser hides one annotation after another while the pen moves. A render under way is
+    // finished and shown, then the page is drawn again with the list as it is by then: starting
+    // over at each one would leave the erased strokes on a slow page until the pen rests.
+    let drawing = false
+    let drawnKey: string | null = null
+    const redraw = async () => {
+      if (drawing) return
+      drawing = true
+      while (!cancelled && drawnKey !== wantedKeyRef.current) {
+        drawnKey = wantedKeyRef.current
+        // a page PDF.js cannot draw stays blank; the probe already reported it
+        await draw(drawnKey).catch(() => {})
+      }
+      drawing = false
+    }
+    redrawRef.current = () => void redraw()
+    void redraw()
     return () => {
       cancelled = true
+      redrawRef.current = null
       renderTask?.cancel()
     }
-  }, [doc, pageNo, scale, rotationDelta, rendered, annotationMode, hiddenKey])
+  }, [doc, pageNo, scale, rotationDelta, rendered, annotationMode])
   return (
     <div
       ref={holderRef}

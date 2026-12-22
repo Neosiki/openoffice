@@ -1,0 +1,536 @@
+/**
+ * The PC editor's text boxes and strokes through a save, in the mounted editor over a real
+ * file (helpers/pdf-app.ts): what is typed in an open box is part of the document (spec S9),
+ * and what is changed while a save is running survives its reload (spec S13).
+ */
+import { act } from 'react'
+import { PDFDocument } from 'pdf-lib'
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
+import { applySaveRequest } from '../src/main/save-pdf'
+import { readEditableAnnots } from '../src/main/read-editable-annots'
+import type { DrawingInput, SavePdfRequest } from '../src/shared/ipc'
+import type { SavedFreeTextRead, SavedInkRead } from '../src/shared/saved-annots'
+import { openPdfApp, scrollTo, type PdfApp } from './helpers/pdf-app'
+
+vi.mock('../src/renderer/ai/AiPanel', () => ({ AiPanel: () => null }))
+
+// one bundled font for every face, so the save writes text boxes on any machine
+vi.mock('node:fs', async (importOriginal) => {
+  const real = await importOriginal<typeof import('node:fs')>()
+  const { woff2ToSfnt } = await import('../../../packages/font-metrics/src/woff2')
+  const font = woff2ToSfnt(
+    real.readFileSync(
+      `${__dirname}/../../mobile/src/renderer/assets/fonts/GenOfficeSansKR-Regular-subset.woff2`,
+    ),
+  )!
+  const readFileSync = ((path: unknown, ...rest: unknown[]) => {
+    const value = String(path).replace(/\\/g, '/')
+    if (/(?:\/Library\/Fonts|\/usr\/share\/fonts|Windows\/Fonts)/i.test(value)) return font
+    return (real.readFileSync as (...a: unknown[]) => unknown)(path, ...rest)
+  }) as typeof real.readFileSync
+  return { ...real, readFileSync, default: { ...real, readFileSync } }
+})
+
+let app: PdfApp
+afterEach(() => {
+  app?.close()
+  localStorage.clear()
+})
+
+const blank = async (pages = 3): Promise<Uint8Array> => {
+  const doc = await PDFDocument.create()
+  for (let i = 0; i < pages; i++) doc.addPage([600, 800])
+  return doc.save()
+}
+
+const box = (text: string, y: number, over: object = {}): DrawingInput => ({
+  kind: 'freetext',
+  pageIndex: 0,
+  rect: [100, y, 250, y + 24],
+  text,
+  fontSize: 14,
+  color: [0, 0, 0],
+  bold: false,
+  font: 'arial',
+  ...over,
+})
+
+const fileWith = async (...drawings: DrawingInput[]): Promise<Uint8Array> =>
+  (
+    await applySaveRequest(await blank(), {
+      path: '',
+      markups: [],
+      drawings,
+      formValues: [],
+      stamps: [],
+    } as unknown as SavePdfRequest)
+  ).bytes
+
+const annots = async (page = 0) => (await readEditableAnnots(app.bytes(), [page]))[0]!.annots
+const boxes = async (page = 0) =>
+  (await annots(page)).filter((a): a is SavedFreeTextRead => a.type === 'freetext')
+const texts = async (page = 0) => (await boxes(page)).map((a) => a.text)
+
+const layer = (page = 0) => document.querySelectorAll('svg.pdf-ink-layer')[page]!
+const textarea = () => document.querySelector<HTMLTextAreaElement>('.pdf-ink-textarea')
+const button = (label: string) =>
+  [...document.querySelectorAll('button')].find(
+    (b) => b.textContent?.trim() === label || b.getAttribute('aria-label')?.startsWith(label),
+  )!
+
+function pointer(target: Element, type: string, x: number, y: number) {
+  const e = new MouseEvent(type, { bubbles: true, cancelable: true, clientX: x, clientY: y })
+  Object.defineProperty(e, 'pointerType', { value: 'mouse' })
+  Object.defineProperty(e, 'pointerId', { value: 1 })
+  act(() => void target.dispatchEvent(e))
+}
+/** The screen scale: jsdom lays nothing out, so the page's own size tells it */
+const zoom = () => Number(layer().getAttribute('width')) / 600
+/** A press at PDF coordinates of a page */
+const press = (x: number, y: number, page = 0) =>
+  pointer(layer(page), 'pointerdown', x * zoom(), (800 - y) * zoom())
+
+function type(text: string) {
+  const el = textarea()!
+  act(() => {
+    Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(el, text)
+    el.dispatchEvent(new Event('input', { bubbles: true }))
+  })
+}
+const key = (target: EventTarget, k: string, over: KeyboardEventInit = {}) =>
+  act(
+    () =>
+      void target.dispatchEvent(
+        new KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true, ...over }),
+      ),
+  )
+
+const arm = (tool: 'Annotation text box' | 'Pen' | 'Eraser') => {
+  act(() => button('Annotate').click())
+  act(() => button(tool).click())
+}
+
+/** Open a new box at PDF coordinates of a page and type into it */
+async function typeBox(text: string, page = 0, y = 600) {
+  if (
+    !document.querySelector('.pdf-ink-textbox .pdf-ink-textbar') &&
+    !layer().classList.contains('pdf-ink-textbox')
+  )
+    arm('Annotation text box')
+  press(100, y, page)
+  await app.until(textarea, 'the text box editor')
+  type(text)
+}
+/** The save has landed and its reload is done */
+const saved = async (n: number) => {
+  await app.until(() => app.saves.length >= n, `save ${n}`)
+  await app.until(() => document.querySelector('.tb-save-ok'), 'the saved badge')
+}
+const save = async () => {
+  const n = app.saves.length + 1
+  act(() => button('Save').click())
+  await saved(n)
+}
+const drag = async (item: Element, dx: number, dy: number) => {
+  pointer(item, 'pointerdown', 0, 0)
+  pointer(item, 'pointermove', dx * zoom(), -dy * zoom())
+  pointer(item, 'pointerup', dx * zoom(), -dy * zoom())
+}
+const hits = () => [...document.querySelectorAll('.pdf-ink-text-hit')]
+
+vi.setConfig({ testTimeout: 60_000 })
+
+// loading the whole editor takes longer than a test may
+beforeAll(() => import('../src/renderer/App'), 120_000)
+
+describe('an open annotation text box', () => {
+  it('counts as unsaved and is written by Save', async () => {
+    app = await openPdfApp(await blank())
+    await typeBox('hello')
+    expect(app.dirty()).toBe(true)
+    expect(button('Save').hasAttribute('disabled')).toBe(false)
+    await save()
+    expect(await texts()).toEqual(['hello'])
+    expect(textarea()).toBeNull()
+    expect(app.dirty()).toBe(false)
+  })
+
+  it('is written by Ctrl+S pressed in the box', async () => {
+    app = await openPdfApp(await blank())
+    await typeBox('hello')
+    key(textarea()!, 's', { ctrlKey: true })
+    await saved(1)
+    expect(await texts()).toEqual(['hello'])
+  })
+
+  it('stays, with what was typed, when its page scrolls away and the page grid opens', async () => {
+    app = await openPdfApp(await blank())
+    await typeBox('hello')
+    const el = textarea()!
+    scrollTo(el.closest('[data-idx]')!, false)
+    await app.idle()
+    expect(textarea()).toBe(el)
+    expect(document.activeElement).toBe(el)
+    act(() => button('View').click())
+    act(() => button('Page grid').click())
+    expect(textarea()).toBeNull()
+    expect(app.dirty()).toBe(true)
+    act(() => button('Page grid').click())
+    await app.until(textarea, 'the text box after the page grid')
+    expect(textarea()!.value).toBe('hello')
+    await save()
+    expect(await texts()).toEqual(['hello'])
+  })
+
+  it('is written by closing with Save and by an export, and goes into a Save As copy', async () => {
+    app = await openPdfApp(await blank())
+    let answer: unknown = null
+    app.api.sendCloseSaveResult = (ok: boolean) => void (answer = ok)
+    await typeBox('closing')
+    app.emit('onCloseSaveRequest', { flushAll: true })
+    await app.until(() => answer !== null, 'the close save')
+    expect(answer).toBe(true)
+    expect(await texts()).toEqual(['closing'])
+
+    let copied: unknown = null
+    app.api.sendSaveAsResult = (ok: unknown) => void (copied = ok)
+    await typeBox('copied', 0, 500)
+    app.emit('onSaveAsRequest', '/copy.pdf')
+    act(() => (document.querySelector('.pdf-modal .primary') as HTMLElement).click())
+    await app.until(() => copied !== null, 'the copy')
+    const copy = app.saves.at(-1)!
+    expect(copy.targetPath).toBe('/copy.pdf')
+    expect(copy.drawings.map((d) => d.kind === 'freetext' && d.text)).toEqual(['copied'])
+
+    // an export flushes the unsaved edits into the file first
+    await save()
+    await typeBox('exported', 0, 400)
+    app.emit('onExportImagesRequest')
+    await app.until(async () => (await texts()).length === 3, 'the export save')
+    expect(await texts()).toEqual(['closing', 'copied', 'exported'])
+  })
+
+  it('that no font can draw stops the close and stays open; the rest is saved', async () => {
+    app = await openPdfApp(await blank())
+    await typeBox('kept')
+    key(textarea()!, 'Enter', { ctrlKey: true })
+    await app.until(() => !textarea(), 'the first box')
+    await typeBox('\u{1F600}', 0, 500)
+    let answer: unknown = null
+    app.api.sendCloseSaveResult = (ok: boolean) => void (answer = ok)
+    app.emit('onCloseSaveRequest', { flushAll: true })
+    await app.until(() => answer !== null, 'the close save')
+    expect(answer).toBe(false)
+    expect(textarea()!.value).toBe('\u{1F600}')
+    expect(textarea()!.readOnly).toBe(false)
+    expect(app.dirty()).toBe(true)
+    expect(await texts()).toEqual(['kept'])
+  })
+
+  it('goes into the recovery copy without being closed', async () => {
+    app = await openPdfApp(await blank())
+    let copy: SavePdfRequest | null = null
+    app.api.writeRecoveryCopy = async (r: SavePdfRequest) => {
+      copy = r
+      return 'written'
+    }
+    await typeBox('hello')
+    app.emit('onRecoveryFlushRequest')
+    await app.until(() => copy, 'the recovery copy')
+    expect(copy!.drawings.map((d) => d.kind === 'freetext' && d.text)).toEqual(['hello'])
+    expect(textarea()!.value).toBe('hello')
+    expect(app.saves).toHaveLength(0)
+  })
+
+  it('is put in once when it is finished twice', async () => {
+    app = await openPdfApp(await blank())
+    const answers: ((drawable: boolean) => void)[] = []
+    app.api.canDrawText = () => new Promise<boolean>((done) => void answers.push(done))
+    await typeBox('hello')
+    press(400, 100)
+    press(400, 100)
+    expect(textarea()!.readOnly).toBe(true)
+    await app.idle()
+    act(() => answers.forEach((answer) => answer(true)))
+    await app.until(() => !textarea(), 'the box to close')
+    app.api.canDrawText = async () => true
+    await save()
+    expect(await texts()).toEqual(['hello'])
+  })
+
+  it('wraps at the page edge, and a drag leaves it on its page', async () => {
+    app = await openPdfApp(await blank())
+    arm('Annotation text box')
+    press(400, 600)
+    await app.until(textarea)
+    type('a long sentence that does not fit in what is left of the page from here')
+    expect(textarea()!.classList.contains('wraps')).toBe(true)
+    await save()
+    const [wide] = await boxes()
+    expect(wide!.rect[2]).toBeLessThanOrEqual(600)
+    expect(wide!.rect[3] - wide!.rect[1]).toBeGreaterThan(30)
+
+    act(() => button('Annotation text box').click())
+    await app.until(() => hits().length === 1, 'the saved box')
+    await drag(hits()[0]!, 900, 900)
+    await save()
+    const [moved] = await boxes()
+    expect(moved!.rect[2]).toBeCloseTo(600, 1)
+    expect(moved!.rect[3]).toBeCloseTo(800, 1)
+  })
+})
+
+describe('an autosave while a text box is open', () => {
+  const autosave = async () => {
+    const n = app.saves.length + 1
+    act(() => void window.dispatchEvent(new Event('blur')))
+    await app.until(() => app.saves.length >= n, 'the autosave')
+    await app.until(() => document.querySelector('.tb-save-ok'), 'the saved badge')
+  }
+  const open = async (bytes: Uint8Array) => {
+    app = await openPdfApp(bytes)
+    const toggle = document.querySelector<HTMLInputElement>('.autosave-toggle input')!
+    if (!toggle.checked) act(() => toggle.click())
+  }
+
+  it('writes the text and leaves the box, its caret and its keyboard alone', async () => {
+    await open(await blank())
+    await typeBox('hello')
+    const el = textarea()!
+    el.setSelectionRange(2, 2)
+    await autosave()
+    expect(await texts()).toEqual(['hello'])
+    expect(app.dirty()).toBe(false)
+    expect(textarea()).toBe(el)
+    expect(document.activeElement).toBe(el)
+    expect(el.selectionStart).toBe(2)
+    expect(el.readOnly).toBe(false)
+
+    // what is typed on goes into the same box, at the next autosave and when it is finished
+    type('hello world, a little longer than before')
+    expect(app.dirty()).toBe(true)
+    await autosave()
+    expect(await texts()).toEqual(['hello world, a little longer than before'])
+    type('the end')
+    key(textarea()!, 'Enter', { ctrlKey: true })
+    await app.until(() => !textarea(), 'the box to close')
+    await save()
+    expect(await texts()).toEqual(['the end'])
+    expect((await boxes())[0]!.rect[3] - (await boxes())[0]!.rect[1]).toBeLessThan(30)
+  })
+
+  it('is taken back with Escape, for a new box and for a changed one', async () => {
+    await open(await fileWith(box('before', 300)))
+    await typeBox('half a thought')
+    await autosave()
+    expect(await texts()).toEqual(['before', 'half a thought'])
+    key(textarea()!, 'Escape')
+    expect(textarea()).toBeNull()
+    await save()
+    expect(await texts()).toEqual(['before'])
+
+    press(110, 310)
+    await app.until(textarea, 'the saved box')
+    expect(textarea()!.value).toBe('before')
+    type('changed')
+    await autosave()
+    expect(await texts()).toEqual(['changed'])
+    key(textarea()!, 'Escape')
+    await save()
+    expect(await texts()).toEqual(['before'])
+  })
+
+  it('does not delete a box that was just emptied to be typed again', async () => {
+    await open(await fileWith(box('before', 300)))
+    arm('Annotation text box')
+    await app.idle(50)
+    press(110, 310)
+    await app.until(textarea, 'the saved box')
+    type('')
+    act(() => void window.dispatchEvent(new Event('blur')))
+    await app.idle(50)
+    expect(app.saves).toHaveLength(0)
+    expect(app.dirty()).toBe(true)
+    type('after')
+    await autosave()
+    expect(await texts()).toEqual(['after'])
+  })
+})
+
+describe('changes made while a save is running', () => {
+  it('leave the box open that was only looked at, on the box as it is saved', async () => {
+    app = await openPdfApp(await blank())
+    await typeBox('first')
+    key(textarea()!, 'Enter', { ctrlKey: true })
+    await app.until(() => !textarea())
+    press(110, 595)
+    await app.until(textarea, 'the pending box')
+    await save()
+    expect(textarea()!.value).toBe('first')
+    type('first plus more')
+    key(textarea()!, 'Enter', { ctrlKey: true })
+    await app.until(() => !textarea())
+    expect(app.dirty()).toBe(true)
+    await save()
+    expect(await texts()).toEqual(['first plus more'])
+  })
+
+  /** Start a save whose answer waits, change things, let it finish */
+  const during = async (change: () => Promise<void> | void) => {
+    const release = app.holdSave()
+    const n = app.saves.length + 1
+    act(() => button('Save').click())
+    await app.until(() => app.saves.length >= n, 'the save to start')
+    await change()
+    await act(async () => release())
+    await saved(n)
+  }
+
+  it('to a box the save is writing go into that box', async () => {
+    app = await openPdfApp(await blank())
+    await typeBox('first')
+    key(textarea()!, 'Enter', { ctrlKey: true })
+    await app.until(() => !textarea())
+    await during(async () => {
+      press(110, 595)
+      await app.until(textarea, 'the pending box')
+      expect(textarea()!.value).toBe('first')
+      type('first and second')
+      key(textarea()!, 'Enter', { ctrlKey: true })
+      await app.until(() => !textarea())
+    })
+    expect(app.dirty()).toBe(true)
+    await save()
+    expect(await texts()).toEqual(['first and second'])
+  })
+
+  it('to a box an autosave writes while it is typed in, or left with Escape', async () => {
+    app = await openPdfApp(await blank())
+    const toggle = document.querySelector<HTMLInputElement>('.autosave-toggle input')!
+    if (!toggle.checked) act(() => toggle.click())
+    const autosaving = async (change: () => Promise<void> | void) => {
+      const release = app.holdSave()
+      const n = app.saves.length + 1
+      act(() => void window.dispatchEvent(new Event('blur')))
+      await app.until(() => app.saves.length >= n, 'the autosave to start')
+      await change()
+      await act(async () => release())
+      await saved(n)
+    }
+    await typeBox('typed')
+    await autosaving(async () => {
+      type('typed on and finished')
+      key(textarea()!, 'Enter', { ctrlKey: true })
+      await app.until(() => !textarea())
+    })
+    expect(await texts()).toEqual(['typed'])
+    await save()
+    expect(await texts()).toEqual(['typed on and finished'])
+
+    await typeBox('never mind', 0, 300)
+    await autosaving(() => key(textarea()!, 'Escape'))
+    expect(await texts()).toContain('never mind')
+    await save()
+    expect(await texts()).toEqual(['typed on and finished'])
+  })
+
+  it('to a moved and a second saved box survive, from where the save left them', async () => {
+    app = await openPdfApp(await fileWith(box('one', 600), box('two', 300), box('three', 100)))
+    await app.until(() => hits().length === 3, 'the saved boxes')
+    await drag(hits()[0]!, 100, 0)
+    await drag(hits()[1]!, 100, 0)
+    await drag(hits()[2]!, 100, 0)
+    await during(async () => {
+      // moved again, deleted, and moved back
+      await drag(hits()[0]!, 50, 20)
+      await drag(hits()[2]!, -100, 0)
+      pointer(hits()[1]!, 'pointerdown', 0, 0)
+      pointer(hits()[1]!, 'pointerup', 0, 0)
+      act(() => (document.querySelector('.pdf-del-popup-danger') as HTMLElement).click())
+    })
+    expect(app.dirty()).toBe(true)
+    await save()
+    const left = await boxes()
+    expect(left.map((a) => [a.text, ...a.rect.slice(0, 2).map(Math.round)])).toEqual([
+      ['one', 250, 620],
+      ['three', 100, 100],
+    ])
+    expect(app.dirty()).toBe(false)
+    expect(document.querySelector('.pdf-toast-notice')).toBeNull()
+  })
+
+  it('take back a new box and an erased stroke the save has written', async () => {
+    app = await openPdfApp(await blank())
+    arm('Pen')
+    const stroke = (y: number) => {
+      pointer(layer(), 'pointerdown', 100 * zoom(), y * zoom())
+      pointer(layer(), 'pointermove', 200 * zoom(), y * zoom())
+      pointer(layer(), 'pointerup', 300 * zoom(), y * zoom())
+    }
+    stroke(100)
+    stroke(130)
+    await during(() => {
+      act(() => button('Eraser').click())
+      pointer(layer(), 'pointerdown', 200 * zoom(), 100 * zoom())
+      pointer(layer(), 'pointerup', 200 * zoom(), 100 * zoom())
+    })
+    const inks = async () =>
+      (await annots()).filter((a): a is SavedInkRead => a.type === 'ink').flatMap((a) => a.paths)
+    expect(await inks()).toHaveLength(2)
+    await save()
+    const rest = await inks()
+    expect(rest).toHaveLength(1)
+    expect(rest[0]![1]).toBeCloseTo(670, 0)
+  })
+
+  it('by an eraser press that began before the save can be undone', async () => {
+    app = await openPdfApp(await blank())
+    arm('Pen')
+    for (const y of [100, 130]) {
+      pointer(layer(), 'pointerdown', 100 * zoom(), y * zoom())
+      pointer(layer(), 'pointermove', 200 * zoom(), y * zoom())
+      pointer(layer(), 'pointerup', 300 * zoom(), y * zoom())
+    }
+    await save()
+    await app.idle(50)
+    act(() => button('Eraser').click())
+    pointer(layer(), 'pointerdown', 200 * zoom(), 100 * zoom())
+    await save()
+    await app.idle(50)
+    pointer(layer(), 'pointermove', 200 * zoom(), 130 * zoom())
+    expect(app.dirty()).toBe(true)
+    expect(button('Undo').hasAttribute('disabled')).toBe(false)
+  })
+})
+
+it('moving a saved text box renews the recovery copy', async () => {
+  app = await openPdfApp(await fileWith(box('one', 600)))
+  const copies: SavePdfRequest[] = []
+  app.api.writeRecoveryCopy = async (r: SavePdfRequest) => {
+    copies.push(r)
+    return 'written'
+  }
+  await app.until(() => hits().length === 1, 'the saved box')
+  await drag(hits()[0]!, 50, 0)
+  app.emit('onRecoveryFlushRequest')
+  await app.until(() => copies.length === 1, 'the first copy')
+  await drag(hits()[0]!, 50, 0)
+  app.emit('onRecoveryFlushRequest')
+  await app.until(() => copies.length === 2, 'the second copy')
+  expect(copies.map((c) => c.annotMoves!.map((m) => Math.round(m.dx)))).toEqual([[50], [100]])
+})
+
+it('one notice names everything a save had to leave out', async () => {
+  app = await openPdfApp(await blank())
+  const real = app.api.save as (r: SavePdfRequest) => Promise<object>
+  app.api.save = async (r: SavePdfRequest) => ({
+    ...(await real(r)),
+    skippedRewrites: [{ replaceKey: 'k', pageIndex: 1, objNum: 4, reason: 'not-found' }],
+    skippedAnnotMoves: [{ moveIndex: 0, pageIndex: 2, objNum: 5, reason: 'not-found' }],
+  })
+  await typeBox('hello')
+  await save()
+  const notice = document.querySelector('.pdf-toast-notice span')!.textContent!
+  expect(notice.split('\n')).toHaveLength(2)
+  expect(notice).toMatch(/2[\s\S]*3/)
+})

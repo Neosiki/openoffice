@@ -88,6 +88,8 @@ export interface SavedShapeRead extends SavedAnnotCommon {
   opacity?: number
   /** /Contents, when there is any (a measurement line keeps its label there) */
   contents?: string
+  /** A measuring line of this app: its appearance draws `contents` as the label */
+  measure?: true
 }
 
 /** Style this app's writer left in /GenOfficeText */
@@ -110,6 +112,21 @@ export interface SavedFreeTextRead extends SavedAnnotCommon {
 }
 
 export type SavedEditableAnnot = SavedInkRead | SavedShapeRead | SavedFreeTextRead
+
+/**
+ * The pen a rewrite of a saved annotation writes with (spec S12), shared by the PC eraser and
+ * the phone's eraser and lasso. This app's ink keeps its pen; a shape that is cut becomes
+ * ballpoint ink. Another app's ink is the highlighter when the file says so (/IT) or when it
+ * is see-through: the save contract has no opacity, and a solid line would hide the text the
+ * stroke was laid over.
+ */
+export function rewriteInkTool(annot: SavedEditableAnnot): InkTool {
+  if (annot.type !== 'ink') return 'ballpoint'
+  if (annot.ours) return annot.tool
+  return annot.inkHighlight || (annot.opacity !== undefined && annot.opacity < 1)
+    ? 'highlighter'
+    : 'ballpoint'
+}
 
 /** The /GenOfficeOriginalBox record of a page grown by "add margin" */
 export interface SavedOriginalBox {

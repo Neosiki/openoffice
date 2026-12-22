@@ -37,6 +37,8 @@ export function wasm_recognize_shape(points_xy: Float64Array | number[], include
 
 export function wasm_simplify_indices(points: Float64Array | number[], stride: number, epsilon: number): Uint32Array;
 
+export function wasm_simplify_stroke(points: Float64Array | number[], width: number, tool_name: string, use_pressure: boolean, epsilon: number): Uint32Array;
+
 export function wasm_smooth_stroke(samples: Float64Array | number[], strength_name: string, units_per_px: number): Float64Array;
 
 /**
@@ -58,6 +60,7 @@ export interface InitOutput {
     readonly wasm_plan_groups: (a: number, b: number, c: number, d: number) => [number, number, number, number];
     readonly wasm_recognize_shape: (a: number, b: number, c: number, d: number) => [number, number];
     readonly wasm_simplify_indices: (a: number, b: number, c: number, d: number) => [number, number];
+    readonly wasm_simplify_stroke: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => [number, number, number, number];
     readonly wasm_smooth_stroke: (a: number, b: number, c: number, d: number, e: number) => [number, number, number, number];
     readonly wasm_straight_line: (a: number, b: number) => [number, number];
     readonly wasm_stroke_outline: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number, number];

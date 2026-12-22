@@ -8,6 +8,7 @@ import {
   useState,
   useSyncExternalStore,
 } from 'react'
+import { flushSync } from 'react-dom'
 import { handlePdfControl, type ControlRequest } from './control'
 import type {
   CSSProperties,
@@ -73,20 +74,38 @@ import {
 import type { DrawTool, LocalDrawing, SavedNotePin } from './DrawLayer'
 import { initInkEngine, isInkEngineReady } from '@genoffice/ink-engine'
 import { InkLayer } from './ink/InkLayer'
+import {
+  createInkDrafts,
+  currentTextBox,
+  editedTextBox,
+  inkDraftBefore,
+  inkDraftChanged,
+  inkDraftEdit,
+  inkDraftUndo,
+} from './ink/ink-text-draft'
+import {
+  annotAfterSave,
+  lateDrawings,
+  lateInkEdits,
+  leftAfterSave,
+  writtenAnnotOf,
+} from './ink/late-ink'
 import { InkRibbon } from './ink/InkRibbon'
 import { planErase, savedDrawnOf } from './ink/ink-erase'
-import { groupInkForSave, recordInkTiming } from './ink/ink-group'
+import { copyInkTiming, groupInkForSave, recordInkTiming } from './ink/ink-group'
+import { highlighterInkAt } from './ink/ink-pick'
 import { inkSaveNotices, OncePerDocument } from './ink/ink-notices'
+import { plainFreeText } from './ink/ink-text'
 import { markupsWithMemo } from './note-links'
 import { inkColorNames, loadInkPrefs, saveInkPrefs, type InkPrefs } from './ink/ink-prefs'
 import type { InkDrawing } from './ink/ink-stroke'
-import type { FreeTextDrawing } from './ink/ink-text'
 import { useSavedInk } from './ink/useSavedInk'
 import { pendingFreeTextDrafts } from './ink/ink-panel'
 import {
   editTextBoxOps,
   moveTextBoxOps,
   textBoxesOnPage,
+  type TextBoxEdit,
   type TextBoxItem,
   type TextBoxStyle,
 } from './ink/ink-textbox'
@@ -303,7 +322,7 @@ import { formatLength, type MeasureScale } from './measure'
 import { SignaturesDialog, overallSignatureStatus } from './SignaturesDialog'
 import { SignatureDialog, fileToCanvas } from './SignatureDialog'
 import type { SignatureData } from './SignatureDialog'
-import { signatureDrawingForField } from './signature-field'
+import { signatureDrawingAt, signatureDrawingForField } from './signature-field'
 import {
   renderStaticFormMark,
   renderStaticFormText,
@@ -411,6 +430,7 @@ import type {
   PdfSignatureInfo,
   StaticFormFillRecord,
   StampInput,
+  SavePdfResult,
   TextEditFailure,
   TextEditInput,
   TextEditValidation,
@@ -518,9 +538,16 @@ import {
 } from './scan-edit'
 import type { LocalTextEdit, LocalTextInsert, TextDraft } from './text-edit-preview'
 import { buildOcrBakeInserts } from './ocr-bake'
-import { planEditOps, reduceBucket } from './edit-ops'
+import { planEditOps, reduceBucket, runEditOps } from './edit-ops'
 import type { Bucket, Op, OpContext, PlanResult } from './edit-ops'
-import { drawnAnnotDeleteInput, isSavedDrawnAnnot, rectsNear, savedAnnotsInUse } from './edit-state'
+import {
+  drawnAnnotDeleteInput,
+  isSavedDrawnAnnot,
+  previewExcludedAnnots,
+  rectsNear,
+  replacesSaved,
+  savedAnnotsInUse,
+} from './edit-state'
 import { usePanDrag } from './pan-drag'
 import { useRibbonScroll } from './ribbon-scroll'
 import { useDragEdgeScroll } from './thumb-drag-scroll'
@@ -908,8 +935,15 @@ export default function App() {
   const [annotMoves, setAnnotMoves] = useState<LocalAnnotMove[]>([])
   const annotMovesRef = useRef(annotMoves)
   annotMovesRef.current = annotMoves
-  /** Ids of the moves the save in flight writes; its reload drops exactly these */
-  const savingMoveIdsRef = useRef<Set<string>>(new Set())
+  /** The annotation text box being typed (spec S9); part of the document, see ink-text-draft.ts */
+  const [inkDrafts] = useState(createInkDrafts)
+  const inkDraftPage = useSyncExternalStore(
+    inkDrafts.subscribe,
+    () => inkDrafts.get()?.pageIndex ?? null,
+  )
+  const inkDraftTyped = useSyncExternalStore(inkDrafts.subscribe, () =>
+    inkDraftChanged(inkDrafts.get()),
+  )
   /** Pending content rewrites of saved note comments (one entry per note, latest text) */
   const [noteEdits, setNoteEdits] = useState<LocalNoteEdit[]>([])
   /** Mirrors for AI tool calls, which run several per turn before React re-renders */
@@ -2053,6 +2087,9 @@ export default function App() {
       setDiskChange(null)
       void window.pdfApi.watchDiskFile?.(path)
       if (renderedPages) await renderedPages
+      // the file's own copy of what changed while it was being written; read before the
+      // subtraction below, which has to happen in one go
+      const lateInk = saved ? await readLateInkRef.current(path, saved) : null
       if (!saved) {
         setAiSelection(null)
         setAskPop(null)
@@ -2062,6 +2099,7 @@ export default function App() {
         setAnnotDeletes([])
         annotMovesRef.current = []
         setAnnotMoves([])
+        inkDrafts.set(null)
         setNoteEdits([])
         setDrawings([])
         applyTextEdits(() => [])
@@ -2114,51 +2152,46 @@ export default function App() {
             return ni === undefined ? [] : [ni === mk.pageIndex ? mk : { ...mk, pageIndex: ni }]
           }),
         )
-        setAnnotMoves((prev) => {
-          const next = prev.flatMap((m) => {
-            if (savingMoveIdsRef.current.has(m.id)) return []
-            const ni = remap.get(m.annot.pageIndex)
-            if (ni === undefined) return []
-            return [ni === m.annot.pageIndex ? m : { ...m, annot: { ...m.annot, pageIndex: ni } }]
-          })
-          annotMovesRef.current = next
-          return next
+        // Moves and deletes of saved annotations count from where this save left them
+        const left = leftAfterSave({
+          moves: annotMovesRef.current,
+          deletes: annotDeletesRef.current,
+          written: saved.annotMovesWritten,
+          sentMoves: saved.annotMoveIds,
+          sentDeletes: saved.annotDeleteIds,
+          pageMap: remap,
+          newId,
         })
-        setAnnotDeletes((prev) =>
-          prev.flatMap((d) => {
-            if (saved.annotDeleteIds.has(d.id)) return []
-            const ni = remap.get(d.annot.pageIndex)
-            if (ni === undefined) return []
-            // The object number may be stale after the rewrite; the save path's
-            // subtype+rect fallback still finds the annotation
-            return [ni === d.annot.pageIndex ? d : { ...d, annot: { ...d.annot, pageIndex: ni } }]
-          }),
-        )
-        setNoteEdits((prev) =>
-          prev.flatMap((e) => {
-            if (saved.noteEditIds.has(e.id)) return []
-            const ni = remap.get(e.annot.pageIndex)
-            if (ni === undefined) return []
-            // An edit made while the write was in flight targets a note this save just
-            // rewrote: match on the new on-disk contents, and drop the edit entirely if
-            // it now says exactly what the file says
-            const written = saved.noteEditWritten.get(e.annot.objNum)
-            if (written !== undefined && e.contents === written) return []
-            const contents = written ?? e.annot.contents
-            if (ni === e.annot.pageIndex && contents === e.annot.contents) return [e]
-            return [{ ...e, annot: { ...e.annot, pageIndex: ni, contents } }]
-          }),
-        )
-        setDrawings((prev) =>
-          prev.flatMap((dr) => {
-            if (saved.drawingIds.has(dr.id)) return []
-            const ni = remap.get(dr.input.pageIndex)
-            if (ni === undefined) return []
-            return [
-              ni === dr.input.pageIndex ? dr : { ...dr, input: { ...dr.input, pageIndex: ni } },
-            ]
-          }),
-        )
+        annotMovesRef.current = left.moves
+        setAnnotMoves(left.moves)
+        annotDeletesRef.current = left.deletes
+        setAnnotDeletes(left.deletes)
+        // The refs move with the state here: the late ink changes below are edits on top
+        noteEditsRef.current = noteEditsRef.current.flatMap((e) => {
+          if (saved.noteEditIds.has(e.id)) return []
+          const ni = remap.get(e.annot.pageIndex)
+          if (ni === undefined) return []
+          // An edit made while the write was in flight targets a note this save just
+          // rewrote: match on the new on-disk contents, and drop the edit entirely if
+          // it now says exactly what the file says
+          const written = saved.noteEditWritten.get(e.annot.objNum)
+          if (written !== undefined && e.contents === written) return []
+          const contents = written ?? e.annot.contents
+          if (ni === e.annot.pageIndex && contents === e.annot.contents) return [e]
+          return [{ ...e, annot: { ...e.annot, pageIndex: ni, contents } }]
+        })
+        setNoteEdits(noteEditsRef.current)
+        drawingsRef.current = drawingsRef.current.flatMap((dr) => {
+          if (saved.drawingIds.has(dr.id)) return []
+          // erased once more while the save ran: it stands for an annotation this save has
+          // replaced, so the next one could not write it (what is left comes back as a
+          // change of the new annotation, late-ink.ts)
+          if (replacesSaved(dr.input, saved.annotDeleteIds)) return []
+          const ni = remap.get(dr.input.pageIndex)
+          if (ni === undefined) return []
+          return [ni === dr.input.pageIndex ? dr : { ...dr, input: { ...dr.input, pageIndex: ni } }]
+        })
+        setDrawings(drawingsRef.current)
         applyTextEdits((prev) =>
           prev.flatMap((te) => {
             if (saved.textEditIds.has(te.id)) return []
@@ -2252,15 +2285,11 @@ export default function App() {
         }
         rotationsRef.current = nextRotations
         setRotations(nextRotations)
-        setDeleted((prev) => {
-          const next = new Set<number>()
-          // Saved deletions are absent from pageMap; the rest were deleted mid-save
-          for (const oldIdx of prev) {
-            const ni = remap.get(oldIdx)
-            if (ni !== undefined) next.add(ni)
-          }
-          return next
-        })
+        // Saved deletions are absent from pageMap; the rest were deleted mid-save
+        deletedRef.current = new Set(
+          [...deletedRef.current].flatMap((oldIdx) => remap.get(oldIdx) ?? []),
+        )
+        setDeleted(deletedRef.current)
         setOrder((prev) => {
           if (!prev) return null
           const mapped = prev.flatMap((o) => {
@@ -2269,6 +2298,7 @@ export default function App() {
           })
           return mapped.every((n, i) => n === i) ? null : mapped
         })
+        if (lateInk) carryLateInkRef.current(saved, remap, lateInk)
       }
       setFileSize(byteLength)
       setSelected(null)
@@ -2278,6 +2308,8 @@ export default function App() {
       setUndoStack([])
       setRedoStack([])
       setWritten({ undo: [], redo: [] })
+      // an eraser press still held must start a step of its own on the emptied list
+      coalesceKeyRef.current = null
       outlineDocRef.current = loaded
       // A save-reload keeps the current tree (page indices already remapped
       // above) visible while headings rescan
@@ -3154,7 +3186,11 @@ export default function App() {
   // the save-in-flight plumbing. The bake still rides the save request
   // (anythingToSave keeps it), so an explicit ⌘S writes it — a user action —
   // and everything the reader does afterwards sees a text layer.
-  const ordinaryDirty = dirtyBesidesFormFields || formFields.length > 0
+  const pendingEdits = dirtyBesidesFormFields || formFields.length > 0
+  // An annotation text box being typed is part of the document (spec S9). It is no pending
+  // edit yet: every save puts it among them first (finishInkText)
+  const inkTextOpen = inkDraftTyped && inkDraftPage !== null && !deleted.has(inkDraftPage)
+  const ordinaryDirty = pendingEdits || inkTextOpen
   const savableDirty = dirtyBesidesFormFields || savableFormFields.length > 0
   const dirty = redactions.length > 0 || ordinaryDirty
   // An open text/comment editor is already part of what Save and Save As write
@@ -3248,6 +3284,8 @@ export default function App() {
     ]),
     // saved pen/shape/text-box annotations already held by a pending delete (spec S13)
     savedAnnotsInUse: savedAnnotsInUse(snapshot()),
+    pageGeom: (origIdx) =>
+      (allSizes[origIdx] ?? blankSizeNow(origIdx)) ? pageGeomRef.current(origIdx) : null,
   })
 
   /**
@@ -4375,15 +4413,25 @@ export default function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [textDraft])
 
+  /** With no tool armed, saved pen, shape and text-box annotations can be picked. A mode
+   *  that takes the page's clicks itself (edit text, place an image, …) keeps them. */
+  const inkPickable = !readOnly && !otherToolArmed && ribbonTab !== 'formDesign'
+  /** The page's saved pen, shape and highlighter annotations no pending change holds */
+  const pickableInk = (origIdx: number) =>
+    (savedInk.get(origIdx) ?? []).filter(
+      (a) => a.type !== 'freetext' && !hiddenAnnotsByPage.get(origIdx)?.includes(`${a.objNum}R`),
+    )
+
   /** Markup overlays don't take pointer events (text under them must stay selectable),
    *  so a bare click on the page content hit-tests them here. Only a true click counts:
    *  a drag that produced a text selection goes to the markup bar instead. Pending
    *  (unsaved) markups win over saved annotations; last added wins within each group,
    *  matching visual stacking order. */
   const handlePageClick = (origIdx: number, e: ReactMouseEvent<HTMLDivElement>) => {
-    // Only clicks that land on the rendered page (canvas/text layer); overlays like
-    // draw shapes, note pins, stamps and previews handle their own selection
-    if (!(e.target as Element).closest?.('.pdf-page-content')) return
+    // Only clicks that land on the rendered page (canvas/text layer, or the recognized text
+    // of a scan); overlays like draw shapes, note pins, stamps and previews handle their
+    // own selection
+    if (!(e.target as Element).closest?.('.pdf-page-content, .pdf-ocr-layer')) return
     const sel = window.getSelection()
     if (sel && !sel.isCollapsed) return
     const box = e.currentTarget.getBoundingClientRect()
@@ -4403,6 +4451,16 @@ export default function App() {
     for (let i = onPage.length - 1; i >= 0; i--) {
       const m = onPage[i]!
       if (hitQuads(m.quads)) return select({ kind: 'markup', id: m.id, ...at })
+    }
+    // A saved hand-highlighter stroke: a click picks it, a drag selects the words under it
+    const ink = inkPickable
+      ? highlighterInkAt(pickableInk(origIdx), px, py, scale * (g.userUnit ?? 1))
+      : null
+    if (ink) {
+      e.stopPropagation()
+      setSelected(null)
+      setInkSel({ annot: ink, ...at })
+      return
     }
     // Markup annotations already saved in the file (skipping ones pending deletion)
     const pendingDeleted = new Set(annotDeletes.map((d) => d.annot.objNum))
@@ -6483,39 +6541,54 @@ export default function App() {
 
   /** Skipped text edits are dropped from the file and from the pending list — surface
       which pages lost an edit instead of silently succeeding */
-  const noticeSkippedEdits = (skipped: TextEditFailure[]) => {
+  const skippedEditsText = (skipped: TextEditFailure[]): string => {
     const pages = [...new Set(skipped.map((s) => s.pageIndex + 1))].sort((a, b) => a - b).join(', ')
-    showNotice(`${t('textEditSkipped', { pages })}${skipDetail(skipped)}`)
+    return `${t('textEditSkipped', { pages })}${skipDetail(skipped)}`
   }
 
-  const noticeSkippedImages = (skipped: ImageEditFailure[]) => {
+  const skippedImagesText = (skipped: ImageEditFailure[]): string => {
     const pages = [...new Set(skipped.map((s) => s.pageIndex + 1))].sort((a, b) => a - b).join(', ')
-    showNotice(`${t('imageEditSkipped', { pages })}${skipDetail(skipped)}`)
+    return `${t('imageEditSkipped', { pages })}${skipDetail(skipped)}`
   }
 
-  const noticeSkippedTextInserts = (skipped: TextInsertFailure[]) => {
+  const skippedTextInsertsText = (skipped: TextInsertFailure[]): string | null => {
     // The bake layer's inserts ride the tail of the same textInserts array; a
     // glyph no face covers there is OCR noise on a page the reader never
     // edited, and nagging about it on every save is worse than the silence.
     // An insert the reader typed is still worth its toast.
     const userCount = textInsertsRef.current.length
     const mine = skipped.filter((s) => s.editIndex < userCount)
-    if (mine.length === 0) return
+    if (mine.length === 0) return null
     const pages = [...new Set(mine.map((s) => s.pageIndex + 1))].sort((a, b) => a - b).join(', ')
-    showNotice(`${t('textInsertSkipped', { pages })}${skipDetail(mine)}`)
+    return `${t('textInsertSkipped', { pages })}${skipDetail(mine)}`
+  }
+
+  /** Everything a save left out goes into one notice: a second one would replace the first
+      before anybody read it */
+  const noticeSkipped = (result: Extract<SavePdfResult, { ok: true }>) => {
+    const messages = [
+      result.skippedTextEdits?.length ? skippedEditsText(result.skippedTextEdits) : null,
+      result.skippedTextInserts?.length ? skippedTextInsertsText(result.skippedTextInserts) : null,
+      result.skippedImageEdits?.length ? skippedImagesText(result.skippedImageEdits) : null,
+      ...inkSaveNotices(result, t),
+    ].filter((m) => m !== null)
+    if (messages.length > 0) showNotice(messages.join('\n'))
   }
 
   /** Pending edits in SavePdfRequest form; shared by in-place Save and Save As.
       `noteFlush` carries the drawings/noteEdits returned by commitNoteEdit — the
-      state values in this closure predate that flush. */
+      state values in this closure predate that flush — or the edits with the open
+      annotation text box among them (withInkText). */
   const editsPayload = (
     edits: LocalTextEdit[] = textEdits,
-    noteFlush?: { drawings: LocalDrawing[]; noteEdits: LocalNoteEdit[] },
+    noteFlush?: { drawings: LocalDrawing[]; noteEdits: LocalNoteEdit[] } & Partial<
+      Pick<EditSnapshot, 'annotDeletes' | 'annotMoves'>
+    >,
     fields: LocalFormField[] = savableFormFields,
   ) => ({
     markups: markups.map(({ id: _id, ...rest }) => rest),
     ...(noteAuthor ? { annotationAuthor: noteAuthor } : {}),
-    annotDeletes: annotDeletes.map(
+    annotDeletes: (noteFlush?.annotDeletes ?? annotDeletes).map(
       (d): AnnotDeleteInput =>
         // saved pen, shape and text-box annotations (spec S13): rewrite key, FreeText contents
         drawnAnnotDeleteInput(d) ?? {
@@ -6538,9 +6611,9 @@ export default function App() {
       oldContents: e.annot.contents,
       contents: e.contents,
     })),
-    ...(annotMoves.length > 0
+    ...((noteFlush?.annotMoves ?? annotMoves).length > 0
       ? {
-          annotMoves: annotMoves.map((m) => ({
+          annotMoves: (noteFlush?.annotMoves ?? annotMoves).map((m) => ({
             pageIndex: m.annot.pageIndex,
             objNum: m.annot.objNum,
             subtype: m.annot.type,
@@ -6648,7 +6721,7 @@ export default function App() {
     const fields =
       flushAll || !heldFormFieldId ? pending : pending.filter((f) => f.id !== heldFormFieldId)
     const anythingToSave =
-      (flushAll ? ordinaryDirty : savableDirty) ||
+      (flushAll ? pendingEdits : savableDirty) ||
       edits !== textEdits ||
       noteFlush.drawings !== drawings ||
       noteFlush.noteEdits !== noteEdits ||
@@ -6674,13 +6747,15 @@ export default function App() {
     }
     // What this save writes — the post-save reload subtracts exactly this, keeping
     // any edits the user makes while the write is in flight
-    savingMoveIdsRef.current = new Set(annotMoves.map((m) => m.id))
     const snapshot: SavedSnapshot = {
       markupIds: new Set(markups.map((mk) => mk.id)),
       annotDeleteIds: new Set(annotDeletes.map((d) => d.id)),
+      annotMoveIds: new Set(annotMoves.map((m) => m.id)),
+      annotMovesWritten: annotMoves,
       noteEditIds: new Set(noteFlush.noteEdits.map((e) => e.id)),
       noteEditWritten: new Map(noteFlush.noteEdits.map((e) => [e.annot.objNum, e.contents])),
       drawingIds: new Set(noteFlush.drawings.map((dr) => dr.id)),
+      drawingsWritten: noteFlush.drawings,
       textEditIds: new Set(edits.map((te) => te.id)),
       textInsertIds: new Set(textInserts.map((insert) => insert.id)),
       imageEditIds: new Set(imageEdits.map((ie) => ie.id)),
@@ -6722,16 +6797,9 @@ export default function App() {
       // that as "removed before any save" (reading 3.5)
       const written = [...snapshot.drawingIds, ...snapshot.markupIds]
       saveConfirmations.hold(written)
-      if (result.skippedTextEdits && result.skippedTextEdits.length > 0) {
-        noticeSkippedEdits(result.skippedTextEdits)
-      }
-      if (result.skippedTextInserts && result.skippedTextInserts.length > 0) {
-        noticeSkippedTextInserts(result.skippedTextInserts)
-      }
-      if (result.skippedImageEdits && result.skippedImageEdits.length > 0) {
-        noticeSkippedImages(result.skippedImageEdits)
-      }
-      for (const message of inkSaveNotices(result, t)) showNotice(message)
+      noticeSkipped(result)
+      const skippedMoves = new Set(result.skippedAnnotMoves?.map((f) => f.moveIndex))
+      snapshot.annotMovesWritten = annotMoves.filter((_, i) => !skippedMoves.has(i))
       // The write landed: a pending protection change is what the disk carries now
       if (pendingDiskPasswordRef.current !== undefined) {
         diskPasswordRef.current =
@@ -6803,6 +6871,26 @@ export default function App() {
     return tracked
   }
 
+  const [renderAsked, setRenderAsked] = useState(0)
+  const renderWaitersRef = useRef<{ at: number; done: () => void }[]>([])
+  const renderAskedRef = useRef(0)
+  /** Resolves once a render holds every state change made so far: a save started from an
+      earlier render would write the edits that one knew */
+  const rendered = () =>
+    new Promise<void>((done) => {
+      const at = ++renderAskedRef.current
+      renderWaitersRef.current.push({ at, done })
+      setRenderAsked(at)
+    })
+  useEffect(() => {
+    const waiters = renderWaitersRef.current
+    renderWaitersRef.current = waiters.filter((w) => w.at > renderAsked)
+    for (const w of waiters) if (w.at <= renderAsked) w.done()
+  }, [renderAsked])
+
+  const saveInPlaceRef = useRef(saveInPlace)
+  saveInPlaceRef.current = saveInPlace
+
   /**
    * Save, and for an untitled copy (a skill template's, spec 5.7) the first
    * explicit save then asks where the document goes: the edits land in the
@@ -6814,7 +6902,18 @@ export default function App() {
     flushAll = false,
     notifyClean = false,
   ): Promise<boolean> => {
-    const ok = await saveInPlace(autosave, flushAll, notifyClean)
+    let write = saveInPlace
+    let finished = true
+    if (inkDraftChanged(inkDrafts.get())) {
+      // The open annotation text box goes in first. An autosave leaves it open: it comes by
+      // itself, in the middle of a sentence, and must not take the box or the caret away.
+      finished = await finishInkText(autosave)
+      await rendered()
+      write = saveInPlaceRef.current
+    }
+    const ok = await write(autosave, flushAll, notifyClean && finished)
+    // a box that could not go in (its notice says why) is still open: not everything is saved
+    if (!finished && !autosave) return false
     if (autosave || !ok || !untitledCopyRef.current || !filePath) return ok
     const target = await window.pdfApi
       .adoptUntitledCopy?.(filePath, fileName || 'document.pdf')
@@ -6850,6 +6949,13 @@ export default function App() {
     annotations: 'keep' | 'flatten' | 'strip' = 'keep',
   ): Promise<boolean> => {
     if (!filePath) return false
+    if (inkDraftChanged(inkDrafts.get())) {
+      if (!(await finishInkText())) return false
+      // a save in flight does not hold the box: the copy starts after it, from what is left
+      await saveInFlightRef.current?.catch(() => false)
+      await rendered()
+      return saveAsToRef.current(targetPath, annotations)
+    }
     // The copy must contain what the user sees, including an open floating-editor
     // draft and an open comment-edit box
     const draftEdits = commitTextDraft()
@@ -6890,13 +6996,13 @@ export default function App() {
           })
       : []
     const applyingRedactions = redactionApplyConfirmedRef.current && redactions.length > 0
-    // What this copy still has to write. `ordinaryDirty` is the render's value:
+    // What this copy still has to write. `pendingEdits` is the render's value:
     // the draft commits above can be newer than the render that produced it.
     const hasPendingEdits =
       applyingRedactions ||
       (flushed
         ? lateNoteEdits.length > 0
-        : ordinaryDirty ||
+        : pendingEdits ||
           draftEdits !== textEdits ||
           noteFlush.drawings !== drawings ||
           noteFlush.noteEdits !== noteEdits)
@@ -6971,16 +7077,7 @@ export default function App() {
       opFailed(result.error)
       return false
     }
-    if (result.skippedTextEdits && result.skippedTextEdits.length > 0) {
-      noticeSkippedEdits(result.skippedTextEdits)
-    }
-    if (result.skippedTextInserts && result.skippedTextInserts.length > 0) {
-      noticeSkippedTextInserts(result.skippedTextInserts)
-    }
-    if (result.skippedImageEdits && result.skippedImageEdits.length > 0) {
-      noticeSkippedImages(result.skippedImageEdits)
-    }
-    for (const message of inkSaveNotices(result, t)) showNotice(message)
+    noticeSkipped(result)
     if (applyingRedactions) {
       // The main process has committed this path and its read grant. Reload the
       // sanitized bytes, clearing undo/search state that could expose old content.
@@ -7018,6 +7115,9 @@ export default function App() {
     return true
   }
 
+  const saveAsToRef = useRef(saveAsTo)
+  saveAsToRef.current = saveAsTo
+
   /** The Save As modal's Save button: the shell's save-as waiter is answered here. */
   const confirmSaveCopy = () => {
     const dlg = saveCopyDlg
@@ -7044,6 +7144,7 @@ export default function App() {
       saveInFlightRef.current !== null ||
       restoredUnsaved ||
       textDraft !== null ||
+      inkTextOpen ||
       noteDraft !== null ||
       markups.length > 0 ||
       annotDeletes.length > 0 ||
@@ -7122,7 +7223,8 @@ export default function App() {
       saveInFlightRef.current !== null ||
       saveAsFlowRef.current ||
       redactionRequestInFlightRef.current,
-    request: () => (filePath ? { path: filePath, ...editsPayload() } : null),
+    request: () =>
+      filePath ? { path: filePath, ...editsPayload(undefined, withInkText()) } : null,
   })
   useEffect(
     () => recoveryCopies.bump(),
@@ -7132,6 +7234,7 @@ export default function App() {
       restoredUnsaved,
       markups,
       annotDeletes,
+      annotMoves,
       noteEdits,
       drawings,
       textEdits,
@@ -7148,6 +7251,8 @@ export default function App() {
       metadata,
     ],
   )
+  // what is typed into an annotation text box belongs in the copy too
+  useEffect(() => inkDrafts.subscribe(() => recoveryCopies.bump()), [inkDrafts, recoveryCopies])
 
   // Done in the field popover persists the field; runs after the render that folded in
   // the Enter-key name commit so the save sees the patched field
@@ -7292,31 +7397,14 @@ export default function App() {
       showNotice(t('inkMemoSkip'))
     }
     if (plan.ops.length === 0) return
+    // what is left of a stroke group keeps its writing time (ink-group.ts)
+    for (const { from, to } of plan.replacedDrawings) copyInkTiming(from, to)
     if (plan.redrawsOthers && redrawNoticeRef.current.take(filePath)) {
       showNotice(t('inkRedrawOthers'))
     }
+    if (plan.deletedWhole) showNotice(t('inkRepliedWhole'))
     const applied = applyEditOps(plan.ops, { coalesceKey: gesture })
     if (applied.failures.length > 0) showNotice(applied.failures[0]!.error)
-  }
-
-  /** A typed annotation text box; false keeps its editor open */
-  const commitInkText = async (origIdx: number, d: FreeTextDrawing): Promise<boolean> => {
-    // glyphs no app font has are refused before the box goes in (spec S9)
-    const drawable = await window.pdfApi
-      .canDrawText(d.text, d.font, d.bold, false)
-      .catch(() => true)
-    if (!drawable) {
-      showNotice(t('inkTextUndrawable'))
-      return false
-    }
-    const plan = applyEditOpsRef.current([
-      { op: 'addDrawing', drawing: { ...d, pageIndex: origIdx } },
-    ])
-    if (plan.failures.length > 0) {
-      showNotice(plan.failures[0]!.error)
-      return false
-    }
-    return true
   }
 
   /** Delete the saved pen, shape or text box picked with no tool armed */
@@ -7359,42 +7447,205 @@ export default function App() {
   }
 
   const moveTextBox = (item: TextBoxItem, dx: number, dy: number) => {
-    const plan = applyEditOps(moveTextBoxOps(item, dx, dy))
+    // a save that landed during the drag may have changed what the box is
+    const box = currentTextBox(item, snapshot())
+    if (!box) return
+    const plan = applyEditOps(moveTextBoxOps(box, dx, dy))
     if (plan.failures.length > 0) showNotice(plan.failures[0]!.error)
   }
 
-  /** New text, style or width of a text box; false keeps its editor open */
+  /** Glyphs no app font has are refused before a box goes in (spec S9) */
+  const textDrawable = (text: string, style: TextBoxStyle): Promise<boolean> =>
+    text.trim() === ''
+      ? Promise.resolve(true)
+      : window.pdfApi.canDrawText(text, style.font, style.bold, false).catch(() => true)
+
+  /** A new width of a text box dragged by its edge */
   const editTextBox = async (
     item: TextBoxItem,
     next: { text: string; rect: [number, number, number, number]; style: TextBoxStyle },
   ): Promise<boolean> => {
-    if (next.text.trim() !== '') {
-      // glyphs no app font has are refused, as for a new box (spec S9)
-      const drawable = await window.pdfApi
-        .canDrawText(next.text, next.style.font, next.style.bold, false)
-        .catch(() => true)
-      if (!drawable) {
-        showNotice(t('inkTextUndrawable'))
-        return false
-      }
-    }
-    const edit = editTextBoxOps(item, next)
-    if (edit.refused) {
-      showNotice(t('inkTextBoxReplied'))
+    if (!(await textDrawable(next.text, next.style))) {
+      showNotice(t('inkTextUndrawable'))
       return false
+    }
+    const box = currentTextBox(item, snapshot())
+    if (!box) return false
+    return applyTextBoxEdit(editTextBoxOps(box, next), box) !== null
+  }
+
+  /** Apply a text box edit and its notices; null when it was refused */
+  const applyTextBoxEdit = (
+    edit: Pick<TextBoxEdit, 'ops' | 'redrawsOthers' | 'refused'>,
+    box: TextBoxItem | null,
+    quiet = false,
+  ): PlanResult | null => {
+    if (edit.refused) {
+      if (!quiet) showNotice(t('inkTextBoxReplied'))
+      return null
+    }
+    const plan = applyEditOpsRef.current(edit.ops)
+    if (plan.failures.length > 0) {
+      if (!quiet) showNotice(plan.failures[0]!.error)
+      return null
     }
     if (edit.redrawsOthers && redrawNoticeRef.current.take(filePath)) {
       showNotice(t('inkRedrawOthers'))
     }
-    const plan = applyEditOpsRef.current(edit.ops)
-    if (plan.failures.length > 0) {
-      showNotice(plan.failures[0]!.error)
+    // a rewritten saved box lives on as its pending replacement
+    if (box?.source.kind === 'saved') setInkSel(null)
+    return plan
+  }
+
+  /**
+   * Put the annotation text box being typed among the pending edits and close it; `keepOpen`
+   * (an autosave) leaves it open on the box it made, with its caret and what is typed next.
+   * Resolves false when the box could not go in; it stays open then.
+   */
+  const finishInkText = async (keepOpen = false): Promise<boolean> => {
+    const d = inkDrafts.get()
+    if (!d) return true
+    const open = () => {
+      const cur = inkDrafts.get()
+      return cur?.id === d.id ? cur : null
+    }
+    if (deletedRef.current.has(d.pageIndex) || !inkDraftChanged(d)) {
+      if (!keepOpen) inkDrafts.set(null)
+      return true
+    }
+    // a box just emptied is about to be typed into again: an autosave does not delete it
+    if (keepOpen && d.text.trim() === '') return true
+    // typing waits for the answer, or the last letters would miss the box
+    if (!keepOpen) inkDrafts.set({ ...d, finishing: true })
+    const stay = (): false => {
+      const cur = open()
+      if (cur && !keepOpen) inkDrafts.set({ ...cur, finishing: undefined })
       return false
     }
-    // a rewritten saved box lives on as its pending replacement
-    if (item.source.kind === 'saved') setInkSel(null)
-    return true
+    if (!(await textDrawable(plainFreeText(d.text), d.style))) {
+      if (!keepOpen) showNotice(t('inkTextUndrawable'))
+      return stay()
+    }
+    // left with Escape in the meantime, or finished already by an earlier press or save
+    const cur = open()
+    if (!cur) return true
+    // the text the fonts were asked about; the place and the box as they are now
+    const typed = { ...cur, text: d.text, style: d.style }
+    const state = snapshot()
+    const box = typed.target && currentTextBox(typed.target, state)
+    const edit = inkDraftEdit(typed, pageGeomRef.current(typed.pageIndex), state)
+    // the editor and the box it leaves behind change places in one paint
+    const done = flushSync((): boolean => {
+      const plan = applyTextBoxEdit(edit, box, keepOpen)
+      if (!plan) return false
+      if (keepOpen) {
+        inkDrafts.set({
+          ...cur,
+          target: editedTextBox(plan, box, snapshot()),
+          before: inkDraftBefore(cur),
+        })
+      } else inkDrafts.set(null)
+      return true
+    })
+    return done || stay()
   }
+
+  /** Escape in the text box: what an autosave wrote of it in the meantime goes too */
+  const cancelInkText = () => {
+    const d = inkDrafts.get()
+    if (!d) return
+    inkDrafts.set(null)
+    const ops = inkDraftUndo(d, snapshot())
+    if (ops.length > 0) applyEditOps(ops)
+  }
+
+  /** The pending edits with the open annotation text box among them, for a request that must
+      not touch the editor (a recovery copy, a page copy) */
+  const withInkText = () => {
+    const now = snapshot()
+    const d = inkTextOpen ? inkDrafts.get() : null
+    if (!d) return now
+    const edit = inkDraftEdit(d, pageGeomRef.current(d.pageIndex), now)
+    return edit.refused ? now : runEditOps(now, edit.ops, editOpContext(), newId).state
+  }
+
+  // ── Ink changed while a save was writing it (ink/late-ink.ts) ──
+
+  const lateInkOf = (saved: SavedSnapshot) => {
+    const open = inkDrafts.get()?.target?.source
+    return {
+      late: lateDrawings(saved.drawingsWritten, drawingsRef.current, deletedRef.current),
+      // the box an editor stayed open on through an autosave
+      opened:
+        open?.kind === 'pending'
+          ? (saved.drawingsWritten.find((d) => d.id === open.id) ?? null)
+          : null,
+    }
+  }
+
+  /** The late changes with the saved file's annotations on their pages. Asked again while the
+      person goes on changing things, so the answer covers what there is when it returns. */
+  const readLateInk = async (path: string, saved: SavedSnapshot) => {
+    const read = new Map<number, readonly SavedEditableAnnot[]>()
+    for (;;) {
+      const { late, opened } = lateInkOf(saved)
+      const pages = new Set(
+        [...late.map((l) => l.was), ...(opened ? [opened] : [])]
+          .map((d) => saved.pageMap.get(d.input.pageIndex))
+          .filter((p) => p !== undefined && !read.has(p)) as number[],
+      )
+      if (pages.size === 0) return { late, opened, read }
+      const answer = await window.pdfApi
+        .savedAnnots({
+          path,
+          pages: [...pages],
+          ...(diskPasswordRef.current !== null ? { password: diskPasswordRef.current } : {}),
+        })
+        .catch(() => [])
+      for (const p of pages) read.set(p, [])
+      for (const page of answer) read.set(page.pageIndex, page.annots)
+    }
+  }
+  const readLateInkRef = useRef(readLateInk)
+  readLateInkRef.current = readLateInk
+
+  /** Bring the late changes, and the box an editor is open on, into the reloaded document */
+  const carryLateInk = (
+    saved: SavedSnapshot,
+    pageMap: ReadonlyMap<number, number>,
+    { late, opened, read }: Awaited<ReturnType<typeof readLateInk>>,
+  ) => {
+    const annotsOn = (p: number) => read.get(p) ?? []
+    const plans = new Map<string, PlanResult>()
+    for (const { id, ops } of lateInkEdits(late, pageMap, annotsOn))
+      plans.set(id, applyEditOpsRef.current(ops))
+    const d = inkDrafts.get()
+    if (!d) return
+    const pageIndex = pageMap.get(d.pageIndex)
+    if (pageIndex === undefined) {
+      inkDrafts.set(null)
+      return
+    }
+    let target = d.target
+    if (target?.source.kind === 'saved') {
+      const annot = annotAfterSave(target.source.annot, saved.annotMovesWritten, pageMap)
+      target = annot && { ...target, pageIndex, source: { ...target.source, annot } }
+    } else if (target && opened) {
+      const plan = plans.get(opened.id)
+      if (plan) target = editedTextBox(plan, null, snapshot())
+      else {
+        const changed = late.some((l) => l.was === opened)
+        const annot = changed ? null : writtenAnnotOf(opened.input, annotsOn(pageIndex))
+        target =
+          annot?.type === 'freetext'
+            ? { ...target, pageIndex, source: { kind: 'saved', annot, move: null } }
+            : null
+      }
+    } else if (target) target = { ...target, pageIndex }
+    inkDrafts.set({ ...d, pageIndex, target })
+  }
+  const carryLateInkRef = useRef(carryLateInk)
+  carryLateInkRef.current = carryLateInk
 
   /** Render stamps in current page order; page numbers depend on visList, so both preview and save compute fresh */
   const renderStamps = useCallback(
@@ -7452,53 +7703,14 @@ export default function App() {
   }
 
   /** Place signature centered on the click point (view coords, scale=1); sized via signPlaceK
-      to match the ghost preview. Points map view→PDF individually so it stays upright on
-      rotated pages. */
+      to match the ghost preview */
   const placeSignature = (origIdx: number, vx: number, vy: number) => {
     const sig = pendingSign
     if (!sig) return
     const geom = pageGeom(origIdx)
     const disp = geomDispSize(geom)
-    const k = signPlaceK(sig, disp.width, disp.height)
-    const targetW = sig.width * k
-    const targetH = sig.height * k
-    const left = Math.min(Math.max(vx - targetW / 2, 0), Math.max(disp.width - targetW, 0))
-    const top = Math.min(Math.max(vy - targetH / 2, 0), Math.max(disp.height - targetH, 0))
-    let drawing: DrawingInput
-    if (sig.kind === 'image') {
-      const [ax, ay] = viewToPdf(geom, left, top)
-      const [bx, by] = viewToPdf(geom, left + targetW, top + targetH)
-      const rect: [number, number, number, number] = [
-        Math.min(ax, bx),
-        Math.min(ay, by),
-        Math.max(ax, bx),
-        Math.max(ay, by),
-      ]
-      drawing = { kind: 'image', pageIndex: origIdx, image: sig.image, rect }
-    } else {
-      const paths = sig.paths.map((p) => {
-        const out: number[] = []
-        // walk whole pairs only: a trailing odd or non-finite value would emit NaN
-        for (let i = 0; i + 1 < p.length; i += 2) {
-          const x = p[i]!
-          const y = p[i + 1]!
-          if (!Number.isFinite(x) || !Number.isFinite(y)) continue
-          out.push(...viewToPdf(geom, left + x * k, top + y * k))
-        }
-        return out
-      })
-      // a hand signature saved as ink carries the signature mark (spec S13), so the
-      // eraser and the lasso leave it alone
-      drawing = {
-        kind: 'ink',
-        pageIndex: origIdx,
-        color: signColor,
-        width: 1.6,
-        paths,
-        signature: true,
-      }
-    }
-    applyEditOps([{ op: 'addDrawing', drawing }])
+    const at = { pageIndex: origIdx, vx, vy, k: signPlaceK(sig, disp.width, disp.height) }
+    applyEditOps([{ op: 'addDrawing', drawing: signatureDrawingAt(sig, at, geom, signColor) }])
     setPendingSign(null)
   }
 
@@ -8484,19 +8696,7 @@ export default function App() {
       const dpr = Math.min(window.devicePixelRatio || 1, 2)
       const pxWidth = Math.min(Math.ceil(clip.width * scale * dpr), 2800)
       const rotIdx = ((Math.round(rotDelta(pageIndex) / 90) % 4) + 4) % 4
-      const excludedAnnots = job.annots.map((a): AnnotDeleteInput => ({
-        pageIndex: a.pageIndex,
-        objNum: a.objNum,
-        subtype: a.type,
-        rect: a.rect,
-        ...(isSavedDrawnAnnot(a)
-          ? a.contents !== undefined
-            ? { contents: a.contents }
-            : {}
-          : 'contents' in a
-            ? { contents: a.contents, quadPoints: a.quadPoints }
-            : {}),
-      }))
+      const excludedAnnots = previewExcludedAnnots(pageIndex, { annotDeletes, annotMoves })
       const annotKey = excludedAnnots
         .map((a) => `${a.objNum}:${a.subtype}:${imageRectKey(a.rect)}`)
         .join(',')
@@ -8537,64 +8737,71 @@ export default function App() {
           }
         })
     }
-  }, [livePreviewRects, scale, pageGeom, rotDelta, filePath])
+  }, [livePreviewRects, annotDeletes, annotMoves, scale, pageGeom, rotDelta, filePath])
 
   /** Export PNG or JPG: current page or all visible pages, 150dpi equivalent.
       `saveAs`: the shell's Save As › PNG already picked the name (no folder dialog) */
   const exportImages = (allPages: boolean, format: 'png' | 'jpg' = 'png', saveAs = false) =>
     flushThen(async () => {
-      if (!doc || exporting) return
-      setExporting(format)
-      try {
-        const targets = allPages ? visList : [curOrigIdx].filter((i) => i >= 0)
-        const images: string[] = []
-        const pageNumbers: number[] = []
-        const canvas = document.createElement('canvas')
-        const encodePage = (cvs: HTMLCanvasElement) =>
-          format === 'jpg'
-            ? (cvs.toDataURL('image/jpeg', 0.92).split(',')[1] ?? '')
-            : (cvs.toDataURL('image/png').split(',')[1] ?? '')
-        for (const origIdx of targets) {
-          if (isBlankPage(origIdx)) {
-            const d = dispSize(origIdx)
-            canvas.width = Math.floor((d.width * 150) / 72)
-            canvas.height = Math.floor((d.height * 150) / 72)
-            const ctx2d = canvas.getContext('2d')
-            if (ctx2d) {
-              ctx2d.fillStyle = '#fff'
-              ctx2d.fillRect(0, 0, canvas.width, canvas.height)
-            }
-            images.push(encodePage(canvas))
-            pageNumbers.push(visList.indexOf(origIdx) + 1)
-            continue
+      // the flush replaced the document this render draws from
+      await rendered()
+      return exportImagesNowRef.current(allPages, format, saveAs)
+    })
+  const exportImagesNow = async (allPages: boolean, format: 'png' | 'jpg', saveAs: boolean) => {
+    if (!doc || exporting) return
+    setExporting(format)
+    try {
+      const targets = allPages ? visList : [curOrigIdx].filter((i) => i >= 0)
+      const images: string[] = []
+      const pageNumbers: number[] = []
+      const canvas = document.createElement('canvas')
+      const encodePage = (cvs: HTMLCanvasElement) =>
+        format === 'jpg'
+          ? (cvs.toDataURL('image/jpeg', 0.92).split(',')[1] ?? '')
+          : (cvs.toDataURL('image/png').split(',')[1] ?? '')
+      for (const origIdx of targets) {
+        if (isBlankPage(origIdx)) {
+          const d = dispSize(origIdx)
+          canvas.width = Math.floor((d.width * 150) / 72)
+          canvas.height = Math.floor((d.height * 150) / 72)
+          const ctx2d = canvas.getContext('2d')
+          if (ctx2d) {
+            ctx2d.fillStyle = '#fff'
+            ctx2d.fillRect(0, 0, canvas.width, canvas.height)
           }
-          const page = await doc.getPage(origIdx + 1)
-          const viewport = page.getViewport({
-            scale: 150 / 72,
-            rotation: (page.rotate + rotDelta(origIdx)) % 360,
-          })
-          canvas.width = Math.floor(viewport.width)
-          canvas.height = Math.floor(viewport.height)
-          await page.render({ canvas, viewport }).promise
           images.push(encodePage(canvas))
           pageNumbers.push(visList.indexOf(origIdx) + 1)
+          continue
         }
-        canvas.width = 0
-        canvas.height = 0
-        const result = await window.pdfApi.exportImages({
-          images,
-          pageNumbers,
-          baseName: fileName.replace(/\.pdf$/i, ''),
-          format,
-          ...(saveAs ? { saveAs: true } : {}),
+        const page = await doc.getPage(origIdx + 1)
+        const viewport = page.getViewport({
+          scale: 150 / 72,
+          rotation: (page.rotate + rotDelta(origIdx)) % 360,
         })
-        if (!result.ok) opFailed(result.error)
-      } catch (err) {
-        opFailed(err instanceof Error ? err.message : String(err))
-      } finally {
-        setExporting(null)
+        canvas.width = Math.floor(viewport.width)
+        canvas.height = Math.floor(viewport.height)
+        await page.render({ canvas, viewport }).promise
+        images.push(encodePage(canvas))
+        pageNumbers.push(visList.indexOf(origIdx) + 1)
       }
-    })
+      canvas.width = 0
+      canvas.height = 0
+      const result = await window.pdfApi.exportImages({
+        images,
+        pageNumbers,
+        baseName: fileName.replace(/\.pdf$/i, ''),
+        format,
+        ...(saveAs ? { saveAs: true } : {}),
+      })
+      if (!result.ok) opFailed(result.error)
+    } catch (err) {
+      opFailed(err instanceof Error ? err.message : String(err))
+    } finally {
+      setExporting(null)
+    }
+  }
+  const exportImagesNowRef = useRef(exportImagesNow)
+  exportImagesNowRef.current = exportImagesNow
 
   /** Commit the margin draft card as a pending note; the new thread becomes active */
   const confirmNoteDraft = (text: string) => {
@@ -8972,7 +9179,7 @@ export default function App() {
     }
     const pages = origIdxs.map((p) => visList.indexOf(p)).filter((v) => v >= 0)
     const result = await window.pdfApi.copyPages({
-      source: { path: filePath, ...editsPayload() },
+      source: { path: filePath, ...editsPayload(undefined, withInkText()) },
       pages,
     })
     if (!result.ok) {
@@ -9712,6 +9919,7 @@ export default function App() {
     add(imageEdits.length, 'image edits')
     add(markups.length, 'markups')
     add(annotDeletes.length, 'annotation deletions')
+    add(annotMoves.length, 'text box moves')
     add(noteEdits.length, 'note edits')
     add(drawings.length, 'drawings')
     add(formEdits.size, 'form field changes')
@@ -13647,7 +13855,10 @@ export default function App() {
               }}
             >
               {(pageGridOn ? [] : rows).map((row, r) => {
-                const rowVisible = visibleRows.has(r)
+                // the page of an open annotation text box stays drawn when it is scrolled away,
+                // so the box keeps its caret and a letter typed there scrolls back to it
+                const rowVisible =
+                  visibleRows.has(r) || (inkDraftPage !== null && row.includes(inkDraftPage))
                 // Comments margin geometry: pin anchors relative to the margin column,
                 // which sits one flex gap right of the row's pages
                 const rowWidths = row.map((i) => Math.floor(dispSize(i).width * scale))
@@ -14782,17 +14993,18 @@ export default function App() {
                                 onResize={readOnly ? undefined : resizeDrawing}
                               />
                               <InkLayer
+                                pageIndex={origIdx}
                                 geom={geom}
+                                pendingRotation={rotDelta(origIdx)}
+                                drafts={inkDrafts}
+                                onFinishText={finishInkText}
+                                onCancelText={cancelInkText}
                                 scale={scale}
                                 pageWidth={size.width}
                                 pageHeight={size.height}
                                 tool={readOnly ? null : drawTool}
                                 prefs={inkPrefs}
-                                savedAnnots={(savedInk.get(origIdx) ?? []).filter(
-                                  (a) =>
-                                    a.type !== 'freetext' &&
-                                    !hiddenAnnotsByPage.get(origIdx)?.includes(`${a.objNum}R`),
-                                )}
+                                savedAnnots={pickableInk(origIdx)}
                                 textBoxes={textBoxesOf(origIdx)}
                                 selectedTextKey={
                                   selected?.kind === 'drawing'
@@ -14811,7 +15023,7 @@ export default function App() {
                                 onSelectText={selectTextBox}
                                 onMoveText={moveTextBox}
                                 onEditText={editTextBox}
-                                selectable={!readOnly && !drawTool && ribbonTab !== 'formDesign'}
+                                selectable={inkPickable}
                                 selectedSavedKey={
                                   inkSel?.annot.pageIndex === origIdx
                                     ? `${inkSel.annot.objNum}:${inkSel.annot.type}`
@@ -14834,7 +15046,6 @@ export default function App() {
                                 }
                                 onEngineNotReady={inkEngineNotReady}
                                 onErase={(trail, gesture) => eraseInk(origIdx, trail, gesture)}
-                                onText={(d) => commitInkText(origIdx, d)}
                                 onPrefs={setInkPrefs}
                                 onSelectSaved={(annot, x, y) => {
                                   setSelected(null)

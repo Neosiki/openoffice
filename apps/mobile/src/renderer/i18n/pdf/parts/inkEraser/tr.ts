@@ -9,4 +9,5 @@ export const tr = {
   pdfInkEraserFilterPen: 'Yalnızca kalemler',
   pdfInkEraserFilterHighlighter: 'Yalnızca vurgulayıcılar',
   pdfInkEraserMemoSkipped: 'Notlu vurguyu silmek için ona dokunun',
+  pdfInkEraserRepliedWhole: 'Yanıtı olan el yazısı her zaman tamamen silinir',
 } as const satisfies Record<keyof typeof zh, string>

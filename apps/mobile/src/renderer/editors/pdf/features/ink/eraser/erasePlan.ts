@@ -13,8 +13,9 @@
 //   (a cut shape becomes ballpoint ink). A saved annotation losing all of it is deleted; losing
 //   some of it is rewritten with what is left (`rewriteSavedAnnot`, author and date kept), which
 //   redraws another app's handwriting (`redrawsOthers`, the once-per-document notice). An
-//   annotation with replies can only be deleted whole. A saved annotation moved in place has its
-//   move dropped in the same batch, and what is left is written where it shows.
+//   annotation with replies can only be deleted whole; when that takes more than the trail went
+//   over, the plan says so (`deletedWhole`). A saved annotation moved in place has its move
+//   dropped in the same batch, and what is left is written where it shows.
 //
 // Everything is in PDF user space; the trail is [x, y, radius, …].
 import {
@@ -42,7 +43,10 @@ import {
   markupsWithMemo as sharedMarkupsWithMemo,
 } from '../../../../../../../../pdf/src/renderer/note-links'
 import type { DrawingInput, InkTool } from '../../../../../../../../pdf/src/shared/ipc'
-import type { SavedEditableAnnot } from '../../../../../../../../pdf/src/shared/saved-annots'
+import {
+  rewriteInkTool,
+  type SavedEditableAnnot,
+} from '../../../../../../../../pdf/src/shared/saved-annots'
 import type { EditSnapshot, Op } from '../../../edit/types'
 import { pageThreads } from '../../annot/noteOps'
 import type { MarkupMatch } from '../../annot/markupOps'
@@ -87,6 +91,8 @@ export interface ErasePlan {
   readonly skippedMemo: boolean
   /** A rewrite redraws another app's handwriting (the once-per-document notice). */
   readonly redrawsOthers: boolean
+  /** An annotation with replies went whole although some of it was not touched. */
+  readonly deletedWhole: boolean
   /** New drawings that stand for a pending one (the caller carries its writing time over). */
   readonly replacedDrawings: readonly { readonly from: DrawingInput; readonly to: DrawingInput }[]
 }
@@ -198,15 +204,9 @@ function pendingRest(d: DrawingInput, kept: readonly Kept[]): InkDrawing {
   }
 }
 
-/** The pen a rewrite of saved annotation `a` writes with (spec S12). */
-function savedTool(a: SavedEditableAnnot): InkTool {
-  if (a.type !== 'ink') return 'ballpoint'
-  return a.ours ? a.tool : a.inkHighlight ? 'highlighter' : 'ballpoint'
-}
-
 /** The drawing that rewrites saved annotation `a` with only `kept` of it left. */
 function savedRest(a: SavedEditableAnnot, kept: readonly Kept[]): InkDrawing {
-  const tool = savedTool(a)
+  const tool = rewriteInkTool(a)
   const width = a.type === 'freetext' ? 1 : a.width
   const color =
     a.type === 'ink' ? a.color : a.type === 'freetext' ? [0, 0, 0] : (a.color ?? [0, 0, 0])
@@ -280,7 +280,8 @@ export function planInkErase(
   const replacedDrawings: { from: DrawingInput; to: DrawingInput }[] = []
   let skippedMemo = false
   let redrawsOthers = false
-  if (trail.length < 3) return { ops, skippedMemo, redrawsOthers, replacedDrawings }
+  let deletedWhole = false
+  if (trail.length < 3) return { ops, skippedMemo, redrawsOthers, deletedWhole, replacedDrawings }
 
   // every stroke of an owner, so what is left can be written again
   const owners = new Map<string, Owner>()
@@ -379,6 +380,7 @@ export function planInkErase(
     }
     if (kept.length === 0 || annot.hasReplies) {
       ops.push({ op: 'deleteSavedAnnot', annot: savedDrawnOf(annot) })
+      if (kept.length > 0) deletedWhole = true
       continue
     }
     ops.push({
@@ -400,5 +402,5 @@ export function planInkErase(
         : { op: 'deleteSavedAnnot', annot: m.saved },
     )
   }
-  return { ops, skippedMemo, redrawsOthers, replacedDrawings }
+  return { ops, skippedMemo, redrawsOthers, deletedWhole, replacedDrawings }
 }

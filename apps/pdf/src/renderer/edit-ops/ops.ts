@@ -2,9 +2,9 @@
  * Op definitions over the pending-edit buckets. Each op's apply reads only the
  * buckets it declares in `touches` (see registry.ts). Cross-bucket rules the UI
  * used to spell out at every call site live here once: deleting a page drops its
- * pending markups/drawings, rotating a page keeps image stamps upright, deleting
- * a saved note voids its pending content edit, removing a static-form-fill image
- * edit turns into a delete of the underlying image.
+ * pending markups/drawings, rotating a page keeps image stamps and text boxes
+ * upright, deleting a saved note voids its pending content edit, removing a
+ * static-form-fill image edit turns into a delete of the underlying image.
  */
 import type {
   DrawingInput,
@@ -12,6 +12,7 @@ import type {
   FreeTextFontId,
   InkTool,
   NotePaper,
+  PageBoxEdge,
   PageMarginInput,
   FormWidgetEditInput,
   FormValueInput,
@@ -23,6 +24,7 @@ import type {
   TextEditInput,
   TextInsertInput,
 } from '../../shared/ipc'
+import { geomDispSize, pdfToView, viewToPdf, type PageGeom } from '../../shared/page-geom'
 import type { LocalMarkup } from '../annotations'
 import type { LocalDrawing } from '../DrawLayer'
 import type { LocalImageEdit } from '../ImageEditLayer'
@@ -235,6 +237,7 @@ const REWRITE_KINDS: readonly DrawingInput['kind'][] = [
   'ellipse',
   'line',
   'arrow',
+  'measure',
   'polygon',
   'freetext',
 ]
@@ -336,18 +339,25 @@ register({
 
 // ── page margins (spec S11, S13) ───────────────────────────────────────
 
+const PAGE_BOX_EDGES: readonly PageBoxEdge[] = ['x1', 'y1', 'x2', 'y2']
+
 register({
   name: 'setPageMargin',
   touches: ['margins'],
   validate(op, ctx) {
     const m = obj<PageMarginInput>(op.margin, 'margin')
     pageIndex(m.pageIndex, ctx, 'margin.pageIndex')
+    if (m.originalBox !== undefined) rect(m.originalBox, 'margin.originalBox')
     if ('remove' in m) {
       if (m.remove !== true) throw new GuidedError('margin.remove must be true')
       return
     }
     if (m.side !== 'right' && m.side !== 'bottom')
       throw new GuidedError('margin.side must be "right" or "bottom"')
+    if (m.edge !== undefined && !PAGE_BOX_EDGES.includes(m.edge))
+      throw new GuidedError(`margin.edge must be ${PAGE_BOX_EDGES.join(' | ')}`)
+    if (m.removeSaved !== undefined && m.removeSaved !== true)
+      throw new GuidedError('margin.removeSaved must be true')
     if (
       typeof m.amount !== 'number' ||
       !Number.isFinite(m.amount) ||
@@ -1178,6 +1188,50 @@ register({
   },
 })
 
+/** Inner padding and line height of a text box (freetext-annot.ts, ink/ink-text.ts) */
+const TEXT_BOX_PADDING = 2
+const TEXT_BOX_LINE_HEIGHT = 1.2
+
+/** `r` with its width and height swapped about its center */
+const swappedRect = ([x1, y1, x2, y2]: Rect): Rect => {
+  const cx = (x1 + x2) / 2
+  const cy = (y1 + y2) / 2
+  const hw = (x2 - x1) / 2
+  const hh = (y2 - y1) / 2
+  return [cx - hh, cy - hw, cx + hh, cy + hw]
+}
+
+/**
+ * The rect a text box takes when its page (shown as `geom`) turns by `dir`: as wide and
+ * tall on screen as before, about the same point of the page, pushed back where it would
+ * leave the page. One wider than the turned page is narrowed to it, with room for the
+ * lines that wrap then.
+ */
+function turnedTextBox(r: Rect, fontSize: number, geom: PageGeom, dir: number): Rect {
+  const unit = geom.userUnit ?? 1
+  const turned = { ...geom, rot: geom.rot + dir }
+  const page = geomDispSize(turned)
+  const [ax, ay] = pdfToView(geom, r[0], r[1])
+  const [bx, by] = pdfToView(geom, r[2], r[3])
+  let w = Math.abs(bx - ax)
+  let h = Math.abs(by - ay)
+  if (w > page.width) {
+    const pad = 2 * TEXT_BOX_PADDING * unit
+    const line = fontSize * TEXT_BOX_LINE_HEIGHT * unit
+    const lines = Math.max(1, Math.round((h - pad) / line))
+    // a wrapped line loses up to a word at its end: leave a little more than the share
+    const share = (w - pad) / Math.max(1, page.width - pad)
+    h = Math.ceil(lines * share * 1.15) * line + pad
+    w = page.width
+  }
+  const [cx, cy] = pdfToView(turned, (r[0] + r[2]) / 2, (r[1] + r[3]) / 2)
+  const x = Math.max(0, Math.min(cx - w / 2, page.width - w))
+  const y = Math.max(0, Math.min(cy - h / 2, page.height - h))
+  const [px, py] = viewToPdf(turned, x, y)
+  const [qx, qy] = viewToPdf(turned, x + w, y + h)
+  return [Math.min(px, qx), Math.min(py, qy), Math.max(px, qx), Math.max(py, qy)]
+}
+
 register({
   name: 'rotatePages',
   touches: ['rotations', 'drawings'],
@@ -1187,6 +1241,28 @@ register({
     for (const p of op.pages) pageIndex(p, ctx, 'pages[]')
     if (op.dir !== 90 && op.dir !== -90 && op.dir !== 180)
       throw new GuidedError('"dir" must be 90, -90 or 180')
+  },
+  stamp(op, ctx) {
+    const { geoms: _geoms, ...rest } = op
+    const geomOf = ctx.pageGeom
+    if (!geomOf || op.dir === 180) return rest
+    const geoms = new Map<number, PageGeom>()
+    for (const p of op.pages as number[]) {
+      const geom = geomOf(p)
+      if (geom) geoms.set(p, geom)
+    }
+    return { ...rest, geoms }
+  },
+  advance(op, ctx) {
+    const geomOf = ctx.pageGeom
+    if (!geomOf) return {}
+    const pages = new Set(op.pages as number[])
+    return {
+      pageGeom: (p) => {
+        const geom = geomOf(p)
+        return geom && pages.has(p) ? { ...geom, rot: geom.rot + (op.dir as number) } : geom
+      },
+    }
   },
   apply(op, s) {
     const pages = new Set(op.pages as number[])
@@ -1198,16 +1274,23 @@ register({
       else rotations.set(p, nv)
     }
     if (dir === 180) return { rotations, drawings: s.drawings }
-    // Image stamps draw upright, so a quarter turn swaps their displayed width and
-    // height: swap the user-space rect about its center to keep the aspect ratio
+    // Image stamps and text boxes draw upright, so a quarter turn swaps their displayed
+    // width and height: swap the user-space rect about its center to keep the shape
+    const geoms = op.geoms as ReadonlyMap<number, PageGeom> | undefined
     const drawings = s.drawings.map((d) => {
-      if (d.input.kind !== 'image' || !pages.has(d.input.pageIndex)) return d
-      const [x1, y1, x2, y2] = d.input.rect
-      const cx = (x1 + x2) / 2
-      const cy = (y1 + y2) / 2
-      const hw = (x2 - x1) / 2
-      const hh = (y2 - y1) / 2
-      return { ...d, input: { ...d.input, rect: [cx - hh, cy - hw, cx + hh, cy + hw] as Rect } }
+      const { input } = d
+      if (!pages.has(input.pageIndex)) return d
+      if (input.kind === 'image') {
+        return { ...d, input: { ...input, rect: swappedRect(input.rect) } }
+      }
+      if (input.kind === 'freetext') {
+        const geom = geoms?.get(input.pageIndex)
+        const rect = geom
+          ? turnedTextBox(input.rect, input.fontSize, geom, dir)
+          : swappedRect(input.rect)
+        return { ...d, input: { ...input, rect } }
+      }
+      return d
     })
     return { rotations, drawings }
   },

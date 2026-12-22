@@ -83,6 +83,8 @@ export interface PdfWorkspaceChrome {
   readonly textSelection?: Omit<PdfSelectionOptions, 'lang'>
   /** View mode: a pen on a page writes at once (spec S4); left out, a pen scrolls like a finger. */
   readonly penDirect?: PdfPenDirect
+  /** A pen is writing right now (palm rejection; see PdfViewer). */
+  readonly penDown?: () => boolean
 }
 
 export interface PdfDocumentOptions {
@@ -417,6 +419,7 @@ export function startPdfDocument(
             hideFastScrollbar={chrome.hideFastScrollbar}
             renderPageOverlay={chrome.renderPageOverlay}
             penDirect={mode === 'view' ? chrome.penDirect : undefined}
+            penDown={chrome.penDown}
             textSelection={{
               enabled: true,
               modeKey: mode,

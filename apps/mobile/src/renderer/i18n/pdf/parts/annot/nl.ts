@@ -21,7 +21,6 @@ export const nl = {
   pdfAnnotAreaKindNotice: 'Plekken zonder tekst worden gemarkeerd.',
   pdfAnnotViewActionDropped:
     'De bewerkmodus ging niet aan, dus er is niets gemarkeerd. Tik nog een keer.',
-  pdfAnnotCloseBar: 'Sluiten',
   pdfAnnotStripLabel: 'Markering bewerken',
   pdfAnnotStripAuthor: 'Gemarkeerd door {name}',
   pdfAnnotAddNote: 'Notitie toevoegen',

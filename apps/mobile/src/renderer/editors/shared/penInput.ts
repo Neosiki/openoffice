@@ -124,10 +124,27 @@ function listenNativePenEraser() {
   })
 }
 
+/** Set while a kept pen event is replayed: the held state of the moment it happened. */
+let replayedNativeEraser: boolean | null = null
+
 /** The app reports a pen side button (or eraser end) held right now. False off Android. */
 export function nativePenEraserActive(): boolean {
   listenNativePenEraser()
-  return nativeEraserOn
+  return replayedNativeEraser ?? nativeEraserOn
+}
+
+/**
+ * Runs `replay` as if the app's held state were `active`: a pen event kept for later (writing
+ * from view mode) is replayed with the state it had, not the one of now. Synchronous only.
+ */
+export function withNativePenEraser(active: boolean, replay: () => void): void {
+  const before = replayedNativeEraser
+  replayedNativeEraser = active
+  try {
+    replay()
+  } finally {
+    replayedNativeEraser = before
+  }
 }
 
 /** Calls `listener` whenever the app's held state flips. Returns the unsubscribe function. */

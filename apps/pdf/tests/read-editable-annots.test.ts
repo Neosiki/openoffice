@@ -269,7 +269,8 @@ describe('readEditableAnnots', () => {
       color: null,
       interiorColor: null,
       width: 2,
-      points: [161, 152, 257, 216],
+      // /RD is left, top, right, bottom
+      points: [161, 154, 257, 218],
     })
     expect(byNum(nums.line!)).toMatchObject({
       type: 'line',
@@ -481,5 +482,152 @@ describe('shapes this app wrote (no /RD: the box comes from the appearance)', ()
     const byNum = (n: number) => read!.annots.find((a) => a.objNum === n) as SavedShapeRead
     expect(byNum(objNumOf(doc, sq)).points).toEqual([54, 54, 246, 186])
     expect(byNum(objNumOf(doc, circ)).points).toEqual([105, 305, 195, 355])
+  })
+
+  it('takes an uneven /RD as left, top, right, bottom, and the drawing before it', async () => {
+    const doc = await PDFDocument.create()
+    const page = doc.addPage([300, 400])
+    const fields = { Subtype: 'Square', Rect: [10, 10, 100, 70], RD: [2, 10, 2, 4] }
+    const plain = addRaw(doc, page, fields)
+    // a writer that put the bottom second: its own drawing shows where the box is
+    const ap = doc.context.register(
+      doc.context.stream('1 w 12 20 86 46 re S', {
+        Type: 'XObject',
+        Subtype: 'Form',
+        BBox: [10, 10, 100, 70],
+      }),
+    )
+    const drawn = addRaw(doc, page, { ...fields, AP: { N: ap } })
+    const [read] = await readEditableAnnots(await doc.save({ useObjectStreams: false }), [0])
+    const byNum = (n: number) => read!.annots.find((a) => a.objNum === n) as SavedShapeRead
+    expect(byNum(objNumOf(doc, plain)).points).toEqual([12, 14, 98, 60])
+    expect(byNum(objNumOf(doc, drawn)).points).toEqual([12, 20, 98, 66])
+  })
+})
+
+describe('annotations nobody can see', () => {
+  it('are not offered for editing, though a margin still holds them', async () => {
+    const doc = await PDFDocument.create()
+    const page = doc.addPage([300, 400])
+    growPageMargin(page, 'right', 100)
+    const mark = { Subtype: 'Ink', Rect: [320, 20, 360, 60], InkList: [[322, 22, 358, 58]] }
+    addRaw(doc, page, { ...mark, F: 2 })
+    addRaw(doc, page, { ...mark, Subtype: 'Square', F: 36 })
+    addRaw(doc, page, { ...mark, Subtype: 'FreeText', F: 34 })
+    const locked = addRaw(doc, page, { ...mark, F: 4 | 64 | 128 })
+    const [read] = await readEditableAnnots(await doc.save({ useObjectStreams: false }), [0])
+    expect(read!.annots.map((a) => a.objNum)).toEqual([objNumOf(doc, locked)])
+    expect(read!.marginAnnots.map((a) => a.subtype)).toEqual(['Ink', 'Square', 'FreeText', 'Ink'])
+  })
+})
+
+describe('arrows this app saved', () => {
+  const save = async (bytes: Uint8Array, over: Partial<SavePdfRequest>) =>
+    (
+      await applySaveRequest(bytes, {
+        path: '/tmp/arrow.pdf',
+        markups: [],
+        drawings: [],
+        formValues: [],
+        stamps: [],
+        ...over,
+      })
+    ).bytes
+  const shapes = async (bytes: Uint8Array) =>
+    (await readEditableAnnots(bytes, [0]))[0]!.annots as SavedShapeRead[]
+  const base = { pageIndex: 0, color: [1, 0, 0] as [number, number, number], width: 2 }
+
+  it('are told from plain lines by their drawing, also after a move in place', async () => {
+    const doc = await PDFDocument.create()
+    doc.addPage([400, 400])
+    const bytes = await save(await doc.save({ useObjectStreams: false }), {
+      drawings: [
+        { ...base, kind: 'arrow', from: [100, 100], to: [300, 200] },
+        // a shaft shorter than its head
+        { ...base, kind: 'arrow', from: [50, 300], to: [54, 300] },
+        { ...base, kind: 'line', from: [100, 50], to: [300, 50] },
+      ],
+    })
+    const read = await shapes(bytes)
+    expect(read.map((a) => a.lineEndings)).toEqual([
+      ['None', 'OpenArrow'],
+      ['None', 'OpenArrow'],
+      undefined,
+    ])
+    const { objNum, rect } = read[0]!
+    const moved = await save(bytes, {
+      annotMoves: [{ pageIndex: 0, objNum, subtype: 'line', rect, dx: 5, dy: 9 }],
+    })
+    const after = (await shapes(moved)).find((a) => a.objNum === objNum)
+    expect(after).toMatchObject({
+      points: [105, 109, 305, 209],
+      lineEndings: ['None', 'OpenArrow'],
+    })
+  })
+
+  it('are not seen in other sets of three strokes', async () => {
+    const doc = await PDFDocument.create()
+    const page = doc.addPage([400, 400])
+    const drawn = (rows: string) => {
+      const ap = doc.context.stream(`2 w 1 J 1 j 1 0 0 RG\n${rows}`, {
+        Subtype: 'Form',
+        BBox: [90, 90, 310, 210],
+      })
+      addRaw(doc, page, {
+        Subtype: 'Line',
+        Rect: [90, 90, 310, 210],
+        L: [100, 100, 300, 200],
+        AP: { N: doc.context.register(ap) },
+      })
+    }
+    drawn('100 100 m 300 200 l S\n300 200 m 310 210 l S\n300 200 m 310 190 l S')
+    drawn('100 100 m 300 200 l S\n100 100 m 110 90 l S\n300 200 m 290 210 l S')
+    const read = await shapes(await doc.save({ useObjectStreams: false }))
+    expect(read.map((a) => a.lineEndings)).toEqual([undefined, undefined])
+  })
+})
+
+describe('text kept as UTF-8 (PDF 2.0)', () => {
+  it('is read as written, so that a delete made from it finds the annotation', async () => {
+    const doc = await PDFDocument.create()
+    const page = doc.addPage([300, 400])
+    const utf8 = (s: string) => PDFHexString.of(Buffer.from(`\ufeff${s}`, 'utf8').toString('hex'))
+    addRaw(doc, page, {
+      Subtype: 'FreeText',
+      Rect: [20, 20, 120, 60],
+      Contents: utf8('안녕 memo'),
+      T: utf8('김'),
+      DA: PDFString.of('/Helv 12 Tf 0 g'),
+    })
+    addRaw(doc, page, {
+      Subtype: 'Ink',
+      Rect: [1, 1, 9, 9],
+      InkList: [[2, 2, 8, 8]],
+      T: utf8('이'),
+    })
+    addRaw(doc, page, { Subtype: 'Square', Rect: [200, 200, 250, 250], Contents: utf8('박') })
+    const bytes = await doc.save({ useObjectStreams: false })
+    const [box, ink, square] = (await readEditableAnnots(bytes, [0]))[0]!.annots
+    expect(box).toMatchObject({ text: '안녕 memo', authorRaw: '김' })
+    expect(ink).toMatchObject({ authorRaw: '이' })
+    expect(square).toMatchObject({ contents: '박' })
+    const out = await applySaveRequest(bytes, {
+      path: '/tmp/utf8.pdf',
+      markups: [],
+      drawings: [],
+      formValues: [],
+      stamps: [],
+      annotDeletes: [
+        {
+          pageIndex: 0,
+          objNum: box!.objNum,
+          subtype: 'freetext',
+          rect: box!.rect,
+          contents: (box as SavedFreeTextRead).text,
+        },
+      ],
+    })
+    const left = (await readEditableAnnots(out.bytes, [0]))[0]!.annots
+    expect(left.map((a) => a.type)).toEqual(['ink', 'square'])
   })
 })

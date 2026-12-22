@@ -27,7 +27,6 @@ export const nl = {
   pdfInkPagesCountLink: 'links: {n}',
   pdfInkPagesCountOther: 'andere aantekeningen: {n}',
   pdfInkPagesCountFormField: 'formuliervelden: {n}',
-  pdfInkPagesRemovePending: 'Deze marge verdwijnt bij opslaan',
   pdfInkPagesReadFailed: 'Kon de inhoud van de marge niet lezen.',
   pdfInkPagesReading: 'Marge controleren',
   pdfInkPagesNoteAdd: 'Notitiepagina erna invoegen',

@@ -24,6 +24,7 @@ import type { Op, PdfFeatureChrome, PdfFeatureContext, PdfFeaturePage } from '..
 import { ImportSheet, type ImportDraft } from './ImportSheet'
 import {
   allPageCount,
+  anchorVisiblePage,
   blankPageOp,
   checkPickedPdf,
   deleteOps,
@@ -342,7 +343,12 @@ export function usePagesFeature(ctx: PdfFeatureContext): PdfFeatureChrome {
   // the handwriting tools' Add margin and Insert a note page after (spec S11)
   const pageTools = usePageToolSheets(ctx, {
     anchorPage: () =>
-      selected[selected.length - 1] ?? ctx.viewer?.getCurrentPage() ?? visible[0] ?? null,
+      selected[selected.length - 1] ??
+      anchorVisiblePage(
+        ctx.viewer?.getCurrentPage(),
+        visible,
+        shownOrder ?? model.pages.map((_, i) => i),
+      ),
     closeOrganizer: () => setOpen(false),
   })
 

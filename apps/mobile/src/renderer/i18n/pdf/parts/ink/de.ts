@@ -34,7 +34,6 @@ export const de = {
   pdfInkSmoothingMedium: 'Mittel',
   pdfInkSmoothingHigh: 'Hoch',
   pdfInkToolZoomWriting: 'Vergrößert schreiben',
-  pdfInkToolZoomWritingHint: 'In einem vergrößerten Feld der Seite schreiben',
   pdfInkToolHandHighlighter: 'Freihand-Textmarker',
   pdfInkToolTextHighlighter: 'Text-Textmarker',
   pdfInkToolEraser: 'Radierer',
@@ -53,4 +52,6 @@ export const de = {
   pdfInkHandHighlighterHint: 'Wird auf diesem Gerät gespeichert',
   pdfInkSaveSkipped:
     'Einige Änderungen an Handschrift, Textfeldern oder Rändern auf Seite {pages} konnten nicht gespeichert werden.',
+  pdfInkEngineFailed:
+    'Das Handschriftmodul konnte nicht geladen werden, daher blieb dieser Strich nicht erhalten. Schreiben Sie ihn noch einmal.',
 } as const satisfies Record<keyof typeof zh, string>

@@ -15,17 +15,21 @@ import type {
 import {
   FREETEXT_LINE_HEIGHT,
   FREETEXT_PADDING,
+  MIN_FREETEXT_WIDTH,
   buildFreeText,
-  freeTextBox,
   freeTextBoxWithWidth,
   freeTextLines,
+  freeTextRoom,
   freeTextViewBox,
+  newFreeTextBox,
+  plainFreeText,
   type FreeTextDrawing,
   type TextMeasure,
 } from '../../../../../../../pdf/src/renderer/ink/ink-text'
 import {
   editTextBoxOps,
   moveTextBoxOps,
+  textBoxEditView,
   textBoxesOnPage,
   type TextBoxEdit,
   type TextBoxItem,
@@ -37,18 +41,17 @@ import { DEFAULT_TEXT_FONT, fontCss, isTextFontId, type TextFontId } from './tex
 export {
   FREETEXT_LINE_HEIGHT,
   FREETEXT_PADDING,
+  MIN_FREETEXT_WIDTH,
   editTextBoxOps,
   freeTextLines,
   freeTextViewBox,
   moveTextBoxOps,
+  plainFreeText,
   type FreeTextDrawing,
   type TextBoxEdit,
   type TextBoxItem,
   type TextBoxStyle,
 }
-
-/** Narrowest box a width drag leaves, in points (the PC's MIN_TEXT_BOX_WIDTH). */
-export const MIN_FREETEXT_WIDTH = 16
 
 /** A new annotation text box, or one reopened (`target`). */
 export interface FreeTextDraft {
@@ -64,11 +67,22 @@ export interface FreeTextDraft {
   readonly bold: boolean
   /**
    * The box width in points: a reopened box keeps its own, a width drag sets it. Absent on a new
-   * box until it is dragged: the box then fits its longest line.
+   * box until it is dragged: the box then fits its longest line, up to the page's edge.
    */
   readonly widthPt?: number
   /** The box being changed; absent for a new one. */
   readonly target?: TextBoxItem
+  /** `widthPt` as the box opened. */
+  readonly openedWidthPt?: number
+  /** Object number of the saved box `target` is an unsaved rewrite of. */
+  readonly rewrites?: number
+}
+
+/** The pending edits text boxes are read from. */
+export interface FreeTextEdits {
+  readonly drawings: readonly LocalDrawing[]
+  readonly annotDeletes: readonly LocalAnnotDelete[]
+  readonly annotMoves?: readonly LocalAnnotMove[]
 }
 
 export type FreeTextStyle = Pick<FreeTextDraft, 'fontSize' | 'color' | 'font' | 'bold'>
@@ -93,9 +107,18 @@ export function freeTextDraftAt(
   return { kind: 'freetext', pageIndex, at: [vx, vy], value: '', ...style }
 }
 
-/** Reopen a box as it shows now: its place, width, text and style. */
-export function freeTextDraftOf(item: TextBoxItem, geom: PageGeom): FreeTextDraft {
-  const box = freeTextViewBox(item.rect, geom)
+/**
+ * Reopen a box as it shows now: its place, width, text and style. `pendingRotation` is the
+ * page's unsaved turn (a saved box lies on its side under it, textBoxEditView).
+ */
+export function freeTextDraftOf(
+  item: TextBoxItem,
+  geom: PageGeom,
+  pendingRotation = 0,
+  edits?: FreeTextEdits,
+): FreeTextDraft {
+  const box = textBoxEditView(item, geom, pendingRotation)
+  const rewrites = edits && rewrittenObjNum(item, edits)
   return {
     kind: 'freetext',
     pageIndex: item.pageIndex,
@@ -106,9 +129,44 @@ export function freeTextDraftOf(item: TextBoxItem, geom: PageGeom): FreeTextDraf
     font: isTextFontId(item.style.font) ? item.style.font : DEFAULT_TEXT_FONT,
     bold: item.style.bold,
     widthPt: box.widthPt,
+    openedWidthPt: box.widthPt,
     target: item,
+    ...(rewrites !== undefined ? { rewrites } : {}),
   }
 }
+
+/** The delete and new-box halves of an unsaved rewrite share a key (spec S13). */
+function rewrittenObjNum(item: TextBoxItem, edits: FreeTextEdits): number | undefined {
+  const { source } = item
+  if (source.kind !== 'pending') return undefined
+  const input = edits.drawings.find((d) => d.id === source.id)?.input
+  const key = input?.kind === 'freetext' ? input.replaces : undefined
+  if (key === undefined) return undefined
+  return edits.annotDeletes.find((d) => d.replaceKey === key)?.annot.objNum
+}
+
+/**
+ * The box a reopened draft changes, as the document has it now: it may have been moved,
+ * rewritten or taken away since it was opened. Undefined when it is gone, and what was typed
+ * then makes a new box.
+ */
+export function freeTextTargetNow(
+  d: FreeTextDraft,
+  items: readonly TextBoxItem[],
+  edits: FreeTextEdits,
+): TextBoxItem | undefined {
+  if (!d.target) return undefined
+  const { key, source } = d.target
+  const same = items.find((i) => i.key === key)
+  if (same) return same
+  const objNum = source.kind === 'saved' ? source.annot.objNum : d.rewrites
+  if (objNum === undefined) return undefined
+  return items.find((i) => i.key === `S${objNum}` || rewrittenObjNum(i, edits) === objNum)
+}
+
+/** A box with replies only moves or goes as a whole (spec S12, S13): it opens to be read or deleted. */
+export const freeTextLocked = (d: FreeTextDraft): boolean =>
+  d.target?.source.kind === 'saved' && d.target.source.annot.hasReplies
 
 export const freeTextStyleOf = (d: FreeTextDraft): TextBoxStyle => ({
   font: d.font,
@@ -142,29 +200,63 @@ export function freeTextMeasure(font: TextFontId, bold: boolean, fontSize: numbe
 
 const measureOf = (d: FreeTextDraft): TextMeasure => freeTextMeasure(d.font, d.bold, d.fontSize)
 
-/** The box (PDF user space) the draft commits to. */
-export function freeTextRectOf(d: FreeTextDraft, geom: PageGeom): [number, number, number, number] {
-  const text = d.value.replace(/\r\n?/g, '\n').trimEnd()
+/** The box the draft commits to, and whether its text wraps inside it. */
+function layoutOf(
+  d: FreeTextDraft,
+  geom: PageGeom,
+): { rect: [number, number, number, number]; wraps: boolean } {
   const measure = measureOf(d)
-  if (d.widthPt === undefined)
-    return freeTextBox({
+  if (!d.target || d.widthPt === undefined)
+    return newFreeTextBox({
       at: d.at,
-      lineWidths: text.split('\n').map(measure),
+      text: d.value,
       fontSize: d.fontSize,
+      measure,
       geom,
+      ...(d.widthPt !== undefined ? { width: d.widthPt } : {}),
     })
-  return freeTextBoxWithWidth({
+  const text = plainFreeText(d.value).trimEnd()
+  const rect = freeTextBoxWithWidth({
     at: d.at,
     width: d.widthPt,
     lineCount: freeTextLines(text, d.widthPt, measure).length,
     fontSize: d.fontSize,
     geom,
   })
+  return { rect, wraps: true }
 }
 
-/** The width in points the draft's box has now (fitted to the text when it has none of its own). */
-export function freeTextWidthOf(d: FreeTextDraft, geom: PageGeom): number {
-  return d.widthPt ?? freeTextViewBox(freeTextRectOf(d, geom), geom).widthPt
+/** The box (PDF user space) the draft commits to. */
+export const freeTextRectOf = (
+  d: FreeTextDraft,
+  geom: PageGeom,
+): [number, number, number, number] => layoutOf(d, geom).rect
+
+/** The box being typed in as it stands on screen (view units at 100%). */
+export interface FreeTextFrame {
+  readonly x: number
+  readonly y: number
+  readonly h: number
+  readonly widthPt: number
+  readonly wraps: boolean
+  /** Widest the box can be without running off the page, in points. */
+  readonly maxWidthPt: number
+}
+
+export function freeTextFrameOf(d: FreeTextDraft, geom: PageGeom): FreeTextFrame {
+  const { rect, wraps } = layoutOf(d, geom)
+  const { x, y, h, widthPt } = freeTextViewBox(rect, geom)
+  return { x, y, h, widthPt, wraps, maxWidthPt: freeTextRoom(x, geom) }
+}
+
+/** The draft with a width the person set, from the corner the box is shown at. */
+export function freeTextWithWidth(
+  d: FreeTextDraft,
+  widthPt: number,
+  geom: PageGeom,
+): FreeTextDraft {
+  const { x, y } = freeTextFrameOf(d, geom)
+  return { ...d, widthPt, ...(d.target ? {} : { at: [x, y] as [number, number] }) }
 }
 
 /** The `freetext` drawing of a new box; null when it holds only whitespace. */
@@ -190,7 +282,7 @@ const sameStyle = (a: TextBoxStyle, b: TextBoxStyle): boolean =>
 export function freeTextDraftUnchanged(d: FreeTextDraft, geom: PageGeom): boolean {
   const target = d.target
   if (!target) return false
-  const width = freeTextViewBox(target.rect, geom).widthPt
+  const width = d.openedWidthPt ?? freeTextViewBox(target.rect, geom).widthPt
   return (
     d.value === target.text &&
     sameStyle(freeTextStyleOf(d), target.style) &&
@@ -210,11 +302,7 @@ export function freeTextEditOf(d: FreeTextDraft, geom: PageGeom): TextBoxEdit {
 /** The text boxes of a page as they show now: pending ones and the saved ones left in place. */
 export function freeTextBoxesOn(
   pageIndex: number,
-  edits: {
-    readonly drawings: readonly LocalDrawing[]
-    readonly annotDeletes: readonly LocalAnnotDelete[]
-    readonly annotMoves?: readonly LocalAnnotMove[]
-  },
+  edits: FreeTextEdits,
   saved: readonly SavedFreeTextRead[],
 ): TextBoxItem[] {
   return textBoxesOnPage({

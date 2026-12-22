@@ -30,6 +30,7 @@ export const it = {
     'In questo carattere mancano alcuni glifi. Scegli un altro carattere o rimuovili.',
   inkRedrawOthers: 'La scrittura fatta in altre app cambierà leggermente aspetto.',
   inkMemoSkip: 'Per rimuovere un’evidenziazione con nota, fai clic su di essa ed eliminala.',
+  inkRepliedWhole: 'La scrittura con risposte viene sempre eliminata per intero.',
   inkRewriteSkipped:
     'Non è stato possibile salvare le modifiche alla scrittura a pagina {pages}, lasciate com’erano',
   inkTextBoxSkipped:

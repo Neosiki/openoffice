@@ -27,7 +27,6 @@ export const ms = {
   pdfInkPagesCountLink: 'pautan: {n}',
   pdfInkPagesCountOther: 'anotasi lain: {n}',
   pdfInkPagesCountFormField: 'medan borang: {n}',
-  pdfInkPagesRemovePending: 'Jidar ini hilang apabila disimpan',
   pdfInkPagesReadFailed: 'Tidak dapat membaca isi jidar.',
   pdfInkPagesReading: 'Menyemak jidar',
   pdfInkPagesNoteAdd: 'Sisip halaman nota selepasnya',

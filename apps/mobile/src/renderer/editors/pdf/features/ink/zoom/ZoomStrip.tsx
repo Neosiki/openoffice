@@ -3,7 +3,9 @@
 // larger. It is one dock in the stage column under the pages: on a tablet the handwriting row
 // stays above, on a phone the strip takes the bottom bar's place (the module says so).
 //
-// The writing area stacks what a page box stacks: the page picture (ZoomPicture), the settled
+// The writing area stacks what a page box stacks: the page picture (ZoomPicture, or the paper of a
+// note page not in the file yet), what was put on the page since the last save (text highlights,
+// text, text boxes and signatures, shown only), the settled
 // strokes (the ink layer's InkPageCanvas), the pending shapes (the draw layer, shown only), and
 // the pen surface (the ink layer's InkWriteLayer) or the [Eraser] tool's surface (InkEraseLayer,
 // with the eraser's remembered choices). The pen's side button erases inside the pen surface; the
@@ -14,13 +16,19 @@ import type { SmoothingStrength } from '@genoffice/ink-engine'
 import { useLayoutEffect, useRef, type ReactNode } from 'react'
 import type { PDFDocumentProxy } from 'pdfjs-dist'
 import { cssRgb, type LocalDrawing } from '../../../../../../../../pdf/src/renderer/DrawLayer'
+import type { LocalMarkup } from '../../../../../../../../pdf/src/renderer/annotations'
 import type { Params } from '@genoffice/i18n'
 import { EditBar, iconPx, type EditBarItem } from '../../../../../ds'
 import { IconChevronRight, IconClose, IconUndo } from '../../../../../components/MobileIcons'
 import type { MobileStringKey } from '../../../../../i18n/strings'
 import type { PdfFeaturePage } from '../../../edit/types'
 import type { PenInputRouter } from '../../../../shared/penInput'
+import { PdfNotePaper } from '../../../view/PdfNotePaper'
+import type { PdfPendingPage } from '../../../view/pendingPages'
+import { PendingMarkups } from '../../annot/AnnotPageLayer'
 import { DrawPageLayer } from '../../draw/DrawPageLayer'
+import { SignOverlay, type PlacedSignature } from '../../sign/SignOverlay'
+import { TextPageLayer, type TextPageLayerProps } from '../../text/TextPageLayer'
 import type { EraserOptions } from '../eraser/erasePlan'
 import { InkEraseLayer } from '../eraser/InkEraseLayer'
 import type { InkEraser } from '../eraser/useInkEraser'
@@ -70,6 +78,14 @@ export interface ZoomStripView {
   readonly zoom: number
   readonly advanceRatio: number
   readonly hiddenAnnotIds?: readonly string[]
+  /** The page when it is not in the file yet: its paper stands for the picture. */
+  readonly pendingPage: PdfPendingPage | null
+  /** What the page shows of the unsaved edits besides strokes and shapes. */
+  readonly markups: readonly LocalMarkup[]
+  readonly textInserts: TextPageLayerProps['inserts']
+  readonly textEdits: TextPageLayerProps['edits']
+  readonly textBoxes: TextPageLayerProps['boxes']
+  readonly signatures: readonly PlacedSignature[]
   readonly painted: readonly InkStrokeItem[]
   readonly drawings: readonly LocalDrawing[]
   readonly pen: InkPenStyle
@@ -78,18 +94,71 @@ export interface ZoomStripView {
   readonly fingerDraws: boolean
   readonly router: PenInputRouter
   readonly onStroke: (pageIndex: number, stroke: WrittenStroke) => void
+  readonly onEngineFailed: () => void
   readonly eraser: InkEraser
   readonly eraserOptions: EraserOptions
 }
 
-const noCommit = () => {}
-const noErase = () => {}
+// the layers of the page that the strip only shows
+const nothing = () => {}
+const never = () => false
 
 function measure(el: HTMLElement): ZoomSize {
   const r = el.getBoundingClientRect()
   const width = r.width || el.clientWidth || (typeof window !== 'undefined' ? window.innerWidth : 0)
   const height = r.height || el.clientHeight || ZOOM_STRIP_FALLBACK_HEIGHT
   return { width: Math.round(width), height: Math.round(height) }
+}
+
+/** The page's unsaved edits that are no handwriting, at the strip's place and zoom; no input. */
+function PendingEdits({ t, view }: { t: T; view: ZoomStripView }) {
+  const { page, markups, textInserts, textEdits, textBoxes, signatures } = view
+  return (
+    <div className="m-pdf-zoom-edits" aria-hidden="true">
+      {markups.length > 0 && (
+        <PendingMarkups markups={markups} page={page} testId="pdf-ink-zoom-markup" />
+      )}
+      {textInserts.length + textEdits.length + textBoxes.length > 0 && (
+        <TextPageLayer
+          page={page}
+          inserts={textInserts}
+          edits={textEdits}
+          boxes={textBoxes}
+          draft={null}
+          active={false}
+          inputLabel=""
+          boxLabel={t('pdfInkToolTextBox')}
+          resizeLabel=""
+          readOnly
+          severalFingers={never}
+          onComposing={nothing}
+          onTap={nothing}
+          onOpenInsert={nothing}
+          onMoveInsert={nothing}
+          onOpenEdit={nothing}
+          onDraftValue={nothing}
+          onOpenBox={nothing}
+          onMoveBox={nothing}
+          onDraftWidth={nothing}
+        />
+      )}
+      {signatures.length > 0 && (
+        <SignOverlay
+          page={page}
+          signatures={signatures}
+          interactive={false}
+          placing={false}
+          selectedId={null}
+          labels={{ placed: t('pdfSignPlaced'), remove: '', resize: '', place: '' }}
+          onPlace={nothing}
+          onSelect={nothing}
+          onMove={nothing}
+          onResize={nothing}
+          onRemove={nothing}
+        />
+      )}
+    </div>
+  )
 }
 
 export function ZoomStrip(props: ZoomStripProps) {
@@ -190,17 +259,28 @@ export function ZoomStrip(props: ZoomStripProps) {
     const advanceAt = page.width * view.advanceRatio
     layers = (
       <>
-        <ZoomPicture
-          doc={view.doc}
-          pageIndex={page.pageIndex}
-          geom={view.pageGeom}
-          x={view.box.x}
-          y={view.box.y}
-          zoom={view.zoom}
-          width={page.width}
-          height={page.height}
-          hiddenAnnotIds={view.hiddenAnnotIds}
-        />
+        {view.pendingPage ? (
+          <PdfNotePaper
+            paper={view.pendingPage.paper}
+            geom={page.geom}
+            scale={page.scale}
+            width={page.width}
+            height={page.height}
+          />
+        ) : (
+          <ZoomPicture
+            doc={view.doc}
+            pageIndex={page.pageIndex}
+            geom={view.pageGeom}
+            x={view.box.x}
+            y={view.box.y}
+            zoom={view.zoom}
+            width={page.width}
+            height={page.height}
+            hiddenAnnotIds={view.hiddenAnnotIds}
+          />
+        )}
+        <PendingEdits t={t} view={view} />
         <span className="m-pdf-zoom-baseline" aria-hidden="true" />
         <span className="m-pdf-zoom-advance" aria-hidden="true" style={{ left: advanceAt }} />
         {view.painted.length > 0 && (
@@ -221,8 +301,8 @@ export function ZoomStrip(props: ZoomStripProps) {
             style={{ color: view.pen.color, width: view.pen.width }}
             fingerDraws={view.fingerDraws}
             router={view.router}
-            onCommit={noCommit}
-            onErase={noErase}
+            onCommit={nothing}
+            onErase={nothing}
           />
         )}
         {tool === 'pen' ? (
@@ -235,6 +315,7 @@ export function ZoomStrip(props: ZoomStripProps) {
             fingerDraws={view.fingerDraws}
             router={view.router}
             onStroke={view.onStroke}
+            onEngineFailed={view.onEngineFailed}
             eraser={view.eraser}
           />
         ) : (

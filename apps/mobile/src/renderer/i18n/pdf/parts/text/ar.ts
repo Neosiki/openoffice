@@ -19,6 +19,7 @@ export const ar = {
   pdfTextCannotDraw: 'لا يمكن إضافة هذه الأحرف: {chars}',
   pdfTextFontSubstituted: 'ستُعرض هذه الأحرف بخط آخر: {chars}',
   pdfTextScannedPage: 'لا تحتوي هذه الصفحة على نص. يمكنك إضافة نص جديد فقط.',
+  pdfTextFailed: 'تعذّر وضع النص في المستند. ما كتبته لا يزال موجودًا؛ يُرجى المحاولة مرة أخرى.',
   pdfTextNoMatch: 'لا يمكن تعديل هذا النص: لم يُعثر عليه في المستند.',
   pdfTextOverflow: 'سيتداخل النص المعدّل مع النص الموجود أسفله. يُرجى تقصيره.',
   pdfTextSelectionEdit: 'تعديل النص',

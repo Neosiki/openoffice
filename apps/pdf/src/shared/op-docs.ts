@@ -187,7 +187,7 @@ export const OP_DOCS: Record<string, OpDoc> = {
     aiCallable: false,
   },
   setPageMargin: {
-    sig: '{margin:{pageIndex,side:"right"|"bottom",amount}|{pageIndex,remove:true}} — grow a page on its displayed side, or remove a margin this app saved',
+    sig: '{margin:{pageIndex,side:"right"|"bottom",amount,edge?,removeSaved?}|{pageIndex,remove:true}} — grow a page on its displayed side (edge fixes the page-box edge, removeSaved drops the saved margin first), or remove a margin this app saved',
     group: 'page',
     aiCallable: false,
   },

@@ -72,6 +72,8 @@ export interface PdfEditStore {
   dispatch(ops: Op[], options?: PdfDispatchOptions): PlanResult
   /** Plans the batch against the current edits without applying it (PC `applyOps` dry run). */
   plan(ops: Op[]): PlanResult
+  /** The pending edits as they would be with `ops` added, without applying them; ops that fail are left out. */
+  preview(ops: Op[]): EditSnapshot
   /** The snapshots Undo would restore, oldest first (the AI run's undo-as-one check reads them). */
   undoSnapshots(): readonly EditSnapshot[]
   undo(): boolean
@@ -134,6 +136,10 @@ export function createPdfEditStore(options: PdfEditStoreOptions): PdfEditStore {
       return plan
     },
     plan: (ops) => planEditOps(ops, options.context(state), newId),
+    preview(ops) {
+      const plan = planEditOps(ops, options.context(state), newId)
+      return plan.failures.length > 0 ? state : reduceEditOps(state, plan.ops)
+    },
     undoSnapshots: () => undoStack,
     undo() {
       const top = undoStack[undoStack.length - 1]

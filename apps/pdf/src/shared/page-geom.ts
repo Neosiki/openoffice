@@ -22,6 +22,14 @@ export function geomDispSize(g: PageGeom): { width: number; height: number } {
   return normRot(g.rot) % 180 === 0 ? { width: g.pw, height: g.ph } : { width: g.ph, height: g.pw }
 }
 
+/** The page's visible box in PDF user space, [x1, y1, x2, y2] */
+export function geomUserBox(g: PageGeom): [number, number, number, number] {
+  const unit = g.userUnit ?? 1
+  const x0 = g.x0 ?? 0
+  const y0 = g.y0 ?? 0
+  return [x0, y0, x0 + g.pw / unit, y0 + g.ph / unit]
+}
+
 /** Display coords (origin at page top-left, y down, scale=1) → PDF user space (y up) */
 export function viewToPdf(g: PageGeom, vx: number, vy: number): [number, number] {
   const x0 = g.x0 ?? 0

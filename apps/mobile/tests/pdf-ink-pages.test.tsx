@@ -12,6 +12,7 @@ import { act, useState } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
+  degrees,
   PDFArray,
   PDFDict,
   PDFDocument,
@@ -29,6 +30,7 @@ import {
 } from '../../pdf/src/main/page-margin'
 import { geomDispSize, pdfToView } from '../../pdf/src/shared/page-geom'
 import { savedAnnotsInUse } from '../../pdf/src/renderer/edit-state'
+import type { Op } from '../../pdf/src/renderer/edit-ops'
 import type { SavedPageAnnots } from '../../pdf/src/shared/saved-annots'
 import type { EditorHost } from '../src/renderer/editors/editorKind'
 import {
@@ -46,15 +48,27 @@ import {
   growMarginOps,
   MARGIN_STEPS,
   marginAmountForStep,
+  marginBaseGeom,
   marginRemovalKind,
   marginTargetPages,
   NOTE_PAPER_KEY,
+  originalVisibleBox,
+  pageBoxOf,
+  planMarginGrow,
   planMarginRemoval,
   type PageMarginFacts,
 } from '../src/renderer/editors/pdf/features/ink/pageTools/marginPlan'
 import { loadSavedMargins } from '../src/renderer/editors/pdf/features/ink/pageTools/marginFacts'
-import type { PdfOpenedDocument } from '../src/renderer/editors/pdf/view/model'
-import { grownPageGeom, pendingGrowth } from '../src/renderer/editors/pdf/view/pageGrowth'
+import { ZoomPicture } from '../src/renderer/editors/pdf/features/ink/zoom/ZoomPicture'
+import { anchorVisiblePage } from '../src/renderer/editors/pdf/features/pages/pageOps'
+import { pdfPageGeom, type PdfOpenedDocument } from '../src/renderer/editors/pdf/view/model'
+import {
+  filePageCss,
+  grownPageGeom,
+  growthOf,
+  pendingGrowth,
+  shownEdge,
+} from '../src/renderer/editors/pdf/view/pageGrowth'
 import { openPdfModel } from '../src/renderer/editors/pdf/view/openPdf'
 import { pcUnlockProbe } from '../src/renderer/editors/pdf/view/pcEngineHooks'
 import { MobileLocaleProvider } from '../src/renderer/i18n'
@@ -454,6 +468,52 @@ describe('margin widths and the grown page geometry', () => {
     }
   })
 
+  it('a margin keeps its page edge through every turn, and the save grows the same box', async () => {
+    const geomAt = (rot: number) => ({ pw: 400, ph: 500, rot, x0: 10, y0: 20, userUnit: 1 })
+    for (const at of [0, 90, 180, 270]) {
+      for (const side of ['right', 'bottom'] as const) {
+        const edge = shownEdge(at, side)
+        const inMargin = pageBoxOf(grownPageGeom(geomAt(at), { side, amount: 50, edge }))
+        for (const later of [0, 90, 180, 270]) {
+          const shown = grownPageGeom(geomAt(at + later), { side, amount: 50, edge })
+          expect(pageBoxOf(shown), `${at}+${later} ${side}`).toEqual(inMargin)
+          // the file's picture keeps every point where the page's own geometry puts it
+          const file = filePageCss(shown, geomAt(at + later), 2)
+          const [ax, ay] = pdfToView(geomAt(at + later), 100, 200)
+          const [bx, by] = pdfToView(shown, 100, 200)
+          expect([file.left + ax * 2, file.top + ay * 2]).toEqual([bx * 2, by * 2])
+          // the save, after the request's rotation
+          const doc = await PDFDocument.create()
+          const page = doc.addPage([400, 500])
+          page.setMediaBox(10, 20, 400, 500)
+          page.setRotation(degrees((at + later) % 360))
+          growPageMargin(page, side, 50, edge)
+          const { x, y, width, height } = page.getMediaBox()
+          expect([x, y, x + width, y + height]).toEqual(inMargin)
+        }
+      }
+    }
+  })
+
+  it('shows a page whose saved margin goes at the size it goes back to', () => {
+    const file = { pw: 1200, ph: 1000, rot: 0, x0: -200, y0: 0, userUnit: 2 }
+    const removal = growthOf({ pageIndex: 0, remove: true, originalBox: [0, 0, 400, 500] })
+    const shown = grownPageGeom(file, removal)
+    expect(shown).toEqual({ pw: 800, ph: 1000, rot: 0, x0: 0, y0: 0, userUnit: 2 })
+    // the margin was on the left: the file's picture starts before the page
+    expect(filePageCss(shown, file, 1)).toEqual({ left: -400, top: 0, width: 1200, height: 1000 })
+    // with a new one in its place
+    const replaced = growthOf({
+      pageIndex: 0,
+      side: 'bottom',
+      amount: 100,
+      edge: 'y1',
+      removeSaved: true,
+      originalBox: [0, 0, 400, 500],
+    })
+    expect(pageBoxOf(grownPageGeom(file, replaced))).toEqual([0, -100, 400, 500])
+  })
+
   it('keeps only pending grows for the preview', () => {
     expect(pendingGrowth(undefined)).toBeUndefined()
     expect(
@@ -483,14 +543,14 @@ describe('margin ops', () => {
     expect(marginTargetPages('current', 3, [0, 3], 3)).toEqual([])
     expect(marginTargetPages('current', null, [0], 1)).toEqual([])
     expect(growMarginOps([0, 1], 'bottom', 0.25, geomOf(new Map()))).toEqual([
-      { op: 'setPageMargin', margin: { pageIndex: 0, side: 'bottom', amount: 125 } },
-      { op: 'setPageMargin', margin: { pageIndex: 1, side: 'bottom', amount: 125 } },
+      { op: 'setPageMargin', margin: { pageIndex: 0, side: 'bottom', amount: 125, edge: 'y1' } },
+      { op: 'setPageMargin', margin: { pageIndex: 1, side: 'bottom', amount: 125, edge: 'y1' } },
     ])
   })
 
   it('takes the shown size of a turned page (its pending rotation)', () => {
     expect(growMarginOps([0], 'right', 0.5, geomOf(new Map([[0, 90]])))).toEqual([
-      { op: 'setPageMargin', margin: { pageIndex: 0, side: 'right', amount: 250 } },
+      { op: 'setPageMargin', margin: { pageIndex: 0, side: 'right', amount: 250, edge: 'y2' } },
     ])
   })
 
@@ -603,7 +663,10 @@ describe('margin ops', () => {
         annot: { pageIndex: 0, objNum: 12, type: 'ink', rect: [480, 300, 520, 340] },
       },
       { op: 'deleteSavedAnnot', annot: note },
-      { op: 'setPageMargin', margin: { pageIndex: 0, remove: true } },
+      {
+        op: 'setPageMargin',
+        margin: { pageIndex: 0, remove: true, originalBox: [0, 0, 400, 500] },
+      },
     ])
     expect([...plan.counts]).toEqual([
       ['pen', 1],
@@ -644,7 +707,10 @@ describe('margin ops', () => {
         op: 'deleteSavedAnnot',
         annot: { pageIndex: 0, objNum: 23, type: 'ink', rect: [480, 260, 500, 280] },
       },
-      { op: 'setPageMargin', margin: { pageIndex: 0, remove: true } },
+      {
+        op: 'setPageMargin',
+        margin: { pageIndex: 0, remove: true, originalBox: [0, 0, 400, 500] },
+      },
     ])
     expect(countedKinds(taken.counts)).toEqual([
       { kind: 'pen', n: 1 },
@@ -661,7 +727,11 @@ describe('margin ops', () => {
       'fileattachment',
       'ink',
     ])
-    expect(s.getSnapshot().margins?.get(0)).toEqual({ pageIndex: 0, remove: true })
+    expect(s.getSnapshot().margins?.get(0)).toEqual({
+      pageIndex: 0,
+      remove: true,
+      originalBox: [0, 0, 400, 500],
+    })
     s.undo()
     expect(s.getSnapshot().annotDeletes).toEqual([])
     expect(s.getSnapshot().margins?.size ?? 0).toBe(0)
@@ -713,6 +783,196 @@ describe('margin ops', () => {
     expect(marginRemovalKind(0, pendingRemove, { ...read, marginBoxChanged: false })).toBeNull()
   })
 
+  it('counts what this session put in the margin: moved saved marks, highlights, texts, check marks', () => {
+    const quad = (x1: number, x2: number) => [x1, 50, x2, 50, x1, 30, x2, 30]
+    const annot = {
+      pageIndex: 0,
+      objNum: 12,
+      type: 'ink' as const,
+      rect: [90, 90, 130, 130] as [number, number, number, number],
+    }
+    const put: Op[] = [
+      { op: 'moveSavedAnnot', annot, dx: 380, dy: 0 },
+      {
+        op: 'moveSavedAnnot',
+        annot: { ...annot, objNum: 13, type: 'freetext', contents: 'x' },
+        dx: 5,
+        dy: 0,
+      },
+      {
+        op: 'addMarkup',
+        markup: { type: 'highlight', pageIndex: 0, color: [1, 1, 0], quads: [quad(450, 550)] },
+      },
+      {
+        op: 'addMarkup',
+        markup: { type: 'highlight', pageIndex: 0, color: [1, 1, 0], quads: [quad(50, 150)] },
+      },
+      {
+        op: 'addTextInsert',
+        input: { pageIndex: 0, origin: [450, 300], text: 'x', fontSize: 12, color: [0, 0, 0] },
+      },
+      {
+        op: 'addImageEdit',
+        input: {
+          kind: 'insertImage',
+          pageIndex: 0,
+          image: 'AAA',
+          rect: [500, 200, 520, 220],
+          layer: 'front',
+        },
+      },
+    ]
+    // a margin of this session, and one the file has
+    const marginSet: Op = {
+      op: 'setPageMargin',
+      margin: { pageIndex: 0, side: 'right', amount: 200, edge: 'x2' },
+    }
+    for (const [start, read, last] of [
+      [[marginSet], null, 'clearPageMargin'],
+      [[], savedPage(), 'setPageMargin'],
+    ] as const) {
+      const s = store(1)
+      if (start.length > 0) s.dispatch([...start])
+      expect(s.dispatch(put).failures).toEqual([])
+      const plan = planMarginRemoval(
+        [0],
+        s.getSnapshot(),
+        () => facts(read),
+        () => [0, 0, 400, 500],
+        () => [0, 0, 600, 500],
+      )
+      expect(plan.ops.map((o) => o.op)).toEqual([
+        'clearSavedAnnotMove',
+        'deleteSavedAnnot',
+        'removeMarkup',
+        'removeTextInsert',
+        'removeImageEdit',
+        last,
+      ])
+      expect(countedKinds(plan.counts)).toEqual([
+        { kind: 'pen', n: 1 },
+        { kind: 'highlighter', n: 1 },
+        { kind: 'textBox', n: 1 },
+        { kind: 'other', n: 1 },
+      ])
+      expect(s.dispatch([...plan.ops]).failures).toEqual([])
+      const left = s.getSnapshot()
+      expect(left.markups).toHaveLength(1)
+      expect(left.annotMoves!.map((m) => m.annot.objNum)).toEqual([13])
+      expect(left.annotDeletes.map((d) => d.annot.objNum)).toEqual([12])
+    }
+  })
+
+  it('leaves a stroke at the rim of the paper alone: only what the margin held goes', () => {
+    const s = store(1)
+    s.dispatch([
+      {
+        op: 'setPageMargin',
+        margin: { pageIndex: 0, side: 'right', amount: 200, edge: 'x2' },
+      },
+      {
+        op: 'addDrawing',
+        drawing: { kind: 'ink', pageIndex: 0, color: [0, 0, 0], width: 4, paths: [[1, 9, 1, 90]] },
+      },
+    ])
+    const plan = planMarginRemoval(
+      [0],
+      s.getSnapshot(),
+      () => facts(null),
+      () => [0, 0, 400, 500],
+      () => [0, 0, 600, 500],
+    )
+    expect(plan.ops.map((o) => o.op)).toEqual(['clearPageMargin'])
+    // a wider margin on the same side takes nothing away either
+    const wider = planMarginGrow([0], 'right', 1, s.getSnapshot(), geomOf(new Map()))
+    expect(wider.ops.map((o) => o.op)).toEqual(['setPageMargin'])
+  })
+
+  it('a new unsaved margin counts what the old one held', () => {
+    const s = store(1)
+    const ink = (x: number): Op => ({
+      op: 'addDrawing',
+      drawing: {
+        kind: 'ink',
+        pageIndex: 0,
+        color: [0, 0, 0],
+        width: 2,
+        paths: [[x, 100, x + 20, 120]],
+      },
+    })
+    s.dispatch(planMarginGrow([0], 'right', 0.5, s.getSnapshot(), geomOf(new Map())).ops as Op[])
+    s.dispatch([ink(420), ink(550), ink(100)])
+    const ids = s.getSnapshot().drawings.map((d) => d.id)
+    // narrower: only what is past the new edge; the other side: all of it
+    const narrow = planMarginGrow([0], 'right', 0.25, s.getSnapshot(), geomOf(new Map()))
+    expect(narrow.ops[0]).toEqual({ op: 'removeDrawing', id: ids[1] })
+    expect([...narrow.counts]).toEqual([['pen', 1]])
+    const other = planMarginGrow([0], 'bottom', 0.5, s.getSnapshot(), geomOf(new Map()))
+    expect([...other.counts]).toEqual([['pen', 2]])
+    // the page turned since: its old margin is at the bottom now, "bottom" keeps it
+    const turned = geomOf(new Map([[0, 90]]))
+    expect([...planMarginGrow([0], 'right', 0.5, s.getSnapshot(), turned).counts]).toEqual([
+      ['pen', 2],
+    ])
+    expect(planMarginGrow([0], 'bottom', 0.5, s.getSnapshot(), turned).counts.size).toBe(0)
+  })
+
+  it('a margin after a pending removal replaces the saved one, measured from the original page', () => {
+    const s = store(1)
+    const file = () => ({ pw: 600, ph: 500, rot: 0, x0: 0, y0: 0, userUnit: 1 })
+    const read = savedPage()
+    const remove = () =>
+      planMarginRemoval(
+        [0],
+        s.getSnapshot(),
+        () => facts(read),
+        () => pageBoxOf(file()),
+      )
+    s.dispatch([...remove().ops])
+    const removing = s.getSnapshot().margins!.get(0)
+    expect(pageBoxOf(marginBaseGeom(file(), removing))).toEqual([0, 0, 400, 500])
+    const add = planMarginGrow([0], 'right', 0.5, s.getSnapshot(), file)
+    expect(add.ops).toEqual([
+      {
+        op: 'setPageMargin',
+        margin: {
+          pageIndex: 0,
+          side: 'right',
+          amount: 200,
+          edge: 'x2',
+          removeSaved: true,
+          originalBox: [0, 0, 400, 500],
+        },
+      },
+    ])
+    s.dispatch([...add.ops])
+    // changing it again still drops the saved one, and removing it leaves the original page
+    expect(planMarginGrow([0], 'bottom', 1, s.getSnapshot(), file).ops[0]).toMatchObject({
+      margin: { amount: 500, removeSaved: true },
+    })
+    const gone = { pageIndex: 0, remove: true, originalBox: [0, 0, 400, 500] }
+    expect(remove().ops).toEqual([{ op: 'setPageMargin', margin: gone }])
+    // also when the file's margin record could not be read
+    expect(
+      planMarginRemoval(
+        [0],
+        s.getSnapshot(),
+        () => null,
+        () => pageBoxOf(file()),
+      ).ops,
+    ).toEqual([{ op: 'setPageMargin', margin: gone }])
+  })
+
+  it('goes back to the visible part of the original boxes', () => {
+    const expanded: [number, number, number, number] = [0, 0, 600, 500]
+    expect(
+      originalVisibleBox({ mediaBox: [400, 500, 0, 0], cropBox: [-50, 20, 380, 700], expanded }),
+    ).toEqual([0, 20, 380, 500])
+    expect(
+      originalVisibleBox({ mediaBox: [0, 0, 400, 500], cropBox: [900, 0, 950, 10], expanded }),
+    ).toEqual([0, 0, 400, 500])
+  })
+
   it('leaves a saved annotation moved back onto the page and frees a moved one before deleting it', () => {
     const s = store(1)
     const annot = {
@@ -746,7 +1006,12 @@ describe('margin ops', () => {
       () => facts(read),
       () => [0, 0, 600, 500],
     )
-    expect(back.ops).toEqual([{ op: 'setPageMargin', margin: { pageIndex: 0, remove: true } }])
+    expect(back.ops).toEqual([
+      {
+        op: 'setPageMargin',
+        margin: { pageIndex: 0, remove: true, originalBox: [0, 0, 400, 500] },
+      },
+    ])
 
     const s2 = store(1)
     s2.dispatch([{ op: 'moveSavedAnnot', annot, dx: 20, dy: 0 }])
@@ -784,7 +1049,7 @@ describe('add margin', () => {
     click('pdf-ink-margin-apply')
     expect(q('pdf-ink-margin-sheet')).toBeNull()
     expect([...(edit.store.getSnapshot().margins ?? [])]).toEqual([
-      [0, { pageIndex: 0, side: 'right', amount: 200 }],
+      [0, { pageIndex: 0, side: 'right', amount: 200, edge: 'x2' }],
     ])
     // the unsaved preview: the page box is wider by the margin, the next page is not
     const after = pageBoxSize(host, 0)
@@ -813,9 +1078,9 @@ describe('add margin', () => {
     click('pdf-ink-margin-step-1')
     click('pdf-ink-margin-apply')
     expect([...(edit.store.getSnapshot().margins ?? [])]).toEqual([
-      [0, { pageIndex: 0, side: 'bottom', amount: 500 }],
-      // turned a quarter: 400 points tall as shown
-      [1, { pageIndex: 1, side: 'bottom', amount: 400 }],
+      [0, { pageIndex: 0, side: 'bottom', amount: 500, edge: 'y1' }],
+      // turned a quarter: 400 points tall as shown, its right edge at the bottom
+      [1, { pageIndex: 1, side: 'bottom', amount: 400, edge: 'x2' }],
     ])
   }, 60_000)
 
@@ -837,10 +1102,293 @@ describe('add margin', () => {
   }, 60_000)
 })
 
+/** The page-box and the rects of the annotations of a page of saved bytes */
+async function savedPageOf(bytes: Uint8Array, index = 0) {
+  const doc = await PDFDocument.load(bytes, { updateMetadata: false })
+  const page = doc.getPage(index)
+  const nums = (d: PDFDict, key: string) =>
+    d
+      .lookup(PDFName.of(key), PDFArray)
+      .asArray()
+      .map((n) => (n as PDFNumber).asNumber())
+  const annots = page.node.lookupMaybe(PDFName.of('Annots'), PDFArray)
+  return {
+    box: nums(page.node, 'MediaBox'),
+    rotate: page.getRotation().angle,
+    rects: Array.from({ length: annots?.size() ?? 0 }, (_, i) =>
+      nums(annots!.lookup(i, PDFDict), 'Rect'),
+    ),
+  }
+}
+
+const inkAt = (x: number, y = 300): Op => ({
+  op: 'addDrawing',
+  drawing: {
+    kind: 'ink',
+    pageIndex: 0,
+    color: [0, 0, 0],
+    width: 2,
+    paths: [[x, y, x + 20, y + 10]],
+  },
+})
+
+/** Whether the pending drawing `k` lies on its page as the viewer shows it */
+function drawingShownOnPage(edit: PdfEditDocument['editSession'], host: HTMLElement, k = 0) {
+  const edits = edit.store.getSnapshot()
+  const input = edits.drawings[k]!.input
+  if (input.kind !== 'ink') throw new Error('not ink')
+  const geom = grownPageGeom(
+    pdfPageGeom(edit.getModel(), 0, edits.rotations.get(0) ?? 0),
+    growthOf(edits.margins?.get(0)),
+  )
+  const box = pageBoxSize(host, 0)
+  const size = geomDispSize(geom)
+  expect(box.width / box.height).toBeCloseTo(size.width / size.height, 5)
+  const [x, y] = pdfToView(geom, input.paths[0]![0]!, input.paths[0]![1]!)
+  return x >= 0 && y >= 0 && x <= size.width && y <= size.height
+}
+
+describe('a margin and a page turned later', () => {
+  it('keeps what was written in the margin on the page through all four turns, and in the file', async () => {
+    const { doc, edit, fake, toasts } = await startDoc(await textPdf(['A']))
+    const host = mountWorkspace(doc)
+    openOrganizer()
+    click('pdf-pages-margin')
+    click('pdf-ink-margin-apply')
+    act(() => void edit.services.dispatch([inkAt(500)]))
+    const flat = pageBoxSize(host, 0)
+    openOrganizer()
+    click('pdf-pages-pick-0')
+    const file = () => pageEl(0).querySelector<HTMLElement>('.m-pdf-page-file')!.style
+    const sides = () => q('pdf-ink-margin-edge-0')?.dataset.sides
+    expect(sides()).toBe('right')
+    // the margin turns with the page: at the bottom, on the left, at the top, back on the right
+    for (const side of ['bottom', 'left', 'top', 'right']) {
+      click('pdf-pages-rotate')
+      expect(drawingShownOnPage(edit, host), side).toBe(true)
+      expect(sides()).toBe(side)
+      const box = pageBoxSize(host, 0)
+      expect(parseFloat(file().left)).toBeCloseTo(side === 'left' ? box.width / 3 : 0, 3)
+      expect(parseFloat(file().top)).toBeCloseTo(side === 'top' ? box.height / 3 : 0, 3)
+    }
+    expect(pageBoxSize(host, 0)).toEqual(flat)
+    // the organizer's picture leaves the margin empty instead of stretching the page
+    click('pdf-pages-rotate')
+    const thumb = q('pdf-pages-tile-0')!.querySelector<HTMLElement>('.m-pdf-pages-file')!.style
+    expect(parseFloat(thumb.width)).toBeCloseTo(100, 3)
+    expect(parseFloat(thumb.height)).toBeCloseTo((400 / 600) * 100, 3)
+
+    await act(async () => {
+      expect(await edit.services.saveNow(), toasts.join('\n')).toBe(true)
+    })
+    const saved = await savedPageOf(fake.saved.at(-1)!)
+    expect(saved).toMatchObject({ box: [0, 0, 600, 500], rotate: 90 })
+    expect(saved.rects[0]![0]).toBeGreaterThan(400)
+    expect(saved.rects[0]![2]).toBeLessThan(600)
+  }, 90_000)
+
+  it('turned first, the margin goes to the shown side and stays there', async () => {
+    const { doc, edit, fake, toasts } = await startDoc(await textPdf(['A']))
+    const host = mountWorkspace(doc)
+    openOrganizer()
+    click('pdf-pages-pick-0')
+    click('pdf-pages-rotate')
+    click('pdf-pages-margin')
+    click('pdf-ink-margin-apply')
+    // the top edge of the paper is on the right
+    expect(edit.store.getSnapshot().margins?.get(0)).toEqual({
+      pageIndex: 0,
+      side: 'right',
+      amount: 250,
+      edge: 'y2',
+    })
+    act(() => void edit.services.dispatch([inkAt(100, 600)]))
+    expect(drawingShownOnPage(edit, host)).toBe(true)
+    act(() => void edit.services.dispatch([{ op: 'rotatePages', pages: [0], dir: 90 }]))
+    expect(drawingShownOnPage(edit, host)).toBe(true)
+    await act(async () => {
+      expect(await edit.services.saveNow(), toasts.join('\n')).toBe(true)
+    })
+    const saved = await savedPageOf(fake.saved.at(-1)!)
+    expect(saved).toMatchObject({ box: [0, 0, 400, 750], rotate: 180 })
+    expect(saved.rects[0]![1]).toBeGreaterThan(500)
+  }, 60_000)
+
+  it('keeps a pending text box its size on the turned page, on the page', async () => {
+    const { edit } = await startDoc(await textPdf(['A']))
+    const rect = [180, 470, 395, 490]
+    edit.services.dispatch([
+      {
+        op: 'addDrawing',
+        drawing: {
+          kind: 'freetext',
+          pageIndex: 0,
+          rect,
+          text: 'Meeting notes for today',
+          fontSize: 14,
+          color: [0, 0, 0],
+          bold: false,
+          font: 'arial',
+        },
+      },
+      { op: 'rotatePages', pages: [0], dir: 90 },
+    ])
+    const input = edit.store.getSnapshot().drawings[0]!.input
+    if (input.kind !== 'freetext') throw new Error('not a text box')
+    const [x1, y1, x2, y2] = input.rect
+    // as wide on the turned page as before (its width runs along the paper's height now)
+    expect([x2 - x1, y2 - y1]).toEqual([20, 215])
+    expect(y2).toBeLessThanOrEqual(500)
+    expect(y1).toBeGreaterThanOrEqual(0)
+  }, 60_000)
+
+  it('draws the zoom strip picture from where the file page starts', async () => {
+    const asked: { offsetX: number; offsetY: number }[] = []
+    const proxy = {
+      annotationStorage: {},
+      getPage: async () => ({
+        view: [0, 0, 400, 500],
+        getViewport: (o: { offsetX: number; offsetY: number }) => {
+          asked.push(o)
+          return {}
+        },
+        render: () => ({ promise: Promise.resolve(), cancel: () => {} }),
+      }),
+    }
+    const host = document.createElement('div')
+    document.body.appendChild(host)
+    const root = createRoot(host)
+    roots.push({ root, host })
+    // a right margin of 200 on a page turned a half since: it is on the left
+    const geom = grownPageGeom(
+      { pw: 400, ph: 500, rot: 180, x0: 0, y0: 0, userUnit: 1 },
+      { side: 'right', amount: 200, edge: 'x2' },
+    )
+    act(() =>
+      root.render(
+        <ZoomPicture
+          doc={proxy as never}
+          pageIndex={0}
+          geom={geom}
+          x={50}
+          y={30}
+          zoom={2}
+          width={100}
+          height={80}
+        />,
+      ),
+    )
+    await settle(() => asked.length > 0)
+    expect(asked[0]).toMatchObject({ offsetX: 300, offsetY: -60 })
+  })
+})
+
+describe('an unsaved margin changed for another', () => {
+  it('asks before what was written in the old one goes, and deletes it with it', async () => {
+    const { doc, edit, fake, toasts } = await startDoc(await textPdf(['A']))
+    mountWorkspace(doc)
+    openOrganizer()
+    click('pdf-pages-margin')
+    click('pdf-ink-margin-apply')
+    act(() => void edit.services.dispatch([inkAt(500), inkAt(100)]))
+    const before = edit.store.getSnapshot()
+    openOrganizer()
+    click('pdf-pages-margin')
+    click('pdf-ink-margin-side-bottom')
+    click('pdf-ink-margin-apply')
+    expect(q('pdf-ink-margin-remove-message')?.textContent).toBe(
+      tk('pdfInkPagesRemoveAsk', { list: tk('pdfInkPagesCountPen', { n: 1 }) }),
+    )
+    expect(edit.store.getSnapshot()).toBe(before)
+    click('pdf-ink-margin-remove-cancel')
+    expect(edit.store.getSnapshot()).toBe(before)
+    // wider on the same side takes nothing: no question
+    click('pdf-ink-margin-side-right')
+    click('pdf-ink-margin-step-1')
+    click('pdf-ink-margin-apply')
+    expect(q('pdf-ink-margin-remove-dialog')).toBeNull()
+    expect(edit.store.getSnapshot().drawings).toHaveLength(2)
+    openOrganizer()
+    click('pdf-pages-margin')
+    click('pdf-ink-margin-step-0.25')
+    click('pdf-ink-margin-side-bottom')
+    click('pdf-ink-margin-apply')
+    click('pdf-ink-margin-remove-confirm')
+    expect(q('pdf-ink-margin-sheet')).toBeNull()
+    expect(edit.store.getSnapshot().drawings).toHaveLength(1)
+    // one step back
+    act(() => void edit.store.undo())
+    expect(edit.store.getSnapshot().drawings).toHaveLength(2)
+    expect(edit.store.getSnapshot().margins?.get(0)).toMatchObject({ side: 'right', amount: 400 })
+    act(() => void edit.store.redo())
+    await act(async () => {
+      expect(await edit.services.saveNow(), toasts.join('\n')).toBe(true)
+    })
+    const saved = await savedPageOf(fake.saved.at(-1)!)
+    expect(saved.box).toEqual([0, -125, 400, 500])
+    expect(saved.rects).toHaveLength(1)
+    expect(saved.rects[0]![2]).toBeLessThan(400)
+  }, 90_000)
+})
+
+describe('text selection beside an unsaved margin', () => {
+  it('finds the word under the finger on the wider page', async () => {
+    const { doc, edit } = await startDoc(await textPdf(['Alpha']))
+    const host = mountWorkspace(doc)
+    const real = Element.prototype.getBoundingClientRect
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (
+      this: Element,
+    ) {
+      if (this.classList.contains('m-pdf-scroll')) return new DOMRect(0, 0, 390, 700)
+      if (!this.classList.contains('m-pdf-page')) return real.call(this)
+      const { width, height } = pageBoxSize(host, 0)
+      return new DOMRect(0, 0, width, height)
+    })
+    const hold = async (type: string, x: number, y: number) => {
+      const event = new MouseEvent(type, {
+        bubbles: true,
+        cancelable: true,
+        clientX: x,
+        clientY: y,
+      })
+      Object.defineProperties(event, {
+        pointerType: { value: 'touch' },
+        pointerId: { value: 1 },
+        isPrimary: { value: true },
+      })
+      await act(async () => void pageEl(0).dispatchEvent(event))
+    }
+    for (const margin of [0, 200]) {
+      if (margin > 0)
+        act(() => {
+          edit.services.dispatch([
+            {
+              op: 'setPageMargin',
+              margin: { pageIndex: 0, side: 'right', amount: margin, edge: 'x2' },
+            },
+          ])
+        })
+      const scale = pageBoxSize(host, 0).width / (400 + margin)
+      // "Alpha" at (40, 100), 14 pt
+      await hold('pointerdown', 55 * scale, 395 * scale)
+      await act(async () => {
+        await new Promise((r) => setTimeout(r, 600))
+      })
+      await hold('pointerup', 55 * scale, 395 * scale)
+      await settle(() => q('pdf-selection-start') !== null)
+      await hold('pointerdown', 5, 5)
+      await hold('pointerup', 5, 5)
+      await settle(() => q('pdf-selection-start') === null)
+    }
+  }, 60_000)
+})
+
 describe('remove margin', () => {
+  const REMOVED = { pageIndex: 0, remove: true, originalBox: [0, 0, 400, 500] }
+
   it('after reopening, lists what is in the margin and deletes it with the margin as one step', async () => {
     const { doc, edit, fake, toasts } = await startDoc(await grownPdf({ ink: true }))
-    mountWorkspace(doc)
+    const host = mountWorkspace(doc)
     openOrganizer()
     click('pdf-pages-margin')
     await settle(() => q('pdf-ink-margin-remove') !== null)
@@ -856,8 +1404,9 @@ describe('remove margin', () => {
     expect(q('pdf-ink-margin-remove-dialog')).toBeNull()
     const snap = edit.store.getSnapshot()
     expect(snap.annotDeletes.map((d) => d.annot.type)).toEqual(['ink'])
-    expect(snap.margins?.get(0)).toEqual({ pageIndex: 0, remove: true })
-    expect(q('pdf-ink-margin-cover-0')).not.toBeNull()
+    expect(snap.margins?.get(0)).toEqual(REMOVED)
+    // the page is shown at the size it goes back to
+    expect(pageBoxSize(host, 0)).toEqual(pageBoxSize(host, 1))
 
     act(() => void edit.store.undo())
     expect(edit.store.getSnapshot().annotDeletes).toEqual([])
@@ -880,7 +1429,7 @@ describe('remove margin', () => {
     click('pdf-ink-margin-remove')
     await settle(() => empty.edit.store.getSnapshot().margins?.size === 1)
     expect(q('pdf-ink-margin-remove-dialog')).toBeNull()
-    expect(empty.edit.store.getSnapshot().margins?.get(0)).toEqual({ pageIndex: 0, remove: true })
+    expect(empty.edit.store.getSnapshot().margins?.get(0)).toEqual(REMOVED)
     for (const { root, host } of roots.splice(0)) {
       act(() => root.unmount())
       host.remove()
@@ -932,7 +1481,7 @@ describe('remove margin', () => {
     click('pdf-ink-margin-remove-confirm')
     const snap = edit.store.getSnapshot()
     expect(snap.annotDeletes.map((d) => d.annot.type)).toEqual(['ink', 'stamp', 'link'])
-    expect(snap.margins?.get(0)).toEqual({ pageIndex: 0, remove: true })
+    expect(snap.margins?.get(0)).toEqual(REMOVED)
 
     // one undo takes back the deletes and the margin together
     act(() => void edit.store.undo())
@@ -945,6 +1494,107 @@ describe('remove margin', () => {
     })
     const boxes = await pageBoxes(fake.saved.at(-1)!)
     expect(boxes[0]).toEqual({ mediaBox: [0, 0, 400, 500], original: false, subtypes: [] })
+  }, 60_000)
+
+  it('shows the page at its old size at once: nothing can be written where it ends', async () => {
+    inkCanvases()
+    const { doc, edit, fake, toasts } = await startDoc(await grownPdf())
+    const host = mountWorkspace(doc)
+    openOrganizer()
+    click('pdf-pages-margin')
+    await settle(() => q('pdf-ink-margin-remove') !== null)
+    click('pdf-ink-margin-remove')
+    await settle(() => edit.store.getSnapshot().margins?.size === 1)
+    expect(pageBoxSize(host, 0)).toEqual(pageBoxSize(host, 1))
+    expect(q('pdf-ink-margin-edge-0')).toBeNull()
+    // the right half of the page as shown is the right half of the page as saved
+    choosePreset(2)
+    const { width } = pageBoxSize(host, 0)
+    penStroke(q('pdf-ink-write-layer-0')!, line([width * 0.6, 60], [width * 0.95, 80]))
+    expect(edit.store.getSnapshot().drawings).toHaveLength(1)
+    await act(async () => {
+      expect(await edit.services.saveNow(), toasts.join('\n')).toBe(true)
+    })
+    const saved = await savedPageOf(fake.saved.at(-1)!)
+    expect(saved.box).toEqual([0, 0, 400, 500])
+    expect(saved.rects[0]![0]).toBeGreaterThan(220)
+    expect(saved.rects[0]![2]).toBeLessThan(400)
+  }, 60_000)
+
+  it('a margin added after it takes the place of the saved one', async () => {
+    const { doc, edit, fake, toasts } = await startDoc(await grownPdf({ ink: true }))
+    const host = mountWorkspace(doc)
+    openOrganizer()
+    click('pdf-pages-margin')
+    await settle(() => q('pdf-ink-margin-remove') !== null)
+    click('pdf-ink-margin-remove')
+    await settle(() => q('pdf-ink-margin-remove-dialog') !== null)
+    click('pdf-ink-margin-remove-confirm')
+    openOrganizer()
+    click('pdf-pages-margin')
+    click('pdf-ink-margin-side-bottom')
+    click('pdf-ink-margin-apply')
+    expect(q('pdf-ink-margin-remove-dialog')).toBeNull()
+    const { width, height } = pageBoxSize(host, 0)
+    expect(height / width).toBeCloseTo(750 / 400, 5)
+    expect(q('pdf-ink-margin-edge-0')?.dataset.sides).toBe('bottom')
+    await act(async () => {
+      expect(await edit.services.saveNow(), toasts.join('\n')).toBe(true)
+    })
+    const saved = await savedPageOf(fake.saved.at(-1)!)
+    expect(saved).toEqual({ box: [0, -250, 400, 500], rotate: 0, rects: [] })
+    // the first size is still the one to go back to
+    const read = await loadSavedMargins(edit.services, edit.getModel())
+    expect(read.get(0)?.originalBox?.mediaBox).toEqual([0, 0, 400, 500])
+  }, 60_000)
+
+  it('asks about saved handwriting moved into the margin in this session', async () => {
+    const source = await PDFDocument.load(await textPdf(['A']))
+    const ink = source.context.register(
+      source.context.obj({
+        Type: 'Annot',
+        Subtype: 'Ink',
+        Rect: [90, 290, 140, 330],
+        InkList: [[100, 300, 130, 320]],
+        C: [0, 0, 1],
+        BS: { W: 2 },
+        F: 4,
+      }),
+    )
+    source.getPage(0).node.set(PDFName.of('Annots'), source.context.obj([ink]))
+    const { doc, edit, fake, toasts } = await startDoc(await source.save())
+    mountWorkspace(doc)
+    openOrganizer()
+    click('pdf-pages-margin')
+    click('pdf-ink-margin-apply')
+    const read = await loadSavedMargins(edit.services, edit.getModel())
+    const { objNum, rect } = read.get(0)!.annots[0]!
+    act(() => {
+      edit.services.dispatch([
+        {
+          op: 'moveSavedAnnot',
+          annot: { pageIndex: 0, objNum, type: 'ink', rect },
+          dx: 380,
+          dy: 0,
+        },
+      ])
+    })
+    openOrganizer()
+    click('pdf-pages-margin')
+    click('pdf-ink-margin-remove')
+    await settle(() => q('pdf-ink-margin-remove-dialog') !== null)
+    expect(q('pdf-ink-margin-remove-message')?.textContent).toContain(
+      tk('pdfInkPagesCountPen', { n: 1 }),
+    )
+    click('pdf-ink-margin-remove-confirm')
+    await act(async () => {
+      expect(await edit.services.saveNow(), toasts.join('\n')).toBe(true)
+    })
+    expect(await savedPageOf(fake.saved.at(-1)!)).toEqual({
+      box: [0, 0, 400, 500],
+      rotate: 0,
+      rects: [],
+    })
   }, 60_000)
 
   it('hides the removal where another app changed the page size', async () => {
@@ -1000,6 +1650,29 @@ describe('note pages', () => {
     // the second one went after the current page too, before the first one
     expect(shownPages()).toEqual(['0', '3', '2', '1'])
     expect(pageEl(3).querySelector('[data-testid="pdf-note-paper"] svg')).toBeNull()
+  }, 60_000)
+
+  it('goes after the nearest page left when the page in view is marked for deletion', async () => {
+    const { doc, edit, toasts } = await startDoc(await textPdf(['A', 'B', 'C']))
+    mountWorkspace(doc)
+    openOrganizer()
+    click('pdf-pages-pick-0')
+    click('pdf-pages-delete')
+    click('pdf-pages-note')
+    expect(q('pdf-ink-note-where')?.textContent).toBe(tk('pdfInkPagesNoteWhere', { n: 1 }))
+    click('pdf-ink-note-insert')
+    expect(toasts).toEqual([])
+    expect(edit.store.getSnapshot().order).toEqual([0, 1, 3, 2])
+    // a margin for "this page" has a page to grow too
+    openOrganizer()
+    click('pdf-pages-margin')
+    expect((q('pdf-ink-margin-apply') as HTMLButtonElement).disabled).toBe(false)
+
+    expect(anchorVisiblePage(2, [0, 1, 3], [0, 1, 2, 3])).toBe(1)
+    expect(anchorVisiblePage(1, [0, 1, 3], [0, 1, 2, 3])).toBe(1)
+    expect(anchorVisiblePage(0, [2, 1], [0, 1, 2])).toBe(2)
+    expect(anchorVisiblePage(null, [2, 1], [0, 1, 2])).toBe(2)
+    expect(anchorVisiblePage(0, [], [0])).toBeNull()
   }, 60_000)
 
   it('is written on with the pen before the save, and the save puts the Ink on that page', async () => {

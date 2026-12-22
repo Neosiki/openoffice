@@ -135,13 +135,31 @@ export type PdfRedactionApplyResult =
   | { readonly ok: true; readonly savedAsNew: boolean; readonly session: MobileDocSession }
   | { readonly ok: false; readonly reason: PdfRedactionFailureReason; readonly message?: string }
 
+/** An open input not in the document yet: a text box being typed in. */
+export interface PdfOpenDraft {
+  /**
+   * Puts it into the document, waiting for a commit already on its way. False when the document
+   * cannot take it: the input stays open with its text, and the person has been told why.
+   */
+  flush(): Promise<boolean>
+  /** What `flush` would write, for a recovery copy: nothing closes and nothing is said. */
+  peek(): Promise<readonly Op[]>
+  /** One step back in what was typed; with none left the unchanged input closes. False when no
+      input is open any more. */
+  undo(): boolean
+  redo(): boolean
+}
+
 /** What the frame lends every feature, also outside rendering (async work). */
 export interface PdfEditServices {
   /** The PC op registry write path: validated as a batch, one undo step, marks the document unsaved. */
   dispatch(ops: Op[], options?: PdfDispatchOptions): PlanResult
   /** The pending edits right now. */
   getEdits(): EditSnapshot
-  /** The app's one undo history (the bar's undo and redo, finger taps, the zoom writing strip). */
+  /**
+   * The app's one undo history (the bar's undo and redo, finger taps, the zoom writing strip).
+   * While a draft is open both act on the draft and leave the document alone.
+   */
   undo(): boolean
   redo(): boolean
   canUndo(): boolean
@@ -166,9 +184,13 @@ export interface PdfEditServices {
   engine(): PdfEngine
   setRequestExtras(patch: Partial<PdfRequestExtras>): void
   registerOpContext(provider: PdfOpContextProvider): () => void
-  /** An open input not committed yet (a text box being typed in): the document counts as unsaved
-      while it is registered, and save and share await `flush` first. Returns the unregister call. */
-  registerDraft(flush: () => Promise<void>): () => void
+  /** The document counts as unsaved while a draft is registered. Save, share and PDF export
+      flush it first and stop when it is refused. Returns the unregister call. */
+  registerDraft(draft: PdfOpenDraft): () => void
+  /** The open draft changed (every keystroke): a recovery copy is due again. */
+  draftChanged(): void
+  /** A save is under way: nothing can be put into the document until it ends. */
+  isSaving(): boolean
   /** An id in the PC format for additive ops. */
   newId(): string
   /** Whether any ordinary edit, draft, or restored recovery copy is still unsaved. */

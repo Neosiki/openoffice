@@ -58,6 +58,8 @@ export interface InkWriteLayerProps {
   readonly fingerDraws: boolean
   readonly router: PenInputRouter
   readonly onStroke: (pageIndex: number, stroke: WrittenStroke) => void
+  /** The handwriting engine could not be loaded: the stroke just written is lost. */
+  readonly onEngineFailed: () => void
   /** What the pen's side button erases with (one press is one undo step). */
   readonly eraser: InkEraser
 }
@@ -367,7 +369,10 @@ export function InkWriteLayer(props: InkWriteLayerProps) {
         const written = build()
         if (written) propsRef.current.onStroke(pageIndex, written)
       })
-      .catch(() => {})
+      .catch((err: unknown) => {
+        console.error('[pdf] ink engine:', err)
+        propsRef.current.onEngineFailed()
+      })
   }
 
   // ── the pen-button eraser ─────────────────────────────────────────────────

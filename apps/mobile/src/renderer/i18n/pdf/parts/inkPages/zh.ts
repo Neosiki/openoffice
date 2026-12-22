@@ -26,7 +26,6 @@ export const zh = {
   pdfInkPagesCountLink: '链接 {n} 个',
   pdfInkPagesCountOther: '其他注释 {n} 个',
   pdfInkPagesCountFormField: '表单字段 {n} 个',
-  pdfInkPagesRemovePending: '保存后将去掉此页边',
   pdfInkPagesReadFailed: '无法读取页边中的内容。',
   pdfInkPagesReading: '正在检查页边',
   pdfInkPagesNoteAdd: '在后面插入笔记页',

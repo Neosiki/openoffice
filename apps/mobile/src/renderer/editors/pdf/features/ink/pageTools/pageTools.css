@@ -52,33 +52,22 @@
 .m-pdf-ink-margin-edge {
   position: absolute;
   box-sizing: border-box;
-  border-right: 1px dashed var(--border-strong);
-  border-bottom: 1px dashed var(--border-strong);
+  border: 0 dashed var(--border-strong);
   pointer-events: none;
 }
 
-/* a saved margin that goes at the next save */
-.m-pdf-ink-margin-cover {
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
+.m-pdf-ink-margin-edge[data-sides~='left'] {
+  border-left-width: 1px;
 }
 
-.m-pdf-ink-margin-strip {
-  position: absolute;
-  background: var(--surface-subtle);
-  opacity: 0.85;
+.m-pdf-ink-margin-edge[data-sides~='top'] {
+  border-top-width: 1px;
 }
 
-.m-pdf-ink-margin-cover-label {
-  position: absolute;
-  right: var(--m-space-2);
-  bottom: var(--m-space-2);
-  max-width: 60%;
-  padding: var(--m-space-1) var(--m-space-2);
-  border-radius: var(--m-radius-control);
-  background: var(--m-surface-raised);
-  box-shadow: var(--m-elev-1);
-  font-size: var(--m-text-caption);
-  color: var(--text-secondary);
+.m-pdf-ink-margin-edge[data-sides~='right'] {
+  border-right-width: 1px;
+}
+
+.m-pdf-ink-margin-edge[data-sides~='bottom'] {
+  border-bottom-width: 1px;
 }

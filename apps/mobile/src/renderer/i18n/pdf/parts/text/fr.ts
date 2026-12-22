@@ -21,6 +21,8 @@ export const fr = {
   pdfTextFontSubstituted: 'Ces caractères utiliseront une autre police : {chars}',
   pdfTextScannedPage:
     'Cette page ne contient pas de texte. Vous pouvez seulement ajouter du texte.',
+  pdfTextFailed:
+    'Le texte n’a pas pu être ajouté au document. Votre saisie est conservée ; veuillez réessayer.',
   pdfTextNoMatch: 'Ce texte ne peut pas être modifié : il est introuvable dans le document.',
   pdfTextOverflow: 'Le texte modifié chevaucherait le texte en dessous. Raccourcissez-le.',
   pdfTextSelectionEdit: 'Modifier le texte',

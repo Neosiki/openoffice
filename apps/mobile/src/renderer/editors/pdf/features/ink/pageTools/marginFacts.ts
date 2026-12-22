@@ -4,9 +4,9 @@
 // deletes need. A save reloads the document (a new model), which starts a new read.
 import { loadSavedAnnots } from '../../../../../../../../pdf/src/renderer/annotation-catalog'
 import type { SavedPageAnnots } from '../../../../../../../../pdf/src/shared/saved-annots'
-import { documentReadPassword } from '../../../edit/readPassword'
 import type { PdfEditServices } from '../../../edit/types'
 import type { PdfOpenedDocument } from '../../../view'
+import { readSavedPages } from '../layer/savedInk'
 import type { PageMarginFacts } from './marginPlan'
 
 /** Subtypes whose deletes are addressed through the pdf.js read (markups and notes). */
@@ -22,15 +22,14 @@ export function loadSavedMargins(
 ): Promise<ReadonlyMap<number, SavedPageAnnots>> {
   let read = reads.get(model)
   if (!read) {
-    const pages = model.pages.map((_, i) => i)
-    read = services
-      .engine()
-      .readSavedAnnots(model.originalBytes, pages, documentReadPassword(model))
-      .then((list) => {
+    // the same read the eraser and the lasso use
+    read = readSavedPages(model, (...args) => services.engine().readSavedAnnots(...args)).then(
+      (list) => {
         const byPage = new Map(list.map((p) => [p.pageIndex, p]))
         known.set(model, byPage)
         return byPage
-      })
+      },
+    )
     read.catch(() => reads.delete(model))
     reads.set(model, read)
   }

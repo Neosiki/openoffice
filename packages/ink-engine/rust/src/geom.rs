@@ -90,6 +90,29 @@ pub fn points_bbox(pts: &[Point]) -> Option<(Point, Point)> {
     Some((min, max))
 }
 
+/// Nonzero winding test: true wherever the ring goes round `p`, however often. The ring is
+/// closed implicitly.
+pub fn ring_goes_round(p: Point, ring: &[Point]) -> bool {
+    let n = ring.len();
+    if n < 3 {
+        return false;
+    }
+    let mut winding = 0i32;
+    let mut a = ring[n - 1];
+    for &b in ring {
+        if (a.y > p.y) != (b.y > p.y) {
+            let side = orient(a, b, p);
+            if b.y > a.y && side > 0.0 {
+                winding += 1;
+            } else if b.y < a.y && side < 0.0 {
+                winding -= 1;
+            }
+        }
+        a = b;
+    }
+    winding != 0
+}
+
 /// Even-odd point-in-polygon test; the ring is closed implicitly.
 pub fn point_in_polygon(p: Point, ring: &[Point]) -> bool {
     let n = ring.len();

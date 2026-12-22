@@ -21,17 +21,32 @@ import type {
 } from '../shared/ipc'
 import { GENOFFICE_INK_KEYS } from '../shared/ipc'
 
+type RewriteDrawing = Extract<DrawingInput, { replaces?: string }>
+
+/** Fields only the file fills: a screen's values may be out of date */
+const ORIGIN_FIELDS = [
+  'authorRaw',
+  'creationDateRaw',
+  'contentsRaw',
+  'subjectRaw',
+  'nameRaw',
+] as const
+
 /**
  * The drawings of a save after its delete stage (spec S13 "a rewrite is one unit"):
  * a drawing whose `replaces` key did not succeed is dropped, so the old and the new
  * annotation never both stay; a drawing of a succeeded key takes the old
  * annotation's /T and /CreationDate as the file has them (a key the old one lacked
- * is removed). Drawings that are not rewrites pass through as the same objects, and
- * the same array comes back when no drawing is a rewrite.
+ * is removed). The first drawing of a key also takes the old comment, subject and name,
+ * and the label when a measuring line is redrawn as a line; `carried` holds the keys
+ * whose first drawing was seen, for a caller that passes the drawings one by one.
+ * Drawings that are not rewrites pass through as the same objects, and the same array
+ * comes back when no drawing is a rewrite.
  */
 export function selectRewriteDrawings(
   drawings: DrawingInput[],
   outcome: Pick<AnnotDeletesOutcome, 'succeededReplaceKeys' | 'rewriteOrigins'>,
+  carried: Set<string> = new Set(),
 ): DrawingInput[] {
   const replacesOf = (d: DrawingInput) => ('replaces' in d ? d.replaces : undefined)
   if (!drawings.some((d) => replacesOf(d) !== undefined)) return drawings
@@ -44,12 +59,25 @@ export function selectRewriteDrawings(
     }
     if (!outcome.succeededReplaceKeys.has(key)) continue
     const origin = outcome.rewriteOrigins.get(key) ?? {}
-    const copy = { ...d } as DrawingInput & { authorRaw?: string; creationDateRaw?: string }
-    delete copy.authorRaw
-    delete copy.creationDateRaw
+    const copy = { ...d } as RewriteDrawing
+    for (const field of ORIGIN_FIELDS) delete copy[field]
     if (origin.authorRaw !== undefined) copy.authorRaw = origin.authorRaw
     if (origin.creationDateRaw !== undefined) copy.creationDateRaw = origin.creationDateRaw
-    out.push(copy)
+    if (carried.has(key)) {
+      out.push(copy)
+      continue
+    }
+    carried.add(key)
+    // a measuring line's /Contents is the label it is drawn with
+    if (origin.contentsRaw !== undefined && copy.kind !== 'measure')
+      copy.contentsRaw = origin.contentsRaw
+    if (origin.subjectRaw !== undefined) copy.subjectRaw = origin.subjectRaw
+    if (origin.nameRaw !== undefined) copy.nameRaw = origin.nameRaw
+    out.push(
+      copy.kind === 'line' && origin.measure && origin.contentsRaw !== undefined
+        ? { ...copy, kind: 'measure', label: origin.contentsRaw }
+        : copy,
+    )
   }
   return out
 }

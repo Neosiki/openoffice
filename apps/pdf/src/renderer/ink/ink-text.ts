@@ -7,6 +7,7 @@
 import { pdfToView, viewToPdf } from '../annotations'
 import type { PageGeom } from '../annotations'
 import { wrapTextMeasured } from '../text-wrap'
+import { geomDispSize } from '../../shared/page-geom'
 import { EDIT_FONTS, type DrawingInput, type FreeTextFontId } from '../../shared/ipc'
 
 export type FreeTextDrawing = Extract<DrawingInput, { kind: 'freetext' }>
@@ -17,6 +18,25 @@ export const FREETEXT_LINE_HEIGHT = 1.2
 
 /** Room for the save's own font metrics, which differ a little from the browser's */
 const WIDTH_SLACK = 1.08
+
+/** Narrowest box a width drag leaves, in points */
+export const MIN_FREETEXT_WIDTH = 16
+
+/** Room a new box keeps to the right page edge, in ems: a tap nearer the edge starts it further left */
+const MIN_ROOM_EM = 6
+
+const LINE_BREAKS = /\r\n?|[\u2028\u2029]/g
+const ODD_SPACES = /[\t\v\f\u1680\u2000-\u200a\u202f\u205f]/g
+const ZERO_WIDTH = /[\u200b\u2060\ufeff]/g
+
+/**
+ * Text as a box keeps it: `\n` line breaks, and pasted tabs and narrow spaces as plain spaces.
+ * The save draws a box only when one font has every character, and fonts leave these out; the
+ * line wrapping draws any of them as one space anyway.
+ */
+export function plainFreeText(text: string): string {
+  return text.replace(LINE_BREAKS, '\n').replace(ODD_SPACES, ' ').replace(ZERO_WIDTH, '')
+}
 
 /**
  * The box (PDF user space) for text whose top-left sits at `at` (view units at 100%),
@@ -53,7 +73,7 @@ export function buildFreeText(d: {
   bold: boolean
   font: FreeTextFontId
 }): FreeTextDrawing | null {
-  const text = d.text.replace(/\r\n?/g, '\n').trimEnd()
+  const text = plainFreeText(d.text).trimEnd()
   if (text.trim() === '') return null
   return {
     kind: 'freetext',
@@ -118,6 +138,57 @@ export function freeTextViewBox(
     h: Math.abs(by - ay),
     widthPt: w / (geom.userUnit ?? 1),
   }
+}
+
+/** Where a new box starts for a press at `at`: its first line and a few letters fit on the page */
+function newFreeTextAt(
+  at: readonly [number, number],
+  fontSize: number,
+  geom: PageGeom,
+): [number, number] {
+  const unit = geom.userUnit ?? 1
+  const page = geomDispSize(geom)
+  const line = (fontSize * FREETEXT_LINE_HEIGHT + FREETEXT_PADDING * 2) * unit
+  return [
+    Math.max(0, Math.min(at[0], page.width - fontSize * MIN_ROOM_EM * unit)),
+    Math.max(0, Math.min(at[1], page.height - line)),
+  ]
+}
+
+/** Widest a box starting at view `x` may be without running off the page, in points */
+export function freeTextRoom(x: number, geom: PageGeom): number {
+  return Math.max(MIN_FREETEXT_WIDTH, (geomDispSize(geom).width - x) / (geom.userUnit ?? 1))
+}
+
+/**
+ * The box of a new text box: as wide as its longest line, up to the page's right edge, or
+ * `width` points when the person set one. Text that reaches the edge wraps there (`wraps`), a
+ * box started too near the edge starts further in, and one that grows past the bottom edge
+ * moves up, so nothing typed ends outside the page.
+ */
+export function newFreeTextBox(d: {
+  at: [number, number]
+  text: string
+  fontSize: number
+  measure: TextMeasure
+  geom: PageGeom
+  width?: number
+}): { rect: [number, number, number, number]; wraps: boolean } {
+  const { fontSize, measure, geom } = d
+  const text = plainFreeText(d.text).trimEnd()
+  const start = newFreeTextAt(d.at, fontSize, geom)
+  const width = d.width ?? freeTextRoom(start[0], geom)
+  const lineWidths = text.split('\n').map(measure)
+  const boxAt = (at: [number, number]) => freeTextBox({ at, lineWidths, fontSize, geom })
+  const wraps = d.width !== undefined || freeTextViewBox(boxAt(start), geom).widthPt > width + 1e-6
+  const lineCount = wraps ? freeTextLines(text, width, measure).length : 0
+  const layOut = wraps
+    ? (at: [number, number]) => freeTextBoxWithWidth({ at, width, lineCount, fontSize, geom })
+    : boxAt
+  const rect = layOut(start)
+  const over = start[1] + freeTextViewBox(rect, geom).h - geomDispSize(geom).height
+  if (over <= 1e-6) return { rect, wraps }
+  return { rect: layOut([start[0], Math.max(0, start[1] - over)]), wraps }
 }
 
 let measureCtx: CanvasRenderingContext2D | null | undefined

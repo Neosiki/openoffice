@@ -27,7 +27,14 @@ import {
 } from 'pdf-lib'
 import { GENOFFICE_INK_KEYS, INK_TOOL_NAMES, type DrawingInput, type InkTool } from '../shared/ipc'
 import { inkFingerprint, roundInkCoord } from '../shared/ink-fingerprint'
-import { appendAnnot, pdfDateString, setVisualSignatureMetadata, stringAsRead } from './annot-write'
+import {
+  appendAnnot,
+  pdfDateString,
+  pdfTextOf,
+  setRewriteText,
+  setVisualSignatureMetadata,
+  stringAsRead,
+} from './annot-write'
 import { markSignature } from './signature-mark'
 
 /** The ink member of the drawing union. */
@@ -178,22 +185,13 @@ function appearanceOps(
   if (tool === 'highlighter') ops.push('/GS0 gs')
   if (lines.length > 0) {
     ops.push(`${fmt(width)} w 1 J 1 j ${r} ${g} ${b} RG`)
-    const strokePath = (path: PreparedPath) => {
-      const p = path.points
+    // Each path is stroked on its own: a translucent stroke stays even where it crosses
+    // itself and darkens where another stroke crosses it, as on screen
+    for (const { points: p } of lines) {
       ops.push(`${fmt(p[0]!)} ${fmt(p[1]!)} m`)
       for (let i = 2; i < p.length; i += 2) ops.push(`${fmt(p[i]!)} ${fmt(p[i + 1]!)} l`)
       for (let i = 0; i < p.length; i += 2) bounds.add(p[i]!, p[i + 1]!, half)
-    }
-    if (tool === 'highlighter') {
-      // one stroke for the whole group: crossing lines of a translucent pen do
-      // not darken where they overlap
-      lines.forEach(strokePath)
       ops.push('S')
-    } else {
-      for (const path of lines) {
-        strokePath(path)
-        ops.push('S')
-      }
     }
   }
   if (fills.length > 0 || dots.length > 0) ops.push(`${r} ${g} ${b} rg`)
@@ -208,9 +206,10 @@ function appearanceOps(
     for (const dot of dots) {
       const [x, y] = dot.points
       ops.push(circleOps(x!, y!, half))
+      if (tool === 'highlighter') ops.push('f')
       bounds.add(x!, y!, half)
     }
-    ops.push('f')
+    if (tool !== 'highlighter') ops.push('f')
   }
   return ops.join('\n')
 }
@@ -287,6 +286,7 @@ export function addInkAnnot(
       annot.set(PDFName.of('CreationDate'), stringAsRead(d.creationDateRaw))
     }
     annot.set(PDFName.of('M'), PDFString.of(pdfDateString(options.nowMs ?? Date.now())))
+    setRewriteText(annot, d)
   } else {
     annot.set(PDFName.of('T'), PDFHexString.fromText(options.author))
   }
@@ -365,10 +365,7 @@ function numbersOf(pdfDoc: PDFDocument, value: PDFObject | undefined): number[] 
 }
 
 function textOf(pdfDoc: PDFDocument, value: PDFObject | undefined): string | undefined {
-  const resolved = value instanceof PDFRef ? pdfDoc.context.lookup(value) : value
-  return resolved instanceof PDFString || resolved instanceof PDFHexString
-    ? resolved.decodeText()
-    : undefined
+  return pdfTextOf(value instanceof PDFRef ? pdfDoc.context.lookup(value) : value)
 }
 
 function colorOf(components: number[] | undefined): [number, number, number] {

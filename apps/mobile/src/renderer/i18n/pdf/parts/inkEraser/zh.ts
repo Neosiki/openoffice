@@ -9,4 +9,5 @@ export const zh = {
   pdfInkEraserFilterPen: '仅笔迹',
   pdfInkEraserFilterHighlighter: '仅荧光笔',
   pdfInkEraserMemoSkipped: '带备注的荧光笔请点按后删除',
+  pdfInkEraserRepliedWhole: '带回复的笔迹会整体删除',
 } as const

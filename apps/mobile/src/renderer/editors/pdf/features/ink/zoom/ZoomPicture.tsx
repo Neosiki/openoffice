@@ -1,7 +1,8 @@
 // The page under the zoom writing strip (spec S10): PDF.js draws just the box's part of the page
 // at the strip's zoom, sharp at that size (the page bitmap would be blurred when stretched). The
 // saved annotations a pending delete, rewrite or move holds are left out, as on the page. A new
-// picture replaces the old one only once it is drawn, so moving the box never flashes white.
+// picture replaces the old one only once it is drawn, so moving the box never flashes white; the
+// picture of another page goes at once, for what is written over it would not be on that page.
 import { useEffect, useRef } from 'react'
 import type { PDFDocumentProxy, RenderTask } from 'pdfjs-dist'
 import { normRot, type PageGeom } from '../../../../../../../../pdf/src/shared/page-geom'
@@ -12,6 +13,7 @@ import {
 } from '../../../../../../../../pdf/src/renderer/hidden-annots'
 import { AnnotationMode } from '../../../view/pdfjs'
 import { pageRenderDpr } from '../../../view/PdfPageCanvas'
+import { filePageOrigin } from '../../../view/pageGrowth'
 
 /** How long the box must rest before its picture is drawn again (a drag draws once at the end). */
 export const ZOOM_PICTURE_DELAY_MS = 60
@@ -37,11 +39,17 @@ function release(canvas: HTMLCanvasElement): void {
   canvas.height = 0
 }
 
+function clear(holder: HTMLElement): void {
+  for (const old of holder.querySelectorAll('canvas')) release(old)
+  holder.replaceChildren()
+}
+
 export function ZoomPicture(props: ZoomPictureProps) {
   const { doc, pageIndex, geom, x, y, zoom, width, height, hiddenAnnotIds } = props
   const holderRef = useRef<HTMLDivElement>(null)
   const hiddenKey = hiddenAnnotIdsKey(hiddenAnnotIds)
   const rotation = normRot(geom.rot)
+  const { pw, ph, x0, y0, userUnit } = geom
 
   useEffect(() => {
     const holder = holderRef.current
@@ -54,12 +62,14 @@ export function ZoomPicture(props: ZoomPictureProps) {
         try {
           const page = await doc.getPage(pageIndex + 1)
           if (cancelled) return
+          // the file's page does not start at the corner when an unsaved margin is left of or above it
+          const [left, top] = filePageOrigin({ pw, ph, rot: rotation, x0, y0, userUnit }, page.view)
           // the page at the strip's zoom, moved so the box's corner is the canvas origin
           const viewport = page.getViewport({
             scale: zoom,
             rotation,
-            offsetX: -x * zoom,
-            offsetY: -y * zoom,
+            offsetX: (left - x) * zoom,
+            offsetY: (top - y) * zoom,
           })
           const dpr = pageRenderDpr(width, height, window.devicePixelRatio)
           canvas = document.createElement('canvas')
@@ -86,11 +96,12 @@ export function ZoomPicture(props: ZoomPictureProps) {
           )
           await task.promise
           if (cancelled) return release(canvas)
-          for (const old of holder.querySelectorAll('canvas')) release(old)
+          clear(holder)
           holder.replaceChildren(canvas)
         } catch {
-          // cancelled, or a page PDF.js cannot draw: the strip keeps plain paper
           if (canvas) release(canvas)
+          // a page PDF.js cannot draw: plain paper, not what was drawn before it
+          if (!cancelled) clear(holder)
         }
       })()
     }, ZOOM_PICTURE_DELAY_MS)
@@ -99,15 +110,15 @@ export function ZoomPicture(props: ZoomPictureProps) {
       clearTimeout(timer)
       task?.cancel()
     }
-  }, [doc, pageIndex, rotation, x, y, zoom, width, height, hiddenKey])
+  }, [doc, pageIndex, rotation, pw, ph, x0, y0, userUnit, x, y, zoom, width, height, hiddenKey])
 
-  // the last picture's memory goes back when the strip closes
+  // the picture (and its memory) goes with its page, and when the strip closes
   useEffect(() => {
     const holder = holderRef.current
     return () => {
-      if (holder) for (const old of holder.querySelectorAll('canvas')) release(old)
+      if (holder) clear(holder)
     }
-  }, [])
+  }, [doc, pageIndex])
 
   return <div ref={holderRef} className="m-pdf-zoom-picture" aria-hidden="true" />
 }

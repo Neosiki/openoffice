@@ -44,7 +44,7 @@ interface Press {
 
 export function InkEraseLayer(props: InkEraseLayerProps) {
   const { page, fingerErases, router } = props
-  const { pageIndex, width, height } = page
+  const { pageIndex, width, height, rendered } = page
   const svgRef = useRef<SVGSVGElement | null>(null)
   const cursorRef = useRef<SVGCircleElement | null>(null)
   const pressRef = useRef<Press | null>(null)
@@ -53,8 +53,11 @@ export function InkEraseLayer(props: InkEraseLayerProps) {
     propsRef.current = props
   })
 
-  // the page is read as soon as the eraser is on over it, not at the first touch
-  useEffect(() => props.eraser.prepare([pageIndex]), [props.eraser, pageIndex])
+  // the page is read as soon as the eraser is on over it, not at the first touch (the pages in
+  // view only: this layer lies on every page of the document)
+  useEffect(() => {
+    if (rendered) props.eraser.prepare([pageIndex])
+  }, [props.eraser, pageIndex, rendered])
 
   // While a pen is down, no touch on this layer may scroll or start a two-finger zoom.
   useEffect(() => {

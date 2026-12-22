@@ -19,6 +19,8 @@ export const en = {
   pdfTextCannotDraw: 'These characters cannot be added: {chars}',
   pdfTextFontSubstituted: 'These characters will use a different font: {chars}',
   pdfTextScannedPage: 'This page has no text. You can only add new text.',
+  pdfTextFailed:
+    'The text could not be put into the document. What you typed is still here; please try again.',
   pdfTextNoMatch: 'This text cannot be edited: it was not found in the document.',
   pdfTextOverflow: 'The edited text would overlap the text below. Please shorten it.',
   pdfTextSelectionEdit: 'Edit text',

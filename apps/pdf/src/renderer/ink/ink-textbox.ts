@@ -12,13 +12,15 @@
  *   document; a box with replies cannot be rewritten (spec S13).
  * - Emptying the text deletes the box.
  */
+import { viewToPdf, type PageGeom } from '../annotations'
 import type { LocalDrawing } from '../DrawLayer'
 import type { Op } from '../edit-ops'
 import { savedAnnotKey, type LocalAnnotDelete, type LocalAnnotMove } from '../edit-state'
 import type { FreeTextFontId } from '../../shared/ipc'
 import type { SavedEditableAnnot, SavedFreeTextRead } from '../../shared/saved-annots'
+import { geomDispSize } from '../../shared/page-geom'
 import { savedDrawnOf } from './ink-erase'
-import type { FreeTextDrawing } from './ink-text'
+import { freeTextViewBox, plainFreeText, type FreeTextDrawing } from './ink-text'
 
 export interface TextBoxStyle {
   font: FreeTextFontId
@@ -122,8 +124,68 @@ export function textBoxesOnPage({
   return out
 }
 
-/** Move a box by (dx, dy) PDF points */
-export function moveTextBoxOps(item: TextBoxItem, dx: number, dy: number): Op[] {
+/** `at` pulled so that `size` stays within 0..`room` (a longer box starts at 0) */
+const pulledIn = (at: number, size: number, room: number) => Math.max(0, Math.min(at, room - size))
+
+/**
+ * A box shift (PDF points) cut short so the box stays on its page: past the page edge it is
+ * neither drawn nor within reach, and a save would leave it there. A box bigger than the page
+ * still covers it.
+ */
+export function boxShiftInPage(
+  rect: readonly number[],
+  dx: number,
+  dy: number,
+  geom: PageGeom,
+): { dx: number; dy: number } {
+  const page = geomDispSize(geom)
+  const to = freeTextViewBox(shifted(rect, dx, dy), geom)
+  const x =
+    to.w > page.width
+      ? Math.min(0, Math.max(to.x, page.width - to.w))
+      : pulledIn(to.x, to.w, page.width)
+  const y =
+    to.h > page.height
+      ? Math.min(0, Math.max(to.y, page.height - to.h))
+      : pulledIn(to.y, to.h, page.height)
+  if (Math.abs(x - to.x) < 1e-6 && Math.abs(y - to.y) < 1e-6) return { dx, dy }
+  const [ax, ay] = viewToPdf(geom, to.x, to.y)
+  const [bx, by] = viewToPdf(geom, x, y)
+  return { dx: dx + (bx - ax), dy: dy + (by - ay) }
+}
+
+/**
+ * Where a box opens for editing (view units at 100%). Text is typed upright on the screen, but
+ * a saved box under an unsaved quarter turn still lies on its side with its page: it opens at
+ * the width its lines were laid out for, not at the narrow side that shows.
+ */
+export function textBoxEditView(
+  item: TextBoxItem,
+  geom: PageGeom,
+  pendingRotation = 0,
+): { x: number; y: number; w: number; h: number; widthPt: number } {
+  const box = freeTextViewBox(item.rect, geom)
+  if (item.source.kind !== 'saved' || pendingRotation % 180 === 0) return box
+  const page = geomDispSize(geom)
+  // about the same middle, as a turn does with a box not saved yet (edit-ops rotatePages)
+  const w = Math.min(box.h, page.width)
+  const h = box.w
+  return {
+    x: pulledIn(box.x + (box.w - w) / 2, w, page.width),
+    y: pulledIn(box.y + (box.h - h) / 2, h, page.height),
+    w,
+    h,
+    widthPt: w / (geom.userUnit ?? 1),
+  }
+}
+
+/** Move a box by (dx, dy) PDF points; with `geom`, no further than its page (no ops when it is already at the edge) */
+export function moveTextBoxOps(item: TextBoxItem, dx: number, dy: number, geom?: PageGeom): Op[] {
+  if (geom) {
+    const kept = boxShiftInPage(item.rect, dx, dy, geom)
+    if (Math.abs(kept.dx) < 1e-6 && Math.abs(kept.dy) < 1e-6) return []
+    ;({ dx, dy } = kept)
+  }
   if (item.source.kind === 'pending') return [{ op: 'moveDrawing', id: item.source.id, dx, dy }]
   const { annot, move } = item.source
   const target = savedDrawnOf(annot)
@@ -147,7 +209,7 @@ export function editTextBoxOps(
   item: TextBoxItem,
   next: { text: string; rect: [number, number, number, number]; style: TextBoxStyle },
 ): TextBoxEdit {
-  const text = next.text.replace(/\r\n?/g, '\n').trimEnd()
+  const text = plainFreeText(next.text).trimEnd()
   const empty = text.trim() === ''
   if (item.source.kind === 'pending') {
     const id = item.source.id

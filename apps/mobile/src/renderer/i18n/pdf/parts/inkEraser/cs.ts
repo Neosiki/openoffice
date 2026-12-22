@@ -9,4 +9,5 @@ export const cs = {
   pdfInkEraserFilterPen: 'Jen pera',
   pdfInkEraserFilterHighlighter: 'Jen zvýrazňovače',
   pdfInkEraserMemoSkipped: 'Zvýraznění s poznámkou smažete klepnutím na něj',
+  pdfInkEraserRepliedWhole: 'Rukopis s odpověďmi se maže vždy celý',
 } as const satisfies Record<keyof typeof zh, string>

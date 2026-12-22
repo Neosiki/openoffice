@@ -74,13 +74,13 @@ export const id = {
   homeHelpInkBody6:
     'Lingkari tulisan dengan [Laso] untuk memilihnya. Seret pilihan untuk memindahkan, dan pakai pegangannya untuk mengubah ukuran atau memutar. Menunya mengubah warna dan ketebalan, serta punya Salin, Potong, Tempel, dan Hapus.',
   homeHelpInkBody7:
-    'Saat [Kotak teks] aktif, ketuk tempat kosong untuk menambahkan kotak teks anotasi. Seret kotak untuk memindahkannya dan ketuk untuk mengeditnya. Mengetuk teks dokumen akan mengedit teks itu di tempat. Jika aplikasi lain mengubah kotak dan menggambarnya ulang dengan fonnya sendiri, teks beraksara non-Latin seperti Korea atau Tionghoa bisa tampil rusak.',
+    'Saat [Kotak teks] aktif, ketuk tempat kosong untuk menambahkan kotak teks anotasi. Seret kotak untuk memindahkannya dan ketuk untuk mengeditnya. Mengetuk teks dokumen akan mengedit teks itu di tempat. Kotak teks menerima aksara Korea, huruf Latin dasar, dan angka; karakter lain ditolak saat Anda selesai mengetik.',
   homeHelpInkBody8:
     '[Menulis diperbesar] di bilah membuka jalur tulis besar untuk sebuah kotak di halaman; ketuk lagi untuk menutupnya. Yang Anda tulis di sana masuk ke kotak dalam ukuran kecil, dan [Tempat berikutnya] berpindah ke tempat Anda melanjutkan.',
   homeHelpInkBody9:
     '[Bentuk] menggambar bentuk yang terakhir Anda pakai (awalnya persegi); ketuk lagi untuk memilih persegi, lingkaran, garis, atau panah. Di [Menu pena], aktifkan [Rapikan bentuk] agar bentuk yang digambar dirapikan saat Anda berhenti sejenak di akhir. Aktifkan [Urungkan dengan ketukan jari] untuk mengurungkan dengan ketukan dua jari dan mengulang dengan tiga jari.',
   homeHelpInkBody10:
-    'Anda juga bisa menulis di mode baca: tempelkan pena ke halaman dan pena langsung menulis dengan alat terakhir. Jari tetap untuk menggulir dan memperbesar. Tekanan singkat pena membuka tautan atau mulai mengisi kolom formulir; tekanan lama memilih teks. Dokumen yang ditandatangani dengan sertifikat tidak bisa langsung ditulisi; ketuk [Edit] dulu.',
+    'Anda juga bisa menulis di mode baca: tempelkan pena ke halaman dan pena langsung menulis dengan pena atau stabilo terakhir. Jari tetap untuk menggulir dan memperbesar. Tekanan singkat pena membuka tautan atau mulai mengisi kolom formulir; tekanan lama memilih teks. Dokumen yang ditandatangani dengan sertifikat tidak bisa langsung ditulisi; ketuk [Edit] dulu.',
   homeHelpInkBody11:
     '[⋯] > [Atur halaman] > [Tambah margin] memberi ruang tulis di kanan atau bawah halaman, dalam tiga ukuran ([Sempit], [Sedang], [Lebar]), untuk [Halaman ini] atau [Semua halaman]. [Hapus margin] bertanya dulu jika ada sesuatu di margin.',
   homeHelpInkBody12:

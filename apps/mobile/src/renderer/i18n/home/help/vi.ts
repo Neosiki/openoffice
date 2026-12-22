@@ -64,19 +64,19 @@ export const vi = {
   homeHelpInkBody3:
     '[Bút dạ quang tay] kẻ một đường trong suốt ở bất cứ đâu, không bám theo chữ. Chạm lại để chọn màu và độ dày; lựa chọn được nhớ trên thiết bị này. [Bút dạ quang chữ] tô màu chữ của tài liệu.',
   homeHelpInkBody4:
-    'Chạm lại [Tẩy] để chọn cách tẩy và thứ cần tẩy. [Cả nét] (mặc định) xóa cả nét bị chạm; [Một phần] chỉ xóa chỗ bị chạm. Chọn [Tất cả], [Chỉ bút] hoặc [Chỉ bút đánh dấu].',
+    'Chạm lại [Tẩy] để chọn cách tẩy và thứ cần tẩy. [Cả nét] (mặc định) xóa cả nét bị chạm; [Một phần] chỉ xóa chỗ bị chạm. Chọn [Tất cả], [Chỉ bút] hoặc [Chỉ bút dạ quang].',
   homeHelpInkBody5:
     'Tẩy không bao giờ xóa ghi chú, hộp văn bản, chữ ký, liên kết, trường biểu mẫu hay nội dung gốc của trang. Nó cũng bỏ qua phần tô sáng có ghi chú; hãy chạm vào đó để xóa. Nếu bút có nút bên, bút sẽ thành tẩy khi bạn giữ nút.',
   homeHelpInkBody6:
     'Khoanh quanh chữ viết bằng [Dây thòng lọng] để chọn. Kéo vùng chọn để di chuyển, dùng tay cầm để đổi kích thước hoặc xoay. Menu của nó đổi màu và độ dày, và có Sao chép, Cắt, Dán, Xóa.',
   homeHelpInkBody7:
-    'Khi bật [Hộp văn bản], chạm vào chỗ trống để thêm hộp văn bản chú thích. Kéo hộp để di chuyển và chạm để sửa. Chạm vào chữ của tài liệu sẽ sửa chữ đó tại chỗ. Nếu một ứng dụng khác sửa hộp và vẽ lại bằng phông chữ của nó, chữ tiếng Việt có dấu và chữ không phải Latinh có thể bị lỗi hiển thị.',
+    'Khi bật [Hộp văn bản], chạm vào chỗ trống để thêm hộp văn bản chú thích. Kéo hộp để di chuyển và chạm để sửa. Chạm vào chữ của tài liệu sẽ sửa chữ đó tại chỗ. Hộp văn bản chỉ nhận tiếng Hàn, chữ Latinh cơ bản và chữ số; nhiều chữ tiếng Việt có dấu như ế, ệ và các ký tự khác sẽ bị từ chối khi bạn hoàn tất.',
   homeHelpInkBody8:
     '[Viết phóng to] trên thanh công cụ mở một dải viết lớn cho một khung trên trang; chạm lần nữa để đóng. Những gì bạn viết ở đó đi vào khung với cỡ nhỏ hơn, và [Chỗ tiếp theo] chuyển đến chỗ viết tiếp.',
   homeHelpInkBody9:
     '[Hình] vẽ hình bạn dùng gần nhất (lúc đầu là hình chữ nhật); chạm lần nữa để chọn hình chữ nhật, hình tròn, đường thẳng hoặc mũi tên. Trong [Menu bút], bật [Nắn hình] để hình vẽ được nắn thẳng khi bạn dừng lại một chút ở cuối. Bật [Hoàn tác bằng chạm ngón tay] để hoàn tác bằng chạm hai ngón và làm lại bằng chạm ba ngón.',
   homeHelpInkBody10:
-    'Bạn cũng có thể viết ở chế độ đọc: đặt bút lên trang và bút sẽ viết bằng công cụ dùng gần nhất. Ngón tay vẫn cuộn và thu phóng. Ấn bút ngắn lên liên kết sẽ mở liên kết, lên trường biểu mẫu sẽ bắt đầu điền; ấn giữ lâu sẽ chọn chữ. Tài liệu được ký bằng chứng thư thì không viết trực tiếp được; hãy chạm [Chỉnh sửa] trước.',
+    'Bạn cũng có thể viết ở chế độ đọc: đặt bút lên trang và bút sẽ viết bằng bút hoặc bút dạ quang dùng gần nhất. Ngón tay vẫn cuộn và thu phóng. Ấn bút ngắn lên liên kết sẽ mở liên kết, lên trường biểu mẫu sẽ bắt đầu điền; ấn giữ lâu sẽ chọn chữ. Tài liệu được ký bằng chứng thư thì không viết trực tiếp được; hãy chạm [Chỉnh sửa] trước.',
   homeHelpInkBody11:
     '[⋯] > [Sắp xếp trang] > [Thêm lề] tạo chỗ viết ở bên phải hoặc bên dưới trang, với ba mức ([Hẹp], [Vừa], [Rộng]), cho [Trang này] hoặc [Tất cả các trang]. [Bỏ lề] sẽ hỏi trước nếu trong lề có gì đó.',
   homeHelpInkBody12:

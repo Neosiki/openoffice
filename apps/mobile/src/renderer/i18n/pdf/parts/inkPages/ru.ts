@@ -27,7 +27,6 @@ export const ru = {
   pdfInkPagesCountLink: 'ссылки: {n}',
   pdfInkPagesCountOther: 'другие примечания: {n}',
   pdfInkPagesCountFormField: 'поля формы: {n}',
-  pdfInkPagesRemovePending: 'Это поле исчезнет при сохранении',
   pdfInkPagesReadFailed: 'Не удалось прочитать содержимое поля.',
   pdfInkPagesReading: 'Проверка поля',
   pdfInkPagesNoteAdd: 'Вставить страницу для заметок после',

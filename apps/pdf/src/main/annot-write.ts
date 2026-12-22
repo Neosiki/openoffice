@@ -4,8 +4,9 @@
  * TS, so they run in the PC main process and in the phone's engine worker alike.
  */
 import { PDFArray, PDFHexString, PDFName, PDFString } from 'pdf-lib'
-import type { PDFDict, PDFDocument, PDFPage, PDFRef } from 'pdf-lib'
+import type { PDFDict, PDFDocument, PDFObject, PDFPage, PDFRef } from 'pdf-lib'
 import { VISUAL_SIGNATURE_CONTENT_PREFIX } from '../shared/ipc'
+import type { RewriteText } from '../shared/ipc'
 
 /** Epoch ms → PDF date string in local time, e.g. D:20260812175959+08'00' */
 export function pdfDateString(ms: number): string {
@@ -43,9 +44,44 @@ export function setVisualSignatureMetadata(annot: PDFDict, fieldName: string | u
 }
 
 /**
+ * What a rewrite keeps of the annotation it replaces besides its author and dates: the
+ * comment written on it, its subject and its name. A text box passes no contents, since
+ * its own new text is its /Contents.
+ */
+export function setRewriteText(annot: PDFDict, text: RewriteText): void {
+  if (text.contentsRaw) annot.set(PDFName.of('Contents'), PDFHexString.fromText(text.contentsRaw))
+  if (text.subjectRaw) annot.set(PDFName.of('Subj'), PDFHexString.fromText(text.subjectRaw))
+  if (text.nameRaw) annot.set(PDFName.of('NM'), stringAsRead(text.nameRaw))
+}
+
+/**
+ * A text string object as text; undefined for anything else. pdf-lib does not know the
+ * UTF-8 form of PDF 2.0 (it starts with EF BB BF), PDFium and pdf.js do, and a delete
+ * compares this text with PDFium's.
+ */
+export function pdfTextOf(value: PDFObject | undefined): string | undefined {
+  if (!(value instanceof PDFString) && !(value instanceof PDFHexString)) return undefined
+  const bytes = value.asBytes()
+  return bytes[0] === 0xef && bytes[1] === 0xbb && bytes[2] === 0xbf
+    ? new TextDecoder('utf-8').decode(bytes)
+    : value.decodeText()
+}
+
+/**
  * A string copied as read (a rewrite's old /T or /CreationDate): a plain literal
  * when it needs no escaping, else UTF-16 hex, so the decoded text stays the same.
  */
 export function stringAsRead(s: string): PDFString | PDFHexString {
   return /^[\x20-\x7e]*$/.test(s) && !/[()\\]/.test(s) ? PDFString.of(s) : PDFHexString.fromText(s)
+}
+
+/** A line's appearance draws `contents` the way save-pdf.ts writes a measure label */
+export function drawsMeasureLabel(appearance: string, contents: string): boolean {
+  const text = /\/F1 9 Tf\s[^()]*Tm\s*\(((?:\\.|[^\\)])*)\)\s*Tj/.exec(appearance)
+  const label = text?.[1]!.replace(/\\(.)/g, '$1')
+  // the stream keeps one byte of a char beyond ASCII, so only ASCII can be compared
+  return (
+    label?.length === contents.length &&
+    [...label].every((ch, i) => ch === contents[i] || contents.charCodeAt(i) > 0x7e)
+  )
 }

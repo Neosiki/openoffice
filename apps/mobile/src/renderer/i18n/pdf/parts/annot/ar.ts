@@ -20,7 +20,6 @@ export const ar = {
   pdfAnnotAreaNotice: 'لا يوجد نص في هذه الصفحة، لذا يُظلِّل السحب مستطيلًا.',
   pdfAnnotAreaKindNotice: 'تُظلَّل المناطق التي لا تحتوي على نص.',
   pdfAnnotViewActionDropped: 'لم يُفتح وضع التحرير، فلم يُطبَّق التمييز. اضغط مرة أخرى.',
-  pdfAnnotCloseBar: 'إغلاق',
   pdfAnnotStripLabel: 'تعديل العلامة',
   pdfAnnotStripAuthor: 'علامة أضافها {name}',
   pdfAnnotAddNote: 'إضافة ملاحظة',

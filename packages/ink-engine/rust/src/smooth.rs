@@ -5,6 +5,7 @@
 //! ink-stroke-modeler. This file only picks its parameters and keeps it fed with input it
 //! accepts: pauses, repeated events and clocks that step back are common on real pens.
 
+use crate::geom::{Point, distance_to_segment};
 use ink_stroke_modeler_rs::{
     ModelerInput, ModelerInputEventType, ModelerParams, ModelerResult, StrokeModeler,
 };
@@ -73,6 +74,8 @@ pub struct Smoother {
     origin_ms: f64,
     /// Caller time (ms) of the last input, to clamp clocks that step back.
     last_ms: f64,
+    /// Last smoothed sample given out.
+    last_out: Option<SmoothedPoint>,
     /// Seconds of pauses cut out of the modeler's clock, added back to output times.
     skipped: f64,
 }
@@ -85,6 +88,7 @@ impl Smoother {
             last: None,
             origin_ms: 0.0,
             last_ms: 0.0,
+            last_out: None,
             skipped: 0.0,
         }
     }
@@ -93,6 +97,7 @@ impl Smoother {
     pub fn begin(&mut self, x: f64, y: f64, t_ms: f64, pressure: f64) -> Vec<SmoothedPoint> {
         self.modeler = StrokeModeler::new(self.params).ok();
         self.last = None;
+        self.last_out = None;
         self.skipped = 0.0;
         if !(x.is_finite() && y.is_finite()) {
             self.modeler = None;
@@ -110,6 +115,7 @@ impl Smoother {
         let out = self.feed(input);
         if !out.is_empty() {
             self.last = Some(((x, y), 0.0, pressure));
+            self.last_out = out.last().copied();
         }
         out
     }
@@ -118,9 +124,29 @@ impl Smoother {
         self.step(ModelerInputEventType::Move, x, y, t_ms, pressure)
     }
 
-    /// Ends the stroke at the pen-up point. The output settles on that point.
+    /// Ends the stroke at the pen-up point. The output always reaches that point.
     pub fn finish(&mut self, x: f64, y: f64, t_ms: f64, pressure: f64) -> Vec<SmoothedPoint> {
-        let out = self.step(ModelerInputEventType::Up, x, y, t_ms, pressure);
+        let before = self.last_out;
+        let mut out = self.step(ModelerInputEventType::Up, x, y, t_ms, pressure);
+        // The modeler catches up with the pen in a set number of steps, too few for a fast
+        // flick: draw the rest of the way. A line that already ran past the point stays.
+        if let (Some(((x, y), _, _)), Some(end)) = (self.last, self.last_out) {
+            let up = Point::new(x, y);
+            let at = |q: &SmoothedPoint| Point::new(q.x, q.y);
+            let line: Vec<Point> = before.iter().chain(&out).map(at).collect();
+            let gap = line
+                .windows(2)
+                .map(|w| distance_to_segment(up, w[0], w[1]).0)
+                .fold(up.distance(at(&end)), f64::min);
+            if gap > self.params.sampling_end_of_stroke_stopping_distance {
+                out.push(SmoothedPoint {
+                    x,
+                    y,
+                    t: self.last_ms.max(end.t),
+                    pressure: end.pressure,
+                });
+            }
+        }
         self.modeler = None;
         self.last = None;
         out
@@ -194,6 +220,7 @@ impl Smoother {
             pressure,
         });
         self.last = Some(((x, y), time, pressure));
+        self.last_out = out.last().copied().or(self.last_out);
         out
     }
 

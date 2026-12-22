@@ -5,8 +5,10 @@
 //! PaperCraft contributors, MIT OR Apache-2.0, https://github.com/Alyx-Labs/PaperCraft);
 //! see NOTICE. The thresholds and the order of the tests are the original's. Changes:
 //! the result is this crate's `Shape` (no colour or width), only the five shapes above are
-//! returned (other polygons give `None`), and `ShapeOptions::unit_scale` maps other units
-//! onto the lengths the thresholds were tuned for.
+//! returned (other polygons give `None`), `ShapeOptions::unit_scale` maps other units onto
+//! the lengths the thresholds were tuned for, and letters stay as written: the gap that still
+//! counts as closed is a smaller share of the outline, and an ellipse must account for the
+//! whole stroke (`leaves_the_ellipse`).
 
 use crate::geom::{Point, distance_to_segment, points_bbox, polyline_length};
 use crate::simplify::simplify_indices;
@@ -183,17 +185,17 @@ fn recognize_reference(samples: &[Point], include_line: bool) -> Option<Shape> {
     let loop_h = loop_max.y - loop_min.y;
     let loop_diag = loop_w.hypot(loop_h);
     let loop_len = polyline_length(loop_pts);
-    let close_thresh = (loop_diag * 0.36).max(32.0);
     // The path must wrap around its bounding diagonal and the gap between its ends must be a
-    // small part of the traced perimeter, so short open strokes do not count as closed.
+    // small part of the traced perimeter, so short open strokes do not count as closed. The
+    // open side of a letter such as `C` or a Korean digeut is 18% of it or more.
+    let close_thresh = (loop_diag * 0.36).max(32.0).min(loop_len * 0.12);
     let is_closed = loop_diag.is_finite()
         && loop_len.is_finite()
         && loop_diag >= 14.0
         && loop_w >= 14.0
         && loop_h >= 14.0
         && loop_len >= loop_diag * 1.60
-        && closure_gap <= close_thresh
-        && closure_gap <= loop_len * 0.30;
+        && closure_gap <= close_thresh;
 
     // A mostly directional open stroke is a line, not an accidental arrow or shape.
     if !is_closed && is_directional_straight_line(&pts) {
@@ -208,7 +210,7 @@ fn recognize_reference(samples: &[Point], include_line: bool) -> Option<Shape> {
     }
 
     if is_closed {
-        return try_recognize_closed_shape(loop_pts, loop_diag);
+        return try_recognize_closed_shape(loop_pts, &pts, loop_diag);
     }
 
     if include_line {
@@ -471,7 +473,8 @@ fn try_recognize_arrow(pts: &[Point], total_len: f64) -> Option<Shape> {
     })
 }
 
-fn try_recognize_closed_shape(raw_pts: &[Point], diag: f64) -> Option<Shape> {
+/// `raw_pts` is the loop, `stroke` the whole stroke with the tails cut off the loop.
+fn try_recognize_closed_shape(raw_pts: &[Point], stroke: &[Point], diag: f64) -> Option<Shape> {
     let mut closed_ring = raw_pts.to_vec();
     if let (Some(&first), Some(&last)) = (closed_ring.first(), closed_ring.last())
         && first.distance(last) > 1.0
@@ -556,11 +559,58 @@ fn try_recognize_closed_shape(raw_pts: &[Point], diag: f64) -> Option<Shape> {
         && fit.rms_err_diag <= 0.068
         && fit.p90_err_diag <= 0.105
         && fit.rms_err_minor <= 0.24
+        && !leaves_the_ellipse(stroke, fit)
     {
         return Some(build_ellipse_shape(fit));
     }
 
     None
+}
+
+/// True when part of the stroke has no place on the ellipse: the stem of an `a` or a `b`, the
+/// tail of a `6` or a `9`, the bar of a `G`, the corners of a `D`. A loop drawn past its start
+/// or closed with a small hook still follows it.
+fn leaves_the_ellipse(stroke: &[Point], fit: &EllipseFit) -> bool {
+    /// How far (share of the ellipse's diagonal) the stroke may stray, all by itself.
+    const MAX_STRAY: f64 = 0.15;
+    /// How much of the stroke may run across the ellipse's direction, all by itself.
+    const MAX_ACROSS: f64 = 0.15;
+    /// The resting pen that asks for the shape wanders this much; it draws nothing.
+    const REST: f64 = 4.0;
+
+    let Some(&end) = stroke.last() else {
+        return false;
+    };
+    let drawn = stroke.iter().rposition(|p| p.distance(end) > REST);
+    let mut path = stroke[..drawn.map_or(0, |i| i + 1)].to_vec();
+    path.push(end);
+    let even = resample_open_polyline(&path, 72);
+    let theta = fit.angle_deg.to_radians();
+    let (sin, cos) = theta.sin_cos();
+
+    let mut stray = 0.0_f64;
+    let mut across = 0usize;
+    for (i, &p) in even.iter().enumerate() {
+        let d = ellipse_signed_distance(p, fit.cx, fit.cy, fit.rx, fit.ry, theta);
+        stray = stray.max(d.abs());
+        if i < 3 || i + 3 >= even.len() {
+            continue;
+        }
+        // The ellipse's normal at `p`, in its own axes, against the stroke's direction there.
+        let (dx, dy) = (p.x - fit.cx, p.y - fit.cy);
+        let nu = (dx * cos + dy * sin) / (fit.rx * fit.rx);
+        let nv = (-dx * sin + dy * cos) / (fit.ry * fit.ry);
+        let (vx, vy) = (even[i + 3].x - even[i - 3].x, even[i + 3].y - even[i - 3].y);
+        let (vu, vv) = (vx * cos + vy * sin, -vx * sin + vy * cos);
+        let lengths = nu.hypot(nv) * vu.hypot(vv);
+        // more than 25 degrees off
+        if lengths > 1e-12 && (nu * vu + nv * vv).abs() > lengths * 0.42 {
+            across += 1;
+        }
+    }
+    let diag = 2.0 * fit.rx.hypot(fit.ry);
+    let across = across as f64 / even.len().max(1) as f64;
+    stray / diag / MAX_STRAY + across / MAX_ACROSS > 1.0
 }
 
 fn resample_open_polyline(pts: &[Point], count: usize) -> Vec<Point> {

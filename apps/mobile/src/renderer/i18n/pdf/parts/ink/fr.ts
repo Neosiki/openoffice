@@ -34,7 +34,6 @@ export const fr = {
   pdfInkSmoothingMedium: 'Moyen',
   pdfInkSmoothingHigh: 'Fort',
   pdfInkToolZoomWriting: 'Écrire en zoom',
-  pdfInkToolZoomWritingHint: 'Écrivez dans un cadre agrandi de la page',
   pdfInkToolHandHighlighter: 'Surligneur à main levée',
   pdfInkToolTextHighlighter: 'Surligneur de texte',
   pdfInkToolEraser: 'Gomme',
@@ -53,4 +52,6 @@ export const fr = {
   pdfInkHandHighlighterHint: 'Conservé sur cet appareil',
   pdfInkSaveSkipped:
     'Certaines modifications d’écriture, de zones de texte ou de marges de la page {pages} n’ont pas pu être enregistrées.',
+  pdfInkEngineFailed:
+    'Le moteur d’écriture manuscrite n’a pas pu être chargé : ce trait n’a pas été conservé. Réessayez.',
 } as const satisfies Record<keyof typeof zh, string>

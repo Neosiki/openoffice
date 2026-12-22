@@ -143,6 +143,7 @@ function SlideStage({
     tapZones: 'edges',
     singlePointer,
     rtl,
+    penDown: router.penDown,
     onNext: () => controller.goTo(controller.current() + 1),
     onPrev: () => controller.goTo(controller.current() - 1),
     onZooming,

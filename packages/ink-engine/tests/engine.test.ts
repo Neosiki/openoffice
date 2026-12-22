@@ -14,6 +14,7 @@ import {
   planGroups,
   recognizeShape,
   simplifyIndices,
+  simplifyStroke,
   smoothStroke,
   straightLine,
   strokeOutline,
@@ -88,6 +89,18 @@ describe('ink engine', () => {
   it('simplifies with a stride', () => {
     const points = [0, 0, 0.5, 10, 0, 0.5, 20, 0, 0.5, 20, 10, 0.5, 20, 20, 0.5]
     expect(Array.from(simplifyIndices(points, 3, 0.5))).toEqual([0, 2, 4])
+  })
+
+  it('drops points of a pen stroke, but not where its width changes', () => {
+    const points = [0, 0, 0.1, 10, 0, 1, 20, 0, 1, 30, 0, 1, 40, 0, 0.1]
+    const fountain = { width: 2, tool: 'fountain' as const }
+    expect(simplifyStroke(points, fountain)).toEqual([0, 0, 0.1, 10, 0, 1, 30, 0, 1, 40, 0, 0.1])
+    const ends = [0, 0, 0.1, 40, 0, 0.1]
+    expect(simplifyStroke(points, { ...fountain, usePressure: false })).toEqual(ends)
+    expect(simplifyStroke(points, { width: 2, tool: 'ballpoint' })).toEqual(ends)
+    expect(() => simplifyStroke(points, { width: 2, tool: 'brush' as never })).toThrow(
+      InkEngineError,
+    )
   })
 
   it('recognizes shapes with camel-case fields', () => {

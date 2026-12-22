@@ -1,12 +1,12 @@
 //! Behaviour of every part of the ink engine, through its public Rust API.
 
 use ink_engine::erase::{InkPath, Target, erase_parts, hit_targets};
-use ink_engine::geom::Point;
+use ink_engine::geom::{Point, distance_to_segment};
 use ink_engine::group::{GroupOptions, GroupStroke, plan_groups};
 use ink_engine::lasso::lasso_select;
 use ink_engine::outline::{Tool, stroke_outline};
 use ink_engine::shape::{Shape, ShapeOptions, recognize_shape, straight_line};
-use ink_engine::simplify::simplify_indices;
+use ink_engine::simplify::{simplify_indices, simplify_stroke};
 use ink_engine::smooth::{Smoother, Strength, smooth_stroke};
 
 fn p(x: f64, y: f64) -> Point {
@@ -97,6 +97,35 @@ fn smoother_survives_pauses_duplicates_and_time_going_back() {
 }
 
 #[test]
+fn fast_flicks_reach_the_pen_up_point_at_every_strength() {
+    for strength in [Strength::Low, Strength::Medium, Strength::High] {
+        for speed in [300.0, 800.0, 1500.0, 2500.0] {
+            for bend in [0.0, 1.0, 3.0] {
+                // 240 Hz for 0.1 s at a constant speed: the pen lifts while still moving
+                let raw: Vec<[f64; 4]> = (0..=24)
+                    .map(|i| {
+                        let t = i as f64 / 240.0;
+                        let a = bend * t * 10.0;
+                        let r = speed * t;
+                        [r * a.cos(), r * a.sin(), t * 1000.0, 0.2 + 0.02 * i as f64]
+                    })
+                    .collect();
+                let out = smooth_stroke(&raw, strength, 1.0);
+                let up = p(raw[24][0], raw[24][1]);
+                let line: Vec<Point> = out.iter().map(|q| p(q.x, q.y)).collect();
+                let gap = line
+                    .windows(2)
+                    .map(|w| distance_to_segment(up, w[0], w[1]).0)
+                    .fold(f64::INFINITY, f64::min);
+                assert!(gap <= 0.011, "{strength:?} {speed} {bend}: {gap}");
+                assert!(out.windows(2).all(|w| w[1].t >= w[0].t));
+                assert!(out.last().unwrap().pressure > 0.4);
+            }
+        }
+    }
+}
+
+#[test]
 fn smoother_handles_a_single_tap() {
     let mut s = Smoother::new(Strength::Low, 1.0);
     let mut all = s.begin(3.0, 4.0, 0.0, 0.7);
@@ -177,6 +206,123 @@ fn a_dot_is_a_circle_and_duplicates_keep_their_widths() {
     );
 }
 
+/// How often the closed polygon goes round `q` (counterclockwise positive).
+fn winding(q: Point, poly: &[Point]) -> i32 {
+    let mut n = 0;
+    for (i, b) in poly.iter().enumerate() {
+        let a = poly[(i + poly.len() - 1) % poly.len()];
+        if (a.y > q.y) != (b.y > q.y) {
+            let x = a.x + (q.y - a.y) * (b.x - a.x) / (b.y - a.y);
+            if q.x < x {
+                n += if b.y > a.y { 1 } else { -1 };
+            }
+        }
+    }
+    n
+}
+
+/// Inked width across the line `y`, near `x`.
+fn inked(poly: &[Point], x: f64, y: f64) -> f64 {
+    (-600..600)
+        .filter(|k| winding(p(x + *k as f64 * 0.005, y), poly) != 0)
+        .count() as f64
+        * 0.005
+}
+
+#[test]
+fn a_stroke_that_turns_back_keeps_its_width() {
+    // down and straight back up, exactly and a little beside the way down
+    for shift in [0.0, 0.1, 0.4] {
+        let hairpin = [[0.0, 0.0, 1.0], [0.0, 24.0, 1.0], [shift, 0.0, 1.0]];
+        let out = stroke_outline(&hairpin, 2.0, Tool::Fountain, true);
+        for y in [3.0, 9.0, 15.0, 22.0, 23.9] {
+            let w = inked(&out.polygon, 0.0, y);
+            assert!((1.95..2.45).contains(&w), "shift {shift} at {y}: {w}");
+        }
+        // round at the turn
+        assert!(winding(p(0.0, 24.9), &out.polygon) != 0);
+        assert!(winding(p(0.8, 24.8), &out.polygon) == 0);
+    }
+}
+
+#[test]
+fn an_outline_has_no_holes_where_it_overlaps_itself() {
+    // hooks tighter than the pen, sharp corners, a tiny loop, scribbling, and a dense circle
+    let mut strokes: Vec<Vec<[f64; 3]>> = vec![
+        vec![
+            [0.0, 0.0, 1.0],
+            [10.0, 0.0, 1.0],
+            [10.0, 0.4, 1.0],
+            [0.0, 1.2, 1.0],
+        ],
+        vec![
+            [0.0, 0.0, 1.0],
+            [9.0, 0.0, 0.2],
+            [9.0, 9.0, 1.0],
+            [8.8, 1.0, 0.5],
+            [2.0, 9.0, 1.0],
+        ],
+        vec![
+            [0.0, 0.0, 1.0],
+            [0.0, 10.0, 1.0],
+            [0.0, 0.0, 1.0],
+            [0.0, 10.0, 1.0],
+        ],
+        (0..40)
+            .map(|i| {
+                let a = i as f64 * 0.4;
+                [0.5 * a.cos(), 0.5 * a.sin(), 0.8]
+            })
+            .collect(),
+        (0..60)
+            .map(|i| {
+                let a = i as f64 * 0.2;
+                [0.3 * i as f64, 6.0 * (a * 3.0).sin(), 0.5 + 0.5 * a.cos()]
+            })
+            .collect(),
+    ];
+    let mut seed = 7u32;
+    for _ in 0..40 {
+        let mut noise = || {
+            seed = seed.wrapping_mul(1664525).wrapping_add(1013904223);
+            f64::from(seed >> 8) / f64::from(1u32 << 24)
+        };
+        let step = 0.2 + 3.0 * noise();
+        let mut at = (0.0, 0.0);
+        strokes.push(
+            (0..25)
+                .map(|i| {
+                    at = (at.0 + step * (noise() - 0.4), at.1 + step * (noise() - 0.5));
+                    [at.0, at.1, 0.6 + 0.4 * (i as f64 * 0.15).sin()]
+                })
+                .collect(),
+        );
+    }
+    for (k, stroke) in strokes.iter().enumerate() {
+        let out = stroke_outline(stroke, 3.0, Tool::Fountain, true);
+        let (mut least, mut most) = (0, 0);
+        for gx in -40..120 {
+            for gy in -60..80 {
+                let q = p(gx as f64 * 0.2013, gy as f64 * 0.2017);
+                let n = winding(q, &out.polygon);
+                least = least.min(n);
+                most = most.max(n);
+                // the ink a round nib of each width leaves, a little inside its edge
+                let nib = stroke.windows(2).zip(out.widths.windows(2)).any(|(s, w)| {
+                    let (a, b) = (p(s[0][0], s[0][1]), p(s[1][0], s[1][1]));
+                    let (d, t) = distance_to_segment(q, a, b);
+                    d < (w[0] + (w[1] - w[0]) * t) * 0.5 * 0.85
+                });
+                assert!(!nib || n != 0, "stroke {k}: hole at {q:?}");
+            }
+        }
+        assert!(
+            least >= 0 || most <= 0,
+            "stroke {k} winds both ways: {least}..{most}"
+        );
+    }
+}
+
 // ---------- simplify ----------
 
 #[test]
@@ -192,6 +338,39 @@ fn simplify_keeps_corners_and_ends() {
     assert_eq!(kept, vec![0, 20, 40]);
     assert_eq!(simplify_indices(&pts[..2], 0.5), vec![0, 1]);
     assert_eq!(simplify_indices(&[], 0.5), Vec::<usize>::new());
+}
+
+#[test]
+fn a_straight_stroke_keeps_its_swell() {
+    let pts: Vec<[f64; 3]> = (0..=60)
+        .map(|i| {
+            let t = i as f64 / 60.0;
+            [
+                t * 30.0,
+                0.0,
+                0.05 + 0.95 * (t * std::f64::consts::PI).sin(),
+            ]
+        })
+        .collect();
+    let kept = simplify_stroke(&pts, 2.0, Tool::Fountain, true, 0.12);
+    assert!((5..=16).contains(&kept.len()), "{}", kept.len());
+    let full = stroke_outline(&pts, 2.0, Tool::Fountain, true).widths;
+    for w in kept.windows(2) {
+        for i in w[0]..=w[1] {
+            let t = (i - w[0]) as f64 / (w[1] - w[0]) as f64;
+            let drawn = full[w[0]] + (full[w[1]] - full[w[0]]) * t;
+            assert!((drawn - full[i]).abs() <= 0.08 + 1e-9);
+        }
+    }
+    // an even line needs its ends only, whatever the pressure
+    assert_eq!(
+        simplify_stroke(&pts, 2.0, Tool::Ballpoint, true, 0.12),
+        vec![0, 60]
+    );
+    assert_eq!(
+        simplify_stroke(&pts, 2.0, Tool::Fountain, false, 0.12),
+        vec![0, 60]
+    );
 }
 
 // ---------- shapes ----------
@@ -339,6 +518,241 @@ fn leaves_scribbles_and_tiny_strokes_alone() {
     assert!(recognize_shape(&line, &no_line).is_none());
 }
 
+/// A piece of a letter: a straight line to a point, or an arc (centre, radii, degrees).
+enum Pen {
+    Line(f64, f64),
+    Arc(f64, f64, f64, f64, f64, f64),
+}
+
+/// A stroke of unit size written by hand at `size` points: a slow wander, a little slant and
+/// jitter, different for each `copy`, and the pen resting at the end.
+fn written(start: (f64, f64), pieces: &[Pen], size: f64, copy: u32) -> Vec<Point> {
+    let mut path = vec![p(start.0, start.1)];
+    for piece in pieces {
+        let from = *path.last().unwrap();
+        match *piece {
+            Pen::Line(x, y) => path.extend((1..=30).map(|i| from.lerp(p(x, y), i as f64 / 30.0))),
+            Pen::Arc(cx, cy, rx, ry, a0, a1) => path.extend((0..=60).map(|i| {
+                let a = (a0 + (a1 - a0) * i as f64 / 60.0).to_radians();
+                p(cx + rx * a.cos(), cy + ry * a.sin())
+            })),
+        }
+    }
+    let mut seed = copy.wrapping_mul(2654435761).wrapping_add(12345);
+    let mut noise = || {
+        seed = seed.wrapping_mul(1664525).wrapping_add(1013904223);
+        f64::from(seed >> 8) / f64::from(1u32 << 24) * 2.0 - 1.0
+    };
+    let (a, b, slant) = (noise() * 3.0, noise() * 3.0, noise() * 0.1);
+    let n = path.len() as f64;
+    let mut out: Vec<Point> = path
+        .iter()
+        .enumerate()
+        .map(|(i, q)| {
+            let t = i as f64 / n * 7.0;
+            p(
+                size * (q.x + slant * q.y + 0.012 * (t + a).sin()) + 0.15 * noise(),
+                size * (q.y + 0.012 * (t * 1.3 + b).sin()) + 0.15 * noise(),
+            )
+        })
+        .collect();
+    let end = *out.last().unwrap();
+    out.extend((0..40).map(|_| p(end.x + 0.5 * noise(), end.y + 0.5 * noise())));
+    out
+}
+
+#[test]
+fn leaves_letters_written_in_one_stroke_alone() {
+    use Pen::{Arc, Line};
+    let letters: Vec<(&str, (f64, f64), Vec<Pen>)> = vec![
+        (
+            "digeut",
+            (1.3, 0.0),
+            vec![Line(0.0, 0.0), Line(0.0, 0.8), Line(1.3, 0.8)],
+        ),
+        (
+            "low digeut",
+            (1.0, 0.0),
+            vec![Line(0.0, 0.0), Line(0.0, 0.6), Line(1.0, 0.6)],
+        ),
+        (
+            "C",
+            (0.9, 0.2),
+            vec![Arc(0.5, 0.5, 0.5, 0.5, -45.0, -315.0)],
+        ),
+        (
+            "U",
+            (0.0, 0.0),
+            vec![
+                Line(0.0, 0.6),
+                Arc(0.4, 0.6, 0.4, 0.4, 180.0, 0.0),
+                Line(0.8, 0.0),
+            ],
+        ),
+        (
+            "G",
+            (0.9, 0.2),
+            vec![Arc(0.5, 0.5, 0.5, 0.5, -45.0, -360.0), Line(0.55, 0.5)],
+        ),
+        (
+            "a",
+            (0.8, 0.15),
+            vec![
+                Arc(0.45, 0.5, 0.42, 0.5, -45.0, -330.0),
+                Line(0.87, 0.05),
+                Line(0.87, 0.9),
+                Arc(1.07, 0.85, 0.2, 0.15, 180.0, 60.0),
+            ],
+        ),
+        (
+            "b",
+            (0.0, 0.0),
+            vec![
+                Line(0.0, 1.5),
+                Line(0.0, 1.0),
+                Arc(0.4, 1.0, 0.4, 0.5, -180.0, 150.0),
+            ],
+        ),
+        (
+            "D",
+            (0.0, 0.0),
+            vec![
+                Line(0.0, 1.0),
+                Line(0.0, 0.0),
+                Arc(0.1, 0.5, 0.75, 0.5, -90.0, 90.0),
+                Line(0.0, 1.0),
+            ],
+        ),
+        (
+            "e",
+            (0.05, 0.5),
+            vec![Line(0.9, 0.45), Arc(0.47, 0.5, 0.45, 0.5, -10.0, -315.0)],
+        ),
+        (
+            "6",
+            (0.6, 0.0),
+            vec![Line(0.2, 0.45), Arc(0.5, 0.9, 0.5, 0.55, -160.0, -520.0)],
+        ),
+        (
+            "9",
+            (0.8, 0.3),
+            vec![Arc(0.42, 0.45, 0.4, 0.43, -20.0, -380.0), Line(0.75, 1.5)],
+        ),
+        (
+            "q",
+            (0.8, 0.2),
+            vec![Arc(0.4, 0.5, 0.4, 0.5, -37.0, -397.0), Line(0.8, 1.7)],
+        ),
+        (
+            "Q",
+            (0.5, 0.0),
+            vec![Arc(0.5, 0.5, 0.5, 0.5, -90.0, -540.0), Line(1.0, 1.1)],
+        ),
+    ];
+    for (name, start, pieces) in &letters {
+        for size in [18.0, 24.0, 36.0, 60.0, 120.0] {
+            for copy in 0..10 {
+                let got = recognize_shape(
+                    &written(*start, pieces, size, copy),
+                    &ShapeOptions::default(),
+                );
+                assert!(got.is_none(), "{name} at {size}, copy {copy}: {got:?}");
+            }
+        }
+    }
+}
+
+#[test]
+fn still_recognizes_shapes_drawn_carelessly() {
+    use Pen::{Arc, Line};
+    let shapes: Vec<(&str, (f64, f64), Vec<Pen>)> = vec![
+        (
+            "rectangle",
+            (0.0, 0.0),
+            vec![
+                Line(1.0, 0.0),
+                Line(1.0, 1.0),
+                Line(0.0, 1.0),
+                Line(0.0, 0.3),
+            ],
+        ),
+        (
+            "rectangle",
+            (0.0, 0.0),
+            vec![
+                Line(2.0, 0.0),
+                Line(2.0, 1.0),
+                Line(0.0, 1.0),
+                Line(0.0, 0.05),
+            ],
+        ),
+        (
+            "rectangle",
+            (0.0, 0.05),
+            vec![
+                Line(1.0, 0.0),
+                Line(1.0, 1.0),
+                Line(0.0, 1.0),
+                Line(0.0, -0.15),
+            ],
+        ),
+        (
+            "ellipse",
+            (0.5, 0.0),
+            vec![Arc(0.5, 0.5, 0.5, 0.5, -90.0, -430.0)],
+        ),
+        // drawn on past the start, closed with a hook, and wound inwards
+        (
+            "ellipse",
+            (0.5, 0.0),
+            vec![Arc(0.5, 0.5, 0.5, 0.5, -90.0, -540.0)],
+        ),
+        (
+            "ellipse",
+            (0.5, 0.0),
+            vec![Arc(0.5, 0.5, 0.5, 0.5, -90.0, -450.0), Line(0.35, -0.05)],
+        ),
+        (
+            "ellipse",
+            (0.5, -0.05),
+            vec![
+                Arc(0.5, 0.5, 0.5, 0.55, -90.0, -300.0),
+                Arc(0.52, 0.52, 0.47, 0.44, -300.0, -480.0),
+            ],
+        ),
+        (
+            "ellipse",
+            (1.5, 0.0),
+            vec![Arc(1.5, 0.5, 1.5, 0.5, -90.0, -460.0)],
+        ),
+        (
+            "triangle",
+            (0.5, 0.0),
+            vec![Line(1.0, 0.9), Line(0.0, 0.9), Line(0.48, 0.03)],
+        ),
+        ("line", (0.0, 0.0), vec![Line(1.5, 0.4)]),
+        ("arrow", (0.0, 0.0), vec![Line(2.0, 0.0), Line(1.6, -0.3)]),
+    ];
+    for (kind, start, pieces) in &shapes {
+        for size in [36.0, 60.0, 120.0] {
+            for copy in 0..10 {
+                let got = match recognize_shape(
+                    &written(*start, pieces, size, copy),
+                    &ShapeOptions::default(),
+                ) {
+                    Some(Shape::Line { .. }) => "line",
+                    Some(Shape::Arrow { .. }) => "arrow",
+                    Some(Shape::Rectangle { .. }) => "rectangle",
+                    Some(Shape::Ellipse { .. }) => "ellipse",
+                    Some(Shape::Triangle { .. }) => "triangle",
+                    None => "nothing",
+                };
+                assert_eq!(got, *kind, "{start:?} at {size}, copy {copy}");
+            }
+        }
+    }
+}
+
 #[test]
 fn unit_scale_lets_small_units_recognize_the_same_shape() {
     // the same rectangle in units ten times smaller is too small without the scale
@@ -464,6 +878,32 @@ fn lasso_selects_what_is_mostly_inside() {
     assert_eq!(lasso_select(&lasso, &targets, 0.6), vec![0, 2, 4, 5]);
     assert_eq!(lasso_select(&lasso, &targets, 0.4), vec![0, 1, 2, 4, 5]);
     assert!(lasso_select(&lasso[..2], &targets, 0.6).is_empty());
+}
+
+#[test]
+fn a_loop_drawn_around_twice_selects_like_one_drawn_once() {
+    let targets = vec![
+        Target::Path(path(&[p(-20.0, 0.0), p(20.0, 0.0)], 2.0)),
+        Target::Rect {
+            rect: [50.0, -10.0, 70.0, 10.0],
+        },
+        Target::Path(path(&[p(130.0, 0.0), p(170.0, 0.0)], 2.0)), // outside
+    ];
+    for direction in [1.0, -1.0] {
+        for turns in [1.0, 1.25, 1.5, 1.75, 2.0, 3.0] {
+            let ring: Vec<Point> = (0..=200)
+                .map(|i| {
+                    let a = direction * turns * std::f64::consts::TAU * i as f64 / 200.0;
+                    p(100.0 * a.cos(), 100.0 * a.sin())
+                })
+                .collect();
+            assert_eq!(
+                lasso_select(&ring, &targets, 0.6),
+                vec![0, 1],
+                "{turns} turns"
+            );
+        }
+    }
 }
 
 // ---------- grouping ----------

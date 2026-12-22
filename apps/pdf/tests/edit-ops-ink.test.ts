@@ -23,7 +23,9 @@ import {
   type SavedDrawnAnnot,
 } from '../src/renderer/edit-state'
 import { callableOpNames, opSignatureIndex, opVocabulary } from '../src/shared/op-docs'
+import { freeTextViewBox } from '../src/renderer/ink/ink-text'
 import type { DrawingInput } from '../src/shared/ipc'
+import { geomDispSize } from '../src/shared/page-geom'
 
 const empty = (): EditSnapshot => ({
   markups: [],
@@ -414,6 +416,22 @@ describe('page margins and note pages', () => {
     }
   })
 
+  it('keeps the page-box edge and the removal of the saved margin, and rejects bad ones', () => {
+    const margin = {
+      pageIndex: 0,
+      side: 'right',
+      amount: 50,
+      edge: 'y2',
+      removeSaved: true,
+      originalBox: [0, 0, 400, 500],
+    }
+    expect(run(empty(), [{ op: 'setPageMargin', margin }]).state.margins!.get(0)).toEqual(margin)
+    for (const bad of [{ edge: 'top' }, { removeSaved: 'yes' }, { originalBox: [0, 0, 400] }]) {
+      const { plan } = run(empty(), [{ op: 'setPageMargin', margin: { ...margin, ...bad } }])
+      expect(plan.failures, JSON.stringify(bad)).toHaveLength(1)
+    }
+  })
+
   it('inserts a note page with its paper', () => {
     const { state } = run(empty(), [
       { op: 'insertBlankPage', after: 1, pageIndex: 3, width: 595, height: 842, paper: 'grid' },
@@ -432,6 +450,79 @@ describe('page margins and note pages', () => {
       { op: 'insertBlankPage', after: 1, pageIndex: 3, width: 1, height: 1, paper: 'dots' },
     ])
     expect(plan.failures[0]!.error).toContain('blank | lined | grid')
+  })
+})
+
+describe('turning a page with a pending text box', () => {
+  /** A 600x800 page with the context the editors give: its geometry with the pending turn */
+  const turn = (state: EditSnapshot, ops: Op[], page = { pw: 600, ph: 800 }) =>
+    run(
+      state,
+      ops,
+      ctx({
+        pageGeom: (p) => ({ ...page, rot: state.rotations.get(p) ?? 0, x0: 0, y0: 0, userUnit: 1 }),
+      }),
+    ).state
+  const rotate = (dir: 90 | -90 | 180): Op => ({ op: 'rotatePages', pages: [1], dir })
+  const withBox = (rect: number[], fontSize = 14) =>
+    run(empty(), [{ op: 'addDrawing', drawing: textBox({ rect: rect as never, fontSize }) }]).state
+  const rectOf = (s: EditSnapshot) => {
+    const input = s.drawings[0]!.input
+    if (input.kind !== 'freetext') throw new Error('not a text box')
+    return input.rect
+  }
+  const shown = (s: EditSnapshot, page = { pw: 600, ph: 800 }) => {
+    const box = freeTextViewBox(rectOf(s), { ...page, rot: s.rotations.get(1) ?? 0 })
+    return { ...box, size: geomDispSize({ ...page, rot: s.rotations.get(1) ?? 0 }) }
+  }
+
+  it('keeps the width and height the box has on screen, about the same point', () => {
+    const start = withBox([200, 390, 380, 410])
+    for (const dir of [90, -90] as const) {
+      const s = turn(start, [rotate(dir)])
+      expect(rectOf(s)).toEqual([280, 310, 300, 490])
+      expect(shown(s)).toMatchObject({ w: 180, h: 20 })
+      // and back
+      const back = turn(s, [rotate(dir === 90 ? -90 : 90)])
+      expect(rectOf(back)).toEqual([200, 390, 380, 410])
+    }
+    // two quarter turns in one batch are a half turn
+    expect(rectOf(turn(start, [rotate(90), rotate(90)]))).toEqual([200, 390, 380, 410])
+    const half = turn(start, [rotate(180)])
+    expect(half.drawings[0]).toBe(start.drawings[0])
+    // other pages keep theirs; without page sizes the box is swapped about its center
+    expect(run(start, [{ op: 'rotatePages', pages: [0], dir: 90 }]).state.drawings[0]).toBe(
+      start.drawings[0],
+    )
+    expect(rectOf(run(start, [rotate(90)]).state)).toEqual([280, 310, 300, 490])
+  })
+
+  it('keeps a box at the rim of the page on the page', () => {
+    for (const rect of [
+      [0, 780, 200, 800],
+      [400, 0, 600, 20],
+      [0, 0, 200, 20],
+      [400, 780, 600, 800],
+    ]) {
+      for (const dir of [90, -90] as const) {
+        const box = shown(turn(withBox(rect), [rotate(dir)]))
+        expect(box).toMatchObject({ w: 200, h: 20 })
+        expect(box.x).toBeGreaterThanOrEqual(0)
+        expect(box.y).toBeGreaterThanOrEqual(0)
+        expect(box.x + box.w).toBeLessThanOrEqual(box.size.width)
+        expect(box.y + box.h).toBeLessThanOrEqual(box.size.height)
+      }
+    }
+  })
+
+  it('narrows a box wider than the turned page and makes room for the wrapped lines', () => {
+    const wide = { pw: 800, ph: 600 }
+    // one line of 10 pt text, 700 points long
+    const box = shown(turn(withBox([50, 300, 750, 316], 10), [rotate(90)], wide), wide)
+    expect(box.w).toBe(600)
+    expect(box.x).toBe(0)
+    // two lines
+    expect(box.h).toBeCloseTo(28, 6)
   })
 })
 

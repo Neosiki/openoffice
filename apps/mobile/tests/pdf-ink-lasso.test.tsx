@@ -10,7 +10,7 @@ import { join, resolve } from 'node:path'
 import { act, type ReactNode } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
-import { PDFDocument, StandardFonts } from 'pdf-lib'
+import { PDFDocument, PDFName, PDFString, StandardFonts } from 'pdf-lib'
 import type { MobileClient, MobileDocSession } from '@genoffice/mobile-bridge/transport'
 import { savedAnnotKey } from '../../pdf/src/renderer/edit-state'
 import type { DrawingInput } from '../../pdf/src/shared/ipc'
@@ -29,6 +29,7 @@ import {
   IDENTITY,
   canRotateSelection,
   copySelection,
+  keepOnPage,
   lassoClipboard,
   lassoSelection,
   pickLasso,
@@ -363,7 +364,7 @@ describe('moving', () => {
       pageIndex: 0,
       color: [0, 0, 0],
       width: 2,
-      rect: [10, 10, 30, 30],
+      rect: [10, 60, 30, 80],
     })
     const page = pageOf(edit)
     const sel = lassoSelection(page, new Set(pickLasso(page, ALL)))
@@ -374,7 +375,7 @@ describe('moving', () => {
     expect(ink!.id).toBe(id)
     expect((ink!.input as Ink).paths).toEqual([[60, 380, 160, 380]])
     expect(rect!.id).toBe(rectId)
-    expect(rect!.input).toMatchObject({ rect: [20, -10, 40, 10] })
+    expect(rect!.input).toMatchObject({ rect: [20, 40, 40, 60] })
     expect(new Set(keys)).toEqual(new Set(sel.strokes.map((s) => s.key)))
     act(() => void edit.store.undo())
     expect((drawings(edit)[0]!.input as Ink).paths).toEqual([[50, 400, 150, 400]])
@@ -415,6 +416,35 @@ describe('moving', () => {
       [13, 10, 20],
       [15, 10, 20],
     ])
+  }, 60_000)
+
+  it('stops at the page’s edge, however far it is dragged', async () => {
+    const { edit } = await startDoc()
+    add(edit, pen([[50, 300, 150, 300]]))
+    const box = () => {
+      const p = (drawings(edit)[0]!.input as Ink).paths[0]!
+      return [p[0]!, p[1]!]
+    }
+    const drag = (dx: number, dy: number) =>
+      planTransform(pageOf(edit), pick(edit, [], ALL), translation(dx, dy))
+    // onto the next page: the 2 pt line rests on the bottom edge
+    run(edit, drag(0, 400))
+    expect(box()).toEqual([50, 1])
+    run(edit, drag(-500, -900))
+    expect(box()).toEqual([1, 499])
+    // at the edge already: nothing changes, and no undo step is made
+    expect(drag(-5, 0).ops).toEqual([])
+
+    // a saved arrow's in-place move as well
+    const saved = [savedSquare()]
+    const sel = lassoSelection(pageOf(edit, saved), new Set([`s:${savedAnnotKey(saved[0]!)}/0`]))
+    run(edit, planTransform(pageOf(edit, saved), sel, translation(1000, 1000)))
+    expect(edit.store.getSnapshot().annotMoves).toMatchObject([{ dx: 249, dy: -99 }])
+
+    // something larger than the page still moves, and keeps covering it
+    const wide = { x0: -50, y0: 0, x1: 450, y1: 100 }
+    expect(keepOnPage(translation(30, 0), wide, GEOM)).toEqual([1, 0, 0, 1, 30, 0])
+    expect(keepOnPage(translation(90, 0), wide, GEOM)).toEqual([1, 0, 0, 1, 50, 0])
   }, 60_000)
 
   it('rewrites a group of which only some strokes were moved', async () => {
@@ -685,6 +715,169 @@ describe('deleting', () => {
   }, 60_000)
 })
 
+// ── what a rewrite keeps ────────────────────────────────────────────────────
+
+/** Page 0's saved annotations of a written file, as the app reads them. */
+async function savedOf(bytes: Uint8Array): Promise<SavedEditableAnnot[]> {
+  const [page] = await createInThreadPdfEngine().readSavedAnnots(bytes.slice(), [0])
+  return page!.annots
+}
+
+/** Every change of the lasso that writes a saved thing again. */
+const CHANGES: [string, (page: LassoPage, sel: ReturnType<typeof lassoSelection>) => LassoPlan][] =
+  [
+    ['color', (p, s) => planRestyle(p, s, { color: [0, 0, 1] })],
+    ['width', (p, s) => planRestyle(p, s, { width: () => 4 })],
+    ['size', (p, s) => planTransform(p, s, scalingAbout(0, 0, 0.5, 0.5))],
+    ['turn', (p, s) => planTransform(p, s, rotationAbout(200, 250, 0.4))],
+  ]
+
+describe('what a rewrite keeps', () => {
+  it('keeps the head of an arrow this app saved, through every change, copy and save', async () => {
+    const first = await startDoc()
+    const arrow = {
+      kind: 'arrow',
+      pageIndex: 0,
+      color: [1, 0, 0],
+      width: 2,
+      from: [50, 300],
+      to: [200, 300],
+    } as DrawingInput
+    add(first.edit, arrow)
+    expect(pageOf(first.edit).strokes[0]!.heads).toHaveLength(1)
+    expect(await first.edit.services.saveNow()).toBe(true)
+    const bytes = first.fake.saved.at(-1)!
+    const saved = await savedOf(bytes)
+    expect(saved).toHaveLength(1)
+
+    for (const [name, change] of CHANGES) {
+      const { edit, fake } = await startDoc(bytes)
+      const sel = pick(edit, saved, ALL)
+      expect(sel.strokes[0]!.heads, name).toHaveLength(1)
+      const keys = run(edit, change(pageOf(edit, saved), sel))
+      expect(drawings(edit)[0]!.input.kind, name).toBe('arrow')
+      // what replaced it is picked, and shows its head
+      const next = lassoSelection(pageOf(edit, saved), new Set(keys))
+      expect(next.strokes[0]!.heads, name).toHaveLength(1)
+      expect(await edit.services.saveNow()).toBe(true)
+      const [again] = await savedOf(fake.saved.at(-1)!)
+      expect((again as SavedShapeRead).lineEndings, name).toEqual(['None', 'OpenArrow'])
+    }
+
+    const { edit } = await startDoc(bytes)
+    const cut = planCut(pageOf(edit, saved), pick(edit, saved, ALL))
+    expect(cut.clip.drawings).toMatchObject([{ kind: 'arrow', from: [50, 300], to: [200, 300] }])
+    run(edit, planPaste(cut.clip, 0, GEOM))
+    expect(drawings(edit)[0]!.input.kind).toBe('arrow')
+  }, 120_000)
+
+  it('turns round an arrow with its head at the start only', async () => {
+    const { edit } = await startDoc()
+    const line: SavedShapeRead = {
+      ...savedSquare(),
+      type: 'line',
+      points: [50, 100, 150, 160],
+      lineEndings: ['ClosedArrow', 'None'],
+    }
+    const clip = copySelection(pageOf(edit, [line]), pick(edit, [line], ALL))
+    expect(clip.drawings).toMatchObject([{ kind: 'arrow', from: [150, 160], to: [50, 100] }])
+  }, 60_000)
+
+  it('keeps the kind and the label of a measuring line', async () => {
+    const first = await startDoc()
+    add(first.edit, {
+      kind: 'measure',
+      pageIndex: 0,
+      color: [1, 0, 0],
+      width: 1,
+      from: [50, 300],
+      to: [200, 300],
+      label: '7.1 (cm)',
+    })
+    expect(await first.edit.services.saveNow()).toBe(true)
+    const bytes = first.fake.saved.at(-1)!
+    const saved = await savedOf(bytes)
+    expect(saved).toMatchObject([{ type: 'line', contents: '7.1 (cm)', measure: true }])
+
+    for (const [name, change] of CHANGES) {
+      const { edit, fake } = await startDoc(bytes)
+      const keys = run(edit, change(pageOf(edit, saved), pick(edit, saved, ALL)))
+      expect(drawings(edit)[0]!.input, name).toMatchObject({ kind: 'measure', label: '7.1 (cm)' })
+      // still picked, so another change can follow
+      expect(lassoSelection(pageOf(edit, saved), new Set(keys)).strokes, name).toHaveLength(1)
+      expect(await edit.services.saveNow()).toBe(true)
+      expect(await savedOf(fake.saved.at(-1)!), name).toMatchObject([
+        { type: 'line', contents: '7.1 (cm)', measure: true },
+      ])
+    }
+    const { edit } = await startDoc(bytes)
+    const clip = copySelection(pageOf(edit, saved), pick(edit, saved, ALL))
+    run(edit, planPaste(clip, 1, GEOM))
+    expect(drawings(edit)[0]!.input).toMatchObject({
+      kind: 'measure',
+      label: '7.1 (cm)',
+      pageIndex: 1,
+      from: [50, 300],
+    })
+  }, 120_000)
+
+  it('keeps somebody’s comment on the drawing and never puts it on a copy', async () => {
+    const pdf = await PDFDocument.load(await textPdf(1))
+    const comment = 'Please check this figure'
+    const square = pdf.context.obj({
+      Type: 'Annot',
+      Subtype: 'Square',
+      Rect: [49, 99, 151, 161],
+      C: [0, 0, 0],
+      BS: { W: 2 },
+      F: 4,
+    })
+    square.set(PDFName.of('Contents'), PDFString.of(comment))
+    const line = pdf.context.obj({
+      Type: 'Annot',
+      Subtype: 'Line',
+      Rect: [198, 98, 302, 102],
+      L: [200, 100, 300, 100],
+      C: [0, 0, 0],
+      F: 4,
+    })
+    line.set(PDFName.of('Contents'), PDFString.of(comment))
+    pdf
+      .getPage(0)
+      .node.set(
+        PDFName.of('Annots'),
+        pdf.context.obj([pdf.context.register(square), pdf.context.register(line)]),
+      )
+    const { edit, fake } = await startDoc(await pdf.save({ useObjectStreams: false }))
+    const saved = await savedOf(edit.getModel().originalBytes)
+    expect(saved).toHaveLength(2)
+    const sel = pick(edit, saved, ALL)
+    const clip = copySelection(pageOf(edit, saved), sel)
+    expect(JSON.stringify(clip.drawings)).not.toContain(comment)
+    // somebody's comment is not a measuring line's label
+    expect(clip.drawings.map((d) => d.kind)).toEqual(['rect', 'line'])
+    run(edit, planRestyle(pageOf(edit, saved), sel, { color: [0, 0, 1] }))
+    run(edit, planPaste(clip, 0, GEOM))
+    expect(await edit.services.saveNow()).toBe(true)
+    const after = (await savedOf(fake.saved.at(-1)!)) as SavedShapeRead[]
+    const blue = (a: SavedShapeRead) => a.color![2] === 1
+    expect(after.filter(blue).map((a) => a.contents)).toEqual([comment, comment])
+    expect(after.filter((a) => !blue(a)).map((a) => a.contents)).toEqual([undefined, undefined])
+  }, 60_000)
+
+  it('keeps another app’s see-through strokes see-through', async () => {
+    const { edit } = await startDoc()
+    // a freehand highlight of an app that writes /CA but no /IT
+    const marks = otherInk({ width: 14, color: [1, 1, 0], opacity: 0.4 })
+    const sel = pick(edit, [marks], loopAround(190, 170, 270, 205))
+    expect(copySelection(pageOf(edit, [marks]), sel).drawings).toMatchObject([
+      { tool: 'highlighter' },
+    ])
+    run(edit, planRestyle(pageOf(edit, [marks]), sel, { color: [0, 1, 0] }))
+    expect(drawings(edit).map((d) => (d.input as Ink).tool)).toEqual(['highlighter', 'highlighter'])
+  }, 60_000)
+})
+
 // ── the tool on the page ────────────────────────────────────────────────────
 
 function mount(node: ReactNode): HTMLElement {
@@ -871,5 +1064,92 @@ describe('the lasso on the page', () => {
     // another tool: no lasso hint
     click('pdf-tool-eraser')
     expect(q('pdf-ink-hint')).toBeNull()
+  }, 60_000)
+
+  /** A pen loop around the whole page. */
+  function loopAll(layer: Element, id: number) {
+    const loop: [number, number][] = [
+      [-5, -5],
+      [2000, -5],
+      [2000, 2000],
+      [-5, 2000],
+      [-5, -5],
+    ]
+    pointer(layer, 'pointerdown', id, 'pen', ...loop[0]!)
+    for (const p of loop.slice(1)) pointer(layer, 'pointermove', id, 'pen', ...p)
+    pointer(layer, 'pointerup', id, 'pen', ...loop.at(-1)!)
+  }
+
+  /** A document with one saved square whose read is held back until `release()`. */
+  async function startHeld() {
+    const first = await startDoc(1)
+    add(first.edit, {
+      kind: 'rect',
+      pageIndex: 0,
+      color: [0, 0, 0],
+      width: 2,
+      rect: [50, 100, 150, 160],
+    })
+    expect(await first.edit.services.saveNow()).toBe(true)
+    const engine = createInThreadPdfEngine()
+    let release = () => {}
+    const gate = new Promise<void>((resolve) => (release = resolve))
+    setSharedPdfEngine({
+      ...engine,
+      readSavedAnnots: async (...args) => {
+        await gate
+        return engine.readSavedAnnots(...args)
+      },
+    })
+    const { doc, edit } = await startDoc(first.fake.saved.at(-1)!)
+    mountWorkspace(doc)
+    click('pdf-tool-lasso')
+    await settle()
+    return { edit, release: () => release(), layer: q('pdf-ink-lasso-layer-0')! }
+  }
+
+  it('picks with a loop drawn before the saved strokes were read, once they are', async () => {
+    const { edit, release, layer } = await startHeld()
+    loopAll(layer, 1)
+    expect(q('pdf-ink-lasso-frame-0')).toBeNull()
+    release()
+    await settle()
+    expect(q('pdf-ink-lasso-frame-0')).not.toBeNull()
+    click('pdf-ink-lasso-delete')
+    expect(edit.store.getSnapshot().annotDeletes).toHaveLength(1)
+  }, 60_000)
+
+  it('forgets such a loop when the person tapped elsewhere meanwhile', async () => {
+    const { release, layer } = await startHeld()
+    loopAll(layer, 1)
+    pointer(layer, 'pointerdown', 2, 'pen', 30, 30)
+    pointer(layer, 'pointerup', 2, 'pen', 30, 30)
+    release()
+    await settle()
+    expect(q('pdf-ink-lasso-frame-0')).toBeNull()
+  }, 60_000)
+
+  it('shows the dragged frame stopping at the page’s edge', async () => {
+    const { doc, edit } = await startDoc(1)
+    mountWorkspace(doc)
+    add(edit, pen([[50, 400, 150, 400]]))
+    click('pdf-tool-lasso')
+    await settle()
+    const layer = q('pdf-ink-lasso-layer-0')!
+    loopAll(layer, 1)
+    const body = q('pdf-ink-lasso-body-0')!
+    pointer(body, 'pointerdown', 2, 'touch', 100, 100)
+    pointer(layer, 'pointermove', 2, 'touch', 100, 5000)
+    const height = Number(layer.getAttribute('height'))
+    const ys = [...layer.querySelectorAll('.m-pdf-lasso-ghost')].flatMap((el) =>
+      el
+        .getAttribute('d')!
+        .match(/[\d.-]+ [\d.-]+/g)!
+        .map((pt) => Number(pt.split(' ')[1])),
+    )
+    expect(ys.length).toBeGreaterThan(0)
+    expect(Math.max(...ys)).toBeLessThan(height)
+    pointer(layer, 'pointerup', 2, 'touch', 100, 5000)
+    expect((drawings(edit)[0]!.input as Ink).paths[0]![1]).toBeCloseTo(1)
   }, 60_000)
 })

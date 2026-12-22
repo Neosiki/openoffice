@@ -25,6 +25,7 @@ export const zh = {
   inkTextUndrawable: '此字体中缺少某些字符。请选择其他字体或删除这些字符。',
   inkRedrawOthers: '在其他应用中书写的笔迹外观会略有变化。',
   inkMemoSkip: '带备注的荧光笔请单击后删除。',
+  inkRepliedWhole: '带回复的笔迹会整体删除。',
   inkRewriteSkipped: '第 {pages} 页的笔迹修改无法保存，已保持原样',
   inkTextBoxSkipped: '第 {pages} 页的注释文本框无法保存',
   inkMarginSkipped: '第 {pages} 页的页边距更改无法保存',

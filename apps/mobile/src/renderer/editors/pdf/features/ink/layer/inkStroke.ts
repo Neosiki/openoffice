@@ -13,7 +13,7 @@ import {
   InkSmoother,
   isInkEngineReady,
   recognizeShape,
-  simplifyIndices,
+  simplifyStroke,
   straightLine,
   strokeOutline,
   type RecognizedShape,
@@ -31,9 +31,6 @@ export const INK_HOLD_MS = 500
 
 /** How far (CSS px) the resting pen may still wander: a fingertip or a tablet pen jitters a little. */
 export const INK_HOLD_TOLERANCE_PX = 4
-
-/** Points closer than this to the drawn line are dropped (view units; the PC ink tools' value). */
-const SIMPLIFY_EPSILON = 0.12
 
 /** A rectangle or ellipse turned less than this from the page axes is drawn as a plain box. */
 const AXIS_SNAP_DEG = 4
@@ -235,20 +232,19 @@ export function writtenInk(r: WrittenInkRequest): InkDrawing | null {
     if (Number.isFinite(x) && Number.isFinite(y)) xyp.push(x, y, Number.isFinite(p) ? p : 0.5)
   }
   if (xyp.length < 3 || !(r.style.width > 0)) return null
+  const { tool, color, width } = r.style
+  const unit = r.geom.userUnit ?? 1
+  const pen = { width: width * unit, tool, usePressure: r.usePressure }
   if (r.straight && xyp.length >= 6) {
     const xy: number[] = []
     for (let i = 0; i < xyp.length; i += 3) xy.push(xyp[i]!, xyp[i + 1]!)
     const line = straightLine(xy)
     if (line) xyp = [line[0], line[1], 0.5, line[2], line[3], 0.5]
   } else if (xyp.length > 6) {
-    const keep = simplifyIndices(xyp, 3, SIMPLIFY_EPSILON)
-    const kept: number[] = []
-    for (const k of keep) kept.push(xyp[k * 3]!, xyp[k * 3 + 1]!, xyp[k * 3 + 2]!)
-    if (kept.length >= 6) xyp = kept
+    xyp = simplifyStroke(xyp, pen)
   }
   const xy: number[] = []
   for (let i = 0; i < xyp.length; i += 3) xy.push(xyp[i]!, xyp[i + 1]!)
-  const { tool, color, width } = r.style
   const drawing: InkDrawing = {
     kind: 'ink',
     pageIndex: 0,
@@ -258,13 +254,8 @@ export function writtenInk(r: WrittenInkRequest): InkDrawing | null {
     tool,
   }
   if (tool === 'fountain') {
-    const unit = r.geom.userUnit ?? 1
     // the outline is built where the stroke was drawn and mapped point by point (rotation kept)
-    const { polygon, widths } = strokeOutline(xyp, {
-      width: width * unit,
-      tool: 'fountain',
-      usePressure: r.usePressure,
-    })
+    const { polygon, widths } = strokeOutline(xyp, pen)
     drawing.widths = [Array.from(widths, (w) => w / unit)]
     drawing.outlines = [toPdfPath(r.geom, polygon)]
   }

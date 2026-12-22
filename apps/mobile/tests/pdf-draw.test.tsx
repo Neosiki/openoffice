@@ -1305,10 +1305,11 @@ describe('drawing in the editor', () => {
     edit.services.dispatch(ops)
     const ids = edit.store.getSnapshot().drawings.map((d) => d.id)
     const host = mountWorkspace(doc)
+    const told = fake.toasts.length
     click('[data-testid="pdf-tool-eraser"]')
     expect(q('pdf-tool-eraser')!.getAttribute('aria-pressed')).toBe('true')
     // it erases saved drawings too now: no "unsaved ones only" notice
-    expect(fake.toasts).not.toContain(tr('pdfDrawEraserHint'))
+    expect(fake.toasts.slice(told)).toEqual([])
     expect(layerOf(host)!.querySelectorAll('[data-drawing-id]')).toHaveLength(3)
     const layer = host.querySelector<SVGSVGElement>('[data-testid="pdf-ink-erase-layer-0"]')!
     const scale = scaleOf(layer)

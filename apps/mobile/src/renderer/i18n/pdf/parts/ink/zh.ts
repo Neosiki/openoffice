@@ -34,7 +34,6 @@ export const zh = {
   pdfInkSmoothingMedium: '中',
   pdfInkSmoothingHigh: '高',
   pdfInkToolZoomWriting: '放大书写',
-  pdfInkToolZoomWritingHint: '放大页面上的方框来书写',
   pdfInkToolHandHighlighter: '手绘荧光笔',
   pdfInkToolTextHighlighter: '文字荧光笔',
   pdfInkToolEraser: '橡皮擦',
@@ -50,4 +49,5 @@ export const zh = {
   pdfInkDirectSigned: '这是带证书签名的文档，笔不会直接书写。要书写，请点按[编辑]。',
   pdfInkHandHighlighterHint: '会记在这台设备上',
   pdfInkSaveSkipped: '第 {pages} 页的部分笔迹、文本框或页边距更改未能保存。',
+  pdfInkEngineFailed: '无法加载手写引擎，刚才的笔画没有保留。请再写一次。',
 } as const

@@ -27,7 +27,6 @@ export const es = {
   pdfInkPagesCountLink: 'enlaces: {n}',
   pdfInkPagesCountOther: 'otras anotaciones: {n}',
   pdfInkPagesCountFormField: 'campos de formulario: {n}',
-  pdfInkPagesRemovePending: 'Este margen se quitará al guardar',
   pdfInkPagesReadFailed: 'No se pudo leer el contenido del margen.',
   pdfInkPagesReading: 'Revisando el margen',
   pdfInkPagesNoteAdd: 'Insertar página de notas después',

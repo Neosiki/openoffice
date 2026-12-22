@@ -623,6 +623,9 @@ export interface AnnotMoveInput {
 /** The edge a page margin grows on, as the page is displayed (after /Rotate). */
 export type PageMarginSide = 'right' | 'bottom'
 
+/** An edge of a page box in PDF user space: x1 left, y1 bottom, x2 right, y2 top. */
+export type PageBoxEdge = 'x1' | 'y1' | 'x2' | 'y2'
+
 /**
  * Margin of one page (spec S11, S13 "margins"). `pageIndex` is an original page
  * index (pending blank pages included). Grow: the page box gains `amount` points on
@@ -630,7 +633,30 @@ export type PageMarginSide = 'right' | 'bottom'
  * Remove: the boxes recorded in /GenOfficeOriginalBox come back and the key goes.
  */
 export type PageMarginInput =
-  { pageIndex: number; side: PageMarginSide; amount: number } | { pageIndex: number; remove: true }
+  | {
+      pageIndex: number
+      side: PageMarginSide
+      amount: number
+      /**
+       * The page-box edge shown on `side` when the margin was added. It grows whatever
+       * rotation comes later, so what was written in the margin stays on the page. Absent:
+       * the edge shown on `side` with the final /Rotate.
+       */
+      edge?: PageBoxEdge
+      /** The margin saved in the file goes first: the page gets only this one */
+      removeSaved?: true
+      /** With removeSaved: see below */
+      originalBox?: [number, number, number, number]
+    }
+  | {
+      pageIndex: number
+      remove: true
+      /**
+       * The page's visible box once the saved margin is gone, for the editor to show until
+       * the save. The save goes by the file's own record, never by this.
+       */
+      originalBox?: [number, number, number, number]
+    }
 
 /** Pen tools of a new-format Ink annotation (spec S13 "/GenOfficeInk /Tool"). */
 export type InkTool = 'fountain' | 'ballpoint' | 'highlighter'
@@ -661,9 +687,20 @@ export const GENOFFICE_INK_KEYS = {
   originalBox: 'GenOfficeOriginalBox',
 } as const
 
+/**
+ * Rewrite only, filled by the save from the file (what a screen sends is dropped):
+ * /Contents, /Subj and /NM of the old annotation, on the first drawing of its key. A
+ * text box ignores contentsRaw, since its own text is its /Contents.
+ */
+export interface RewriteText {
+  contentsRaw?: string
+  subjectRaw?: string
+  nameRaw?: string
+}
+
 /** Drawing annotations (all coords in PDF user space, y up).
     One union member per kind; a union-literal kind would break TS narrowing. */
-interface DrawBase {
+interface DrawBase extends RewriteText {
   pageIndex: number
   color: [number, number, number]
   width: number
@@ -723,18 +760,15 @@ export type DrawingInput =
       destPage?: number
     }
   | (DrawBase & { kind: 'line'; from: [number, number]; to: [number, number] })
-  | {
+  | (DrawBase & {
       /** Calibrated measurement: a Line annotation whose label shows the real-world
           length the session computed (the file stays geometry-only). */
       kind: 'measure'
-      pageIndex: number
-      color: [number, number, number]
-      width: number
       from: [number, number]
       to: [number, number]
       /** Displayed text, e.g. "2.35 m" — non-empty, ≤ 64 chars */
       label: string
-    }
+    })
   | (DrawBase & { kind: 'arrow'; from: [number, number]; to: [number, number] })
   | {
       /** Text insertion mark placed by a click; written as a Caret annotation with
@@ -762,7 +796,7 @@ export type DrawingInput =
       /** AcroForm field explicitly associated with a visual image signature. */
       formFieldName?: string
     }
-  | {
+  | (RewriteText & {
       /**
        * Annotation text box (spec S9, S13 "text box"): a FreeText annotation with
        * /GenOfficeText and an appearance drawn in the app font.
@@ -783,7 +817,7 @@ export type DrawingInput =
       authorRaw?: string
       /** Rewrite only: the old /CreationDate string, as DrawBase.creationDateRaw */
       creationDateRaw?: string
-    }
+    })
   | {
       kind: 'note'
       pageIndex: number

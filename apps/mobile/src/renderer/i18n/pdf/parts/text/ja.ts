@@ -19,6 +19,8 @@ export const ja = {
   pdfTextCannotDraw: '次の文字は追加できません：{chars}',
   pdfTextFontSubstituted: '次の文字は別のフォントに変わります：{chars}',
   pdfTextScannedPage: 'このページには文字がありません。新しい文字の追加のみできます。',
+  pdfTextFailed:
+    '文字を文書に入れられませんでした。入力した内容は残っています。もう一度お試しください。',
   pdfTextNoMatch: 'この文字は編集できません。文書内で見つかりませんでした。',
   pdfTextOverflow: '編集した文字が下の文字と重なります。文字を短くしてください。',
   pdfTextSelectionEdit: '文字を修正',
