@@ -47,7 +47,7 @@
 - **조건.** 2026-12-22에 PC와 모바일의 녹음 노트를 처음부터 끝까지 읽고 시험했다. 저장소 주인이 고른 22건과 고치다가 나온 3건은 바로 고쳤고, 아래는 확인했지만 고치지 않은 것 가운데 다시 볼 값이 있는 것이다. 괄호는 점검 번호와 볼 파일이다.
 - **보이는 것: 녹음이 빠지거나 끝났는데 까닭을 알기 어렵다.**
   - PC에서 앱 없이 10분이 지났거나 시스템이 끝낸 녹음이 목록에 보통 녹음처럼 보인다. 왜 끝났는지는 `session.json`에만 있다(pc-recorder-16, `apps/voice/src/main/unsaved.ts`).
-  - 휴대폰에서 녹음이 저절로 끝난 까닭(저장 공간 부족 등)을 앱은 토스트로 한 번, 몇 초만 말한다. 저장을 묻는 창과 홈의 목록에는 까닭이 없다. 그래서 알림을 거절한 사람이 그 몇 초를 놓치면 알 수 없다. Android에서 앱이 꺼진 동안 녹음기가 혼자 끝냈으면 토스트도 없다. 그때 까닭은 알림과 `session.json`의 `finishReason`에만 있다(iphone-full-disk, `editors/voice/host/recorder.ts`의 `take`, `RecorderLink.kt`의 `lookForEnd`).
+  - 휴대폰에서 녹음이 저절로 끝난 까닭(저장 공간 부족 등)은 녹음 화면이 열려 있었으면 저장을 묻는 창에 적힌다. 다른 화면에 있었으면 앱은 토스트로 한 번, 몇 초만 말하고, 홈의 목록에는 까닭이 없다. 그래서 알림을 거절한 사람이 그 몇 초를 놓치면 알 수 없다. Android에서 앱이 꺼진 동안 녹음기가 혼자 끝냈으면 토스트도 없다. 그때 까닭은 알림과 `session.json`의 `finishReason`에만 있다(iphone-full-disk, `editors/voice/host/recorder.ts`의 `take`, `RecorderLink.kt`의 `lookForEnd`).
   - Android에서 녹음하는 동안에도 앱이 Google Play 업데이트를 권하고 시작한다. 설치되면 녹음이 끊길 것이다. 실제로 해 보지는 않았다(android-35, `apps/mobile/src/renderer/home/appUpdate.ts`).
   - 디스크가 거의 찼을 때 받아쓰기 모델을 받거나 연 소리 파일을 다시 풀면 남은 공간을 보지 않아, 돌고 있던 녹음이 공간 부족으로 끝날 수 있다(pc-main-22, `packages/speech/src/store.ts`).
   - 전화가 끝났다는 소식이 녹음기에 오지 않으면, 한참 뒤에 마이크가 1초 넘게 0만 줄 때(음소거한 헤드셋) 그 자리가 "전화"로 적힌다. 소리는 잃지 않고 빈 자리도 적히지만 까닭이 틀린다. iPhone에서는 앱이 앞에 있는데 시스템이 끝을 알리지 않을 때, Android에서는 30초마다 다시 여는 바로 그 순간에 통화가 끝났을 때다(`VoiceRecorderService.kt`의 `close()`가 `taken`을 잊는다). 코드를 읽어 알았고 실기기에서 보지는 않았다(core-5의 남은 것).
