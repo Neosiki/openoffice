@@ -4,6 +4,8 @@ import {
   addElement,
   createBlankPptx,
   elementSpid,
+  groupChildSlices,
+  materializeSlide,
   openPptx,
   savePptx,
   setElementConnection,
@@ -129,5 +131,98 @@ describe('flipElements on a group child', () => {
     expect(r.failures![0]!.error).toContain('could not be located')
     const g = opened.deck.slides[0]!.elements.find((e) => e.type === 'group') as GroupElement
     expect(g.children.every((e) => !e.transform.flipH)).toBe(true)
+  })
+
+  it('flips several children at once and re-lays the connector', async () => {
+    const { opened, group, childSpid } = await setup()
+    const r = runTxn(opened, {
+      ops: [
+        {
+          op: 'flipElements',
+          target: { slide: 0 },
+          els: group.children.map((e) => e.id),
+          axis: 'h',
+          group: group.id,
+        },
+      ],
+    })
+    expect(r.applied).toBe(true)
+    const { child, sibling, cxn } = await reopen(opened, childSpid)
+    expect([child.transform.flipH, sibling.transform.flipH]).toEqual([true, true])
+    expect(cxn.transform.offset).toEqual({ x: 200000, y: 50000, cx: 1000000, cy: 0 })
+  })
+})
+
+describe('a group child whose XML has no transform to write to', () => {
+  /** The second child becomes a graphicFrame without its p:xfrm. */
+  async function setupFrame() {
+    const { opened, group, childSpid } = await setup()
+    const other = group.children.find((e) => e.nvId !== String(childSpid))!
+    const slice = groupChildSlices(group.anchor.originalXml).find((s) => s.nvId === other.nvId)!
+    group.anchor.originalXml = group.anchor.originalXml.replace(
+      slice.xml,
+      `<p:graphicFrame><p:nvGraphicFramePr><p:cNvPr id="${other.nvId}" name="F"/><p:cNvGraphicFramePr/><p:nvPr/></p:nvGraphicFramePr>` +
+        '<a:graphic><a:graphicData uri="urn:x"/></a:graphic></p:graphicFrame>',
+    )
+    const slide = materializeSlide(opened, 0)!
+    const g = slide.elements.find((e) => e.type === 'group') as GroupElement
+    const shape = g.children.find((e) => e.nvId === String(childSpid))!
+    const frame = g.children.find((e) => e.nvId === other.nvId)!
+    expect(frame.type).toBe('passthrough')
+    return { opened, g, shape, frame }
+  }
+
+  it.each(['atomic', 'per_op'] as const)(
+    'flipElements fails and rolls back the child it had already flipped (%s)',
+    async (isolation) => {
+      const { opened, g, shape, frame } = await setupFrame()
+      const before = structuredClone(opened.deck.slides[0]!)
+      const r = runTxn(opened, {
+        isolation,
+        ops: [
+          {
+            op: 'flipElements',
+            target: { slide: 0 },
+            els: [shape.id, frame.id],
+            axis: 'h',
+            group: g.id,
+          },
+        ],
+      })
+      expect(r.applied).toBe(false)
+      expect(r.failures![0]!.error).toContain('has no transform to write to')
+      expect(opened.deck.slides[0]!).toEqual(before)
+    },
+  )
+
+  it('setTransform fails and rolls back the ops before it', async () => {
+    const { opened, g, shape, frame } = await setupFrame()
+    const before = structuredClone(opened.deck.slides[0]!)
+    const move = (el: string) => ({
+      op: 'setTransform',
+      target: { slide: 0, el },
+      group: g.id,
+      box: { x: 1000000, y: 300000, cx: 200000, cy: 100000 },
+    })
+    const r = runTxn(opened, { ops: [move(shape.id), move(frame.id)] })
+    expect(r.applied).toBe(false)
+    expect(r.failures![0]!.index).toBe(1)
+    expect(r.failures![0]!.error).toContain('has no transform to write to')
+    expect(opened.deck.slides[0]!).toEqual(before)
+  })
+
+  it('setTransform to the box the child already has still succeeds', async () => {
+    const { opened, g, shape } = await setupFrame()
+    const r = runTxn(opened, {
+      ops: [
+        {
+          op: 'setTransform',
+          target: { slide: 0, el: shape.id },
+          group: g.id,
+          box: { ...shape.transform.offset },
+        },
+      ],
+    })
+    expect(r.applied).toBe(true)
   })
 })

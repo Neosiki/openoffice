@@ -44,6 +44,7 @@ import {
   readSlideTransitionXml,
   removeSlideBackgroundXml,
   topLevelChildren,
+  tryPatchElementXfrm,
   type FillPatch,
   type GradientFillPatch,
   type SlideTransitionKind,
@@ -2489,9 +2490,17 @@ interface ConnectionTarget {
 }
 
 /**
- * Child frame → the group's parent space (chOff/chExt mapping only). Same rules as the
- * renderer (pptx-render placeTransform): a missing/zero child extent is 1:1, and a child
- * on a quarter turn in a non-uniformly scaled group swaps the two factors.
+ * Child frame → the group's parent space (chOff/chExt mapping only). The connector has to
+ * end where the shape is drawn, so this mirrors the renderer (pptx-render buildGroup and
+ * placeTransform) rule for rule, per axis:
+ * - A missing or zero chExt falls back to the group's own ext, hence `||` and not `??`.
+ *   That is 1:1 for a slide-level group, and the outer scale for a group nested in a
+ *   scaled one, where `??` would give 1:1 and leave the drawn shape.
+ * - A negative chExt (broken file) is 1:1; a zero group ext with a real chExt collapses
+ *   the child onto the group's origin.
+ * - A child on a quarter turn in a non-uniformly scaled group swaps the two factors. Any
+ *   other angle scales the unrotated box and then turns it. That is the renderer's
+ *   approximation, not an exact affine map (which would shear the shape).
  */
 function groupChildFrame(grp: GroupElement, grpFrame: Transform, child: Transform): Transform {
   const g = grpFrame.offset
@@ -4719,17 +4728,19 @@ export function groupChildSlices(grpXml: string): GroupChildSlice[] {
   return slices
 }
 
-/** Patch the in-group slice matching child.nvId in place; returns true on success. */
+/** Patch the in-group slice matching child.nvId in place; false (group untouched) when the slice is missing or patch returns null. */
 export function patchGroupChildXml(
   grp: GroupElement,
   child: SlideElement,
-  patch: (xml: string) => string,
+  patch: (xml: string) => string | null,
 ): boolean {
   if (!child.nvId) return false
   const grpXml = grp.anchor.originalXml
   const slice = groupChildSlices(grpXml).find((s) => s.nvId === child.nvId)
   if (!slice) return false
-  grp.anchor.originalXml = grpXml.slice(0, slice.start) + patch(slice.xml) + grpXml.slice(slice.end)
+  const patched = patch(slice.xml)
+  if (patched == null) return false
+  grp.anchor.originalXml = grpXml.slice(0, slice.start) + patched + grpXml.slice(slice.end)
   return true
 }
 
@@ -4779,19 +4790,26 @@ export function flipGroupChild(
   )
 }
 
-/** Set a group child's transform on the model and in the group bytes; false leaves both as they were. */
+/**
+ * Set a group child's transform on the model and in the group bytes. The bytes go first, so a
+ * failure (no slice, nowhere to write the xfrm, a throw) leaves model, bytes and flag as they were.
+ */
 function writeGroupChildTransform(
   slide: Slide,
   { grp, child }: { grp: GroupElement; child: SlideElement },
   next: Transform,
 ): boolean {
-  const prev = child.transform
-  child.transform = next
-  // patchElementXfrm reads the model transform; injects spPr when a placeholder child has no xfrm
-  if (!patchGroupChildXml(grp, child, (xml) => patchElementXfrm(child, xml))) {
-    child.transform = prev
-    return false
+  // Injects an xfrm when a placeholder child has none
+  const moved = { ...child, transform: next }
+  const patch = (xml: string): string | null => {
+    // The patcher takes the first a:xfrm it meets: in a nested group without one of its own
+    // that is a grandchild's
+    const grpSpPr = /<p:grpSpPr\b[^>]*?(?:\/>|>[\s\S]*?<\/p:grpSpPr>)/.exec(xml)?.[0]
+    if (child.type === 'group' && !grpSpPr?.includes('<a:xfrm')) return null
+    return tryPatchElementXfrm(moved, xml)
   }
+  if (!patchGroupChildXml(grp, child, patch)) return false
+  child.transform = next
   slide.structureDirty = true
   return true
 }

@@ -134,7 +134,7 @@ register({
       }
       if (!editGroupChildTransform(slide, groupId, id, box, rotDeg)) {
         throw new GuidedError(
-          `op "setTransform": the child slice for "${id}" could not be located inside group "${groupId}".`,
+          `op "setTransform": "${id}" was not changed: its XML could not be located inside group "${groupId}", or has no transform to write to.`,
         )
       }
       updateConnectorsForMoved(slide, [id])
@@ -270,7 +270,7 @@ register({
         // A child has no bytes of its own: the flip goes into the group's XML
         if (!flipGroupChild(slide, groupId, el.id, op.axis as 'h' | 'v')) {
           throw new GuidedError(
-            `op "flipElements": the child slice for "${el.id}" could not be located inside group "${groupId}".`,
+            `op "flipElements": "${el.id}" was not flipped: its XML could not be located inside group "${groupId}", or has no transform to write to.`,
           )
         }
         continue

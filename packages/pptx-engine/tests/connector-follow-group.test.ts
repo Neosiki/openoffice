@@ -1,7 +1,7 @@
 /** Slide-level connectors attached to shapes inside groups follow the group and the child. */
 import { describe, it, expect } from 'vitest'
 import { parseSlide } from '../src/parse'
-import { editGroupChildTransform, updateConnectorsForMoved } from '../src/index'
+import { editGroupChildTransform, flipGroupChild, updateConnectorsForMoved } from '../src/index'
 import type { GroupElement, Slide } from '../src/types'
 
 const box = (x: number, y: number, cx: number, cy: number) =>
@@ -108,5 +108,150 @@ describe('connectors attached inside a group', () => {
     s2.transform.offset = { x: 0, y: 1000, cx: 1000, cy: 600 }
     expect(updateConnectorsForMoved(s, [s2.id])).toBe(1)
     expect(endPoint(s)).toEqual({ x: 2000, y: 300 })
+  })
+})
+
+describe('a child at an arbitrary angle in a non-uniformly scaled group', () => {
+  // The 1000x600 child space is shown at (4000, 2000) sized 2000x600: factors 2 and 1. The
+  // child box (0, 0, 1000, 600) is drawn 2000x600 about (5000, 2300), then turned, so its left
+  // midpoint starts at (-1000, 0) from the centre and its top midpoint at (0, -300).
+  const run = (deg: number, idx: number) => {
+    const s = load(GRP(5, CH_SAME, SP(3, 2000, 0)), CXN(3, idx))
+    const g = groupOf(s)
+    g.children[0]!.transform.rot = deg * 60000
+    g.transform.offset = { x: 4000, y: 2000, cx: 2000, cy: 600 }
+    expect(updateConnectorsForMoved(s, [g.id])).toBe(1)
+    return endPoint(s)
+  }
+
+  it('45 degrees', () => {
+    // 1000 * cos 45 = 707.1; 300 * cos 45 = 212.1
+    expect(run(45, 1)).toEqual({ x: 4293, y: 1593 })
+    expect(run(45, 0)).toEqual({ x: 5212, y: 2088 })
+  })
+
+  it('30 degrees', () => {
+    // 1000 * (cos 30, sin 30) = (866.0, 500); 300 * (sin 30, cos 30) = (150, 259.8)
+    expect(run(30, 1)).toEqual({ x: 4134, y: 1800 })
+    expect(run(30, 0)).toEqual({ x: 5150, y: 2040 })
+  })
+})
+
+describe('degenerate group extents', () => {
+  const ch = (cx: number, cy: number) => `<a:chOff x="2000" y="0"/><a:chExt cx="${cx}" cy="${cy}"/>`
+  /** S3 sits (100, 50) into the group's child space; its left midpoint is 300 further down. */
+  const run = (group: string, ext: { cx: number; cy: number }) => {
+    const s = load(group)
+    const g = groupOf(s)
+    g.transform.offset = { x: 4000, y: 2000, ...ext }
+    expect(updateConnectorsForMoved(s, [g.id])).toBe(1)
+    return endPoint(s)
+  }
+  const child = SP(3, 2100, 50)
+
+  it('a zero or negative chExt is 1:1 on a slide-level group', () => {
+    const ext = { cx: 2000, cy: 1200 }
+    expect(run(GRP(5, ch(0, 0), child), ext)).toEqual({ x: 4100, y: 2350 })
+    expect(run(GRP(5, ch(-1000, -600), child), ext)).toEqual({ x: 4100, y: 2350 })
+  })
+
+  it('each axis is judged on its own', () => {
+    // x: 2000 / 1000 doubles; y: zero chExt stays 1:1
+    expect(run(GRP(5, ch(1000, 0), child), { cx: 2000, cy: 1200 })).toEqual({ x: 4200, y: 2350 })
+  })
+
+  it('a zero group ext collapses the child onto the group origin', () => {
+    expect(run(GRP(5, ch(1000, 600), child), { cx: 0, cy: 600 })).toEqual({ x: 4000, y: 2350 })
+    // Zero on both sides is 1:1 again
+    expect(run(GRP(5, ch(0, 600), child), { cx: 0, cy: 600 })).toEqual({ x: 4100, y: 2350 })
+  })
+
+  it('a zero chExt inside a scaled group takes the outer scale, a negative one does not', () => {
+    // The outer group doubles its 1000x600 child space, so the inner group is drawn 2000x1200
+    const ext = { cx: 2000, cy: 1200 }
+    const nested = (inner: string) => GRP(5, CH_SAME, GRP(6, inner, child))
+    expect(run(nested(ch(0, 0)), ext)).toEqual({ x: 4200, y: 2700 })
+    expect(run(nested(ch(-1000, -600)), ext)).toEqual({ x: 4100, y: 2350 })
+  })
+})
+
+describe('what a connector resolves to', () => {
+  it.each(['before', 'after'])('a top-level element wins a duplicate id (%s the group)', (at) => {
+    const top = SP(3, 5000, 1000)
+    const grp = GRP(5, CH_SAME, SP(3, 2000, 0))
+    const s = load(at === 'before' ? top + grp : grp + top)
+    // The group child sharing the id is not the target
+    expect(updateConnectorsForMoved(s, [groupOf(s).id])).toBe(0)
+    const el = s.elements.find((e) => e.nvId === '3' || e.name === 'S3')!
+    el.transform.offset = { x: 6000, y: 1000, cx: 1000, cy: 600 }
+    expect(updateConnectorsForMoved(s, [el.id])).toBe(1)
+    expect(endPoint(s)).toEqual({ x: 6000, y: 1300 })
+  })
+
+  it('a connector inside the group stays put when the sibling it is attached to moves', () => {
+    const s = load(GRP(5, CH_SAME, SP(3, 2000, 0) + CXN(3).replace('id="9"', 'id="8"')))
+    const g = groupOf(s)
+    const inner = g.children.find((e) => e.connection)!
+    const before = structuredClone(inner)
+    const bytes = CXN(3).replace('id="9"', 'id="8"')
+    editGroupChildTransform(s, g.id, g.children[0]!.id, { x: 2500, y: 900, cx: 1000, cy: 600 }, 0)
+    // Only the slide-level connector on the same shape follows
+    expect(updateConnectorsForMoved(s, [g.children[0]!.id])).toBe(1)
+    expect(endPoint(s)).toEqual({ x: 2500, y: 1200 })
+    expect(inner).toEqual(before)
+    expect(g.anchor.originalXml).toContain(bytes)
+  })
+})
+
+describe('a group child whose transform cannot be written', () => {
+  // A graphicFrame without the p:xfrm the schema requires: there is nowhere to write to
+  const FRAME =
+    '<p:graphicFrame><p:nvGraphicFramePr><p:cNvPr id="7" name="F7"/><p:cNvGraphicFramePr/><p:nvPr/></p:nvGraphicFramePr>' +
+    '<a:graphic><a:graphicData uri="urn:x"/></a:graphic></p:graphicFrame>'
+  const BOX = { x: 2500, y: 900, cx: 1000, cy: 600 }
+  const edits: Array<[string, (s: Slide, g: string, c: string) => boolean]> = [
+    ['flipGroupChild', (s, g, c) => flipGroupChild(s, g, c, 'h')],
+    ['editGroupChildTransform', (s, g, c) => editGroupChildTransform(s, g, c, BOX, 0)],
+  ]
+
+  it.each(edits)('%s reports failure and changes nothing', (_name, edit) => {
+    const s = load(GRP(5, CH_SAME, SP(3, 2000, 0) + FRAME))
+    const g = groupOf(s)
+    const frame = g.children.find((e) => e.nvId === '7')!
+    const before = structuredClone(s)
+    expect(edit(s, g.id, frame.id)).toBe(false)
+    expect(s).toEqual(before)
+  })
+
+  it.each(edits)('%s changes nothing when the write throws', (_name, edit) => {
+    const s = load(GRP(5, CH_SAME, SP(3, 2000, 0)))
+    const g = groupOf(s)
+    const before = structuredClone(s)
+    Object.freeze(g.anchor)
+    expect(() => edit(s, g.id, g.children[0]!.id)).toThrow()
+    expect(s).toEqual(before)
+  })
+
+  it.each(edits)(
+    '%s leaves the grandchildren of a nested group without an xfrm alone',
+    (_n, edit) => {
+      const nested =
+        '<p:grpSp><p:nvGrpSpPr><p:cNvPr id="6" name="G6"/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr>' +
+        `<p:grpSpPr bwMode="auto"/>${SP(3, 2000, 0)}</p:grpSp>`
+      const s = load(GRP(5, CH_SAME, nested))
+      const g = groupOf(s)
+      const before = structuredClone(s)
+      expect(edit(s, g.id, g.children[0]!.id)).toBe(false)
+      expect(s).toEqual(before)
+    },
+  )
+
+  it('setting the transform the child already has still succeeds', () => {
+    const s = load(GRP(5, CH_SAME, SP(3, 2000, 0)))
+    const g = groupOf(s)
+    const xml = g.anchor.originalXml
+    const same = { ...g.children[0]!.transform.offset }
+    expect(editGroupChildTransform(s, g.id, g.children[0]!.id, same, 0)).toBe(true)
+    expect(g.anchor.originalXml).toBe(xml)
   })
 })
