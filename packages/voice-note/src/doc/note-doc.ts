@@ -883,8 +883,10 @@ export class NoteDoc<Code extends string = string> extends Listeners<DocEvents<C
       // What was heard of this one is not on the disk any more. It is gone on with from its end.
       this.heard = null
     }
-    await this.setStopped(true)
-    if (this.shown) this.hearing.show({ kind: 'stopped' })
+    await this.setStopped(true).finally(() => {
+      // Also when it cannot be noted down now: it does not go on by itself.
+      if (this.shown) this.hearing.show({ kind: 'stopped' })
+    })
   }
 
   private async setStopped(stopped: boolean): Promise<void> {
@@ -909,14 +911,18 @@ export class NoteDoc<Code extends string = string> extends Listeners<DocEvents<C
       // Also when the draft cannot be written: the person has it all the same.
       if (tookRedo && this.redoIsComplete) this.takeRedo()
       const undone = await this.forgetUndone(this.edited, tookRedo)
-      const folder = await this.workFolder()
-      const own = folder === this.root && folder.note.base !== undefined
-      await this.host.folders.writeDraft(folder.name, {
-        ...draft,
-        madeOn: this.madeOn,
-        ...(own && { own }),
-      })
-      await this.follow(this.now, undone || wasWhole)
+      try {
+        const folder = await this.workFolder()
+        const own = folder === this.root && folder.note.base !== undefined
+        await this.host.folders.writeDraft(folder.name, {
+          ...draft,
+          madeOn: this.madeOn,
+          ...(own && { own }),
+        })
+      } finally {
+        // The page sends a draft that was not written again, but what it undid is known only now.
+        await this.follow(this.now, undone || wasWhole)
+      }
       await this.adopt()
       this.compare()
     })
