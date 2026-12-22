@@ -282,7 +282,7 @@ export function FindTab({
     return count
   }, [styleFilter, boldFilter, italicFilter, underlineFilter, fontFilter, sizeFilter, colorFilter])
 
-  const buildCurrentOptions = useCallback((): FindOptions | null => {
+  const currentOptions = useMemo((): FindOptions | null => {
     const charFormat: FindCharFormat = {}
     let hasCharFormat = false
     if (boldFilter !== 'any') {
@@ -339,7 +339,17 @@ export function FindTab({
     colorFilter,
   ])
 
-  const canSearch = query.length > 0 || activeFilterCount > 0
+  const busy = searching || replacing
+  const canSearch = currentOptions !== null && !busy
+  // Both snapshots come from the same builder with a fixed key order. Compare the
+  // effective filters as well as the query, even if a previous search finishes late.
+  const resultsMatchInputs = useMemo(
+    () =>
+      lastExecutedOptions !== null &&
+      JSON.stringify(currentOptions) === JSON.stringify(lastExecutedOptions),
+    [currentOptions, lastExecutedOptions],
+  )
+  const canReplace = resultsMatchInputs && !busy && !stale
 
   const executeSearch = useCallback(
     async (options: FindOptions, opts?: { keepNotice?: boolean }) => {
@@ -400,17 +410,13 @@ export function FindTab({
     [bridge],
   )
 
-  const handleSubmit = (e: FormEvent<HTMLFormElement>): void => {
-    e.preventDefault()
-    const options = buildCurrentOptions()
-    if (!options) return
-    void executeSearch(options)
+  const handleSearch = (): void => {
+    if (canSearch) void executeSearch(currentOptions)
   }
 
-  const handleRefreshStale = (): void => {
-    const options = lastExecutedOptions ?? buildCurrentOptions()
-    if (!options) return
-    void executeSearch(options)
+  const handleSubmit = (e: FormEvent<HTMLFormElement>): void => {
+    e.preventDefault()
+    handleSearch()
   }
 
   const clearFilters = (): void => {
@@ -470,7 +476,7 @@ export function FindTab({
   const runReplace = useCallback(
     async (selection: FindReplaceSelection) => {
       const options = lastExecutedOptions
-      if (!options || replacing) return
+      if (!options || !canReplace) return
       selfReplacingRef.current = true
       setReplacing(true)
       setErrorNotice(null)
@@ -498,23 +504,23 @@ export function FindTab({
         setReplacing(false)
       }
     },
-    [bridge, executeSearch, lastExecutedOptions, replaceQuery, replacing],
+    [bridge, canReplace, executeSearch, lastExecutedOptions, replaceQuery],
   )
 
   const handleReplaceThis = (): void => {
-    if (!activeMatch || stale) return
+    if (!activeMatch) return
     void runReplace({ targets: [toReplaceTarget(activeMatch)] })
   }
 
   const handleReplaceSelected = (): void => {
-    if (checkedIndices.size === 0 || stale) return
+    if (checkedIndices.size === 0) return
     const targets = matches.filter((m) => checkedIndices.has(m.index)).map(toReplaceTarget)
     if (targets.length === 0) return
     void runReplace({ targets })
   }
 
   const handleReplaceAll = (): void => {
-    if (matches.length === 0 || stale) return
+    if (matches.length === 0) return
     void runReplace('all')
   }
 
@@ -578,8 +584,6 @@ export function FindTab({
     return [styleFilter, ...styles]
   }, [styles, styleFilter])
 
-  const busy = searching || replacing
-
   return (
     <div className="find-tab" data-find-tab="true">
       <form className="find-search-form" onSubmit={handleSubmit}>
@@ -618,7 +622,7 @@ export function FindTab({
           <button
             type="submit"
             className="find-submit-btn"
-            disabled={!canSearch || busy}
+            disabled={!canSearch}
             data-find-action="search"
           >
             {searching ? t('findSearching') : t('findSearchButton')}
@@ -841,7 +845,7 @@ export function FindTab({
           <button
             type="button"
             className="find-action-btn"
-            disabled={!activeMatch || !lastExecutedOptions || busy || stale}
+            disabled={!activeMatch || !canReplace}
             data-find-action="replace-this"
             onClick={handleReplaceThis}
           >
@@ -850,7 +854,7 @@ export function FindTab({
           <button
             type="button"
             className="find-action-btn"
-            disabled={checkedCount === 0 || !lastExecutedOptions || busy || stale}
+            disabled={checkedCount === 0 || !canReplace}
             data-find-action="replace-selected"
             onClick={handleReplaceSelected}
           >
@@ -861,7 +865,7 @@ export function FindTab({
           <button
             type="button"
             className="find-action-btn"
-            disabled={matches.length === 0 || !lastExecutedOptions || busy || stale}
+            disabled={matches.length === 0 || !canReplace}
             data-find-action="replace-all"
             onClick={handleReplaceAll}
           >
@@ -876,9 +880,9 @@ export function FindTab({
           <button
             type="button"
             className="find-stale-btn"
-            disabled={busy}
+            disabled={!canSearch}
             data-find-action="stale-refresh"
-            onClick={handleRefreshStale}
+            onClick={handleSearch}
           >
             {t('findStaleAction')}
           </button>
