@@ -152,7 +152,8 @@ export class VoiceService {
     return open
   }
 
-  private async load(key: NoteKey): Promise<OpenDoc> {
+  /** One with nothing in it yet. */
+  private closedNote(): OpenDoc {
     const hearer = new PhoneHearer(this.board, this.language, this.files.fileOf)
     const doc = new NoteDoc<HearingFailure>({
       folders: this.folders,
@@ -162,8 +163,14 @@ export class VoiceService {
       isLive: this.isLive,
       soundForEngine: ({ place }) => Promise.resolve(place),
     })
-    this.hearers.add(hearer)
-    return { doc: await doc.load(key), hearer }
+    return { doc, hearer }
+  }
+
+  private async load(key: NoteKey): Promise<OpenDoc> {
+    const note = this.closedNote()
+    this.hearers.add(note.hearer)
+    await note.doc.load(key)
+    return note
   }
 
   /** The engine goes on with the note behind the app. */
@@ -212,12 +219,8 @@ export class VoiceService {
    * has to say first that it neither runs nor may go on.
    */
   async hasOpenEnd(key: NoteKey): Promise<boolean> {
-    const id =
-      'path' in key
-        ? (await this.files.read(key.path)).opened.note.manifest.id
-        : (await this.folders.readNote(key.session))?.id
-    for (const { name, note } of await this.folders.list()) {
-      if (note.id === id && (await this.isUnended(name, note))) return true
+    for (const { name, note } of await this.closedNote().doc.partsOf(key)) {
+      if (await this.isUnended(name, note)) return true
     }
     return false
   }

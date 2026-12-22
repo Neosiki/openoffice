@@ -537,6 +537,54 @@ describe('a note that is opened as the app begins', () => {
     expect([phone.interrupted, command('mobile_voice_recover')]).toEqual([session, []])
   })
 
+  /** The note that is open is recorded onto, and that breaks off. */
+  async function addedAndBroken(): Promise<string> {
+    await press('editor-more-btn')
+    await press('editor-more-voice-more')
+    await until(() => phone.session)
+    await act(async () => phone.record(4_000))
+    const session = phone.session!
+    await act(async () => phone.breakOff())
+    return session
+  }
+  const unsavedRows = () => [...(byId('voice-home-unsaved')?.querySelectorAll('li') ?? [])]
+
+  it('keeps one apart that was added to a recording whose note is gone', async () => {
+    await saved()
+    await openApp()
+    await openRecent()
+    await until(() => text().includes('시작합시다.'))
+    await press('editor-more-btn')
+    await press('editor-more-voice-more')
+    await until(() => phone.session)
+    await act(async () => phone.record(4_000))
+    await press('voice-finish')
+    await until(() => byId('voice-settle'))
+    await press('voice-settle-later')
+    await act(async () => phone.endHearing('done'))
+    phone.documents.delete('saved')
+    phone.places.delete('saved')
+    // What was added stands alone now, with an id of its own.
+    await openApp()
+    await until(() => byId('voice-home-unsaved'))
+    await press('열기')
+    await until(() => byId('editor-more-btn'))
+    const session = await addedAndBroken()
+    putAway()
+    phone.hearing = null
+    phone.calls.length = 0
+    const answer = silentRecorder()
+    await openApp()
+    await until(() => unsavedRow().includes('확인하는 중'))
+    const first = unsavedRows().find((row) => !row.textContent!.includes('확인하는 중'))!
+    await press([...first.querySelectorAll('button')].find((one) => one.textContent === '열기'))
+    await settle(5_500)
+    expect([phone.interrupted, command('mobile_voice_recover')]).toEqual([session, []])
+    await answer()
+    await until(() => byId('editor-more-btn'))
+    expect(phone.interrupted).toBe(session)
+  })
+
   for (const how of ['late', 'only when it is asked again'] as const) {
     it(`lists what is not saved as it is when the recorder answers ${how}`, async () => {
       await openApp()
