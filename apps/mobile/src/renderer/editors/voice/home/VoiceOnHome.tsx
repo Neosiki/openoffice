@@ -15,6 +15,7 @@ import { lengthText, sizeText } from '../format'
 import { withoutExtension } from '../host/files'
 import { voiceService, type VoiceService } from '../host/service'
 import { isRecording, stateText } from '../record/RecordScreen'
+import { noticeText } from '../record/noticeText'
 import '../voice.css'
 
 const useDesk = ({ desk }: VoiceService) =>
@@ -68,6 +69,11 @@ function RecordingLine({
       {status && !isRecording(status) && !status.saving && (
         <p className="voice-not-now">{t('voiceNotNow')}</p>
       )}
+      {status?.notices.map((notice) => (
+        <p key={notice.type} className="voice-home-notice">
+          {noticeText(notice, appendFromMs, t)}
+        </p>
+      ))}
       <Button onClick={() => void host.createNew('voicenote')}>{t('voiceHomeShow')}</Button>
     </div>
   )
@@ -129,8 +135,8 @@ function Unsaved({ service, host }: { readonly service: VoiceService; readonly h
     if (!broken) return
     setBusy(true)
     try {
-      await service.desk.resume(broken)
-      await host.createNew('voicenote')
+      if (await service.desk.resume(broken)) await host.createNew('voicenote')
+      else await open({ session: broken })
     } catch (error) {
       host.showToast({ message: t(whyNotRecording(error)), tone: 'error' })
     } finally {

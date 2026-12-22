@@ -6,6 +6,7 @@
 import { newId, type FolderNote, type NoteItem } from '@genoffice/voice-note'
 import {
   VoiceRefusal,
+  type RecorderNotice,
   type RecorderRequest,
   type RecorderState,
   type VoiceBridge,
@@ -48,6 +49,11 @@ export class RecordingDesk {
   private writing: Promise<void> = Promise.resolve()
   /** [Discard what followed]: marks and memos after this time go as well. */
   private cutAtMs: number | null = null
+  /** What the recorder has told and nobody has shown yet, the latest of each kind. */
+  private readonly untold = new Map<RecorderNotice['type'], RecorderNotice>()
+  /** What the recorder knows to have been seen. */
+  private seen: readonly RecorderNotice['type'][] = []
+  private screens = 0
 
   constructor(
     private readonly bridge: VoiceBridge,
@@ -125,11 +131,56 @@ export class RecordingDesk {
     const { items, appendFromMs } = this
     const live = session === null ? null : { session, status: recorder.status, appendFromMs, items }
     this.view = { known: true, recorder, live }
+    // Taken by asking, so this is the one place that sees them (`nextNotice`).
+    for (const news of recorder.available ? recorder.news : []) {
+      if (news.type === 'finished') continue
+      this.untold.delete(news.type)
+      this.untold.set(news.type, news)
+    }
     const left = before !== null && before !== session
     if (left) await this.keepAfterEnd(before)
     this.tell()
     // One that broke off may go on: the person is asked, and `finishBroken` ends it.
     if (left && recorder.interrupted !== before) this.tellEnded(before)
+  }
+
+  // ---- what the recorder has to tell --------------------------------------------------
+
+  /** The recording screen, which shows what stands, is there until the returned function is called. */
+  showScreen(): () => void {
+    this.screens++
+    this.tell()
+    return () => {
+      this.screens--
+      this.tell()
+    }
+  }
+  get hasScreen(): boolean {
+    return this.screens > 0
+  }
+
+  /** The oldest notice that nobody has shown and that still holds. Whoever asks shows it. */
+  nextNotice(): RecorderNotice | null {
+    for (const [type, notice] of this.untold) {
+      this.untold.delete(type)
+      // A change of microphone is told, and does not stand.
+      if (type === 'switched' || this.standing.includes(type)) return notice
+    }
+    return null
+  }
+
+  /** The person sees the recording screen, and with it all that stands now. */
+  sawStanding(): void {
+    const { standing } = this
+    for (const type of standing) this.untold.delete(type)
+    const isNews = standing.some((type) => !this.seen.includes(type))
+    this.seen = standing
+    if (!isNews) return
+    this.bridge.send({ type: 'notices-seen', notices: standing }).catch(() => (this.seen = []))
+  }
+
+  private get standing(): readonly RecorderNotice['type'][] {
+    return this.view.live?.status?.notices.map(({ type }) => type) ?? []
   }
 
   private tellEnded(session: string): void {
@@ -183,10 +234,20 @@ export class RecordingDesk {
     return session
   }
 
-  /** Goes on with a recording that stopped without an end. */
-  async resume(session: string): Promise<void> {
-    await this.bridge.begin({ session, language: this.appLanguage(), resume: true })
+  /**
+   * Goes on with a recording that stopped without an end. False: it had one after all, which this
+   * app did not hear of. Then it is finished here as well.
+   */
+  async resume(session: string): Promise<boolean> {
+    try {
+      await this.bridge.begin({ session, language: this.appLanguage(), resume: true })
+    } catch (error) {
+      if (!(error instanceof VoiceRefusal) || error.word !== 'closed') throw error
+      await this.finishBroken(session)
+      return false
+    }
     await this.look()
+    return true
   }
 
   async send(request: RecorderRequest): Promise<void> {

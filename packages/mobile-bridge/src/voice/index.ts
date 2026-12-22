@@ -70,6 +70,8 @@ export interface RecorderState {
 export type RecorderRequest =
   | { type: 'pause' | 'resume' | 'finish' }
   | { type: 'keep-recording' | 'discard-and-finish'; confirmFromMs: number }
+  /** The recording screen has shown these, so leaving the app need not post them. */
+  | { type: 'notices-seen'; notices: readonly RecorderNotice['type'][] }
 
 // ---- writing down ---------------------------------------------------------------
 

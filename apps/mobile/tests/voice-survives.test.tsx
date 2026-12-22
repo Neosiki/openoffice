@@ -445,3 +445,22 @@ describe('a note that is opened as the app begins', () => {
     expect(command('mobile_voice_tidy')).toEqual([])
   })
 })
+
+describe('a recording that ended without the app', () => {
+  it('opens as the note it is when it was taken for broken off', async () => {
+    await openApp()
+    await record(4_000)
+    const session = phone.session!
+    await act(async () => phone.finish('person'))
+    phone.news = []
+    phone.interrupted = session
+
+    await openApp()
+    await until(() => text().includes('녹음이 끊겼습니다'))
+    await press('이어서 녹음')
+    await until(() => byId('editor-header'))
+    expect(text()).not.toContain('녹음을 시작하지 못했습니다')
+    expect(phone.interrupted).toBeNull()
+    expect(phone.folders).toEqual([session])
+  })
+})

@@ -16,6 +16,7 @@ import type {
   HearNote,
   ImportState,
   RecorderNews,
+  RecorderNotice,
   RecorderRequest,
   RecorderState,
   RecorderStatus,
@@ -170,6 +171,15 @@ export class VoicePhone {
     this.tell('recorder')
   }
 
+  /** The recorder has something to tell. All but a change of microphone stand until they are over. */
+  notify(notice: RecorderNotice): void {
+    if (!this.status) throw new Error('nothing is recorded')
+    this.news.push(notice)
+    const others = this.status.notices.filter(({ type }) => type !== notice.type)
+    const notices = notice.type === 'switched' ? others : [...others, notice]
+    this.record(this.status.durationMs, { notices })
+  }
+
   /** The recorder died and will not come back by itself. */
   breakOff(): void {
     const { session, status } = this
@@ -306,7 +316,11 @@ export class VoicePhone {
       }
       case 'mobile_voice_begin': {
         const { session, resume } = args.what as { session: string; resume?: boolean }
-        if (resume) this.interrupted = null
+        if (resume) {
+          const { state } = this.json<{ state: string }>(`${session}/session.json`) ?? {}
+          if (state === 'finished') throw 'closed'
+          this.interrupted = null
+        }
         this.session = session
         this.metering = false
         this.status = {
