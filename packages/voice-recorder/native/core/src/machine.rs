@@ -962,8 +962,11 @@ impl Machine {
             if self.zeros > patience_ms * PER_MS && !self.told_no_sound {
                 self.told_no_sound = true;
                 self.notify(Notice::NoSound);
-                // There is nothing to lose by trying the other one now.
-                self.chosen_at = self.chosen_at.map(|t| t.min(at.boot_ms));
+                // There is nothing to lose by trying the other one now, and then every minute.
+                if let Some(t) = &mut self.chosen_at {
+                    *t = at.boot_ms.min(*t);
+                    self.chosen_wait = self.limits.chosen_retry_ms;
+                }
             }
         } else {
             self.zeros = 0;

@@ -2561,6 +2561,22 @@ fn zeros_of_a_default_that_moved_give_way_to_the_one_that_is_back() {
     assert_eq!((s.ms, &s.opens[..]), (60_000, &[Some("a".into())][..]));
 }
 
+/// Also when the wait had grown while the other one was heard.
+#[test]
+fn while_nothing_is_heard_the_wait_is_a_minute_again() {
+    let mut s = default_put_aside();
+    play(&mut s, 60 * MINUTE, &["b"]);
+    assert!(s.opens.len() < 10);
+    s.zero = true;
+    play(&mut s, MINUTE + 200, &["b"]);
+    assert!(s.notices.contains(&Notice::NoSound));
+    for _ in 0..5 {
+        s.clear();
+        play(&mut s, MINUTE, &["b"]);
+        assert_eq!((&s.opens[..], &s.beside[..]), (&[None][..], &[true][..]));
+    }
+}
+
 #[test]
 fn the_default_microphone_by_its_own_name_is_not_opened_twice() {
     // It did not open as the default, and did by its name.
