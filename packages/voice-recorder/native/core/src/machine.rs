@@ -379,10 +379,11 @@ pub enum Take {
     },
 }
 
-/// The chosen microphone, or the system's default if none is, being tried beside a
-/// running one.
+/// Another microphone being tried beside the running one: the chosen one, or the system's default if
+/// none is, or any other while nothing is heard (see [`Machine::deaf`]).
 struct Trial {
     number: u64,
+    asked: Option<String>,
     since: i64,
     device: Option<Device>,
     /// Milliseconds of each that it gave.
@@ -492,6 +493,8 @@ pub struct Machine {
     /// When to try the chosen one beside another, and how long to wait after.
     chosen_at: Option<i64>,
     chosen_wait: i64,
+    /// While nothing is heard: those still to try beside it, one after another, the next one last.
+    round: Vec<Option<String>>,
     chosen_since: Option<i64>,
     held_since: i64,
     pace: Option<Pace>,
@@ -610,6 +613,7 @@ impl Machine {
             named: false,
             chosen_at: None,
             chosen_wait,
+            round: Vec::new(),
             chosen_since: None,
             held_since: now.boot_ms,
             pace: None,
@@ -863,7 +867,7 @@ impl Machine {
         Take::Yes { skip_ms: 0 }
     }
 
-    /// Sound of the chosen microphone beside the running one. `true` when it has
+    /// Sound of the microphone tried beside the running one. `true` when it has
     /// proved itself and is the stream in use from this piece on.
     fn trial_won(&mut self, length_ms: i64, all_zero: bool) -> bool {
         let Some(trial) = &mut self.trial else {
@@ -888,15 +892,16 @@ impl Machine {
         });
         self.previous = 0;
         self.current = trial.number;
-        self.asked.clone_from(&self.chosen);
         self.first_sound = None;
         self.opened_again = None;
         self.fresh = true;
-        self.on_chosen = true;
+        self.on_chosen = trial.asked == self.chosen;
+        self.chosen_at = None;
         self.worked = None;
         self.named = trial.device.is_some();
-        let chosen = self.chosen.as_ref().map(|id| self.describe(id));
-        self.device = trial.device.or(chosen);
+        let asked = trial.asked.as_ref().map(|id| self.describe(id));
+        self.device = trial.device.or(asked);
+        self.asked = trial.asked;
         true
     }
 
@@ -962,7 +967,11 @@ impl Machine {
             if self.zeros > patience_ms * PER_MS && !self.told_no_sound {
                 self.told_no_sound = true;
                 self.notify(Notice::NoSound);
-                // There is nothing to lose by trying the other one now, and then every minute.
+                // There is nothing to lose by trying the others now, and then every minute.
+                self.round.clear();
+                if self.deaf() {
+                    self.chosen_at.get_or_insert(at.boot_ms);
+                }
                 if let Some(t) = &mut self.chosen_at {
                     *t = at.boot_ms.min(*t);
                     self.chosen_wait = self.limits.chosen_retry_ms;
@@ -1272,15 +1281,30 @@ impl Machine {
     /// one does not open. Nor for the wanted one when a try of it beside this one is planned: that
     /// costs no sound.
     fn knows_better(&self) -> bool {
-        fn id<'a>(m: &'a Machine, d: &'a Option<String>) -> Option<&'a String> {
-            d.as_ref().or_else(|| m.default_id())
-        }
-        let gave = |d| id(self, d).is_some_and(|id| self.gave_sound.contains(id));
+        let gave = |d| self.id(d).is_some_and(|id| self.gave_sound.contains(id));
         let tries = !self.on_chosen && self.chosen_at.is_some();
-        let planned = |d| tries && id(self, d) == id(self, &self.chosen);
+        let planned = |d| tries && self.id(d) == self.id(&self.chosen);
         let better = |d| gave(d) && !planned(d) && !self.tried.contains(d);
         let [asked, own] = self.in_use();
         !self.rested && !gave(&own) && self.candidates().iter().any(|d| *d != asked && better(d))
+    }
+
+    /// The person was told that nothing is heard, and the microphone in use has never given real sound:
+    /// it stands in for another one, or for one that was heard. The wanted one that is silent from the
+    /// beginning may be muted on purpose, and nothing takes its place.
+    fn deaf(&self) -> bool {
+        self.told_no_sound && !self.proven && (!self.on_wanted() || !self.gave_sound.is_empty())
+    }
+
+    /// The default may have been asked for by its own name.
+    fn on_wanted(&self) -> bool {
+        self.on_chosen
+            || self.chosen.is_none() && self.device.as_ref().map(|d| &d.id) == self.default_id()
+    }
+
+    /// The name of one that was asked for, also of the default.
+    fn id<'a>(&'a self, asked: &'a Option<String>) -> Option<&'a String> {
+        asked.as_ref().or_else(|| self.default_id())
     }
 
     fn default_id(&self) -> Option<&String> {
@@ -1327,10 +1351,48 @@ impl Machine {
         self.ask_for(device, false);
     }
 
+    /// Asks for the wanted microphone beside the one in use. While nothing is heard also for each of
+    /// the others, one after another: the next one when this one has not proved itself.
+    fn try_beside(&mut self, now_ms: i64) {
+        let begins = self.round.is_empty() || !self.deaf();
+        if begins {
+            self.round = if self.deaf() {
+                self.candidates()
+            } else {
+                vec![self.chosen.clone()]
+            };
+            self.round.reverse();
+            self.chosen_at = None;
+        }
+        let [asked, own] = self.in_use();
+        let mut round = std::mem::take(&mut self.round);
+        // Not the one in use, nor the default by its own name as well. But the default may be another
+        // one by now than the one that was opened as the default.
+        round.retain(|d| {
+            let twice = self.chosen.is_none() && d.is_some() && d.as_ref() == self.default_id();
+            !twice && self.id(d) != self.id(&own) && (d.is_none() || *d != asked)
+        });
+        let next = round.pop();
+        self.round = round;
+        let Some(next) = next else {
+            return;
+        };
+        if begins {
+            // Not ever later while the one in use gives nothing.
+            if !self.told_no_sound {
+                let longest = self.limits.chosen_retry_ms * 16;
+                self.chosen_wait = (self.chosen_wait * 2).min(longest);
+            }
+            self.chosen_at = Some(now_ms + self.chosen_wait);
+        }
+        self.ask_for(next, true);
+    }
+
     fn ask_for(&mut self, device: Option<String>, keep_current: bool) {
         self.number += 1;
         self.trial = keep_current.then_some(Trial {
             number: self.number,
+            asked: device.clone(),
             since: self.seen.boot_ms,
             device: None,
             sound: 0,
@@ -1389,24 +1451,24 @@ impl Machine {
         }
     }
 
-    /// Another microphone records: when to try the chosen one again.
+    /// Another microphone records, or nothing is heard: when to try the chosen one, or the others.
     fn plan_chosen(&mut self, now_ms: i64) {
-        // The default may have been asked for by its own name.
-        let is_default =
-            self.chosen.is_none() && self.device.as_ref().map(|d| &d.id) == self.default_id();
-        if self.on_chosen || is_default {
-            self.chosen_at = None;
+        let wanted = self.on_wanted();
+        if wanted {
             self.worked = None;
             // One that works for a moment and dies is not tried ever faster.
             let since = *self.chosen_since.get_or_insert(now_ms);
             if now_ms - since >= self.limits.chosen_retry_ms {
                 self.chosen_wait = self.limits.chosen_retry_ms;
             }
-            return;
+        } else {
+            self.chosen_since = None;
         }
-        self.chosen_since = None;
-        if (self.devices.as_ref()).is_none_or(|l| self.wanted(l).is_some()) {
+        let there = |l| self.wanted(l).is_some();
+        if self.deaf() || !wanted && self.devices.as_deref().is_none_or(there) {
             self.chosen_at.get_or_insert(now_ms + self.chosen_wait);
+        } else {
+            self.chosen_at = None;
         }
     }
 
@@ -1771,17 +1833,11 @@ impl Machine {
                 }
                 if silent > self.limits.stall_ms {
                     self.stopped(now);
-                } else if self.trial.is_none() && self.chosen_at.is_some_and(|t| now_ms >= t) {
-                    self.chosen_at = None;
-                    if !self.on_chosen {
-                        // Not ever later while the one in use gives nothing.
-                        if !self.told_no_sound {
-                            let longest = self.limits.chosen_retry_ms * 16;
-                            self.chosen_wait = (self.chosen_wait * 2).min(longest);
-                        }
-                        self.chosen_at = Some(now_ms + self.chosen_wait);
-                        self.ask_for(self.chosen.clone(), true);
-                    }
+                } else if self.trial.is_none()
+                    && (self.chosen_at.is_some_and(|t| now_ms >= t)
+                        || self.deaf() && !self.round.is_empty())
+                {
+                    self.try_beside(now_ms);
                 }
             }
             Mic::Opening(since)
