@@ -244,7 +244,14 @@ export class VoiceService {
    * has to say first that it neither runs nor may go on.
    */
   async hasOpenEnd(key: NoteKey): Promise<boolean> {
-    for (const { name, note } of await this.closedNote().doc.partsOf(key)) {
+    const own = 'session' in key ? await this.folders.readNote(key.session) : null
+    const parts = await this.closedNote().doc.partsOf(key)
+    // That has read the note file. Whoever loads the note later gets the file as it is then.
+    const path = own?.base ? ('path' in own.base ? own.base.path : null) : own?.savedPath
+    if (path) void this.leaveCopy({ path })
+    // The note file may not have been readable just now, and be so when the note is loaded.
+    const alike = own ? (await this.folders.list()).filter(({ note }) => note.id === own.id) : []
+    for (const { name, note } of [...parts, ...alike]) {
       if (await this.isUnended(name, note)) return true
     }
     return false
