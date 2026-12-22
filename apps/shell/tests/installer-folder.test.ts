@@ -61,6 +61,16 @@ describe('the folder the app is installed in', () => {
     )
   })
 
+  // The install record's folder comes in $R0. Read after $R0 was written, every
+  // install looked unsafe, and each update went one folder deeper.
+  it('reads the folder it is asked about before it writes to a register', () => {
+    const lines = statements(macro(nsh, 'GenOfficeMayRemove'))
+    const read = lines.indexOf('StrCpy $R1 "${FOLDER}"')
+    expect(read).toBeGreaterThan(0)
+    expect(lines.slice(1, read).every((line) => line.startsWith('Push '))).toBe(true)
+    expect(lines.slice(read + 1).join('\n')).not.toContain('${FOLDER}')
+  })
+
   it('knows the folders that others share', () => {
     const shared = macro(nsh, 'GenOfficeIsUnshared')
     for (const folder of [

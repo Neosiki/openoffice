@@ -319,6 +319,8 @@ jobs:
           Wait-App "a document, by $command"
           Write-Output "a document opens by $command"
 
+          # an update takes the old files away and stays where the app is
+          'old' | Set-Content "$folder\stale.txt"
           $before = (Get-App).Count
           $second = Start-Process $setup -ArgumentList '/S', "/D=$folder" -Wait -PassThru
           Start-Sleep 3
@@ -326,6 +328,10 @@ jobs:
           Write-Output "installed over a running app: exit $($second.ExitCode), processes $before -> $after"
           if ($second.ExitCode -ne 0 -or $after -ne 0 -or -not (Test-Path "$folder\IeumOffice.exe")) { throw 'installing over a running app does not work' }
           if ($beside.HasExited) { throw 'installing ended a program of the folder beside it' }
+          if (Test-Path "$folder\IeumOffice") { throw 'the update went one folder deeper' }
+          if (Test-Path "$folder\stale.txt") { throw 'the update did not remove the old installation' }
+          $places = @(Get-ChildItem HKCU:\Software | ForEach-Object { (Get-ItemProperty $_.PSPath -ErrorAction SilentlyContinue).InstallLocation } | Where-Object { $_ -like '*IeumOffice*' })
+          if ($places.Count -ne 1 -or $places[0] -ne $folder) { throw "the install record says: $($places -join ', ')" }
 
           Start-Process "$folder\IeumOffice.exe"
           Wait-App 'after it was installed over'

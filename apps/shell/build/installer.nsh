@@ -593,12 +593,16 @@ FunctionEnd
 ; that others share, else 0. Every folder this installer makes is such a one.
 !macro GenOfficeMayRemove FOLDER
   Push $R0
-  !insertmacro GenOfficeIsUnshared "${FOLDER}"
+  Push $R1
+  ; ${FOLDER} may be $R0 itself: it is read before anything is written there
+  StrCpy $R1 "${FOLDER}"
+  !insertmacro GenOfficeIsUnshared $R1
   StrCpy $R0 $R5
-  !insertmacro GenOfficeNamesApp "${FOLDER}"
+  !insertmacro GenOfficeNamesApp $R1
   ${If} $R0 == 0
     StrCpy $R5 0
   ${EndIf}
+  Pop $R1
   Pop $R0
 !macroend
 
