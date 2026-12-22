@@ -8,13 +8,17 @@
 // Paste puts the copy on the page in view at the same place (pulled inside the page when it would
 // stick out); a tap on another page with nothing picked offers [Paste] there. The clipboard stays
 // in app memory while the app runs, across documents.
+//
+// A loop drawn before the file's saved strokes were read picks the pending ones at once and is
+// tried again when the read arrives, unless something else was done meanwhile.
 import '../lasso/lasso.css'
 import { isInkEngineReady } from '@genoffice/ink-engine'
-import { useEffect, useState, useSyncExternalStore } from 'react'
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { HIGHLIGHTER_WIDTHS } from '../../../../../../../../pdf/src/renderer/ink/ink-prefs'
 import type { SavedFreeTextRead } from '../../../../../../../../pdf/src/shared/saved-annots'
 import { useBackLayer } from '../../../../../shell/backStack'
 import type { PdfFeatureContext, PdfFeaturePage } from '../../../edit/types'
+import type { PdfOpenedDocument } from '../../../view'
 import type { Rgb } from '../../draw/drawGeometry'
 import { freeTextBoxesOn } from '../../text/freeTextModel'
 import { fingerDrawsWith } from '../../../../shared/penInput'
@@ -53,6 +57,13 @@ interface PasteSpot {
   readonly at: [number, number]
 }
 
+/** A loop drawn before its page's saved strokes were read. */
+interface EarlyLoop {
+  readonly model: PdfOpenedDocument
+  readonly pageIndex: number
+  readonly loop: readonly number[]
+}
+
 /** A width step of the menu for a pen, or the hand highlighter's width at the same place. */
 export function lassoWidthFor(step: number, highlighter: boolean): number {
   if (!highlighter) return INK_WIDTHS[step] ?? INK_WIDTHS[0]!
@@ -75,6 +86,7 @@ function useLasso(ctx: PdfFeatureContext): InkToolChrome {
   const { services, t, edits, ink } = ctx
   const [picked, setPicked] = useState<Picked | null>(null)
   const [pasteSpot, setPasteSpot] = useState<PasteSpot | null>(null)
+  const [early, setEarly] = useState<EarlyLoop | null>(null)
   const clip = useSyncExternalStore(
     lassoClipboard.subscribe,
     lassoClipboard.get,
@@ -110,14 +122,17 @@ function useLasso(ctx: PdfFeatureContext): InkToolChrome {
     if (on) return
     setPicked(null)
     setPasteSpot(null)
+    setEarly(null)
   }, [on])
   useBackLayer(on && (picked !== null || pasteSpot !== null), () => {
     setPicked(null)
     setPasteSpot(null)
+    setEarly(null)
   })
 
   /** Runs one action's batch (one undo step) and picks what it left; whether it changed anything. */
   const run = (plan: LassoPlan, pageIndex: number): boolean => {
+    setEarly(null)
     if (plan.refused > 0) services.showToast({ message: t('pdfInkLassoHasReplies'), tone: 'info' })
     if (plan.ops.length === 0) return false
     const result = services.dispatch(plan.ops)
@@ -138,14 +153,34 @@ function useLasso(ctx: PdfFeatureContext): InkToolChrome {
     if (!isEmptySelection(sel)) act(page, sel)
   }
 
-  const onLoop = (pageIndex: number, loop: number[]) => {
-    setPasteSpot(null)
-    if (!isInkEngineReady()) return
+  const pick = (pageIndex: number, loop: readonly number[]) => {
     const keys = pickLasso(pageOf(pageIndex), loop)
     setPicked(keys.length > 0 ? { pageIndex, keys: new Set(keys) } : null)
   }
 
+  const onLoop = (pageIndex: number, loop: number[]) => {
+    setPasteSpot(null)
+    if (!isInkEngineReady()) return
+    pick(pageIndex, loop)
+    const read = layer.savedOn(pageIndex) !== undefined
+    if (!read) layer.readSaved([pageIndex])
+    setEarly(read ? null : { model: ctx.model, pageIndex, loop })
+  }
+
+  // a save's reload is another document: a loop of the old one is not for it
+  const loopReady =
+    early !== null && (early.model !== ctx.model || layer.savedOn(early.pageIndex) !== undefined)
+  const pickEarlyRef = useRef(() => {})
+  pickEarlyRef.current = () => {
+    if (early && early.model === ctx.model) pick(early.pageIndex, early.loop)
+    setEarly(null)
+  }
+  useEffect(() => {
+    if (loopReady) pickEarlyRef.current()
+  }, [loopReady])
+
   const onTap = (pageIndex: number, at: [number, number]) => {
+    setEarly(null)
     setPicked(null)
     setPasteSpot(lassoClipboard.get() ? { pageIndex, at } : null)
   }

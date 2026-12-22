@@ -15,6 +15,9 @@ export const es = {
   pdfInkPagesMarginRemove: 'Quitar margen',
   pdfInkPagesRemoveAsk: 'En el margen: {list}. ¿Eliminarlos y reducir la página?',
   pdfInkPagesRemoveConfirm: 'Eliminar y reducir',
+  pdfInkPagesReplaceAsk:
+    'Con el nuevo margen, esto queda fuera de la página: {list}. ¿Eliminarlo y cambiar el margen?',
+  pdfInkPagesReplaceConfirm: 'Eliminar y cambiar',
   pdfInkPagesRemoveBlocked:
     'El margen contiene elementos que no se pueden eliminar aquí ({list}), así que se mantiene.',
   pdfInkPagesListJoin: ', ',
@@ -27,7 +30,6 @@ export const es = {
   pdfInkPagesCountLink: 'enlaces: {n}',
   pdfInkPagesCountOther: 'otras anotaciones: {n}',
   pdfInkPagesCountFormField: 'campos de formulario: {n}',
-  pdfInkPagesRemovePending: 'Este margen se quitará al guardar',
   pdfInkPagesReadFailed: 'No se pudo leer el contenido del margen.',
   pdfInkPagesReading: 'Revisando el margen',
   pdfInkPagesNoteAdd: 'Insertar página de notas después',

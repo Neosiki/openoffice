@@ -9,6 +9,7 @@ export const wasm_lasso_select: (a: number, b: number, c: number, d: number, e: 
 export const wasm_plan_groups: (a: number, b: number, c: number, d: number) => [number, number, number, number];
 export const wasm_recognize_shape: (a: number, b: number, c: number, d: number) => [number, number];
 export const wasm_simplify_indices: (a: number, b: number, c: number, d: number) => [number, number];
+export const wasm_simplify_stroke: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => [number, number, number, number];
 export const wasm_smooth_stroke: (a: number, b: number, c: number, d: number, e: number) => [number, number, number, number];
 export const wasm_straight_line: (a: number, b: number) => [number, number];
 export const wasm_stroke_outline: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number, number];
@@ -19,6 +20,7 @@ export const wasmsmoother_extend: (a: number, b: number, c: number, d: number, e
 export const wasmsmoother_finish: (a: number, b: number, c: number, d: number, e: number) => [number, number];
 export const wasmsmoother_new: (a: number, b: number, c: number) => [number, number, number];
 export const wasmsmoother_predict: (a: number) => [number, number];
+export const wasmsmoother_replaced: (a: number) => number;
 export const __wbindgen_externrefs: WebAssembly.Table;
 export const __wbindgen_malloc: (a: number, b: number) => number;
 export const __wbindgen_realloc: (a: number, b: number, c: number, d: number) => number;

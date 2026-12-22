@@ -21,7 +21,11 @@ import {
   type LocalAnnotMove,
 } from '../../../../../../../../pdf/src/renderer/edit-state'
 import type { DrawingInput, InkTool } from '../../../../../../../../pdf/src/shared/ipc'
-import type { SavedEditableAnnot } from '../../../../../../../../pdf/src/shared/saved-annots'
+import {
+  rewriteInkTool,
+  type SavedEditableAnnot,
+  type SavedShapeRead,
+} from '../../../../../../../../pdf/src/shared/saved-annots'
 import type { Rgb } from '../../draw/drawGeometry'
 
 /** Who paints a stroke (see the file head). */
@@ -49,10 +53,18 @@ export interface InkStrokeItem {
   readonly widths?: readonly number[]
   /** Fountain pen: the filled outline of the stroke as written. */
   readonly outline?: readonly number[]
+  /** Arrow heads, each a line [x, y, …] through the tip. */
+  readonly heads?: readonly (readonly number[])[]
+  /** A measuring line's text, shown at its middle. */
+  readonly label?: string
+  /** The inside of a saved closed shape, when it is filled. */
+  readonly fill?: Rgb
+  /** A saved shape without a line of its own (`color` then only stands in for picking). */
+  readonly unstroked?: boolean
   /** The pen; shapes and other apps' strokes are 'ballpoint'. */
   readonly tool: InkTool
   readonly color: Rgb
-  /** See-through stroke (a highlighter), 0–1. */
+  /** See-through stroke (a highlighter) or shape, 0–1. */
   readonly opacity?: number
   /** This app's handwriting (spec S12 verdict); every pending drawing is. */
   readonly ours: boolean
@@ -94,6 +106,31 @@ const closedPoints = (flat: readonly number[]): number[] =>
 
 const shifted = (flat: readonly number[], dx: number, dy: number): number[] =>
   dx === 0 && dy === 0 ? [...flat] : flat.map((v, i) => v + (i % 2 === 0 ? dx : dy))
+
+/** An arrow's head at `tip`, as the shape layer and the save draw it (DrawPageLayer.tsx). */
+function arrowHead(from: XY, tip: XY, width: number): number[] {
+  const ang = Math.atan2(tip[1] - from[1], tip[0] - from[0])
+  const len = Math.max(9, width * 4.5)
+  const side = (off: number) => [
+    tip[0] - len * Math.cos(ang + off),
+    tip[1] - len * Math.sin(ang + off),
+  ]
+  return [...side(-0.45), ...tip, ...side(0.45)]
+}
+
+/** Whether a line-ending name (/LE) is an arrow head. */
+export const isArrowEnding = (name: string | undefined): boolean => name?.includes('Arrow') ?? false
+
+/** The arrow heads of a saved line or polyline whose points are `flat`. */
+function savedHeads(a: SavedShapeRead, flat: readonly number[]): number[][] {
+  if (flat.length < 4) return []
+  const at = (i: number): XY => [flat[i]!, flat[i + 1]!]
+  const last = flat.length - 2
+  const heads: number[][] = []
+  if (isArrowEnding(a.lineEndings?.[0])) heads.push(arrowHead(at(2), at(0), a.width))
+  if (isArrowEnding(a.lineEndings?.[1])) heads.push(arrowHead(at(last - 2), at(last), a.width))
+  return heads
+}
 
 // ── pending drawings ────────────────────────────────────────────────────────
 
@@ -138,13 +175,14 @@ function pendingItemsOf(d: LocalDrawing): readonly InkStrokeItem[] {
       break
     case 'line':
     case 'arrow':
+    case 'measure':
       points = [...input.from, ...input.to]
       break
     case 'polygon':
       points = closedPoints(input.vertices.flat())
       break
     default:
-      // notes, links, images, text boxes, measurements and carets are not strokes
+      // notes, links, images, text boxes and carets are not strokes
       return []
   }
   return [
@@ -155,6 +193,7 @@ function pendingItemsOf(d: LocalDrawing): readonly InkStrokeItem[] {
       kind: 'shape',
       points,
       width: input.width,
+      ...(input.kind === 'arrow' ? { heads: [arrowHead(input.from, input.to, input.width)] } : {}),
       tool: 'ballpoint',
       color: input.color,
       protected: false,
@@ -186,7 +225,7 @@ function savedItemsOf(a: SavedEditableAnnot, dx: number, dy: number): readonly I
   }
   if (a.type === 'freetext') return []
   if (a.type === 'ink') {
-    const tool: InkTool = a.ours ? a.tool : a.inkHighlight ? 'highlighter' : 'ballpoint'
+    const tool = rewriteInkTool(a)
     const opacity = a.opacity ?? (tool === 'highlighter' ? INK_HIGHLIGHTER_OPACITY : undefined)
     return a.paths.map((path, i): InkStrokeItem => ({
       ...base,
@@ -210,14 +249,22 @@ function savedItemsOf(a: SavedEditableAnnot, dx: number, dy: number): readonly I
         : a.type === 'polygon'
           ? closedPoints(a.points)
           : [...a.points]
+  const shown = shifted(points, dx, dy)
+  const heads = savedHeads(a, shown)
+  // /IC of a line or polyline fills its line endings, not a shape
+  const fill = a.type === 'line' || a.type === 'polyline' ? null : a.interiorColor
   return [
     {
       ...base,
       key: `s:${id}/0`,
       pathIndex: 0,
       kind: 'shape',
-      points: shifted(points, dx, dy),
+      points: shown,
       width: a.width,
+      ...(heads.length > 0 ? { heads } : {}),
+      ...(a.measure && a.contents ? { label: a.contents } : {}),
+      ...(fill ? { fill } : {}),
+      ...(a.color === null || a.width <= 0 ? { unstroked: true } : {}),
       tool: 'ballpoint',
       // a shape without a stroke colour draws nothing of its own outline; black stands in for picking
       color: a.color ?? [0, 0, 0],

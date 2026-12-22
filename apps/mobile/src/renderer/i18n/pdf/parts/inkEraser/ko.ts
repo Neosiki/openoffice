@@ -9,4 +9,5 @@ export const ko = {
   pdfInkEraserFilterPen: '펜만',
   pdfInkEraserFilterHighlighter: '형광펜만',
   pdfInkEraserMemoSkipped: '메모가 달린 형광펜은 눌러서 지우세요',
+  pdfInkEraserRepliedWhole: '답글이 달린 필기는 통째로 지워집니다',
 } as const satisfies Record<keyof typeof zh, string>

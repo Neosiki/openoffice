@@ -901,6 +901,48 @@ describe('annot feature in the frame', () => {
     expect(edit.services.getEdits().markups).toEqual([])
   })
 
+  it('ends the paint too when the second finger lands off the page', async () => {
+    const { doc, edit } = await startDoc(await textPdf(['Hello world', 'Second page']))
+    const host = mountWorkspace(doc)
+    const { surface, scale } = await openTool(host)
+    drag(surface, scale, 'touch', [42, 404], [110, 404], false)
+    expect(previews(host).length).toBeGreaterThan(0)
+    const ground = host.querySelector('.m-pdf-scroll')!
+    firePointer(ground, 'pointerdown', 'touch', 300, 300, 8)
+    expect(previews(host).length).toBe(0)
+    firePointer(surface, 'pointerup', 'touch', ...client(scale, [110, 404]))
+    firePointer(ground, 'pointerup', 'touch', 300, 300, 8)
+    await wait(30)
+    expect(edit.services.getEdits().markups).toEqual([])
+  })
+
+  it('leaves a pen that starts beside the text to scroll the page; one on text paints', async () => {
+    const { doc, edit } = await startDoc(await densePdf())
+    const host = mountWorkspace(doc)
+    const { surface, scale } = await openTool(host)
+    /** Whether the page's code stops the browser from scrolling with the pen's touch. */
+    const held = (type: string) => {
+      const e = new Event(type, { bubbles: true, cancelable: true })
+      const own = [{ identifier: 3 }]
+      Object.defineProperty(e, 'touches', { value: own })
+      Object.defineProperty(e, 'changedTouches', { value: own })
+      surface.dispatchEvent(e)
+      return e.defaultPrevented
+    }
+    firePointer(surface, 'pointerdown', 'pen', ...client(scale, [20, 250]))
+    expect(held('touchstart')).toBe(false)
+    firePointer(surface, 'pointermove', 'pen', ...client(scale, [20, 220]))
+    expect(held('touchmove')).toBe(false)
+    firePointer(surface, 'pointercancel', 'pen', ...client(scale, [20, 220]))
+
+    firePointer(surface, 'pointerdown', 'pen', ...client(scale, [65, 473]))
+    expect(held('touchstart')).toBe(true)
+    firePointer(surface, 'pointermove', 'pen', ...client(scale, [120, 400]))
+    expect(held('touchmove')).toBe(true)
+    firePointer(surface, 'pointerup', 'pen', ...client(scale, [120, 400]))
+    await settle(() => edit.services.getEdits().markups.length === 1)
+  })
+
   // palm rejection through the shared pen router (spec S4, S16 6)
   it('keeps a pen paint when a palm lands on the page during it', async () => {
     const { doc, edit } = await startDoc(await textPdf(['Hello world']))

@@ -9,4 +9,5 @@ export const fr = {
   pdfInkEraserFilterPen: 'Stylos seulement',
   pdfInkEraserFilterHighlighter: 'Surligneurs seulement',
   pdfInkEraserMemoSkipped: 'Touchez un surlignage avec note pour le supprimer',
+  pdfInkEraserRepliedWhole: 'L’écriture qui a reçu des réponses est toujours supprimée en entier',
 } as const satisfies Record<keyof typeof zh, string>

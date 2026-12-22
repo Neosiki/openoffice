@@ -7,6 +7,7 @@ import type { LocalTextEdit, LocalTextInsert } from './text-edit-preview'
 import type {
   AnnotDeleteInput,
   BlankPageInput,
+  DrawingInput,
   FormFieldInput,
   FormWidgetEditInput,
   FormValueInput,
@@ -134,6 +135,10 @@ export function savedAnnotsInUse(s: EditSnapshot): Map<string, 'delete' | 'move'
   return keys
 }
 
+/** Whether a pending drawing is half of a rewrite whose delete is one of `deleteIds` */
+export const replacesSaved = (d: DrawingInput, deleteIds: ReadonlySet<string>): boolean =>
+  'replaces' in d && d.replaces !== undefined && deleteIds.has(d.replaces)
+
 /**
  * The save request entry of a pending delete of a saved drawn annotation (rewrite key
  * and FreeText contents included); null for markups and notes, whose entries the
@@ -150,6 +155,33 @@ export function drawnAnnotDeleteInput(d: LocalAnnotDelete): AnnotDeleteInput | n
     ...(a.contents !== undefined ? { contents: a.contents } : {}),
     ...(d.replaceKey !== undefined ? { replaceKey: d.replaceKey } : {}),
   }
+}
+
+/**
+ * The saved annotations a page's live preview picture leaves out: the deleted (or
+ * rewritten) ones, and the moved ones, which the edit layer shows at their new place. The
+ * picture lies over the page bitmap, so one it still drew would show at its old place again.
+ */
+export function previewExcludedAnnots(
+  pageIndex: number,
+  s: Pick<EditSnapshot, 'annotDeletes' | 'annotMoves'>,
+): AnnotDeleteInput[] {
+  return [...s.annotDeletes, ...(s.annotMoves ?? [])]
+    .map((x) => x.annot)
+    .filter((a) => a.pageIndex === pageIndex)
+    .map((a) => ({
+      pageIndex: a.pageIndex,
+      objNum: a.objNum,
+      subtype: a.type,
+      rect: a.rect,
+      ...(isSavedDrawnAnnot(a)
+        ? a.contents !== undefined
+          ? { contents: a.contents }
+          : {}
+        : 'contents' in a
+          ? { contents: a.contents, quadPoints: a.quadPoints }
+          : {}),
+    }))
 }
 
 /** Pending in-place content edit of a note comment saved in the file.
@@ -204,14 +236,23 @@ export interface EditSnapshot {
     subtracts exactly this instead of wiping all edit state, so anything the user did
     while the write was in flight stays pending on the reloaded document. */
 export interface SavedSnapshot {
-  markupIds: Set<string>
+  /** Pending text markups as they were sent */
+  markupsWritten: LocalMarkup[]
   annotDeleteIds: Set<string>
+  /** Pending deletes this save did (not the rewrites it had to skip): what they held is gone */
+  annotDeletesWritten: LocalAnnotDelete[]
+  /** Pending moves of saved annotations this save took along, and the ones it did (not the
+      ones it skipped): later changes of the same annotations start from there */
+  annotMoveIds: Set<string>
+  annotMovesWritten: LocalAnnotMove[]
   noteEditIds: Set<string>
   /** objNum → /Contents this save wrote via noteEdits. A re-edit of the same note made
       while the write was in flight still carries the pre-save on-disk text as its match
       key; the post-save subtraction retargets it to what the file now says. */
   noteEditWritten: Map<number, string>
   drawingIds: Set<string>
+  /** The same drawings as they were sent: one that differs by now changed during the save */
+  drawingsWritten: LocalDrawing[]
   textEditIds: Set<string>
   textInsertIds: Set<string>
   imageEditIds: Set<string>

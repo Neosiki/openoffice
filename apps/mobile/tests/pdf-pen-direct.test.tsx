@@ -27,8 +27,13 @@ import {
 import { setEngineAssetLoader } from '../src/renderer/editors/pdf/engine/assets'
 import { setSharedPdfEngine } from '../src/renderer/editors/pdf/engine'
 import { createInThreadPdfEngine } from '../src/renderer/editors/pdf/engine/inThread'
+import { linkedNoteOps } from '../src/renderer/editors/pdf/features/annot/noteLink'
 import { saveInkSettings, DEFAULT_INK_SETTINGS } from '../src/renderer/editors/pdf/features/ink'
-import { savePenPrefs } from '../src/renderer/editors/shared/penInput'
+import {
+  NATIVE_PEN_ERASER_EVENT,
+  nativePenEraserActive,
+  savePenPrefs,
+} from '../src/renderer/editors/shared/penInput'
 import type { PdfOpenedDocument } from '../src/renderer/editors/pdf/view/model'
 import { openPdfModel } from '../src/renderer/editors/pdf/view/openPdf'
 import { pcUnlockProbe } from '../src/renderer/editors/pdf/view/pcEngineHooks'
@@ -70,9 +75,32 @@ function pointer(
   return event
 }
 
+/** The Android app says the pen's side button is held (its events carry no button bits). */
+const nativeButton = (active: boolean) =>
+  act(
+    () =>
+      void window.dispatchEvent(new CustomEvent(NATIVE_PEN_ERASER_EVENT, { detail: { active } })),
+  )
+
+/** One straight pen stroke in small steps. */
+function write(id: number, from: [number, number], to: [number, number], half?: () => void) {
+  pointer(page0(), 'pointerdown', id, 'pen', from)
+  for (let i = 1; i <= 10; i++) {
+    const t = i / 10
+    pointer(page0(), 'pointermove', id, 'pen', [
+      from[0] + (to[0] - from[0]) * t,
+      from[1] + (to[1] - from[1]) * t,
+    ])
+    if (i === 5) half?.()
+  }
+  pointer(page0(), 'pointerup', id, 'pen', to)
+}
+
 // ── fixtures ────────────────────────────────────────────────────────────────
 
-async function pdf(opts: { link?: boolean; field?: boolean } = {}): Promise<Uint8Array> {
+async function pdf(
+  opts: { link?: boolean; field?: boolean; memo?: boolean } = {},
+): Promise<Uint8Array> {
   const doc = await PDFDocument.create()
   const font = await doc.embedFont(StandardFonts.Helvetica)
   const page = doc.addPage([400, 500])
@@ -88,6 +116,18 @@ async function pdf(opts: { link?: boolean; field?: boolean } = {}): Promise<Uint
       }),
     )
     page.node.set(PDFName.of('Annots'), doc.context.obj([link]))
+  }
+  if (opts.memo) {
+    const memo = doc.context.register(
+      doc.context.obj({
+        Type: 'Annot',
+        Subtype: 'Text',
+        Rect: [200, 200, 220, 220],
+        Contents: PDFString.of('read me'),
+        NM: PDFString.of('memo-1'),
+      }),
+    )
+    page.node.set(PDFName.of('Annots'), doc.context.obj([memo]))
   }
   if (opts.field) {
     doc.getForm().createTextField('name').addToPage(page, { x: 40, y: 300, width: 200, height: 24 })
@@ -282,6 +322,7 @@ beforeEach(() => {
 })
 
 afterEach(async () => {
+  nativeButton(false)
   for (const { root, host } of roots.splice(0)) {
     act(() => root.unmount())
     host.remove()
@@ -508,6 +549,124 @@ describe('a pen in view mode', () => {
   })
 })
 
+describe('the pen’s side button in view mode (Android tells it apart from the events)', () => {
+  /** A stroke across the page, then back to view mode. */
+  async function written() {
+    const started = await startDoc(await pdf())
+    mountView(started.doc)
+    await settle()
+    write(1, [40, 300], [240, 300])
+    await settle()
+    expect(inks(started.edit)).toHaveLength(1)
+    act(() => setHarnessMode('view'))
+    await settle()
+    return started
+  }
+
+  it('neither erases nor enters edit mode', async () => {
+    const { edit } = await written()
+    nativeButton(true)
+    write(2, [140, 250], [140, 350])
+    await settle()
+    expect(currentMode).toBe('view')
+    expect(inks(edit)).toHaveLength(1)
+  })
+
+  it('gives the press up when it is pressed before the pen moved on', async () => {
+    const { edit } = await written()
+    pointer(page0(), 'pointerdown', 2, 'pen', [140, 250])
+    pointer(page0(), 'pointermove', 2, 'pen', [141, 252])
+    nativeButton(true)
+    pointer(page0(), 'pointermove', 2, 'pen', [140, 300])
+    pointer(page0(), 'pointerup', 2, 'pen', [140, 350])
+    // and a press lifted with it held leaves no dot
+    nativeButton(false)
+    pointer(page0(), 'pointerdown', 3, 'pen', [300, 100])
+    nativeButton(true)
+    pointer(page0(), 'pointerup', 3, 'pen', [300, 100])
+    await settle()
+    expect(currentMode).toBe('view')
+    expect(inks(edit)).toHaveLength(1)
+  })
+
+  it('erases from where it is pressed once the stroke is written, as in edit mode', async () => {
+    const { edit } = await written()
+    // written down to y = 250, then the button: the old stroke at y = 300 goes
+    write(2, [140, 200], [140, 340], () => nativeButton(true))
+    await settle()
+    expect(currentMode).toBe('edit')
+    const left = inks(edit) as Ink[]
+    expect(left).toHaveLength(1)
+    const ys = left[0]!.paths[0]!.filter((_, i) => i % 2 === 1)
+    expect(ys[0]!).toBeCloseTo(300, 0)
+    // what was drawn before the button stays, or goes under the eraser that starts at its end
+    expect(Math.min(...ys)).toBeGreaterThan(210)
+  })
+})
+
+describe('a memo in view mode', () => {
+  it('opens at a pen tap and nothing is written; a stroke from it is written', async () => {
+    const { doc, edit } = await startDoc(await pdf({ memo: true }))
+    mountView(doc)
+    await vi.waitFor(() => expect(document.querySelector('.m-pdf-annot-pin')).not.toBeNull())
+    const pin = document.querySelector<HTMLElement>('.m-pdf-annot-pin')!
+    const clicks = vi.fn()
+    pin.addEventListener('click', clicks)
+    pointer(pin, 'pointerdown', 4, 'pen', [210, 290])
+    pointer(pin, 'pointerup', 4, 'pen', [210, 290])
+    await settle()
+    expect(clicks).toHaveBeenCalledTimes(1)
+    expect(currentMode).toBe('view')
+    expect(inks(edit)).toHaveLength(0)
+    expect(document.querySelector('[role="dialog"]')!.textContent).toContain('read me')
+
+    pointer(pin, 'pointerdown', 5, 'pen', [210, 290])
+    // (the pins leave the page with the pen on: the later events are the page's)
+    pointer(page0(), 'pointermove', 5, 'pen', [240, 300])
+    pointer(page0(), 'pointerup', 5, 'pen', [260, 300])
+    await settle()
+    expect(clicks).toHaveBeenCalledTimes(1)
+    expect(currentMode).toBe('edit')
+    expect(inks(edit)).toHaveLength(1)
+  })
+})
+
+describe('a highlight with a memo in view mode', () => {
+  it('opens the memo at a pen tap, as at a finger’s, and nothing is written', async () => {
+    const { doc, edit } = await startDoc(await pdf())
+    edit.services.dispatch(
+      linkedNoteOps({
+        world: { edits: edit.store.getSnapshot(), saved: () => [] },
+        pageIndex: 0,
+        quads: [[150, 220, 250, 220, 150, 200, 250, 200]],
+        noteId: edit.services.newId(),
+        contents: 'read me',
+        author: '',
+        now: 0,
+        page: { pw: 400 },
+      }),
+    )
+    mountView(doc)
+    await settle()
+    const scale = Number.parseFloat(page0().style.width) / 400
+    const on: [number, number] = [200 * scale, 290 * scale]
+    const dialog = () => document.querySelector('[role="dialog"]')
+    const written = () => inks(edit).filter((d) => d.kind === 'ink')
+    pointer(page0(), 'pointerdown', 4, 'pen', on)
+    pointer(page0(), 'pointerup', 4, 'pen', on)
+    await settle()
+    expect(dialog()!.textContent).toContain('read me')
+    expect(currentMode).toBe('view')
+    expect(written()).toHaveLength(0)
+
+    // a stroke from the same place is written, a tap beside it is a dot
+    write(5, on, [on[0] + 60, on[1]])
+    await settle()
+    expect(currentMode).toBe('edit')
+    expect(written()).toHaveLength(1)
+  })
+})
+
 // ── the first-time hint ─────────────────────────────────────────────────────
 
 describe('the view-mode pen hint', () => {
@@ -574,6 +733,117 @@ describe('createPenDirectWriter', () => {
     }
     return { e, calls }
   }
+
+  /**
+   * A page in a scroller 700 px high; edit mode puts a bar of `bar` px above it. `content` is the
+   * height of the page column. Scrolling stops at the content, as in a browser.
+   */
+  function stage(content: number, bar: number) {
+    const scroller = document.createElement('div')
+    scroller.className = 'm-pdf-scroll'
+    const column = document.createElement('div')
+    column.className = 'm-pdf-pages'
+    column.style.height = `${content}px`
+    const page = document.createElement('div')
+    column.appendChild(page)
+    scroller.appendChild(column)
+    document.body.appendChild(scroller)
+    const height = () => Number.parseFloat(column.style.height)
+    let top = 0
+    let shift = 0
+    const most = () => Math.max(0, height() - 700)
+    Object.defineProperty(scroller, 'clientHeight', { get: () => 700 })
+    Object.defineProperty(column, 'offsetHeight', { get: height })
+    Object.defineProperty(scroller, 'scrollTop', {
+      get: () => Math.min(top, most()),
+      set: (v: number) => {
+        top = Math.min(Math.max(v, 0), most())
+      },
+    })
+    const box = () => new DOMRect(0, 60 + shift - scroller.scrollTop, 400, 300)
+    page.getBoundingClientRect = box
+    const drawn: { type: string; y: number }[] = []
+    const surface = document.createElement('div')
+    surface.className = 'm-pdf-ink-write'
+    for (const type of ['pointerdown', 'pointermove', 'pointerup'])
+      surface.addEventListener(type, (e) =>
+        drawn.push({ type, y: (e as PointerEvent).clientY - box().top }),
+      )
+    return {
+      page,
+      surface,
+      drawn,
+      column,
+      scroller,
+      /** Edit mode drew: the bar above and the surface on the page. */
+      enterEdit() {
+        shift = bar
+        page.appendChild(surface)
+      },
+    }
+  }
+
+  it.each([
+    ['shorter than the screen', 320],
+    ['barely longer than the screen', 720],
+    ['long', 9000],
+  ])('keeps the first stroke in one piece in a document %s', (_name, content) => {
+    vi.useFakeTimers()
+    try {
+      const s = stage(content, 56)
+      const { e } = env()
+      const writer = createPenDirectWriter(e)
+      const down = new PointerEvent('pointerdown', {
+        pointerId: 1,
+        pointerType: 'pen',
+        button: 0,
+        clientX: 50,
+        clientY: 260,
+      })
+      writer.pageDown(down, s.page, 0)
+      pointer(s.page, 'pointermove', 1, 'pen', [80, 260])
+      s.enterEdit()
+      writer.flush()
+      pointer(s.surface, 'pointermove', 1, 'pen', [120, 260])
+      pointer(s.surface, 'pointerup', 1, 'pen', [160, 260])
+      // a level stroke stays level on the page, across the switch and to the very end
+      expect(s.drawn.map((d) => d.type)).toEqual([
+        'pointerdown',
+        'pointermove',
+        'pointermove',
+        'pointerup',
+      ])
+      for (const d of s.drawn) expect(d.y).toBeCloseTo(200, 6)
+      // the room lent to the scroller is gone once the pen is up
+      vi.runAllTimers()
+      expect(s.column.style.height).toBe(`${content}px`)
+      expect(writer.busy()).toBe(false)
+      s.scroller.remove()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('replays what was kept with the side button as it was then, not as it is now', () => {
+    const s = stage(9000, 0)
+    const { e } = env()
+    const writer = createPenDirectWriter(e)
+    const states: boolean[] = []
+    for (const type of ['pointerdown', 'pointermove'])
+      s.surface.addEventListener(type, () => states.push(nativePenEraserActive()))
+    const down = new PointerEvent('pointerdown', { pointerId: 1, pointerType: 'pen', button: 0 })
+    writer.pageDown(down, s.page, 0)
+    pointer(s.page, 'pointermove', 1, 'pen', [80, 0])
+    // pressed in the moment edit mode takes to draw
+    nativeButton(true)
+    pointer(s.page, 'pointermove', 1, 'pen', [90, 0])
+    s.enterEdit()
+    writer.flush()
+    expect(states).toEqual([false, false, true])
+    expect(nativePenEraserActive()).toBe(true)
+    writer.dispose()
+    s.scroller.remove()
+  })
 
   it('gives a held press to the text selection when it finds a word, and writes when not', () => {
     vi.useFakeTimers()

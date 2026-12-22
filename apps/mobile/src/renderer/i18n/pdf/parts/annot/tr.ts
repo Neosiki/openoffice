@@ -20,7 +20,6 @@ export const tr = {
   pdfAnnotAreaNotice: 'Bu sayfada metin yok, bu yüzden sürükleme bir dikdörtgen boyar.',
   pdfAnnotAreaKindNotice: 'Metin olmayan yerler vurgulanır.',
   pdfAnnotViewActionDropped: 'Düzenleme açılmadığı için işaretleme yapılamadı. Yeniden dokunun.',
-  pdfAnnotCloseBar: 'Kapat',
   pdfAnnotStripLabel: 'İşareti düzenle',
   pdfAnnotStripAuthor: '{name} tarafından işaretlendi',
   pdfAnnotAddNote: 'Not ekle',

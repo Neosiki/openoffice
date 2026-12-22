@@ -29,6 +29,7 @@ import { fingerDrawsWith } from '../../../../shared/penInput'
 import { shownPageSlots } from '../../../edit/shownPages'
 import type { PdfFeatureContext, PdfFeaturePage } from '../../../edit/types'
 import { isStrokeDrawing } from '../../draw/drawGeometry'
+import { freeTextBoxesOn } from '../../text/freeTextModel'
 import type { EraserOptions } from '../eraser/erasePlan'
 import { loadEraserOptions } from '../eraser/eraserPrefs'
 import { useInkEraser } from '../eraser/useInkEraser'
@@ -131,11 +132,13 @@ function useZoomWriting(ctx: PdfFeatureContext): InkToolChrome {
   // the pages as shown: unsaved note pages in their place (their geometry comes from pageGeom too)
   const pageCount = model.pages.length
   const { blankPages, order, deleted } = edits
-  const shown = useMemo(
-    () =>
-      shownPageSlots({ blankPages, order, deleted }, pageCount)?.order ??
-      Array.from({ length: pageCount }, (_, i) => i),
+  const slots = useMemo(
+    () => shownPageSlots({ blankPages, order, deleted }, pageCount),
     [blankPages, order, deleted, pageCount],
+  )
+  const shown = useMemo(
+    () => slots?.order ?? Array.from({ length: pageCount }, (_, i) => i),
+    [slots, pageCount],
   )
   const at =
     place && shown.includes(place.pageIndex) && !deleted.has(place.pageIndex) ? place : null
@@ -163,7 +166,8 @@ function useZoomWriting(ctx: PdfFeatureContext): InkToolChrome {
     )
   }, [open, strip, at, shown, deleted, viewer, pageGeomOf, zoom])
 
-  // the latest state for strokes and drags that outlive a render
+  // The latest state for strokes and drags that outlive a render. Nothing moves or resizes the
+  // box while a pen is down (`router.penDown`): the stroke is placed by the box when it ends.
   const latest = useRef({ ctx, box, place: at, strip, zoom: z, pageSize, shown, deleted })
   useLayoutEffect(() => {
     latest.current = { ctx, box, place: at, strip, zoom: z, pageSize, shown, deleted }
@@ -172,7 +176,7 @@ function useZoomWriting(ctx: PdfFeatureContext): InkToolChrome {
   /** The box moves on (spec S10); a new page is brought into view. */
   const advance = useCallback(() => {
     const { ctx: c, box: b, place: p, pageSize: size } = latest.current
-    if (!b || !p || !size) return
+    if (!b || !p || !size || c.ink.router.penDown()) return
     const nextIndex = zoomNextPage(latest.current.shown, latest.current.deleted, b.pageIndex)
     const nextPage = nextIndex !== null ? pageViewSize(c.pageGeom(nextIndex)) : null
     const step = advancePlace(b, p.lineStartX, size, {
@@ -205,6 +209,11 @@ function useZoomWriting(ctx: PdfFeatureContext): InkToolChrome {
     [advance],
   )
 
+  const onEngineFailed = useCallback(() => {
+    const { services, t: say } = latest.current.ctx
+    services.showToast({ message: say('pdfInkEngineFailed'), tone: 'error' })
+  }, [])
+
   // the tool re-renders with every edit step, so this follows the history
   const canUndo = ctx.services.canUndo()
   const undo = () => {
@@ -218,6 +227,27 @@ function useZoomWriting(ctx: PdfFeatureContext): InkToolChrome {
         ? NO_DRAWINGS
         : edits.drawings.filter((d) => d.input.pageIndex === boxPage && isStrokeDrawing(d)),
     [edits.drawings, boxPage],
+  )
+  // what else the page shows of the unsaved edits: the strip shows it too, or it would be written
+  // over, or erased, unseen
+  const savedOnBox = boxPage < 0 ? undefined : inkLayer.savedOn(boxPage)
+  const others = useMemo(
+    () => ({
+      markups: edits.markups.filter((m) => m.pageIndex === boxPage),
+      textInserts: edits.textInserts.filter((i) => i.input.pageIndex === boxPage),
+      textEdits: edits.textEdits.filter((e) => e.input.pageIndex === boxPage),
+      textBoxes: freeTextBoxesOn(
+        boxPage,
+        edits,
+        (savedOnBox ?? []).filter((a) => a.type === 'freetext'),
+      ),
+      signatures: edits.drawings.flatMap(({ id, input: d }) =>
+        d.kind === 'image' && d.pageIndex === boxPage
+          ? [{ id, image: d.image, rect: d.rect, pageIndex: d.pageIndex }]
+          : [],
+      ),
+    }),
+    [edits, boxPage, savedOnBox],
   )
   // saved annotations a pending delete, rewrite or move holds leave the picture, as on the page
   const hidden = useMemo(
@@ -252,6 +282,8 @@ function useZoomWriting(ctx: PdfFeatureContext): InkToolChrome {
       zoom: z,
       advanceRatio: ZOOM_ADVANCE_RATIO,
       hiddenAnnotIds: hidden,
+      pendingPage: slots?.pending.get(box.pageIndex) ?? null,
+      ...others,
       painted: canvasInkItems(inkLayer.strokesOn(box.pageIndex)),
       drawings,
       pen: { tool: preset.kind, color: preset.color, width: preset.width },
@@ -260,6 +292,7 @@ function useZoomWriting(ctx: PdfFeatureContext): InkToolChrome {
       fingerDraws: fingerDrawsWith(ink.penPrefs),
       router: ink.router,
       onStroke,
+      onEngineFailed,
       eraser,
       eraserOptions,
     }
@@ -275,11 +308,12 @@ function useZoomWriting(ctx: PdfFeatureContext): InkToolChrome {
 
   const onDrag = (start: ZoomBox, dx: number, dy: number) => {
     const size = latest.current.pageSize
-    if (size) setPlace(dragPlace(start, dx, dy, size))
+    if (size && !latest.current.ctx.ink.router.penDown()) setPlace(dragPlace(start, dx, dy, size))
   }
   const onDrop = (clientX: number, clientY: number, gx: number, gy: number) => {
     const { ctx: c, box: b, strip: s, shown: list, deleted: gone } = latest.current
     const hit = pageAt(clientX, clientY)
+    if (c.ink.router.penDown()) return
     if (!hit || !b || !s || hit.index === b.pageIndex) return
     // a note page takes the box too; a page marked for deletion takes no writing
     if (!list.includes(hit.index) || gone.has(hit.index)) return
@@ -299,8 +333,8 @@ function useZoomWriting(ctx: PdfFeatureContext): InkToolChrome {
     setPlace({ pageIndex: hit.index, x: moved.x, y: moved.y, lineStartX: moved.x })
   }
   const onResize = (start: ZoomBox, dx: number, dy: number, done: boolean) => {
-    const { strip: s, pageSize: size } = latest.current
-    if (!s || !size) return
+    const { ctx: c, strip: s, pageSize: size } = latest.current
+    if (!s || !size || c.ink.router.penDown()) return
     const next = resizeZoom(start, dx, dy, s, size)
     setZoom(next)
     if (done) saveZoom(next)

@@ -20,7 +20,6 @@ export const vi = {
   pdfAnnotAreaNotice: 'Trang này không có chữ nên kéo sẽ tô thành hình chữ nhật.',
   pdfAnnotAreaKindNotice: 'Chỗ không có chữ sẽ được tô đánh dấu.',
   pdfAnnotViewActionDropped: 'Chưa chuyển sang chế độ sửa nên chưa tô được. Hãy chạm lại.',
-  pdfAnnotCloseBar: 'Đóng',
   pdfAnnotStripLabel: 'Sửa đánh dấu',
   pdfAnnotStripAuthor: 'Do {name} đánh dấu',
   pdfAnnotAddNote: 'Thêm ghi chú',

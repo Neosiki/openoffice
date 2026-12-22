@@ -3,6 +3,7 @@ import type { PointerEvent as ReactPointerEvent, ReactElement } from 'react'
 import { pdfToView, viewToPdf } from './annotations'
 import type { PageGeom } from './annotations'
 import { FreeTextSvg } from './ink/FreeTextSvg'
+import { highlighterTargetPx, isHighlighterDrawing } from './ink/ink-pick'
 import type { DrawingInput } from '../shared/ipc'
 
 export type DrawTool =
@@ -32,7 +33,7 @@ export const INK_LAYER_TOOLS: ReadonlySet<DrawTool> = new Set([
 ])
 
 /** Opacity of the hand highlighter preview: the saved appearance's /CA (ink-annot.ts) */
-const HIGHLIGHTER_PREVIEW_OPACITY = 0.4
+export const HIGHLIGHTER_PREVIEW_OPACITY = 0.4
 
 /** Displayed-pixel box (scaled) */
 interface Box {
@@ -99,6 +100,7 @@ function drawingShape(
     const w = hit ? Math.max(16, 2 * scale * 4) : Math.max(1, 1.5 * scale)
     return (
       <rect
+        className="pdf-draw-ui"
         x={Math.min(ax, bx)}
         y={Math.min(ay, by)}
         width={Math.abs(bx - ax)}
@@ -144,7 +146,12 @@ function drawingShape(
   }
   if (d.kind === 'freetext') return freeTextShape(d, geom, scale, hit)
   const stroke = hit ? 'transparent' : cssRgb(d.color)
-  const w = hit ? Math.max(16, d.width * scale * 4) : d.width * scale
+  // widths are PDF units: the page's user unit scales them like the coordinates
+  const k = scale * (geom.userUnit ?? 1)
+  const hitWidth = isHighlighterDrawing(d)
+    ? highlighterTargetPx(d.width, k)
+    : Math.max(16, d.width * k * 4)
+  const w = hit ? hitWidth : d.width * k
   if (d.kind === 'ink') {
     // the fountain pen fills the outline its save appearance fills (spec S13)
     if (!hit && d.tool === 'fountain' && d.outlines?.length === d.paths.length) {
@@ -165,18 +172,16 @@ function drawingShape(
         />
       )
     }
-    const highlighter = !hit && d.tool === 'highlighter'
     return (
-      <g
-        opacity={highlighter ? HIGHLIGHTER_PREVIEW_OPACITY : undefined}
-        style={highlighter ? { mixBlendMode: 'multiply' } : undefined}
-      >
+      <g>
         {d.paths.map((path, i) => {
           const pts: string[] = []
           for (let j = 0; j < path.length; j += 2) {
             const [vx, vy] = toView(geom, scale, path[j]!, path[j + 1]!)
             pts.push(`${vx},${vy}`)
           }
+          // a line of one point paints nothing; a zero-length one paints its round cap (a dot)
+          if (pts.length === 1) pts.push(pts[0]!)
           return (
             <polyline
               key={i}
@@ -186,6 +191,8 @@ function drawingShape(
               strokeWidth={w}
               strokeLinecap="round"
               strokeLinejoin="round"
+              // per stroke, not for the group: crossing strokes darken, as in the saved file
+              opacity={!hit && isHighlighterDrawing(d) ? HIGHLIGHTER_PREVIEW_OPACITY : undefined}
             />
           )
         })}
@@ -232,10 +239,10 @@ function drawingShape(
       <text
         key="label"
         x={(fx + tx) / 2}
-        y={(fy + ty) / 2 - 6 * scale}
+        y={(fy + ty) / 2 - 6 * k}
         fill={cssRgb(d.color)}
         stroke="none"
-        fontSize={Math.max(9, 9 * scale)}
+        fontSize={Math.max(9, 9 * k)}
         textAnchor="middle"
       >
         {d.label}
@@ -244,7 +251,7 @@ function drawingShape(
   }
   if (d.kind === 'arrow') {
     const ang = Math.atan2(ty - fy, tx - fx)
-    const len = Math.max(9 * scale, w * 4.5)
+    const len = Math.max(9 * k, w * 4.5)
     for (const [i, off] of [-0.45, 0.45].entries()) {
       head.push(
         <line
@@ -606,8 +613,49 @@ export function DrawLayer({
     return `translate(${r.box.x - k * r.start.x} ${r.box.y - k * r.start.y}) scale(${k})`
   }
 
+  const shape = (d: LocalDrawing): ReactElement | null =>
+    d.input.kind === 'note' ? null : (
+      <g
+        key={d.id}
+        className={`pdf-draw-shape${d.id === selectedId ? ' pdf-draw-selected' : ''}`}
+        transform={
+          drag?.id === d.id
+            ? `translate(${(drag.to[0] - drag.from[0]) * scale} ${(drag.to[1] - drag.from[1]) * scale})`
+            : resize?.id === d.id
+              ? resizeTransform(resize)
+              : undefined
+        }
+        onPointerDown={(e) => shapeDown(e, d.id)}
+        onPointerMove={shapeMove}
+        onPointerUp={shapeUp}
+        onPointerCancel={() => setDrag(null)}
+        style={{
+          // a highlighter stroke lies over the words it marks: until the page's click has picked
+          // it (ink-pick.ts), a press there selects those words
+          pointerEvents:
+            tool || (isHighlighterDrawing(d.input) && d.id !== selectedId)
+              ? 'none'
+              : d.input.kind === 'image' || d.input.kind === 'freetext'
+                ? 'auto'
+                : 'stroke',
+        }}
+      >
+        <title>{selectTitle}</title>
+        {!tool && drawingShape(d.input, geom, scale, true)}
+        {drawingShape(d.input, geom, scale)}
+      </g>
+    )
+  const highlights = drawings.filter((d) => isHighlighterDrawing(d.input))
+
   return (
     <>
+      {/* The highlighter darkens the page like its saved appearance. Blending stops at an svg
+          with a z-index, so its strokes have one of their own, blended as a whole. */}
+      {highlights.length > 0 && (
+        <svg className="pdf-ink-multiply" width={pageWidth * scale} height={pageHeight * scale}>
+          {highlights.map(shape)}
+        </svg>
+      )}
       <svg
         className={`pdf-draw-layer${tool ? ' pdf-draw-active' : ''}`}
         width={pageWidth * scale}
@@ -618,36 +666,11 @@ export function DrawLayer({
         onPointerCancel={onPointerUp}
         onDoubleClick={onDouble}
       >
-        {drawings.map((d) =>
-          d.input.kind === 'note' ? null : (
-            <g
-              key={d.id}
-              className={`pdf-draw-shape${d.id === selectedId ? ' pdf-draw-selected' : ''}`}
-              transform={
-                drag?.id === d.id
-                  ? `translate(${(drag.to[0] - drag.from[0]) * scale} ${(drag.to[1] - drag.from[1]) * scale})`
-                  : resize?.id === d.id
-                    ? resizeTransform(resize)
-                    : undefined
-              }
-              onPointerDown={(e) => shapeDown(e, d.id)}
-              onPointerMove={shapeMove}
-              onPointerUp={shapeUp}
-              onPointerCancel={() => setDrag(null)}
-              style={{
-                pointerEvents: tool
-                  ? 'none'
-                  : d.input.kind === 'image' || d.input.kind === 'freetext'
-                    ? 'auto'
-                    : 'stroke',
-              }}
-            >
-              <title>{selectTitle}</title>
-              {!tool && drawingShape(d.input, geom, scale, true)}
-              {drawingShape(d.input, geom, scale)}
-            </g>
-          ),
-        )}
+        <g className="pdf-doc-ink">
+          {drawings.filter((d) => !isHighlighterDrawing(d.input)).map(shape)}
+          {live && live.kind !== 'link' && drawingShape(live, geom, scale)}
+        </g>
+        {live?.kind === 'link' && drawingShape(live, geom, scale)}
         {/* Corner handles: shown for a selected image, drag to scale (aspect kept) */}
         {!tool &&
           !drag &&
@@ -679,7 +702,6 @@ export function DrawLayer({
               />
             ))
           })()}
-        {live && drawingShape(live, geom, scale)}
         {poly && (
           <>
             {/* Rubber band: placed vertices plus the segment following the cursor */}
@@ -692,7 +714,7 @@ export function DrawLayer({
                 .join(' ')}
               fill="none"
               stroke={cssRgb(color)}
-              strokeWidth={strokeWidth * scale}
+              strokeWidth={strokeWidth * scale * (geom.userUnit ?? 1)}
               strokeLinejoin="round"
               strokeDasharray={`${4 * scale} ${3 * scale}`}
             />

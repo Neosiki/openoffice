@@ -3,6 +3,8 @@
 // rasterized by PC `apps/slides/src/renderer/ink.ts` align at any screen size or zoom level.
 // A pen with its side button held (or its eraser end down) erases whatever the tool is,
 // and goes back to the tool when let go, even mid-stroke (shared rule in `penInput.ts`).
+// A finger may be the first of two (a zoom, an undo tap): it erases only once it moved further
+// than such a tap allows, or lifted alone, and a second finger takes back whatever it began.
 import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react'
 import type { RenderSlide } from '@genoffice/pptx-render'
 import {
@@ -15,7 +17,12 @@ import {
   type InkRaster,
   type InkStroke,
 } from '../../../../../../slides/src/renderer/ink'
-import { isPenEraserSignal, type PenInputRouter } from '../../shared/penInput'
+import {
+  claimFinger,
+  FINGER_SLOP_PX,
+  isPenEraserSignal,
+  type PenInputRouter,
+} from '../../shared/penInput'
 import { PPTX_RENDER_WIDTH_PX } from './pptxDocument'
 import type { PptxInkTool } from './PptxInkSheet'
 
@@ -44,6 +51,8 @@ type Gesture =
       readonly removed: Set<string>
       /** Started by the pen side button or eraser end rather than the [Eraser] tool. */
       readonly bySignal: boolean
+      /** A finger's way so far, while it may still be a tap; null once the press erases. */
+      held: { readonly clientX: number; readonly clientY: number }[] | null
     }
 
 let eraseSeq = 0
@@ -63,6 +72,8 @@ export interface PptxInkLayerProps {
   readonly onStrokeStart?: () => void
   readonly onCommit: (slideIndex: number, raster: InkRaster) => void
   readonly onErase: (slideIndex: number, elementIds: readonly string[], coalesceKey: string) => void
+  /** The press of this key was not meant: what it erased comes back. */
+  readonly onEraseTakenBack: (coalesceKey: string) => void
 }
 
 export function PptxInkLayer({
@@ -80,6 +91,7 @@ export function PptxInkLayer({
   onStrokeStart,
   onCommit,
   onErase,
+  onEraseTakenBack,
 }: PptxInkLayerProps) {
   const svgRef = useRef<SVGSVGElement | null>(null)
   const gestureRef = useRef<Gesture | null>(null)
@@ -90,8 +102,14 @@ export function PptxInkLayer({
 
   const viewHeight = PPTX_RENDER_WIDTH_PX * aspect
 
+  /** Ends the claim of the finger that draws or erases, if one does. */
+  const releaseRef = useRef<(() => void) | null>(null)
+  useEffect(() => () => releaseRef.current?.(), [])
+
   const cancelGesture = () => {
     const prev = gestureRef.current
+    releaseRef.current?.()
+    releaseRef.current = null
     gestureRef.current = null
     setLive(null)
     setSignalErasing(false)
@@ -102,6 +120,13 @@ export function PptxInkLayer({
         // already released
       }
     }
+  }
+
+  /** What the finger began was not meant: a half-made stroke goes, erased ink comes back. */
+  const takeBack = () => {
+    const prev = gestureRef.current
+    cancelGesture()
+    if (prev?.kind === 'erase') onEraseTakenBack(prev.key)
   }
 
   // Drop any half-made stroke when the tool turns off, the slide changes, or a pinch begins
@@ -163,6 +188,25 @@ export function PptxInkLayer({
     if (hitIds.length > 0) onErase(slideIndex, hitIds, gesture.key)
   }
 
+  /** The press goes on through these points: a pen erases at once, a finger once it is no tap. */
+  const eraseThrough = (
+    gesture: Extract<Gesture, { kind: 'erase' }>,
+    points: readonly { readonly clientX: number; readonly clientY: number }[],
+  ) => {
+    let way = points
+    if (gesture.held) {
+      gesture.held.push(...points)
+      way = gesture.held
+      const [first] = way
+      const slid = way.some(
+        (p) => Math.hypot(p.clientX - first!.clientX, p.clientY - first!.clientY) > FINGER_SLOP_PX,
+      )
+      if (!slid) return
+      gesture.held = null
+    }
+    for (const p of way) eraseAt(gesture, p.clientX, p.clientY)
+  }
+
   const commitStroke = (gesture: Extract<Gesture, { kind: 'stroke' }>) => {
     if (gesture.points.length === 0) return
     const stroke: InkStroke = {
@@ -193,10 +237,11 @@ export function PptxInkLayer({
         cssTolerance: pointerType === 'touch' ? ERASE_TOLERANCE_TOUCH : ERASE_TOLERANCE_PRECISE,
         removed: new Set(),
         bySignal: bySignal && tool !== 'eraser',
+        held: pointerType === 'touch' ? [] : null,
       }
       gestureRef.current = gesture
       setSignalErasing(gesture.bySignal)
-      eraseAt(gesture, clientX, clientY)
+      eraseThrough(gesture, [{ clientX, clientY }])
       return
     }
     const { pt } = toSlidePoint(clientX, clientY)
@@ -229,6 +274,11 @@ export function PptxInkLayer({
       return
     }
     if (gestureRef.current !== null) return
+    if (e.pointerType === 'touch') {
+      const release = claimFinger(e.pointerId, takeBack)
+      if (!release) return
+      releaseRef.current = release
+    }
     // Keep non-touch (pen/mouse) isolated from SlideStage; allow touch to bubble so a second
     // finger can still engage SlideStage's two-finger pinch/pan while fingerDraws is on.
     if (e.pointerType !== 'touch' || !fingerDraws) {
@@ -272,7 +322,7 @@ export function PptxInkLayer({
     const coalesced = e.nativeEvent.getCoalescedEvents?.() ?? []
     const events = coalesced.length > 0 ? coalesced : [e.nativeEvent]
     if (gesture.kind === 'erase') {
-      for (const ev of events) eraseAt(gesture, ev.clientX, ev.clientY)
+      eraseThrough(gesture, events)
       return
     }
     let appended = false
@@ -301,11 +351,16 @@ export function PptxInkLayer({
     if (gesture.pointerType !== 'touch') e.stopPropagation()
     cancelGesture()
     if (gesture.kind === 'stroke') commitStroke(gesture)
+    // a finger that lifts alone was a tap on what lies under it
+    else for (const p of gesture.held ?? []) eraseAt(gesture, p.clientX, p.clientY)
   }
 
   const onPointerCancel = (e: ReactPointerEvent<SVGSVGElement>) => {
     router.up(e.pointerId)
-    if (gestureRef.current?.pointerId === e.pointerId) cancelGesture()
+    if (gestureRef.current?.pointerId !== e.pointerId) return
+    // the browser took the finger over; what a pen erased so far stays
+    if (e.pointerType === 'touch') takeBack()
+    else cancelGesture()
   }
 
   return (

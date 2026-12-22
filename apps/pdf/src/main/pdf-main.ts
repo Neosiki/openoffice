@@ -126,6 +126,7 @@ import { writePdfAtomically } from './atomic-write'
 import { pacePdfLib } from './pdf-lib-pace'
 import { confirmSignatureLoss, signatureRisk } from './signature-guard'
 import { imagesToPdfBytes, readImageInfo } from './images-to-pdf'
+import { SavedAnnotsCache } from './saved-annots-cache'
 import { watchDiskFile, type DiskWatch, type DiskWatchDeps } from './disk-watch'
 import {
   copyPdfToPath,
@@ -985,6 +986,19 @@ function stopViewWatch(wcId: number): void {
   diskWatchByWc.delete(wcId)
 }
 
+/** Each view's saved pen, shape and text-box annotations, read once per file version */
+const savedAnnotsCache = new SavedAnnotsCache({
+  version: async (path) => {
+    const { size, mtimeMs } = await stat(path)
+    return `${size}:${mtimeMs}`
+  },
+  readFile: async (path) => new Uint8Array(await readFile(path)),
+  readAll: async (bytes, password) => {
+    const { readAllEditableAnnots } = await import('./read-editable-annots')
+    return readAllEditableAnnots(bytes, password === undefined ? {} : { password })
+  },
+})
+
 /**
  * Write `path` as this view: other views' watchers wait while it is written,
  * and on success this view's record and watcher move to the written bytes, so
@@ -999,6 +1013,7 @@ async function writeOwnFile<T>(wcId: number, path: string, write: () => Promise<
     if (watcher?.path === path) watcher.rebase(docDiskStates.get(wcId)?.get(path) ?? null)
     return result
   } finally {
+    savedAnnotsCache.dropPath(path)
     const left = (ownWritesInFlight.get(path) ?? 1) - 1
     if (left > 0) ownWritesInFlight.set(path, left)
     else ownWritesInFlight.delete(path)
@@ -2328,7 +2343,8 @@ function registerPdfIpc(): void {
   })
 
   // only the view's own files: the ink tools' editable saved annotations of the asked
-  // pages (spec S12), read from the file (or the view's recovery copy), never written
+  // pages (spec S12), read from the file (or the view's recovery copy), never written.
+  // The first question reads every page; the rest are answered from that
   ipcMain.handle(PDF_CHANNELS.savedAnnots, async (e, request: unknown) => {
     const r = (request ?? {}) as { path?: unknown; pages?: unknown; password?: unknown }
     if (!pdfPathGranted(e.sender.id, r.path)) {
@@ -2336,10 +2352,12 @@ function registerPdfIpc(): void {
     }
     if (!Array.isArray(r.pages)) throw new Error('pdf: malformed saved-annots request')
     const pages = r.pages.filter((n): n is number => Number.isInteger(n) && n >= 0)
-    const { readEditableAnnots } = await import('./read-editable-annots')
-    return readEditableAnnots(await viewDocumentBytes(e.sender.id, r.path), pages, {
-      ...(typeof r.password === 'string' ? { password: r.password } : {}),
-    })
+    const copy = recovery.viewBytes(e.sender.id, r.path)
+    return savedAnnotsCache.pages(
+      e.sender.id,
+      { path: r.path, copy, ...(typeof r.password === 'string' ? { password: r.password } : {}) },
+      pages,
+    )
   })
 
   ipcMain.handle(PDF_CHANNELS.listStaticFormFills, async (e, path: unknown) => {
@@ -3530,6 +3548,7 @@ function grantAndTrack(wc: WebContents, openPath?: string | null): void {
     signatureLossAccepted.delete(wcId)
     sliceDigests.delete(wcId)
     stopViewWatch(wcId)
+    savedAnnotsCache.dropView(wcId)
     certEntriesByWc.delete(wcId)
     saveAsTargetByWc.delete(wcId)
     imageTargetByWc.delete(wcId)
@@ -3545,6 +3564,7 @@ function grantAndTrack(wc: WebContents, openPath?: string | null): void {
     dirtyByWc.delete(wcId)
     // the remounted renderer watches again once it has read its file
     stopViewWatch(wcId)
+    savedAnnotsCache.dropView(wcId)
   })
 }
 

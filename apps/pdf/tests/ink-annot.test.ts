@@ -197,6 +197,21 @@ describe('writing a new-format ink annotation', () => {
     expect(read!.widths).toBeUndefined()
   })
 
+  it('paints each highlighter stroke on its own, so crossings darken as on screen', async () => {
+    const paths = [
+      [10, 50, 90, 50],
+      [50, 10, 50, 90],
+      [20, 20],
+      [24, 20],
+    ]
+    const { doc } = await writeAndReopen([
+      { ...base, kind: 'ink', tool: 'highlighter', width: 12, paths },
+    ])
+    const ops = apOf(doc, inkDicts(doc)[0]!).contents.split('\n')
+    expect(ops.filter((op) => op === 'S')).toHaveLength(2)
+    expect(ops.filter((op) => op === 'f')).toHaveLength(2)
+  })
+
   it('writes a group of three strokes as one annotation with a /W entry per path', async () => {
     const paths = [wobble(20, 50), wobble(80, 60), wobble(140, 70)]
     const parts = paths.map((p) => fountainOf(p, 2))

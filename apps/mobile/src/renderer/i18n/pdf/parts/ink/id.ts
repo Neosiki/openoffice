@@ -34,7 +34,6 @@ export const id = {
   pdfInkSmoothingMedium: 'Sedang',
   pdfInkSmoothingHigh: 'Tinggi',
   pdfInkToolZoomWriting: 'Menulis diperbesar',
-  pdfInkToolZoomWritingHint: 'Menulis di kotak yang diperbesar pada halaman',
   pdfInkToolHandHighlighter: 'Stabilo tangan',
   pdfInkToolTextHighlighter: 'Stabilo teks',
   pdfInkToolEraser: 'Penghapus',
@@ -53,4 +52,6 @@ export const id = {
   pdfInkHandHighlighterHint: 'Disimpan di perangkat ini',
   pdfInkSaveSkipped:
     'Sebagian perubahan tulisan tangan, kotak teks, atau margin di halaman {pages} tidak dapat disimpan.',
+  pdfInkEngineFailed:
+    'Mesin tulisan tangan gagal dimuat, jadi goresan itu tidak tersimpan. Coba tulis lagi.',
 } as const satisfies Record<keyof typeof zh, string>

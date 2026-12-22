@@ -30,6 +30,7 @@ export const en = {
     'This font has no glyph for some characters. Pick another font or remove them.',
   inkRedrawOthers: 'Handwriting from other apps will look slightly different.',
   inkMemoSkip: 'To remove a highlight with a memo, click it and delete it.',
+  inkRepliedWhole: 'Handwriting with replies is always deleted whole.',
   inkRewriteSkipped: 'Pen edits on page {pages} could not be saved and were left as they were',
   inkTextBoxSkipped: 'Annotation text boxes on page {pages} could not be saved',
   inkMarginSkipped: 'Margin changes on page {pages} could not be saved',

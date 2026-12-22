@@ -19,6 +19,9 @@ export const id = {
   pdfTextCannotDraw: 'Karakter ini tidak dapat ditambahkan: {chars}',
   pdfTextFontSubstituted: 'Karakter ini akan memakai font lain: {chars}',
   pdfTextScannedPage: 'Halaman ini tidak memiliki teks. Anda hanya dapat menambah teks baru.',
+  pdfTextFailed:
+    'Teks tidak dapat dimasukkan ke dokumen. Yang Anda ketik masih ada; silakan coba lagi.',
+  pdfTextDiscard: 'Buang perubahan',
   pdfTextNoMatch: 'Teks ini tidak dapat diedit: tidak ditemukan di dokumen.',
   pdfTextOverflow: 'Teks yang diedit akan menimpa teks di bawahnya. Perpendek teksnya.',
   pdfTextSelectionEdit: 'Edit teks',

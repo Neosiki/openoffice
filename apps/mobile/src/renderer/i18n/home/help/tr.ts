@@ -75,13 +75,13 @@ export const tr = {
   homeHelpInkBody6:
     'El yazısını seçmek için [Kement] ile çevresini çizin. Seçimi taşımak için sürükleyin; boyutunu değiştirmek veya döndürmek için tutamaçları kullanın. Menüsü rengi ve kalınlığı değiştirir; Kopyala, Kes, Yapıştır ve Sil de içerir.',
   homeHelpInkBody7:
-    '[Metin kutusu] açıkken boş bir yere dokunarak not metin kutusu ekleyin. Kutuyu taşımak için sürükleyin, düzenlemek için dokunun. Belgenin kendi metnine dokunmak o metni yerinde düzenler. Başka bir uygulama kutuyu düzenleyip kendi yazı tipiyle yeniden çizerse ğ, ş, ı gibi Türkçe harfler ve Latin dışı yazılar bozuk görünebilir.',
+    '[Metin kutusu] açıkken boş bir yere dokunarak not metin kutusu ekleyin. Kutuyu taşımak için sürükleyin, düzenlemek için dokunun. Belgenin kendi metnine dokunmak o metni yerinde düzenler. Metin kutusu Korece, temel Latin harfleri ve rakamları kabul eder; ğ, ş, ı gibi Türkçe harfler ve diğer karakterler yazmayı bitirdiğinizde reddedilir.',
   homeHelpInkBody8:
     'Çubuktaki [Büyüterek yaz], sayfadaki bir çerçeve için büyük bir yazma şeridi açar; yeniden dokunursanız kapanır. Oraya yazdıklarınız çerçeveye küçülerek girer; [Sonraki yer] yazmaya devam edeceğiniz yere geçer.',
   homeHelpInkBody9:
     '[Şekiller] en son kullandığınız şekli çizer (başta dikdörtgen); dikdörtgen, daire, çizgi veya ok seçmek için yeniden dokunun. [Kalem menüsü] içinde [Şekil düzeltme] seçeneğini açın; çizdiğiniz şekil sonunda kısa bir an durduğunuzda düzelir. [Parmak dokunuşuyla geri al] seçeneğini açın; iki parmakla dokunarak geri alın, üç parmakla yineleyin.',
   homeHelpInkBody10:
-    'Okuma modunda da yazabilirsiniz: kalemi sayfaya koyun, son kullandığınız araçla yazmaya başlar. Parmaklar yine kaydırır ve yakınlaştırır. Kalemle kısa basmak bağlantıyı açar ya da form alanını doldurmaya başlatır; uzun basmak metin seçer. Sertifikayla imzalanmış belgelere doğrudan yazılmaz; önce [Düzenle] düğmesine dokunun.',
+    'Okuma modunda da yazabilirsiniz: kalemi sayfaya koyun, son kullandığınız kalem veya vurgulayıcıyla yazmaya başlar. Parmaklar yine kaydırır ve yakınlaştırır. Kalemle kısa basmak bağlantıyı açar ya da form alanını doldurmaya başlatır; uzun basmak metin seçer. Sertifikayla imzalanmış belgelere doğrudan yazılmaz; önce [Düzenle] düğmesine dokunun.',
   homeHelpInkBody11:
     '[⋯] > [Sayfaları düzenle] > [Kenar boşluğu ekle] sayfanın sağında veya altında yazacak yer açar; üç genişlik vardır ([Dar], [Orta], [Geniş]) ve [Bu sayfa] ya da [Tüm sayfalar] için uygulanır. Kenar boşluğunda bir şey varsa [Kenar boşluğunu kaldır] önce sorar.',
   homeHelpInkBody12:

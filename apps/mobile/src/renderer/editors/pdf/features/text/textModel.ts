@@ -15,6 +15,7 @@ import type {
   LocalTextEdit,
   LocalTextInsert,
 } from '../../../../../../../pdf/src/renderer/text-edit-preview'
+import { plainFreeText } from '../../../../../../../pdf/src/renderer/ink/ink-text'
 import {
   joinBlockLines,
   measurePt,
@@ -333,14 +334,15 @@ const normRot = (r: number) => ((r % 360) + 360) % 360
 /** The style part of an insert (PC App.tsx textInsertConfig, left-aligned) plus the
     font choice the phone always makes. */
 export function insertStyleOf(d: InsertDraft): Omit<TextInsertInput, 'pageIndex' | 'origin'> {
+  const text = plainFreeText(d.value)
   return {
-    text: d.value,
+    text,
     fontSize: d.fontSize,
     color: hexTo255(d.color),
     font: d.font,
     ...(d.bold ? { bold: true } : {}),
     lineLeading: d.fontSize * 1.2,
-    lineXOffsets: d.value.split('\n').map(() => 0),
+    lineXOffsets: text.split('\n').map(() => 0),
     align: 'left',
   }
 }
@@ -393,7 +395,11 @@ export function editInputOf(
   d: EditDraft,
   pageBlocks: readonly TextBlock[] | undefined,
 ): TextEditInput | 'overflow' {
-  let newText = d.value.trim() === '' ? '' : d.value
+  // pasted tabs and narrow spaces the app fonts lack become plain spaces; the document's own
+  // stay while its own font draws them
+  const plain = (ch: string) =>
+    d.font === undefined && d.oldText.includes(ch) ? ch : plainFreeText(ch)
+  let newText = d.value.trim() === '' ? '' : d.value.replace(/\s|[\u200b\u2060]/g, plain)
   let origin: [number, number] | undefined
   let lineLeading: number | undefined
   let lineXOffsets: number[] | undefined
@@ -493,7 +499,9 @@ export async function uncoverableChars(
   font?: string,
   bold = false,
 ): Promise<string[]> {
-  const chars = uniqueChars(text)
+  // every character but line breaks, as the save counts them (fontCoversText): a special space
+  // no font has would drop the whole text there
+  const chars = [...new Set(text.replace(/[ \r\n]/g, ''))]
   if (chars.length === 0) return []
   if (await canDraw(chars.join(''), font, bold)) return []
   const bad: string[] = []
@@ -540,5 +548,13 @@ export async function predictEditFont(
   return bad.length > 0 ? { kind: 'blocked', chars: bad } : { kind: 'substitute', chars: missing }
 }
 
-/** How offending characters are listed in a message. */
-export const charList = (chars: readonly string[]): string => chars.join(' ')
+const INVISIBLE = /^[\s\p{C}\ufe00-\ufe0f]$/u
+
+/** How offending characters are listed in a message; one that cannot be seen goes by its number. */
+export function charList(chars: readonly string[]): string {
+  const seen = chars.filter((ch) => !INVISIBLE.test(ch))
+  if (seen.length > 0) return seen.join(' ')
+  return chars
+    .map((ch) => `U+${ch.codePointAt(0)!.toString(16).toUpperCase().padStart(4, '0')}`)
+    .join(' ')
+}

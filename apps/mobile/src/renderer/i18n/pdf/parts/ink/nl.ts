@@ -34,7 +34,6 @@ export const nl = {
   pdfInkSmoothingMedium: 'Gemiddeld',
   pdfInkSmoothingHigh: 'Hoog',
   pdfInkToolZoomWriting: 'Vergroot schrijven',
-  pdfInkToolZoomWritingHint: 'Schrijf in een vergroot kader op de pagina',
   pdfInkToolHandHighlighter: 'Handmarkeerstift',
   pdfInkToolTextHighlighter: 'Tekstmarkeerstift',
   pdfInkToolEraser: 'Gum',
@@ -52,4 +51,6 @@ export const nl = {
   pdfInkHandHighlighterHint: 'Wordt op dit apparaat bewaard',
   pdfInkSaveSkipped:
     'Sommige wijzigingen in handschrift, tekstvakken of marges op pagina {pages} konden niet worden opgeslagen.',
+  pdfInkEngineFailed:
+    'De handschriftmodule kon niet worden geladen, dus deze lijn is niet bewaard. Schrijf hem nog een keer.',
 } as const satisfies Record<keyof typeof zh, string>

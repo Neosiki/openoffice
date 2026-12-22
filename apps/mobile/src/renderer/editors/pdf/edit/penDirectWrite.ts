@@ -6,14 +6,22 @@
 //   the tool's page surface is drawn the samples are played to it as the pen's own events (same
 //   pointer id, places, pressures and times), so the first stroke is written whole. Later events
 //   reach the surface directly (it captures the pointer); any that land elsewhere are passed on.
-// - it lifts without moving: on a link the link is followed, on a form field edit mode opens with
-//   the field; anywhere else it is a dot.
+// - it lifts without moving: a link is followed, a memo pin opens its memo, on a form field edit
+//   mode opens with the field; a tap the page itself answers (a highlight that opens its memo) is
+//   that; anywhere else it is a dot.
 // - it stays still for the long-press time: the text selection looks for a word under it. A word
 //   makes it a text selection (nothing is written); no word lets it go on as a stroke.
 //
 // While the pen is held, other touches (a resting palm) neither scroll, zoom nor select, and the
 // pen's own touch sequence does not scroll the page (spec S16 6).
-import { isPenEraserSignal } from '../../shared/penInput'
+//
+// The pen's side button erases only in edit mode (decision 0259 item 34): a pen that comes down
+// with it held is left alone, and one pressed while the press is still only a press gives it up.
+import {
+  isPenEraserSignal,
+  nativePenEraserActive,
+  withNativePenEraser,
+} from '../../shared/penInput'
 import type { PdfPenDirect } from '../view/PdfViewer'
 import { PDF_TEXT_HOLD_MS } from '../view/PdfTextSelection'
 
@@ -47,6 +55,7 @@ export interface PenDirectEnv {
 }
 
 type PressTarget =
+  /** What a short press clicks: a link, or the pin of a memo. */
   | { readonly kind: 'link'; readonly el: HTMLElement }
   | { readonly kind: 'form'; readonly el: HTMLElement }
   | null
@@ -65,6 +74,8 @@ interface Sample {
   readonly button: number
   readonly buttons: number
   readonly timeStamp: number
+  /** The app reported the side button held at that moment (Android). */
+  readonly nativeEraser: boolean
 }
 
 type Phase = 'press' | 'held' | 'switching' | 'form' | 'writing'
@@ -89,6 +100,8 @@ interface Press {
   surface: Element | null
   readonly samples: Sample[]
   timer: unknown
+  /** Puts the page column's height back (`holdScroll`), or null. */
+  letGo: (() => void) | null
 }
 
 const SURFACES: Readonly<Record<PenDirectTool, string>> = {
@@ -103,12 +116,35 @@ function inside(el: Element, x: number, y: number): boolean {
   return r.width > 0 && r.height > 0 && x >= r.left && x <= r.right && y >= r.top && y <= r.bottom
 }
 
-/** The link or form field under a point of the page (fields do not take presses in view mode). */
+/** What a short press opens in view mode by a click: links and memo pins. */
+const CLICK_TARGETS = '.m-pdf-link, .m-pdf-annot-pin'
+
+/** The side button (or eraser end) is held, as the web or the Android app says it. */
+const erases = (event: PointerEvent) => isPenEraserSignal(event) || nativePenEraserActive()
+
+/**
+ * Lets the page column scroll `room` px further than its content, so a page that edit mode pushed
+ * down can be scrolled back under the pen even when the document is shorter than the screen.
+ * Returns what takes the extra height away (the browser then clamps the scroll).
+ */
+function holdScroll(page: HTMLElement, scroller: HTMLElement, room: number): (() => void) | null {
+  const column = page.closest<HTMLElement>('.m-pdf-pages')
+  if (!column) return null
+  const before = column.style.height
+  const held = `${Math.ceil(column.offsetHeight + scroller.clientHeight + room)}px`
+  column.style.height = held
+  return () => {
+    // a new layout (a changed zoom) has set its own height meanwhile
+    if (column.style.height === held) column.style.height = before
+  }
+}
+
+/** The link, memo pin or form field under a point (fields take no presses in view mode). */
 function targetAt(page: HTMLElement, event: PointerEvent): PressTarget {
   const hit = event.target instanceof Element ? event.target : null
   const link =
-    hit?.closest<HTMLElement>('.m-pdf-link') ??
-    [...page.querySelectorAll<HTMLElement>('.m-pdf-link')].find((el) =>
+    hit?.closest<HTMLElement>(CLICK_TARGETS) ??
+    [...page.querySelectorAll<HTMLElement>(CLICK_TARGETS)].find((el) =>
       inside(el, event.clientX, event.clientY),
     )
   if (link) return { kind: 'link', el: link }
@@ -156,6 +192,7 @@ export function createPenDirectWriter(env: PenDirectEnv): PenDirectWriter {
         button: event.button,
         buttons: event.buttons,
         timeStamp: e.timeStamp,
+        nativeEraser: nativePenEraserActive(),
       })
       if (Math.hypot(e.clientX - p.startX, e.clientY - p.startY) > PEN_DIRECT_SLOP_PX) {
         p.moved = true
@@ -178,7 +215,7 @@ export function createPenDirectWriter(env: PenDirectEnv): PenDirectWriter {
     surface.dispatchEvent(event)
   }
 
-  const end = () => {
+  const end = (gone = false) => {
     const p = press
     if (!p) return
     stopTimer(p)
@@ -189,6 +226,12 @@ export function createPenDirectWriter(env: PenDirectEnv): PenDirectWriter {
     window.removeEventListener('pointercancel', onUp, true)
     window.removeEventListener('touchstart', onTouch, true)
     window.removeEventListener('touchmove', onTouch, true)
+    const { letGo } = p
+    if (!letGo) return
+    p.letGo = null
+    // the surface still measures the page for the lift that is being dispatched now
+    if (gone) letGo()
+    else setTimer(letGo, 0)
   }
 
   const beginWriting = (p: Press) => {
@@ -242,6 +285,11 @@ export function createPenDirectWriter(env: PenDirectEnv): PenDirectWriter {
       return
     }
     if (p.phase === 'form') return
+    if (p.phase !== 'switching' && erases(event)) {
+      // still view mode: the side button does nothing there, so this press is not a stroke
+      end()
+      return
+    }
     keep(p, event)
     if (!p.moved) return
     if (p.phase === 'press') beginWriting(p)
@@ -262,8 +310,8 @@ export function createPenDirectWriter(env: PenDirectEnv): PenDirectWriter {
       p.lifted = true
       return
     }
-    if (event.type === 'pointercancel') {
-      // the browser took the pen over: nothing is written
+    if (event.type === 'pointercancel' || (p.phase !== 'switching' && erases(event))) {
+      // the browser took the pen over, or its side button is held: nothing is written
       end()
       return
     }
@@ -273,7 +321,8 @@ export function createPenDirectWriter(env: PenDirectEnv): PenDirectWriter {
     const quick = event.timeStamp - p.startMs < PDF_TEXT_HOLD_MS && p.phase === 'press'
     if (p.target && !p.moved) {
       if (quick && p.target.kind === 'link') {
-        // a short press on a link follows it (the press itself made no click: its touch was held)
+        // a short press follows a link or opens a memo (the press itself made no click: its
+        // touch was held)
         const link = p.target.el
         end()
         link.click()
@@ -288,8 +337,13 @@ export function createPenDirectWriter(env: PenDirectEnv): PenDirectWriter {
       end()
       return
     }
-    // a pen put down and lifted: a dot (spec S4 "dots")
-    beginWriting(p)
+    // a pen put down and lifted: a dot (spec S4 "dots"), unless the page answers this very event
+    // (it says so by preventing its default), which it only hears after this listener
+    stopTimer(p)
+    p.timer = setTimer(() => {
+      if (event.defaultPrevented) end()
+      else beginWriting(p)
+    }, 0)
   }
 
   /** Another pointer while the pen is held: a palm does nothing. */
@@ -341,31 +395,35 @@ export function createPenDirectWriter(env: PenDirectEnv): PenDirectWriter {
     if (scroller) {
       scroller.scrollTop += now.top - p.pageTop
       scroller.scrollLeft += now.left - p.pageLeft
+      // a document that fits the screen cannot scroll: until the pen lifts it may, or the rest of
+      // the stroke would land a bar's height away from its beginning
+      const left = p.page.getBoundingClientRect().top - p.pageTop
+      if (left > 0.5 && !p.lifted) {
+        p.letGo = holdScroll(p.page, scroller, left)
+        scroller.scrollTop += left
+      }
     }
     const box = p.page.getBoundingClientRect()
     p.surface = surface
     p.phase = 'writing'
     for (const s of p.samples) {
-      play(
-        surface,
-        {
-          type: s.type,
-          pointerId: p.pointerId,
-          pointerType: 'pen',
-          isPrimary: true,
-          clientX: box.left + s.dx,
-          clientY: box.top + s.dy,
-          pressure: s.pressure,
-          tiltX: s.tiltX,
-          tiltY: s.tiltY,
-          twist: s.twist,
-          width: s.width,
-          height: s.height,
-          button: s.button,
-          buttons: s.buttons,
-        },
-        s.timeStamp,
-      )
+      const init = {
+        type: s.type,
+        pointerId: p.pointerId,
+        pointerType: 'pen',
+        isPrimary: true,
+        clientX: box.left + s.dx,
+        clientY: box.top + s.dy,
+        pressure: s.pressure,
+        tiltX: s.tiltX,
+        tiltY: s.tiltY,
+        twist: s.twist,
+        width: s.width,
+        height: s.height,
+        button: s.button,
+        buttons: s.buttons,
+      }
+      withNativePenEraser(s.nativeEraser, () => play(surface, init, s.timeStamp))
       // the surface may have ended the press itself (a refused page, a cancelled stroke)
       if (press !== p) return
     }
@@ -388,7 +446,7 @@ export function createPenDirectWriter(env: PenDirectEnv): PenDirectWriter {
     pageDown(event, page, pageIndex) {
       if (event.pointerType !== 'pen' || press || replayed.has(event)) return
       // the main tip only: a side button or an eraser end does what a finger does
-      if (event.button !== 0 || isPenEraserSignal(event)) return
+      if (event.button !== 0 || erases(event)) return
       const verdict = env.verdict(pageIndex)
       if (verdict === 'signed') env.signedNotice()
       if (verdict !== 'write') return
@@ -413,6 +471,7 @@ export function createPenDirectWriter(env: PenDirectEnv): PenDirectWriter {
         surface: null,
         samples: [],
         timer: null,
+        letGo: null,
       }
       press = p
       keep(p, event)
@@ -435,6 +494,6 @@ export function createPenDirectWriter(env: PenDirectEnv): PenDirectWriter {
       else if (p.phase === 'form') openField(p)
     },
     busy: () => press !== null,
-    dispose: end,
+    dispose: () => end(true),
   }
 }

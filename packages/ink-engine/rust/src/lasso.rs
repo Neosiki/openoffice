@@ -1,14 +1,15 @@
 //! The lasso: which targets lie mostly inside a loop drawn around them.
 
 use crate::erase::Target;
-use crate::geom::{Point, point_in_polygon, points_bbox};
+use crate::geom::{Point, point_in_polygon, points_bbox, ring_goes_round};
 
 /// Samples along a stroke, and per side of the grid laid over a box or polygon.
 const PATH_SAMPLES: usize = 64;
 const GRID: usize = 8;
 
 /// Indices of the targets with at least `ratio` (0..1) of themselves inside `ring`: of a
-/// stroke's length, or of a box's or polygon's area. The ring is closed implicitly.
+/// stroke's length, or of a box's or polygon's area. The ring is closed implicitly,
+/// and going round twice is still inside.
 pub fn lasso_select(ring: &[Point], targets: &[Target], ratio: f64) -> Vec<usize> {
     let ring: Vec<Point> = ring.iter().copied().filter(|p| p.is_finite()).collect();
     if ring.len() < 3 {
@@ -59,7 +60,7 @@ fn inside_share(ring: &[Point], target: &Target) -> Option<f64> {
     }
     let inside = samples
         .iter()
-        .filter(|&&p| point_in_polygon(p, ring))
+        .filter(|&&p| ring_goes_round(p, ring))
         .count();
     Some(inside as f64 / samples.len() as f64)
 }

@@ -99,6 +99,36 @@
   pointer-events: none;
 }
 
+/* hand-highlighter strokes, pending and being drawn: an svg of their own, because blending
+   does not reach past a stacking context to the page bitmap */
+.pdf-ink-multiply {
+  position: absolute;
+  left: 0;
+  top: 0;
+  z-index: 4;
+  overflow: visible;
+  pointer-events: none;
+  mix-blend-mode: multiply;
+}
+
+/* Night reading inverts the page bitmap; what the page will hold after the save (strokes,
+   shapes, text boxes) is inverted with it, or black ink would vanish on the dark page.
+   Inverted, a multiplied highlighter is a screened one. */
+.pdf-night .pdf-doc-ink,
+.pdf-night .pdf-ink-textarea {
+  filter: invert(1) hue-rotate(180deg);
+}
+
+.pdf-night .pdf-ink-multiply {
+  filter: invert(1) hue-rotate(180deg);
+  mix-blend-mode: screen;
+}
+
+/* a pending link's box is editor chrome: inverted back to its own color */
+.pdf-night .pdf-doc-ink .pdf-draw-ui {
+  filter: invert(1) hue-rotate(180deg);
+}
+
 .pdf-ink-layer.pdf-ink-active {
   pointer-events: auto;
   touch-action: none;
@@ -218,9 +248,14 @@
   overflow: hidden;
 }
 
-/* an annotation text box opened again: it covers the box it replaces and wraps at its width */
+/* an annotation text box opened again: it covers the box it replaces, in the page's own white
+   whatever the theme, since its text keeps the document's colour */
 .pdf-ink-textarea.is-edit {
-  background: var(--surface);
+  background: var(--pdf-textedit-paper);
+}
+
+/* a box with a width, or one that reached the page edge: its lines wrap as the save writes them */
+.pdf-ink-textarea.wraps {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }

@@ -19,6 +19,9 @@ export const cs = {
   pdfTextCannotDraw: 'Tyto znaky nelze přidat: {chars}',
   pdfTextFontSubstituted: 'Tyto znaky budou zobrazeny jiným písmem: {chars}',
   pdfTextScannedPage: 'Tato stránka neobsahuje text. Můžete pouze přidat nový text.',
+  pdfTextFailed:
+    'Text se nepodařilo vložit do dokumentu. Co jste napsali, zůstalo zachováno; zkuste to znovu.',
+  pdfTextDiscard: 'Zahodit změny',
   pdfTextNoMatch: 'Tento text nelze upravit: v dokumentu nebyl nalezen.',
   pdfTextOverflow: 'Upravený text by překrýval text pod ním. Zkraťte jej.',
   pdfTextSelectionEdit: 'Upravit text',

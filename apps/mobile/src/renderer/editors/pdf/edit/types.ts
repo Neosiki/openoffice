@@ -135,15 +135,41 @@ export type PdfRedactionApplyResult =
   | { readonly ok: true; readonly savedAsNew: boolean; readonly session: MobileDocSession }
   | { readonly ok: false; readonly reason: PdfRedactionFailureReason; readonly message?: string }
 
+/** An open input not in the document yet: a text box being typed in. */
+export interface PdfOpenDraft {
+  /**
+   * Puts it into the document, waiting for a commit already on its way. False when the document
+   * cannot take it: the input stays open with its text, and the person has been told why.
+   */
+  flush(): Promise<boolean>
+  /** What `flush` would write, for a recovery copy: nothing closes and nothing is said. */
+  peek(): Promise<readonly Op[]>
+  /** One step back in what was typed; with none left the unchanged input closes. False when no
+      input is open any more. */
+  undo(): boolean
+  redo(): boolean
+}
+
 /** What the frame lends every feature, also outside rendering (async work). */
 export interface PdfEditServices {
   /** The PC op registry write path: validated as a batch, one undo step, marks the document unsaved. */
   dispatch(ops: Op[], options?: PdfDispatchOptions): PlanResult
   /** The pending edits right now. */
   getEdits(): EditSnapshot
-  /** The app's one undo history (the bar's undo and redo, finger taps, the zoom writing strip). */
+  /**
+   * The app's one undo history (the bar's undo and redo, finger taps, the zoom writing strip).
+   * While a draft is open both act on the draft and leave the document alone.
+   */
   undo(): boolean
   redo(): boolean
+  /**
+   * The step written under this coalesce key was not meant (a second finger landed): it goes
+   * without a redo, and what could be undone and redone before it still can be. False when it is
+   * not the last step.
+   */
+  takeBack(coalesceKey: string): boolean
+  /** Grows with every undo and redo of the document: work held back since an older one is void. */
+  historyMoves(): number
   canUndo(): boolean
   canRedo(): boolean
   /** The open document right now (it is replaced after a save or `reopenFromBytes`). */
@@ -166,9 +192,22 @@ export interface PdfEditServices {
   engine(): PdfEngine
   setRequestExtras(patch: Partial<PdfRequestExtras>): void
   registerOpContext(provider: PdfOpContextProvider): () => void
-  /** An open input not committed yet (a text box being typed in): the document counts as unsaved
-      while it is registered, and save and share await `flush` first. Returns the unregister call. */
-  registerDraft(flush: () => Promise<void>): () => void
+  /** The document counts as unsaved while a draft is registered. Save, share, PDF export and the
+      page organizer flush it first and stop when it is refused. Returns the unregister call: made
+      as the draft closes, so nothing asked right after a flush still counts it. */
+  registerDraft(draft: PdfOpenDraft): () => void
+  /**
+   * A draft that closed without what was typed: Redo opens it again (`reopen`, false when it
+   * cannot) at this place in the history, until the document is changed or another draft opened.
+   */
+  keepClosedDraft(reopen: () => boolean): void
+  /** Puts every open draft into the document; false when one was refused (it said why). Null
+      when none is open, so what waits for nothing can go on in the same tap. */
+  settleDrafts(): Promise<boolean> | null
+  /** The open draft changed (every keystroke): a recovery copy is due again. */
+  draftChanged(): void
+  /** A save is under way: nothing can be put into the document until it ends. */
+  isSaving(): boolean
   /** An id in the PC format for additive ops. */
   newId(): string
   /** Whether any ordinary edit, draft, or restored recovery copy is still unsaved. */
@@ -184,6 +223,8 @@ export interface PdfEditServices {
     options?: PdfRedactionApplyOptions,
   ): Promise<PdfRedactionApplyResult>
   showToast(input: ToastRequest | string): void
+  /** Takes down the toast shown with this id, if it is still shown. */
+  dismissToast(id: string): void
   translate(key: MobileStringKey, params?: Params): string
 }
 

@@ -15,6 +15,9 @@ export const de = {
   pdfInkPagesMarginRemove: 'Rand entfernen',
   pdfInkPagesRemoveAsk: 'Im Rand: {list}. Mitlöschen und Seite verkleinern?',
   pdfInkPagesRemoveConfirm: 'Löschen und verkleinern',
+  pdfInkPagesReplaceAsk:
+    'Mit dem neuen Rand liegt Folgendes außerhalb der Seite: {list}. Löschen und den Rand ändern?',
+  pdfInkPagesReplaceConfirm: 'Löschen und ändern',
   pdfInkPagesRemoveBlocked:
     'Im Rand liegen Elemente, die hier nicht gelöscht werden können ({list}). Der Rand bleibt.',
   pdfInkPagesListJoin: ', ',
@@ -27,7 +30,6 @@ export const de = {
   pdfInkPagesCountLink: 'Links: {n}',
   pdfInkPagesCountOther: 'Andere Anmerkungen: {n}',
   pdfInkPagesCountFormField: 'Formularfelder: {n}',
-  pdfInkPagesRemovePending: 'Dieser Rand entfällt beim Speichern',
   pdfInkPagesReadFailed: 'Der Inhalt des Rands konnte nicht gelesen werden.',
   pdfInkPagesReading: 'Rand wird geprüft',
   pdfInkPagesNoteAdd: 'Notizseite danach einfügen',

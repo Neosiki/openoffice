@@ -14,6 +14,7 @@ import {
   planGroups,
   recognizeShape,
   simplifyIndices,
+  simplifyStroke,
   smoothStroke,
   straightLine,
   strokeOutline,
@@ -56,9 +57,40 @@ describe('ink engine', () => {
     const predicted = smoother.predict()
     expect(predicted.length % 4).toBe(0)
     expect(predicted[predicted.length - 4]).toBeGreaterThan(out[out.length - 4])
-    const end = smoother.finish(200, 0, 1320, 0.5)
-    expect(end[end.length - 4]).toBeCloseTo(200, 0)
+    const { replaced, samples } = smoother.finish(200, 0, 1320, 0.5)
+    expect(samples[samples.length - 4]).toBeCloseTo(200, 9)
+    // together they are the stroke smoothed at once
+    const raw = Array.from({ length: 40 }, (_, i) => [i * 5, 0, 1000 + i * 8, 0.5]).flat()
+    const whole = [...first, ...out].slice(0, (out.length / 4 + 1 - replaced) * 4)
+    expect([...whole, ...samples]).toEqual(
+      Array.from(smoothStroke([...raw, 200, 0, 1320, 0.5], 'medium')),
+    )
     expect(smoother.predict().length).toBe(0)
+    smoother.dispose()
+  })
+
+  it('keeps a small hook at the end of a stroke', () => {
+    // 20 px at 100 px/s and a 6 px hook, sampled at 240 Hz, then the pen rests for 100 ms
+    const [cos, sin] = [Math.cos((165 * Math.PI) / 180), Math.sin((165 * Math.PI) / 180)]
+    const smoother = new InkSmoother('high')
+    const line = [...smoother.begin(0, 0, 0, 0.5)]
+    const fromCorner = () => {
+      let least = Infinity
+      for (let i = 0; i < line.length; i += 4)
+        least = Math.min(least, Math.hypot(line[i] - 20, line[i + 1]))
+      return least
+    }
+    for (let i = 1; i < 87; i++) {
+      const way = Math.min((i * 100) / 240, 26)
+      const [x, y] = way <= 20 ? [way, 0] : [20 + (way - 20) * cos, (way - 20) * sin]
+      line.push(...smoother.extend(x, y, (i * 25) / 6, 0.5))
+    }
+    const shown = fromCorner()
+    const { replaced, samples } = smoother.finish(20 + 6 * cos, 6 * sin, 362.5, 0.5)
+    line.length -= replaced * 4
+    line.push(...samples)
+    expect(fromCorner()).toBeLessThan(shown + 0.5)
+    expect(line[line.length - 4]).toBeCloseTo(20 + 6 * cos, 9)
     smoother.dispose()
   })
 
@@ -88,6 +120,18 @@ describe('ink engine', () => {
   it('simplifies with a stride', () => {
     const points = [0, 0, 0.5, 10, 0, 0.5, 20, 0, 0.5, 20, 10, 0.5, 20, 20, 0.5]
     expect(Array.from(simplifyIndices(points, 3, 0.5))).toEqual([0, 2, 4])
+  })
+
+  it('drops points of a pen stroke, but not where its width changes', () => {
+    const points = [0, 0, 0.1, 10, 0, 1, 20, 0, 1, 30, 0, 1, 40, 0, 0.1]
+    const fountain = { width: 2, tool: 'fountain' as const }
+    expect(simplifyStroke(points, fountain)).toEqual([0, 0, 0.1, 10, 0, 1, 30, 0, 1, 40, 0, 0.1])
+    const ends = [0, 0, 0.1, 40, 0, 0.1]
+    expect(simplifyStroke(points, { ...fountain, usePressure: false })).toEqual(ends)
+    expect(simplifyStroke(points, { width: 2, tool: 'ballpoint' })).toEqual(ends)
+    expect(() => simplifyStroke(points, { width: 2, tool: 'brush' as never })).toThrow(
+      InkEngineError,
+    )
   })
 
   it('recognizes shapes with camel-case fields', () => {

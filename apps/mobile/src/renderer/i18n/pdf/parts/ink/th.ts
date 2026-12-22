@@ -34,7 +34,6 @@ export const th = {
   pdfInkSmoothingMedium: 'ปานกลาง',
   pdfInkSmoothingHigh: 'สูง',
   pdfInkToolZoomWriting: 'เขียนแบบขยาย',
-  pdfInkToolZoomWritingHint: 'เขียนในกรอบที่ขยายบนหน้า',
   pdfInkToolHandHighlighter: 'ปากกาเน้นข้อความแบบมือ',
   pdfInkToolTextHighlighter: 'ปากกาเน้นข้อความบนตัวอักษร',
   pdfInkToolEraser: 'ยางลบ',
@@ -52,4 +51,6 @@ export const th = {
   pdfInkHandHighlighterHint: 'จดจำไว้ในอุปกรณ์นี้',
   pdfInkSaveSkipped:
     'บันทึกการเปลี่ยนแปลงลายมือ กล่องข้อความ หรือระยะขอบบางส่วนในหน้า {pages} ไม่ได้',
+  pdfInkEngineFailed:
+    'โหลดระบบเขียนด้วยลายมือไม่สำเร็จ เส้นที่เพิ่งเขียนจึงไม่ถูกเก็บไว้ ลองเขียนอีกครั้ง',
 } as const satisfies Record<keyof typeof zh, string>

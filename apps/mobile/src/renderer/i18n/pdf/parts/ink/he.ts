@@ -34,7 +34,6 @@ export const he = {
   pdfInkSmoothingMedium: 'בינונית',
   pdfInkSmoothingHigh: 'גבוהה',
   pdfInkToolZoomWriting: 'כתיבה מוגדלת',
-  pdfInkToolZoomWritingHint: 'כתבו בתוך מסגרת מוגדלת בעמוד',
   pdfInkToolHandHighlighter: 'מרקר ידני',
   pdfInkToolTextHighlighter: 'מרקר טקסט',
   pdfInkToolEraser: 'מחק',
@@ -51,4 +50,6 @@ export const he = {
     'המסמך חתום באישור דיגיטלי, ולכן העט לא כותב מיד. כדי לכתוב, הקישו על [ערוך].',
   pdfInkHandHighlighterHint: 'נשמר במכשיר הזה',
   pdfInkSaveSkipped: 'לא ניתן היה לשמור חלק משינויי הכתיבה, תיבות הטקסט או השוליים בעמוד {pages}.',
+  pdfInkEngineFailed:
+    'לא ניתן היה לטעון את מנוע כתב היד, ולכן הקו הזה לא נשמר. נסו לכתוב אותו שוב.',
 } as const satisfies Record<keyof typeof zh, string>

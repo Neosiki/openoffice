@@ -82,6 +82,10 @@
   outline-offset: 1px;
 }
 
+.m-pdf-text-layer[data-active='true'] .m-pdf-text-box:focus-visible {
+  outline: var(--m-selected-ring-w) solid var(--m-selected-ring);
+}
+
 .m-pdf-text-box[data-moving] {
   opacity: 0.72;
 }

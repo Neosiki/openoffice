@@ -19,7 +19,7 @@ export interface InkLayerApi {
   strokesOn(pageIndex: number): readonly InkStrokeItem[]
   /** The page's saved annotations as read; undefined until `readSaved` brought them. */
   savedOn(pageIndex: number): readonly SavedEditableAnnot[] | undefined
-  /** Read the saved annotations of these pages and their neighbours (each page once per file). */
+  /** These pages' saved annotations are needed (the whole file is read once). */
   readSaved(pages: readonly number[]): void
   /** Says "other apps' handwriting looks slightly different" the first time in this document. */
   noticeRedrawOthers(): void

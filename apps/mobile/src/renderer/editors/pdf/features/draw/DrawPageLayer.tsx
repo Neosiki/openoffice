@@ -15,7 +15,7 @@ import {
   type StrokeBuilder,
   type StrokeStyle,
 } from './drawGeometry'
-import { isPenEraserSignal, type PenInputRouter } from '../../../shared/penInput'
+import { claimFinger, isPenEraserSignal, type PenInputRouter } from '../../../shared/penInput'
 
 /** How far (CSS px) from a stroke the eraser still catches it: a fingertip is wider than a pen tip. */
 const ERASE_TOLERANCE_TOUCH = 14
@@ -184,7 +184,11 @@ export function DrawPageLayer({
   const gestureRef = useRef<Gesture | null>(null)
   const [live, setLive] = useState<DrawingInput | null>(null)
 
+  /** Ends the claim of the finger that draws, if one does. */
+  const releaseRef = useRef<(() => void) | null>(null)
   const cancelGesture = () => {
+    releaseRef.current?.()
+    releaseRef.current = null
     gestureRef.current = null
     setLive(null)
   }
@@ -244,6 +248,12 @@ export function DrawPageLayer({
     if (decision.route === 'pass') return
     e.preventDefault()
     if (decision.route === 'block') return
+    if (e.pointerType === 'touch') {
+      // a second finger may land on another page, or between two: the shape goes all the same
+      const release = claimFinger(e.pointerId, cancelGesture)
+      if (!release) return
+      releaseRef.current = release
+    }
     e.currentTarget.setPointerCapture?.(e.pointerId)
     if (tool === 'eraser' || decision.eraser === true) {
       eraseSeq += 1

@@ -492,6 +492,33 @@ describe('page margins', () => {
     expect([box.width, box.height]).toEqual([595, 942])
   })
 
+  it('grows the edge the margin was added at, so ink in it stays on a page turned later', async () => {
+    for (const delta of [0, 90, 180, 270]) {
+      const out = await applySaveRequest(
+        await blankPdf(),
+        request({
+          rotations: delta ? [{ pageIndex: 0, delta }] : [],
+          pageMargins: [{ pageIndex: 0, side: 'right', amount: 100, edge: 'x2' }],
+          drawings: [
+            {
+              kind: 'ink',
+              pageIndex: 0,
+              color: [0, 0, 0],
+              width: 2,
+              paths: [[620, 400, 670, 420]],
+            },
+          ],
+        }),
+      )
+      const page = (await load(out.bytes)).getPage(0)
+      expect(page.getMediaBox(), String(delta)).toMatchObject({ x: 0, y: 0, width: 695 })
+      const annot = page.node.lookup(PDFName.of('Annots'), PDFArray).lookup(0, PDFDict)
+      const rect = numbers(annot, 'Rect')
+      expect(rect[0]).toBeGreaterThan(595)
+      expect(rect[2]).toBeLessThan(695)
+    }
+  })
+
   it('reports a removal on a page that was never grown', async () => {
     const out = await applySaveRequest(
       await blankPdf(),

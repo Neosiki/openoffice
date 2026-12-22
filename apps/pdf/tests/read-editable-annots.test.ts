@@ -14,9 +14,10 @@ import { addInkAnnot } from '../src/main/ink-annot'
 import { growPageMargin } from '../src/main/page-margin'
 import { appendAnnot } from '../src/main/annot-write'
 import { encryptDocument, permissionsFromP } from '../src/main/pdf-crypt'
-import { readEditableAnnots } from '../src/main/read-editable-annots'
+import { readAllEditableAnnots, readEditableAnnots } from '../src/main/read-editable-annots'
 import { applySaveRequest } from '../src/main/save-pdf'
 import type { SavePdfRequest } from '../src/shared/ipc'
+import { rewriteInkTool } from '../src/shared/saved-annots'
 import type { SavedFreeTextRead, SavedInkRead, SavedShapeRead } from '../src/shared/saved-annots'
 
 /**
@@ -269,7 +270,8 @@ describe('readEditableAnnots', () => {
       color: null,
       interiorColor: null,
       width: 2,
-      points: [161, 152, 257, 216],
+      // /RD is left, top, right, bottom
+      points: [161, 154, 257, 218],
     })
     expect(byNum(nums.line!)).toMatchObject({
       type: 'line',
@@ -302,6 +304,57 @@ describe('readEditableAnnots', () => {
       da: { fontSize: 11, color: [1, 0, 0] },
       rect: [100, 365, 200, 380],
     })
+  })
+
+  it('tells the page turn a text box was laid out for', async () => {
+    const doc = await PDFDocument.create()
+    const page = doc.addPage([300, 400])
+    const add = (matrix: unknown[] | null, fields: Record<string, unknown> = {}) =>
+      addRaw(doc, page, {
+        Subtype: 'FreeText',
+        Rect: [100, 100, 200, 120],
+        ...(matrix
+          ? {
+              AP: {
+                N: doc.context.register(
+                  doc.context.stream('BT ET', {
+                    Subtype: 'Form',
+                    BBox: [0, 0, 100, 20],
+                    ...(matrix.length > 0 ? { Matrix: matrix as number[] } : {}),
+                  }),
+                ),
+              },
+            }
+          : {}),
+        ...fields,
+      })
+    add([0, 1, -1, 0, 0, 0])
+    add([-1, 0, 0, -1, 200, 120])
+    add([0, -0.5, 0.5, 0, 0, 0])
+    // the appearance is what shows, whatever /Rotate says
+    add([0, 1, -1, 0, 0, 0], { Rotate: 180 })
+    // pdf.js: turned inside the stream, a /Matrix that only shifts, and the turn in /Rotate
+    add([1, 0, 0, 1, -100, -100], { Rotate: 90 })
+    add([], { Rotate: 90 })
+    add(null, { Rotate: -90 })
+    add([])
+    add(null)
+    add([0, 1], { Rotate: 'x' })
+    page.setRotation(degrees(90))
+    const [read] = await readEditableAnnots(await doc.save(), [0])
+    expect(read!.annots.map((a) => (a as SavedFreeTextRead).textRotation)).toEqual([
+      90,
+      180,
+      270,
+      90,
+      90,
+      90,
+      270,
+      undefined,
+      undefined,
+      undefined,
+    ])
+    expect('textRotation' in read!.annots.at(-1)!).toBe(false)
   })
 
   it('lists only editable kinds, in /Annots order', async () => {
@@ -481,5 +534,297 @@ describe('shapes this app wrote (no /RD: the box comes from the appearance)', ()
     const byNum = (n: number) => read!.annots.find((a) => a.objNum === n) as SavedShapeRead
     expect(byNum(objNumOf(doc, sq)).points).toEqual([54, 54, 246, 186])
     expect(byNum(objNumOf(doc, circ)).points).toEqual([105, 305, 195, 355])
+  })
+
+  it('takes an uneven /RD as left, top, right, bottom, and the drawing before it', async () => {
+    const doc = await PDFDocument.create()
+    const page = doc.addPage([300, 400])
+    const fields = { Subtype: 'Square', Rect: [10, 10, 100, 70], RD: [2, 10, 2, 4] }
+    const plain = addRaw(doc, page, fields)
+    // a writer that put the bottom second: its own drawing shows where the box is
+    const ap = doc.context.register(
+      doc.context.stream('1 w 12 20 86 46 re S', {
+        Type: 'XObject',
+        Subtype: 'Form',
+        BBox: [10, 10, 100, 70],
+      }),
+    )
+    const drawn = addRaw(doc, page, { ...fields, AP: { N: ap } })
+    const [read] = await readEditableAnnots(await doc.save({ useObjectStreams: false }), [0])
+    const byNum = (n: number) => read!.annots.find((a) => a.objNum === n) as SavedShapeRead
+    expect(byNum(objNumOf(doc, plain)).points).toEqual([12, 14, 98, 60])
+    expect(byNum(objNumOf(doc, drawn)).points).toEqual([12, 20, 98, 66])
+  })
+})
+
+describe('annotations nobody can see', () => {
+  it('are not offered for editing, though a margin still holds them', async () => {
+    const doc = await PDFDocument.create()
+    const page = doc.addPage([300, 400])
+    growPageMargin(page, 'right', 100)
+    const mark = { Subtype: 'Ink', Rect: [320, 20, 360, 60], InkList: [[322, 22, 358, 58]] }
+    addRaw(doc, page, { ...mark, F: 2 })
+    addRaw(doc, page, { ...mark, Subtype: 'Square', F: 36 })
+    addRaw(doc, page, { ...mark, Subtype: 'FreeText', F: 34 })
+    const locked = addRaw(doc, page, { ...mark, F: 4 | 64 | 128 })
+    const [read] = await readEditableAnnots(await doc.save({ useObjectStreams: false }), [0])
+    expect(read!.annots.map((a) => a.objNum)).toEqual([objNumOf(doc, locked)])
+    expect(read!.marginAnnots.map((a) => a.subtype)).toEqual(['Ink', 'Square', 'FreeText', 'Ink'])
+  })
+})
+
+describe('arrows this app saved', () => {
+  const save = async (bytes: Uint8Array, over: Partial<SavePdfRequest>) =>
+    (
+      await applySaveRequest(bytes, {
+        path: '/tmp/arrow.pdf',
+        markups: [],
+        drawings: [],
+        formValues: [],
+        stamps: [],
+        ...over,
+      })
+    ).bytes
+  const shapes = async (bytes: Uint8Array) =>
+    (await readEditableAnnots(bytes, [0]))[0]!.annots as SavedShapeRead[]
+  const base = { pageIndex: 0, color: [1, 0, 0] as [number, number, number], width: 2 }
+
+  it('are told from plain lines by their drawing, also after a move in place', async () => {
+    const doc = await PDFDocument.create()
+    doc.addPage([400, 400])
+    const bytes = await save(await doc.save({ useObjectStreams: false }), {
+      drawings: [
+        { ...base, kind: 'arrow', from: [100, 100], to: [300, 200] },
+        // a shaft shorter than its head
+        { ...base, kind: 'arrow', from: [50, 300], to: [54, 300] },
+        { ...base, kind: 'line', from: [100, 50], to: [300, 50] },
+      ],
+    })
+    const read = await shapes(bytes)
+    expect(read.map((a) => a.lineEndings)).toEqual([
+      ['None', 'OpenArrow'],
+      ['None', 'OpenArrow'],
+      undefined,
+    ])
+    const { objNum, rect } = read[0]!
+    const moved = await save(bytes, {
+      annotMoves: [{ pageIndex: 0, objNum, subtype: 'line', rect, dx: 5, dy: 9 }],
+    })
+    const after = (await shapes(moved)).find((a) => a.objNum === objNum)
+    expect(after).toMatchObject({
+      points: [105, 109, 305, 209],
+      lineEndings: ['None', 'OpenArrow'],
+    })
+  })
+
+  it('are not seen in other sets of three strokes', async () => {
+    const doc = await PDFDocument.create()
+    const page = doc.addPage([400, 400])
+    const drawn = (rows: string) => {
+      const ap = doc.context.stream(`2 w 1 J 1 j 1 0 0 RG\n${rows}`, {
+        Subtype: 'Form',
+        BBox: [90, 90, 310, 210],
+      })
+      addRaw(doc, page, {
+        Subtype: 'Line',
+        Rect: [90, 90, 310, 210],
+        L: [100, 100, 300, 200],
+        AP: { N: doc.context.register(ap) },
+      })
+    }
+    drawn('100 100 m 300 200 l S\n300 200 m 310 210 l S\n300 200 m 310 190 l S')
+    drawn('100 100 m 300 200 l S\n100 100 m 110 90 l S\n300 200 m 290 210 l S')
+    const read = await shapes(await doc.save({ useObjectStreams: false }))
+    expect(read.map((a) => a.lineEndings)).toEqual([undefined, undefined])
+  })
+})
+
+describe('text kept as UTF-8 (PDF 2.0)', () => {
+  it('is read as written, so that a delete made from it finds the annotation', async () => {
+    const doc = await PDFDocument.create()
+    const page = doc.addPage([300, 400])
+    const utf8 = (s: string) => PDFHexString.of(Buffer.from(`\ufeff${s}`, 'utf8').toString('hex'))
+    addRaw(doc, page, {
+      Subtype: 'FreeText',
+      Rect: [20, 20, 120, 60],
+      Contents: utf8('안녕 memo'),
+      T: utf8('김'),
+      DA: PDFString.of('/Helv 12 Tf 0 g'),
+    })
+    addRaw(doc, page, {
+      Subtype: 'Ink',
+      Rect: [1, 1, 9, 9],
+      InkList: [[2, 2, 8, 8]],
+      T: utf8('이'),
+    })
+    addRaw(doc, page, { Subtype: 'Square', Rect: [200, 200, 250, 250], Contents: utf8('박') })
+    const bytes = await doc.save({ useObjectStreams: false })
+    const [box, ink, square] = (await readEditableAnnots(bytes, [0]))[0]!.annots
+    expect(box).toMatchObject({ text: '안녕 memo', authorRaw: '김' })
+    expect(ink).toMatchObject({ authorRaw: '이' })
+    expect(square).toMatchObject({ contents: '박' })
+    const out = await applySaveRequest(bytes, {
+      path: '/tmp/utf8.pdf',
+      markups: [],
+      drawings: [],
+      formValues: [],
+      stamps: [],
+      annotDeletes: [
+        {
+          pageIndex: 0,
+          objNum: box!.objNum,
+          subtype: 'freetext',
+          rect: box!.rect,
+          contents: (box as SavedFreeTextRead).text,
+        },
+      ],
+    })
+    const left = (await readEditableAnnots(out.bytes, [0]))[0]!.annots
+    expect(left.map((a) => a.type)).toEqual(['ink', 'square'])
+  })
+})
+
+describe('a malformed annotation or page', () => {
+  it('hides nothing of the other pages and annotations', async () => {
+    const doc = await PDFDocument.create()
+    const [good, bad, dict, number, broken] = Array.from({ length: 5 }, () =>
+      doc.addPage([300, 400]),
+    )
+    const mark = { Subtype: 'Ink', Rect: [1, 1, 9, 9], InkList: [[2, 2, 8, 8]] }
+    addRaw(doc, good!, mark)
+    const line = { Subtype: 'Line', Rect: [10, 10, 90, 90], L: [20, 20, 80, 80] }
+    addRaw(doc, bad!, { ...line, LE: 'OpenArrow' })
+    addRaw(doc, bad!, { ...mark, Subtype: 7 })
+    addRaw(doc, bad!, { Subtype: 'FreeText', Rect: 'None', GenOfficeText: 3 })
+    addRaw(doc, bad!, { Subtype: 'FreeText', Rect: [10, 10, 90, 90], GenOfficeText: 3 })
+    bad!.node.Annots()!.push(doc.context.obj(5))
+    bad!.node.set(PDFName.of('GenOfficeOriginalBox'), doc.context.obj(1))
+    addRaw(doc, bad!, mark)
+    dict!.node.set(PDFName.of('Annots'), doc.context.obj({ Type: 'Annot', ...mark }))
+    number!.node.set(PDFName.of('Annots'), doc.context.obj(3))
+    addRaw(doc, broken!, mark)
+    const bytes = await doc.save({ useObjectStreams: false })
+    const types = [['ink'], ['line', 'freetext', 'ink'], [], [], ['ink']]
+    const all = await readAllEditableAnnots(bytes)
+    expect([...all.values()].map((p) => p.annots.map((a) => a.type))).toEqual(types)
+    expect(all.get(1)!.annots[0]).not.toHaveProperty('lineEndings')
+    const asked = await readEditableAnnots(bytes, [0, 1, 2, 3, 4])
+    expect(asked).toEqual([...all.values()])
+  })
+})
+
+describe('the margin of a grown page', () => {
+  /** A 300 x 400 page grown by 100, with marks over its left, top, right and bottom edge */
+  const listed = async (side: 'right' | 'bottom', rotate: number, crop = false) => {
+    const doc = await PDFDocument.create()
+    const page = doc.addPage([300, 400])
+    page.setRotation(degrees(rotate))
+    if (crop) page.setCropBox(0, 0, 300, 400)
+    growPageMargin(page, side, 100)
+    const over = { left: [-1, 50, 30, 60], top: [50, 380, 60, 401], right: [280, 50, 302, 60] }
+    for (const [name, Rect] of Object.entries({ ...over, bottom: [50, -2, 60, 20] }))
+      addRaw(doc, page, { Subtype: name, Rect })
+    const [read] = await readEditableAnnots(await doc.save({ useObjectStreams: false }), [0])
+    return read!.marginAnnots.map((a) => a.subtype)
+  }
+
+  it('holds what lies over the edge that moved, not over another edge of the paper', async () => {
+    expect(await listed('right', 0)).toEqual(['right'])
+    expect(await listed('right', 0, true)).toEqual(['right'])
+    expect(await listed('bottom', 0)).toEqual(['bottom'])
+    expect(await listed('right', 90)).toEqual(['top'])
+    expect(await listed('bottom', 270)).toEqual(['left'])
+  })
+})
+
+describe('another app’s ink that is see-through only in its appearance', () => {
+  const TWO = [
+    [20, 20, 120, 20],
+    [20, 80, 120, 80],
+  ]
+  /** Two wide yellow strokes drawn by `content` with `resources`; /CA and /IT are missing */
+  async function yellow(content: string, resources: (doc: PDFDocument) => object, ca?: number) {
+    const doc = await PDFDocument.create()
+    const page = doc.addPage([300, 400])
+    const ap = doc.context.stream(content, {
+      Subtype: 'Form',
+      BBox: [0, 0, 300, 400],
+      Resources: resources(doc) as never,
+    })
+    addRaw(doc, page, {
+      Subtype: 'Ink',
+      Rect: [10, 10, 130, 90],
+      InkList: TWO,
+      C: [1, 1, 0],
+      BS: { W: 12 },
+      AP: { N: doc.context.register(ap) },
+      ...(ca !== undefined ? { CA: ca } : {}),
+    })
+    const bytes = await doc.save({ useObjectStreams: false })
+    return { bytes, ink: (await readEditableAnnots(bytes, [0]))[0]!.annots[0] as SavedInkRead }
+  }
+  const STROKES = '1 1 0 RG 12 w 20 20 m 120 20 l S 20 80 m 120 80 l S'
+  const state = (gs: object) => () => ({ ExtGState: { GS0: gs } })
+
+  it('stays see-through when one stroke is erased and the rest saved', async () => {
+    const { bytes, ink } = await yellow(`/GS0 gs ${STROKES}`, state({ ca: 0.4, BM: 'Multiply' }))
+    expect(ink).toMatchObject({ opacity: 0.4, blended: true, tool: 'ballpoint' })
+    const out = await applySaveRequest(bytes, {
+      path: '/tmp/yellow.pdf',
+      markups: [],
+      formValues: [],
+      stamps: [],
+      annotDeletes: [
+        { pageIndex: 0, objNum: ink.objNum, subtype: 'ink', rect: ink.rect, replaceKey: 'k' },
+      ],
+      drawings: [
+        {
+          kind: 'ink',
+          pageIndex: 0,
+          color: ink.color,
+          width: ink.width,
+          tool: rewriteInkTool(ink),
+          paths: [TWO[1]!],
+          replaces: 'k',
+        },
+      ],
+    })
+    const [left] = (await readEditableAnnots(out.bytes, [0]))[0]!.annots as SavedInkRead[]
+    expect(left).toMatchObject({ paths: [TWO[1]], tool: 'highlighter', inkHighlight: true })
+    expect(left!.opacity).toBeLessThan(1)
+  })
+
+  it('is told by opacity, by blending, and by a form inside the appearance', async () => {
+    const drawn = `/GS0 gs ${STROKES}`
+    const blend = await yellow(drawn, state({ BM: [PDFName.of('Darken'), PDFName.of('Normal')] }))
+    expect(blend.ink).not.toHaveProperty('opacity')
+    expect(rewriteInkTool(blend.ink)).toBe('highlighter')
+    const stroke = await yellow(drawn, state({ CA: 0.5 }), 1)
+    expect(stroke.ink.opacity).toBe(0.5)
+    const nested = await yellow('q /Fm0 Do Q', (doc) => {
+      const form = doc.context.flateStream(drawn, {
+        Subtype: 'Form',
+        BBox: [0, 0, 300, 400],
+        Resources: { ExtGState: { GS0: { ca: 0.3 } } },
+      })
+      const ref = doc.context.register(form)
+      // a form that names itself is followed once
+      const own = form.dict.lookup(PDFName.of('Resources')) as PDFDict
+      own.set(PDFName.of('XObject'), doc.context.obj({ Fm0: ref }))
+      return { XObject: { Fm0: ref } }
+    })
+    expect(nested.ink.opacity).toBe(0.3)
+  })
+
+  it('is not seen in a solid stroke or in a state that is not used', async () => {
+    for (const [content, gs] of [
+      [`/GS0 gs ${STROKES}`, { ca: 1, CA: 1, BM: 'Normal' }],
+      [STROKES, { ca: 0.4, BM: 'Multiply' }],
+    ] as const) {
+      const { ink } = await yellow(content, state(gs))
+      expect(rewriteInkTool(ink)).toBe('ballpoint')
+      expect(ink).not.toHaveProperty('opacity')
+      expect(ink).not.toHaveProperty('blended')
+    }
   })
 })

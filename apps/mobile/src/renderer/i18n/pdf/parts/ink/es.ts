@@ -2,8 +2,8 @@ import type { zh } from './zh'
 
 export const es = {
   pdfInkBar: 'Herramientas de escritura',
-  pdfInkPreset: 'Bolígrafo {n}',
-  pdfInkPresetLabel: 'Bolígrafo {n}: {kind}, {color}, {width}',
+  pdfInkPreset: 'Lápiz {n}',
+  pdfInkPresetLabel: 'Lápiz {n}: {kind}, {color}, {width}',
   pdfInkPresetHint: 'Los cambios se guardan en esta ranura',
   pdfInkKind: 'Tipo',
   pdfInkFountain: 'Pluma estilográfica',
@@ -14,7 +14,7 @@ export const es = {
   pdfInkWidthMedium: 'Medio',
   pdfInkWidthThick: 'Grueso',
   pdfInkWidthHeavy: 'Muy grueso',
-  pdfInkPenMenu: 'Menú del bolígrafo',
+  pdfInkPenMenu: 'Menú del lápiz',
   pdfInkPenMenuHint: 'Se recuerda en este dispositivo',
   pdfInkShapes: 'Formas',
   pdfInkShapeRect: 'Rectángulo',
@@ -34,7 +34,6 @@ export const es = {
   pdfInkSmoothingMedium: 'Media',
   pdfInkSmoothingHigh: 'Alta',
   pdfInkToolZoomWriting: 'Escribir ampliado',
-  pdfInkToolZoomWritingHint: 'Escribe en un recuadro ampliado de la página',
   pdfInkToolHandHighlighter: 'Resaltador a mano',
   pdfInkToolTextHighlighter: 'Resaltador de texto',
   pdfInkToolEraser: 'Borrador',
@@ -53,4 +52,6 @@ export const es = {
   pdfInkHandHighlighterHint: 'Se guarda en este dispositivo',
   pdfInkSaveSkipped:
     'No se pudieron guardar algunos cambios de escritura, cuadros de texto o márgenes de la página {pages}.',
+  pdfInkEngineFailed:
+    'No se pudo cargar el motor de escritura a mano, así que ese trazo no se conservó. Escríbelo de nuevo.',
 } as const satisfies Record<keyof typeof zh, string>

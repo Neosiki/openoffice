@@ -66,23 +66,23 @@ export const pl = {
   homeHelpInkBody1:
     'Stuknij [Edytuj] w pliku PDF, a pojawi się pasek pisania. Na tablecie lub w oknie o szerokości co najmniej 600 px jest to wiersz u góry, a na telefonie dolny pasek. Narzędzia, które się w nim nie mieszczą, są pod [Więcej narzędzi].',
   homeHelpInkBody2:
-    'Są dwa pióra: [Pióro wieczne] i [Długopis]. Pióro wieczne pisze grubiej, im mocniej naciskasz; długopis zawsze pisze tą samą grubością. Pasek ma cztery miejsca na pióra, każde z rodzajem, kolorem i grubością. Stuknij wybrane miejsce jeszcze raz, aby otworzyć jego okno; zmiany zostają zapisane w tym miejscu.',
+    'Są dwa rodzaje rysika: [Pióro wieczne] i [Długopis]. Pióro wieczne pisze grubiej, im mocniej naciskasz; długopis zawsze pisze tą samą grubością. Pasek ma cztery miejsca na rysiki, każde z rodzajem, kolorem i grubością. Stuknij wybrane miejsce jeszcze raz, aby otworzyć jego okno; zmiany zostają zapisane w tym miejscu.',
   homeHelpInkBody3:
     '[Zakreślacz odręczny] rysuje półprzezroczystą linię w dowolnym miejscu, niezależnie od tekstu. Stuknij go ponownie, aby wybrać kolor i grubość; wybór zostaje na tym urządzeniu. [Zakreślacz tekstu] koloruje tekst dokumentu.',
   homeHelpInkBody4:
-    'Stuknij ponownie [Gumka], aby wybrać, jak i co ściera. [Całe linie] (domyślnie) usuwa każdą dotkniętą linię w całości, a [Fragmenty] tylko dotknięte miejsce. Wybierz [Wszystko], [Tylko pióra] lub [Tylko zakreślacze].',
+    'Stuknij ponownie [Gumka], aby wybrać, jak i co ściera. [Całe linie] (domyślnie) usuwa każdą dotkniętą linię w całości, a [Fragmenty] tylko dotknięte miejsce. Wybierz [Wszystko], [Tylko rysik] lub [Tylko zakreślacze].',
   homeHelpInkBody5:
     'Gumka nigdy nie usuwa notatek, pól tekstowych, podpisów, linków, pól formularzy ani właściwej treści strony. Pomija też zakreślenia z notatką — stuknij je, aby je usunąć. Jeśli rysik ma przycisk boczny, działa jako gumka, dopóki go przytrzymujesz.',
   homeHelpInkBody6:
     'Otocz pismo narzędziem [Lasso], aby je zaznaczyć. Przeciągnij zaznaczenie, by je przesunąć, a uchwytami zmień rozmiar lub obróć. Menu zmienia kolor i grubość oraz ma Kopiuj, Wytnij, Wklej i Usuń.',
   homeHelpInkBody7:
-    'Gdy [Pole tekstowe] jest włączone, stuknij puste miejsce, aby dodać pole tekstowe adnotacji. Przeciągnij pole, by je przesunąć, i stuknij, by je edytować. Stuknięcie tekstu dokumentu pozwala poprawić go na miejscu. Jeśli inna aplikacja zmieni pole i narysuje je od nowa własną czcionką, polskie znaki, takie jak ą czy ł, oraz pisma niełacińskie mogą wyświetlać się błędnie.',
+    'Gdy [Pole tekstowe] jest włączone, stuknij puste miejsce, aby dodać pole tekstowe adnotacji. Przeciągnij pole, by je przesunąć, i stuknij, by je edytować. Stuknięcie tekstu dokumentu pozwala poprawić go na miejscu. Pole tekstowe przyjmuje koreański, podstawowe litery łacińskie i cyfry; polskie litery, takie jak ą, ę czy ż, oraz inne znaki są odrzucane przy zatwierdzaniu.',
   homeHelpInkBody8:
     '[Pisanie w powiększeniu] na pasku otwiera duży pasek do pisania dla ramki na stronie; kolejne stuknięcie go zamyka. To, co tam napiszesz, trafia do ramki w mniejszym rozmiarze, a [Następne miejsce] przechodzi tam, gdzie piszesz dalej.',
   homeHelpInkBody9:
-    '[Kształty] rysuje ostatnio użyty kształt (na początku prostokąt); stuknij ponownie, aby wybrać prostokąt, koło, linię lub strzałkę. W [Menu pióra] włącz [Wyrównywanie kształtów], a narysowany kształt zostanie wyprostowany, gdy na końcu się zatrzymasz. Włącz [Cofanie stuknięciem palców], aby cofać stuknięciem dwoma palcami i ponawiać trzema.',
+    '[Kształty] rysuje ostatnio użyty kształt (na początku prostokąt); stuknij ponownie, aby wybrać prostokąt, koło, linię lub strzałkę. W [Menu rysika] włącz [Wyrównywanie kształtów], a narysowany kształt zostanie wyprostowany, gdy na końcu się zatrzymasz. Włącz [Cofanie stuknięciem palców], aby cofać stuknięciem dwoma palcami i ponawiać trzema.',
   homeHelpInkBody10:
-    'Pisać można też w trybie czytania: przyłóż rysik do strony, a zacznie pisać ostatnio używanym narzędziem. Palce nadal przewijają i powiększają. Krótkie naciśnięcie rysikiem otwiera link lub zaczyna wypełnianie pola formularza, a długie zaznacza tekst. W dokumentach podpisanych certyfikatem nie pisze się bezpośrednio — najpierw stuknij [Edytuj].',
+    'Pisać można też w trybie czytania: przyłóż rysik do strony, a zacznie pisać ostatnio używanym rysikiem lub zakreślaczem. Palce nadal przewijają i powiększają. Krótkie naciśnięcie rysikiem otwiera link lub zaczyna wypełnianie pola formularza, a długie zaznacza tekst. W dokumentach podpisanych certyfikatem nie pisze się bezpośrednio — najpierw stuknij [Edytuj].',
   homeHelpInkBody11:
     '[⋯] > [Porządkuj strony] > [Dodaj margines] robi miejsce do pisania z prawej lub na dole strony, w trzech szerokościach ([Wąski], [Średni], [Szeroki]), do wyboru [Ta strona] lub [Wszystkie strony]. [Usuń margines] najpierw pyta, jeśli coś jest w marginesie.',
   homeHelpInkBody12:

@@ -15,6 +15,7 @@ import init, {
   wasm_plan_groups,
   wasm_recognize_shape,
   wasm_simplify_indices,
+  wasm_simplify_stroke,
   wasm_smooth_stroke,
   wasm_straight_line,
   wasm_stroke_outline,
@@ -84,9 +85,16 @@ function floats(points: Points): Float64Array {
   return points instanceof Float64Array ? points : Float64Array.from(points)
 }
 
+/** The end of a stroke; `replaced` samples given out last make way for `samples`. */
+export interface StrokeEnd {
+  replaced: number
+  samples: Float64Array
+}
+
 /**
- * Smooths the stroke being written. `begin`, `extend` and `finish` each return the new smoothed
- * samples `[x, y, t, pressure, …]`; `predict` returns where the pen is heading, for the screen
+ * Smooths the stroke being written. `begin` and `extend` return the new smoothed samples
+ * `[x, y, t, pressure, …]`; `finish` brings the line to the pen-up point, which also changes
+ * its last samples (see `StrokeEnd`). `predict` returns where the pen is heading, for the screen
  * only. Lengths are CSS pixels unless `unitsPerPx` says otherwise; `t` is milliseconds.
  * Call `dispose` when done with the smoother (not after every stroke).
  */
@@ -108,8 +116,9 @@ export class InkSmoother {
     return this.inner.extend(x, y, t, pressure)
   }
 
-  finish(x: number, y: number, t: number, pressure: number): Float64Array {
-    return this.inner.finish(x, y, t, pressure)
+  finish(x: number, y: number, t: number, pressure: number): StrokeEnd {
+    const samples = this.inner.finish(x, y, t, pressure)
+    return { replaced: this.inner.replaced(), samples }
   }
 
   predict(): Float64Array {
@@ -146,9 +155,37 @@ export function strokeOutline(
   }
 }
 
-/** Indices of the points to keep (the ends always), reading `[x, y]` from each `stride` numbers. */
+/**
+ * Indices of the points to keep (the ends always), reading `[x, y]` from each `stride` numbers.
+ * Position only: for a pen stroke that is outlined after, use `simplifyStroke`.
+ */
 export function simplifyIndices(points: Points, stride: number, epsilon: number): Uint32Array {
   return wasm_simplify_indices(floats(points), stride, epsilon)
+}
+
+/** Points closer than this to the drawn line are dropped: 0.12 of a point is not seen. */
+const STROKE_EPSILON = 0.12
+
+/**
+ * The points `[x, y, pressure, …]` of a finished pen stroke worth saving. The line keeps its
+ * course (within `epsilon`) and, for a pen that follows pressure, its width: `strokeOutline`
+ * of the result looks like that of the whole stroke. Give both the same width, tool and
+ * `usePressure`.
+ */
+export function simplifyStroke(
+  points: Points,
+  {
+    width,
+    tool,
+    usePressure = true,
+    epsilon = STROKE_EPSILON,
+  }: { width: number; tool: InkTool; usePressure?: boolean; epsilon?: number },
+): number[] {
+  const flat = floats(points)
+  const out: number[] = []
+  for (const k of guarded(() => wasm_simplify_stroke(flat, width, tool, usePressure, epsilon)))
+    out.push(flat[k * 3], flat[k * 3 + 1], flat[k * 3 + 2])
+  return out
 }
 
 /** The clean shape a hand-drawn stroke `[x, y, …]` resembles, or null to leave it as drawn. */

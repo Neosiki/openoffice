@@ -34,7 +34,6 @@ export const zhTW = {
   pdfInkSmoothingMedium: '中',
   pdfInkSmoothingHigh: '高',
   pdfInkToolZoomWriting: '放大書寫',
-  pdfInkToolZoomWritingHint: '放大頁面上的方框來書寫',
   pdfInkToolHandHighlighter: '手繪螢光筆',
   pdfInkToolTextHighlighter: '文字螢光筆',
   pdfInkToolEraser: '橡皮擦',
@@ -50,4 +49,5 @@ export const zhTW = {
   pdfInkDirectSigned: '這是以憑證簽署的文件，筆不會直接書寫。要書寫，請點按[編輯]。',
   pdfInkHandHighlighterHint: '會記在這部裝置上',
   pdfInkSaveSkipped: '第 {pages} 頁的部分筆跡、文字方塊或頁邊距變更無法儲存。',
+  pdfInkEngineFailed: '無法載入手寫引擎，剛才的筆畫沒有保留。請再寫一次。',
 } as const satisfies Record<keyof typeof zh, string>

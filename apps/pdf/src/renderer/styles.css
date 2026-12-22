@@ -1224,6 +1224,8 @@ button {
 .pdf-toast-notice {
   bottom: 64px;
   max-width: min(70vw, 560px);
+  /* several messages of one save come one per line */
+  white-space: pre-line;
 }
 
 /* ── AcroForm form overlay ── */

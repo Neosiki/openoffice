@@ -34,7 +34,6 @@ export const ar = {
   pdfInkSmoothingMedium: 'متوسط',
   pdfInkSmoothingHigh: 'مرتفع',
   pdfInkToolZoomWriting: 'الكتابة مع التكبير',
-  pdfInkToolZoomWritingHint: 'اكتب داخل مربع مكبَّر على الصفحة',
   pdfInkToolHandHighlighter: 'قلم التمييز اليدوي',
   pdfInkToolTextHighlighter: 'قلم تمييز النص',
   pdfInkToolEraser: 'الممحاة',
@@ -50,4 +49,6 @@ export const ar = {
   pdfInkDirectSigned: 'هذا المستند موقّع بشهادة، لذا لا يكتب القلم مباشرة. للكتابة، اضغط [تحرير].',
   pdfInkHandHighlighterHint: 'يُحفظ على هذا الجهاز',
   pdfInkSaveSkipped: 'تعذّر حفظ بعض تغييرات الكتابة أو مربعات النص أو الهوامش في الصفحة {pages}.',
+  pdfInkEngineFailed:
+    'تعذّر تحميل محرك الكتابة اليدوية، لذا لم يُحفظ هذا الخط. حاول كتابته مرة أخرى.',
 } as const satisfies Record<keyof typeof zh, string>

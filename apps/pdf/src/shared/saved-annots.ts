@@ -57,8 +57,10 @@ export interface SavedInkRead extends SavedAnnotCommon {
   ours: boolean
   /** /IT /InkHighlight (a hand highlighter stroke) */
   inkHighlight: boolean
-  /** /CA when it is below 1 (a highlighter's see-through stroke) */
+  /** /CA when it is below 1 (a highlighter's see-through stroke), else what the appearance sets */
   opacity?: number
+  /** Without such a /CA: the appearance multiplies or darkens, so the text below shows through */
+  blended?: true
 }
 
 export type SavedShapeSubtype = 'square' | 'circle' | 'line' | 'polygon' | 'polyline'
@@ -88,6 +90,8 @@ export interface SavedShapeRead extends SavedAnnotCommon {
   opacity?: number
   /** /Contents, when there is any (a measurement line keeps its label there) */
   contents?: string
+  /** A measuring line of this app: its appearance draws `contents` as the label */
+  measure?: true
 }
 
 /** Style this app's writer left in /GenOfficeText */
@@ -107,9 +111,28 @@ export interface SavedFreeTextRead extends SavedAnnotCommon {
   ours: SavedFreeTextOwnStyle | null
   /** What /DA says (other apps' style); null where it says nothing usable */
   da: { fontSize: number | null; color: Rgb | null }
+  /**
+   * The page rotation its lines stand upright on, when not 0: the turn of its appearance, else
+   * its /Rotate. It keeps this when its page is turned, and lies on its side there.
+   */
+  textRotation?: 90 | 180 | 270
 }
 
 export type SavedEditableAnnot = SavedInkRead | SavedShapeRead | SavedFreeTextRead
+
+/**
+ * The pen a rewrite of a saved annotation writes with (spec S12), shared by the PC eraser and
+ * the phone's eraser and lasso. This app's ink keeps its pen; a shape that is cut becomes
+ * ballpoint ink. Another app's ink is the highlighter when the file says so (/IT) or when it
+ * is see-through (by opacity or by blending): the save contract has no opacity, and a solid
+ * line would hide the text the stroke was laid over.
+ */
+export function rewriteInkTool(annot: SavedEditableAnnot): InkTool {
+  if (annot.type !== 'ink') return 'ballpoint'
+  if (annot.ours) return annot.tool
+  const seeThrough = annot.blended || (annot.opacity !== undefined && annot.opacity < 1)
+  return annot.inkHighlight || seeThrough ? 'highlighter' : 'ballpoint'
+}
 
 /** The /GenOfficeOriginalBox record of a page grown by "add margin" */
 export interface SavedOriginalBox {
@@ -143,8 +166,8 @@ export interface SavedPageAnnots {
    */
   marginBoxChanged: boolean
   /**
-   * Annotations whose /Rect goes outside the original visible box (CropBox, else
-   * MediaBox, before growing): what "remove margin" lists first (spec S11).
+   * Annotations whose /Rect reaches past an edge the margin moved: what "remove margin"
+   * lists first (spec S11). One that sticks out over another edge of the paper is not in it.
    * Empty when the page has no record. Popups are left out (they go with their parent).
    */
   marginAnnots: SavedMarginAnnot[]

@@ -15,6 +15,9 @@ export const fr = {
   pdfInkPagesMarginRemove: 'Supprimer la marge',
   pdfInkPagesRemoveAsk: 'Dans la marge : {list}. Les supprimer et réduire la page ?',
   pdfInkPagesRemoveConfirm: 'Supprimer et réduire',
+  pdfInkPagesReplaceAsk:
+    'Avec la nouvelle marge, ces éléments se retrouvent hors de la page : {list}. Les supprimer et changer la marge ?',
+  pdfInkPagesReplaceConfirm: 'Supprimer et changer',
   pdfInkPagesRemoveBlocked:
     'La marge contient des éléments impossibles à supprimer ici ({list}) : elle est conservée.',
   pdfInkPagesListJoin: ', ',
@@ -27,7 +30,6 @@ export const fr = {
   pdfInkPagesCountLink: 'liens : {n}',
   pdfInkPagesCountOther: 'autres annotations : {n}',
   pdfInkPagesCountFormField: 'champs de formulaire : {n}',
-  pdfInkPagesRemovePending: 'Cette marge disparaîtra à l’enregistrement',
   pdfInkPagesReadFailed: 'Impossible de lire le contenu de la marge.',
   pdfInkPagesReading: 'Vérification de la marge',
   pdfInkPagesNoteAdd: 'Insérer une page de notes après',

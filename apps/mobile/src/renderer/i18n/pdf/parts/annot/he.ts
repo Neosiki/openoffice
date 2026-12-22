@@ -20,7 +20,6 @@ export const he = {
   pdfAnnotAreaNotice: 'אין טקסט בעמוד הזה, לכן גרירה מסמנת מלבן.',
   pdfAnnotAreaKindNotice: 'אזורים בלי טקסט מסומנים בהדגשה.',
   pdfAnnotViewActionDropped: 'מצב העריכה לא נפתח, ולכן לא סומן דבר. הקישו שוב.',
-  pdfAnnotCloseBar: 'סגירה',
   pdfAnnotStripLabel: 'עריכת סימון',
   pdfAnnotStripAuthor: 'סומן על ידי {name}',
   pdfAnnotAddNote: 'הוספת הערה',

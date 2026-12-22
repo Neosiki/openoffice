@@ -75,13 +75,13 @@ export const fr = {
   homeHelpInkBody6:
     'Entourez l’écriture avec le [Lasso] pour la sélectionner. Faites glisser la sélection pour la déplacer et utilisez ses poignées pour la redimensionner ou la faire pivoter. Son menu change la couleur et l’épaisseur, et propose Copier, Couper, Coller et Supprimer.',
   homeHelpInkBody7:
-    'Avec [Zone de texte] activé, touchez un endroit vide pour ajouter une zone de texte d’annotation. Faites-la glisser pour la déplacer et touchez-la pour la modifier. Toucher le texte du document le modifie sur place. Si une autre application modifie une zone et la redessine avec sa propre police, le texte dans un alphabet non latin, comme le coréen ou le chinois, peut devenir illisible.',
+    'Avec [Zone de texte] activé, touchez un endroit vide pour ajouter une zone de texte d’annotation. Faites-la glisser pour la déplacer et touchez-la pour la modifier. Toucher le texte du document le modifie sur place. Une zone de texte accepte le coréen, les lettres latines courantes et les chiffres ; les autres caractères sont refusés à la validation.',
   homeHelpInkBody8:
     '[Écrire en zoom], dans la barre, ouvre une grande bande d’écriture pour un cadre de la page ; touchez-le de nouveau pour la fermer. Ce que vous y écrivez entre dans le cadre en plus petit, et [Emplacement suivant] passe à l’endroit où continuer.',
   homeHelpInkBody9:
     '[Formes] dessine la dernière forme utilisée (un rectangle au début) ; touchez-le de nouveau pour choisir rectangle, cercle, ligne ou flèche. Dans le [Menu du stylo], activez [Formes nettes] : une forme dessinée est redressée quand vous marquez une pause à la fin. Activez [Annuler en tapotant] pour annuler d’un tapotement à deux doigts et rétablir à trois doigts.',
   homeHelpInkBody10:
-    'Vous pouvez aussi écrire en lecture : posez le stylet sur une page et il écrit avec votre dernier outil. Les doigts font toujours défiler et zoomer. Un appui court du stylet ouvre un lien, ou commence à remplir un champ de formulaire ; un appui long sélectionne du texte. Les documents signés par certificat ne reçoivent pas l’écriture directe : touchez d’abord [Modifier].',
+    'Vous pouvez aussi écrire en lecture : posez le stylet sur une page et il écrit avec votre dernier stylo ou surligneur. Les doigts font toujours défiler et zoomer. Un appui court du stylet ouvre un lien, ou commence à remplir un champ de formulaire ; un appui long sélectionne du texte. Les documents signés par certificat ne reçoivent pas l’écriture directe : touchez d’abord [Modifier].',
   homeHelpInkBody11:
     '[⋯] > [Organiser les pages] > [Ajouter une marge] fait de la place pour écrire à droite ou en bas d’une page, en trois tailles ([Étroite], [Moyenne], [Large]), sur [Cette page] ou [Toutes les pages]. [Supprimer la marge] demande d’abord si quelque chose est écrit dans la marge.',
   homeHelpInkBody12:

@@ -34,7 +34,6 @@ export const ru = {
   pdfInkSmoothingMedium: 'Среднее',
   pdfInkSmoothingHigh: 'Сильное',
   pdfInkToolZoomWriting: 'Письмо с увеличением',
-  pdfInkToolZoomWritingHint: 'Пишите в увеличенной рамке на странице',
   pdfInkToolHandHighlighter: 'Ручной маркер',
   pdfInkToolTextHighlighter: 'Маркер текста',
   pdfInkToolEraser: 'Ластик',
@@ -52,4 +51,6 @@ export const ru = {
   pdfInkHandHighlighterHint: 'Сохраняется на этом устройстве',
   pdfInkSaveSkipped:
     'Не удалось сохранить часть изменений рукописных записей, текстовых полей или полей страницы {pages}.',
+  pdfInkEngineFailed:
+    'Не удалось загрузить модуль рукописного ввода, поэтому эта линия не сохранилась. Попробуйте написать её ещё раз.',
 } as const satisfies Record<keyof typeof zh, string>

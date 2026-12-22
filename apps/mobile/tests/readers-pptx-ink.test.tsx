@@ -1032,6 +1032,120 @@ describe('PPTX ink UI flow, non-modal sheet, gestures, and tablet layout', () =>
   )
 
   it(
+    'erases with a lone finger and takes it back when a second one lands',
+    async () => {
+      await mountPptx('edit')
+      const layer = byTestId('pptx-ink-layer')!
+      const stage = byTestId('pptx-stage')!
+      const at = (type: string, el: Element, pointerId: number, x: number, y: number) =>
+        dispatchPointer(el, type, { pointerId, pointerType: 'touch', clientX: x, clientY: y })
+      const draw = (y: number) => {
+        at('pointerdown', layer, 1, 60, y)
+        at('pointermove', layer, 1, 200, y)
+        at('pointerup', layer, 1, 200, y)
+      }
+      draw(60)
+      draw(120)
+      await click(byTestId('pptx-tool-eraser'))
+      const button = (label: Parameters<typeof t>[0]) => byAria(t(label)) as HTMLButtonElement
+      const clear = async () => {
+        if (!byTestId('pptx-ink-clear-slide')) await click(byTestId('pptx-ink-settings'))
+        return byTestId('pptx-ink-clear-slide') as HTMLButtonElement
+      }
+      const nodes = () => Number(byTestId('slide-thumb')!.getAttribute('data-nodes'))
+      const all = nodes()
+
+      // a two-finger tap whose first finger rests on a stroke undoes the last stroke
+      at('pointerdown', layer, 11, 120, 60)
+      at('pointerdown', stage, 12, 260, 60)
+      at('pointerup', layer, 11, 121, 62)
+      at('pointerup', stage, 12, 260, 60)
+      expect(nodes()).toBe(all - 1)
+      await click(button('redo'))
+      expect(nodes()).toBe(all)
+      await click(button('undo'))
+
+      // the first finger erased already: a second one brings it back, and the redo stays
+      at('pointerdown', layer, 13, 120, 90)
+      at('pointermove', layer, 13, 120, 60)
+      expect(nodes()).toBe(all - 2)
+      at('pointerdown', stage, 14, 260, 90)
+      expect(nodes()).toBe(all - 1)
+      at('pointermove', stage, 13, 120, 61)
+      at('pointerup', stage, 13, 120, 61)
+      at('pointerup', stage, 14, 260, 90)
+      expect(nodes()).toBe(all - 1)
+      await click(button('redo'))
+      expect(nodes()).toBe(all)
+
+      // alone it erases: a tap when it lifts, and one drag is one undo step
+      at('pointerdown', layer, 15, 120, 120)
+      expect(nodes()).toBe(all)
+      at('pointerup', layer, 15, 120, 120)
+      expect(nodes()).toBe(all - 1)
+      at('pointerdown', layer, 16, 120, 90)
+      at('pointermove', layer, 16, 120, 60)
+      at('pointerup', layer, 16, 120, 60)
+      expect((await clear()).disabled).toBe(true)
+      await click(button('undo'))
+      await click(button('undo'))
+      expect(nodes()).toBe(all)
+
+      // a pen is not held back
+      dispatchPointer(layer, 'pointerdown', {
+        pointerId: 20,
+        pointerType: 'pen',
+        clientX: 120,
+        clientY: 60,
+        buttons: 1,
+      })
+      expect(nodes()).toBe(all - 1)
+      dispatchPointer(layer, 'pointerup', {
+        pointerId: 20,
+        pointerType: 'pen',
+        clientX: 120,
+        clientY: 60,
+      })
+    },
+    SLOW,
+  )
+
+  it(
+    'keeps the slide while the pen writes and a palm moves beside it',
+    async () => {
+      await mountPptx('edit')
+      const layer = byTestId('pptx-ink-layer')!
+      const stage = byTestId('pptx-stage')!
+      const at = (type: string, el: Element, pointerId: number, kind: string, x: number) =>
+        dispatchPointer(el, type, { pointerId, pointerType: kind, clientX: x, clientY: 100 })
+      const swipe = (pointerId: number) => {
+        at('pointerdown', stage, pointerId, 'touch', 300)
+        at('pointermove', stage, pointerId, 'touch', 150)
+        at('pointerup', stage, pointerId, 'touch', 100)
+      }
+      // the palm rests first; the pen comes down and the palm slides and lifts
+      at('pointerdown', stage, 40, 'touch', 300)
+      at('pointerdown', layer, 41, 'pen', 100)
+      at('pointermove', stage, 40, 'touch', 150)
+      at('pointerup', stage, 40, 'touch', 100)
+      swipe(42)
+      // two contacts of a hand do not zoom either
+      at('pointerdown', stage, 43, 'touch', 300)
+      at('pointerdown', stage, 44, 'touch', 340)
+      at('pointermove', stage, 44, 'touch', 500)
+      expect(stage.getAttribute('data-zoomed')).toBeNull()
+      at('pointerup', stage, 43, 'touch', 300)
+      at('pointerup', stage, 44, 'touch', 500)
+      expect(byTestId('pptx-position')!.textContent).toBe('1 / 5')
+      at('pointerup', layer, 41, 'pen', 100)
+      // with the pen away a finger turns the slide
+      swipe(45)
+      expect(byTestId('pptx-position')!.textContent).toBe('2 / 5')
+    },
+    SLOW,
+  )
+
+  it(
     'keeps side-by-side notes layout on tablets (>=840px) while drawing',
     async () => {
       await mountPptx('edit', 1024)

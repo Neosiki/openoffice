@@ -9,7 +9,7 @@
  * mapped to PDF user space through the page geometry, rotation included. The save
  * code runs without the engine and writes these values as they come.
  */
-import { simplifyIndices, smoothStroke, straightLine, strokeOutline } from '@genoffice/ink-engine'
+import { simplifyStroke, smoothStroke, straightLine, strokeOutline } from '@genoffice/ink-engine'
 import { viewToPdf } from '../annotations'
 import type { PageGeom } from '../annotations'
 import type { DrawingInput, InkTool } from '../../shared/ipc'
@@ -26,9 +26,6 @@ export interface PenSample {
 
 /** How long the pen must rest at the end of a highlighter stroke to straighten it (spec S19) */
 export const HOLD_TO_STRAIGHTEN_MS = 500
-
-/** Points closer than this to the drawn line are dropped (view units = points at 100%) */
-const SIMPLIFY_EPSILON = 0.12
 
 /**
  * Whether the input reports real pressure. Mice and touch never do; a pen without
@@ -102,22 +99,20 @@ export function buildInkStroke(r: StrokeRequest): InkDrawing | null {
     xyp.push(smoothed[i]!, smoothed[i + 1]!, smoothed[i + 3]!)
   if (xyp.length === 0) xyp = [finite[0]!.x, finite[0]!.y, finite[0]!.p]
 
+  const unit = r.geom.userUnit ?? 1
+  const pen = { width: r.width * unit, tool: r.tool, usePressure: r.usePressure }
   if (r.straight && xyp.length >= 6) {
     const xy: number[] = []
     for (let i = 0; i < xyp.length; i += 3) xy.push(xyp[i]!, xyp[i + 1]!)
     const line = straightLine(xy)
     if (line) xyp = [line[0], line[1], 0.5, line[2], line[3], 0.5]
   } else if (xyp.length > 6) {
-    const keep = simplifyIndices(xyp, 3, SIMPLIFY_EPSILON)
-    const kept: number[] = []
-    for (const k of keep) kept.push(xyp[k * 3]!, xyp[k * 3 + 1]!, xyp[k * 3 + 2]!)
-    if (kept.length >= 6) xyp = kept
+    xyp = simplifyStroke(xyp, pen)
   }
 
   const xy: number[] = []
   for (let i = 0; i < xyp.length; i += 3) xy.push(xyp[i]!, xyp[i + 1]!)
   const path = toPdfPath(r.geom, xy)
-  const unit = r.geom.userUnit ?? 1
   const drawing: InkDrawing = {
     kind: 'ink',
     pageIndex: 0,
@@ -129,11 +124,7 @@ export function buildInkStroke(r: StrokeRequest): InkDrawing | null {
   if (r.tool === 'fountain') {
     // the outline is computed where the stroke was drawn (view space, the page's
     // user unit applied) and mapped point by point, so a rotated page keeps it
-    const { polygon, widths } = strokeOutline(xyp, {
-      width: r.width * unit,
-      tool: 'fountain',
-      usePressure: r.usePressure,
-    })
+    const { polygon, widths } = strokeOutline(xyp, pen)
     drawing.widths = [Array.from(widths, (w) => w / unit)]
     drawing.outlines = [toPdfPath(r.geom, polygon)]
   }
@@ -143,7 +134,8 @@ export function buildInkStroke(r: StrokeRequest): InkDrawing | null {
 /**
  * The fountain outline of a saved path, rebuilt from its per-point widths (a rewrite
  * of this app's fountain group keeps the pressure look). Widths come back as the
- * pressure that gives them on the engine's pressure curve; all in PDF space.
+ * pressure that gives them on the engine's pressure curve; all in PDF space. The outline
+ * runs the way a stroke just written does: a group of both can be filled as one path.
  */
 export function inkOutlineFromWidths(
   path: readonly number[],
@@ -157,5 +149,9 @@ export function inkOutlineFromWidths(
     xyp.push(path[i]!, path[i + 1]!, pressure)
   }
   if (xyp.length === 0) return []
-  return Array.from(strokeOutline(xyp, { width, tool: 'fountain', usePressure: true }).polygon)
+  const { polygon } = strokeOutline(xyp, { width, tool: 'fountain', usePressure: true })
+  // `buildInkStroke` mirrors the engine's outline (view y down, PDF y up); this one is not
+  const outline: number[] = []
+  for (let i = polygon.length - 2; i >= 0; i -= 2) outline.push(polygon[i]!, polygon[i + 1]!)
+  return outline
 }

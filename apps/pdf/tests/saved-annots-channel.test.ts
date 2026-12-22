@@ -93,6 +93,32 @@ describe('pdf:saved-annots handler', () => {
     expect(got[1]!.annots).toEqual([])
   })
 
+  it('parses the file once for all pages, and again once it changed', async () => {
+    const path = writeTemp(await fileWithInk())
+    createPdfView(path)
+    const load = vi.spyOn(PDFDocument, 'load')
+    const ask = async (pages: number[]) =>
+      (await handlers.get(PDF_CHANNELS.savedAnnots)!(
+        { sender: lastContents },
+        { path, pages },
+      )) as SavedPageAnnots[]
+    try {
+      expect((await ask([0]))[0]!.annots).toHaveLength(0)
+      expect((await ask([1]))[0]!.annots).toHaveLength(1)
+      expect(load).toHaveBeenCalledTimes(1)
+      const blank = await PDFDocument.create()
+      blank.addPage([300, 300])
+      writeFileSync(path, await blank.save({ useObjectStreams: false }))
+      expect((await ask([0, 1])).map((p) => p.pageIndex)).toEqual([0])
+      expect(load).toHaveBeenCalledTimes(2)
+      lastContents.emit('did-start-loading')
+      await ask([0])
+      expect(load).toHaveBeenCalledTimes(3)
+    } finally {
+      load.mockRestore()
+    }
+  })
+
   it('refuses a path not granted to the view', async () => {
     const granted = writeTemp(await fileWithInk())
     const other = writeTemp(await fileWithInk())
