@@ -382,10 +382,10 @@ node apps/voice/scripts/check-sounds.mjs            # 실제 Electron에서 소�
    - Mac 녹음기 시험은 스위치와 상관없이 일회용 작업으로 돌린다. 마지막으로 초록이었던 것은 `3c1da0ec5`(실행 50682119767)이고, 그 뒤 녹음기가 바뀌었으니 켜기 전에 한 번 더 돌린다.
 8. Microsoft Store 판의 업데이트는 NSIS의 "녹음 먼저 마치기"를 거치지 않는다. 스토어 업데이트가 살아 있는 녹음기를 끝내는지, 녹음기가 앱의 작업(job)에서 떨어져 나가는지 확인한다.
 9. 스토어와 사이트를 맞춘다.
-   - Google Play: 포그라운드 서비스 신고 둘과 시연 영상, Data safety. 신고는 `microphone`(`:recorder`, 녹음 중 알림과 [마치기])과 `dataSync`(`:hearing`, 기기 안 받아쓰기, 하루 6시간 제한)다. 시연 영상은 녹음 시작 → 화면 끄기 → 켜기 → 알림의 [마치기], 그리고 녹음을 마친 뒤 앱을 나가도 알림의 진행률이 오르는 것을 보인다.
+   - Google Play: 포그라운드 서비스 신고 둘과 시연 영상, Data safety. 신고는 `microphone`(`:recorder`, 녹음 중 알림과 [마치기])과 `dataSync`(`:hearing`, 기기 안 받아쓰기, 하루 6시간 제한)다. `dataSync`에는 모델 내려받기도 든다. 쓰임새, 설명, 영상에 보일 것, 데이터 보안 양식에서 볼 것은 `docs/plans/voice-note.md` 14절에 있다.
    - App Store: 개인정보 라벨과 배경 오디오 설명. 마이크 문구(`NSMicrophoneUsageDescription`)는 `voice-fragment.plist`(영어)와 21개 `*.lproj/InfoPlist.voice.strings`에 있다. 배경 모드는 `audio` 하나이고 녹음을 이어 가는 데만 쓴다.
    - Microsoft Store: 마이크 선언.
-   - 소개 사이트의 처리방침(마이크, Hugging Face와 사본 주소), `/updates`, 지식베이스.
+   - 소개 사이트의 처리방침(마이크, Hugging Face와 사본 주소). 스토어에 내기 전에 먼저 게시한다. `/updates`와 지식베이스는 릴리스 뒤다.
 10. 새 버전 소식에 실제 기기에서 보지 못한 것(Mac, Linux, iPhone 전체, 갤럭시 S21의 남은 항목, Windows에서 손으로 하지 않은 것)을 그대로 적는다.
 
 ## draw.io 판 올리기
