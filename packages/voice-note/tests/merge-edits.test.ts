@@ -132,10 +132,13 @@ describe('what a person changed while the engine goes on', () => {
       mergeSpeakers(n, turnWith(n, '둘째').speaker, turnWith(n, '첫').speaker),
     )
     expect(note.transcript.speakers).toHaveLength(1)
-    // The merge did not touch the text, so the last turn still grows.
+    // The merge did not touch the text, so the last turn still grows, with the words of the
+    // same voice alone: the merge may be undone.
     expect(lines(note)).toEqual([
       'A: 첫 말입니다.',
-      'A: 둘째 말이 이어지고 다시 첫 사람이 둘째가 끝냅니다.',
+      'A: 둘째 말이 이어지고',
+      'A: 다시 첫 사람이',
+      'A: 둘째가 끝냅니다.',
     ])
     expect(note.transcript.lanes.every(({ speaker }) => speaker === 'run-s1')).toBe(true)
   })
@@ -181,6 +184,92 @@ describe('what a person changed while the engine goes on', () => {
     expect(words).toHaveLength(10)
     history.redo()
     expect(allWords(history.note)).toEqual(['첫', '말입니다.', '고침', ...words.slice(4)])
+  })
+
+  describe('undoing a merge after more was heard', () => {
+    const lanesOf = ({ transcript }: VoiceNote) =>
+      transcript.lanes.map(({ speaker, startMs, endMs }) => `${speaker} ${startMs}-${endMs}`)
+
+    it('gives every word and every lane back to the voice that spoke', () => {
+      const history = open()
+      history.edit(mergeSpeakers(history.note, 'run-s2', 'run-s1'))
+      const merged = finish(history)
+      history.undo()
+      const plain = finish(open())
+      expect(lines(history.note)).toEqual(lines(plain))
+      expect(history.note.transcript.speakers).toEqual(plain.transcript.speakers)
+      expect(lanesOf(history.note)).toEqual(lanesOf(plain))
+      history.redo()
+      expect(history.note).toEqual(merged)
+      history.undo()
+      expect(lines(history.note)).toEqual(lines(plain))
+    })
+
+    it('does so as well when the merged person is one of an older text', () => {
+      const first = [
+        start('old'),
+        voices('1@0-3000 2@3000-6000'),
+        piece(0, 6000, '하나.@0-2900 둘.@3000-5900'),
+      ]
+      const longer = { ...withHeard(recording(6000), heardFrom(first)) }
+      const { manifest } = recording(LENGTH)
+      const more = [
+        start('new', 6000),
+        voices('1@0-3000 2@3000-6000 1@6000-8000 2@8000-10000 1@10000-12000'),
+        piece(6000, 8000, '셋.@6000-7900'),
+        piece(8000, LENGTH, '넷.@8000-9900 다섯.@10000-11900'),
+      ]
+      const history = new NoteHistory({ ...longer, manifest })
+      history.edit(renameSpeaker(history.note, 'old-s2', '이두리'))
+      absorbHeard(history, heardFrom(more.slice(0, 3)))
+      history.edit(mergeSpeakers(history.note, 'old-s2', 'old-s1'))
+      absorbHeard(history, heardFrom(more))
+      expect(new Set(history.note.transcript.turns.map((turn) => turn.speaker)).size).toBe(1)
+      history.undo()
+      expect(lines(history.note)).toEqual(['A: 하나.', 'B: 둘.', 'A: 셋.', 'B: 넷.', 'A: 다섯.'])
+      expect(lanesOf(history.note).slice(-2)).toEqual(['old-s2 8000-10000', 'old-s1 10000-12000'])
+    })
+
+    it('goes back one merge at a time', () => {
+      const records = [
+        start('run'),
+        voices('1@0-2000 2@2000-4000 3@4000-8000 2@8000-10000 1@10000-12000'),
+        piece(0, 6000, '하나.@0-1900 둘.@2000-3900 셋.@4000-5900'),
+        piece(6000, LENGTH, '셋이.@6000-7900 둘이.@8000-9900 하나가.@10000-11900'),
+      ]
+      const history = open(records.slice(0, 3))
+      history.edit(mergeSpeakers(history.note, 'run-s3', 'run-s2'))
+      history.edit(mergeSpeakers(history.note, 'run-s2', 'run-s1'))
+      absorbHeard(history, heardFrom(records))
+      const speakers = () => history.note.transcript.turns.map(({ speaker }) => speaker.at(-1))
+      // The third voice's paragraph has grown with its own words and no others.
+      expect(speakers().join('')).toBe('11111')
+      history.undo()
+      expect(speakers().join('')).toBe('12221')
+      history.undo()
+      expect(speakers().join('')).toBe('12321')
+      expect(lines(history.note)[2]).toBe('C: 셋. 셋이.')
+    })
+
+    it('finds two people again who were heard over exactly the same time', () => {
+      const records = [
+        start('run'),
+        voices('1@0-1900 2@2000-3900 1@4000-6000 2@4000-6000'),
+        piece(0, 4000, '하나.@0-1900 둘.@2000-3900'),
+        piece(4000, 6000, '함께@4000-5900'),
+      ]
+      const history = new NoteHistory(withHeard(recording(6000), heardFrom(records.slice(0, 3))))
+      history.edit(mergeSpeakers(history.note, 'run-s2', 'run-s1'))
+      absorbHeard(history, heardFrom(records))
+      expect(lanesOf(history.note).slice(2)).toEqual(['run-s1 4000-6000'])
+      history.undo()
+      expect(lanesOf(history.note)).toEqual([
+        'run-s1 0-1900',
+        'run-s2 2000-3900',
+        'run-s1 4000-6000',
+        'run-s2 4000-6000',
+      ])
+    })
   })
 
   it('is no step of the person’s', () => {

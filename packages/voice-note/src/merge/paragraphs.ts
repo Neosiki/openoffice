@@ -10,6 +10,8 @@ export interface SaidWord {
   speaker: string
   /** Somebody else is heard under this word too. */
   overlap: boolean
+  /** Given where two voices of one speaker must not get into one turn. */
+  voice?: number
 }
 
 /** Silence after which the same speaker starts a new turn. */
@@ -23,20 +25,24 @@ export const SMALL_PAUSE_MS = 300
 /**
  * Goes on from `open`, the last turn so far, or starts afresh. Each word is
  * judged only by the turn before it, so it makes no difference how many words
- * come at a time.
+ * come at a time. `openVoice`: whose words end `open`, where voices stay apart.
  */
 export function makeTurns(
   open: Turn | null,
   said: readonly SaidWord[],
   gaps: readonly number[],
   newTurnId: (startMs: number) => string,
+  openVoice?: number,
 ): Turn[] {
   const out: Turn[] = []
   let turn = open && { ...open, words: [...open.words] }
   if (turn !== null) out.push(turn)
-  for (const { word, speaker, overlap } of said) {
+  let speaking = openVoice
+  for (const { word, speaker, overlap, voice } of said) {
     const { text, startMs, endMs, glued } = word
-    if (turn === null || turn.speaker !== speaker || endsBefore(turn, startMs, gaps)) {
+    const goesOn = turn?.speaker === speaker && speaking === voice
+    speaking = voice
+    if (turn === null || !goesOn || endsBefore(turn, startMs, gaps)) {
       const id = newTurnId(startMs)
       turn = { id, speaker, startMs, endMs, text, words: [], edited: false, overlap: false }
       out.push(turn)
