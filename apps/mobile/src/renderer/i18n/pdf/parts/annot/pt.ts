@@ -11,6 +11,7 @@ export const pt = {
   pdfAnnotMarkupTitle: 'Cor da marcação',
   pdfAnnotOpenNote: 'Abrir nota',
   pdfAnnotFailed: 'Não foi possível alterar a anotação.',
+  pdfAnnotLocked: 'Esta anotação está bloqueada e não pode ser alterada.',
   pdfAnnotReplyPlaceholder: 'Escreva uma resposta',
   pdfAnnotSlot: 'Caneta {n}: {kind}',
   pdfAnnotSlotSample: 'A',

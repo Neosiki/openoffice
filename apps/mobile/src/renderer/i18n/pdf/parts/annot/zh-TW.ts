@@ -11,6 +11,7 @@ export const zhTW = {
   pdfAnnotMarkupTitle: '標註顏色',
   pdfAnnotOpenNote: '開啟便箋',
   pdfAnnotFailed: '無法變更註解。',
+  pdfAnnotLocked: '此標註已鎖定，無法變更。',
   pdfAnnotReplyPlaceholder: '回覆內容',
   pdfAnnotSlot: '筆 {n}：{kind}',
   pdfAnnotSlotSample: '字',

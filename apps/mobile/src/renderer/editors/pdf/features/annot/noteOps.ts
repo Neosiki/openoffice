@@ -66,6 +66,8 @@ export function newNoteOp(o: {
   author: string
   now: number
   color?: Rgb
+  /** The markup it is the memo of (`markupKey`) */
+  memoOf?: string
 }): Op {
   return {
     op: 'addDrawing',
@@ -78,6 +80,7 @@ export function newNoteOp(o: {
       contents: o.contents,
       ...authorPart(o.author),
       createdMs: o.now,
+      ...(o.memoOf ? { memoOf: o.memoOf } : {}),
     },
   }
 }

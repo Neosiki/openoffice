@@ -30,6 +30,7 @@ export const id = {
     'Font ini tidak memiliki beberapa karakter. Pilih font lain atau hapus karakter tersebut.',
   inkRedrawOthers: 'Tulisan tangan dari aplikasi lain akan sedikit berubah tampilannya.',
   inkMemoSkip: 'Untuk menghapus stabilo bercatatan, klik lalu hapus.',
+  inkLocked: 'Anotasi ini terkunci dan tidak dapat diubah.',
   inkRepliedWhole: 'Tulisan tangan yang memiliki balasan selalu dihapus utuh.',
   inkRewriteSkipped:
     'Perubahan tulisan di halaman {pages} tidak dapat disimpan dan dibiarkan seperti semula',

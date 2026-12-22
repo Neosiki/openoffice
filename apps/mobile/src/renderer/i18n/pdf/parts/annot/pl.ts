@@ -11,6 +11,7 @@ export const pl = {
   pdfAnnotMarkupTitle: 'Kolor oznaczenia',
   pdfAnnotOpenNote: 'Otwórz notatkę',
   pdfAnnotFailed: 'Nie udało się zmienić adnotacji.',
+  pdfAnnotLocked: 'Ta adnotacja jest zablokowana i nie można jej zmienić.',
   pdfAnnotReplyPlaceholder: 'Napisz odpowiedź',
   pdfAnnotSlot: 'Pisak {n}: {kind}',
   pdfAnnotSlotSample: 'A',

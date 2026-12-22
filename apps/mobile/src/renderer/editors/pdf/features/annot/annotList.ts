@@ -15,6 +15,7 @@ import {
   type SavedDrawnAnnot,
 } from '../../../../../../../pdf/src/renderer/edit-state'
 import type { Rgb } from '../../../../../../../pdf/src/renderer/selection-colors'
+import { isLockedAnnot } from '../../../../../../../pdf/src/shared/saved-annots'
 import type { EditSnapshot, Op } from '../../edit/types'
 import type { PdfOpenedDocument } from '../../view'
 import {
@@ -348,6 +349,8 @@ interface PdfJsFreeTextData {
   readonly subtype?: string
   readonly rect?: readonly number[]
   readonly hidden?: boolean
+  /** /F */
+  readonly annotationFlags?: number
   readonly contentsObj?: { readonly str?: string } | null
   readonly defaultAppearanceData?: { readonly fontColor?: ArrayLike<number> | null } | null
 }
@@ -373,6 +376,7 @@ export function freeTextsOf(annots: readonly unknown[], pageIndex: number): Save
         type: 'freetext',
         rect: [r[0]!, r[1]!, r[2]!, r[3]!],
         contents: a.contentsObj?.str ?? '',
+        ...(isLockedAnnot(a.annotationFlags) ? { locked: true as const } : {}),
       },
       ...(c && c.length >= 3 ? { color: [c[0]! / 255, c[1]! / 255, c[2]! / 255] as Rgb } : {}),
     })

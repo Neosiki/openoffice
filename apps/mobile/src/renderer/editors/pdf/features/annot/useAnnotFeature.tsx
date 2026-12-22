@@ -16,7 +16,8 @@
 // While viewing an editable document, [Highlight] [Underline] [Memo] switch to edit
 // mode first and then do their work once, if editing turns on soon enough
 // (PENDING_VIEW_ACTION_MS); when it does not, a short notice says so. Every change
-// goes through the PC op registry (`services.dispatch`) and only while editing.
+// goes through the PC op registry (`services.dispatch`) and only while editing. What is
+// locked in the file (isLockedAnnot) can be read and answered, never changed or deleted.
 //
 // The memo windows (spec 3.6) are small, undimmed sheets above the keyboard, so the
 // marked text stays in view. The author name is asked inside the window until one is
@@ -55,12 +56,14 @@ import { IconAnnotEdit, IconAnnotList } from './icons'
 import { MarkupStrip, type StripAnchor } from './MarkupStrip'
 import {
   deleteMarkupOps,
+  isLockedMarkup,
   liveSavedMarkups,
   markupAt,
   markupColorOf,
   markupPageOf,
   paintOps,
   savedOf,
+  touchesLocked,
   type MarkupMatch,
   type MarkupWorld,
 } from './markupOps'
@@ -68,6 +71,7 @@ import {
   findNoteLinks,
   lastLineQuad,
   linkedDeleteOps,
+  markupKey,
   linkedNoteOps,
   noteAnchorFor,
   NOTE_LINK_HIGHLIGHT,
@@ -108,6 +112,8 @@ interface NoteDraft {
   readonly pageIndex: number
   readonly at: [number, number]
   readonly quads?: number[][]
+  /** The markup it is written on (`markupKey`) */
+  readonly memoOf?: string
 }
 
 /** The paint being dragged: its page and stroke. */
@@ -257,6 +263,10 @@ export function useAnnotFeature(ctx: PdfFeatureContext): PdfFeatureChrome {
   const dispatch = useCallback(
     (ops: Op[]): boolean => {
       if (!editingRef.current || ops.length === 0) return false
+      if (touchesLocked(ops)) {
+        services.showToast(t('pdfAnnotLocked'))
+        return false
+      }
       const plan = services.dispatch(ops)
       if (plan.failures.length > 0) {
         services.showToast({ message: t('pdfAnnotFailed'), tone: 'error' })
@@ -555,6 +565,7 @@ export function useAnnotFeature(ctx: PdfFeatureContext): PdfFeatureChrome {
               contents,
               author: name,
               now: Date.now(),
+              ...(draft.memoOf ? { memoOf: draft.memoOf } : {}),
             }),
           ],
     )
@@ -604,8 +615,8 @@ export function useAnnotFeature(ctx: PdfFeatureContext): PdfFeatureChrome {
   }
 
   const deleteItem = (item: NoteThreadItem) => {
-    dispatch(noteDeleteOps(item))
-    if (threadRoot && item.key === threadRoot.key) setThread(null)
+    const deleted = dispatch(noteDeleteOps(item))
+    if (deleted && threadRoot && item.key === threadRoot.key) setThread(null)
   }
 
   // ── the text highlighter's window (the bar shows it when the tool is pressed again) ──
@@ -686,6 +697,7 @@ export function useAnnotFeature(ctx: PdfFeatureContext): PdfFeatureChrome {
       color={markupColorOf(strip.match)}
       author={stripAuthor}
       linked={stripLink !== null}
+      locked={isLockedMarkup(strip.match)}
       onClose={() => setStrip(null)}
       onPick={(color) => {
         const target = strip.match
@@ -706,7 +718,7 @@ export function useAnnotFeature(ctx: PdfFeatureContext): PdfFeatureChrome {
           const at = await linkedAnchor(pageIndex, quadsOf(target))
           if (!editingRef.current || services.getModel() !== model || !at) return
           resetComposer()
-          setNoteDraft({ pageIndex, at })
+          setNoteDraft({ pageIndex, at, memoOf: markupKey(target) })
         })()
       }}
       onDelete={() => {
@@ -826,6 +838,10 @@ export function useAnnotFeature(ctx: PdfFeatureContext): PdfFeatureChrome {
                       variant="ghost"
                       data-testid={`pdf-annot-edit-${item.key}`}
                       onClick={() => {
+                        if (item.saved?.locked) {
+                          services.showToast(t('pdfAnnotLocked'))
+                          return
+                        }
                         setEditingItem(item.key)
                         setText(item.contents)
                       }}

@@ -11,6 +11,7 @@ export const tr = {
   pdfAnnotMarkupTitle: 'İşaret rengi',
   pdfAnnotOpenNote: 'Notu aç',
   pdfAnnotFailed: 'Ek açıklama değiştirilemedi.',
+  pdfAnnotLocked: 'Bu ek açıklama kilitli olduğundan değiştirilemez.',
   pdfAnnotReplyPlaceholder: 'Bir yanıt yazın',
   pdfAnnotSlot: 'Kalem {n}: {kind}',
   pdfAnnotSlotSample: 'A',

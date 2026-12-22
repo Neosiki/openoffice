@@ -9,7 +9,7 @@
  */
 import { quadToRect, type LocalMarkup } from './annotations'
 import type { SavedMarkupAnnot } from './edit-state'
-import { findThreadRoot, savedNoteKey, type NoteThreadItem } from './note-threads'
+import { findThreadRoot, savedNoteKey, threadHasLocked, type NoteThreadItem } from './note-threads'
 
 /** A text markup: pending in this session or saved in the file. */
 export type MarkupMatch = { readonly pending: LocalMarkup } | { readonly saved: SavedMarkupAnnot }
@@ -47,6 +47,20 @@ export function lastLineQuad(quads: readonly number[][]): number[] | null {
 export const quadsOfMatch = (m: MarkupMatch): number[][] =>
   'pending' in m ? m.pending.quads : m.saved.quads
 
+const isLocked = (m: MarkupMatch): boolean => 'saved' in m && m.saved.locked === true
+
+/** Whether two markups share a stretch of the same last line (one painted over the other) */
+function shareLastLine(a: MarkupMatch, b: MarkupMatch): boolean {
+  const [qa, qb] = [lastLineQuad(quadsOfMatch(a)), lastLineQuad(quadsOfMatch(b))]
+  if (!qa || !qb) return false
+  const [ax1, ay1, ax2, ay2] = quadToRect([...qa])
+  const [bx1, by1, bx2, by2] = quadToRect([...qb])
+  const wide = Math.min(ax2, bx2) - Math.max(ax1, bx1)
+  const high = Math.min(ay2, by2) - Math.max(ay1, by1)
+  // boxes of neighbouring lines and words may touch
+  return wide > 0.5 && high >= Math.min(ay2 - ay1, by2 - by1) / 2
+}
+
 /** How well a note sits beside a markup's last line; null when it does not. */
 function linkFit(markup: MarkupMatch, note: NoteThreadItem, slack: number): number | null {
   const last = lastLineQuad(quadsOfMatch(markup))
@@ -59,10 +73,16 @@ function linkFit(markup: MarkupMatch, note: NoteThreadItem, slack: number): numb
   return Math.abs(left - x2) + Math.abs(mid - (y1 + y2) / 2)
 }
 
+/** The key of a text markup where a set or a note names it: `p:<id>` pending, `s:<objNum>` saved. */
+export const markupKey = (m: MarkupMatch): string =>
+  'pending' in m ? `p:${m.pending.id}` : `s:${m.saved.objNum}`
+
 /**
  * Markup + note pairs of one page: each note root (a plain note, not a commented
  * markup) is paired with at most one markup of any type (highlight, underline,
- * squiggly, strikeout) and the other way round, closest first.
+ * squiggly, strikeout) and the other way round, closest first. A pair is deleted as one, so a
+ * locked note is no memo of a markup that is not locked, and a markup painted over a locked one
+ * does not take that one's memo. A note made in this session knows its markup (`memoOf`).
  */
 export function findNoteLinks(
   markups: readonly MarkupMatch[],
@@ -71,17 +91,32 @@ export function findNoteLinks(
 ): NoteLink[] {
   const marks = [...markups]
   const notes = roots.filter((r) => !r.saved || r.saved.type === 'note')
+  const usedM = new Set<number>()
+  const usedN = new Set<number>()
+  const links: NoteLink[] = []
+  notes.forEach((note, n) => {
+    const m = note.memoOf ? marks.findIndex((x) => markupKey(x) === note.memoOf) : -1
+    if (m < 0 || usedM.has(m)) return
+    usedM.add(m)
+    usedN.add(n)
+    links.push({ markup: marks[m]!, note })
+  })
   const candidates: { m: number; n: number; fit: number }[] = []
   marks.forEach((markup, m) =>
     notes.forEach((note, n) => {
       const fit = linkFit(markup, note, slack)
-      if (fit !== null) candidates.push({ m, n, fit })
+      if (fit === null) return
+      if (!isLocked(markup)) {
+        if (threadHasLocked(note)) return
+        const under = marks.some(
+          (o) => isLocked(o) && shareLastLine(o, markup) && linkFit(o, note, slack) !== null,
+        )
+        if (under) return
+      }
+      candidates.push({ m, n, fit })
     }),
   )
   candidates.sort((a, b) => a.fit - b.fit)
-  const usedM = new Set<number>()
-  const usedN = new Set<number>()
-  const links: NoteLink[] = []
   for (const c of candidates) {
     if (usedM.has(c.m) || usedN.has(c.n)) continue
     usedM.add(c.m)
@@ -90,10 +125,6 @@ export function findNoteLinks(
   }
   return links
 }
-
-/** The key of a text markup in a `markupsWithMemo` set: `p:<id>` pending, `s:<objNum>` saved. */
-export const markupKey = (m: MarkupMatch): string =>
-  'pending' in m ? `p:${m.pending.id}` : `s:${m.saved.objNum}`
 
 /**
  * The keys (`markupKey`) of one page's text markups that carry a memo: the markup + note

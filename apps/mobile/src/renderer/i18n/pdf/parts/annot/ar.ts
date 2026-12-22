@@ -11,6 +11,7 @@ export const ar = {
   pdfAnnotMarkupTitle: 'لون العلامة',
   pdfAnnotOpenNote: 'فتح الملاحظة',
   pdfAnnotFailed: 'تعذّر تغيير التعليق التوضيحي.',
+  pdfAnnotLocked: 'هذه العلامة مقفلة ولا يمكن تغييرها.',
   pdfAnnotReplyPlaceholder: 'اكتب ردًا',
   pdfAnnotSlot: 'القلم {n}: {kind}',
   pdfAnnotSlotSample: 'أ',

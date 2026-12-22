@@ -129,6 +129,8 @@ export const ms = {
   noteStripAnnots:
     'Medan borang dikekalkan. Kandungan anotasi yang dibuang tidak kekal dalam fail baharu.',
   errNoAnnots: 'Tiada anotasi daripada jenis yang dipilih.',
+  errAnnotsLocked: 'Semua anotasi daripada jenis yang dipilih berkunci, jadi tiada yang dibuang.',
+  annotsLockedKept: 'Anotasi berkunci yang dikekalkan: {n}.',
   errNoKinds: 'Pilih sekurang-kurangnya satu jenis untuk dibuang.',
   toolBlankPages: 'Buang halaman kosong',
   descBlankPages: 'Tunjukkan halaman yang kelihatan kosong dan buang hanya yang dipilih',

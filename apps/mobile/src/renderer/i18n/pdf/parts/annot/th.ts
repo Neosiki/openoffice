@@ -11,6 +11,7 @@ export const th = {
   pdfAnnotMarkupTitle: 'สีของเครื่องหมาย',
   pdfAnnotOpenNote: 'เปิดโน้ต',
   pdfAnnotFailed: 'เปลี่ยนคำอธิบายประกอบไม่ได้',
+  pdfAnnotLocked: 'คำอธิบายประกอบนี้ถูกล็อกไว้ จึงเปลี่ยนไม่ได้',
   pdfAnnotReplyPlaceholder: 'เขียนคำตอบ',
   pdfAnnotSlot: 'ปากกา {n}: {kind}',
   pdfAnnotSlotSample: 'ก',

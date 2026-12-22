@@ -15,6 +15,8 @@
  */
 import type { FreeTextFontId, InkTool } from './ipc'
 
+export { isLockedAnnot } from '@genoffice/pdf-ops/locked-annot'
+
 export type Rgb = [number, number, number]
 
 /** [x1, y1, x2, y2] in PDF user space */
@@ -35,6 +37,8 @@ export interface SavedAnnotCommon {
    * /GenOfficeSignature true, or bound to a signature field (/GenOfficeFormField)
    */
   signature: boolean
+  /** isLockedAnnot: the tools leave it alone, and the edit ops refuse it */
+  locked?: true
   /** /T text as stored (a rewrite copies it unchanged); absent when there is none */
   authorRaw?: string
   /** /CreationDate string as stored; absent when there is none */
@@ -151,6 +155,8 @@ export interface SavedMarginAnnot {
   /** The PDF subtype name as stored, e.g. 'Ink', 'Text', 'Stamp' */
   subtype: string
   rect: PdfRect
+  /** isLockedAnnot */
+  locked?: true
 }
 
 /** One asked page */

@@ -11,6 +11,7 @@ export const en = {
   pdfAnnotMarkupTitle: 'Markup color',
   pdfAnnotOpenNote: 'Open note',
   pdfAnnotFailed: 'Could not change the annotation.',
+  pdfAnnotLocked: "This mark is locked and can't be changed.",
   pdfAnnotReplyPlaceholder: 'Write a reply',
   pdfAnnotSlot: 'Pen {n}: {kind}',
   pdfAnnotSlotSample: 'A',

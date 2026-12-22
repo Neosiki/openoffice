@@ -29,6 +29,7 @@ export const es = {
   inkTextUndrawable: 'A esta fuente le faltan algunos caracteres. Elige otra fuente o quítalos.',
   inkRedrawOthers: 'La escritura hecha en otras aplicaciones cambiará un poco de aspecto.',
   inkMemoSkip: 'Para quitar un resaltado con nota, haz clic en él y elimínalo.',
+  inkLocked: 'Esta anotación está bloqueada y no se puede cambiar.',
   inkRepliedWhole: 'La escritura con respuestas siempre se elimina entera.',
   inkRewriteSkipped:
     'No se pudieron guardar los cambios de escritura de la página {pages} y quedaron como estaban',

@@ -95,6 +95,16 @@ export function paintOps(
   ]
 }
 
+/** Whoever made this saved markup locked it in the file: nothing changes or deletes it. */
+export const isLockedMarkup = (m: MarkupMatch): boolean => 'saved' in m && m.saved.locked === true
+
+/**
+ * Whether a batch would change or delete an annotation locked in the file. The op registry
+ * refuses such a batch whole; the screens ask first, to say why.
+ */
+export const touchesLocked = (ops: readonly Op[]): boolean =>
+  ops.some((op) => (op.annot as { locked?: true } | undefined)?.locked === true)
+
 /** Delete one markup (the markup sheet). */
 export const deleteMarkupOps = (m: MarkupMatch): Op[] => removeOps(m)
 

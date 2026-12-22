@@ -11,6 +11,7 @@ export const de = {
   pdfAnnotMarkupTitle: 'Farbe der Markierung',
   pdfAnnotOpenNote: 'Notiz öffnen',
   pdfAnnotFailed: 'Die Anmerkung konnte nicht geändert werden.',
+  pdfAnnotLocked: 'Diese Anmerkung ist gesperrt und kann nicht geändert werden.',
   pdfAnnotReplyPlaceholder: 'Antwort schreiben',
   pdfAnnotSlot: 'Stift {n}: {kind}',
   pdfAnnotSlotSample: 'A',

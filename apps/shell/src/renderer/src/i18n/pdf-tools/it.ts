@@ -130,6 +130,9 @@ export const it = {
   noteStripAnnots:
     'I campi modulo restano. Il contenuto delle annotazioni rimosse non rimane nel nuovo file.',
   errNoAnnots: 'Non ci sono annotazioni dei tipi scelti.',
+  errAnnotsLocked:
+    'Tutte le annotazioni dei tipi scelti sono bloccate, quindi non è stato rimosso nulla.',
+  annotsLockedKept: 'Annotazioni bloccate lasciate al loro posto: {n}.',
   errNoKinds: 'Scegli almeno un tipo da rimuovere.',
   toolBlankPages: 'Rimuovi pagine bianche',
   descBlankPages: 'Mostra le pagine che sembrano bianche e rimuove solo quelle scelte',

@@ -1315,8 +1315,10 @@ async function run(raw: unknown): Promise<PdfToolRunResult> {
           try {
             const pdfBytes = await readPdfInputBytes(source)
             const runInputs = bgBytes ? [pdfBytes, bgBytes] : [pdfBytes]
+            let lockedKept = 0
             const made = await runPdfTool(tool, runInputs, batchChecked.options, {
               recode: recodeWithChromium,
+              onLockedKept: (n) => (lockedKept = n),
               signal: stop.signal,
               onProgress: reportPage,
             })
@@ -1330,6 +1332,7 @@ async function run(raw: unknown): Promise<PdfToolRunResult> {
             return {
               status: 'ok',
               outputs: [{ id, name: basename(target), size: made[0]!.length }],
+              ...(lockedKept > 0 ? { lockedKept } : {}),
             }
           } catch (err) {
             if (err instanceof PdfToolRefusal) return { status: 'skipped', reason: err.reason }
@@ -1658,6 +1661,7 @@ async function run(raw: unknown): Promise<PdfToolRunResult> {
     let made: Uint8Array[]
     let customNames: string[] | null = null
     let oversizedPages: number[] = []
+    let lockedKept = 0
     if (toolRunsAsJob(tool) && (tool === 'encrypt' || tool === 'decrypt' || tool === 'repair')) {
       const unlockedPw = unlockedSecrets.get(sources[0]!.id)?.password
       const job = await runToolJob(owner, tool, sources[0]!.path, checked.options, unlockedPw)
@@ -1670,6 +1674,7 @@ async function run(raw: unknown): Promise<PdfToolRunResult> {
           signal: stop.signal,
           onProgress: (done: number, totalCount: number) =>
             sendProgress(contents, { done, total: totalCount }),
+          onLockedKept: (n: number) => (lockedKept = n),
           inputIds: sources.map((s) => s.id),
           sourceNames: sources.map((s) => s.name),
         }
@@ -1727,6 +1732,7 @@ async function run(raw: unknown): Promise<PdfToolRunResult> {
       outputs,
       ...(anyUnlocked ? { notice: 'unlocked-unencrypted' as const } : {}),
       ...(oversizedPages.length > 0 ? { oversizedPages } : {}),
+      ...(lockedKept > 0 ? { lockedKept } : {}),
     }
   } catch {
     return { ok: false, error: 'failed' }

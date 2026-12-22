@@ -107,6 +107,8 @@ export interface RunDeps {
   engine: PageEngine
   recode?: ImageRecoder
   onProgress?: (done: number, total: number) => void
+  /** stripAnnots: how many annotations of the chosen kinds stayed because they are locked */
+  onLockedKept?: (count: number) => void
   signal?: AbortSignal
   compressionCodecs?: PdfCompressionCodecs
   /** merge v2: display filenames aligned with `inputs` */
@@ -358,8 +360,11 @@ export async function runPdfTool(
       const stripped = await stripAnnotsBytes(first, {
         kinds: options.annotKinds ?? DEFAULT_ANNOT_KINDS,
         pages,
+        keepLocked: true,
       })
-      if (stripped.removed === 0) throw new PdfToolRefusal('no-annots')
+      if (stripped.removed === 0)
+        throw new PdfToolRefusal(stripped.lockedKept > 0 ? 'annots-locked' : 'no-annots')
+      if (stripped.lockedKept > 0) deps.onLockedKept?.(stripped.lockedKept)
       return [stripped.bytes]
     }
     case 'toText': {

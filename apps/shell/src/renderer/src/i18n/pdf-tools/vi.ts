@@ -128,6 +128,8 @@ export const vi = {
   noteStripAnnots:
     'Các ô nhập của biểu mẫu được giữ lại. Nội dung của chú thích đã xóa không còn trong tệp mới.',
   errNoAnnots: 'Không có chú thích thuộc loại đã chọn.',
+  errAnnotsLocked: 'Tất cả chú thích thuộc loại đã chọn đều bị khóa nên không xóa mục nào.',
+  annotsLockedKept: 'Số chú thích bị khóa được giữ lại: {n}.',
   errNoKinds: 'Hãy chọn ít nhất một loại cần xóa.',
   toolBlankPages: 'Xóa trang trống',
   descBlankPages: 'Hiện các trang trông như trống và chỉ xóa những trang bạn chọn',

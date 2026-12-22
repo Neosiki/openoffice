@@ -30,6 +30,7 @@ export const ms = {
   pdfInkPagesCountLink: 'pautan: {n}',
   pdfInkPagesCountOther: 'anotasi lain: {n}',
   pdfInkPagesCountFormField: 'medan borang: {n}',
+  pdfInkPagesCountLocked: 'anotasi berkunci: {n}',
   pdfInkPagesReadFailed: 'Tidak dapat membaca isi jidar.',
   pdfInkPagesReading: 'Menyemak jidar',
   pdfInkPagesNoteAdd: 'Sisip halaman nota selepasnya',

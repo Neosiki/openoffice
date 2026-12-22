@@ -17,6 +17,8 @@ export interface ResultSheetProps {
   readonly sizeBefore?: number
   /** split by size: 1-based pages larger than the size asked for */
   readonly oversizedPages?: readonly number[]
+  /** stripAnnots: annotations that stayed because they are locked */
+  readonly lockedKept?: number
   /** ocr: counts of newly recognized pages and skipped pages */
   readonly ocrSummary?: { readonly ocredPages: number; readonly skippedPages: number }
   /** a share, save or ZIP is on its way */
@@ -34,6 +36,7 @@ export function ResultSheet({
   files,
   sizeBefore,
   oversizedPages,
+  lockedKept,
   ocrSummary,
   busy,
   canOpen,
@@ -78,6 +81,11 @@ export function ResultSheet({
         {oversizedPages && oversizedPages.length > 0 && (
           <p className="mobile-muted">
             {t('pdfToolsSplitOversizedWarn', { pages: oversizedPages.join(', ') })}
+          </p>
+        )}
+        {lockedKept !== undefined && lockedKept > 0 && (
+          <p className="mobile-muted" data-testid="pdf-tools-result-locked">
+            {t('pdfToolsAnnotsLockedKept', { n: lockedKept })}
           </p>
         )}
         {single ? (

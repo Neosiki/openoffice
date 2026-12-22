@@ -54,7 +54,13 @@ import {
   type InkDrafts,
   type InkTextDraft,
 } from './ink-text-draft'
-import { boxShiftInPage, textBoxEditView, type TextBoxItem, type TextBoxStyle } from './ink-textbox'
+import {
+  boxShiftInPage,
+  isLockedTextBox,
+  textBoxEditView,
+  type TextBoxItem,
+  type TextBoxStyle,
+} from './ink-textbox'
 import { FreeTextSvg } from './FreeTextSvg'
 import {
   HIGHLIGHTER_WIDTHS,
@@ -86,6 +92,8 @@ export interface InkLayerLabels {
   selectSaved: string
   textBoxTarget: string
   textBoxResize: string
+  /** What a mark locked in the file says instead of what can be done with it */
+  locked: string
   /** The colour chips' names (ink-prefs.ts `inkColorNames`) */
   colorNames: Record<InkColorName, string>
 }
@@ -116,6 +124,8 @@ export interface InkLayerProps {
   onStroke: (d: InkDrawing, startMs: number, endMs: number) => void
   /** A pen, highlighter or eraser press came before the handwriting engine was ready */
   onEngineNotReady: () => void
+  /** A saved text box locked in the file was to be opened */
+  onLocked: () => void
   /** One stretch of the eraser trail (PDF space [x, y, r, …]); `gesture` names the press */
   onErase: (trail: number[], gesture: string) => void
   /** The text box being typed (of any page) */
@@ -264,7 +274,10 @@ export function InkLayer(props: InkLayerProps): ReactElement {
     })
   }
 
-  const openEditor = (item: TextBoxItem) => openDraft(inkDraftOf(item, geom))
+  const openEditor = (item: TextBoxItem) => {
+    if (isLockedTextBox(item)) props.onLocked()
+    else openDraft(inkDraftOf(item, geom))
+  }
 
   // a request from the selection popup opens the box's editor on its page
   useEffect(() => {
@@ -560,6 +573,7 @@ export function InkLayer(props: InkLayerProps): ReactElement {
 
   /** How far a drag moves its box (PDF points): no further than the page */
   const draggedBy = (d: TextDrag): { dx: number; dy: number } => {
+    if (isLockedTextBox(d.item)) return { dx: 0, dy: 0 }
     const [ax, ay] = viewToPdf(geom, d.from[0], d.from[1])
     const [bx, by] = viewToPdf(geom, d.to[0], d.to[1])
     return boxShiftInPage(d.item.rect, bx - ax, by - ay, geom)
@@ -587,7 +601,9 @@ export function InkLayer(props: InkLayerProps): ReactElement {
     drafts.dragged = null
     // null: a save or an undo during the drag took the box away
     if (cancelled || !item) return
-    const moved = Math.hypot(d.to[0] - d.from[0], d.to[1] - d.from[1]) * scale >= 3
+    // a drag on a locked box is a click
+    const moved =
+      !isLockedTextBox(item) && Math.hypot(d.to[0] - d.from[0], d.to[1] - d.from[1]) * scale >= 3
     if (d.mode === 'resize') {
       if (!moved) return
       const box = resizedFrom(d.item)
@@ -712,7 +728,7 @@ export function InkLayer(props: InkLayerProps): ReactElement {
                   props.onSelectSaved(a, e.clientX, e.clientY)
                 }}
               >
-                <title>{labels.selectSaved}</title>
+                <title>{a.locked ? labels.locked : labels.selectSaved}</title>
                 {savedTarget(a, geom, scale)}
               </g>
             ))}
@@ -736,7 +752,7 @@ export function InkLayer(props: InkLayerProps): ReactElement {
                 height={r.h}
                 onPointerDown={(e) => startDrag(e, b, 'move')}
               >
-                <title>{labels.textBoxTarget}</title>
+                <title>{isLockedTextBox(b) ? labels.locked : labels.textBoxTarget}</title>
               </rect>
             )
           })}
@@ -753,17 +769,19 @@ export function InkLayer(props: InkLayerProps): ReactElement {
                   width={r.w + 4}
                   height={r.h + 4}
                 />
-                <rect
-                  className="pdf-ink-hit pdf-ink-text-handle"
-                  x={r.x + r.w - 3}
-                  y={r.y + r.h / 2 - 6}
-                  width={8}
-                  height={12}
-                  rx={2}
-                  onPointerDown={(e) => startDrag(e, selectedText, 'resize')}
-                >
-                  <title>{labels.textBoxResize}</title>
-                </rect>
+                {!isLockedTextBox(selectedText) && (
+                  <rect
+                    className="pdf-ink-hit pdf-ink-text-handle"
+                    x={r.x + r.w - 3}
+                    y={r.y + r.h / 2 - 6}
+                    width={8}
+                    height={12}
+                    rx={2}
+                    onPointerDown={(e) => startDrag(e, selectedText, 'resize')}
+                  >
+                    <title>{labels.textBoxResize}</title>
+                  </rect>
+                )}
               </>
             )
           })()}

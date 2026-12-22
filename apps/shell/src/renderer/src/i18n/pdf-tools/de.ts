@@ -134,6 +134,8 @@ export const de = {
   noteStripAnnots:
     'Formularfelder bleiben erhalten. Der Inhalt entfernter Anmerkungen bleibt nicht in der neuen Datei.',
   errNoAnnots: 'Es gibt keine Anmerkungen der gewählten Arten.',
+  errAnnotsLocked: 'Alle Anmerkungen der gewählten Arten sind gesperrt. Es wurde nichts entfernt.',
+  annotsLockedKept: 'Gesperrte Anmerkungen, die geblieben sind: {n}.',
   errNoKinds: 'Wählen Sie mindestens eine Art zum Entfernen.',
   toolBlankPages: 'Leere Seiten entfernen',
   descBlankPages: 'Seiten zeigen, die leer wirken, und nur die gewählten entfernen',

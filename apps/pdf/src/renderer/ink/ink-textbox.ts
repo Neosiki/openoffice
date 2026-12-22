@@ -11,6 +11,7 @@
  *   another app's box draws it the app's way, which the editor tells once per
  *   document; a box with replies cannot be rewritten (spec S13).
  * - Emptying the text deletes the box.
+ * - A saved box locked in the file (isLockedTextBox) takes none of these.
  */
 import { viewToPdf, type PageGeom } from '../annotations'
 import type { LocalDrawing } from '../DrawLayer'
@@ -49,6 +50,10 @@ export interface TextBoxItem {
    */
   drawnByLayer: boolean
 }
+
+/** A saved box locked in the file (isLockedAnnot, shared/saved-annots.ts): nothing changes it */
+export const isLockedTextBox = (item: TextBoxItem): boolean =>
+  item.source.kind === 'saved' && item.source.annot.locked === true
 
 /** Size used for another app's box whose /DA names no usable size */
 const FALLBACK_SIZE = 12
@@ -214,8 +219,10 @@ function viewRect(v: { x: number; y: number; w: number; h: number }, geom: PageG
   return [Math.min(ax, bx), Math.min(ay, by), Math.max(ax, bx), Math.max(ay, by)]
 }
 
-/** Move a box by (dx, dy) PDF points; with `geom`, no further than its page (no ops when it is already at the edge) */
+/** Move a box by (dx, dy) PDF points; with `geom`, no further than its page (no ops when it is
+    already at the edge, nor for a locked box) */
 export function moveTextBoxOps(item: TextBoxItem, dx: number, dy: number, geom?: PageGeom): Op[] {
+  if (isLockedTextBox(item)) return []
   if (geom) {
     const kept = boxShiftInPage(item.rect, dx, dy, geom)
     if (Math.abs(kept.dx) < 1e-6 && Math.abs(kept.dy) < 1e-6) return []
@@ -235,8 +242,8 @@ export interface TextBoxEdit {
   ops: Op[]
   /** Another app's box is redrawn this app's way (the once-per-document notice) */
   redrawsOthers: boolean
-  /** Why nothing was done: a saved box with replies cannot be rewritten */
-  refused?: 'has-replies'
+  /** Why nothing was done: a saved box with replies cannot be rewritten, a locked one not touched */
+  refused?: 'has-replies' | 'locked'
 }
 
 /** Change a box's text, style or box (its rect as shown); empty text deletes it */
@@ -260,6 +267,7 @@ export function editTextBoxOps(
       redrawsOthers: false,
     }
   }
+  if (isLockedTextBox(item)) return { ops: [], redrawsOthers: false, refused: 'locked' }
   const { annot, move } = item.source
   const target = savedDrawnOf(annot)
   const clear: Op[] = move ? [{ op: 'clearSavedAnnotMove', annot: target }] : []

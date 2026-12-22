@@ -4,12 +4,15 @@
 // saved markup loses its author and date), and a new markup covers only the painted
 // parts no same-type markup covers yet. Painting never removes anything: the PC rule
 // "the same color again removes it" is not used here. Different types coexist.
+// A markup locked in the file is never recolored: it counts as covering in its own color,
+// and any other color is painted over it as a new markup.
 import type { MarkupInput, MarkupType } from '../../../../../../../pdf/src/shared/ipc'
 import { quadToRect } from '../../../../../../../pdf/src/renderer/annotations'
 import type { SavedMarkupAnnot } from '../../../../../../../pdf/src/renderer/edit-state'
 import { sameColor, type Rgb } from '../../../../../../../pdf/src/renderer/selection-colors'
 import type { Op } from '../../edit/types'
 import {
+  isLockedMarkup,
   liveSavedMarkups,
   markupColorOf,
   paintOps,
@@ -161,8 +164,11 @@ const quadsOfMatch = (m: MarkupMatch): number[][] =>
 
 /** What painting `input` over the page does (no ops yet; see `overlapPaintOps`). */
 export function planOverlapPaint(world: MarkupWorld, input: OverlapPaintInput): OverlapPaint {
-  const touched = overlappingMarkups(world, input.pageIndex, input.type, input.quads)
-  const recolor = touched.filter((m) => !sameColor(markupColorOf(m), input.color))
+  const inColor = (m: MarkupMatch) => sameColor(markupColorOf(m), input.color)
+  const touched = overlappingMarkups(world, input.pageIndex, input.type, input.quads).filter(
+    (m) => !isLockedMarkup(m) || inColor(m),
+  )
+  const recolor = touched.filter((m) => !inColor(m))
   const rest = uncoveredQuads(input.quads, touched.flatMap(quadsOfMatch), input.sliver)
   const add: MarkupInput[] =
     rest.length > 0

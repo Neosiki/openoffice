@@ -126,6 +126,8 @@ export const zhTW = {
   optCleanPages: '要清理的頁面（留空則為全部頁面）',
   noteStripAnnots: '表單欄位會保留。已刪除註解的內容不會留在新檔案中。',
   errNoAnnots: '沒有所選類型的註解。',
+  errAnnotsLocked: '所選類型的註解全部已鎖定，因此未刪除任何項目。',
+  annotsLockedKept: '已保留 {n} 個鎖定的註解。',
   errNoKinds: '請至少選擇一種要刪除的類型。',
   toolBlankPages: '尋找並刪除空白頁',
   descBlankPages: '列出可能為空白的頁面，只刪除您選取的頁面',

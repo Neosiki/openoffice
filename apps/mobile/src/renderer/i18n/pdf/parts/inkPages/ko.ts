@@ -28,6 +28,7 @@ export const ko = {
   pdfInkPagesCountLink: '링크 {n}개',
   pdfInkPagesCountOther: '그 밖의 주석 {n}개',
   pdfInkPagesCountFormField: '양식 칸 {n}개',
+  pdfInkPagesCountLocked: '잠긴 표시 {n}개',
   pdfInkPagesReadFailed: '여백 안의 것을 읽지 못했습니다.',
   pdfInkPagesReading: '여백을 살피는 중',
   pdfInkPagesNoteAdd: '다음에 노트 쪽 넣기',

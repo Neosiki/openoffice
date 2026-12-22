@@ -676,6 +676,25 @@ describe('text, compress, annotations', () => {
       reason: 'no-annots',
     })
   })
+
+  it('leaves locked annotations and says how many', async () => {
+    const notes = async (flags: readonly number[]) => {
+      const doc = await PDFDocument.load(s.text3)
+      for (const F of flags) {
+        const note = { Type: 'Annot', Subtype: 'Text', Rect: [10, 10, 30, 30], F }
+        doc.getPage(0).node.addAnnot(doc.context.register(doc.context.obj(note)))
+      }
+      return file('a.pdf', await doc.save())
+    }
+    const c = core()
+    const outcome = await c.run('stripAnnots', [await notes([4, 132, 68])], {})
+    expect(outcome).toMatchObject({ ok: true, lockedKept: 2 })
+    expect(await c.run('stripAnnots', [await notes([4])], {})).not.toHaveProperty('lockedKept')
+    expect(await c.run('stripAnnots', [await notes([132])], {})).toEqual({
+      ok: false,
+      reason: 'annots-locked',
+    })
+  })
 })
 
 describe('passwords', () => {

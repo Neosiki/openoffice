@@ -29,6 +29,7 @@ export const ar = {
   pdfInkPagesCountLink: 'الروابط: {n}',
   pdfInkPagesCountOther: 'تعليقات توضيحية أخرى: {n}',
   pdfInkPagesCountFormField: 'حقول النماذج: {n}',
+  pdfInkPagesCountLocked: 'علامات مقفلة: {n}',
   pdfInkPagesReadFailed: 'تعذرت قراءة ما في الهامش.',
   pdfInkPagesReading: 'جارٍ فحص الهامش',
   pdfInkPagesNoteAdd: 'إدراج صفحة ملاحظات بعدها',

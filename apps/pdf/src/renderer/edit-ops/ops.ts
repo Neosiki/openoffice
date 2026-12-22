@@ -109,6 +109,14 @@ const color = (v: unknown, field = 'color'): [number, number, number] => {
   return v as [number, number, number]
 }
 
+/** What an op may not touch: its maker locked it in the file (isLockedAnnot) */
+const notLocked = (a: { locked?: true; objNum: number }): void => {
+  if (a.locked === true)
+    throw new GuidedError(
+      `Saved annotation ${a.objNum} is locked in the file: it cannot be changed or deleted`,
+    )
+}
+
 // ── annotate ──────────────────────────────────────────────────────────
 
 register({
@@ -185,6 +193,7 @@ register({
     const a = obj<SavedAnnotToDelete>(op.annot, 'annot')
     pageIndex(a.pageIndex, ctx, 'annot.pageIndex')
     if (typeof a.objNum !== 'number') throw new GuidedError('annot.objNum must be a number')
+    notLocked(a)
     if (isSavedDrawnAnnot(a)) notInUse(a, ctx)
   },
   advance(op, ctx) {
@@ -209,6 +218,7 @@ const savedDrawn = (v: unknown, ctx: OpContext): SavedDrawnAnnot => {
   if (!SAVED_DRAWN_SUBTYPES.includes(a.type))
     throw new GuidedError(`annot.type must be ${SAVED_DRAWN_SUBTYPES.join(' | ')}`)
   rect(a.rect, 'annot.rect')
+  notLocked(a)
   return a
 }
 
@@ -396,6 +406,7 @@ register({
   validate(op, ctx) {
     const a = obj<SavedNoteAnnot>(op.annot, 'annot')
     pageIndex(a.pageIndex, ctx, 'annot.pageIndex')
+    notLocked(a)
     if (typeof op.contents !== 'string') throw new GuidedError('"contents" must be a string')
   },
   apply(op, s) {

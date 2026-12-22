@@ -30,6 +30,7 @@ export const it = {
   pdfInkPagesCountLink: 'link: {n}',
   pdfInkPagesCountOther: 'altre annotazioni: {n}',
   pdfInkPagesCountFormField: 'campi modulo: {n}',
+  pdfInkPagesCountLocked: 'annotazioni bloccate: {n}',
   pdfInkPagesReadFailed: 'Impossibile leggere il contenuto del margine.',
   pdfInkPagesReading: 'Controllo del margine',
   pdfInkPagesNoteAdd: 'Inserisci pagina di note dopo',

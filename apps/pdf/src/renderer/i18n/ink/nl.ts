@@ -30,6 +30,7 @@ export const nl = {
     'Dit lettertype mist enkele tekens. Kies een ander lettertype of verwijder ze.',
   inkRedrawOthers: 'Handschrift uit andere apps ziet er daarna iets anders uit.',
   inkMemoSkip: 'Klik op een markering met een notitie en verwijder die om haar te wissen.',
+  inkLocked: 'Deze annotatie is vergrendeld en kan niet worden gewijzigd.',
   inkRepliedWhole: 'Handschrift met antwoorden wordt altijd in zijn geheel verwijderd.',
   inkRewriteSkipped:
     'Wijzigingen in handschrift op pagina {pages} konden niet worden opgeslagen en zijn gelaten zoals ze waren',

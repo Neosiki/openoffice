@@ -124,6 +124,7 @@ import {
   flattenThread,
   pendingNoteKey,
   savedNoteKey,
+  threadHasLocked,
   threadSubtree,
   visibleNoteThreads,
 } from './note-threads'
@@ -1369,8 +1370,8 @@ export default function App() {
   } | null>(null)
   /** "Other apps' handwriting is redrawn" is told once per document (spec S12) */
   const redrawNoticeRef = useRef(new OncePerDocument())
-  /** Eraser presses already told about a skipped memo highlight */
-  const memoNoticeRef = useRef<string | null>(null)
+  /** The eraser press already told about a mark it left (memo or locked): once per press */
+  const eraseNoticeRef = useRef<string | null>(null)
   const [colorOpen, setColorOpen] = useState(false)
   /** Note just placed with the note tool; its content is typed into a margin draft card */
   const [noteDraft, setNoteDraft] = useState<{ origIdx: number; at: [number, number] } | null>(null)
@@ -4071,7 +4072,8 @@ export default function App() {
 
   /** The existing markup of `type` whose quads equal this page selection (tolerance-
       based): pending unsaved markups first, then annotations saved in the file
-      (minus ones already pending deletion). Null = the selection isn't marked. */
+      (minus ones already pending deletion, and locked ones: those stay as they are
+      under what is painted over them). Null = the selection isn't marked. */
   const markupMatching = (
     origIdx: number,
     type: MarkupType,
@@ -4083,7 +4085,11 @@ export default function App() {
     if (pending) return { pending }
     const pendingDeleted = new Set(annotDeletes.map((d) => d.annot.objNum))
     const saved = (savedMarkups.get(origIdx) ?? []).find(
-      (a) => a.type === type && !pendingDeleted.has(a.objNum) && quadSetsMatch(a.quads, quads),
+      (a) =>
+        a.type === type &&
+        !a.locked &&
+        !pendingDeleted.has(a.objNum) &&
+        quadSetsMatch(a.quads, quads),
     )
     return saved ? { saved } : null
   }
@@ -6349,6 +6355,10 @@ export default function App() {
   const deleteSelected = () => {
     const sel = selected
     if (!sel) return
+    if (sel.kind === 'savedMarkup' && sel.annot.locked) {
+      showNotice(t('inkLocked'))
+      return
+    }
     const op: Op =
       sel.kind === 'markup'
         ? { op: 'removeMarkup', id: sel.id }
@@ -7461,17 +7471,20 @@ export default function App() {
       },
       trail,
     )
-    if (plan.skippedMemo && memoNoticeRef.current !== gesture) {
-      memoNoticeRef.current = gesture
-      showNotice(t('inkMemoSkip'))
+    // one notice a press: what was left alone goes unsaid in a press that said another
+    const tellSkipped = () => {
+      if (!(plan.skippedMemo || plan.skippedLocked) || eraseNoticeRef.current === gesture) return
+      eraseNoticeRef.current = gesture
+      showNotice(t(plan.skippedLocked ? 'inkLocked' : 'inkMemoSkip'))
     }
-    if (plan.ops.length === 0) return
+    if (plan.ops.length === 0) return tellSkipped()
     // what is left of a stroke group keeps its writing time (ink-group.ts)
     for (const { from, to } of plan.replacedDrawings) copyInkTiming(from, to)
-    if (plan.redrawsOthers && redrawNoticeRef.current.take(filePath)) {
-      showNotice(t('inkRedrawOthers'))
-    }
+    const redraws = plan.redrawsOthers && redrawNoticeRef.current.take(filePath)
+    if (redraws) showNotice(t('inkRedrawOthers'))
     if (plan.deletedWhole) showNotice(t('inkRepliedWhole'))
+    if (redraws || plan.deletedWhole) eraseNoticeRef.current = gesture
+    else tellSkipped()
     const applied = applyEditOps(plan.ops, { coalesceKey: gesture })
     if (applied.failures.length > 0) showNotice(applied.failures[0]!.error)
   }
@@ -7480,6 +7493,10 @@ export default function App() {
   const deleteInkSel = () => {
     const sel = inkSel
     if (!sel) return
+    if (sel.annot.locked) {
+      showNotice(t('inkLocked'))
+      return
+    }
     setInkSel(null)
     const target = savedDrawnOf(sel.annot)
     // a moved text box drops its pending move first (one change per saved annotation)
@@ -7550,7 +7567,7 @@ export default function App() {
     quiet = false,
   ): PlanResult | null => {
     if (edit.refused) {
-      if (!quiet) showNotice(t('inkTextBoxReplied'))
+      if (!quiet) showNotice(t(edit.refused === 'locked' ? 'inkLocked' : 'inkTextBoxReplied'))
       return null
     }
     const plan = applyEditOpsRef.current(edit.ops)
@@ -9103,6 +9120,10 @@ export default function App() {
 
   /** Delete a comment and everything under it (saved → pending annotDeletes; pending → dropped) */
   const deleteNoteItem = (item: NoteThreadItem) => {
+    if (threadHasLocked(item)) {
+      showNotice(t('inkLocked'))
+      return
+    }
     const { saved, pendingIds } = threadSubtree(item)
     applyEditOps([
       ...saved.map((annot): Op => ({ op: 'deleteSavedAnnot', annot })),
@@ -10174,7 +10195,13 @@ export default function App() {
         markups: [
           ...(savedList ?? [])
             .filter((a) => !pendingDeleted.has(a.objNum))
-            .map((a) => ({ key: `S${a.objNum}`, type: a.type, quads: a.quads, saved: true })),
+            .map((a) => ({
+              key: `S${a.objNum}`,
+              type: a.type,
+              quads: a.quads,
+              saved: true,
+              ...(a.locked ? { locked: true as const } : {}),
+            })),
           ...markups
             .filter((m) => m.pageIndex === origIdx)
             .map((m) => ({ key: `P${m.id}`, type: m.type, quads: m.quads, saved: false })),
@@ -10188,7 +10215,7 @@ export default function App() {
       if (!savedList && doc) savedList = (await loadSavedAnnots(doc, origIdx)).markups
       const pendingDeleted = new Set(annotDeletesRef.current.map((d) => d.annot.objNum))
       const saved = (savedList ?? []).filter(
-        (a) => savedNums.has(a.objNum) && !pendingDeleted.has(a.objNum),
+        (a) => savedNums.has(a.objNum) && !a.locked && !pendingDeleted.has(a.objNum),
       )
       if (pendingIds.size === 0 && saved.length === 0) return
       applyEditOpsRef.current([
@@ -15191,12 +15218,14 @@ export default function App() {
                                   selectSaved: t('inkSelectSaved'),
                                   textBoxTarget: t('inkTextBoxTarget'),
                                   textBoxResize: t('inkTextBoxResize'),
+                                  locked: t('inkLocked'),
                                   colorNames: inkColorNames(t),
                                 }}
                                 onStroke={(d, startMs, endMs) =>
                                   commitInkStroke(origIdx, d, startMs, endMs)
                                 }
                                 onEngineNotReady={inkEngineNotReady}
+                                onLocked={() => showNotice(t('inkLocked'))}
                                 onErase={(trail, gesture) => eraseInk(origIdx, trail, gesture)}
                                 onPrefs={setInkPrefs}
                                 onSelectSaved={(annot, x, y) => {
@@ -15400,14 +15429,18 @@ export default function App() {
                         onReply={(th, text) => replyToNote(th.origIdx, th.root, text)}
                         editingKey={noteEditDraft?.itemKey ?? null}
                         editingText={noteEditDraft?.text ?? ''}
-                        onEditStart={(th, item) =>
+                        onEditStart={(th, item) => {
+                          if (item.saved?.locked) {
+                            showNotice(t('inkLocked'))
+                            return
+                          }
                           setNoteEditDraft({
                             origIdx: th.origIdx,
                             rootKey: th.root.key,
                             itemKey: item.key,
                             text: item.contents,
                           })
-                        }
+                        }}
                         onEditChange={(text) =>
                           setNoteEditDraft((prev) => (prev ? { ...prev, text } : prev))
                         }
@@ -15765,19 +15798,28 @@ export default function App() {
                 style={{ left: inkSel.x, top: inkSel.y }}
                 role="toolbar"
               >
-                {inkSel.annot.type === 'freetext' && (
+                {inkSel.annot.locked ? (
+                  <span className="pdf-del-popup-note">{t('inkLocked')}</span>
+                ) : (
                   <>
-                    <button type="button" onClick={() => setTextEditKey(`S${inkSel.annot.objNum}`)}>
-                      <IconFormText />
-                      {t('inkTextEdit')}
+                    {inkSel.annot.type === 'freetext' && (
+                      <>
+                        <button
+                          type="button"
+                          onClick={() => setTextEditKey(`S${inkSel.annot.objNum}`)}
+                        >
+                          <IconFormText />
+                          {t('inkTextEdit')}
+                        </button>
+                        <span className="pdf-del-popup-sep" />
+                      </>
+                    )}
+                    <button type="button" className="pdf-del-popup-danger" onClick={deleteInkSel}>
+                      <IconTrash />
+                      {t('deleteAnnotation')}
                     </button>
-                    <span className="pdf-del-popup-sep" />
                   </>
                 )}
-                <button type="button" className="pdf-del-popup-danger" onClick={deleteInkSel}>
-                  <IconTrash />
-                  {t('deleteAnnotation')}
-                </button>
               </div>
             )}
             {selected && !markupMenu && (
@@ -15906,16 +15948,20 @@ export default function App() {
                     <span className="pdf-del-popup-sep" />
                   </>
                 )}
-                <button type="button" className="pdf-del-popup-danger" onClick={deleteSelected}>
-                  <IconTrash />
-                  {t(
-                    selected.kind === 'pageImage' || selected.kind === 'imageEdit'
-                      ? 'deleteImage'
-                      : selected.kind === 'textInsert'
-                        ? 'deleteInsertedText'
-                        : 'deleteAnnotation',
-                  )}
-                </button>
+                {selected.kind === 'savedMarkup' && selected.annot.locked ? (
+                  <span className="pdf-del-popup-note">{t('inkLocked')}</span>
+                ) : (
+                  <button type="button" className="pdf-del-popup-danger" onClick={deleteSelected}>
+                    <IconTrash />
+                    {t(
+                      selected.kind === 'pageImage' || selected.kind === 'imageEdit'
+                        ? 'deleteImage'
+                        : selected.kind === 'textInsert'
+                          ? 'deleteInsertedText'
+                          : 'deleteAnnotation',
+                    )}
+                  </button>
+                )}
               </div>
             )}
             {deleteToast && (
@@ -15989,28 +16035,34 @@ export default function App() {
                       />
                       {t(type)}
                     </div>
-                    <div className="pdf-markup-menu-label">{t('drawColor')}</div>
-                    <div className="pdf-markup-colors" role="group" aria-label={t('drawColor')}>
-                      {MARKUP_PALETTE.map(({ hex, color }) => {
-                        const selected = color.every((v, i) => Math.abs(v - current[i]!) < 0.01)
-                        return (
-                          <button
-                            key={hex}
-                            type="button"
-                            className={selected ? 'is-current' : undefined}
-                            style={{ background: hex }}
-                            data-tip={hex}
-                            aria-label={`${t('drawColor')} ${hex}`}
-                            aria-pressed={selected}
-                            onClick={() => recolorMarkupFromMenu(markupMenu, color)}
-                          />
-                        )
-                      })}
-                    </div>
-                    <div className="thumb-menu-sep" />
-                    <button type="button" onClick={() => deleteMarkupFromMenu(markupMenu)}>
-                      {t('deleteAnnotation')}
-                    </button>
+                    {markupMenu.kind === 'saved' && markupMenu.annot.locked ? (
+                      <div className="pdf-markup-menu-label">{t('inkLocked')}</div>
+                    ) : (
+                      <>
+                        <div className="pdf-markup-menu-label">{t('drawColor')}</div>
+                        <div className="pdf-markup-colors" role="group" aria-label={t('drawColor')}>
+                          {MARKUP_PALETTE.map(({ hex, color }) => {
+                            const selected = color.every((v, i) => Math.abs(v - current[i]!) < 0.01)
+                            return (
+                              <button
+                                key={hex}
+                                type="button"
+                                className={selected ? 'is-current' : undefined}
+                                style={{ background: hex }}
+                                data-tip={hex}
+                                aria-label={`${t('drawColor')} ${hex}`}
+                                aria-pressed={selected}
+                                onClick={() => recolorMarkupFromMenu(markupMenu, color)}
+                              />
+                            )
+                          })}
+                        </div>
+                        <div className="thumb-menu-sep" />
+                        <button type="button" onClick={() => deleteMarkupFromMenu(markupMenu)}>
+                          {t('deleteAnnotation')}
+                        </button>
+                      </>
+                    )}
                   </div>
                 )
               })()}

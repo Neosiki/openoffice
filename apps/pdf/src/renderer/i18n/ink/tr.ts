@@ -30,6 +30,7 @@ export const tr = {
     'Bu yazı tipinde bazı karakterler yok. Başka bir yazı tipi seçin veya o karakterleri kaldırın.',
   inkRedrawOthers: 'Başka uygulamalarda yazılan el yazısı biraz farklı görünecek.',
   inkMemoSkip: 'Notlu bir vurguyu kaldırmak için üzerine tıklayıp silin.',
+  inkLocked: 'Bu not kilitli olduğu için değiştirilemez.',
   inkRepliedWhole: 'Yanıtı olan el yazısı her zaman tamamen silinir.',
   inkRewriteSkipped:
     'Sayfa {pages} üzerindeki yazı değişiklikleri kaydedilemedi ve olduğu gibi bırakıldı',

@@ -30,6 +30,7 @@ export const hi = {
   pdfInkPagesCountLink: 'लिंक: {n}',
   pdfInkPagesCountOther: 'अन्य एनोटेशन: {n}',
   pdfInkPagesCountFormField: 'फ़ॉर्म फ़ील्ड: {n}',
+  pdfInkPagesCountLocked: 'लॉक किए गए चिह्न: {n}',
   pdfInkPagesReadFailed: 'हाशिये की चीज़ें पढ़ी नहीं जा सकीं।',
   pdfInkPagesReading: 'हाशिया जाँचा जा रहा है',
   pdfInkPagesNoteAdd: 'बाद में नोट पेज डालें',

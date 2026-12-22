@@ -59,6 +59,7 @@ const COUNT_KEYS: Readonly<Record<MarginItemKind, MobileStringKey>> = {
   link: 'pdfInkPagesCountLink',
   other: 'pdfInkPagesCountOther',
   formField: 'pdfInkPagesCountFormField',
+  locked: 'pdfInkPagesCountLocked',
 }
 
 /** "Pen writing 4, note 1" in the screen language. */

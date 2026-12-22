@@ -4,8 +4,8 @@
 // step (`coalesceKey`). What a stretch removes is erasePlan.ts; this part reads the page's
 // strokes and text markups as they are right now (not as of the last render: a fast pen moves
 // many times between renders), dispatches, and says the notices once per press (a memo kept a
-// highlight, a drawing with replies went whole, an op was refused) or once per document (another
-// app's handwriting is redrawn).
+// highlight, something is locked in the file, a drawing with replies went whole, an op was
+// refused) or once per document (another app's handwriting is redrawn).
 //
 // What the file holds is read when the eraser is turned on, which takes a moment in a large file.
 // A press that comes sooner erases the pending strokes at once and remembers its trail; the saved
@@ -33,7 +33,8 @@ export interface InkEraseGesture {
   lateMarkups: number[]
   /** The undo history the remembered trail belongs to (`historyMoves`). */
   history: number
-  toldMemo: boolean
+  /** Said that a memo or a lock kept a mark */
+  toldSkipped: boolean
   toldReplied: boolean
   toldRefused: boolean
 }
@@ -105,11 +106,15 @@ export function useInkEraser(ctx: PdfFeatureContext): InkEraser {
       trail,
       g.options,
     )
-    if (plan.skippedMemo && !g.toldMemo) {
-      g.toldMemo = true
-      services.showToast(current.t('pdfInkEraserMemoSkipped'))
+    // one toast a press: what was left alone goes unsaid in a press that said another
+    const tellSkipped = () => {
+      if (!(plan.skippedMemo || plan.skippedLocked) || g.toldSkipped) return
+      g.toldSkipped = true
+      services.showToast(
+        current.t(plan.skippedLocked ? 'pdfAnnotLocked' : 'pdfInkEraserMemoSkipped'),
+      )
     }
-    if (plan.ops.length === 0) return
+    if (plan.ops.length === 0) return tellSkipped()
     const result = services.dispatch(plan.ops, { coalesceKey: g.key })
     if (result.failures.length > 0) {
       if (!g.toldRefused) {
@@ -119,11 +124,14 @@ export function useInkEraser(ctx: PdfFeatureContext): InkEraser {
       return
     }
     for (const { from, to } of plan.replacedDrawings) copyInkTiming(from, to)
-    if (plan.deletedWhole && !g.toldReplied) {
+    const replied = plan.deletedWhole && !g.toldReplied
+    if (replied) {
       g.toldReplied = true
       services.showToast({ message: current.t('pdfInkEraserRepliedWhole'), tone: 'info' })
     }
-    if (plan.redrawsOthers) layerRef.current.noticeRedrawOthers()
+    const redrawn = plan.redrawsOthers && layerRef.current.noticeRedrawOthers()
+    if (replied || redrawn) g.toldSkipped = true
+    else tellSkipped()
   }, [])
 
   /** Presses that went over a page before all of it was read. */
@@ -180,7 +188,7 @@ export function useInkEraser(ctx: PdfFeatureContext): InkEraser {
         lateInk: [],
         lateMarkups: [],
         history: ctxRef.current.services.historyMoves(),
-        toldMemo: false,
+        toldSkipped: false,
         toldReplied: false,
         toldRefused: false,
       }

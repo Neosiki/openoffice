@@ -90,13 +90,14 @@ export function toolOutputExtension(tool: PdfToolId): 'pdf' | 'txt' {
 
 /**
  * A tool ran but has nothing to write: a PDF without any text layer (toText),
- * or none of the chosen kinds of annotation (stripAnnots)
+ * or none of the chosen kinds of annotation, or only locked ones (stripAnnots)
  */
 export class PdfToolRefusal extends Error {
   constructor(
     readonly reason:
       | 'no-text'
       | 'no-annots'
+      | 'annots-locked'
       | 'not-smaller'
       | 'no-ocr-changes'
       | 'no-embedded-images'

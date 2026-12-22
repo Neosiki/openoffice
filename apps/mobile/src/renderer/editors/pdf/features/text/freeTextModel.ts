@@ -31,6 +31,7 @@ import {
 } from '../../../../../../../pdf/src/renderer/ink/ink-text'
 import {
   editTextBoxOps,
+  isLockedTextBox,
   moveTextBoxOps,
   textBoxEditView,
   textBoxesOnPage,
@@ -48,6 +49,7 @@ export {
   editTextBoxOps,
   freeTextLines,
   freeTextViewBox,
+  isLockedTextBox,
   moveTextBoxOps,
   plainFreeText,
   type FreeTextDrawing,

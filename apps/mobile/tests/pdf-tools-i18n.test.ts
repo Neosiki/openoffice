@@ -157,6 +157,8 @@ const REUSED_PC_KEYS: readonly PcKey[] = [
   'optCleanPages',
   'noteStripAnnots',
   'errNoAnnots',
+  'errAnnotsLocked',
+  'annotsLockedKept',
   'errNoKinds',
   'optPaper',
   'optImageSize',

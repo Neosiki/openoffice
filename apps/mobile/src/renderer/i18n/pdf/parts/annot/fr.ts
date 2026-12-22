@@ -11,6 +11,7 @@ export const fr = {
   pdfAnnotMarkupTitle: 'Couleur de l’annotation',
   pdfAnnotOpenNote: 'Ouvrir la note',
   pdfAnnotFailed: 'Impossible de modifier l’annotation.',
+  pdfAnnotLocked: 'Cette annotation est verrouillée et ne peut pas être modifiée.',
   pdfAnnotReplyPlaceholder: 'Écrire une réponse',
   pdfAnnotSlot: 'Stylo {n} : {kind}',
   pdfAnnotSlotSample: 'A',

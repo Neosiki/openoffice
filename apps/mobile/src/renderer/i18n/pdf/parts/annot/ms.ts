@@ -11,6 +11,7 @@ export const ms = {
   pdfAnnotMarkupTitle: 'Warna tanda',
   pdfAnnotOpenNote: 'Buka nota',
   pdfAnnotFailed: 'Anotasi tidak dapat ditukar.',
+  pdfAnnotLocked: 'Anotasi ini dikunci dan tidak boleh diubah.',
   pdfAnnotReplyPlaceholder: 'Tulis balasan',
   pdfAnnotSlot: 'Pen {n}: {kind}',
   pdfAnnotSlotSample: 'A',

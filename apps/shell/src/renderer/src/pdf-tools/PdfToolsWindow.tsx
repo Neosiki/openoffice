@@ -249,6 +249,7 @@ const ERROR_TEXT: Record<PdfToolError, PdfToolsStringKey> = {
   'need-background': 'errNeedBackground',
   'need-even': 'errNeedEven',
   'no-annots': 'errNoAnnots',
+  'annots-locked': 'errAnnotsLocked',
   'no-kinds': 'errNoKinds',
   'all-pages': 'errAllPages',
   'not-found': 'errNotFound',
@@ -367,6 +368,7 @@ type Outcome =
       ocrSummary?: { ocredPages: number; skippedPages: number }
       batch?: PdfBatchItemOutcome[]
       oversizedPages?: number[]
+      lockedKept?: number
     }
   | { kind: 'canceled'; savedCount: number }
   | { kind: 'error'; message: string }
@@ -728,6 +730,7 @@ export function PdfToolsWindow({ lang }: { lang: Lang }) {
           ...(result.ocrSummary ? { ocrSummary: result.ocrSummary } : {}),
           ...(result.batch ? { batch: result.batch } : {}),
           ...(result.oversizedPages?.length ? { oversizedPages: result.oversizedPages } : {}),
+          ...(result.lockedKept ? { lockedKept: result.lockedKept } : {}),
         })
         // a password the file now has, or had, is not kept on screen once it is used
         setOptions((prev) => ({
@@ -1689,6 +1692,7 @@ function ToolPanel(p: ToolPanelProps) {
               {done.oversizedPages?.length
                 ? ` ${t('splitOversizedWarn', { pages: formatPartPages(done.oversizedPages) })}`
                 : ''}
+              {done.lockedKept ? ` ${t('annotsLockedKept', { n: done.lockedKept })}` : ''}
             </span>
             {done.notice === 'unlocked-unencrypted' && (
               <span className="pt-done-sub">{t('noticeUnlockedUnencrypted')}</span>

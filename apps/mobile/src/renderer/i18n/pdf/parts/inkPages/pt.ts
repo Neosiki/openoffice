@@ -30,6 +30,7 @@ export const pt = {
   pdfInkPagesCountLink: 'links: {n}',
   pdfInkPagesCountOther: 'outras anotações: {n}',
   pdfInkPagesCountFormField: 'campos de formulário: {n}',
+  pdfInkPagesCountLocked: 'anotações bloqueadas: {n}',
   pdfInkPagesReadFailed: 'Não foi possível ler o conteúdo da margem.',
   pdfInkPagesReading: 'Verificando a margem',
   pdfInkPagesNoteAdd: 'Inserir página de notas depois',

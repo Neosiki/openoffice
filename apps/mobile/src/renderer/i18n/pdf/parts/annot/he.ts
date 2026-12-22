@@ -11,6 +11,7 @@ export const he = {
   pdfAnnotMarkupTitle: 'צבע הסימון',
   pdfAnnotOpenNote: 'פתיחת הערה',
   pdfAnnotFailed: 'לא ניתן היה לשנות את ההערה.',
+  pdfAnnotLocked: 'הסימון הזה נעול ואי אפשר לשנות אותו.',
   pdfAnnotReplyPlaceholder: 'כתבו תשובה',
   pdfAnnotSlot: 'עט {n}: {kind}',
   pdfAnnotSlotSample: 'א',

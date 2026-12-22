@@ -29,6 +29,7 @@ export const cs = {
   pdfInkPagesCountLink: 'odkazy: {n}',
   pdfInkPagesCountOther: 'jiné anotace: {n}',
   pdfInkPagesCountFormField: 'pole formuláře: {n}',
+  pdfInkPagesCountLocked: 'uzamčené anotace: {n}',
   pdfInkPagesReadFailed: 'Obsah okraje se nepodařilo načíst.',
   pdfInkPagesReading: 'Kontroluje se okraj',
   pdfInkPagesNoteAdd: 'Vložit stránku na poznámky za',

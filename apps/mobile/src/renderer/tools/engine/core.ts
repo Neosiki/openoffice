@@ -310,8 +310,10 @@ export function createEngineCore(deps: CoreDeps): EngineCore {
         return repair(first())
       default: {
         const bytes = first()
+        let lockedKept = 0
         const made = await runPdfTool(tool, [bytes], options, {
           engine,
+          onLockedKept: (n) => (lockedKept = n),
           recode: deps.pictures.recode,
           ...(onProgress ? { onProgress } : {}),
         })
@@ -321,6 +323,7 @@ export function createEngineCore(deps: CoreDeps): EngineCore {
             tool === 'toText' ? { name: '', mime: 'text/plain', bytes: out } : pdf(out),
           ),
           ...(tool === 'compress' ? { sizeBefore: bytes.length } : {}),
+          ...(lockedKept > 0 ? { lockedKept } : {}),
         }
       }
     }

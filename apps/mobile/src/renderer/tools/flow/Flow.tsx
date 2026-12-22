@@ -77,6 +77,7 @@ interface Results {
   readonly files: readonly ToolResultFile[]
   readonly sizeBefore?: number
   readonly oversizedPages?: readonly number[]
+  readonly lockedKept?: number
   readonly ocrSummary?: { readonly ocredPages: number; readonly skippedPages: number }
 }
 
@@ -460,6 +461,7 @@ export default function PdfToolsFlowScreen({ host, start, onClose }: PdfToolsFlo
       files: outcome.files,
       ...(outcome.sizeBefore !== undefined ? { sizeBefore: outcome.sizeBefore } : {}),
       ...(outcome.oversizedPages ? { oversizedPages: outcome.oversizedPages } : {}),
+      ...(outcome.lockedKept ? { lockedKept: outcome.lockedKept } : {}),
       ...(outcome.ocrSummary ? { ocrSummary: outcome.ocrSummary } : {}),
     })
     setPhase('result')
@@ -825,6 +827,7 @@ export default function PdfToolsFlowScreen({ host, start, onClose }: PdfToolsFlo
           files={results.files}
           {...(results.sizeBefore !== undefined ? { sizeBefore: results.sizeBefore } : {})}
           {...(results.oversizedPages ? { oversizedPages: results.oversizedPages } : {})}
+          {...(results.lockedKept ? { lockedKept: results.lockedKept } : {})}
           {...(results.ocrSummary ? { ocrSummary: results.ocrSummary } : {})}
           busy={busy}
           canOpen={canOpen}

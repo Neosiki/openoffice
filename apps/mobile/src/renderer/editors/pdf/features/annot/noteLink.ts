@@ -9,6 +9,7 @@ import type { MarkupInput } from '../../../../../../../pdf/src/shared/ipc'
 import { quadToRect } from '../../../../../../../pdf/src/renderer/annotations'
 import {
   lastLineQuad,
+  markupKey,
   NOTE_HEIGHT,
   NOTE_WIDTH,
   quadsOfMatch,
@@ -24,6 +25,7 @@ import { runPdfPoint, type TextRun } from './textRuns'
 export {
   findNoteLinks,
   lastLineQuad,
+  markupKey,
   NOTE_HEIGHT,
   NOTE_LINK_SLACK_PT,
   NOTE_WIDTH,
@@ -115,10 +117,10 @@ export interface LinkedNoteInput {
 function pairedCover(
   covering: readonly MarkupMatch[],
   selectionLast: readonly number[],
-): number[] | null {
+): { last: number[]; markup: MarkupMatch } | null {
   const [, sy1, , sy2] = quadToRect([...selectionLast])
   const selMid = (sy1 + sy2) / 2
-  let best: number[] | null = null
+  let best: { last: number[]; markup: MarkupMatch } | null = null
   let bestScore = Infinity
   for (const m of covering) {
     const quads = quadsOfMatch(m)
@@ -128,7 +130,7 @@ function pairedCover(
     const [, y1, , y2] = quadToRect([...last])
     const score = (onLastLine ? 0 : 1e6) + Math.abs((y1 + y2) / 2 - selMid)
     if (score < bestScore) {
-      best = last
+      best = { last, markup: m }
       bestScore = score
     }
   }
@@ -156,7 +158,10 @@ export function linkedNoteOps(input: LinkedNoteInput): Op[] {
     overlappingMarkups(input.world, input.pageIndex, type, input.quads),
   )
   const rest = uncoveredQuads(input.quads, covering.flatMap(quadsOfMatch))
-  const anchorLine = (rest.length > 0 ? lastLineQuad(rest) : pairedCover(covering, last)) ?? last
+  const cover = rest.length > 0 ? null : pairedCover(covering, last)
+  const anchorLine = (rest.length > 0 ? lastLineQuad(rest) : cover?.last) ?? last
+  const markupId = `${input.noteId}m`
+  const memoOf = rest.length > 0 ? `p:${markupId}` : cover && markupKey(cover.markup)
   const ops: Op[] = []
   if (rest.length > 0) {
     const markup: MarkupInput = {
@@ -165,7 +170,7 @@ export function linkedNoteOps(input: LinkedNoteInput): Op[] {
       color: [...(input.highlightColor ?? NOTE_LINK_HIGHLIGHT)],
       quads: rest,
     }
-    ops.push({ op: 'addMarkup', markup })
+    ops.push({ op: 'addMarkup', id: markupId, markup })
   }
   ops.push(
     newNoteOp({
@@ -176,6 +181,7 @@ export function linkedNoteOps(input: LinkedNoteInput): Op[] {
       author: input.author,
       now: input.now,
       ...(input.noteColor ? { color: input.noteColor } : {}),
+      ...(memoOf ? { memoOf } : {}),
     }),
   )
   return ops
