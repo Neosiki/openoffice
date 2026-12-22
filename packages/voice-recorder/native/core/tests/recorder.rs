@@ -785,3 +785,64 @@ fn a_pause_that_was_over_does_not_come_back_with_a_crash() {
     assert_eq!(s.gaps.len(), 1);
     assert_eq!(s.duration_ms + s.gaps[0].length_ms, 13_500);
 }
+
+#[test]
+fn what_was_missing_after_a_pause_lives_through_a_crash() {
+    for sound_behind_it in [false, true] {
+        let dir = tempdir().unwrap();
+        let mut r = Rig::start(dir.path());
+        r.record(5_000);
+        r.event(Event::Pause);
+        r.silent(60_000);
+        r.event(Event::Resume);
+        r.event(Event::OpenFailed {
+            number: r.number,
+            why: OpenError::Failed,
+        });
+        r.silent(240_000);
+        let s = session(dir.path());
+        let pause = Gap {
+            at_ms: 5_000,
+            length_ms: 60_000,
+            reason: Reason::Pause,
+        };
+        assert_eq!(s.gaps, [pause]);
+        let open = s.open_gap.unwrap();
+        assert_eq!((open.at_ms, open.reason), (5_000, Reason::Microphone));
+        let mut clock = 305_000;
+        if sound_behind_it {
+            // The disk was too slow for the account, not for the sound.
+            let old = fs::read(dir.path().join("session.json")).unwrap();
+            r.record(4_000);
+            clock += 4_000;
+            drop(r);
+            fs::write(dir.path().join("session.json"), old).unwrap();
+        } else {
+            drop(r);
+        }
+        // Ended there, the pause stays where it was.
+        let copy = tempdir().unwrap();
+        copy_dir(dir.path(), copy.path());
+        // The last milliseconds of a file that was not finished are lost.
+        let is_pause = |g: &Gap| {
+            (4_990..=5_000).contains(&g.at_ms)
+                && (g.length_ms, &g.reason) == (60_000, &Reason::Pause)
+        };
+        let recovered = recover(copy.path()).unwrap().gaps;
+        assert!(
+            matches!(&recovered[..], [g] if is_pause(g)),
+            "{recovered:?}"
+        );
+
+        let t = clock + 500;
+        let rec = Recorder::resume(dir.path(), &options(), Reason::Recorder, now(t)).unwrap();
+        let mut r = Rig::with(rec, dir.path(), t);
+        r.record(1_000);
+        let s = r.finish();
+        assert!(s.gaps.len() == 2 && is_pause(&s.gaps[0]), "{:?}", s.gaps);
+        // Nothing is counted twice.
+        let away: u64 = s.gaps.iter().map(|g| g.length_ms).sum();
+        let clock = t as u64 + 1_000;
+        assert!((clock - 10..=clock).contains(&(s.duration_ms + away)));
+    }
+}

@@ -53,6 +53,9 @@ pub struct Limits {
     pub open_ms: i64,
     /// Time between tries while no microphone works.
     pub retry_ms: i64,
+    /// Sound may take this long to come after a pause or a sleep and still belong
+    /// to it. What is missing after that is a break of its own.
+    pub going_on_ms: i64,
     /// Nothing at all ran for this long: the computer, or the app, was asleep.
     pub hole_ms: i64,
     /// Free bytes below which to warn, and below which to finish.
@@ -81,6 +84,7 @@ impl Default for Limits {
             short_life_ms: 5_000,
             open_ms: 8_000,
             retry_ms: 3_000,
+            going_on_ms: 5_000,
             hole_ms: 10_000,
             disk_warn: 400 << 20,
             disk_stop: 200 << 20,
@@ -298,17 +302,43 @@ pub struct Break {
     told_long: bool,
     /// Up to this long it was no break: the stamps of a stream started again are no more exact.
     least_ms: u64,
+    /// When recording went on after the pause or the sleep this break is.
+    went_on: Option<Now>,
+    /// When the computer first fell asleep since the last sound, unless a person paused after that.
+    slept_from: Option<i64>,
+    /// It is a pause or a sleep that was over when the recorder died, and nobody knows since when:
+    /// written down also when the recording ends in it.
+    keep: bool,
 }
 
 /// A stream the system started again without missing anything still shows a millisecond or two
 /// between its stamps. Below the 12 ms a ruler for missing sound can tell.
 const RESTARTED_LEAST_MS: u64 = 10;
 
+/// Nothing is missed in these: a person wanted it, or the computer was off.
+fn is_rest(reason: &Reason) -> bool {
+    matches!(reason, Reason::Pause | Reason::Sleep)
+}
+
 impl Break {
+    fn began(&self) -> i64 {
+        self.counts_from.unwrap_or(self.since.boot_ms)
+    }
+
     /// How long nobody who was there has heard of it.
     fn unattended(&self, now: Now) -> i64 {
-        let began = self.counts_from.unwrap_or(self.since.boot_ms);
+        let began = self.began();
         now.boot_ms - self.person_at.map_or(began, |p| p.max(began))
+    }
+
+    /// From its beginning, or that of the part that is still open, to `end`.
+    fn length_ms(&self, end: Now) -> u64 {
+        (end.boot_ms - self.since.boot_ms).max(0) as u64
+    }
+
+    /// The same for a sleep, from the first of several with nothing recorded between them.
+    fn slept_ms(&self, end: Now) -> u64 {
+        (end.boot_ms - self.slept_from.unwrap_or(self.since.boot_ms)).max(0) as u64
     }
 }
 
@@ -506,8 +536,13 @@ impl Machine {
         m.last_sound = Some(since);
         m.begin_break(reason, now);
         m.last_sound = Some(saved.last_sound);
+        let rests = matches!(saved.state, State::Paused | State::Asking);
         if let Some(open) = &mut m.open {
             open.person_at = (saved.state == State::WaitingUser).then_some(now.boot_ms);
+            if is_rest(&open.reason) && !rests {
+                open.went_on = Some(now);
+                open.keep = true;
+            }
         }
         match saved.state {
             State::Paused => {
@@ -652,9 +687,10 @@ impl Machine {
     #[must_use]
     pub fn standing(&self) -> Vec<Notice> {
         let mut list = Vec::new();
-        let length = |b: &Break| (self.seen.boot_ms - b.since.boot_ms).max(0) as u64;
+        let length = |b: &Break| b.length_ms(self.seen);
         if let Some(confirm_from_ms) = self.confirm_from_ms() {
-            let gap = self.gaps.iter().find(|g| g.at / PER_MS == confirm_from_ms);
+            // Of several at one place the last one: that is where it went on.
+            let gap = (self.gaps.iter().rev()).find(|g| g.at / PER_MS == confirm_from_ms);
             list.push(Notice::AskAfterBreak {
                 confirm_from_ms,
                 reason: gap.map_or(Reason::Microphone, |g| g.reason.clone()),
@@ -663,7 +699,7 @@ impl Machine {
         }
         match self.mode {
             Mode::Asking => list.push(Notice::AskAfterSleep {
-                length_ms: self.open.as_ref().map_or(0, length),
+                length_ms: self.open.as_ref().map_or(0, |b| b.slept_ms(self.seen)),
             }),
             Mode::Paused if self.told_paused => list.push(Notice::PausedLong),
             Mode::Running => {
@@ -790,7 +826,9 @@ impl Machine {
     /// They are sound like any other, but the new stream has yet to prove itself.
     fn late_sound(&mut self, number: u64, at: Now, start: Now, all_zero: bool) -> Take {
         let waiting = matches!(self.mic, Mic::Opening(_)) && self.hold.is_none();
-        let newer = (self.last_sound).is_none_or(|last| at.boot_ms >= last.boot_ms);
+        // Not from before a part of the break that is written down already.
+        let part = self.open.as_ref().map(|b| b.since);
+        let newer = (self.last_sound.into_iter().chain(part)).all(|t| at.boot_ms >= t.boot_ms);
         if number != self.previous || !waiting || !newer || all_zero {
             return Take::No;
         }
@@ -1014,40 +1052,88 @@ impl Machine {
             counts_from: None,
             told_long: false,
             least_ms: 0,
+            went_on: None,
+            slept_from: None,
+            keep: false,
         };
-        // No sound since the last break: it is the same one.
-        if let Some(last) = self.gaps.pop_if(|g| g.at == open.at) {
+        // No sound since the last break: it is the same one. But what a person wanted and what was
+        // missed stay apart.
+        let same = |g: &ClosedBreak| {
+            g.at == open.at
+                && (g.reason == open.reason || !(is_rest(&g.reason) || is_rest(&open.reason)))
+        };
+        if let Some(last) = self.gaps.pop_if(|g| same(g)) {
             open.since = open.since.earlier(last.length_ms as i64);
             open.reason = last.reason;
+        }
+        if open.reason == Reason::Sleep {
+            open.slept_from = Some(open.since.boot_ms);
         }
         self.open = Some(open);
     }
 
-    /// Sound is back since `now`.
-    fn end_break(&mut self, now: Now) {
+    /// Writes down a break that is over, or a part of one.
+    fn write_down(&mut self, open: &Break, end: Now) {
+        let length_ms = open.length_ms(end);
+        // Before the first sound there is nothing to break.
+        if open.at > 0 && length_ms > open.least_ms {
+            self.gaps.push(ClosedBreak {
+                at: open.at,
+                length_ms,
+                reason: open.reason.clone(),
+            });
+        }
+    }
+
+    /// The break goes on, but from `from` on for another reason. What was missed until then is
+    /// written down as it was.
+    fn turn_break(&mut self, reason: Reason, from: Now) {
         let Some(open) = self.open.take() else {
             return;
         };
-        if open.at == 0 {
-            return;
+        self.write_down(&open, from);
+        let slept_from = match reason {
+            Reason::Pause => None,
+            Reason::Sleep => open.slept_from.or(Some(from.boot_ms)),
+            _ => open.slept_from,
+        };
+        self.open = Some(Break {
+            reason,
+            since: from,
+            slept_from,
+            counts_from: Some(open.began()),
+            least_ms: 0,
+            went_on: None,
+            keep: false,
+            ..open
+        });
+    }
+
+    /// The pause or the sleep is over and there is still no sound: what is missing since then is
+    /// not a pause any more.
+    fn miss_after_rest(&mut self, now: Now) {
+        let went_on = self.open.as_ref().and_then(|b| b.went_on);
+        if let Some(from) = went_on.filter(|t| now.boot_ms - t.boot_ms > self.limits.going_on_ms) {
+            let held = self.hold.as_ref().map(|h| h.reason.clone());
+            self.turn_break(held.unwrap_or(Reason::Microphone), from);
         }
-        let length = (now.boot_ms - open.since.boot_ms).max(0);
-        let length_ms = length as u64;
+    }
+
+    /// Sound is back since `now`.
+    fn end_break(&mut self, now: Now) {
+        self.miss_after_rest(now);
+        let Some(open) = self.open.take().filter(|b| b.at > 0) else {
+            return;
+        };
         if open.unattended(now) > self.limits.long_break_ms && self.confirm_from.is_none() {
             self.confirm_from = Some(open.at);
             self.notify(Notice::AskAfterBreak {
                 confirm_from_ms: open.at / PER_MS,
                 reason: open.reason.clone(),
-                length_ms,
+                length_ms: open.length_ms(now),
             });
         }
-        if length_ms > open.least_ms {
-            self.gaps.push(ClosedBreak {
-                at: open.at,
-                length_ms,
-                reason: open.reason,
-            });
-        }
+        self.write_down(&open, now);
     }
 
     /// Notices that nothing ran for a while.
@@ -1069,10 +1155,23 @@ impl Machine {
             }
             return;
         }
-        self.begin_break(Reason::Sleep, now.earlier(hole));
-        if hole > self.limits.long_break_ms || self.slept_long(false, now) {
+        let slept_from = now.earlier(hole);
+        self.miss_after_rest(slept_from);
+        self.begin_break(Reason::Sleep, slept_from);
+        let asks = hole > self.limits.long_break_ms || self.slept_long(false, now);
+        let reason = self.open.as_ref().map(|b| b.reason.clone());
+        if reason == Some(Reason::Pause) || (asks && reason != Some(Reason::Sleep)) {
+            // What was missing before is not a part of the sleep.
+            self.turn_break(Reason::Sleep, slept_from);
+        }
+        if asks {
             self.ask_after_sleep(now);
-        } else if !sound && !matches!(self.mic, Mic::Held(_)) {
+            return;
+        }
+        if let Some(open) = self.open.as_mut().filter(|b| b.reason == Reason::Sleep) {
+            open.went_on = Some(now);
+        }
+        if !sound && !matches!(self.mic, Mic::Held(_)) {
             // A stream rarely survives a sleep, and does not always say so.
             self.reopen(now);
         }
@@ -1081,21 +1180,21 @@ impl Machine {
     /// Many short sleeps with nothing recorded between them are one long one.
     fn slept_long(&self, slept: bool, now: Now) -> bool {
         self.open.as_ref().is_some_and(|b| {
-            (slept || b.reason == Reason::Sleep)
-                && now.boot_ms - b.since.boot_ms > self.limits.long_break_ms
+            (slept || b.slept_from.is_some()) && b.slept_ms(now) as i64 > self.limits.long_break_ms
         })
     }
 
     fn ask_after_sleep(&mut self, now: Now) {
         if let Some(open) = &mut self.open {
             open.reason = Reason::Sleep;
+            open.went_on = None;
+            open.keep = false;
         }
         self.mode = Mode::Asking;
         self.confirm_from = None;
         self.close();
-        let since = self.open.as_ref().map_or(now.boot_ms, |b| b.since.boot_ms);
         self.notify(Notice::AskAfterSleep {
-            length_ms: (now.boot_ms - since).max(0) as u64,
+            length_ms: self.open.as_ref().map_or(0, |b| b.slept_ms(now)),
         });
     }
 
@@ -1378,8 +1477,11 @@ impl Machine {
             Event::Pause => {
                 if running {
                     self.begin_break(Reason::Pause, now);
-                    if let Some(open) = &mut self.open {
-                        open.reason = Reason::Pause;
+                    match &mut self.open {
+                        // Paused again before there was sound.
+                        Some(open) if open.reason == Reason::Pause => open.went_on = None,
+                        // What was missing before stays that.
+                        _ => self.turn_break(Reason::Pause, now),
                     }
                     self.mode = Mode::Paused;
                     self.paused_at = Some(now.boot_ms);
@@ -1511,6 +1613,9 @@ impl Machine {
         if let Some(open) = &mut self.open {
             open.person_at = Some(now.boot_ms);
             open.told_long = false;
+            if is_rest(&open.reason) {
+                open.went_on.get_or_insert(now);
+            }
         }
         self.mode = Mode::Running;
         self.paused_at = None;
@@ -1546,17 +1651,12 @@ impl Machine {
             // What was missed at the end is written down too. Not after a pause
             // or a sleep: then the person ends it where they had left it, also
             // when they had just gone on and there was no sound yet.
-            let left = |b: &Break| matches!(b.reason, Reason::Pause | Reason::Sleep);
-            let open = self.open.take().filter(|b| b.at > 0 && !left(b));
-            if let Some(open) = open.filter(|_| self.mode == Mode::Running) {
-                let length_ms = (self.seen.boot_ms - open.since.boot_ms).max(0) as u64;
-                if length_ms > 0 {
-                    self.gaps.push(ClosedBreak {
-                        at: open.at,
-                        length_ms,
-                        reason: open.reason,
-                    });
-                }
+            self.miss_after_rest(self.seen);
+            let missed = |b: &Break| b.keep || !is_rest(&b.reason);
+            if let Some(open) = self.open.take().filter(missed)
+                && self.mode == Mode::Running
+            {
+                self.write_down(&open, self.seen);
             }
             // Whatever is unanswered is kept.
             self.confirm_from = None;
@@ -1569,6 +1669,9 @@ impl Machine {
     /// the sound that is ready: a long time without any call means sleep.
     pub fn poll(&mut self, now: Now) {
         self.wake(now, false);
+        if self.mode == Mode::Running {
+            self.miss_after_rest(now);
+        }
         let now_ms = now.boot_ms;
         if self.finished().is_some() {
             return;

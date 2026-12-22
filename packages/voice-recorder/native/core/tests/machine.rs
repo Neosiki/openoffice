@@ -1516,7 +1516,7 @@ fn nothing_is_recorded_during_a_pause() {
 }
 
 #[test]
-fn a_call_during_which_one_pauses_is_one_break() {
+fn a_call_during_which_one_pauses_stays_a_call_until_then() {
     let mut s = Sim::computer();
     s.event(call());
     s.silent(LONG * 2);
@@ -1524,8 +1524,188 @@ fn a_call_during_which_one_pauses_is_one_break() {
     s.silent(1_000);
     s.event(Event::Resume);
     s.record(1_000);
-    assert_eq!(s.gaps(), [(5_000, LONG as u64 * 2 + 1_000, Reason::Pause)]);
+    let missed = (5_000, LONG as u64 * 2, Reason::Call);
+    assert_eq!(s.gaps(), [missed, (5_000, 1_000, Reason::Pause)]);
     assert_eq!(s.m.confirm_from_ms(), None);
+}
+
+// ---- missing after a pause or a sleep ---------------------------------------
+
+/// The only microphone is gone, and the person goes on after a minute.
+fn gone_on_without_a_microphone(rest: Reason) -> Sim {
+    let mut s = with_usb();
+    if rest == Reason::Pause {
+        s.event(Event::Pause);
+        s.silent(MINUTE);
+        s.event(devices(&[]));
+        s.event(Event::Resume);
+    } else {
+        s.sleep(MINUTE);
+        s.event(devices(&[]));
+    }
+    s.fails(OpenError::Failed);
+    s
+}
+
+fn finish() -> Event {
+    Event::Finish {
+        reason: FinishReason::Person,
+    }
+}
+
+#[test]
+fn what_is_missing_after_a_person_went_on_is_no_pause() {
+    for rest in [Reason::Pause, Reason::Sleep] {
+        for comes_back in [false, true] {
+            let mut s = gone_on_without_a_microphone(rest.clone());
+            s.silent(9 * MINUTE);
+            // Told apart as it happens, so that a crash does not lose it.
+            assert_eq!(s.gaps(), [(5_000, MINUTE as u64, rest.clone())]);
+            assert_eq!(s.m.open_break().unwrap().reason, Reason::Microphone);
+            if comes_back {
+                s.event(devices(&["usb"]));
+                s.record(1_000);
+            } else {
+                s.event(finish());
+            }
+            let missed = (5_000, 9 * MINUTE as u64, Reason::Microphone);
+            assert_eq!(s.gaps(), [(5_000, MINUTE as u64, rest.clone()), missed]);
+        }
+    }
+}
+
+#[test]
+fn a_microphone_that_takes_seconds_to_open_leaves_one_pause() {
+    for seconds in [1, 3, 5] {
+        let mut s = Sim::computer();
+        s.event(Event::Pause);
+        s.silent(MINUTE);
+        s.event(Event::Resume);
+        s.silent(seconds * 1_000);
+        s.record(1_000);
+        let length = (MINUTE + seconds * 1_000) as u64;
+        assert_eq!(s.gaps(), [(5_000, length, Reason::Pause)]);
+        assert_eq!(s.m.confirm_from_ms(), None);
+    }
+}
+
+/// The loop was held up, and the sound comes before anybody looked at the clock.
+#[test]
+fn sound_that_comes_late_after_a_pause_tells_the_two_apart_as_well() {
+    let mut s = Sim::computer();
+    s.event(Event::Pause);
+    s.silent(MINUTE);
+    s.event(Event::Resume);
+    s.t += 7_100;
+    assert!(s.piece());
+    let missed = (5_000, 7_000, Reason::Microphone);
+    assert_eq!(s.gaps(), [(5_000, MINUTE as u64, Reason::Pause), missed]);
+}
+
+#[test]
+fn pausing_keeps_what_was_missing_before() {
+    // Paused while there is no microphone, and ended there.
+    let mut s = with_usb();
+    s.event(devices(&[]));
+    s.lost();
+    s.fails(OpenError::Failed);
+    s.silent(4 * MINUTE);
+    s.event(Event::Pause);
+    s.silent(MINUTE);
+    s.event(finish());
+    let missed = (5_000, 4 * MINUTE as u64, Reason::Microphone);
+    assert_eq!(s.gaps(), std::slice::from_ref(&missed));
+
+    // Gone on, still missing, and paused again: every part is what it was.
+    let mut s = gone_on_without_a_microphone(Reason::Pause);
+    s.silent(4 * MINUTE);
+    s.event(Event::Pause);
+    s.silent(2 * MINUTE);
+    s.event(Event::Resume);
+    s.event(devices(&["usb"]));
+    s.record(1_000);
+    let pause = |minutes: i64| (5_000, (minutes * MINUTE) as u64, Reason::Pause);
+    assert_eq!(s.gaps(), [pause(1), missed, pause(2)]);
+
+    // Gone on by mistake and paused again at once: one pause.
+    let mut s = Sim::computer();
+    s.event(Event::Pause);
+    s.silent(MINUTE);
+    s.event(Event::Resume);
+    s.silent(1_000);
+    s.event(Event::Pause);
+    s.silent(MINUTE);
+    s.event(finish());
+    assert!(s.gaps().is_empty(), "{:?}", s.gaps());
+}
+
+#[test]
+fn a_long_sleep_does_not_hide_what_was_missing_before_it() {
+    let mut s = gone_on_without_a_microphone(Reason::Pause);
+    s.silent(4 * MINUTE);
+    s.clear();
+    s.sleep(LONG * 6);
+    assert_eq!(s.m.state(), State::Asking);
+    let length_ms = LONG as u64 * 6;
+    assert_eq!(s.notices, [Notice::AskAfterSleep { length_ms }]);
+    s.silent(MINUTE);
+    s.event(finish());
+    let pause = (5_000, MINUTE as u64, Reason::Pause);
+    let missed = (5_000, 4 * MINUTE as u64, Reason::Microphone);
+    assert_eq!(s.gaps(), [pause, missed]);
+}
+
+/// A closed laptop wakes now and then, and its microphone may stay away: it is one long sleep.
+#[test]
+fn naps_add_up_also_while_the_microphone_stays_away_between_them() {
+    let mut s = gone_on_without_a_microphone(Reason::Sleep);
+    s.clear();
+    for _ in 0..3 {
+        s.silent(20_000);
+        assert_eq!(s.m.state(), State::WaitingMicrophone);
+        s.sleep(4 * MINUTE);
+    }
+    assert_eq!(s.m.state(), State::Asking);
+    let length_ms = 14 * MINUTE as u64;
+    let asked = Notice::AskAfterSleep { length_ms };
+    assert_eq!(s.notices.last(), Some(&asked));
+    assert_eq!(s.m.standing(), [asked]);
+}
+
+#[test]
+fn a_call_that_goes_on_after_a_pause_is_a_call() {
+    let mut s = Sim::new(Platform::Phone, None);
+    s.record(5_000);
+    s.event(Event::Pause);
+    s.silent(MINUTE);
+    s.event(call());
+    s.event(Event::Resume);
+    s.silent(3 * MINUTE);
+    s.event(finish());
+    let missed = (5_000, 3 * MINUTE as u64, Reason::Call);
+    assert_eq!(s.gaps(), [(5_000, MINUTE as u64, Reason::Pause), missed]);
+}
+
+#[test]
+fn a_question_after_a_pause_tells_what_was_missing_and_not_the_pause() {
+    let mut s = gone_on_without_a_microphone(Reason::Pause);
+    s.silent(LONG + 1_000);
+    s.event(devices(&["usb"]));
+    s.clear();
+    s.t += 100;
+    assert!(s.piece());
+    let asked = Notice::AskAfterBreak {
+        confirm_from_ms: 5_000,
+        reason: Reason::Microphone,
+        length_ms: LONG as u64 + 1_000,
+    };
+    assert_eq!(s.notices, std::slice::from_ref(&asked));
+    assert_eq!(s.m.standing(), [asked]);
+    s.record(1_000);
+    s.event(Event::DiscardAndFinish {
+        confirm_from_ms: 5_000,
+    });
+    assert!(s.gaps().is_empty(), "both lie at the cut: {:?}", s.gaps());
 }
 
 // ---- the app and the disk --------------------------------------------------
@@ -1686,6 +1866,41 @@ fn a_crash_changes_neither_a_pause_nor_a_question() {
     s.record(1_000);
     assert_eq!(s.gaps(), [(5_000, LONG as u64 * 3, Reason::Call)]);
     assert_eq!(s.m.confirm_from_ms(), None);
+}
+
+/// A pause that was over when the recorder died. Nobody knows since when, and older versions wrote
+/// all that was missing after it as the pause.
+#[test]
+fn a_pause_that_was_over_before_a_crash_is_written_down_whatever_comes() {
+    for sound in [false, true] {
+        let mut s = resumed(Saved {
+            open: Some((Reason::Pause, at(0).earlier(9 * MINUTE))),
+            ..saved(State::WaitingMicrophone, 9 * MINUTE)
+        });
+        assert_eq!(s.opens, [None]);
+        s.silent(1_000);
+        if sound {
+            s.record(1_000);
+        } else {
+            s.event(finish());
+        }
+        let length = 9 * MINUTE as u64 + 1_000;
+        assert_eq!(s.gaps(), [(5_000, length, Reason::Pause)], "{sound}");
+    }
+    // One that was told apart before the crash stays told apart.
+    let pause = ClosedBreak {
+        at: 5_000 * PER_MS,
+        length_ms: MINUTE as u64,
+        reason: Reason::Pause,
+    };
+    let mut s = resumed(Saved {
+        gaps: vec![pause],
+        open: Some((Reason::Microphone, at(0).earlier(3 * MINUTE))),
+        ..saved(State::WaitingMicrophone, 4 * MINUTE)
+    });
+    s.record(1_000);
+    let missed = (5_000, 3 * MINUTE as u64, Reason::Microphone);
+    assert_eq!(s.gaps(), [(5_000, MINUTE as u64, Reason::Pause), missed]);
 }
 
 #[test]
