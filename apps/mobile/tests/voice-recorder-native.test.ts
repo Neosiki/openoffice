@@ -101,6 +101,33 @@ describe('voice notes in the Android project', () => {
     expect(begin.indexOf('settled(session)')).toBeLessThan(begin.indexOf('done(refusal)'))
   })
 
+  it('leaves the word of how a recording ended until the next one begins', () => {
+    const notices = kotlin('RecorderNotices')
+    const body = (of: string, name: string) =>
+      of.slice(of.indexOf(`fun ${name}(`)).match(/^[\s\S]*?\n {4,8}\}/)![0]
+    expect(body(notices, 'clearAlerts')).not.toContain('ENDED')
+    expect(body(notices, 'clearEnded')).toContain('cancel(ENDED, ID)')
+    // The app settles a recording that ended without it, and that takes only the others away.
+    expect(body(kotlin('RecorderLink'), 'settled')).toContain('.clearAlerts()')
+    const callers = readdirSync(join(ANDROID, 'src/main/java/com/ieumoffice/mobile/plugin/voice'))
+      .map((file) => file.replace('.kt', ''))
+      .flatMap(
+        (name) =>
+          kotlin(name)
+            .match(/\.clearEnded\(\)/g)
+            ?.map(() => name) ?? [],
+      )
+    expect(callers).toEqual(['VoiceRecorderService'])
+    expect(kotlin('VoiceRecorderService')).toMatch(
+      /fun run\(\) \{\s+\/\/ As long[\s\S]{0,500}?notices\.clearAlerts\(\)\s+notices\.clearEnded\(\)/,
+    )
+    // One that nobody finished is not said to be finished.
+    const ended = body(notices, 'ended')
+    expect(ended).toMatch(/"disk" -> said\(R\.string\.ieum_voice_ended_disk,/)
+    expect(ended).toMatch(/"person" -> said\(R\.string\.ieum_voice_ended,/)
+    expect(ended).toMatch(/else -> said\(R\.string\.ieum_voice_open_app,/)
+  })
+
   it('posts what still holds when the app is left, but not what was posted or seen', () => {
     const service = kotlin('VoiceRecorderService')
     expect(service).toMatch(

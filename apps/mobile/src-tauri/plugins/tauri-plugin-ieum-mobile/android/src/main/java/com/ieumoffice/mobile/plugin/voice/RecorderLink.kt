@@ -150,7 +150,10 @@ internal class RecorderLink(private val context: Context, private val changed: (
             .any { it.service.className == VoiceRecorderService::class.java.name && it.started }
     }
 
-    /** The interrupted recording has been dealt with: continued, finished or given up. */
+    /**
+     * The interrupted recording has been dealt with: continued, finished or given up. If it had ended
+     * by itself, the notification that says why stays.
+     */
     fun settled(session: String) {
         if (begun == session) begun = null
         if (bringBack == session) bringBack = null
