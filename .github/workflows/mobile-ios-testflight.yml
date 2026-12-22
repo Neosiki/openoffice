@@ -173,6 +173,12 @@ jobs:
           test "$bundle_id" = "com.ieumoffice.mobile"
           test "$build" = "$GITHUB_RUN_NUMBER"
           test -f "$app/PrivacyInfo.xcprivacy"
+          # More than three do not fit, and older linkers say nothing (src-tauri/apple_prelink.rs).
+          program="$app/$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$app/Info.plist")"
+          routines="$(xcrun llvm-objdump --macho --unwind-info "$program" | awk '/Number of personality functions/ { print $NF }')"
+          echo "program: $(stat -f %z "$program") bytes, personality routines: $routines"
+          test -n "$routines"
+          test "$((routines))" -le 3
           codesign -d --entitlements :- "$app" > "$work/entitlements.plist"
           debuggable="$(/usr/libexec/PlistBuddy -c 'Print :get-task-allow' "$work/entitlements.plist" 2>/dev/null || true)"
           if [ "$debuggable" = "true" ]; then
