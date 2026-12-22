@@ -328,10 +328,14 @@ impl Recorder {
         };
         // Sound behind a break that is called open: it went on, and died before
         // it could say so.
-        let went_on = (session.open_gap.as_ref()).is_some_and(|g| duration_ms > g.at_ms);
-        if went_on {
-            session.open_gap = None;
+        let went_on = (session.open_gap).take_if(|g| duration_ms > g.at_ms);
+        if let Some(gap) = went_on {
             session.state = State::Recording;
+            // What is written down from before that break is not counted again.
+            if from_iso(&gap.since).is_some() {
+                session.sound_until = Some(gap.since);
+                session.duration_ms = gap.at_ms;
+            }
         }
         // The file says which time belonged to which place; what was recorded
         // since then, or lost since then, moves it.

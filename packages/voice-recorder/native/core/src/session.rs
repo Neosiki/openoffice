@@ -23,6 +23,9 @@
 //! }
 //! ```
 //!
+//! Several `gaps` may lie at one time, in the order they happened: a pause, and then
+//! a microphone that did not come back.
+//!
 //! `openGap`, `confirmFromMs`, `finishReason`, `microphone` and `cutAtSample`
 //! are left out when there is nothing to say; `soundUntil` is missing only in a
 //! file that [`recover`] had to make up. `cutAtSample` appears only while a
