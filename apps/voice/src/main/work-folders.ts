@@ -7,7 +7,7 @@
  * note.json        what the folder is: see `FolderNote`
  * notes.json       marks and memos made while it was recorded
  * heard.json       what the speech engine heard, one record a line
- * redo.json        the same for "transcribe again", until it is complete
+ * redo.json        the same for "transcribe again", until the note file has a whole text
  * draft.json       what a person changed and has not saved
  * audio/NNNN.*     the sound
  * sound16k*.tmp    an opened sound file, decoded for the engine

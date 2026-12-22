@@ -134,6 +134,10 @@ export function withRedo(note: VoiceNote, redo: Heard): VoiceNote {
   return withAsked(suggested, heardAsOne)
 }
 
+/** The note has the text of this result: its turns carry the `run` of what they were made from. */
+export const hasTextOf = ({ transcript }: VoiceNote, { run }: Heard): boolean =>
+  transcript.turns.some(({ id }) => id.startsWith(`${run}-`))
+
 /** Who a voice of a new result spoke for, where the old text had several people. */
 type Together = Map<number, Set<string>>
 

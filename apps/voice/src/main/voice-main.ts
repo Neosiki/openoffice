@@ -466,7 +466,7 @@ async function load(view: View): Promise<VoiceScreen> {
     title,
     note: doc.now,
     restored: doc.edited !== null,
-    heard: doc.heard,
+    heard: doc.heardNow,
     redo: doc.redo,
     hearing: doc.hearing.state,
     sounds: sound.addresses(doc),

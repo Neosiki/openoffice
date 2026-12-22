@@ -29,7 +29,7 @@ export {
   type HeardVoices,
   type Stretch,
 } from './merge/heard'
-export { absorbHeard, withHeard, withRedo } from './merge/absorb'
+export { absorbHeard, hasTextOf, withHeard, withRedo } from './merge/absorb'
 
 export { writeNoteToSend, type SendChoice } from './send/copy'
 
