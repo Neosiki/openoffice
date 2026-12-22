@@ -62,7 +62,8 @@ function Export-IcoFrames([string]$Ico, [string]$Folder, [string]$Name) {
 
 try {
     $xml = [IO.File]::ReadAllText("$assets/AppxManifest.xml").Replace('__VERSION__', $msixVersion.ToString()).Replace('__DEVICE_CAPABILITIES__', $devices)
-    # .voicenote opens only where voice notes are released (as in installer.nsh)
+    # .voicenote opens, and an update waits for the app to end, only where voice
+    # notes are released (as in installer.nsh)
     if (!$voice) { $xml = [regex]::Replace($xml, '(?s)\s*<!--voice-->.*?<!--/voice-->', '') }
     [IO.File]::WriteAllText($manifest, $xml, [Text.UTF8Encoding]::new($false))
     # The package's images, laid out as they sit in the package: the Store logos

@@ -380,7 +380,7 @@ node apps/voice/scripts/check-sounds.mjs            # 실제 Electron에서 소�
    - Windows: VC 런타임 DLL이 들어갔는지 본다.
    - Windows: 녹음 중에 손으로 설치하면 설치 프로그램이 기본 문구(`$(appRunning)`)만 보인다. 확인을 누르면 녹음이 저장되고 끝난다는 문구를 `installer.nsh`에 언어마다 넣는다. 설치 프로그램은 경고를 오류로 보므로 빠진 언어가 있으면 빌드가 멈춘다. `windows-build.yml`로 확인한다.
    - Mac 녹음기 시험은 스위치와 상관없이 일회용 작업으로 돌린다. 마지막으로 초록이었던 것은 `3c1da0ec5`(실행 50682119767)이고, 그 뒤 녹음기가 바뀌었으니 켜기 전에 한 번 더 돌린다.
-8. Microsoft Store 판의 업데이트는 NSIS의 "녹음 먼저 마치기"를 거치지 않는다. 스토어 업데이트가 살아 있는 녹음기를 끝내는지, 녹음기가 앱의 작업(job)에서 떨어져 나가는지 확인한다.
+8. Microsoft Store 판의 업데이트는 NSIS의 "녹음 먼저 마치기"를 거치지 않는다. 대신 꾸러미가 쓰이는 동안 업데이트를 미룬다(`AppxManifest.xml`의 `uap17:UpdateWhileInUse`, Windows 11 24H2부터). 실제 스토어 설치본에서 미뤄지는지, 녹음기가 앱의 작업(job)에서 떨어져 나가는지 확인한다(`findings.md`).
 9. 스토어와 사이트를 맞춘다.
    - Google Play: 포그라운드 서비스 신고 둘과 시연 영상, Data safety. 신고는 `microphone`(`:recorder`, 녹음 중 알림과 [마치기])과 `dataSync`(`:hearing`, 기기 안 받아쓰기, 하루 6시간 제한)다. 시연 영상은 녹음 시작 → 화면 끄기 → 켜기 → 알림의 [마치기], 그리고 녹음을 마친 뒤 앱을 나가도 알림의 진행률이 오르는 것을 보인다.
    - App Store: 개인정보 라벨과 배경 오디오 설명. 마이크 문구(`NSMicrophoneUsageDescription`)는 `voice-fragment.plist`(영어)와 21개 `*.lproj/InfoPlist.voice.strings`에 있다. 배경 모드는 `audio` 하나이고 녹음을 이어 가는 데만 쓴다.
