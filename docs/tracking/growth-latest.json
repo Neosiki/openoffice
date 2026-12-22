@@ -1,13 +1,13 @@
 {
   "date": "2026-12-22",
-  "totalDownloads": 148737,
-  "windowsInstalls": 101982,
-  "msStoreInstalls": 250,
-  "macosInstalls": 38498,
-  "linuxInstalls": 5619,
-  "iosInstalls": 2615,
+  "totalDownloads": 149220,
+  "windowsInstalls": 102159,
+  "msStoreInstalls": 264,
+  "macosInstalls": 38624,
+  "linuxInstalls": 5639,
+  "iosInstalls": 2775,
   "androidInstalls": 23,
-  "updateChecks": 365306,
-  "stars": 1184,
+  "updateChecks": 367562,
+  "stars": 1186,
   "forks": 202
 }
