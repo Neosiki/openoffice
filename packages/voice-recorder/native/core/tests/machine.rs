@@ -23,6 +23,8 @@ struct Sim {
     /// The number of the last one, and which of them keep the running stream.
     number: u64,
     beside: Vec<bool>,
+    /// The last one the platform has answered.
+    answered: u64,
     notices: Vec<Notice>,
     closes: usize,
     /// Single streams that were closed, and the one sound comes from.
@@ -71,6 +73,7 @@ impl Sim {
             opens: vec![],
             number: 0,
             beside: vec![],
+            answered: 0,
             notices: vec![],
             closes: 0,
             closed: vec![],
@@ -200,6 +203,7 @@ impl Sim {
     }
 
     fn fails(&mut self, why: OpenError) {
+        self.answered = self.number;
         self.event(Event::OpenFailed {
             number: self.number,
             why,
@@ -207,6 +211,7 @@ impl Sim {
     }
 
     fn opened(&mut self, id: &str) {
+        self.answered = self.number;
         self.event(Event::Opened {
             number: self.number,
             device: device(id),
@@ -2452,6 +2457,108 @@ fn a_stand_in_of_zeros_stays_while_nothing_better_opens_and_the_other_is_tried_e
         assert_eq!((&s.opens[..], &s.beside[..]), (&[None][..], &[true][..]));
         s.fails(OpenError::Failed);
     }
+}
+
+/// Plays the microphones for as long as that: those in `works` open, the others fail.
+fn play(s: &mut Sim, ms: i64, works: &[&str]) {
+    let end = s.t + ms;
+    while s.t < end {
+        if s.answered == s.number {
+            s.record(100);
+            continue;
+        }
+        // "a" is the default.
+        let id = s.opens.last().unwrap().clone().unwrap_or("a".into());
+        if works.contains(&id.as_str()) {
+            s.opened(&id);
+        } else {
+            s.fails(OpenError::Failed);
+        }
+    }
+}
+
+/// "a" gave sound and does not open any more, and in "b" nobody speaks yet.
+#[test]
+fn a_break_does_not_take_away_the_only_microphone_that_opens() {
+    for pause in [true, false] {
+        for number in [2, 3] {
+            let mut s = Sim::new(Platform::Computer, None);
+            s.event(devices(&["a", "b", "c"][..number]));
+            s.opened("a");
+            s.record(MINUTE);
+            s.lost();
+            s.fails(OpenError::Failed);
+            s.fails(OpenError::Failed);
+            s.opened("b");
+            s.zero = true;
+            s.record(5_000);
+            assert_eq!(s.ms, 65_000);
+            s.clear();
+            if pause {
+                s.event(Event::Pause);
+                s.silent(1_000);
+                s.event(Event::Resume);
+            } else {
+                s.lost();
+            }
+            assert_eq!(s.opens, [Some("b".into())]);
+            s.opened("b");
+            let before = s.ms;
+            play(&mut s, 10 * MINUTE, &["b"]);
+            // From the first moment: the first words may come at any time.
+            assert_eq!(s.ms - before, 10 * MINUTE as u64);
+            assert!(s.beside[1..].iter().all(|beside| *beside));
+            assert!(!s.notices.contains(&Notice::NoMicrophone));
+        }
+    }
+}
+
+/// The default never worked, "b" gave sound for a while and "c" gives zeros. Nobody tries "b"
+/// beside "c", so it is asked for once in every break.
+#[test]
+fn one_that_gave_sound_is_asked_for_once_in_a_break_and_not_for_ever() {
+    for back in [false, true] {
+        let mut s = Sim::new(Platform::Computer, None);
+        s.event(devices(&["a", "b", "c"]));
+        play(&mut s, 5_000, &["b"]);
+        s.lost();
+        s.zero = true;
+        play(&mut s, 20_000, &["c"]);
+        assert_eq!(s.m.device(), Some(&device("c")));
+        let works = if back { &["b", "c"][..] } else { &["c"] };
+        s.event(Event::Pause);
+        s.silent(1_000);
+        s.clear();
+        let before = s.ms;
+        s.event(Event::Resume);
+        s.opened("c");
+        s.record(3_000);
+        assert_eq!(s.opens, [Some("c".into()), None]);
+        // From here on whoever is heard has a voice.
+        s.zero = !back;
+        play(&mut s, 5 * MINUTE, works);
+        assert_eq!(s.m.device(), Some(&device(if back { "b" } else { "c" })));
+        let missed = 5 * MINUTE + 3_000 - (s.ms - before) as i64;
+        assert!((3_000..=7_000).contains(&missed), "{missed}");
+    }
+}
+
+/// The default is pulled out for a moment, and the system opens another one in its place. That one
+/// is what was asked for, so nothing is tried beside it.
+#[test]
+fn zeros_of_a_default_that_moved_give_way_to_the_one_that_is_back() {
+    let mut s = Sim::new(Platform::Computer, None);
+    s.event(devices(&["a", "b"]));
+    s.opened("a");
+    s.record(MINUTE);
+    s.event(devices(&["b"]));
+    s.lost();
+    s.event(devices(&["a", "b"]));
+    s.opened("b");
+    s.clear();
+    s.zero = true;
+    s.record(3_000);
+    assert_eq!((s.ms, &s.opens[..]), (60_000, &[Some("a".into())][..]));
 }
 
 #[test]

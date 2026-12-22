@@ -1262,17 +1262,22 @@ impl Machine {
         list.into_iter().nth(best)
     }
 
-    /// The microphone in use has never given real sound, and one that has is there and has not
-    /// failed in this round: it was only put aside. Then zeros are no sound, but one that does not
-    /// work.
+    /// The microphone in use has never given real sound, and one that has is there and may work: it
+    /// was only put aside. Then zeros are no sound, but one that does not work.
+    ///
+    /// Not after a round in which none worked, or nothing would ever be recorded while the better
+    /// one does not open. Nor for the wanted one when a try of it beside this one is planned: that
+    /// costs no sound.
     fn knows_better(&self) -> bool {
-        let gave = |d: &Option<String>| {
-            (d.as_ref().or_else(|| self.default_id()))
-                .is_some_and(|id| self.gave_sound.contains(id))
-        };
+        fn id<'a>(m: &'a Machine, d: &'a Option<String>) -> Option<&'a String> {
+            d.as_ref().or_else(|| m.default_id())
+        }
+        let gave = |d| id(self, d).is_some_and(|id| self.gave_sound.contains(id));
+        let tries = !self.on_chosen && self.chosen_at.is_some();
+        let planned = |d| tries && id(self, d) == id(self, &self.chosen);
+        let better = |d| gave(d) && !planned(d) && !self.tried.contains(d);
         let [asked, own] = self.in_use();
-        let mut others = self.candidates().into_iter();
-        !gave(&own) && others.any(|d| d != asked && !self.tried.contains(&d) && gave(&d))
+        !self.rested && !gave(&own) && self.candidates().iter().any(|d| *d != asked && better(d))
     }
 
     fn default_id(&self) -> Option<&String> {

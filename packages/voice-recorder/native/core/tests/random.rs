@@ -249,11 +249,13 @@ impl World {
         self.somebody_is_heard();
     }
 
-    /// While one microphone works and nobody holds it, sound comes before long. After a call whose
-    /// end was not told only the best one is asked for, and this does not hold.
+    /// While one microphone works and nobody holds it, sound comes before long, be it zeros where no
+    /// other one works. After a call whose end was not told only the best one is asked for, and this
+    /// does not hold.
     fn somebody_is_heard(&mut self) {
         let rests = matches!(self.m.state(), State::Paused | State::Asking);
-        let works = |m: &Mic| m.there && m.health == Health::Good && m.still_until <= self.t;
+        let gives = |h| matches!(h, Health::Good | Health::Zeros);
+        let works = |m: &Mic| m.there && gives(m.health) && m.still_until <= self.t;
         if rests || self.taken || self.untold || self.list_due || !self.mics.iter().any(works) {
             self.well_since = self.t;
         }
@@ -591,4 +593,61 @@ fn a_hiccup_does_not_leave_the_recording_with_zeros() {
         w.finish();
     }
     assert!(chosen > 10 && default > 10);
+}
+
+/// The one that was heard does not open any more, or does not answer, and nobody speaks into the
+/// others yet. Then come breaks of every kind.
+#[test]
+fn breaks_among_zeros_do_not_take_away_the_one_that_opens() {
+    for seed in 1..=60 {
+        let mut w = World::new(seed);
+        w.eventful = false;
+        while w.t < 20_000 {
+            w.step();
+        }
+        let heard = w.streams[0].mic;
+        let ill = [Health::Broken, Health::Mute][w.random.below(2) as usize];
+        for i in 0..3 {
+            w.mics[i].health = if i == heard { ill } else { Health::Zeros };
+        }
+        // Often there is only one other.
+        w.mics[(heard + 1) % 3].there = w.random.one_in(3);
+        w.tell_list();
+        w.streams[0].ends = w.t;
+        let mut next = w.t + 40_000;
+        let since = w.t;
+        let mut paused = 0;
+        while w.t < since + 30 * 60_000 {
+            w.step();
+            if w.t < next {
+                continue;
+            }
+            next = w.t + 20_000 + w.random.below(120_000);
+            match w.random.below(3) {
+                0 => {
+                    w.event(Event::Pause);
+                    for _ in 0..50 {
+                        w.step();
+                    }
+                    paused += 1_000;
+                    w.rest.1 += 1;
+                    w.event(Event::Resume);
+                }
+                1 => {
+                    let ms = 11_000 + w.random.below(20_000);
+                    w.t += ms;
+                    paused += ms;
+                    w.rest.0 += ms;
+                    w.rest.1 += 1;
+                    w.rests(w.t - ms);
+                }
+                _ => w.streams.iter_mut().for_each(|s| s.ends = w.t / 40 * 40),
+            }
+        }
+        // Where another one is wanted, the one that was heard has to fail again in every break before
+        // zeros count.
+        let share = (w.ms - w.real) as f64 / (w.t - since - paused) as f64;
+        assert!(share > 0.85, "seed {seed}: {share}\n{}", w.log.join("\n"));
+        w.finish();
+    }
 }
