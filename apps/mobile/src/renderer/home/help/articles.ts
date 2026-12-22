@@ -58,6 +58,7 @@ export const HELP_ARTICLES: readonly HelpArticle[] = [
       'homeHelpInkBody10',
       'homeHelpInkBody11',
       'homeHelpInkBody12',
+      'homeHelpInkBody14',
       'homeHelpInkBody13',
     ],
   },

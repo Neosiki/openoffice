@@ -1064,7 +1064,8 @@ html[dir='rtl'] .ds-page-indicator-physical {
 }
 
 .ds-thumb-cell[aria-current] {
-  border-color: var(--m-current);
+  border-color: var(--m-selected-ring);
+  background: var(--m-selected-bg);
 }
 
 .ds-thumb-cell[aria-current] .ds-thumb-caption {
@@ -1095,6 +1096,46 @@ html[dir='rtl'] .ds-page-indicator-physical {
   justify-content: center;
   gap: var(--m-space-1);
   color: var(--text-secondary);
+  font-size: var(--m-text-caption);
+  overflow-wrap: anywhere;
+}
+
+/* PageThumbList: the rows that are not mounted leave their room as padding */
+.ds-thumb-window {
+  position: relative;
+  overflow-anchor: none;
+  padding: calc(var(--m-space-2) + var(--ds-thumb-before, 0px)) 0
+    calc(var(--m-space-6) + var(--ds-thumb-after, 0px));
+}
+
+.ds-thumb-window .ds-thumb-cell {
+  position: relative;
+}
+
+/* every row is as high as the next: the list counts on it */
+.ds-thumb-window .ds-thumb-caption {
+  display: block;
+  overflow: hidden;
+  text-align: center;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ds-thumb-item[data-kept] {
+  position: absolute;
+  inset-inline-start: 0;
+  width: calc(var(--m-hit) * 2.75);
+}
+
+.ds-thumb-note {
+  position: absolute;
+  inset-block-start: var(--m-space-2);
+  inset-inline: var(--m-space-2);
+  padding: var(--m-space-half) var(--m-space-1);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-8);
+  background: var(--surface);
+  color: var(--text-primary);
   font-size: var(--m-text-caption);
   overflow-wrap: anywhere;
 }

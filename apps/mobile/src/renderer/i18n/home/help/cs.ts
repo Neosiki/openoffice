@@ -87,6 +87,8 @@ export const cs = {
     '[Uspořádat stránky] > [Vložit stránku na poznámky za] přidá za aktuální stránku stejně velkou stránku s papírem [Prázdný], [Linkovaný] nebo [Čtverečkovaný]. Hned se zobrazí a hned se do ní dá psát.',
   homeHelpInkBody13:
     'Písmo se uloží do souboru, když klepnete na [Hotovo]. Upravit jde i písmo z jiných aplikací, ale po změně barvy nebo tloušťky či částečném smazání se překreslí a může vypadat trochu jinak.',
+  homeHelpInkBody14:
+    'Chcete-li se pohybovat pomocí malých obrázků stránek, klepněte na [Náhledy stránek]. V okně širokém 840 px a více je to tlačítko nahoře a obrázky zůstanou otevřené vedle dokumentu, zatímco čtete a píšete. Na užší obrazovce je v nabídce [⋯]. Na obrázcích je vidět i písmo, které ještě není uložené.',
 
   homeHelpFeedbackTitle: 'Odeslat zpětnou vazbu',
   homeHelpFeedbackBody:

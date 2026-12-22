@@ -437,7 +437,7 @@ const PAGE_AREA = '.m-pdf-viewport, .m-pdf-zoom-area, .mobile-pptx-stage'
 export const FINGER_SLOP_PX = DEFAULT_FINGER_TAP_OPTIONS.maxMovePx
 
 const pageFingers = new Set<number>()
-const claims = new Map<number, () => void>()
+const claims = new Map<number, { readonly taken: () => void; making: boolean }>()
 let pageFingersListening = false
 
 function listenPageFingers() {
@@ -454,7 +454,7 @@ function listenPageFingers() {
         if (e.isPrimary) pageFingers.clear()
         pageFingers.add(e.pointerId)
       }
-      for (const [id, taken] of [...claims]) {
+      for (const [id, { taken }] of [...claims]) {
         if (id === e.pointerId) continue
         claims.delete(id)
         taken()
@@ -470,15 +470,30 @@ function listenPageFingers() {
 /**
  * A finger starts something on a page. `taken` is called once when another finger or a pen comes
  * down on the pages: take back what this one began. Null when another finger is there already
- * (this one starts nothing). Call the returned function when the press ends.
+ * (this one starts nothing). Call the returned function when the press ends. A layer whose finger
+ * may still turn out to scroll passes `making` false, and calls `fingerMakes` once it does not.
  */
-export function claimFinger(pointerId: number, taken: () => void): (() => void) | null {
+export function claimFinger(
+  pointerId: number,
+  taken: () => void,
+  making = true,
+): (() => void) | null {
   for (const id of pageFingers) if (id !== pointerId) return null
-  claims.set(pointerId, taken)
+  const claim = { taken, making }
+  claims.set(pointerId, claim)
   return () => {
-    if (claims.get(pointerId) === taken) claims.delete(pointerId)
+    if (claims.get(pointerId) === claim) claims.delete(pointerId)
   }
 }
+
+/** The claimed finger does make something now: it is not one that scrolls. */
+export function fingerMakes(pointerId: number): void {
+  const claim = claims.get(pointerId)
+  if (claim) claim.making = true
+}
+
+/** A finger makes something on a page (a stroke, an erase, a paint) and is still at it. */
+export const fingerClaimed = (): boolean => [...claims.values()].some(({ making }) => making)
 
 export interface AttachFingerTapOptions extends FingerTapOptions {
   readonly onUndo: () => void

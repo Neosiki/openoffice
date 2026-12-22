@@ -38,6 +38,7 @@ import {
 import { selectionQuads, textRunsOf, type TextRun } from '../features/annot/textRuns'
 import type { PdfPageLayout } from './layout'
 import type { PageGeom, PdfOpenedDocument } from './model'
+import { pageTouches } from './pagePresses'
 import {
   allTextRange,
   clientToPdf,
@@ -333,14 +334,14 @@ export function PdfTextSelection({ scrollRef, model, layout, geomOf, options }: 
       }
     }
     const pinch = (event: TouchEvent) => {
-      if (event.touches.length < 2) return
+      if (pageTouches(event).length < 2) return
       if (press?.held) clear()
       generation.current += 1
       cancel()
       setMenuVisible(false)
     }
     const holdScroll = (event: TouchEvent) => {
-      if (press?.word && event.touches.length === 1 && event.cancelable) event.preventDefault()
+      if (press?.word && pageTouches(event).length === 1 && event.cancelable) event.preventDefault()
     }
     const scroll = () => {
       setMenuVisible(false)

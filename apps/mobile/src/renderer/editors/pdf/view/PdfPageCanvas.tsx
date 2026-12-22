@@ -4,6 +4,7 @@
 import { useEffect, useRef } from 'react'
 import type { PDFDocumentProxy, RenderTask } from 'pdfjs-dist'
 import { latestRender } from './latestRender'
+import { beginPageRender } from './pageRenders'
 import { AnnotationMode, TextLayer } from './pdfjs'
 import {
   hiddenAnnotIdsKey,
@@ -88,6 +89,7 @@ export function PdfPageCanvas({
     }
     let cancelled = false
     let renderTask: RenderTask | null = null
+    let endRender: (() => void) | null = null
 
     /** Draws the page once without the annotations of `key`, and shows it. */
     const draw = async (key: string) => {
@@ -143,7 +145,10 @@ export function PdfPageCanvas({
     // a page PDF.js cannot draw stays blank; the probe already reported it
     const redraw = latestRender(
       () => wantedKeyRef.current,
-      draw,
+      (key) => {
+        endRender = beginPageRender()
+        return draw(key).finally(endRender)
+      },
       () => cancelled,
     )
     redrawRef.current = redraw
@@ -152,6 +157,7 @@ export function PdfPageCanvas({
       cancelled = true
       redrawRef.current = null
       renderTask?.cancel()
+      endRender?.()
     }
   }, [doc, pageNo, scale, rotationDelta, rendered, annotationMode])
   return (

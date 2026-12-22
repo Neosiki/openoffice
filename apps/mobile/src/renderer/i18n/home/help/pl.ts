@@ -89,6 +89,8 @@ export const pl = {
     '[Porządkuj strony] > [Wstaw stronę notatek za] dodaje za bieżącą stroną stronę tej samej wielkości na papierze [Pusty], [W linie] lub [W kratkę]. Widać ją od razu i od razu można na niej pisać.',
   homeHelpInkBody13:
     'Pismo zapisuje się w pliku po stuknięciu [Gotowe]. Pismo z innych aplikacji też można edytować, ale po zmianie koloru lub grubości albo częściowym starciu jest rysowane od nowa i może wyglądać trochę inaczej.',
+  homeHelpInkBody14:
+    'Aby przechodzić między stronami za pomocą ich małych obrazków, stuknij [Miniatury stron]. W oknie o szerokości co najmniej 840 px to przycisk u góry, a obrazki pozostają otwarte obok dokumentu, gdy czytasz i piszesz. Na węższym ekranie znajdziesz go w [⋯]. Na obrazkach widać też pismo, którego jeszcze nie zapisano.',
 
   homeHelpFeedbackTitle: 'Wyślij opinię',
   homeHelpFeedbackBody:

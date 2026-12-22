@@ -2,13 +2,13 @@
 import { SvgIcon, type IconProps } from '../../../components/icons/svgIcon'
 export { IconPdfRedact } from '../features/redact/icons'
 
+/** Pages changing places ([Organize pages]): the page previews have the plain grid. */
 export function IconPdfPages(props: IconProps) {
   return (
     <SvgIcon {...props}>
-      <rect x="3.5" y="3.5" width="7" height="8" rx="1" />
-      <rect x="13.5" y="3.5" width="7" height="8" rx="1" />
-      <rect x="3.5" y="14" width="7" height="6.5" rx="1" />
-      <rect x="13.5" y="14" width="7" height="6.5" rx="1" />
+      <rect x="3.5" y="3.5" width="8" height="7" rx="1" />
+      <rect x="3.5" y="13.5" width="8" height="7" rx="1" />
+      <path d="M17.5 4v16M14.5 7l3-3 3 3M14.5 17l3 3 3-3" />
     </SvgIcon>
   )
 }

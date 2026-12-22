@@ -88,6 +88,8 @@ export const nl = {
     "[Pagina's ordenen] > [Notitiepagina erna invoegen] voegt na de huidige pagina een even grote pagina in, op [Leeg], [Gelinieerd] of [Geruit] papier. Die is meteen te zien en je kunt er meteen op schrijven.",
   homeHelpInkBody13:
     'Handschrift wordt in het bestand opgeslagen als je op [Gereed] tikt. Handschrift uit andere apps kun je ook bewerken, maar na een andere kleur of dikte of gedeeltelijk wissen wordt het opnieuw getekend en kan het er iets anders uitzien.',
+  homeHelpInkBody14:
+    "Tik op [Paginaminiaturen] om te bladeren met kleine afbeeldingen van de pagina's. In een venster van 840 px of breder is dat een knop bovenaan, en de afbeeldingen blijven naast het document open terwijl je leest en schrijft. Op een smaller scherm staat hij in [⋯]. Ook handschrift dat je nog niet hebt opgeslagen, is op de afbeeldingen te zien.",
 
   homeHelpFeedbackTitle: 'Feedback sturen',
   homeHelpFeedbackBody:

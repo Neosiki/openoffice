@@ -18,14 +18,21 @@
 // are taken out of the flow, so turning tools on and off and opening windows never moves a page.
 // Windows open on a click (never on a pointerup), so the press that opened one cannot close it.
 import { ActionList, EditBar, iconPx, type ActionItem, type EditBarItem } from '../../../../ds'
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import type { Params } from '@genoffice/i18n'
 import { Sheet } from '../../../../components/Sheet'
 import type { MobileStringKey } from '../../../../i18n/strings'
 import { useBackLayer } from '../../../../shell/backStack'
 import type { EditorQuickActionItem } from '../../../../shell/EditorShell'
 import type { PdfToolId } from '../../edit/types'
-import { INK_BAR_TABLET, inkPhoneRows, type InkBarEntry } from './barLayout'
+import {
+  INK_BAR_NAMES_MIN_PX,
+  INK_BAR_TABLET,
+  inkPhoneRows,
+  inkTabletRoom,
+  inkTabletRow,
+  type InkBarEntry,
+} from './barLayout'
 import { IconInkCollapse, IconInkExpand, IconInkMore } from './icons'
 import { PenMenu } from './PenMenu'
 import { presetLabel, PresetWindow } from './PresetWindow'
@@ -84,7 +91,7 @@ export interface InkBarProps {
   readonly t: T
   /** 'top': a tablet row under the app bar; 'bottom': the phone's bottom bar. */
   readonly layout: 'top' | 'bottom'
-  /** Names beside the tool icons (a wide tablet row). */
+  /** Names beside the tool icons (a wide tablet row), as far as a panel beside it leaves the room. */
   readonly showNames: boolean
   /** The window width, CSS px: a phone bar puts in each row only what fits. */
   readonly width: number
@@ -102,11 +109,28 @@ export interface InkBarProps {
 }
 
 export function InkBar(props: InkBarProps) {
-  const { t, layout, showNames, width, activeTool, ink, actions, toolPanel, onTool } = props
+  const { t, layout, width, activeTool, ink, actions, toolPanel, onTool } = props
   const [open, setOpen] = useState<InkWindow>(null)
   const [expanded, setExpanded] = useState(false)
   const dockRef = useRef<HTMLDivElement | null>(null)
   const phone = layout === 'bottom'
+  // the page previews or the AI panel can take a good part of a wide window from the row
+  const [rowWidth, setRowWidth] = useState(0)
+  /** What its tools have of it, without the safe areas and [⋯]. */
+  const [toolRoom, setToolRoom] = useState(0)
+  useLayoutEffect(() => {
+    const dock = dockRef.current
+    if (!dock || typeof ResizeObserver === 'undefined') return
+    const measure = () => {
+      setRowWidth(dock.clientWidth)
+      setToolRoom(dock.querySelector('.ds-edit-bar-scroll')?.clientWidth ?? 0)
+    }
+    const observer = new ResizeObserver(measure)
+    observer.observe(dock)
+    measure()
+    return () => observer.disconnect()
+  }, [layout])
+  const showNames = props.showNames && (rowWidth || width) >= INK_BAR_NAMES_MIN_PX
   // the pen menu and [⋯] are sheets on a phone ([⋯] on a tablet too); the rest float by the bar
   const inlineOpen =
     open === 'preset' || open === 'shapes' || open === 'tool' || (open === 'menu' && !phone)
@@ -365,7 +389,20 @@ export function InkBar(props: InkBarProps) {
     )
   }
 
-  const moreRows: ActionItem[] = props.moreItems.map((item) => ({
+  const tablet = inkTabletRow(toolRoom || inkTabletRoom(rowWidth || width), (entry) =>
+    entry.kind === 'tool'
+      ? activeTool === entry.tool
+      : entry.kind === 'shapes'
+        ? shapesOn
+        : ink.zoomWriting,
+  )
+  const foldedTools: EditorQuickActionItem[] = phone
+    ? []
+    : tablet.folded.flatMap((entry) => {
+        const item = itemOf(entry)
+        return 'onPress' in item ? [item] : []
+      })
+  const moreRows: ActionItem[] = [...foldedTools, ...props.moreItems].map((item) => ({
     id: item.id,
     label: item.label,
     icon: item.icon ?? <IconInkMore size={iconPx('m')} />,
@@ -410,7 +447,7 @@ export function InkBar(props: InkBarProps) {
           <EditBar
             label={t('pdfInkBar')}
             edge="top"
-            items={itemsOf(INK_BAR_TABLET.items, 'main')}
+            items={itemsOf(tablet.items, 'main')}
             trailing={itemsOf(INK_BAR_TABLET.trailing, 'end')}
             testId="pdf-ink-bar"
           />

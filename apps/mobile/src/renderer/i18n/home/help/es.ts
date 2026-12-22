@@ -89,6 +89,8 @@ export const es = {
     '[Organizar páginas] > [Insertar página de notas después] añade tras la página actual otra del mismo tamaño, en papel [En blanco], [Rayado] o [Cuadriculado]. Se ve al instante y se puede escribir en ella enseguida.',
   homeHelpInkBody13:
     'La escritura se guarda en el archivo al tocar [Listo]. También puedes editar la escritura hecha en otras apps, pero tras cambiar el color o el grosor o borrar una parte se vuelve a dibujar y puede verse algo distinta.',
+  homeHelpInkBody14:
+    'Para moverte viendo imágenes pequeñas de las páginas, toca [Miniaturas de página]. En una ventana de 840 px de ancho o más es un botón de la parte superior, y las imágenes quedan abiertas junto al documento mientras lees y escribes. En una pantalla más estrecha está en [⋯]. La escritura que aún no has guardado también se ve en las imágenes.',
 
   homeHelpFeedbackTitle: 'Enviar comentarios',
   homeHelpFeedbackBody:

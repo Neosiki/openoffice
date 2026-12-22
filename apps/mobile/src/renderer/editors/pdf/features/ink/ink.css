@@ -105,6 +105,12 @@
   overflow: visible;
 }
 
+/* a tool that stands in [⋯] is as large there as the icons of the other rows */
+.ds-action-icon > .m-ink-pic {
+  width: var(--m-icon-m);
+  height: var(--m-icon-m);
+}
+
 .m-pdf-ink-dock .ds-edit-bar-btn {
   --m-ink-pic-paper: var(--chrome-bg);
 }

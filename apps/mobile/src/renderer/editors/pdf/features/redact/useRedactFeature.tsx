@@ -436,6 +436,7 @@ export function useRedactFeature(ctx: PdfFeatureContext): PdfFeatureChrome {
         ? () => services.showToast({ message: t('pdfRedactNoTextOnPage'), tone: 'info' })
         : undefined,
     renderPageOverlay,
+    redactionMarks: marks,
     stageExtras: (
       <>
         {active && editing && (

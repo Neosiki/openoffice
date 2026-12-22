@@ -24,6 +24,7 @@ import { grownPageGeom, pendingGrowth } from '../view/pageGrowth'
 import { hiddenAnnotIdsByPage } from '../../../../../../pdf/src/renderer/hidden-annots'
 import { MOBILE_WINDOW_MEDIUM_PX, useViewportLayout } from '../../../shell/useViewportLayout'
 import { INK_BAR_NAMES_MIN_PX, InkBar, isInkToolId, useInkState } from '../features/ink'
+import { savedInkStoreFor } from '../features/ink/layer'
 import type { PdfEditSession } from './editSession'
 import {
   PDF_FEATURE_ORDER,
@@ -32,6 +33,7 @@ import {
   type PdfFeatureSet,
 } from './features'
 import { IconPdfLink, IconPdfPages, IconPdfRedact } from './icons'
+import { createPageMarks } from './pageMarks'
 import { PdfSaveAsSheet } from './PdfSaveAsSheet'
 import { PdfSignedSaveSheet } from './PdfSignedSaveSheet'
 import { useInkFingerTaps } from './useInkFingerTaps'
@@ -262,6 +264,25 @@ export function createPdfEditExtension(
       return byPage.size > 0 ? byPage : undefined
     }, [edits.annotDeletes, edits.annotMoves])
 
+    // the unsaved work for the page previews; the file's annotations are read for a moved one
+    const savedInk = savedInkStoreFor(model, session.services.engine)
+    const savedRead = useSyncExternalStore(savedInk.subscribe, savedInk.version)
+    const { formWidgets } = chromes.form
+    const { redactionMarks } = chromes.redact
+    const { textDraft } = chromes.text
+    const pageMarks = useMemo(
+      () =>
+        createPageMarks({
+          edits,
+          saved: savedInk.get,
+          widgets: formWidgets,
+          redactions: redactionMarks,
+          draft: textDraft,
+        }),
+      // `savedRead` names the saved pages read so far
+      [edits, savedInk, savedRead, formWidgets, redactionMarks, textDraft],
+    )
+
     const hideDefaultEditToolbar = PDF_FEATURE_ORDER.some(
       (id) => chromes[id].hideDefaultEditToolbar,
     )
@@ -347,12 +368,15 @@ export function createPdfEditExtension(
               </>
             )
           : undefined,
+      keepPage: textDraft?.pageIndex,
       rotationDeltas,
       pageGrowth,
       annotationMode,
       hiddenAnnotIds,
       penDirect: penDirect.writer,
       penDown: inkHandle.state.router.penDown,
+      pageMarks,
+      pageNotes: chromes.pages.pageNotes,
       hideFastScrollbar: editing && (activeTool !== null || hideDefaultEditToolbar),
       textSelection: {
         modeKey: `${mode}:${activeTool ?? ''}:${hideDefaultEditToolbar ? 'custom' : ''}:${replacingFeature ?? ''}`,

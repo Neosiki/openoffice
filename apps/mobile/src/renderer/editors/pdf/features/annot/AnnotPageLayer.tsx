@@ -35,7 +35,7 @@ import type { PageSavedAnnots } from '../../../../../../../pdf/src/renderer/anno
 import type { MarkupType } from '../../../../../../../pdf/src/shared/ipc'
 import { NOTE_FALLBACK_COLOR } from '../../../../../../../pdf/src/renderer/DrawLayer'
 import type { EditSnapshot, PdfFeaturePage } from '../../edit/types'
-import { claimFinger, type PenInputRouter } from '../../../shared/penInput'
+import { claimFinger, fingerMakes, type PenInputRouter } from '../../../shared/penInput'
 import { isSparseTextPage, startsAreaHighlight } from './areaHighlight'
 import { noteRect, pageThreads } from './noteOps'
 import { swallowPressClick } from './pressClickGuard'
@@ -328,7 +328,8 @@ export function AnnotPageLayer(props: AnnotPageLayerProps) {
     if (gestureRef.current) dropGesture()
     const touch = e.pointerType === 'touch'
     // a second finger may land on another page, or between two: the paint goes all the same
-    const release = touch ? claimFinger(e.pointerId, dropGesture) : null
+    // (a finger scrolls here too, until a sideways drag paints)
+    const release = touch ? claimFinger(e.pointerId, dropGesture, false) : null
     if (touch && !release) return
     const at = toPdf(e)
     const list = latest.current.runs
@@ -370,7 +371,10 @@ export function AnnotPageLayer(props: AnnotPageLayerProps) {
       g.moved = true
       // a mouse or pen drag from text (or a box start) paints; for a finger only a
       // sideways one does, anything else is left to the scroller
-      if ((g.press || g.area) && (!g.touch || Math.abs(dx) > Math.abs(dy))) g.painting = true
+      if ((g.press || g.area) && (!g.touch || Math.abs(dx) > Math.abs(dy))) {
+        g.painting = true
+        if (g.touch) fingerMakes(g.pointerId)
+      }
     }
     if (!g.painting) return
     g.stroke = strokeTo(g, e)

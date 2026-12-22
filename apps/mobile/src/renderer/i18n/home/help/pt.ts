@@ -89,6 +89,8 @@ export const pt = {
     '[Organizar páginas] > [Inserir página de notas depois] adiciona após a página atual outra do mesmo tamanho, em papel [Em branco], [Pautado] ou [Quadriculado]. Ela aparece na hora e já aceita escrita.',
   homeHelpInkBody13:
     'A escrita é salva no arquivo quando você toca em [Concluir]. Escrita feita em outros apps também pode ser editada, mas depois de mudar cor ou espessura ou apagar uma parte ela é redesenhada e pode ficar um pouco diferente.',
+  homeHelpInkBody14:
+    'Para navegar vendo imagens pequenas das páginas, toque em [Miniaturas de página]. Em uma janela com 840 px de largura ou mais, é um botão na parte de cima, e as imagens ficam abertas ao lado do documento enquanto você lê e escreve. Em uma tela mais estreita, fica em [⋯]. A escrita que ainda não foi salva também aparece nas imagens.',
 
   homeHelpFeedbackTitle: 'Enviar comentários',
   homeHelpFeedbackBody:

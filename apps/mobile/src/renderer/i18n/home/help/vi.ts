@@ -83,6 +83,8 @@ export const vi = {
     '[Sắp xếp trang] > [Chèn trang ghi chú phía sau] thêm một trang cùng cỡ sau trang hiện tại, với giấy [Trống], [Kẻ dòng] hoặc [Kẻ ô]. Trang mới hiện ra ngay và viết lên được ngay.',
   homeHelpInkBody13:
     'Chữ viết tay được lưu vào tệp khi bạn chạm [Xong]. Chữ viết từ ứng dụng khác cũng sửa được, nhưng sau khi đổi màu, độ dày hoặc tẩy một phần, nó được vẽ lại và có thể trông hơi khác.',
+  homeHelpInkBody14:
+    'Để di chuyển bằng các hình nhỏ của trang, chạm [Hình thu nhỏ trang]. Trong cửa sổ rộng từ 840px trở lên, đó là nút ở phía trên, và các hình vẫn mở cạnh tài liệu khi bạn đọc và viết. Trên màn hình hẹp hơn, mục này nằm trong [⋯]. Chữ viết chưa lưu cũng hiện trên các hình.',
 
   homeHelpFeedbackTitle: 'Gửi phản hồi',
   homeHelpFeedbackBody:

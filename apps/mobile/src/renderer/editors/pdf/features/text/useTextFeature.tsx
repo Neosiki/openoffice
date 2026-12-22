@@ -1091,6 +1091,7 @@ export function useTextFeature(ctx: PdfFeatureContext): PdfFeatureChrome {
     ],
     // what the tool does is said by the handwriting bar's text box module (ink/tools/textBoxLink)
     renderPageOverlay,
+    textDraft: draft ?? undefined,
     // while typing, the style bar takes the edit bar's place instead of stacking on it
     // (apps/mobile/DESIGN.md, one bottom bar at a time)
     ...(bar ? { stageExtras: bar, hideDefaultEditToolbar: true } : {}),

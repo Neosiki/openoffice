@@ -88,6 +88,8 @@ export const tr = {
     '[Sayfaları düzenle] > [Arkasına not sayfası ekle], geçerli sayfanın arkasına aynı boyutta bir sayfa ekler; kağıt [Boş], [Çizgili] veya [Kareli] olabilir. Yeni sayfa hemen görünür ve hemen üzerine yazılabilir.',
   homeHelpInkBody13:
     'El yazısı, [Bitti] düğmesine dokunduğunuzda dosyaya kaydedilir. Başka uygulamalarda yazılmış el yazısı da düzenlenebilir; ancak renk veya kalınlık değişince ya da kısmen silinince yeniden çizilir ve biraz farklı görünebilir.',
+  homeHelpInkBody14:
+    'Sayfaların küçük resimlerine bakarak gezinmek için [Sayfa küçük resimleri] öğesine dokunun. Genişliği 840 piksel ve üzeri olan pencerelerde bu, üstteki bir düğmedir; resimler siz okuyup yazarken belgenin yanında açık kalır. Daha dar ekranlarda [⋯] içindedir. Henüz kaydetmediğiniz el yazısı da resimlerde görünür.',
 
   homeHelpFeedbackTitle: 'Geri bildirim gönder',
   homeHelpFeedbackBody:
