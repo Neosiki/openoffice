@@ -35,8 +35,9 @@ pub struct Limits {
     /// Time between tries while the system holds the microphone and has not
     /// said that it gives it back.
     pub held_retry_ms: i64,
-    /// The chosen microphone takes over only after this much real sound, and is
-    /// given up after this much of nothing but zeros.
+    /// A microphone tried beside another takes over only after this much real
+    /// sound, and is given up after this much of nothing but zeros. So is one that
+    /// has given nothing else while another is known to give sound.
     pub trial_sound_ms: i64,
     pub trial_zero_ms: i64,
     /// While the end of an interruption has not been told, zeros for this long
@@ -376,7 +377,8 @@ pub enum Take {
     },
 }
 
-/// The chosen microphone being tried beside a running one.
+/// The chosen microphone, or the system's default if none is, being tried beside a
+/// running one.
 struct Trial {
     number: u64,
     since: i64,
@@ -466,8 +468,10 @@ pub struct Machine {
     current: u64,
     /// The stream before that one. Its last pieces may come late.
     previous: u64,
-    /// No sound of the stream in use has been taken yet.
+    /// No sound of the stream in use has been taken yet, and how many
+    /// milliseconds of zeros were not (see [`Machine::knows_better`]).
     fresh: bool,
+    empty_ms: i64,
     trial: Option<Trial>,
     /// When the stream in use was opened again by the system's side, if it has given no sound since.
     opened_again: Option<i64>,
@@ -588,6 +592,7 @@ impl Machine {
             current: 0,
             previous: 0,
             fresh: true,
+            empty_ms: 0,
             trial: None,
             opened_again: None,
             rested: false,
@@ -779,6 +784,14 @@ impl Machine {
             hold.zeros_since = None;
             hold.sound += length_ms;
         }
+        if all_zero && self.fresh && self.knows_better() {
+            self.begin_break(Reason::Microphone, at);
+            self.empty_ms += length_ms;
+            if self.empty_ms >= self.limits.trial_zero_ms {
+                self.try_next(at);
+            }
+            return Take::No;
+        }
         // What two streams both heard is recorded once. Within one stream stamps
         // may overlap: they are late, and the sound is not.
         let mut skip_ms = 0;
@@ -942,6 +955,8 @@ impl Machine {
             if self.zeros > patience_ms * PER_MS && !self.told_no_sound {
                 self.told_no_sound = true;
                 self.notify(Notice::NoSound);
+                // There is nothing to lose by trying the other one now.
+                self.chosen_at = self.chosen_at.map(|t| t.min(at.boot_ms));
             }
         } else {
             self.zeros = 0;
@@ -1241,6 +1256,23 @@ impl Machine {
         list.into_iter().nth(best)
     }
 
+    /// The microphone in use has never given real sound, and one that has is there and has not
+    /// failed in this round: it was only put aside. Then zeros are no sound, but one that does not
+    /// work.
+    fn knows_better(&self) -> bool {
+        let gave = |d: &Option<String>| {
+            (d.as_ref().or_else(|| self.default_id()))
+                .is_some_and(|id| self.gave_sound.contains(id))
+        };
+        let [asked, own] = self.in_use();
+        let mut others = self.candidates().into_iter();
+        !gave(&own) && others.any(|d| d != asked && !self.tried.contains(&d) && gave(&d))
+    }
+
+    fn default_id(&self) -> Option<&String> {
+        self.devices.iter().flatten().next().map(|d| &d.id)
+    }
+
     /// The microphone of the stream in use: as it was asked for, and by its own name.
     fn in_use(&self) -> [Option<String>; 2] {
         let named = self.device.as_ref().map(|d| d.id.clone());
@@ -1295,6 +1327,7 @@ impl Machine {
             self.current = self.number;
             self.first_sound = None;
             self.fresh = true;
+            self.empty_ms = 0;
         }
         self.commands.push(Command::Open {
             number: self.number,
@@ -1322,12 +1355,20 @@ impl Machine {
         }
     }
 
+    /// The microphone to come back to, as this list has it: the chosen one, or the system's default.
+    fn wanted<'a>(&'a self, listed: &'a [Device]) -> Option<&'a Device> {
+        match &self.chosen {
+            Some(id) => listed.iter().find(|d| d.id == *id),
+            None => listed.first(),
+        }
+    }
+
     /// Another microphone records: when to try the chosen one again.
     fn plan_chosen(&mut self, now_ms: i64) {
-        if self.chosen.is_none() {
-            return;
-        }
-        if self.on_chosen {
+        // The default may have been asked for by its own name.
+        let is_default =
+            self.chosen.is_none() && self.device.as_ref().map(|d| &d.id) == self.default_id();
+        if self.on_chosen || is_default {
             self.chosen_at = None;
             self.worked = None;
             // One that works for a moment and dies is not tried ever faster.
@@ -1338,8 +1379,7 @@ impl Machine {
             return;
         }
         self.chosen_since = None;
-        let listed = |l: &Vec<Device>| l.iter().any(|d| Some(&d.id) == self.chosen.as_ref());
-        if self.devices.as_ref().is_none_or(listed) {
+        if (self.devices.as_ref()).is_none_or(|l| self.wanted(l).is_some()) {
             self.chosen_at.get_or_insert(now_ms + self.chosen_wait);
         }
     }
@@ -1389,16 +1429,15 @@ impl Machine {
     }
 
     fn set_devices(&mut self, devices: Vec<Device>, now: Now) {
-        let chosen = self.chosen.clone();
-        let has = |list: &[Device]| list.iter().any(|d| Some(&d.id) == chosen.as_ref());
-        let before = self.devices.as_deref().is_none_or(has);
-        let after = has(&devices);
+        let wanted = |l| self.wanted(l).map(|d| d.id.clone());
+        let after = wanted(&devices);
+        let back = (self.devices.as_deref()).is_some_and(|l| wanted(l) != after);
         let new = devices
             .iter()
             .any(|d| !self.devices.iter().flatten().any(|o| o.id == d.id));
-        if !after {
+        if after.is_none() {
             self.chosen_at = None;
-        } else if !before {
+        } else if back {
             self.chosen_wait = self.limits.chosen_retry_ms;
             self.chosen_at = Some(now.boot_ms + self.limits.chosen_back_ms);
         }
@@ -1543,7 +1582,7 @@ impl Machine {
             }
             self.fresh = true;
         }
-        if self.named {
+        if self.named && self.chosen.is_some() {
             // The system moved the stream to another microphone.
             self.on_chosen = Some(&device.id) == self.chosen.as_ref();
         }
@@ -1707,8 +1746,11 @@ impl Machine {
                 } else if self.chosen_at.is_some_and(|t| now_ms >= t) {
                     self.chosen_at = None;
                     if !self.on_chosen {
-                        let longest = self.limits.chosen_retry_ms * 16;
-                        self.chosen_wait = (self.chosen_wait * 2).min(longest);
+                        // Not ever later while the one in use gives nothing.
+                        if !self.told_no_sound {
+                            let longest = self.limits.chosen_retry_ms * 16;
+                            self.chosen_wait = (self.chosen_wait * 2).min(longest);
+                        }
                         self.chosen_at = Some(now_ms + self.chosen_wait);
                         self.ask_for(self.chosen.clone(), true);
                     }

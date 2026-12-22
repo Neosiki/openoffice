@@ -53,6 +53,8 @@ enum Health {
     Mute,
     /// Gives a moment of sound each time, and then ends, or just stands still.
     Dying,
+    /// Opens and gives nothing but zeros: a virtual cable, or one that is switched off.
+    Zeros,
 }
 
 struct Mic {
@@ -88,9 +90,12 @@ struct World {
     phone: bool,
     eventful: bool,
     t: i64,
-    /// The note, in milliseconds.
+    /// The note, in milliseconds, and how much of it is more than zeros.
     ms: i64,
+    real: i64,
+    /// Zeros that are sound only if more follows, and the stream they came from.
     waiting: i64,
+    waits: u64,
     streams: Vec<Stream>,
     mics: Vec<Mic>,
     /// Another app has the microphone: zeros come.
@@ -130,7 +135,9 @@ impl World {
             eventful: true,
             t: 0,
             ms: 0,
+            real: 0,
             waiting: 0,
+            waits: 0,
             streams: vec![],
             mics: vec![],
             taken: false,
@@ -268,22 +275,32 @@ impl World {
             let works = mic.there && mic.still_until <= t && mic.health != Health::Mute;
             s.told && !s.dead && works && t - STEP >= s.ready && t <= s.ends
         };
-        let numbers: Vec<u64> = (self.streams.iter())
+        let pieces: Vec<(u64, bool)> = (self.streams.iter())
             .filter(|s| gives(s, &self.mics))
-            .map(|s| s.number)
+            .map(|s| (s.number, self.mics[s.mic].health == Health::Zeros))
             .collect();
-        for number in numbers {
-            match self.m.sound(number, at(t), STEP, self.taken) {
+        for (number, mute) in pieces {
+            let zeros = self.taken || mute;
+            match self.m.sound(number, at(t), STEP, zeros) {
                 Take::No => self.waiting = 0,
-                Take::Wait => self.waiting += STEP,
+                Take::Wait => {
+                    self.waiting += STEP;
+                    self.waits = number;
+                }
                 Take::Yes { skip_ms } => {
+                    // Another stream's are forgotten with the break between the two.
+                    let hole = self.last.map_or(0, |last| t - STEP - last);
+                    if number != self.waits && hole > self.limits.skip_ms {
+                        self.waiting = 0;
+                    }
                     let more = std::mem::take(&mut self.waiting) + STEP - skip_ms;
                     self.hole_before(t - more);
                     self.ms += more;
+                    self.real += if zeros { 0 } else { more };
                     self.last = Some(t);
                     self.news = t;
                     let samples = self.ms as u64 * PER_MS;
-                    self.m.recorded(at(t), samples, self.taken, true);
+                    self.m.recorded(at(t), samples, zeros, true);
                 }
             }
             self.obey();
@@ -355,9 +372,9 @@ impl World {
                 self.note(format!("{} stands still", IDS[i]));
             }
             4 | 5 => {
-                use Health::{Broken, Dying, Good, Mute};
+                use Health::{Broken, Dying, Good, Mute, Zeros};
                 self.mics[i].health =
-                    [Good, Good, Good, Broken, Mute, Dying][self.random.below(6) as usize];
+                    [Good, Good, Good, Broken, Mute, Dying, Zeros][self.random.below(7) as usize];
                 self.note(format!("{} is {:?}", IDS[i], self.mics[i].health));
             }
             6 | 7 if self.m.state() != State::Paused => {
@@ -528,4 +545,50 @@ fn a_dying_microphone_costs_little_while_another_one_works() {
         assert!(share > least, "{dying:?}: {share}");
         w.finish();
     }
+}
+
+/// The one the person or the system wants breaks off now and then, twice or more in a moment. The
+/// others open well and give nothing.
+#[test]
+fn a_hiccup_does_not_leave_the_recording_with_zeros() {
+    let (mut chosen, mut default) = (0, 0);
+    for seed in 1..=60 {
+        let mut w = World::new(seed);
+        w.eventful = false;
+        // Where none was chosen it is the default.
+        let wanted = if seed % 3 == 0 { 1 } else { 0 };
+        *(if wanted == 0 {
+            &mut chosen
+        } else {
+            &mut default
+        }) += 1;
+        for i in 0..3 {
+            if i != wanted {
+                w.mics[i].health = Health::Zeros;
+            }
+        }
+        let mut well_at = 0;
+        let mut ill_at = 20_000;
+        while w.t < 60 * 60_000 {
+            if w.t >= ill_at {
+                w.mics[wanted].health = Health::Dying;
+                let running = w.streams.iter_mut().filter(|s| s.mic == wanted);
+                running.for_each(|s| s.ends = w.t);
+                well_at = w.t + 1_000 + w.random.below(8_000);
+                ill_at = w.t + 60_000 + w.random.below(600_000);
+            }
+            if w.t >= well_at {
+                w.mics[wanted].health = Health::Good;
+            }
+            w.step();
+        }
+        let share = w.real as f64 / w.t as f64;
+        assert!(share > 0.95, "seed {seed}: {share}\n{}", w.log.join("\n"));
+        // One that failed instead of dying leaves zeros for the ten seconds until the notice, and
+        // they are told. What else it does not hear is a break.
+        let zeros = w.ms - w.real;
+        assert!(zeros < 90_000, "seed {seed}: {zeros}\n{}", w.log.join("\n"));
+        w.finish();
+    }
+    assert!(chosen > 10 && default > 10);
 }
