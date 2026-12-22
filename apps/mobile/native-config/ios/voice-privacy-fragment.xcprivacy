@@ -1,22 +1,7 @@
-    <!-- Only in builds with voice notes (voice-release.json). -->
-    <dict>
-      <key>NSPrivacyAccessedAPIType</key>
-      <string>NSPrivacyAccessedAPICategoryUserDefaults</string>
-      <key>NSPrivacyAccessedAPITypeReasons</key>
-      <array>
-        <!-- Which recording is running, so that the app goes on with it after it was ended. -->
-        <string>CA92.1</string>
-      </array>
-    </dict>
-    <dict>
-      <key>NSPrivacyAccessedAPIType</key>
-      <string>NSPrivacyAccessedAPICategoryDiskSpace</string>
-      <key>NSPrivacyAccessedAPITypeReasons</key>
-      <array>
-        <!-- Warns before a recording for which there is too little space, and saves one in time. -->
-        <string>E174.1</string>
-      </array>
-    </dict>
+    <!-- Only in builds with voice notes (voice-release.json). Two more reasons they need are already
+         in PrivacyInfo.xcprivacy, and Apple wants each category once: the user defaults (which
+         recording is running, so that the app goes on with it) and the disk space (warns before a
+         recording with too little of it, and saves one in time). -->
     <dict>
       <key>NSPrivacyAccessedAPIType</key>
       <string>NSPrivacyAccessedAPICategorySystemBootTime</string>

@@ -26,7 +26,7 @@ const UI_TOKENS_CSS = readFileSync(join(REPO_ROOT, 'packages', 'ui', 'src', 'tok
 // Android values directory for each of the 22 UI languages in LANGS.
 const ANDROID_DIR_FOR_LANG: Record<Lang, string> = {
   en: 'values',
-  zh: 'values-zh-rCN',
+  zh: 'values-zh',
   'zh-TW': 'values-zh-rTW',
   ja: 'values-ja',
   ko: 'values-ko',
