@@ -1,5 +1,6 @@
-// Build settings of the voice notes. The phone carries the speech engine and, once fetched, its
-// models; their licenses ask for these texts to come with them.
+// Build settings of the voice notes. The phone carries the speech engine, libopus, the crates that
+// read sound files and, once fetched, the models; their licenses ask for these texts to come with
+// them. `scripts/gen-voice-licenses.mjs` writes those of the crates.
 import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -7,7 +8,7 @@ import type { Plugin } from 'vite'
 import type { TrackBuild } from './types'
 
 const here = dirname(fileURLToPath(import.meta.url))
-const ENGINE = resolve(here, '../../licenses/transcribe.cpp-0.6.0.txt')
+const PROGRAMS = resolve(here, '../../licenses')
 const MODELS = resolve(here, '../../../../vendor/speech-kit/licenses')
 const SWITCH = resolve(here, '../../voice-release.json')
 
@@ -15,7 +16,11 @@ const SWITCH = resolve(here, '../../voice-release.json')
 export const VOICE_NOTICES = 'licenses/voice-notes.txt'
 
 export function voiceNotices(): string {
-  const files = [ENGINE, ...readdirSync(MODELS).map((name) => resolve(MODELS, name))]
+  const files = [PROGRAMS, MODELS].flatMap((folder) =>
+    readdirSync(folder)
+      .sort()
+      .map((name) => resolve(folder, name)),
+  )
   return files
     .map((file) => {
       const name = file.replace(/^.*[\\/]/, '').replace(/\.txt$/, '')

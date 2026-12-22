@@ -382,5 +382,5 @@ EPUB(`.epub`)과 PowerPoint(`.pptx`)를 **읽기만** 한다(고치기는 2판).
 - 엔진의 빌드 설정은 플러그인 `build.rs`가 준다(`TRANSCRIBE_CMAKE_ARGS`). 빠지면 오류 없이 거의 두 배 느려지므로 `mobile-build.yml`이 빌드 기록에서 확인한다. CMake가 있어야 한다. 한국어 Windows에서 PC용으로 시험할 때는 `CFLAGS=-utf-8 CXXFLAGS=-utf-8`이 있어야 한다.
 - 모델을 받는 일은 플랫폼 쪽이 하고(`ModelFetch`), 어떤 파일이 어디로 가는지와 해시 검사는 Rust가 한다(`hear/src/models.rs`). 받다 만 것은 `.part`로 남아 이어진다. "Wi‑Fi에서만"은 요금이 매겨지지 않는 연결만 쓴다는 뜻이다. 받는 중에 다시 부탁하면 새 값을 바로 따른다(`use`). 파일 하나에 둘이 쓰지 않게, 멈춘 뒤의 새 받기는 앞의 것이 손을 뗀 다음 시작한다. 받는 요청에는 앱 이름만 넣는다. 시스템 기본값은 휴대폰 모델을 알린다.
 - 화면은 `mobile_voice_hear*`, `mobile_voice_heard*`, `mobile_voice_models_remove`(`src-tauri/src/commands/voice_hear.rs`)로 묻고, 바뀜은 창 이벤트 `ieum:voice-hearing`으로 안다. 이벤트에는 내용이 없다. 무엇이 어떻게 끝났는지는 `state`의 `ended`가 한 번만 준다. 앱이 없을 때 끝난 것도 남아 있다.
-- 라이선스 원문은 빌드가 `dist/licenses/voice-notes.txt`로 만든다(`config/tracks/voice.ts`). 스위치가 꺼진 출시 빌드에는 넣지 않는다.
+- 라이선스 원문은 빌드가 `dist/licenses/voice-notes.txt`로 만든다(`config/tracks/voice.ts`). 스위치가 꺼진 출시 빌드에는 넣지 않는다. 원문은 `licenses/`(엔진, libopus, 크레이트, Apache-2.0)와 `vendor/speech-kit/licenses/`(모델)에 있다. `voice/`나 `hear/`의 `Cargo.lock`이 바뀌면 `node apps/mobile/scripts/gen-voice-licenses.mjs`로 다시 만든다. 판이 어긋나면 `tests/voice-recorder-native.test.ts`가 실패한다.
 - 시험: `cargo test`(플러그인의 `hear/`에서), `cargo test --test transcribe`(플러그인에서), `tests/voice-recorder-native.test.ts`.

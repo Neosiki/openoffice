@@ -200,20 +200,28 @@ apps/video  ────────┘  (지금의 speech.ts · speech-model.ts
 
 녹음 노트는 2026-12-22에 켠 채로 main에 들어갔고(PR #1030), 아직 어느 릴리스에도 나가지 않았다. 처음 나가는 버전을 맡은 에이전트는 `docs/releasing.ko.md`와 릴리스 스킬의 절차 안에서 아래를 함께 한다. 승인 절차(게시, 사이트 push, 스토어 제출 전에 저장소 주인에게 묻기)는 그대로다. 다 하면 각 항목 끝에 "했다(날짜, 버전)"를 적고 `status.md` 41번의 "릴리스 때 할 일" 줄도 바꾼다.
 
-1. **릴리스 본문.** 첫 문단 요약에 아래 한 줄을 넣고, `## 새로 들어간 것`에 아래 항목을 넣는다. 다른 소식과 합친 뒤 humanize-korean으로 다시 윤문한다. 실제 기기로 보지 못한 것은 `## 알려진 한계`에 그대로 적는다(빼지 않는다).
+**순서를 지킨다. 1번(처리방침)이 공개된 뒤에만 2번(릴리스)과 3번(두 휴대폰 스토어)을 시작한다.** 앱의 [개인정보처리방침]이 소개 사이트를 열고, 스토어 심사도 마이크를 쓰는 앱의 처리방침을 본다. `releasing.ko.md`는 사이트를 릴리스 뒤에 고치게 하지만, 처리방침은 이번만 먼저다. 릴리스를 만들 때 태그를 넣어 돌리는 Windows 빌드가 Microsoft Store에도 제출하므로 2번도 스토어 제출이다. 휴대폰 판만 먼저 내더라도 1번이 앞이다.
 
-   > 회의나 대화를 녹음하면 누가 무슨 말을 했는지 나눠 글로 옮겨 주는 **녹음 노트**가 들어왔습니다. 받아쓰기는 PC와 휴대폰 안에서 하므로 녹음한 소리는 기기 밖으로 나가지 않습니다.
-   - 홈의 [녹음 노트]에서 녹음을 시작하거나 가지고 있는 소리 파일(m4a, mp3, wav 등)을 열면, 누가 언제 무슨 말을 했는지 나눠 글로 옮깁니다. 받아쓰기와 화자 나누기는 모두 기기 안에서 합니다.
-   - 녹음은 앱과 따로 도는 작은 프로그램이 맡습니다. 녹음 중에 창을 닫거나 다른 문서를 열어도, 앱이 갑자기 꺼져도 녹음은 이어집니다. 앱이 다시 뜨면 녹음 화면으로 돌아옵니다. 휴대폰에서는 화면을 끄거나 다른 앱을 써도 이어지고, Android에서는 최근 앱 목록에서 이음오피스를 밀어 없애도 알림을 띄운 채 이어집니다.
+1. **처리방침부터 게시한다.** 사이트 저장소의 가지 `privacy/voice-note`에 다섯 언어의 내용이 들어 있다. 가지의 맨 위 커밋을 쓴다.
+   1. 각 언어 페이지 제11조의 날짜 자리표시(한국어는 `2026년 ○월 ○일`, 영어는 `YYYY-MM-DD`, 스페인어·일본어·대만 중국어도 그 언어의 연월일 자리표시)를 게시하는 날짜로 채운다. 맨 위의 최종 갱신일과 한국어 페이지 아래쪽 영어 부분의 "Last updated"도 고친다. 글은 "녹음 노트가 든 버전부터"라고 적혀 있어 앱보다 먼저 올라가도 맞는다.
+   2. 그사이 앱이 바뀌었으면 `PRIVACY.md`의 녹음 노트 줄과 맞는지 다시 본다.
+   3. 최신 사이트 main 위로 옮겨 저장소 주인에게 보여 주고, 허락을 받은 뒤 push한다.
+   4. `https://ieumoffice.com/privacy`, `/en/privacy`, `/ja/privacy`, `/zh-tw/privacy`, `/es/privacy`를 열어 녹음 노트와 마이크 이야기가 보이는지 확인한다. 보이기 전에는 2번으로 가지 않는다.
+2. **릴리스 본문.** 첫 문단 요약에 아래 한 줄을 넣고, `## 새로 들어간 것`에 아래 항목을 넣는다. 다른 소식과 합친 뒤 humanize-korean으로 다시 윤문한다. 실제 기기로 보지 못한 것은 `## 알려진 한계`에 그대로 적는다(빼지 않는다).
+
+   > 회의나 대화를 녹음하면 누가 무슨 말을 했는지 나눠 글로 옮겨 주는 **녹음 노트**가 들어왔습니다. 받아쓰기는 PC와 휴대폰 안에서 하고, 녹음한 소리를 앱이 스스로 밖으로 보내는 일은 없습니다.
+   - 홈에서 녹음 노트를 골라 녹음을 시작하거나 가지고 있는 소리 파일(m4a, mp3, wav 등)을 열면, 누가 언제 무슨 말을 했는지 나눠 글로 옮깁니다. 받아쓰기와 화자 나누기는 모두 기기 안에서 합니다.
+   - PC와 Android에서는 앱과 따로 도는 녹음기가 녹음을 맡습니다. 다른 문서를 열어도, 창을 닫으며 [계속 녹음]을 골라도, 앱이 갑자기 꺼져도 녹음은 이어집니다. PC에서는 앱이 다시 떠서 녹음 화면으로 돌아오고, 10분 동안 돌아오지 못하면 거기까지 저장하고 마칩니다.
+   - 휴대폰에서는 화면을 끄거나 다른 앱을 써도 녹음이 이어집니다. Android에서는 최근 앱 목록에서 이음오피스를 밀어 없애도 이어집니다. iPhone에서는 앱을 밀어 없애거나 앱이 꺼지면 녹음이 거기서 멈추고, 그때까지의 소리는 남습니다.
    - 다른 앱이 마이크를 쓰는 동안처럼 소리를 받지 못한 때가 있으면, 그 자리가 노트에 "끊김"으로 남습니다.
-   - 녹음하는 동안 표시와 메모를 남길 수 있습니다. PC에서는 시계 옆 아이콘이 녹음 중이라는 것을 계속 알려 줍니다.
+   - 녹음하는 동안 표시와 메모를 남길 수 있습니다. PC에서는 시계 옆 아이콘이 녹음 중이라는 것을 알려 줍니다.
    - 녹음을 마치면 저장하거나, 나중에 정하거나, 버릴 수 있습니다. 저장하지 않은 녹음은 홈 목록에 남고 저절로 지워지지 않습니다.
-   - 글로 옮기는 모델(약 500MB)은 처음 쓸 때 받겠다고 하면 한 번만 받습니다. 휴대폰은 기본으로 Wi-Fi에서만 받습니다. 모델을 받지 않아도 녹음은 됩니다.
-   - 글과 화자 이름을 고칠 수 있고, 문단이나 문장을 누르면 그 자리부터 들을 수 있습니다.
-   - PC에서는 재생 빠르기를 바꾸고, 조용한 곳을 건너뛰고, 찾아 바꿀 수 있습니다. F7·F8·F9로 5초 뒤로·재생·5초 앞으로, Ctrl+M으로 표시를 남깁니다.
-   - 한 사람이 둘로 나뉘어 보이면 "같은 사람인가요?"라고 묻습니다. 직접 고르기 전에는 합치지 않습니다.
-   - 한글(.hwp, .hwpx), 워드, 마크다운, 텍스트, 자막(.srt)으로 내보낼 수 있습니다. 다른 사람에게 보낼 사본과 휴대폰에서 노트를 열고 누르는 [공유]에는 기본으로 글만 담깁니다. 휴대폰의 파일 목록에서 공유하면 소리와 메모까지 보낼지 먼저 묻습니다.
-   - AI 창에서 회의록 정리, 할 일 뽑기, 잘못 받아쓴 낱말 찾기를 부탁할 수 있습니다. AI에게는 글만 가고 소리는 가지 않습니다.
+   - 글로 옮기는 모델(약 500MB)은 처음 쓸 때 받겠다고 하면 한 번만 받습니다. 휴대폰에서는 [Wi‑Fi에서만 받기]가 켜진 채로 묻습니다. 모델을 받지 않아도 녹음은 됩니다.
+   - 글과 화자 이름을 고칠 수 있고, 문단 옆의 시각을 누르면 그 자리부터 들을 수 있습니다. 재생 빠르기를 바꾸고 조용한 곳을 건너뛸 수도 있습니다.
+   - PC에서는 글을 찾아 바꿀 수 있습니다. F7·F8·F9로 5초 뒤로·재생·5초 앞으로, Ctrl+M으로 표시를 남깁니다.
+   - 한 사람이 둘로 나뉜 것 같으면 "같은 사람으로 보입니다"라고 알립니다. 들어 보고 직접 고르기 전에는 합치지 않습니다.
+   - 한글, 워드, 마크다운, 자막(.srt)으로 내보낼 수 있습니다. 다른 사람에게 보낼 노트 사본과 휴대폰 노트 화면의 [공유]는 글만 보내는 쪽이 먼저 골라져 있습니다. 아직 옮긴 글이 없는 노트는 소리를 넣는 쪽이 골라져 있습니다. 휴대폰 홈 목록의 [공유]는 소리와 메모가 든 파일을 그대로 보내므로 먼저 묻습니다.
+   - AI 창에서 회의록 정리, 할 일 뽑기, 잘못 받아쓴 낱말 찾기를 부탁할 수 있습니다. 부탁하면 노트의 글과 표시, 메모가 고른 AI로 가고 소리는 가지 않습니다.
    - 녹음 노트 파일(.voicenote)은 PC와 휴대폰에서 같은 파일이라, 서로 주고받아 열고 고칠 수 있습니다.
 
    알려진 한계에 넣을 것:
@@ -221,14 +229,52 @@ apps/video  ────────┘  (지금의 speech.ts · speech-model.ts
    - Mac과 Linux, iPhone은 자동 시험(빌드, 시험용 소리로 녹음과 복구, 시뮬레이터 화면)으로만 확인했습니다. 쓰시다가 녹음이 끊기거나 이상한 점이 있으면 알려 주세요.
    - Windows에서 PC를 재우거나 덮개를 닫는 경우, 배터리로 오래 손대지 않는 경우, USB 마이크를 뽑는 경우는 흉내 낸 시험으로만 확인했습니다.
    - Android(갤럭시 S21)에서는 3시간 50분 녹음, 화면 끄기, 다른 앱 쓰기, 앱 밀어 없애기, 다른 앱이 마이크를 잠깐 쓰는 경우를 확인했습니다. 녹음 중에 전화를 받는 경우와 10분 넘게 마이크를 빼앗기는 경우는 확인하지 못했습니다.
+   - 휴대폰에서 녹음하는 동안 이음오피스를 업데이트하면 녹음이 끊길 수 있습니다. 녹음을 마친 뒤 업데이트하세요.
+   - Microsoft Store에서 설치한 앱은 쓰는 동안 업데이트를 미루게 해 두었습니다. Windows 11 24H2부터 되고, 그보다 오래된 Windows에서는 스토어가 업데이트하며 녹음을 끊을 수 있습니다. 그때까지의 소리는 남습니다. 스토어에서 받은 앱으로 실제로 미뤄지는지는 아직 확인하지 못했습니다.
 
-2. **Google Play.** 그 버전의 AAB를 올리면 Play Console의 정책 → 앱 콘텐츠에 포그라운드 서비스 권한 신고가 새로 생긴다(2026-12-22에 보니 아직 없었다). 두 유형을 신고한다.
-   - `microphone`: 사용자가 시작한 녹음을 화면이 꺼지거나 다른 앱을 쓰는 동안에도 이어 가기 위해. 녹음 중에는 알림이 늘 떠 있다.
-   - `dataSync`: 녹음과 고른 소리 파일을 기기 안에서 글로 옮기는 일과 받아쓰기 모델 내려받기를, 앱을 벗어나도 끝까지 하기 위해. 소리와 글은 기기 밖으로 보내지 않는다.
-   - 각 유형에 시연 영상이 필요하다. 실기기(갤럭시 S21)로 찍는다. 실제 마이크를 켜므로 찍기 전에 저장소 주인에게 묻고, 찍는 방법도 함께 정한다. 영상에 개인 파일이나 알림이 찍히지 않게 한다.
-   - 데이터 보안 양식은 바꾸지 않는다. 녹음과 글은 기기 밖으로 나가지 않고, 모델 내려받기는 사용자 데이터를 보내지 않는다(2026-12-18 신고 그대로, 2026-12-22 확인).
-3. **App Store.** 심사를 낼 때 "App Review 정보"의 메모에 적는다: 녹음 노트는 사용자가 시작한 녹음을 화면이 잠기거나 다른 앱을 쓰는 동안에도 이어 가려고 백그라운드 오디오(`audio`)를 쓴다. 녹음 중에는 시스템의 마이크 표시가 보이고, 소리와 글은 기기 밖으로 보내지 않는다. 시험 방법: 홈 → [녹음 노트] → 녹음 시작 → 화면 잠금 → 잠금 해제 뒤 녹음이 이어진 것을 확인. 개인정보 라벨은 기기 밖으로 보내는 것이 없어 바뀌지 않을 것으로 본다. App Store Connect에서 지금 라벨을 열어 확인한다(2026-12-22에는 로그인이 안 돼 보지 못했다. 로그인은 저장소 주인이 한다).
-4. **소개 사이트.**
-   - 처리방침: 사이트 저장소의 가지 `privacy/voice-note`(커밋 6b32c9d, 다섯 언어)에 녹음 노트 내용이 들어 있다. 공개 날짜로 각 언어 페이지 제11조의 날짜 자리표시(한국어는 `2026년 ○월 ○일`, 영어는 `YYYY-MM-DD`, 스페인어·일본어·대만 중국어도 그 언어의 연월일 자리표시)를 채우고, 맨 위의 최종 갱신일과 한국어 페이지 아래쪽 영어 부분의 "Last updated"도 고친다. 그 뒤 최신 사이트 main 위로 올려 저장소 주인에게 보여 주고 push한다. 릴리스가 공개되기 전에는 올리지 않는다.
+3. **두 휴대폰 스토어.** `releasing.ko.md` 14번의 제출 절차 안에서 한다. 아래 영어 글은 양식에 그대로 붙일 수 있다. 앱이 그사이 바뀌었으면 먼저 고친다.
+
+   **Google Play, 제출 전에 할 것**
+   - **포그라운드 서비스 신고.** 그 버전의 AAB를 올리면 Play Console의 앱 콘텐츠(Monitor and improve → App content)에 신고가 생긴다(2026-12-22에 보니 아직 없었다). 유형마다 넷을 묻는다: 기능 설명, 시스템이 그 일을 미루거나 끊으면 사용자가 겪는 일, 시연 영상 링크, 쓰임새. 기준은 [Google의 안내](https://support.google.com/googleplay/android-developer/answer/13392821)이고 2026-12-22에 읽었다. 바뀌었을 수 있으니 낼 때 다시 읽는다. `dataSync`의 쓰임새를 하나만 고를 수 있으면 더 오래 도는 Local processing: Other를 고르고, 내려받기는 설명과 영상에 그대로 둔다. Google은 사람이 시킨 네트워크 내려받기에는 `dataSync`보다 user-initiated data transfer job을 권한다. 그 까닭으로 신고가 돌아오면 `findings.md`에 적고 저장소 주인에게 알린다.
+
+     | 유형         | 쓰임새(목록에서 고른다)                                               | 영상이 보여야 하는 것                                                                           |
+     | ------------ | --------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
+     | `microphone` | Background Audio Access                                               | 사람이 녹음을 시작하고, 마이크로 녹음되고 있는 것                                               |
+     | `dataSync`   | Network transfer: Upload or download와 Local processing: Other, 둘 다 | 사람이 내려받기를 시작하는 것, 사람이 기기 안의 일을 직접 시작하는 것. 저절로 도는 일은 안 된다 |
+
+     `microphone` 설명과 영향:
+
+     > Voice notes. The user presses "Start recording" and the app records a meeting or an interview with the microphone until the user finishes it. The service lets the recording go on while the screen is off or another app is in front. A notification shows that recording is on and has a "Finish" button, if the user allows notifications. The app does not send the recording anywhere by itself.
+     >
+     > User impact: if the task is deferred, the beginning of the meeting is not recorded. If it is interrupted, everything said from then on is not recorded. Sound that was missed is lost for good.
+
+     `dataSync` 설명과 영향:
+
+     > Voice notes, two tasks. (1) Network transfer: the user presses "Download" and the app fetches the speech models once, about 496 MB. The request contains no recording and no text. (2) Local processing: the user opens an audio file, or finishes a recording, and the app writes down on the device who said what. This takes long: about 25 minutes for one hour of sound. Both tasks go on when the user leaves the app; a notification shows the progress and has a "Stop" button, if the user allows notifications. This service sends no sound and no text.
+     >
+     > User impact: if the task is deferred, the text the user is waiting for comes later. If it is interrupted, the download or the writing down stops. What was done so far is kept, and it goes on only when the user opens the app again.
+
+   - **시연 영상.** 실기기(갤럭시 S21)로 찍는다. 실제 마이크를 켜므로 찍기 전에 저장소 주인에게 묻고, 찍는 방법과 올릴 곳도 함께 정한다. 개인 파일, 다른 앱의 알림, 실제 사람의 대화가 찍히지 않게 한다. 앱의 언어는 영어로 두고, 알림을 허락해 둔다.
+     - `microphone`: 홈 → [Create new] → [New Voice note] → [Start recording]을 누름 → 시각이 가는 것 → 홈 화면이나 다른 앱으로 나감 → 알림을 내려 "Recording"이 보이는 것 → 앱으로 돌아와 시각이 이어진 것 → [Finish recording].
+     - `dataSync` 앞 장면(내려받기): 모델이 없는 상태에서 시작한다. [New Voice note] → [Open audio file]로 만들어 둔 소리 파일을 고름 → 모델을 받을지 묻는 창에서 [Download]를 누름 → 앱을 나가 알림의 진행률이 오르는 것.
+     - `dataSync` 뒤 장면(기기 안의 일): 모델을 받은 뒤, 다시 [Open audio file]로 소리 파일을 여는 것부터 보인다 → 앱을 나가 "Transcribing" 알림의 진행률이 오르는 것 → 돌아와 글을 봄. 녹음을 마친 뒤 저절로 시작되는 장면은 쓰지 않는다.
+     - 링크를 유형마다 하나만 받으면 `dataSync`의 두 장면을 한 영상에 잇는다.
+   - **데이터 보안 양식을 열어 앱과 맞춰 본다.** 녹음 노트를 넣으면서 이 양식의 내용은 보지 않았다. 2026-12-22에 본 것은 마지막으로 바꾼 날짜(2026-12-18)뿐이다. 양식을 열어 `PRIVACY.md`의 "What leaves your mobile device" 표와 한 줄씩 견준다. 녹음 노트에서 볼 것은 셋이다.
+     - 노트의 글과 표시, 메모, 화자 이름은 사람이 AI에게 부탁할 때 고른 AI 제공자로 간다. 다른 문서의 글이 AI로 가는 것과 같은 길이다. Solar Free를 쓰면서 선택 동의 둘을 모두 켠 사람의 대화는 Upstage가 1년 보관한다. 이것이 이미 신고한 항목(문서나 사용자가 만든 글) 안에 드는지 본다.
+     - 녹음한 소리는 앱이 보내지 않는다. 기기 안에서만 처리하는 것은 신고하지 않으므로([Google의 안내](https://support.google.com/googleplay/android-developer/answer/10787469)) "음성 또는 소리 녹음"은 새로 고르지 않는다. 사람이 공유 창으로 직접 보내는 것도 앱이 보내는 것이 아니다.
+     - 모델 내려받기는 사용자 자료를 보내지 않는다.
+   - **맞춰 본 뒤.** 모두 맞으면 양식을 그대로 두고, 무엇과 견주었는지 여기에 적는다. 하나라도 빠졌거나 다르면 고칠 안을 저장소 주인에게 보이고 답을 받은 뒤 고친다. 그 전에는 제출하지 않는다.
+
+   **App Store, 심사를 내기 전에 할 것**
+   - **개인정보 라벨을 열어 앱과 맞춰 본다.** 아직 보지 못했다(2026-12-22에는 로그인이 안 됐다. 로그인은 저장소 주인이 한다). 위의 셋을 똑같이 본다. 앱에 든 `native-config/ios/PrivacyInfo.xcprivacy`는 AI와 관련해 "Other User Content"를 적고 있고, 라벨도 이 파일과 어긋나지 않아야 한다. 다르면 저장소 주인에게 묻고 고친 뒤에 낸다.
+   - **"App Review 정보"의 메모에 적는다.**
+
+     > Voice notes (new in this version) record a meeting or an interview after the user presses "Start recording". The background mode "audio" is used only to let that recording go on while the screen is locked or another app is in front. iOS shows its microphone indicator while the microphone is open. Once the user has allowed the microphone, the start screen also opens it to show the sound level; nothing of that is kept.
+     >
+     > Recording and writing down happen on the device, and the app does not send recordings anywhere by itself. The text of a note, with its marks and memos, goes to the AI provider the user chose only when the user has turned AI on (it is off at first) and asks the AI about the note. The user can share a note, with or without its sound, through the system share sheet.
+     >
+     > How to test: Home > Create new > New Voice note > Start recording > allow the microphone (and notifications) > lock the screen for a minute > unlock and see that the recording went on > Finish recording > Save. Turning the recording into text needs a one-time download of about 496 MB that the app offers; recording works without it.
+
+4. **소개 사이트의 새 소식.** 릴리스가 공개된 뒤에 한다. 처리방침은 1번에서 이미 올라가 있다.
    - `/updates`와 메인 한 줄 안내에 녹음 노트를 넣는다(`docs/releasing.ko.md` 13번). 캡처에는 녹음 노트 화면을 넣되 실제 사람 목소리·이름이 든 노트를 쓰지 않는다.
 5. **Microsoft Store 판.** 스토어는 업데이트를 설치할 때 앱과 녹음기를 닫는다. 그래서 꾸러미에 "쓰는 동안에는 미룬다"(`uap17:UpdateWhileInUse`)를 적었다. Windows 11 24H2부터만 따르고, 그보다 오래된 Windows에서는 녹음이 끊길 수 있다. 이 한계를 릴리스 본문의 "알려진 한계"에 적는다. 스토어가 받은 꾸러미로 실제로 미뤄지는지는 그다음 버전이 나올 때 본다(볼 것은 `findings.md`의 "Microsoft Store 판: 스토어 업데이트가 녹음을 끊지 않는지…").
