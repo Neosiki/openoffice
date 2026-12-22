@@ -30,7 +30,8 @@ permissions:
 jobs:
   ios-testflight:
     runs-on: ${{ inputs.runner || 'macos-latest' }}
-    timeout-minutes: 90
+    # Close to 90 on an Intel Mac since the voice notes are in (2026-12-22).
+    timeout-minutes: 150
     env:
       # The mobile Vite bundle exceeds Node's default heap cap on macOS runners.
       NODE_OPTIONS: --max-old-space-size=6144
