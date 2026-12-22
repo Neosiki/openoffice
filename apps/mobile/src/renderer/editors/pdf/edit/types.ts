@@ -16,6 +16,9 @@ import type { EditorQuickActionItem } from '../../../shell/EditorShell'
 import type { PdfEngine } from '../engine'
 import type { PageGeom, PdfOpenedDocument, PdfPageOverlayContext, PdfViewerHandle } from '../view'
 import type { PdfSelectionAction } from '../view/textSelectionModel'
+import type { PdfPageNote } from '../view/thumbs/pageMarks'
+import type { FormWidget } from '../features/form/formModel'
+import type { TextDraft } from '../features/text/textModel'
 import type { PdfInkState } from '../features/ink/types'
 
 export type { EditSnapshot, Op, OpContext, PlanResult, RedactionInput, StaticFormFillRecord }
@@ -283,6 +286,14 @@ export interface PdfFeatureChrome {
   readonly renderPageOverlay?: (page: PdfFeaturePage) => ReactNode
   /** PDF.js annotation mode of the page bitmaps (form: `AnnotationMode.ENABLE_FORMS`). */
   readonly annotationMode?: number
+  /** The form fields its layer draws over the bitmaps, by page (the page previews draw them too). */
+  readonly formWidgets?: ReadonlyMap<number, readonly FormWidget[]>
+  /** Areas marked for redaction and not removed yet, for the page previews. */
+  readonly redactionMarks?: readonly RedactionInput[]
+  /** The text box being typed in: the previews show it, and its page stays in the document. */
+  readonly textDraft?: TextDraft
+  /** What the page previews say of pages about to go or to move, by original index. */
+  readonly pageNotes?: ReadonlyMap<number, PdfPageNote>
   readonly blocksTextSelection?: boolean
   /** The long-press menu's actions while editing; `more` ones sit behind its [More]. */
   readonly textSelectionActions?: readonly PdfSelectionAction[]

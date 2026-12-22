@@ -208,6 +208,7 @@ export function createUseFormFeature(deps: FormFeatureDeps = {}) {
       moreItems,
       annotationMode:
         catalog && catalog.widgets.length > 0 ? AnnotationMode.ENABLE_FORMS : undefined,
+      formWidgets: live && live.widgets.length > 0 ? live.byPage : undefined,
       renderPageOverlay: (page) =>
         page.rendered ? (
           <FormOverlay

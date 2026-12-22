@@ -36,7 +36,11 @@ function touch(
 ): Event {
   const event = new Event(type, { bubbles: true, cancelable: opts.cancelable ?? true })
   Object.defineProperty(event, 'touches', {
-    value: points.map(([clientX, clientY]) => ({ clientX, clientY })),
+    value: points.map(([clientX, clientY]) => ({
+      clientX,
+      clientY,
+      target: opts.on ?? scroller(),
+    })),
   })
   Object.defineProperty(event, 'changedTouches', {
     value: opts.changed === undefined ? [] : [{ identifier: opts.changed }],

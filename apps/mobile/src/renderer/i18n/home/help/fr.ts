@@ -88,6 +88,8 @@ export const fr = {
     '[Organiser les pages] > [Insérer une page de notes après] ajoute après la page actuelle une page de même taille, sur papier [Vierge], [Lignée] ou [Quadrillée]. Elle apparaît tout de suite et on peut y écrire aussitôt.',
   homeHelpInkBody13:
     'L’écriture est enregistrée dans le fichier quand vous touchez [Terminer]. L’écriture faite dans d’autres apps se modifie aussi, mais après un changement de couleur ou d’épaisseur ou un effacement partiel, elle est redessinée et peut paraître un peu différente.',
+  homeHelpInkBody14:
+    'Pour vous déplacer à l’aide de petites images des pages, touchez [Vignettes de pages]. Dans une fenêtre d’au moins 840 px de large, c’est un bouton en haut, et les images restent ouvertes à côté du document pendant que vous lisez et écrivez. Sur un écran plus étroit, il se trouve dans [⋯]. L’écriture pas encore enregistrée apparaît aussi sur les images.',
 
   homeHelpFeedbackTitle: 'Envoyer un commentaire',
   homeHelpFeedbackBody:

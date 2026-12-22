@@ -99,6 +99,7 @@ export {
 } from './Selection'
 export { Stepper, type StepperProps } from './Stepper'
 export { PageThumbGrid, type PageThumbGridProps } from './PageThumbGrid'
+export { PageThumbList, type PageThumbListProps } from './PageThumbList'
 export {
   Spinner,
   LinearProgress,

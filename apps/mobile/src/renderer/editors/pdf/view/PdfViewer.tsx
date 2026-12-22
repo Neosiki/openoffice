@@ -21,7 +21,7 @@ import {
 } from '../../../../../../pdf/src/renderer/annotations'
 import { clampScale } from '../../../../../../pdf/src/renderer/view-config'
 import { fitsWidth, useFloatingReporter, useFloatingSurface } from '../../../ds'
-import { DEFAULT_FINGER_TAP_OPTIONS } from '../../shared/penInput'
+import { DEFAULT_FINGER_TAP_OPTIONS, fingerClaimed } from '../../shared/penInput'
 import {
   canFastScroll,
   computePageLayout,
@@ -36,8 +36,10 @@ import {
   type PdfPageLayout,
 } from './layout'
 import { pdfPageGeom, type PdfOpenedDocument } from './model'
-import { filePageCss, grownPageGeom, type PageGrowth } from './pageGrowth'
-import { pendingPageGeom, slotIndex, type PdfPageSlots } from './pendingPages'
+import { filePageCss, type PageGrowth } from './pageGrowth'
+import { pageTouches, subscribePagePresses, writingOnPages } from './pagePresses'
+import { slotIndex, type PdfPageSlots } from './pendingPages'
+import { shownPageGeom } from './shownPage'
 import { PdfFastScrollbar } from './PdfFastScrollbar'
 import { PdfLinkLayer } from './PdfLinkLayer'
 import { PdfNotePaper } from './PdfNotePaper'
@@ -52,6 +54,8 @@ export interface PdfViewState {
   /** Page at the top of the viewport and how far into it (0..1). */
   readonly anchorPage: number
   readonly anchorFraction: number
+  /** The shown page the person was taken to, while it is the current one for that. */
+  readonly wentTo?: number
 }
 
 export const INITIAL_PDF_VIEW_STATE: PdfViewState = {
@@ -137,6 +141,8 @@ export interface PdfViewerProps {
   readonly hiddenAnnotIds?: ReadonlyMap<number, readonly string[]>
   readonly hideFastScrollbar?: boolean
   readonly renderPageOverlay?: (ctx: PdfPageOverlayContext) => ReactNode
+  /** A page whose overlay stays wherever the view goes (its text box is open), original index. */
+  readonly keepPage?: number
   /** View mode: a pen on a page starts writing (spec S4). */
   readonly penDirect?: PdfPenDirect
   /** A pen is writing right now: other touches (a resting palm) neither zoom nor scroll. */
@@ -159,6 +165,8 @@ const PAN_SLOP_PX = DEFAULT_FINGER_TAP_OPTIONS.maxMovePx
 const ZOOM_SLOP_PX = 2 * DEFAULT_FINGER_TAP_OPTIONS.maxMovePx
 
 interface PinchState {
+  /** Fingers on the pages: two, or one that moves the page (`panWithOne`). */
+  readonly fingers: number
   startDistance: number
   startScale: number
   ratio: number
@@ -207,6 +215,12 @@ function reachable(
   }
 }
 
+/**
+ * Pages that have their box in the document on each side of the ones in view. Not every page of
+ * a long document: each new width would lay all of them out again.
+ */
+const NEAR_PAGES = 10
+
 /** Where a viewport point lands: page and fractions inside it. */
 function anchorAt(
   layout: PdfPageLayout,
@@ -225,19 +239,27 @@ function anchorAt(
   }
 }
 
-function touchDistance(touches: TouchList): number {
-  const a = touches[0]!
-  const b = touches[1]!
-  return Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY)
+/** Between the first two touches; 0 for one. */
+function touchDistance([a, b = a]: readonly Touch[]): number {
+  return Math.hypot(a!.clientX - b!.clientX, a!.clientY - b!.clientY)
 }
 
-/** Midpoint of the first two touches, relative to `el`. */
-function touchMidpoint(touches: TouchList, el: HTMLElement): [number, number] {
+/** Midpoint of the first two touches (or the place of the only one), relative to `el`. */
+function touchMidpoint([a, b = a]: readonly Touch[], el: HTMLElement): [number, number] {
   const rect = el.getBoundingClientRect()
-  return [
-    (touches[0]!.clientX + touches[1]!.clientX) / 2 - rect.left,
-    (touches[0]!.clientY + touches[1]!.clientY) / 2 - rect.top,
-  ]
+  return [(a!.clientX + b!.clientX) / 2 - rect.left, (a!.clientY + b!.clientY) / 2 - rect.top]
+}
+
+/**
+ * One finger on the pages and others beside them (a thumb on the page panel): the browser scrolls
+ * neither then, so the viewer moves the page itself, where a finger may scroll at all.
+ */
+function panWithOne(e: TouchEvent, fingers: readonly Touch[], surface: HTMLElement): boolean {
+  if (fingers.length !== 1 || e.touches.length < 2 || !e.cancelable) return false
+  let el = fingers[0]!.target as Element | null
+  for (; el && el !== surface; el = el.parentElement)
+    if (getComputedStyle(el).touchAction === 'none') return false
+  return true
 }
 
 export const PdfViewer = forwardRef<PdfViewerHandle, PdfViewerProps>(function PdfViewer(
@@ -258,6 +280,7 @@ export const PdfViewer = forwardRef<PdfViewerHandle, PdfViewerProps>(function Pd
     hiddenAnnotIds,
     hideFastScrollbar,
     renderPageOverlay,
+    keepPage,
     penDirect,
     penDown,
     textSelection,
@@ -274,7 +297,15 @@ export const PdfViewer = forwardRef<PdfViewerHandle, PdfViewerProps>(function Pd
   const [manualScale, setManualScale] = useState(initialView.scale)
   const [scrollTop, setScrollTop] = useState(0)
   const scrubbing = useRef(false)
+  /** About where the scroll thumb is while it is dragged: page boxes without bitmaps go along. */
+  const [scrubTop, setScrubTop] = useState<number | null>(null)
   const [pinching, setPinching] = useState(false)
+  /**
+   * The page the person was taken to, and where the view came to rest for it. It stays the
+   * current page until the view moves on: a low page, or one at the end of the document, does
+   * not reach the place the current page is read at.
+   */
+  const [wentTo, setWentTo] = useState<{ page: number; top: number } | null>(null)
   /** Scroll target applied after the next layout (keeps a page point in place across zoom). */
   const pendingAnchorRef = useRef<{
     page: number
@@ -282,12 +313,15 @@ export const PdfViewer = forwardRef<PdfViewerHandle, PdfViewerProps>(function Pd
     fy: number
     clientX: number
     clientY: number
+    /** Shown position of the page that stays the current one. */
+    current?: number
   } | null>({
     page: initialView.anchorPage,
     fx: 0,
     fy: initialView.anchorFraction,
     clientX: 0,
     clientY: 0,
+    current: initialView.wentTo,
   })
   const pinchRef = useRef<PinchState | null>(null)
   const floating = useFloatingReporter()
@@ -305,12 +339,7 @@ export const PdfViewer = forwardRef<PdfViewerHandle, PdfViewerProps>(function Pd
 
   /** The page geometry with its unsaved rotation and margin. */
   const geomOf = useCallback(
-    (i: number) => {
-      const rotation = rotationDeltas?.get(i) ?? 0
-      const added = pending?.get(i)
-      const base = added ? pendingPageGeom(added, rotation) : pdfPageGeom(model, i, rotation)
-      return grownPageGeom(base, pageGrowth?.get(i))
-    },
+    (i: number) => shownPageGeom(model, i, { rotationDeltas, pageGrowth, pending }),
     [model, rotationDeltas, pageGrowth, pending],
   )
   const sizes = useMemo(() => order.map((i) => geomDispSize(geomOf(i))), [order, geomOf])
@@ -330,27 +359,75 @@ export const PdfViewer = forwardRef<PdfViewerHandle, PdfViewerProps>(function Pd
 
   const visible = visiblePageRange(layout, scrollTop, viewport.height || 1)
   const win = renderWindow(visible, sizes.length)
-  const currentPage = currentPageAt(layout, scrollTop, viewport.height)
+  const near =
+    scrubTop === null ? visible : visiblePageRange(layout, scrubTop, viewport.height || 1)
+  const hasBox = (slot: number, pageIndex: number) =>
+    inWindow(win, slot) ||
+    pageIndex === keepPage ||
+    (near !== null && slot >= near.first - NEAR_PAGES && slot <= near.last + NEAR_PAGES)
+  const wentToSlot =
+    wentTo && Math.abs(wentTo.top - scrollTop) <= 1 ? slotOf.get(wentTo.page) : undefined
+  const currentPage =
+    wentToSlot !== undefined && inWindow(visible, wentToSlot)
+      ? wentToSlot
+      : currentPageAt(layout, scrollTop, viewport.height)
+  const currentPageRef = useRef(currentPage)
+  currentPageRef.current = currentPage
 
-  // viewport size: measured now and whenever the stage changes (rotation, split screen)
+  /** The column is about to get another width: the page on screen and its place in view stay. */
+  const keepPlace = useCallback((el: HTMLElement, before: { width: number; height: number }) => {
+    const l = layoutRef.current
+    if (pendingAnchorRef.current || pinchRef.current || l.tops.length === 0) return
+    const current = currentPageRef.current
+    // the start of the page stays put when it shows (the document's start too), else what is at
+    // the height the current page is read at
+    const page = el.scrollTop <= 0 ? 0 : current
+    const start = l.tops[page]! - el.scrollTop
+    const clientY = start >= 0 ? start : before.height / 3
+    pendingAnchorRef.current = {
+      page,
+      fx: (el.scrollLeft + before.width / 2 - pageLeft(l, page)) / (l.widths[page] || 1),
+      fy: start >= 0 ? 0 : (el.scrollTop + clientY - l.tops[page]!) / (l.heights[page] || 1),
+      clientX: el.clientWidth / 2,
+      clientY,
+      current,
+    }
+  }, [])
+
+  // viewport size: measured now and whenever the stage changes (rotation, split screen, a panel
+  // beside the pages), but not under a stroke being written: then once the pen or finger lifts
   useLayoutEffect(() => {
     const el = scrollRef.current
     if (!el) return
-    const measure = () =>
-      setViewport((prev) =>
-        prev.width === el.clientWidth && prev.height === el.clientHeight
-          ? prev
-          : { width: el.clientWidth, height: el.clientHeight },
-      )
+    let last = { width: 0, height: 0 }
+    let waiting = false
+    const measure = () => {
+      waiting = last.width > 0 && writingOnPages(penDownRef.current)
+      if (waiting) return
+      if (last.width === el.clientWidth && last.height === el.clientHeight) return
+      if (last.width > 0 && last.width !== el.clientWidth) keepPlace(el, last)
+      last = { width: el.clientWidth, height: el.clientHeight }
+      setViewport(last)
+    }
     measure()
+    // after the layers have heard of the lift too
+    const unsubscribe = subscribePagePresses(() => {
+      if (waiting) setTimeout(measure, 0)
+    })
     if (typeof ResizeObserver === 'undefined') {
       window.addEventListener('resize', measure)
-      return () => window.removeEventListener('resize', measure)
+      return () => {
+        unsubscribe()
+        window.removeEventListener('resize', measure)
+      }
     }
     const observer = new ResizeObserver(measure)
     observer.observe(el)
-    return () => observer.disconnect()
-  }, [])
+    return () => {
+      unsubscribe()
+      observer.disconnect()
+    }
+  }, [keepPlace])
 
   // a pending anchor lands once the new layout is in the DOM
   useLayoutEffect(() => {
@@ -365,7 +442,14 @@ export const PdfViewer = forwardRef<PdfViewerHandle, PdfViewerProps>(function Pd
     el.scrollTop = Math.max(0, top)
     el.scrollLeft = Math.max(0, left)
     setScrollTop(el.scrollTop)
-  }, [layout, viewport.width, floating])
+    const current = anchor.current === undefined ? undefined : order[anchor.current]
+    if (
+      current !== undefined &&
+      anchor.current !== currentPageAt(layout, el.scrollTop, viewport.height)
+    ) {
+      setWentTo({ page: current, top: el.scrollTop })
+    }
+  }, [layout, viewport, order, floating])
 
   // what outlives the viewer: zoom and the page at the top
   useEffect(() => {
@@ -375,8 +459,9 @@ export const PdfViewer = forwardRef<PdfViewerHandle, PdfViewerProps>(function Pd
       scale,
       anchorPage: top.page,
       anchorFraction: Math.min(Math.max(top.fy, 0), 1),
+      ...(wentToSlot === undefined ? {} : { wentTo: wentToSlot }),
     })
-  }, [fitWidth, scale, scrollTop, layout, onViewChange])
+  }, [fitWidth, scale, scrollTop, layout, wentToSlot, onViewChange])
 
   const currentPageIndex = order[currentPage] ?? currentPage
   useEffect(() => {
@@ -390,7 +475,18 @@ export const PdfViewer = forwardRef<PdfViewerHandle, PdfViewerProps>(function Pd
 
   const onScroll = useCallback(() => {
     const el = scrollRef.current
-    if (el && !scrubbing.current) setScrollTop(el.scrollTop)
+    if (!el) return
+    const top = el.scrollTop
+    // the view moved on: coming back to the same place by hand does not count
+    setWentTo((prev) => (prev && Math.abs(prev.top - top) > 1 ? null : prev))
+    if (!scrubbing.current) {
+      setScrollTop(top)
+      return
+    }
+    const pageAt = (y: number) => visiblePageRange(layoutRef.current, y, 1)?.first ?? 0
+    setScrubTop((prev) =>
+      prev !== null && Math.abs(pageAt(prev) - pageAt(top)) < NEAR_PAGES / 2 ? prev : top,
+    )
   }, [])
 
   const onScrubChange = useCallback(
@@ -398,7 +494,10 @@ export const PdfViewer = forwardRef<PdfViewerHandle, PdfViewerProps>(function Pd
       // Keep the bitmap window in place until the thumb reaches its destination.
       scrubbing.current = active
       if (active) floating.programScroll()
-      else onScroll()
+      else {
+        setScrubTop(null)
+        onScroll()
+      }
     },
     [floating, onScroll],
   )
@@ -444,15 +543,19 @@ export const PdfViewer = forwardRef<PdfViewerHandle, PdfViewerProps>(function Pd
     }
     const onStart = (e: TouchEvent) => {
       if (heldByPen(e)) return
-      if (e.touches.length !== 2) return
+      const fingers = pageTouches(e)
+      if (fingers.length === 2) begin(fingers)
+    }
+    const begin = (fingers: readonly Touch[]) => {
       setPinching(true)
       floating.zooming(true)
-      const [clientX, clientY] = touchMidpoint(e.touches, el)
+      const [clientX, clientY] = touchMidpoint(fingers, el)
       const contentX = el.scrollLeft + clientX
       const contentY = el.scrollTop + clientY
       const l = layoutRef.current
       pinchRef.current = {
-        startDistance: Math.max(1, touchDistance(e.touches)),
+        fingers: fingers.length,
+        startDistance: Math.max(1, touchDistance(fingers)),
         startScale: scaleRef.current,
         ratio: 1,
         zooming: false,
@@ -472,14 +575,18 @@ export const PdfViewer = forwardRef<PdfViewerHandle, PdfViewerProps>(function Pd
     }
     const onMove = (e: TouchEvent) => {
       if (heldByPen(e)) return
+      const fingers = pageTouches(e)
+      // one finger that writes, paints or selects is not one that moves the page
+      if (fingers.length === 1 && (e.defaultPrevented || fingerClaimed())) return
+      if (!pinchRef.current && panWithOne(e, fingers, surface)) begin(fingers)
       const pinch = pinchRef.current
-      if (!pinch || e.touches.length !== 2) return
+      if (!pinch || fingers.length !== pinch.fingers) return
       // not cancelable: the browser is scrolling already and goes on by itself
       const ours = e.cancelable
       if (ours) e.preventDefault()
-      const distance = touchDistance(e.touches)
-      const [midX, midY] = touchMidpoint(e.touches, el)
-      if (!pinch.zooming) {
+      const distance = touchDistance(fingers)
+      const [midX, midY] = touchMidpoint(fingers, el)
+      if (!pinch.zooming && fingers.length === 2) {
         const spread = distance - pinch.startDistance
         if (Math.abs(spread) > ZOOM_SLOP_PX) {
           pinch.zooming = true
@@ -528,14 +635,15 @@ export const PdfViewer = forwardRef<PdfViewerHandle, PdfViewerProps>(function Pd
     const onEnd = (e: TouchEvent) => {
       const pinch = pinchRef.current
       if (!pinch) return
-      if (e.touches.length >= 2) {
+      const fingers = pageTouches(e)
+      if (fingers.length >= 2) {
         // one of three fingers lifted: go on with the two left from where the page is
-        const [midX, midY] = touchMidpoint(e.touches, el)
+        const [midX, midY] = touchMidpoint(fingers, el)
         pinch.offsetX = pinch.clientX - midX
         pinch.offsetY = pinch.clientY - midY
         pinch.startX = midX
         pinch.startY = midY
-        pinch.startDistance = Math.max(1, touchDistance(e.touches)) / pinch.ratio
+        pinch.startDistance = Math.max(1, touchDistance(fingers)) / pinch.ratio
         return
       }
       pinchRef.current = null
@@ -593,6 +701,7 @@ export const PdfViewer = forwardRef<PdfViewerHandle, PdfViewerProps>(function Pd
       floating.programScroll()
       el.scrollTop = Math.max(0, l.tops[page]! - PDF_PAGE_GAP)
       setScrollTop(el.scrollTop)
+      setWentTo({ page: slotsRef.current.order[page]!, top: el.scrollTop })
     },
     [floating],
   )
@@ -625,16 +734,14 @@ export const PdfViewer = forwardRef<PdfViewerHandle, PdfViewerProps>(function Pd
           el.scrollLeft = Math.max(0, left - el.clientWidth / 4)
         }
         setScrollTop(el.scrollTop)
+        setWentTo({ page: pageIndex, top: el.scrollTop })
       },
       fitToWidth,
       getScale: () => scaleRef.current,
-      getCurrentPage: () => {
-        const slot = currentPageAt(layoutRef.current, scrollTop, viewport.height)
-        return slotsRef.current.order[slot] ?? slot
-      },
+      getCurrentPage: () => currentPageIndex,
       getRenderWindow: () => win,
     }),
-    [fitToWidth, floating, geomOf, scrollToPage, scrollTop, viewport.height, win],
+    [currentPageIndex, fitToWidth, floating, geomOf, scrollToPage, win],
   )
 
   return (
@@ -652,6 +759,7 @@ export const PdfViewer = forwardRef<PdfViewerHandle, PdfViewerProps>(function Pd
           style={{ width: layout.contentWidth, height: layout.contentHeight }}
         >
           {order.map((i, slot) => {
+            if (!hasBox(slot, i)) return null
             const rendered = inWindow(win, slot)
             const rotation = rotationDeltas?.get(i) ?? 0
             const geom = geomOf(i)

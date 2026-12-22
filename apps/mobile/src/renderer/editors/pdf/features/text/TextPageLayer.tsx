@@ -4,33 +4,26 @@
 // save; every box is a pick, drag and reopen target while the tool is on), the tap catcher of
 // the active tool, and the input box of the open draft.
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react'
-import {
-  pdfRectToCss,
-  pdfToView,
-  viewToPdf,
-  type PageGeom,
-} from '../../../../../../../pdf/src/renderer/annotations'
+import { viewToPdf, type PageGeom } from '../../../../../../../pdf/src/renderer/annotations'
 import {
   textEditPreviewContent,
   textEditPreviewParts,
   textInsertPreviewContent,
   textInsertPreviewStyle,
-  unionCover,
   type LocalTextEdit,
   type LocalTextInsert,
 } from '../../../../../../../pdf/src/renderer/text-edit-preview'
 import type { PdfFeaturePage } from '../../edit/types'
+import { draftBoxOf, draftOwner } from './draftBox'
 import {
   FREETEXT_LINE_HEIGHT,
   FREETEXT_PADDING,
   MIN_FREETEXT_WIDTH,
   dragToPdf,
-  freeTextFrameOf,
   freeTextLines,
   freeTextMeasure,
   freeTextViewBox,
   unitRgbToHex,
-  type FreeTextDraft,
   type FreeTextFrame,
   type TextBoxItem,
 } from './freeTextModel'
@@ -83,17 +76,7 @@ const pointIn = (e: { clientX: number; clientY: number }, el: Element, scale: nu
 export function TextPageLayer(props: TextPageLayerProps) {
   const { page, inserts, edits, draft, active } = props
   const { geom, scale, pageIndex } = page
-  const draftOwned = new Set(
-    draft
-      ? [
-          draft.kind === 'insert'
-            ? draft.insertId
-            : draft.kind === 'edit'
-              ? draft.editId
-              : draft.target?.key,
-        ].filter(Boolean)
-      : [],
-  )
+  const owned = draft ? draftOwner(draft) : undefined
   return (
     <div
       className="m-pdf-text-layer"
@@ -102,7 +85,7 @@ export function TextPageLayer(props: TextPageLayerProps) {
     >
       {active && <TapCatcher page={page} strayPress={props.strayPress} onTap={props.onTap} />}
       {edits
-        .filter((te) => te.input.pageIndex === pageIndex && !draftOwned.has(te.id) && !te.scanLayer)
+        .filter((te) => te.input.pageIndex === pageIndex && te.id !== owned && !te.scanLayer)
         .map((te) => {
           const { style, coverStyle } = textEditPreviewParts(te, geom, scale)
           const css = fontCss(te.input.newFont)
@@ -123,8 +106,7 @@ export function TextPageLayer(props: TextPageLayerProps) {
         })}
       {inserts
         .filter(
-          (ins) =>
-            ins.input.pageIndex === pageIndex && !ins.input.invisible && !draftOwned.has(ins.id),
+          (ins) => ins.input.pageIndex === pageIndex && !ins.input.invisible && ins.id !== owned,
         )
         .map((ins) => (
           <InsertPreview
@@ -139,7 +121,7 @@ export function TextPageLayer(props: TextPageLayerProps) {
           />
         ))}
       {props.boxes
-        .filter((item) => !draftOwned.has(item.key))
+        .filter((item) => item.key !== owned)
         .map((item) => (
           <FreeTextBox
             key={item.key}
@@ -317,55 +299,7 @@ function DraftBox({
   onWidth: TextPageLayerProps['onDraftWidth']
 }) {
   const ref = useRef<HTMLTextAreaElement>(null)
-  const { geom, scale } = page
-  let box: CSSProperties
-  let cover: CSSProperties | null = null
-  const frame = draft.kind === 'freetext' ? freeTextFrameOf(draft, geom) : null
-  if (draft.kind === 'freetext') {
-    box = freeTextDraftStyle(draft, frame!, page)
-    // a saved box the bitmap still draws is hidden under the input while it is typed in
-    const target = draft.target
-    if (target && target.source.kind === 'saved' && !target.drawnByLayer)
-      cover = pdfRectToCss(geom, target.rect, scale)
-  } else if (draft.kind === 'insert') {
-    const [vx, vy] = pdfToView(geom, draft.origin[0], draft.origin[1])
-    const left = vx * scale
-    const lineH = draft.fontSize * 1.2 * scale
-    box = {
-      left,
-      top: (vy - draft.fontSize) * scale,
-      width: Math.max(page.width - left - 2, 40),
-      minHeight: lineH,
-      fontSize: draft.fontSize * scale * 0.92,
-      lineHeight: `${lineH}px`,
-      fontFamily: fontCss(draft.font),
-      fontWeight: draft.bold ? 700 : 400,
-      color: draft.color,
-    }
-  } else {
-    const r = pdfRectToCss(geom, draft.rect, scale)
-    const size = draft.size ?? draft.fontSize
-    const lineH = draft.block
-      ? draft.block.lineHeight * (size / draft.fontSize) * scale
-      : size * 1.2 * scale
-    // A block editor locks to the block width plus the PC's 8px headroom (App.tsx
-    // editorWidth), so its soft wrap shows the block's own lines as it opens and
-    // previews the reflow the commit makes
-    box = {
-      left: r.left,
-      top: r.top,
-      width: draft.block ? r.width + 8 : Math.max(r.width, page.width - r.left - 2),
-      minHeight: Math.max(r.height, lineH),
-      fontSize: size * scale * 0.92,
-      lineHeight: `${lineH}px`,
-      ...(draft.font ? { fontFamily: fontCss(draft.font) } : {}),
-      ...(draft.bold ? { fontWeight: 700 } : {}),
-      ...(draft.color || draft.seedInk ? { color: draft.color ?? draft.seedInk } : {}),
-      ...(draft.block && draft.block.align !== 'left' ? { textAlign: draft.block.align } : {}),
-    }
-    cover = pdfRectToCss(geom, unionCover(draft.rect, draft.cover), scale)
-  }
-  const wraps = (draft.kind === 'edit' && !!draft.block) || !!frame?.wraps
+  const { box, cover, wraps, frame } = draftBoxOf(draft, page)
   // Grow with the text: the page shows every line being typed
   useLayoutEffect(() => {
     const el = ref.current
@@ -414,29 +348,6 @@ function DraftBox({
       )}
     </>
   )
-}
-
-/** Where the box being typed in sits and how its text looks: the save's padding and lines. */
-function freeTextDraftStyle(
-  d: FreeTextDraft,
-  frame: FreeTextFrame,
-  page: PdfFeaturePage,
-): CSSProperties {
-  const { geom, scale } = page
-  const k = scale * (geom.userUnit ?? 1)
-  return {
-    left: frame.x * scale,
-    top: frame.y * scale,
-    width: frame.widthPt * k,
-    minHeight: frame.h * scale,
-    boxSizing: 'border-box',
-    padding: FREETEXT_PADDING * k,
-    fontSize: d.fontSize * k,
-    lineHeight: `${d.fontSize * FREETEXT_LINE_HEIGHT * k}px`,
-    fontFamily: fontCss(d.font),
-    fontWeight: d.bold ? 700 : 400,
-    color: d.color,
-  }
 }
 
 /**

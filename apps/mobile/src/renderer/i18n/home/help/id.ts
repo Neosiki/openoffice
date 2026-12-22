@@ -87,6 +87,8 @@ export const id = {
     '[Atur halaman] > [Sisipkan halaman catatan sesudahnya] menambahkan halaman berukuran sama setelah halaman saat ini, dengan kertas [Kosong], [Bergaris], atau [Berpetak]. Halaman itu langsung terlihat dan langsung bisa ditulisi.',
   homeHelpInkBody13:
     'Tulisan tangan disimpan ke file saat Anda mengetuk [Selesai]. Tulisan dari aplikasi lain juga bisa diedit, tetapi setelah warna atau ketebalan diubah atau dihapus sebagian, tulisan digambar ulang dan bisa tampak sedikit berbeda.',
+  homeHelpInkBody14:
+    'Untuk berpindah dengan melihat gambar kecil halaman, ketuk [Pratinjau halaman]. Di jendela selebar 840 px atau lebih, ini berupa tombol di bagian atas, dan gambarnya tetap terbuka di samping dokumen selagi Anda membaca dan menulis. Di layar yang lebih sempit, letaknya di [⋯]. Tulisan tangan yang belum disimpan juga tampak di gambar.',
 
   homeHelpFeedbackTitle: 'Kirim masukan',
   homeHelpFeedbackBody:

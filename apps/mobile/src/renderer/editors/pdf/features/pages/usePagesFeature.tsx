@@ -20,6 +20,8 @@ import { useScanEnv } from '../../../../tools/scan/scanEnv'
 import { scanBuildFailureErrorKey } from '../../../../tools/scan/scanOutputActions'
 import { ScanInsertFlow, type ScanInsertReadyPayload } from '../../../../tools/scan/ScanInsertFlow'
 import { shownPageSlots } from '../../edit/shownPages'
+import { slotIndex } from '../../view/pendingPages'
+import type { PdfPageNote } from '../../view/thumbs/pageMarks'
 import type { Op, PdfFeatureChrome, PdfFeatureContext, PdfFeaturePage } from '../../edit/types'
 import { ImportSheet, type ImportDraft } from './ImportSheet'
 import {
@@ -85,6 +87,21 @@ export function usePagesFeature(ctx: PdfFeatureContext): PdfFeatureChrome {
     () => shownPageSlots(edits, documentPages)?.order ?? null,
     [edits, documentPages],
   )
+  // what the viewer's cover and moved mark say, for the page previews
+  const pageNotes = useMemo(() => {
+    const notes = new Map<number, PdfPageNote>()
+    if (edits.order !== null) {
+      const shownAt = shownOrder ? slotIndex(shownOrder) : null
+      visible.forEach((page, pos) => {
+        if (pos === (shownAt ? shownAt.get(page) : page)) return
+        notes.set(page, { text: t('pdfPagesMovedLabel', { n: pos + 1 }), deleted: false })
+      })
+    }
+    for (const page of edits.deleted) {
+      notes.set(page, { text: t('pdfPagesDeletedLabel'), deleted: true })
+    }
+    return notes.size > 0 ? notes : undefined
+  }, [edits.deleted, edits.order, shownOrder, t, visible])
   const writer = fileWriterOf(services)
 
   const disposePendingScan = useCallback(() => {
@@ -382,6 +399,7 @@ export function usePagesFeature(ctx: PdfFeatureContext): PdfFeatureChrome {
       }
     },
     renderPageOverlay: pendingMarks ? renderPageOverlay : undefined,
+    pageNotes,
     stageExtras: (
       <>
         <PagesSheet

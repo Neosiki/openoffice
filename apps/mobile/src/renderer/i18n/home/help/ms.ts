@@ -89,6 +89,8 @@ export const ms = {
     '[Susun halaman] > [Sisip halaman nota selepasnya] menambah halaman sama saiz selepas halaman semasa, dengan kertas [Kosong], [Bergaris] atau [Petak]. Halaman itu terus kelihatan dan terus boleh ditulis.',
   homeHelpInkBody13:
     'Tulisan tangan disimpan ke fail apabila anda mengetik [Selesai]. Tulisan daripada apl lain juga boleh disunting, tetapi selepas warna atau ketebalan ditukar atau dipadam sebahagian, ia dilukis semula dan mungkin kelihatan sedikit berbeza.',
+  homeHelpInkBody14:
+    'Untuk bergerak dengan melihat gambar kecil halaman, ketik [Lakaran kenit halaman]. Dalam tetingkap selebar 840 px atau lebih, ia ialah butang di bahagian atas dan gambar kekal terbuka di sebelah dokumen semasa anda membaca dan menulis. Pada skrin yang lebih sempit, ia berada dalam [⋯]. Tulisan tangan yang belum disimpan juga kelihatan pada gambar.',
 
   homeHelpFeedbackTitle: 'Hantar maklum balas',
   homeHelpFeedbackBody:

@@ -1,6 +1,9 @@
 // Tells a tap or a drag from a press that is part of something else. The page layers of [Text box]
 // each see only what lands on them, so when one of two fingers lifts it looks like a tap: a
-// two-finger undo would also open a box, or confirm the open one. The document sees them all.
+// two-finger undo would also open a box, or confirm the open one. The document sees them all; only
+// those on the pages count (a thumb may rest on the page panel).
+import { isPagePress } from '../../view/pagePresses'
+
 export interface PressGuard {
   /**
    * Whether the press of this pointer, down or just released, is not one of its own: a finger with
@@ -27,6 +30,7 @@ export function attachPressGuard(target: Document): PressGuard {
       // a primary pointer is the first of its kind: one still listed lost its release
       if (!p.down || (isPrimary && p.type === pointerType)) presses.delete(id)
     }
+    if (!isPagePress(e)) return
     const press: Press = {
       touch: pointerType === 'touch',
       type: pointerType,

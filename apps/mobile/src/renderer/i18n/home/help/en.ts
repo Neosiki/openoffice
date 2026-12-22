@@ -84,6 +84,8 @@ export const en = {
     '[Organize pages] > [Insert note page after] adds a page of the same size after the current one, on [Blank], [Lined] or [Grid] paper. The new page shows up and takes writing right away.',
   homeHelpInkBody13:
     'Handwriting is saved to the file when you tap [Done]. Handwriting from other apps can be edited too, but after a color or width change or a partial erase it is redrawn and may look slightly different.',
+  homeHelpInkBody14:
+    'To move around by small pictures of the pages, tap [Page thumbnails]. In a window 840px wide or wider it is a button at the top, and the pictures stay open beside the document while you read and write. On a narrower screen it is in [⋯]. Handwriting you have not saved yet shows in the pictures too.',
 
   homeHelpFeedbackTitle: 'Send feedback',
   homeHelpFeedbackBody:

@@ -89,6 +89,8 @@ export const it = {
     '[Organizza pagine] > [Inserisci pagina di note dopo] aggiunge dopo la pagina attuale una pagina della stessa misura, su carta [Bianca], [A righe] o [A quadretti]. Si vede subito e ci si può scrivere subito.',
   homeHelpInkBody13:
     "La scrittura viene salvata nel file quando tocchi [Fine]. Anche la scrittura fatta in altre app si può modificare, ma dopo un cambio di colore o spessore o una cancellazione parziale viene ridisegnata e può sembrare un po' diversa.",
+  homeHelpInkBody14:
+    'Per spostarti guardando piccole immagini delle pagine, tocca [Miniature pagine]. In una finestra larga almeno 840 px è un pulsante in alto e le immagini restano aperte accanto al documento mentre leggi e scrivi. Su uno schermo più stretto si trova in [⋯]. Nelle immagini si vede anche la scrittura non ancora salvata.',
 
   homeHelpFeedbackTitle: 'Invia feedback',
   homeHelpFeedbackBody:

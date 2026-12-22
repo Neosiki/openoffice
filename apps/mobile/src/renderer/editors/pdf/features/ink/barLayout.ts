@@ -1,7 +1,8 @@
 // Where each entry of the handwriting bar sits (the approved layout, docs/plans/mobile-pdf-ink.md,
 // changed 2026-12-22): a medium window (600px and wider, a tablet held upright too) has one row
 // under the app bar, packed in the middle in three groups (pens and the pen menu / highlighters,
-// eraser and lasso / text box, sign, shapes and zoom writing) with [⋯] at its end; a phone has one
+// eraser and lasso / text box, sign, shapes and zoom writing) with [⋯] at its end, where the last
+// tools go when a panel leaves the row too little room (`inkTabletRow`); a phone has one
 // bottom bar whose base row holds the most used entries that fit beside [More tools], and whose
 // fold-out rows (inside the same bar) hold the rest. No phone row scrolls sideways
 // (`inkPhoneRows`).
@@ -47,6 +48,45 @@ export const INK_BAR_TABLET: {
   ],
   trailing: [{ kind: 'more' }],
 }
+
+/** Sizes of the tablet row beside its [⋯] (ds/EditBar and ink.css with the tokens), CSS px. */
+const TABLET_ROW = {
+  /** `--m-hit`. */
+  button: 48,
+  /** `--m-space-1`; the space of a separator gives way to nothing. */
+  gap: 4,
+  /** Edge padding (2 × 12), and [⋯] with the space before it (48 + 12), without safe areas. */
+  aside: 84,
+} as const
+
+/** The room the tablet row has for its tools in `width` CSS px, where it cannot be measured. */
+export const inkTabletRoom = (width: number): number => width - TABLET_ROW.aside
+
+/**
+ * The tablet row in `room` CSS px (a panel beside the document can take its share): what does not
+ * fit goes into the row's [⋯], from the end. A tool that is on stays in sight.
+ */
+export function inkTabletRow(
+  room: number,
+  isOn: (entry: InkBarEntry) => boolean,
+): { readonly items: readonly InkBarEntry[]; readonly folded: readonly InkBarEntry[] } {
+  const items = [...INK_BAR_TABLET.items]
+  const folded: InkBarEntry[] = []
+  const needed = () => {
+    const buttons = items.filter((entry) => entry.kind !== 'separator').length
+    return buttons * TABLET_ROW.button + (items.length - 1) * TABLET_ROW.gap
+  }
+  while (needed() > room) {
+    const at = items.map((entry) => FOLDS.has(entry.kind) && !isOn(entry)).lastIndexOf(true)
+    if (at < 0) break
+    folded.unshift(...items.splice(at, 1))
+    if (items.at(-1)?.kind === 'separator') items.pop()
+  }
+  return { items, folded }
+}
+
+/** What can stand in [⋯]: the pens and their menu always show. */
+const FOLDS: ReadonlySet<InkBarEntry['kind']> = new Set(['tool', 'shapes', 'zoom'])
 
 /** The phone bar's base row (then [More tools] at its end). */
 export const INK_BAR_PHONE_BASE: readonly InkBarEntry[] = [

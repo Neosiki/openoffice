@@ -90,6 +90,8 @@ export const de = {
     '[Seiten organisieren] > [Notizseite danach einfügen] fügt nach der aktuellen Seite eine gleich große Seite ein, mit Papier [Leer], [Liniert] oder [Kariert]. Sie ist sofort zu sehen und lässt sich sofort beschreiben.',
   homeHelpInkBody13:
     'Handschrift wird in der Datei gespeichert, wenn Sie auf [Fertig] tippen. Handschrift aus anderen Apps lässt sich ebenfalls bearbeiten; nach einer Farb- oder Stärkeänderung oder teilweisem Radieren wird sie neu gezeichnet und kann leicht anders aussehen.',
+  homeHelpInkBody14:
+    'Um anhand kleiner Bilder der Seiten zu blättern, tippen Sie auf [Seitenvorschau]. In einem Fenster ab 840 px Breite ist das eine Taste oben, und die Bilder bleiben neben dem Dokument offen, während Sie lesen und schreiben. Auf einem schmaleren Bildschirm steht sie unter [⋯]. Auch noch nicht gespeicherte Handschrift ist auf den Bildern zu sehen.',
 
   homeHelpFeedbackTitle: 'Feedback senden',
   homeHelpFeedbackBody:
