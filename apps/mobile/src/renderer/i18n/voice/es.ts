@@ -161,6 +161,8 @@ export const es = {
     'El archivo original se modificó o eliminó, así que no se pudo guardar parte del sonido anterior.',
   voiceChangedElsewhere:
     'Este archivo se cambió en otro sitio. Tu nota se guarda como un archivo nuevo.',
+  voiceCannotLook:
+    'El archivo original no se puede leer ahora mismo. Tu nota se guarda como un archivo nuevo.',
   voiceBehind:
     'No se pudo escribir el archivo original por completo. La nota está completa en la aplicación. Guárdala en otro lugar.',
   voiceSaveNoSpace: 'No hay espacio suficiente para guardar la nota. La grabación sigue ahí.',

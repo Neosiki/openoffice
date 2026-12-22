@@ -548,12 +548,15 @@ export class VoiceDocument implements NoteBookForAi {
     const { files, bridge } = this.service
     this.dropTimer()
     try {
-      const conflict = await doc.conflict()
+      // A document that cannot be looked at now is never written over: the note goes elsewhere.
+      const conflict = await doc.conflict().catch(() => 'unknown' as const)
       const mayWrite = this.ownFile || this.docSession.writable
       const before = doc.path
       const own = !asNew && !conflict && mayWrite && !this.isBehind ? before : null
       if (conflict === 'changed-elsewhere' && !this.isBehind)
         host.showToast(host.translate('voiceChangedElsewhere'))
+      if (conflict === 'unknown' && !asNew && !this.isBehind)
+        host.showToast(host.translate('voiceCannotLook'))
       const name = this.view?.title ?? ''
       let soundMissing = false
       const write = async (path: string): Promise<void> => {

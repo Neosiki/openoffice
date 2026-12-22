@@ -157,6 +157,8 @@ export const pl = {
     'Pierwotny plik został zmieniony lub usunięty, więc nie udało się zapisać części wcześniejszego dźwięku.',
   voiceChangedElsewhere:
     'Ten plik zmieniono w innym miejscu. Notatka zostanie zapisana jako nowy plik.',
+  voiceCannotLook:
+    'Nie można teraz odczytać oryginalnego pliku. Notatka zostanie zapisana jako nowy plik.',
   voiceBehind:
     'Nie udało się zapisać całego pierwotnego pliku. Cała notatka jest w aplikacji. Zapisz ją w innym miejscu.',
   voiceSaveNoSpace: 'Zabrakło miejsca, aby zapisać notatkę. Nagranie nadal jest.',

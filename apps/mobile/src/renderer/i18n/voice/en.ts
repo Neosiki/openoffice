@@ -154,6 +154,7 @@ export const en = {
   voiceSoundMissing:
     'The original file was changed or removed, so part of the earlier sound could not be saved.',
   voiceChangedElsewhere: 'This file was changed somewhere else. Your note is saved as a new file.',
+  voiceCannotLook: 'The original file cannot be read right now. Your note is saved as a new file.',
   voiceBehind:
     'The original file could not be written completely. All of the note is in the app. Save it somewhere else.',
   voiceSaveNoSpace: 'There was not enough space to save the note. The recording is still there.',

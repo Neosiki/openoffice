@@ -159,6 +159,8 @@ export const pt = {
     'O arquivo original foi alterado ou removido, então parte do som anterior não pôde ser salva.',
   voiceChangedElsewhere:
     'Este arquivo foi alterado em outro lugar. Sua nota é salva como um novo arquivo.',
+  voiceCannotLook:
+    'Não é possível ler o arquivo original agora. Sua nota é salva como um novo arquivo.',
   voiceBehind:
     'Não foi possível gravar o arquivo original por completo. A nota está inteira no aplicativo. Salve-a em outro lugar.',
   voiceSaveNoSpace: 'Não há espaço suficiente para salvar a nota. A gravação continua lá.',

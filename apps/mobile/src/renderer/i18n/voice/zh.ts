@@ -137,6 +137,7 @@ export const zh = {
   voiceMended: '录音文件的开头已损坏，已修复后打开。损坏处极短的一段声音可能缺失。',
   voiceSoundMissing: '原文件已更改或删除，因此之前的部分声音无法保存。',
   voiceChangedElsewhere: '这个文件在别处被修改过。笔记将另存为新文件。',
+  voiceCannotLook: '现在无法读取原文件。笔记将另存为新文件。',
   voiceBehind: '未能完整写入原文件。笔记完整地保存在应用中，请将它保存到其他位置。',
   voiceSaveNoSpace: '空间不足，无法保存笔记。录音仍然保留。',
   voiceSaveFailed: '无法保存笔记。录音仍然保留。',

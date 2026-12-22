@@ -1169,8 +1169,13 @@ export class NoteDoc<Code extends string = string> extends Listeners<DocEvents<C
   /** What older sound is read from now: somebody may have replaced the file since it was read. */
   private async baseNow(): Promise<OpenedNote | null> {
     const { opened, path } = this
-    if (!opened || !path || sameStamp(await this.files.stampOf(path), this.stamp)) return opened
-    const now = (await this.files.read(path).catch(() => null))?.opened
+    if (!opened || !path) return opened
+    const stamp = await this.files.stampOf(path).catch(() => 'unknown' as const)
+    if (stamp !== 'unknown' && sameStamp(stamp, this.stamp)) return opened
+    // A file that cannot be looked at is not a file without the sound: what can be read of it counts
+    // (a phone reads its own copy), and without that the save fails and says so.
+    const read = this.files.read(path)
+    const now = (await (stamp === 'unknown' ? read : read.catch(() => null)))?.opened
     if (!now) return { ...opened, archive: { source: bytesSource(new Uint8Array(0)), entries: [] } }
     const before = opened.archive.entries
     const entries = now.archive.entries.filter(({ name, header }) =>

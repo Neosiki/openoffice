@@ -163,6 +163,8 @@ export const de = {
     'Die ursprüngliche Datei wurde geändert oder entfernt, deshalb konnte ein Teil des früheren Tons nicht gespeichert werden.',
   voiceChangedElsewhere:
     'Diese Datei wurde anderswo geändert. Deine Notiz wird als neue Datei gespeichert.',
+  voiceCannotLook:
+    'Die Originaldatei kann gerade nicht gelesen werden. Deine Notiz wird als neue Datei gespeichert.',
   voiceBehind:
     'Die ursprüngliche Datei konnte nicht vollständig geschrieben werden. Die Notiz ist vollständig in der App. Speichere sie an einem anderen Ort.',
   voiceSaveNoSpace: 'Der Platz reicht nicht, um die Notiz zu speichern. Die Aufnahme ist noch da.',

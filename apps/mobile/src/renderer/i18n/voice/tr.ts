@@ -151,6 +151,7 @@ export const tr = {
     'Özgün dosya değiştirilmiş veya kaldırılmış, bu yüzden önceki sesin bir bölümü kaydedilemedi.',
   voiceChangedElsewhere:
     'Bu dosya başka bir yerde değiştirildi. Notunuz yeni bir dosya olarak kaydedilir.',
+  voiceCannotLook: 'Özgün dosya şu anda okunamıyor. Notunuz yeni bir dosya olarak kaydedilir.',
   voiceBehind:
     'Özgün dosya sonuna kadar yazılamadı. Notun tamamı uygulamada. Başka bir yere kaydedin.',
   voiceSaveNoSpace: 'Notu kaydetmek için yeterli yer yok. Ses kaydı duruyor.',

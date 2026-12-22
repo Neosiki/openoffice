@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { draftOf, isBareOpus } from '../src/index'
+import { draftOf, isBareOpus, NoteDoc, openNote } from '../src/index'
 import { Computer, PATH } from './computer'
+import { source } from './helpers'
 
 /** One Ogg page with this body. */
 function page(body: string | Uint8Array, flags = 0): Uint8Array {
@@ -91,5 +92,36 @@ describe('the head of an Opus file', () => {
     expect(isBareOpus(bareHead().subarray(0, 40))).toBe(false)
     expect(isBareOpus(new Uint8Array([...bareHead(), 0]))).toBe(false)
     expect(isBareOpus(new Uint8Array(300))).toBe(false)
+  })
+})
+
+describe('a file that cannot be looked at now', () => {
+  /** A saved note whose file gives no stamp any more; `readable`: what is in it can still be read. */
+  async function outOfReach(readable: boolean) {
+    const computer = new Computer()
+    const host = computer.host()
+    const { stampOf, read } = host.files
+    let away = false
+    const refused = () => Promise.reject(new Error('out of reach'))
+    host.files.stampOf = (path) => (away && path === PATH ? refused() : stampOf(path))
+    host.files.read = (path) => (away && !readable && path === PATH ? refused() : read(path))
+    const doc = await new NoteDoc(host).load({ session: 'first' })
+    await doc.save(draftOf(doc.saved), PATH)
+    away = true
+    return { computer, doc }
+  }
+
+  it('gives its sound to a new file as long as it can be read', async () => {
+    const { computer, doc } = await outOfReach(true)
+    expect(await doc.save(draftOf(doc.saved), '새.voicenote')).toEqual({ soundMissing: false })
+    const { bytes } = computer.files.get('새.voicenote')!
+    expect((await openNote(source(bytes))).sounds.size).toBe(1)
+  })
+
+  it('is not taken for one without sound', async () => {
+    const { computer, doc } = await outOfReach(false)
+    await expect(doc.save(draftOf(doc.saved), '새.voicenote')).rejects.toThrow('out of reach')
+    expect(computer.files.has('새.voicenote')).toBe(false)
+    expect(doc.path).toBe(PATH)
   })
 })

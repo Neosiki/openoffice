@@ -161,6 +161,8 @@ export const it = {
     'Il file originale è stato modificato o rimosso, quindi una parte del suono precedente non è stata salvata.',
   voiceChangedElsewhere:
     'Questo file è stato modificato altrove. La nota viene salvata come nuovo file.',
+  voiceCannotLook:
+    'Il file originale non è leggibile in questo momento. La nota viene salvata come nuovo file.',
   voiceBehind:
     'Non è stato possibile scrivere per intero il file originale. La nota è completa nell’app. Salvala in un’altra posizione.',
   voiceSaveNoSpace: 'Spazio insufficiente per salvare la nota. La registrazione c’è ancora.',

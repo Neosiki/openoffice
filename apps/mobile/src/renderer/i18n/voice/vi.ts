@@ -151,6 +151,7 @@ export const vi = {
     'Tệp gốc đã bị thay đổi hoặc xóa nên không lưu được một phần âm thanh trước đó.',
   voiceChangedElsewhere:
     'Tệp này đã bị thay đổi ở nơi khác. Ghi chú của bạn được lưu thành tệp mới.',
+  voiceCannotLook: 'Hiện không thể đọc tệp gốc. Ghi chú của bạn được lưu thành tệp mới.',
   voiceBehind:
     'Không thể ghi trọn vẹn tệp gốc. Toàn bộ ghi chú vẫn nằm trong ứng dụng. Hãy lưu vào nơi khác.',
   voiceSaveNoSpace: 'Không đủ chỗ để lưu ghi chú. Bản ghi vẫn còn.',

@@ -156,6 +156,7 @@ export const ms = {
   voiceSoundMissing:
     'Fail asal telah diubah atau dialih keluar, jadi sebahagian bunyi terdahulu tidak dapat disimpan.',
   voiceChangedElsewhere: 'Fail ini diubah di tempat lain. Nota anda disimpan sebagai fail baharu.',
+  voiceCannotLook: 'Fail asal tidak dapat dibaca sekarang. Nota anda disimpan sebagai fail baharu.',
   voiceBehind:
     'Fail asal tidak dapat ditulis sepenuhnya. Seluruh nota ada dalam aplikasi. Simpan di tempat lain.',
   voiceSaveNoSpace: 'Ruang tidak mencukupi untuk menyimpan nota. Rakaman masih ada.',
