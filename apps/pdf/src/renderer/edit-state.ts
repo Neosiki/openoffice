@@ -46,6 +46,8 @@ export interface SavedMarkupAnnot {
   rect: [number, number, number, number]
   /** /C as 0-1 RGB when the file carries a readable color */
   color?: [number, number, number]
+  /** isLockedAnnot (shared/saved-annots.ts): the edit ops refuse it */
+  locked?: true
 }
 
 /**
@@ -63,6 +65,8 @@ export interface SavedDrawnAnnot {
   rect: [number, number, number, number]
   /** /Contents in the file, matched when present (FreeText) */
   contents?: string
+  /** isLockedAnnot (shared/saved-annots.ts): the edit ops refuse it */
+  locked?: true
 }
 
 /**
@@ -77,6 +81,8 @@ export interface SavedOtherAnnot {
   type: SavedOtherSubtype
   /** /Rect in the file, PDF user space */
   rect: [number, number, number, number]
+  /** isLockedAnnot (shared/saved-annots.ts): the edit ops refuse it */
+  locked?: true
 }
 
 /** Pending deletion of a saved markup, note, drawn or other annotation */

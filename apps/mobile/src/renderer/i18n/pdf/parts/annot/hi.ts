@@ -11,6 +11,7 @@ export const hi = {
   pdfAnnotMarkupTitle: 'चिह्न का रंग',
   pdfAnnotOpenNote: 'नोट खोलें',
   pdfAnnotFailed: 'एनोटेशन बदला नहीं जा सका।',
+  pdfAnnotLocked: 'यह चिह्न लॉक है, इसलिए इसे बदला नहीं जा सकता।',
   pdfAnnotReplyPlaceholder: 'जवाब लिखें',
   pdfAnnotSlot: 'पेन {n}: {kind}',
   pdfAnnotSlotSample: 'क',

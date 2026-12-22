@@ -26,6 +26,7 @@ export const zhTW = {
   inkTextUndrawable: '此字型缺少部分字元。請選擇其他字型或刪除這些字元。',
   inkRedrawOthers: '在其他應用程式中書寫的筆跡外觀會略有變化。',
   inkMemoSkip: '附有備註的螢光筆請按一下後刪除。',
+  inkLocked: '此註解已鎖定，無法變更。',
   inkRepliedWhole: '附有回覆的筆跡會整體刪除。',
   inkRewriteSkipped: '第 {pages} 頁的筆跡修改無法儲存，已保持原樣',
   inkTextBoxSkipped: '第 {pages} 頁的註解文字方塊無法儲存',

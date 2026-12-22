@@ -113,6 +113,7 @@ function layerProps(over: Partial<InkLayerProps> = {}): InkLayerProps {
       selectSaved: 'Select',
       textBoxTarget: 'Box',
       textBoxResize: 'Resize',
+      locked: 'Locked',
       colorNames: COLOR_NAMES,
     },
     onStroke: () => {},
@@ -123,6 +124,7 @@ function layerProps(over: Partial<InkLayerProps> = {}): InkLayerProps {
     onMoveText: () => {},
     onEditText: async () => true,
     onEngineNotReady: () => {},
+    onLocked: () => {},
     ...over,
   }
 }

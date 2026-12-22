@@ -4,7 +4,8 @@
 //
 // - Pickable: pen strokes, hand highlighter strokes, shapes and annotation text boxes, pending or
 //   saved. Text highlights, notes, signatures, links and form fields are never picked (signatures
-//   are the stroke list's `protected`; the rest are not in the lists).
+//   are the stroke list's `protected`; the rest are not in the lists), nor is anything locked in
+//   the file (`holdsOnlyLocked` tells a loop that held nothing else).
 // - A pending drawing changes in place when it is only moved (moveDrawing); otherwise it is
 //   replaced by new drawings (removeDrawing + addDrawing), keeping the rewrite key, author and date
 //   it carries. The strokes of a drawing that were not picked stay as they are.
@@ -40,6 +41,7 @@ import { savedDrawnOf } from '../../../../../../../../pdf/src/renderer/ink/ink-e
 import { inkOutlineFromWidths } from '../../../../../../../../pdf/src/renderer/ink/ink-stroke'
 import {
   editTextBoxOps,
+  isLockedTextBox,
   moveTextBoxOps,
   uprightRect,
   type TextBoxItem,
@@ -135,8 +137,9 @@ export interface LassoSelection {
   readonly boxes: readonly TextBoxItem[]
 }
 
-const savedBoxIsProtected = (b: TextBoxItem): boolean =>
-  b.source.kind === 'saved' && b.source.annot.signature
+const strokeIsPickable = (s: InkStrokeItem): boolean => !s.protected && !s.saved?.locked
+const boxIsPickable = (b: TextBoxItem): boolean =>
+  !(b.source.kind === 'saved' && b.source.annot.signature) && !isLockedTextBox(b)
 
 const normRect = (r: readonly number[]): Rect => [
   Math.min(r[0]!, r[2]!),
@@ -154,18 +157,9 @@ const ownerKey = (item: InkStrokeItem): string =>
  * replies is picked whole when any of its strokes is.
  */
 export function pickLasso(page: LassoPage, loop: readonly number[]): string[] {
-  if (loop.length < 6) return []
-  const strokes = page.strokes.filter((s) => !s.protected)
-  const boxes = page.boxes.filter((b) => !savedBoxIsProtected(b))
-  const targets: InkTarget[] = [
-    ...inkStrokeTargets(strokes),
-    ...boxes.map((b): InkTarget => ({ kind: 'rect', rect: normRect(b.rect) })),
-  ]
-  if (targets.length === 0) return []
-  const pdfLoop: number[] = []
-  for (let i = 0; i + 1 < loop.length; i += 2)
-    pdfLoop.push(...viewToPdf(page.geom, loop[i]!, loop[i + 1]!))
-  const hits = lassoSelect(pdfLoop, targets, LASSO_PICK_RATIO)
+  const strokes = page.strokes.filter(strokeIsPickable)
+  const boxes = page.boxes.filter(boxIsPickable)
+  const hits = loopHits(page.geom, loop, strokes, boxes)
   const keys = new Set<string>()
   const whole = new Set<string>()
   for (const i of hits) {
@@ -182,12 +176,37 @@ export function pickLasso(page: LassoPage, loop: readonly number[]): string[] {
   return [...keys]
 }
 
+/** Whether the loop, which picked nothing, holds something locked in the file. */
+export function holdsOnlyLocked(page: LassoPage, loop: readonly number[]): boolean {
+  const strokes = page.strokes.filter((s) => !s.protected && s.saved?.locked)
+  return loopHits(page.geom, loop, strokes, page.boxes.filter(isLockedTextBox)).length > 0
+}
+
+/** What lies mostly inside the loop: indices into the strokes, then the boxes. */
+function loopHits(
+  geom: PageGeom,
+  loop: readonly number[],
+  strokes: readonly InkStrokeItem[],
+  boxes: readonly TextBoxItem[],
+): number[] {
+  if (loop.length < 6) return []
+  const targets: InkTarget[] = [
+    ...inkStrokeTargets(strokes),
+    ...boxes.map((b): InkTarget => ({ kind: 'rect', rect: normRect(b.rect) })),
+  ]
+  if (targets.length === 0) return []
+  const pdfLoop: number[] = []
+  for (let i = 0; i + 1 < loop.length; i += 2)
+    pdfLoop.push(...viewToPdf(geom, loop[i]!, loop[i + 1]!))
+  return [...lassoSelect(pdfLoop, targets, LASSO_PICK_RATIO)]
+}
+
 /** The things of `keys` still on the page (an undo or a save may have taken some away). */
 export function lassoSelection(page: LassoPage, keys: ReadonlySet<string>): LassoSelection {
   return {
     pageIndex: page.pageIndex,
-    strokes: page.strokes.filter((s) => keys.has(s.key) && !s.protected),
-    boxes: page.boxes.filter((b) => keys.has(b.key) && !savedBoxIsProtected(b)),
+    strokes: page.strokes.filter((s) => keys.has(s.key) && strokeIsPickable(s)),
+    boxes: page.boxes.filter((b) => keys.has(b.key) && boxIsPickable(b)),
   }
 }
 

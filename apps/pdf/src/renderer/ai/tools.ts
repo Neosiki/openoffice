@@ -28,7 +28,7 @@ import { joinBlockLines, measurePt, wrapText } from '../text-wrap'
 import { isScannedText } from '../ocr-layer'
 import { t } from '../i18n/locale'
 import { buildFormCatalog, type FormWidget } from '../form-catalog'
-import { flattenThread, type NoteThreadItem } from '../note-threads'
+import { flattenThread, threadHasLocked, type NoteThreadItem } from '../note-threads'
 import type { StampConfig } from '../edit-state'
 import { boldToken } from '../text-edit-preview'
 import type { LocalTextInsert } from '../text-edit-preview'
@@ -111,7 +111,8 @@ export interface PdfAiDeps {
   /** Note threads + text markups on a page: saved (minus pending deletions) with pending overlays */
   annotationsOn(origIdx: number): Promise<{
     threads: NoteThreadItem[]
-    markups: { key: string; type: MarkupType; quads: number[][]; saved: boolean }[]
+    /** locked: locked in the file, so deleteMarkups leaves it */
+    markups: { key: string; type: MarkupType; quads: number[][]; saved: boolean; locked?: true }[]
   }>
   /** Counts of saved+pending annotations for the per-run context; '' when none */
   annotationSummary(): string
@@ -1773,7 +1774,7 @@ async function readAnnotations(
       notes++
       for (const { item, depth } of flattenThread(root)) {
         const head = depth === 0 ? `- Note ${root.key}` : `${'  '.repeat(depth)}- reply ${item.key}`
-        const unsaved = item.saved ? '' : ' (unsaved)'
+        const unsaved = !item.saved ? ' (unsaved)' : item.saved.locked ? ' (locked)' : ''
         lines.push(
           `${head}${unsaved} by ${item.author || 'unknown'}${fmtNoteDate(item.timeMs)}: ${JSON.stringify(item.contents)}`,
         )
@@ -1791,7 +1792,8 @@ async function readAnnotations(
       const quote = covered
         ? ` on ${JSON.stringify(covered.length > 120 ? `${covered.slice(0, 120)}…` : covered)}`
         : ''
-      lines.push(`- Markup ${m.key}: ${m.type}${m.saved ? '' : ' (unsaved)'}${quote}`)
+      const state = !m.saved ? ' (unsaved)' : m.locked ? ' (locked)' : ''
+      lines.push(`- Markup ${m.key}: ${m.type}${state}${quote}`)
     }
     if (lines.join('\n').length > READ_CHUNK_CHARS) {
       lines.push('…output truncated; call read_annotations with a narrower page range for the rest')
@@ -1907,6 +1909,11 @@ async function editNoteTool(
       summary,
     )
   }
+  if (item.saved?.locked)
+    return err(
+      `Note ${noteId} is locked in the file: it cannot be edited or deleted, only replied to`,
+      summary,
+    )
   if (text === item.contents) return { output: `Note ${noteId} already says that.`, summary }
   if (signal?.aborted) return err('stopped by the user; nothing was changed', summary)
   deps.editNote(r.origIdx, item, text)
@@ -2007,6 +2014,13 @@ async function deleteMarkupTool(
   if (type) targets = targets.filter((m) => m.type === type)
   if (targets.length === 0)
     return err(`No ${type ? `${type} ` : ''}markups on page ${page}`, summary)
+  const locked = targets.filter((m) => m.locked).map((m) => m.key)
+  targets = targets.filter((m) => !m.locked)
+  const kept =
+    locked.length > 0
+      ? `${locked.join(', ')} on page ${page}: locked in the file, cannot be changed or deleted`
+      : ''
+  if (targets.length === 0) return err(`Nothing was removed. ${kept}`, summary)
   await deps.deleteMarkups(
     r.origIdx,
     targets.map((m) => m.key),
@@ -2017,7 +2031,7 @@ async function deleteMarkupTool(
     .map(([k, n]) => `${n} ${k}`)
     .join(', ')
   return {
-    output: `Removed ${counts} markup(s) from page ${page} (unsaved; the user saves with ⌘S).`,
+    output: `Removed ${counts} markup(s) from page ${page} (unsaved; the user saves with ⌘S).${kept && ` Left ${kept}.`}`,
     mutated: true,
     summary,
   }
@@ -2101,6 +2115,13 @@ async function deleteNoteTool(
       summary,
     )
   }
+  if (threadHasLocked(root))
+    return err(
+      root.saved?.locked
+        ? `Note ${noteId} is locked in the file: it cannot be edited or deleted, only replied to`
+        : `Note ${noteId} was not deleted: a reply in it is locked in the file`,
+      summary,
+    )
   deps.deleteNoteThread(r.origIdx, root)
   deps.gotoPage(page)
   const replies = flattenThread(root).length - 1

@@ -281,7 +281,13 @@ export function createMobilePdfAiDeps(env: PdfAiEnv, options: MobilePdfDepsOptio
         markups: [
           ...saved.markups
             .filter((a) => !pendingDeleted.has(a.objNum))
-            .map((a) => ({ key: `S${a.objNum}`, type: a.type, quads: a.quads, saved: true })),
+            .map((a) => ({
+              key: `S${a.objNum}`,
+              type: a.type,
+              quads: a.quads,
+              saved: true,
+              ...(a.locked ? { locked: true as const } : {}),
+            })),
           ...s.markups
             .filter((m) => m.pageIndex === pageIndex)
             .map((m) => ({ key: `P${m.id}`, type: m.type, quads: m.quads, saved: false })),
@@ -297,7 +303,7 @@ export function createMobilePdfAiDeps(env: PdfAiEnv, options: MobilePdfDepsOptio
       const s = edits()
       const pendingDeleted = new Set(s.annotDeletes.map((d) => d.annot.objNum))
       const saved = savedList.filter(
-        (a) => savedNums.has(a.objNum) && !pendingDeleted.has(a.objNum),
+        (a) => savedNums.has(a.objNum) && !pendingDeleted.has(a.objNum) && !a.locked,
       )
       if (pendingIds.size === 0 && saved.length === 0) return
       dispatch([

@@ -407,18 +407,15 @@ describe('what lies in the margin', () => {
 })
 
 describe('margin steps', () => {
-  it('offers 25%, 50% and 100% of the displayed width or height', () => {
+  it('offers 25%, 50% and 100% of the displayed width', () => {
     expect(MARGIN_STEPS).toEqual([0.25, 0.5, 1])
-    const shown = { width: 595.28, height: 841.89 }
-    expect(marginAmountForStep(0.25, 'right', shown)).toBe(148.82)
-    expect(marginAmountForStep(0.5, 'right', shown)).toBe(297.64)
-    expect(marginAmountForStep(1, 'right', shown)).toBe(595.28)
-    expect(marginAmountForStep(0.25, 'bottom', shown)).toBe(210.47)
-    expect(marginAmountForStep(1, 'bottom', shown)).toBe(841.89)
+    expect(marginAmountForStep(0.25, 595.28)).toBe(148.82)
+    expect(marginAmountForStep(0.5, 595.28)).toBe(297.64)
+    expect(marginAmountForStep(1, 595.28)).toBe(595.28)
   })
 
   it('stays within the save contract (positive, at most 14400 points)', () => {
-    expect(marginAmountForStep(1, 'right', { width: 20000, height: 10 })).toBe(14400)
-    expect(marginAmountForStep(0.25, 'right', { width: 0.001, height: 10 })).toBe(0.01)
+    expect(marginAmountForStep(1, 20000)).toBe(14400)
+    expect(marginAmountForStep(0.25, 0.001)).toBe(0.01)
   })
 })

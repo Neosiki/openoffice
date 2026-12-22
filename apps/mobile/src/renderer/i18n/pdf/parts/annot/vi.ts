@@ -11,6 +11,7 @@ export const vi = {
   pdfAnnotMarkupTitle: 'Màu đánh dấu',
   pdfAnnotOpenNote: 'Mở ghi chú',
   pdfAnnotFailed: 'Không thể thay đổi chú thích.',
+  pdfAnnotLocked: 'Chú thích này đã bị khóa nên không thể thay đổi.',
   pdfAnnotReplyPlaceholder: 'Viết trả lời',
   pdfAnnotSlot: 'Bút {n}: {kind}',
   pdfAnnotSlotSample: 'A',

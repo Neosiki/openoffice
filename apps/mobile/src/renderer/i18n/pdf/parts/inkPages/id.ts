@@ -30,6 +30,7 @@ export const id = {
   pdfInkPagesCountLink: 'tautan: {n}',
   pdfInkPagesCountOther: 'anotasi lain: {n}',
   pdfInkPagesCountFormField: 'kolom formulir: {n}',
+  pdfInkPagesCountLocked: 'anotasi terkunci: {n}',
   pdfInkPagesReadFailed: 'Tidak dapat membaca isi margin.',
   pdfInkPagesReading: 'Memeriksa margin',
   pdfInkPagesNoteAdd: 'Sisipkan halaman catatan sesudahnya',

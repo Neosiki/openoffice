@@ -41,6 +41,7 @@ import {
   freeTextOn,
   freeTextTargetNow,
   freeTextWithWidth,
+  isLockedTextBox,
   moveTextBoxOps,
   newFreeTextDrawing,
   plainFreeText,
@@ -655,7 +656,11 @@ export function useTextFeature(ctx: PdfFeatureContext): PdfFeatureChrome {
         }
       }
       const edit = freeTextEditOf(d, geom)
-      if (edit.refused) return { kind: 'refused', say: t('pdfInkTextReplied') }
+      if (edit.refused)
+        return {
+          kind: 'refused',
+          say: t(edit.refused === 'locked' ? 'pdfAnnotLocked' : 'pdfInkTextReplied'),
+        }
       return {
         kind: 'ops',
         ops: edit.ops,
@@ -838,6 +843,11 @@ export function useTextFeature(ctx: PdfFeatureContext): PdfFeatureChrome {
         return
       }
       const c = ctxRef.current
+      // locked in the file: it is read where it stands
+      if (isLockedTextBox(item)) {
+        toast(c.t('pdfAnnotLocked'))
+        return
+      }
       const now = services.getEdits()
       if (!openDraft(freeTextDraftOf(item, c.pageGeom(item.pageIndex), now))) return
       // said as it opens, so nothing typed is lost to the refusal (spec S12)
@@ -850,9 +860,10 @@ export function useTextFeature(ctx: PdfFeatureContext): PdfFeatureChrome {
   const onMoveBox = useCallback(
     (item: TextBoxItem, dx: number, dy: number) => {
       if (!activeRef.current) return
-      dispatch(moveTextBoxOps(item, dx, dy, ctxRef.current.pageGeom(item.pageIndex)))
+      if (isLockedTextBox(item)) toast(ctxRef.current.t('pdfAnnotLocked'))
+      else dispatch(moveTextBoxOps(item, dx, dy, ctxRef.current.pageGeom(item.pageIndex)))
     },
-    [dispatch],
+    [dispatch, toast],
   )
 
   const onOpenInsert = useCallback(

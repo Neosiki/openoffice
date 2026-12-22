@@ -30,6 +30,7 @@ export const de = {
   pdfInkPagesCountLink: 'Links: {n}',
   pdfInkPagesCountOther: 'Andere Anmerkungen: {n}',
   pdfInkPagesCountFormField: 'Formularfelder: {n}',
+  pdfInkPagesCountLocked: 'Gesperrte Anmerkungen: {n}',
   pdfInkPagesReadFailed: 'Der Inhalt des Rands konnte nicht gelesen werden.',
   pdfInkPagesReading: 'Rand wird geprüft',
   pdfInkPagesNoteAdd: 'Notizseite danach einfügen',

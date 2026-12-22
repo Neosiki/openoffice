@@ -11,6 +11,7 @@ export const cs = {
   pdfAnnotMarkupTitle: 'Barva značky',
   pdfAnnotOpenNote: 'Otevřít poznámku',
   pdfAnnotFailed: 'Anotaci se nepodařilo změnit.',
+  pdfAnnotLocked: 'Tato anotace je uzamčená a nelze ji změnit.',
   pdfAnnotReplyPlaceholder: 'Napište odpověď',
   pdfAnnotSlot: 'Pero {n}: {kind}',
   pdfAnnotSlotSample: 'A',

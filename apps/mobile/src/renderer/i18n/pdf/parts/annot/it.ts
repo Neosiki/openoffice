@@ -11,6 +11,7 @@ export const it = {
   pdfAnnotMarkupTitle: 'Colore del segno',
   pdfAnnotOpenNote: 'Apri nota',
   pdfAnnotFailed: 'Impossibile modificare l’annotazione.',
+  pdfAnnotLocked: 'Questa annotazione è bloccata e non si può modificare.',
   pdfAnnotReplyPlaceholder: 'Scrivi una risposta',
   pdfAnnotSlot: 'Penna {n}: {kind}',
   pdfAnnotSlotSample: 'A',

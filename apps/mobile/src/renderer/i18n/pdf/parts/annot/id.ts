@@ -11,6 +11,7 @@ export const id = {
   pdfAnnotMarkupTitle: 'Warna tanda',
   pdfAnnotOpenNote: 'Buka catatan',
   pdfAnnotFailed: 'Anotasi tidak dapat diubah.',
+  pdfAnnotLocked: 'Anotasi ini terkunci dan tidak dapat diubah.',
   pdfAnnotReplyPlaceholder: 'Tulis balasan',
   pdfAnnotSlot: 'Pena {n}: {kind}',
   pdfAnnotSlotSample: 'A',

@@ -11,6 +11,7 @@ export const zh = {
   pdfAnnotMarkupTitle: '标注颜色',
   pdfAnnotOpenNote: '打开便笺',
   pdfAnnotFailed: '无法更改注释。',
+  pdfAnnotLocked: '此标注已锁定，无法更改。',
   pdfAnnotReplyPlaceholder: '回复内容',
   pdfAnnotSlot: '笔 {n}：{kind}',
   pdfAnnotSlotSample: '字',

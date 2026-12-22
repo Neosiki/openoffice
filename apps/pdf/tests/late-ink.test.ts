@@ -209,6 +209,13 @@ describe('new drawings', () => {
     expect(removed!.ops).toMatchObject([{ op: 'deleteSavedAnnot', annot: { objNum: 10 } }])
   })
 
+  it('are not taken for a locked look-alike', () => {
+    const locked = { ...inFile(10, 'one'), locked: true as const }
+    const [removed] = edits([text('a', 'one')], [], [inFile(9, 'one'), locked])
+    expect(removed!.ops).toMatchObject([{ op: 'deleteSavedAnnot', annot: { objNum: 9 } }])
+    expect(edits([text('a', 'one')], [], [locked])).toEqual([])
+  })
+
   it('a measuring line that was taken back goes too', () => {
     const line = { kind: 'measure', pageIndex: 0, color: [0, 0, 0], width: 1, label: '2 m' }
     const was = { id: 'm', input: { ...line, from: [1, 2], to: [30, 40] } as DrawingInput }
@@ -387,12 +394,18 @@ describe('text markups', () => {
   ) => {
     const all = (d: typeof sent) => ({ markups: [], deletes: [], ...d })
     const changed = lateMarkups({ sent: all(sent), now: all(now), deletedPages: new Set() })
-    return lateMarkupEdits(changed, new Map([[1, 0]]), () => [{ ...inFile, pageIndex: 0 }])
+    return lateMarkupEdits(changed, new Map([[1, 0]]), () => [
+      { ...inFile, pageIndex: 0 },
+      // painted over: never taken for what the save wrote
+      { ...inFile, pageIndex: 0, objNum: 5, locked: true },
+    ])
   }
 
   it('erased, recoloured and brought back during the save', () => {
     expect(ops({ markups: [mark] }, { markups: [mark] })).toEqual([])
-    expect(ops({ markups: [mark] }, {})).toMatchObject([{ op: 'deleteSavedAnnot' }])
+    expect(ops({ markups: [mark] }, {})).toMatchObject([
+      { op: 'deleteSavedAnnot', annot: { objNum: 4 } },
+    ])
     expect(ops({ markups: [mark] }, { markups: [{ ...mark, color: [0, 1, 0] }] })).toMatchObject([
       { op: 'deleteSavedAnnot', annot: { objNum: 4 } },
       { op: 'addMarkup', markup: { color: [0, 1, 0], pageIndex: 0 } },

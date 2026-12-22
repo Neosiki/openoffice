@@ -2,12 +2,14 @@ import { chainPdfium, loadPdfium, saveDoc, withDocument } from './text-edit'
 import type { Pdfium } from './text-edit'
 import { drawsMeasureLabel } from './annot-write'
 import type { AnnotDeleteInput, AnnotRewriteFailure } from '../shared/ipc'
+import { isLockedAnnot } from '../shared/saved-annots'
 
 /** Exports of the embedpdf build this module needs beyond the shared `Pdfium` surface */
 export interface AnnotPdfium extends Pdfium {
   _FPDFAnnot_HasKey(annot: number, key: number): number
   _FPDFAnnot_GetLinkedAnnot(annot: number, key: number): number
   _FPDFAnnot_GetAP(annot: number, mode: number, buffer: number, length: number): number
+  _FPDFAnnot_GetFlags(annot: number): number
 }
 
 /** Identity fields of a saved annotation (shared by deletes and in-place moves) */
@@ -201,6 +203,8 @@ const cornersClose = (
     address the wrong thread member. */
 function annotMatches(m: Pdfium, annot: number, d: AnnotIdentity): boolean {
   if (m._FPDFAnnot_GetSubtype(annot) !== SUBTYPE_CODE[d.subtype]) return false
+  // the editor never asks for a locked one: this is its look-alike (a highlight painted over it)
+  if (isLockedAnnot((m as AnnotPdfium)._FPDFAnnot_GetFlags(annot))) return false
   const rect = annotRect(m, annot)
   if (!rect) return false
   if (d.quadPoints?.length) {

@@ -426,7 +426,8 @@ export function lateInkEdits(
     for (const { input } of l.wrote) {
       const annot = writtenAnnotOf(
         input,
-        annots.filter((a) => a.type === 'ink' || !changed.has(savedAnnotKey(a))),
+        // a save writes nothing locked: one that looks alike is somebody else's
+        annots.filter((a) => !a.locked && (a.type === 'ink' || !changed.has(savedAnnotKey(a)))),
         writtenOn(pageIndex),
         (a) => changed.get(savedAnnotKey(a))?.gone ?? NONE,
       )
@@ -520,7 +521,10 @@ export function lateMarkupEdits(
       markupsOn(pageIndex)
         .filter(
           (a) =>
-            !taken.has(a) && a.type === wrote.type && near(boxes(wrote.quads), boxes(a.quads), 0.5),
+            !a.locked &&
+            !taken.has(a) &&
+            a.type === wrote.type &&
+            near(boxes(wrote.quads), boxes(a.quads), 0.5),
         )
         .at(-1)
     if (annot) taken.add(annot)

@@ -30,6 +30,7 @@ export const ja = {
   pdfInkPagesCountLink: 'リンク {n} 件',
   pdfInkPagesCountOther: 'その他の注釈 {n} 件',
   pdfInkPagesCountFormField: 'フォーム欄 {n} 件',
+  pdfInkPagesCountLocked: 'ロックされた注釈 {n} 件',
   pdfInkPagesReadFailed: '余白の内容を読み取れませんでした。',
   pdfInkPagesReading: '余白を確認中',
   pdfInkPagesNoteAdd: '後ろにノートページを挿入',

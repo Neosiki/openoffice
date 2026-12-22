@@ -6,8 +6,10 @@
 // batch (one undo step), everything that lies in the margin: saved annotations (picture
 // signatures, links and other apps' annotations too) and what this session put there
 // (drawings, highlights, moved saved marks, texts, check marks). Form fields are not deleted:
-// a margin with one stays. Replacing an unsaved margin by another one deletes the same way what
-// the new page would not hold.
+// a margin with one stays, and so does one holding an annotation locked in the file. A locked
+// one is judged as a whole: when any of it shows on the page itself it is left as it is.
+// Replacing an unsaved margin by another one deletes the same way what the new page would not
+// hold.
 //
 // In the margin means: the page shows it now and would show nothing of it afterwards. Anything
 // that stays visible in part is on the page and is kept. Handwriting is judged stroke by stroke,
@@ -48,7 +50,7 @@ export type MarginSide = 'right' | 'bottom'
 export type MarginScope = 'current' | 'all'
 
 /**
- * Margin widths offered, as a share of the shown page width (right) or height (bottom). Same
+ * Margin widths offered, as a share of the shown page width, right and bottom alike. Same
  * values and rounding as apps/pdf/src/main/page-margin.ts `MARGIN_STEPS`/`marginAmountForStep`
  * (that module loads pdf-lib, so the screen keeps its own copy; a test checks they agree).
  */
@@ -63,14 +65,9 @@ const BOX_EPSILON = 0.01
 
 const round2 = (v: number): number => Math.round(v * 100) / 100
 
-/** The margin in PDF points for one step; `shown` is the page size as displayed (points). */
-export function marginAmountForStep(
-  step: MarginStep,
-  side: MarginSide,
-  shown: { width: number; height: number },
-): number {
-  const base = side === 'right' ? shown.width : shown.height
-  return Math.min(MAX_MARGIN, Math.max(0.01, round2(base * step)))
+/** The margin in PDF points for one step; `shownWidth` is the page width as displayed (points). */
+export function marginAmountForStep(step: MarginStep, shownWidth: number): number {
+  return Math.min(MAX_MARGIN, Math.max(0.01, round2(shownWidth * step)))
 }
 
 /** The shown size of a page in PDF points (after rotation, before /UserUnit scaling). */
@@ -155,7 +152,7 @@ function newMargin(
   return {
     pageIndex,
     side,
-    amount: marginAmountForStep(step, side, shownPageSize(base)),
+    amount: marginAmountForStep(step, shownPageSize(base).width),
     edge: shownEdge(base.rot, side),
     ...(removing
       ? {
@@ -179,6 +176,7 @@ export const MARGIN_ITEM_KINDS = [
   'link',
   'other',
   'formField',
+  'locked',
 ] as const
 export type MarginItemKind = (typeof MARGIN_ITEM_KINDS)[number]
 
@@ -431,6 +429,12 @@ function takeLeaving(
     const [dx, dy] = [move?.dx ?? 0, move?.dy ?? 0]
     const clear: Op[] = move ? [{ op: 'clearSavedAnnotMove', annot }] : []
     const items = savedInkItems(own, dx, dy)
+    if (own.locked) {
+      const inMargin =
+        items.length > 0 ? strokesLeaving(items, true).length > 0 : rectLeaves(own.rect)
+      if (inMargin) bump(out.blocked, 'locked')
+      continue
+    }
     if (items.length === 0) {
       if (!rectLeaves(shiftedRect(own.rect, dx, dy))) continue
       out.ops.push(...clear, { op: 'deleteSavedAnnot', annot })
@@ -463,9 +467,13 @@ function takeLeaving(
   if (savedMargin) {
     const markups = new Map((fact?.markups ?? []).map((a) => [a.objNum, a]))
     const notes = new Map((fact?.notes ?? []).map((a) => [a.objNum, a]))
-    for (const { objNum, subtype, rect } of fact?.saved?.marginAnnots ?? []) {
+    for (const { objNum, subtype, rect, locked } of fact?.saved?.marginAnnots ?? []) {
       if (objNum !== null && (deleting.has(objNum) || editable.has(objNum))) continue
       if (!rectLeaves(rect)) continue
+      if (locked && subtypeKind(subtype) !== 'formField') {
+        bump(out.blocked, 'locked')
+        continue
+      }
       const markup = objNum !== null ? markups.get(objNum) : undefined
       const note = objNum !== null ? notes.get(objNum) : undefined
       if (markup || note) {
@@ -550,9 +558,9 @@ export interface MarginRemovalPlan {
   /** Another app's handwriting stays in part and is redrawn (the once-per-document notice) */
   readonly redrawsOthers: boolean
   /**
-   * Saved annotations in the margin this app cannot delete (form fields, annotations without
-   * an object number, markups and notes the pdf.js read did not list, kinds the save does not
-   * know): the margin must stay while they are there.
+   * Saved annotations in the margin this app cannot delete (form fields, annotations locked in
+   * the file or without an object number, markups and notes the pdf.js read did not list, kinds
+   * the save does not know): the margin must stay while they are there.
    */
   readonly blocked: ReadonlyMap<MarginItemKind, number>
 }

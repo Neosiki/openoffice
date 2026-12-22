@@ -22,7 +22,7 @@ export interface InkLayerApi {
   /** These pages' saved annotations are needed (the whole file is read once). */
   readSaved(pages: readonly number[]): void
   /** Says "other apps' handwriting looks slightly different" the first time in this document. */
-  noticeRedrawOthers(): void
+  noticeRedrawOthers(): boolean
   /**
    * Rewrites a saved annotation (op `rewriteSavedAnnot`: one delete + the drawings that replace
    * it, one undo step). Rewriting what is not this app's handwriting says the notice once.
@@ -45,7 +45,9 @@ export function useInkLayer(ctx: PdfFeatureContext): InkLayerApi {
   return useMemo(() => {
     const cache = new Map<number, readonly InkStrokeItem[]>()
     const notice = () => {
-      if (takeRedrawNotice(services)) services.showToast(t('pdfInkRedrawOthers'))
+      const say = takeRedrawNotice(services)
+      if (say) services.showToast(t('pdfInkRedrawOthers'))
+      return say
     }
     return {
       strokesOn(pageIndex) {

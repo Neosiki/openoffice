@@ -11,6 +11,7 @@ export const ru = {
   pdfAnnotMarkupTitle: 'Цвет пометки',
   pdfAnnotOpenNote: 'Открыть заметку',
   pdfAnnotFailed: 'Не удалось изменить аннотацию.',
+  pdfAnnotLocked: 'Эта пометка заблокирована, изменить её нельзя.',
   pdfAnnotReplyPlaceholder: 'Напишите ответ',
   pdfAnnotSlot: 'Перо {n}: {kind}',
   pdfAnnotSlotSample: 'А',

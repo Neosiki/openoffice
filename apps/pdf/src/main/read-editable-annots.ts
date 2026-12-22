@@ -20,6 +20,7 @@ import {
   type PDFObject,
   type PDFPage,
 } from 'pdf-lib'
+import { isLockedAnnot } from '../shared/saved-annots'
 import type {
   PdfRect,
   Rgb,
@@ -187,6 +188,7 @@ function readWholePage(doc: PDFDocument, pageIndex: number): SavedPageAnnots {
         type: 'ink',
         pageIndex,
         inkHighlight,
+        ...lockOf(doc, dict),
         ...(opacity !== undefined ? { opacity } : appearanceSeeThrough(doc, dict)),
       })
       continue
@@ -197,6 +199,7 @@ function readWholePage(doc: PDFDocument, pageIndex: number): SavedPageAnnots {
         ...text,
         type: 'freetext',
         signature: signatureOf(dict),
+        ...lockOf(doc, dict),
         ...textRotationOf(doc, dict),
       })
       continue
@@ -216,7 +219,8 @@ function readWholePage(doc: PDFDocument, pageIndex: number): SavedPageAnnots {
       if (!rect || rect.length !== 4) continue
       const box = normalized(rect as PdfRect)
       if (!inMargin(box)) continue
-      marginAnnots.push({ objNum: ref ? ref.objectNumber : null, subtype, rect: box })
+      const objNum = ref ? ref.objectNumber : null
+      marginAnnots.push({ objNum, subtype, rect: box, ...lockOf(doc, dict) })
     }
   }
 
@@ -276,6 +280,7 @@ function readShape(
     rect,
     hasReplies,
     signature: signatureOf(dict),
+    ...lockOf(doc, dict),
     color: colorOf(numbersOf(doc, dict.get(PDFName.of('C')))),
     interiorColor: colorOf(numbersOf(doc, dict.get(PDFName.of('IC')))),
     width,
@@ -493,6 +498,10 @@ function appearanceShapeBox(doc: PDFDocument, dict: PDFDict, rect: PdfRect): Pdf
  */
 function isInvisible(doc: PDFDocument, dict: PDFDict): boolean {
   return ((numberOf(doc, dict.get(PDFName.of('F'))) ?? 0) & (2 | 32)) !== 0
+}
+
+function lockOf(doc: PDFDocument, dict: PDFDict): { locked?: true } {
+  return isLockedAnnot(numberOf(doc, dict.get(PDFName.of('F')))) ? { locked: true } : {}
 }
 
 /** SavedFreeTextRead.textRotation; a slanted text counts as the nearest quarter turn */

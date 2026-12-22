@@ -29,6 +29,7 @@ export const vi = {
   inkTextUndrawable: 'Phông chữ này thiếu một số ký tự. Hãy chọn phông khác hoặc bỏ các ký tự đó.',
   inkRedrawOthers: 'Nét viết tay từ ứng dụng khác sẽ trông hơi khác.',
   inkMemoSkip: 'Để xóa đánh dấu có ghi chú, hãy nhấp vào nó rồi xóa.',
+  inkLocked: 'Chú thích này đã bị khóa nên không thể thay đổi.',
   inkRepliedWhole: 'Nét viết tay có phản hồi luôn bị xóa toàn bộ.',
   inkRewriteSkipped: 'Không thể lưu thay đổi nét viết ở trang {pages} nên đã giữ nguyên',
   inkTextBoxSkipped: 'Không thể lưu hộp văn bản chú thích ở trang {pages}',

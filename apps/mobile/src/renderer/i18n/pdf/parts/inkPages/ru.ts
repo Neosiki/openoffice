@@ -30,6 +30,7 @@ export const ru = {
   pdfInkPagesCountLink: 'ссылки: {n}',
   pdfInkPagesCountOther: 'другие примечания: {n}',
   pdfInkPagesCountFormField: 'поля формы: {n}',
+  pdfInkPagesCountLocked: 'заблокированные пометки: {n}',
   pdfInkPagesReadFailed: 'Не удалось прочитать содержимое поля.',
   pdfInkPagesReading: 'Проверка поля',
   pdfInkPagesNoteAdd: 'Вставить страницу для заметок после',

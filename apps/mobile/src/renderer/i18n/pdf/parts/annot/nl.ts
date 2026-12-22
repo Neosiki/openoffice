@@ -11,6 +11,7 @@ export const nl = {
   pdfAnnotMarkupTitle: 'Kleur van markering',
   pdfAnnotOpenNote: 'Notitie openen',
   pdfAnnotFailed: 'De aantekening kon niet worden gewijzigd.',
+  pdfAnnotLocked: 'Deze aantekening is vergrendeld en kan niet worden gewijzigd.',
   pdfAnnotReplyPlaceholder: 'Schrijf een antwoord',
   pdfAnnotSlot: 'Pen {n}: {kind}',
   pdfAnnotSlotSample: 'A',

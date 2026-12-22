@@ -111,6 +111,8 @@ export interface SavedMarkupRecord {
   createdMs: number | null
   /** the text under the quads */
   text: string
+  /** isLockedAnnot (shared/saved-annots.ts) */
+  locked?: true
 }
 
 export interface OtherAnnotRecord {
@@ -123,6 +125,8 @@ export interface OtherAnnotRecord {
   createdMs: number | null
   /** a text box's (FreeText) /Contents; absent for the other kinds */
   contents?: string
+  /** isLockedAnnot (shared/saved-annots.ts) */
+  locked?: true
 }
 
 export interface PageAnnotScan {

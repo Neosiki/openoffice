@@ -74,6 +74,42 @@ describe('note links', () => {
     expect([...memo].sort()).toEqual(['p:hl', 's:41'])
   })
 
+  it('pairs a locked note with a locked markup only: a pair is deleted as one', () => {
+    const locked: SavedNoteAnnot = {
+      pageIndex: 0,
+      objNum: 50,
+      type: 'note',
+      rect: [224, 94, 244, 112],
+      color: null,
+      author: '',
+      contents: 'kept',
+      timeMs: null,
+      inReplyTo: null,
+      locked: true,
+    }
+    const note = root({ key: 'S50', saved: locked, at: beside.at })
+    expect(findNoteLinks([{ pending: pending('hl') }, { saved: saved(40) }], [note])).toEqual([])
+    const own = { saved: { ...saved(41), locked: true as const } }
+    expect(findNoteLinks([own], [note])).toEqual([{ markup: own, note }])
+    // a thread with one locked reply counts as locked
+    const thread = root({ ...beside, key: 'Pn3', replies: [note] })
+    expect(findNoteLinks([{ saved: saved(40) }], [thread])).toEqual([])
+  })
+
+  it('leaves the memo of a locked markup with it when another is painted over', () => {
+    const under = { saved: { ...saved(41), locked: true as const } }
+    // painted further right than the locked one, so it sits closer to the memo
+    const wide = [60, 110, 223, 110, 60, 95, 223, 95]
+    for (const over of [
+      { pending: { ...pending('hl'), quads: [wide] } },
+      { saved: { ...saved(40), quads: [wide] } },
+    ])
+      expect(findNoteLinks([over, under], [beside])).toEqual([{ markup: under, note: beside }])
+    // beside the locked one, not over it: its own memo
+    const right = { pending: { ...pending('hl'), quads: [[221, 110, 223, 110, 221, 95, 223, 95]] } }
+    expect(findNoteLinks([right, under], [beside])).toEqual([{ markup: right, note: beside }])
+  })
+
   it('finds no memo without notes', () => {
     expect([...markupsWithMemo([pending('hl')], 0, [saved(40)], [])]).toEqual([])
   })

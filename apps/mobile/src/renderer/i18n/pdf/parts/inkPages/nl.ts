@@ -30,6 +30,7 @@ export const nl = {
   pdfInkPagesCountLink: 'links: {n}',
   pdfInkPagesCountOther: 'andere aantekeningen: {n}',
   pdfInkPagesCountFormField: 'formuliervelden: {n}',
+  pdfInkPagesCountLocked: 'vergrendelde aantekeningen: {n}',
   pdfInkPagesReadFailed: 'Kon de inhoud van de marge niet lezen.',
   pdfInkPagesReading: 'Marge controleren',
   pdfInkPagesNoteAdd: 'Notitiepagina erna invoegen',

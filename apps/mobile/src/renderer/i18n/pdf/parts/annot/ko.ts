@@ -11,6 +11,7 @@ export const ko = {
   pdfAnnotMarkupTitle: '표시 색',
   pdfAnnotOpenNote: '메모 열기',
   pdfAnnotFailed: '주석을 바꾸지 못했습니다.',
+  pdfAnnotLocked: '잠긴 표시라 바꿀 수 없습니다.',
   pdfAnnotReplyPlaceholder: '답글 내용',
   pdfAnnotSlot: '펜 {n}: {kind}',
   pdfAnnotSlotSample: '가',

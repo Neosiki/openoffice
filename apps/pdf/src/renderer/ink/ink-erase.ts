@@ -19,6 +19,7 @@
  *   can say how to remove it. A memo is what the mobile eraser counts as one
  *   (note-links.ts `markupsWithMemo`): a markup + note pair, or a saved markup
  *   rooting a comment thread.
+ * - A mark locked in the file (isLockedAnnot) stays, and is reported (`skippedLocked`).
  * - Saved annotations a pending delete, rewrite or move already holds are left out:
  *   they are hidden already, and what replaced them is a pending drawing.
  *
@@ -63,6 +64,8 @@ export interface ErasePlan {
   ops: Op[]
   /** A touched text highlight was skipped because it has a memo */
   skippedMemo: boolean
+  /** A touched mark was skipped because it is locked in the file */
+  skippedLocked: boolean
   /** A rewrite redraws another app's strokes (the once-per-document notice) */
   redrawsOthers: boolean
   /** An annotation with replies went whole although some of its strokes were not touched */
@@ -167,6 +170,7 @@ export const savedDrawnOf = (a: SavedEditableAnnot): SavedDrawnAnnot => ({
   type: a.type,
   rect: a.rect,
   ...(a.type === 'freetext' ? { contents: a.text } : {}),
+  ...(a.locked ? { locked: true } : {}),
 })
 
 type Box = readonly [number, number, number, number]
@@ -262,6 +266,7 @@ export function planErase(ctx: EraseContext, trail: readonly number[]): ErasePla
   const plan: ErasePlan = {
     ops: [],
     skippedMemo: false,
+    skippedLocked: false,
     redrawsOthers: false,
     deletedWhole: false,
     replacedDrawings: [],
@@ -331,6 +336,10 @@ export function planErase(ctx: EraseContext, trail: readonly number[]): ErasePla
     plan.ops.push({ op: 'removeMarkup', id })
   }
   for (const [a, touched] of hitSaved) {
+    if (a.locked) {
+      plan.skippedLocked = true
+      continue
+    }
     const keep = a.type === 'ink' ? untouched(a.paths, touched) : []
     if (a.type !== 'ink' || keep.length === 0 || a.hasReplies) {
       plan.ops.push({ op: 'deleteSavedAnnot', annot: savedDrawnOf(a) })
@@ -345,6 +354,11 @@ export function planErase(ctx: EraseContext, trail: readonly number[]): ErasePla
     if (!a.ours) plan.redrawsOthers = true
   }
   for (const m of hitSavedMarkups) {
+    // before the memo: that notice says how to delete one, which a locked one refuses
+    if (m.locked) {
+      plan.skippedLocked = true
+      continue
+    }
     if (ctx.memo.has(`s:${m.objNum}`)) {
       plan.skippedMemo = true
       continue

@@ -427,15 +427,8 @@ describe('margin widths and the grown page geometry', () => {
   it('computes the same widths as the save code (page-margin.ts)', () => {
     expect([...MARGIN_STEPS]).toEqual([...MAIN_MARGIN_STEPS])
     for (const step of MARGIN_STEPS) {
-      for (const side of ['right', 'bottom'] as const) {
-        for (const shown of [
-          { width: 400, height: 500 },
-          { width: 595.28, height: 841.89 },
-          { width: 0.01, height: 30000 },
-        ]) {
-          expect(marginAmountForStep(step, side, shown)).toBe(mainMarginAmount(step, side, shown))
-        }
-      }
+      for (const width of [400, 595.28, 0.01, 30000])
+        expect(marginAmountForStep(step, width)).toBe(mainMarginAmount(step, width))
     }
   })
 
@@ -546,15 +539,20 @@ describe('margin ops', () => {
     expect(marginTargetPages('current', 3, [0, 3], 3)).toEqual([])
     expect(marginTargetPages('current', null, [0], 1)).toEqual([])
     expect(growMarginOps([0, 1], 'bottom', 0.25, geomOf(new Map()))).toEqual([
-      { op: 'setPageMargin', margin: { pageIndex: 0, side: 'bottom', amount: 125, edge: 'y1' } },
-      { op: 'setPageMargin', margin: { pageIndex: 1, side: 'bottom', amount: 125, edge: 'y1' } },
+      { op: 'setPageMargin', margin: { pageIndex: 0, side: 'bottom', amount: 100, edge: 'y1' } },
+      { op: 'setPageMargin', margin: { pageIndex: 1, side: 'bottom', amount: 100, edge: 'y1' } },
     ])
   })
 
   it('takes the shown size of a turned page (its pending rotation)', () => {
-    expect(growMarginOps([0], 'right', 0.5, geomOf(new Map([[0, 90]])))).toEqual([
-      { op: 'setPageMargin', margin: { pageIndex: 0, side: 'right', amount: 250, edge: 'y2' } },
-    ])
+    // 500 wide as shown, right and bottom alike
+    for (const [side, edge] of [
+      ['right', 'y2'],
+      ['bottom', 'x2'],
+    ] as const)
+      expect(growMarginOps([0], side, 0.5, geomOf(new Map([[0, 90]])))).toEqual([
+        { op: 'setPageMargin', margin: { pageIndex: 0, side, amount: 250, edge } },
+      ])
   })
 
   const facts = (saved: SavedPageAnnots | null, extra: Partial<PageMarginFacts> = {}) =>
@@ -1103,7 +1101,7 @@ describe('margin ops', () => {
     s.dispatch([...add.ops])
     // changing it again still drops the saved one, and removing it leaves the original page
     expect(planMarginGrow([0], 'bottom', 1, s.getSnapshot(), file).ops[0]).toMatchObject({
-      margin: { amount: 500, removeSaved: true },
+      margin: { amount: 400, removeSaved: true },
     })
     const gone = { pageIndex: 0, remove: true, originalBox: [0, 0, 400, 500] }
     expect(remove().ops).toEqual([{ op: 'setPageMargin', margin: gone }])
@@ -1228,9 +1226,9 @@ describe('add margin', () => {
     click('pdf-ink-margin-step-1')
     click('pdf-ink-margin-apply')
     expect([...(edit.store.getSnapshot().margins ?? [])]).toEqual([
-      [0, { pageIndex: 0, side: 'bottom', amount: 500, edge: 'y1' }],
-      // turned a quarter: 400 points tall as shown, its right edge at the bottom
-      [1, { pageIndex: 1, side: 'bottom', amount: 400, edge: 'x2' }],
+      [0, { pageIndex: 0, side: 'bottom', amount: 400, edge: 'y1' }],
+      // turned a quarter: 500 points wide as shown, its right edge at the bottom
+      [1, { pageIndex: 1, side: 'bottom', amount: 500, edge: 'x2' }],
     ])
   }, 60_000)
 
@@ -1480,7 +1478,7 @@ describe('an unsaved margin changed for another', () => {
       expect(await edit.services.saveNow(), toasts.join('\n')).toBe(true)
     })
     const saved = await savedPageOf(fake.saved.at(-1)!)
-    expect(saved.box).toEqual([0, -125, 400, 500])
+    expect(saved.box).toEqual([0, -100, 400, 500])
     expect(saved.rects).toHaveLength(1)
     expect(saved.rects[0]![2]).toBeLessThan(400)
   }, 90_000)
@@ -1837,13 +1835,13 @@ describe('remove margin', () => {
     click('pdf-ink-margin-apply')
     expect(q('pdf-ink-margin-remove-dialog')).toBeNull()
     const { width, height } = pageBoxSize(host, 0)
-    expect(height / width).toBeCloseTo(750 / 400, 5)
+    expect(height / width).toBeCloseTo(700 / 400, 5)
     expect(q('pdf-ink-margin-edge-0')?.dataset.sides).toBe('bottom')
     await act(async () => {
       expect(await edit.services.saveNow(), toasts.join('\n')).toBe(true)
     })
     const saved = await savedPageOf(fake.saved.at(-1)!)
-    expect(saved).toEqual({ box: [0, -250, 400, 500], rotate: 0, rects: [] })
+    expect(saved).toEqual({ box: [0, -200, 400, 500], rotate: 0, rects: [] })
     // the first size is still the one to go back to
     const read = await loadSavedMargins(edit.services, edit.getModel())
     expect(read.get(0)?.originalBox?.mediaBox).toEqual([0, 0, 400, 500])

@@ -29,6 +29,7 @@ export const th = {
   pdfInkPagesCountLink: 'ลิงก์: {n}',
   pdfInkPagesCountOther: 'คำอธิบายประกอบอื่น: {n}',
   pdfInkPagesCountFormField: 'ช่องแบบฟอร์ม: {n}',
+  pdfInkPagesCountLocked: 'คำอธิบายประกอบที่ถูกล็อก: {n}',
   pdfInkPagesReadFailed: 'อ่านสิ่งที่อยู่ในระยะขอบไม่ได้',
   pdfInkPagesReading: 'กำลังตรวจระยะขอบ',
   pdfInkPagesNoteAdd: 'แทรกหน้าโน้ตถัดไป',

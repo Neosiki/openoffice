@@ -27,6 +27,7 @@ import { LassoMenu } from '../lasso/LassoMenu'
 import {
   canRotateSelection,
   copySelection,
+  holdsOnlyLocked,
   isEmptySelection,
   lassoClipboard,
   lassoSelection,
@@ -154,8 +155,10 @@ function useLasso(ctx: PdfFeatureContext): InkToolChrome {
   }
 
   const pick = (pageIndex: number, loop: readonly number[]) => {
-    const keys = pickLasso(pageOf(pageIndex), loop)
+    const page = pageOf(pageIndex)
+    const keys = pickLasso(page, loop)
     setPicked(keys.length > 0 ? { pageIndex, keys: new Set(keys) } : null)
+    if (keys.length === 0 && holdsOnlyLocked(page, loop)) services.showToast(t('pdfAnnotLocked'))
   }
 
   const onLoop = (pageIndex: number, loop: number[]) => {

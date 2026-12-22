@@ -29,6 +29,7 @@ export const pt = {
   inkTextUndrawable: 'Esta fonte não tem alguns caracteres. Escolha outra fonte ou remova-os.',
   inkRedrawOthers: 'A escrita feita em outros apps ficará com aparência um pouco diferente.',
   inkMemoSkip: 'Para remover uma marcação com nota, clique nela e exclua.',
+  inkLocked: 'Esta anotação está bloqueada e não pode ser alterada.',
   inkRepliedWhole: 'A escrita com respostas é sempre excluída inteira.',
   inkRewriteSkipped:
     'Não foi possível salvar as alterações de escrita na página {pages}; elas ficaram como estavam',

@@ -42,7 +42,7 @@ export type RemoveMarginResult =
   /** not-expanded: no record on the page; box-changed: the MediaBox is no longer /Expanded */
   | { ok: false; reason: 'not-expanded' | 'box-changed' }
 
-/** Margin widths the screen offers, as a share of the shown page width (right) or height (bottom) */
+/** Margin widths the screen offers, as a share of the shown page width, on either side */
 export const MARGIN_STEPS = [0.25, 0.5, 1] as const
 export type MarginStep = (typeof MARGIN_STEPS)[number]
 
@@ -63,17 +63,11 @@ const EXPANDED = PDFName.of('Expanded')
 const round2 = (v: number): number => Math.round(v * 100) / 100
 
 /**
- * The margin in points for one of MARGIN_STEPS. `shown` is the page size as
- * displayed (after /Rotate): a right margin takes its width, a bottom margin its
- * height. Rounded to a hundredth and kept within (0, 14400].
+ * The margin in points for one of MARGIN_STEPS, right or bottom. `shownWidth` is the page
+ * width as displayed (after /Rotate). Rounded to a hundredth and kept within (0, 14400].
  */
-export function marginAmountForStep(
-  step: MarginStep,
-  side: PageMarginSide,
-  shown: { width: number; height: number },
-): number {
-  const base = side === 'right' ? shown.width : shown.height
-  return Math.min(MAX_MARGIN, Math.max(0.01, round2(base * step)))
+export function marginAmountForStep(step: MarginStep, shownWidth: number): number {
+  return Math.min(MAX_MARGIN, Math.max(0.01, round2(shownWidth * step)))
 }
 
 function readBoxValue(page: PDFPage, value: PDFObject | undefined): PdfBox | null {

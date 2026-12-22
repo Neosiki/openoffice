@@ -29,6 +29,7 @@ export const ko = {
   inkTextUndrawable: '이 글꼴에 없는 글자가 있습니다. 다른 글꼴을 고르거나 그 글자를 빼 주세요.',
   inkRedrawOthers: '다른 앱에서 쓴 필기는 모양이 조금 바뀝니다.',
   inkMemoSkip: '메모가 달린 형광펜은 눌러서 지우세요.',
+  inkLocked: '잠긴 표시라 바꿀 수 없습니다.',
   inkRepliedWhole: '답글이 달린 필기는 통째로 지워집니다.',
   inkRewriteSkipped: '{pages}페이지의 필기 고침을 저장하지 못해 원래대로 두었습니다',
   inkTextBoxSkipped: '{pages}페이지의 주석 글상자를 저장하지 못했습니다',

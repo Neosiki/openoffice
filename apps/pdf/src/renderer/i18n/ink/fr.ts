@@ -30,6 +30,7 @@ export const fr = {
     'Cette police ne contient pas certains caractères. Choisissez une autre police ou retirez-les.',
   inkRedrawOthers: 'L’écriture faite dans d’autres applications changera légèrement d’aspect.',
   inkMemoSkip: 'Pour supprimer un surlignage avec une note, cliquez dessus puis supprimez-le.',
+  inkLocked: 'Cette annotation est verrouillée et ne peut pas être modifiée.',
   inkRepliedWhole: 'L’écriture qui a reçu des réponses est toujours supprimée en entier.',
   inkRewriteSkipped:
     'Les modifications d’écriture de la page {pages} n’ont pas pu être enregistrées et sont restées telles quelles',

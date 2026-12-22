@@ -9,6 +9,7 @@
 // - Never touched: signatures (marked or bound to a signature field), text boxes, notes, links,
 //   form fields and page content (none of them is in the stroke list), and a text highlight
 //   carrying a memo: it is skipped and reported (`skippedMemo`), since only its strip deletes it.
+//   What is locked in the file is skipped and reported the same way (`skippedLocked`).
 // - A pending drawing losing some strokes or parts is replaced by one drawing of what is left
 //   (a cut shape becomes ballpoint ink). A saved annotation losing all of it is deleted; losing
 //   some of it is rewritten with what is left (`rewriteSavedAnnot`, author and date kept), which
@@ -49,7 +50,7 @@ import {
 } from '../../../../../../../../pdf/src/shared/saved-annots'
 import type { EditSnapshot, Op } from '../../../edit/types'
 import { pageThreads } from '../../annot/noteOps'
-import type { MarkupMatch } from '../../annot/markupOps'
+import { isLockedMarkup, type MarkupMatch } from '../../annot/markupOps'
 import { inkStrokeTargets, type InkStrokeItem } from '../layer/inkItems'
 
 /** The key of a text markup in `EraseWorld.memo` (note-links.ts). */
@@ -89,6 +90,8 @@ export interface ErasePlan {
   readonly ops: Op[]
   /** A touched text highlight was left because it carries a memo. */
   readonly skippedMemo: boolean
+  /** The trail went over something locked in the file, which stays. */
+  readonly skippedLocked: boolean
   /** A rewrite redraws another app's handwriting (the once-per-document notice). */
   readonly redrawsOthers: boolean
   /** An annotation with replies went whole although some of it was not touched. */
@@ -279,9 +282,11 @@ export function planInkErase(
   const ops: Op[] = []
   const replacedDrawings: { from: DrawingInput; to: DrawingInput }[] = []
   let skippedMemo = false
+  let skippedLocked = false
   let redrawsOthers = false
   let deletedWhole = false
-  if (trail.length < 3) return { ops, skippedMemo, redrawsOthers, deletedWhole, replacedDrawings }
+  if (trail.length < 3)
+    return { ops, skippedMemo, skippedLocked, redrawsOthers, deletedWhole, replacedDrawings }
 
   // every stroke of an owner, so what is left can be written again
   const owners = new Map<string, Owner>()
@@ -301,6 +306,10 @@ export function planInkErase(
     (item) => eraserTakes(options.filter, item) && overlaps(itemBox(item), reach),
   )
   const touch = (item: InkStrokeItem, left: Kept[]) => {
+    if (item.saved?.locked) {
+      skippedLocked = true
+      return
+    }
     const owner = owners.get(ownerKey(item))!
     owner.left[owner.items.indexOf(item)] = left
   }
@@ -392,6 +401,10 @@ export function planInkErase(
   }
 
   for (const [key, m] of hitMarkups) {
+    if (isLockedMarkup(m)) {
+      skippedLocked = true
+      continue
+    }
     if (world.memo.has(key)) {
       skippedMemo = true
       continue
@@ -402,5 +415,5 @@ export function planInkErase(
         : { op: 'deleteSavedAnnot', annot: m.saved },
     )
   }
-  return { ops, skippedMemo, redrawsOthers, deletedWhole, replacedDrawings }
+  return { ops, skippedMemo, skippedLocked, redrawsOthers, deletedWhole, replacedDrawings }
 }

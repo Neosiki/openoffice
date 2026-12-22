@@ -30,6 +30,7 @@ export const pl = {
     'W tej czcionce brakuje niektórych znaków. Wybierz inną czcionkę lub usuń te znaki.',
   inkRedrawOthers: 'Pismo z innych aplikacji będzie wyglądać nieco inaczej.',
   inkMemoSkip: 'Aby usunąć zakreślenie z notatką, kliknij je i usuń.',
+  inkLocked: 'Ta adnotacja jest zablokowana i nie można jej zmienić.',
   inkRepliedWhole: 'Pismo z odpowiedziami jest zawsze usuwane w całości.',
   inkRewriteSkipped:
     'Nie udało się zapisać zmian pisma na stronie {pages}; pozostawiono je bez zmian',

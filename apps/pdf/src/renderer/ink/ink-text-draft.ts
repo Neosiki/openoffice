@@ -23,6 +23,7 @@ import {
   textBoxEditView,
   textBoxesOnPage,
   uprightRect,
+  type TextBoxEdit,
   type TextBoxItem,
   type TextBoxStyle,
 } from './ink-textbox'
@@ -214,8 +215,8 @@ export interface InkDraftEdit {
   ops: Op[]
   /** Another app's box is redrawn this app's way (the once-per-document notice) */
   redrawsOthers: boolean
-  /** A saved box with replies cannot be rewritten */
-  refused?: 'has-replies'
+  /** As TextBoxEdit.refused */
+  refused?: TextBoxEdit['refused']
 }
 
 /** The edit that puts what is typed into the document; a box that is gone is added again */

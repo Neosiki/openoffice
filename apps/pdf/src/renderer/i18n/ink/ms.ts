@@ -29,6 +29,7 @@ export const ms = {
   inkTextUndrawable: 'Fon ini tiada beberapa aksara. Pilih fon lain atau buang aksara itu.',
   inkRedrawOthers: 'Tulisan tangan daripada aplikasi lain akan kelihatan sedikit berbeza.',
   inkMemoSkip: 'Untuk membuang serlahan bernota, klik padanya dan padam.',
+  inkLocked: 'Anotasi ini dikunci dan tidak boleh diubah.',
   inkRepliedWhole: 'Tulisan tangan yang mempunyai balasan sentiasa dipadam sepenuhnya.',
   inkRewriteSkipped:
     'Perubahan tulisan pada halaman {pages} tidak dapat disimpan dan dibiarkan seperti asal',

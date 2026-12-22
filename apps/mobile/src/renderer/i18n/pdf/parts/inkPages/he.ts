@@ -29,6 +29,7 @@ export const he = {
   pdfInkPagesCountLink: 'קישורים: {n}',
   pdfInkPagesCountOther: 'הערות אחרות: {n}',
   pdfInkPagesCountFormField: 'שדות טופס: {n}',
+  pdfInkPagesCountLocked: 'סימונים נעולים: {n}',
   pdfInkPagesReadFailed: 'לא ניתן לקרוא את מה שבשוליים.',
   pdfInkPagesReading: 'בודקים את השוליים',
   pdfInkPagesNoteAdd: 'הוספת עמוד פתקים אחרי',
