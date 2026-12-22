@@ -53,6 +53,8 @@ enum Health {
     Mute,
     /// Gives a moment of sound each time, and then ends, or just stands still.
     Dying,
+    /// Opens and gives nothing but zeros: a virtual cable, or one that is switched off.
+    Zeros,
 }
 
 struct Mic {
@@ -88,9 +90,12 @@ struct World {
     phone: bool,
     eventful: bool,
     t: i64,
-    /// The note, in milliseconds.
+    /// The note, in milliseconds, and how much of it is more than zeros.
     ms: i64,
+    real: i64,
+    /// Zeros that are sound only if more follows, and the stream they came from.
     waiting: i64,
+    waits: u64,
     streams: Vec<Stream>,
     mics: Vec<Mic>,
     /// Another app has the microphone: zeros come.
@@ -130,7 +135,9 @@ impl World {
             eventful: true,
             t: 0,
             ms: 0,
+            real: 0,
             waiting: 0,
+            waits: 0,
             streams: vec![],
             mics: vec![],
             taken: false,
@@ -203,6 +210,9 @@ impl World {
                 self.t
             );
         }
+        // Nobody closes a stream the machine has forgotten.
+        let open = self.streams.iter().filter(|s| !s.dead).count();
+        assert!(!keep_current || open <= 1, "a third stream is opened");
         // One tried beside another, which has its own waits, may have to take over at once.
         if !keep_current {
             self.asked.insert(wanted, self.t);
@@ -242,11 +252,13 @@ impl World {
         self.somebody_is_heard();
     }
 
-    /// While one microphone works and nobody holds it, sound comes before long. After a call whose
-    /// end was not told only the best one is asked for, and this does not hold.
+    /// While one microphone works and nobody holds it, sound comes before long, be it zeros where no
+    /// other one works. After a call whose end was not told only the best one is asked for, and this
+    /// does not hold.
     fn somebody_is_heard(&mut self) {
         let rests = matches!(self.m.state(), State::Paused | State::Asking);
-        let works = |m: &Mic| m.there && m.health == Health::Good && m.still_until <= self.t;
+        let gives = |h| matches!(h, Health::Good | Health::Zeros);
+        let works = |m: &Mic| m.there && gives(m.health) && m.still_until <= self.t;
         if rests || self.taken || self.untold || self.list_due || !self.mics.iter().any(works) {
             self.well_since = self.t;
         }
@@ -268,22 +280,32 @@ impl World {
             let works = mic.there && mic.still_until <= t && mic.health != Health::Mute;
             s.told && !s.dead && works && t - STEP >= s.ready && t <= s.ends
         };
-        let numbers: Vec<u64> = (self.streams.iter())
+        let pieces: Vec<(u64, bool)> = (self.streams.iter())
             .filter(|s| gives(s, &self.mics))
-            .map(|s| s.number)
+            .map(|s| (s.number, self.mics[s.mic].health == Health::Zeros))
             .collect();
-        for number in numbers {
-            match self.m.sound(number, at(t), STEP, self.taken) {
+        for (number, mute) in pieces {
+            let zeros = self.taken || mute;
+            match self.m.sound(number, at(t), STEP, zeros) {
                 Take::No => self.waiting = 0,
-                Take::Wait => self.waiting += STEP,
+                Take::Wait => {
+                    self.waiting += STEP;
+                    self.waits = number;
+                }
                 Take::Yes { skip_ms } => {
+                    // Another stream's are forgotten with the break between the two.
+                    let hole = self.last.map_or(0, |last| t - STEP - last);
+                    if number != self.waits && hole > self.limits.skip_ms {
+                        self.waiting = 0;
+                    }
                     let more = std::mem::take(&mut self.waiting) + STEP - skip_ms;
                     self.hole_before(t - more);
                     self.ms += more;
+                    self.real += if zeros { 0 } else { more };
                     self.last = Some(t);
                     self.news = t;
                     let samples = self.ms as u64 * PER_MS;
-                    self.m.recorded(at(t), samples, self.taken, true);
+                    self.m.recorded(at(t), samples, zeros, true);
                 }
             }
             self.obey();
@@ -355,9 +377,9 @@ impl World {
                 self.note(format!("{} stands still", IDS[i]));
             }
             4 | 5 => {
-                use Health::{Broken, Dying, Good, Mute};
+                use Health::{Broken, Dying, Good, Mute, Zeros};
                 self.mics[i].health =
-                    [Good, Good, Good, Broken, Mute, Dying][self.random.below(6) as usize];
+                    [Good, Good, Good, Broken, Mute, Dying, Zeros][self.random.below(7) as usize];
                 self.note(format!("{} is {:?}", IDS[i], self.mics[i].health));
             }
             6 | 7 if self.m.state() != State::Paused => {
@@ -526,6 +548,109 @@ fn a_dying_microphone_costs_little_while_another_one_works() {
         }
         let share = w.ms as f64 / w.t as f64;
         assert!(share > least, "{dying:?}: {share}");
+        w.finish();
+    }
+}
+
+/// The one the person or the system wants breaks off now and then, twice or more in a moment. The
+/// others open well and give nothing.
+#[test]
+fn a_hiccup_does_not_leave_the_recording_with_zeros() {
+    let (mut chosen, mut default) = (0, 0);
+    for seed in 1..=60 {
+        let mut w = World::new(seed);
+        w.eventful = false;
+        // Where none was chosen it is the default.
+        let wanted = if seed % 3 == 0 { 1 } else { 0 };
+        *(if wanted == 0 {
+            &mut chosen
+        } else {
+            &mut default
+        }) += 1;
+        for i in 0..3 {
+            if i != wanted {
+                w.mics[i].health = Health::Zeros;
+            }
+        }
+        let mut well_at = 0;
+        let mut ill_at = 20_000;
+        while w.t < 60 * 60_000 {
+            if w.t >= ill_at {
+                w.mics[wanted].health = Health::Dying;
+                let running = w.streams.iter_mut().filter(|s| s.mic == wanted);
+                running.for_each(|s| s.ends = w.t);
+                well_at = w.t + 1_000 + w.random.below(8_000);
+                ill_at = w.t + 60_000 + w.random.below(600_000);
+            }
+            if w.t >= well_at {
+                w.mics[wanted].health = Health::Good;
+            }
+            w.step();
+        }
+        let share = w.real as f64 / w.t as f64;
+        assert!(share > 0.95, "seed {seed}: {share}\n{}", w.log.join("\n"));
+        // One that failed instead of dying leaves zeros for the ten seconds until the notice, and
+        // they are told. What else it does not hear is a break.
+        let zeros = w.ms - w.real;
+        assert!(zeros < 90_000, "seed {seed}: {zeros}\n{}", w.log.join("\n"));
+        w.finish();
+    }
+    assert!(chosen > 10 && default > 10);
+}
+
+/// The one that was heard does not open any more, or does not answer, and nobody speaks into the
+/// others yet. Then come breaks of every kind.
+#[test]
+fn breaks_among_zeros_do_not_take_away_the_one_that_opens() {
+    for seed in 1..=60 {
+        let mut w = World::new(seed);
+        w.eventful = false;
+        while w.t < 20_000 {
+            w.step();
+        }
+        let heard = w.streams[0].mic;
+        let ill = [Health::Broken, Health::Mute][w.random.below(2) as usize];
+        for i in 0..3 {
+            w.mics[i].health = if i == heard { ill } else { Health::Zeros };
+        }
+        // Often there is only one other.
+        w.mics[(heard + 1) % 3].there = w.random.one_in(3);
+        w.tell_list();
+        w.streams[0].ends = w.t;
+        let mut next = w.t + 40_000;
+        let since = w.t;
+        let mut paused = 0;
+        while w.t < since + 30 * 60_000 {
+            w.step();
+            if w.t < next {
+                continue;
+            }
+            next = w.t + 20_000 + w.random.below(120_000);
+            match w.random.below(3) {
+                0 => {
+                    w.event(Event::Pause);
+                    for _ in 0..50 {
+                        w.step();
+                    }
+                    paused += 1_000;
+                    w.rest.1 += 1;
+                    w.event(Event::Resume);
+                }
+                1 => {
+                    let ms = 11_000 + w.random.below(20_000);
+                    w.t += ms;
+                    paused += ms;
+                    w.rest.0 += ms;
+                    w.rest.1 += 1;
+                    w.rests(w.t - ms);
+                }
+                _ => w.streams.iter_mut().for_each(|s| s.ends = w.t / 40 * 40),
+            }
+        }
+        // Where another one is wanted, the one that was heard has to fail again in every break before
+        // zeros count.
+        let share = (w.ms - w.real) as f64 / (w.t - since - paused) as f64;
+        assert!(share > 0.85, "seed {seed}: {share}\n{}", w.log.join("\n"));
         w.finish();
     }
 }

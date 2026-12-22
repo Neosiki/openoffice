@@ -41,7 +41,9 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use crate::clock::{Now, from_iso, to_iso};
 use crate::disk::{Disk, Handle, Lock, Real};
 use crate::formats::RATES;
-use crate::machine::{ClosedBreak, Command, Event, Limits, Machine, Notice, Platform, Saved, Take};
+use crate::machine::{
+    ClosedBreak, Command, Event, Limits, Machine, Notice, Platform, Saved, Take, is_rest,
+};
 use crate::mixer::Mixer;
 pub use crate::mixer::Pcm;
 use crate::opus_file::OpusWriter;
@@ -53,6 +55,8 @@ use crate::{Error, PER_MS, RATE, Result};
 /// Time between two syncs. With the half second a page waits and the sync's
 /// own time this stays within the five seconds a power cut may cost.
 const SYNC_EVERY_MS: i64 = 4_000;
+/// The same while something is being missed and nothing changes.
+const SIGN_OF_LIFE_MS: i64 = 60_000;
 /// How long a failed write waits before the next try.
 const RETRY_MS: i64 = 500;
 /// Encoded sound kept while the disk does not take it: about a quarter hour.
@@ -311,6 +315,18 @@ impl Recorder {
     /// while another recorder is alive in it, [`Error::Locked`] while another
     /// program holds one of its files: then try again.
     pub fn resume(dir: &Path, options: &Options, why: Reason, now: Now) -> Result<Self> {
+        Self::resume_seen(dir, options, why, None, now)
+    }
+
+    /// The same for one that somebody heard of: `seen` is the wall clock then.
+    /// Without it only its last write to `session.json` says that it was alive.
+    pub fn resume_seen(
+        dir: &Path,
+        options: &Options,
+        why: Reason,
+        seen: Option<i64>,
+        now: Now,
+    ) -> Result<Self> {
         let lock = Lock::take(dir)?;
         let opened = session::open(dir)?;
         let sounds: Vec<Sound> = opened
@@ -331,11 +347,14 @@ impl Recorder {
         let went_on = (session.open_gap).take_if(|g| duration_ms > g.at_ms);
         if let Some(gap) = went_on {
             session.state = State::Recording;
-            // What is written down from before that break is not counted again.
-            if from_iso(&gap.since).is_some() {
-                session.sound_until = Some(gap.since);
+            let missed = session::missed_in(dir, &sounds, duration_ms, &gap);
+            // What is written down from before the sound behind it is not counted again.
+            if let Some(since) = from_iso(&gap.since) {
+                let length_ms = missed.as_ref().map_or(0, |g| g.length_ms as i64);
+                session.sound_until = Some(to_iso(since + length_ms));
                 session.duration_ms = gap.at_ms;
             }
+            session.gaps.extend(missed);
         }
         // The file says which time belonged to which place; what was recorded
         // since then, or lost since then, moves it.
@@ -347,6 +366,7 @@ impl Recorder {
             .or_else(|| session::last_written(dir, &sounds))
             .map_or(now.wall_ms, |t| t.min(now.wall_ms));
         let at_wall = |wall_ms: i64| now.earlier((now.wall_ms - wall_ms).max(0));
+        let alive = seen.or_else(|| session::written(dir, session::FILE));
         let saved = Saved {
             samples,
             state: session.state,
@@ -365,6 +385,7 @@ impl Recorder {
                 .and_then(|g| Some((g.reason.clone(), at_wall(from_iso(&g.since)?)))),
             last_sound: at_wall(last_wall),
             why,
+            alive: at_wall(alive.unwrap_or(last_wall)),
             confirm_from: session.confirm_from_ms.map(|ms| (ms * PER_MS).min(samples)),
         };
         let machine = Machine::resume(
@@ -671,7 +692,9 @@ impl Recorder {
         };
         let changed = self.said.as_ref() != Some(&said);
         let due = now.boot_ms >= self.sync_at && self.synced != self.file.len;
-        if !changed && !due {
+        let misses = (session.open_gap.as_ref()).is_some_and(|g| !is_rest(&g.reason));
+        let lives = misses && now.boot_ms >= self.sync_at - SYNC_EVERY_MS + SIGN_OF_LIFE_MS;
+        if !changed && !due && !lives {
             return None;
         }
         let Some(sound) = self.file.file.as_ref().and_then(|f| f.twin().ok()) else {

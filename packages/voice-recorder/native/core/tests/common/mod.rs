@@ -60,6 +60,9 @@ pub struct Rig {
     pub tolerant: bool,
     /// The last `Open`.
     pub number: u64,
+    /// When there was sound last, and when `session.json` was written.
+    pub heard_at: i64,
+    pub said_at: i64,
 }
 
 impl Rig {
@@ -79,6 +82,8 @@ impl Rig {
             done: None,
             tolerant: false,
             number: 0,
+            heard_at: t,
+            said_at: t,
         };
         r.poll();
         r
@@ -100,6 +105,7 @@ impl Rig {
             let done = job.run();
             assert!(done.is_ok() || self.tolerant, "{done:?}");
             self.jobs += 1;
+            self.said_at = self.t;
             self.synced = sound_files(&self.dir)
                 .into_iter()
                 .map(|p| (p.clone(), fs::metadata(&p).unwrap().len()))
@@ -113,6 +119,7 @@ impl Rig {
             self.t += 10;
             let x: Vec<f32> = (self.given..self.given + 480).map(voice).collect();
             self.given += 480;
+            self.heard_at = self.t;
             self.rec
                 .push(self.number, Pcm::F32(&x), 48_000, 1, now(self.t));
             if i % 10 == 0 {
@@ -158,6 +165,19 @@ impl Rig {
             _ => None,
         };
         self.commands.iter().filter_map(notice).collect()
+    }
+
+    /// The recorder is gone, and its files are as old as this clock says.
+    pub fn dies(self) {
+        let (dir, heard_at, said_at) = (self.dir.clone(), self.heard_at, self.said_at);
+        drop(self);
+        let age = |path: PathBuf, t: i64| {
+            let ms = std::time::Duration::from_millis(now(t).wall_ms as u64);
+            let file = fs::File::options().write(true).open(path).unwrap();
+            file.set_modified(std::time::UNIX_EPOCH + ms).unwrap();
+        };
+        age(sound_files(&dir).pop().unwrap(), heard_at);
+        age(dir.join("session.json"), said_at);
     }
 
     pub fn call(&mut self, ms: i64) {
@@ -223,12 +243,16 @@ pub fn assert_is_input(got: &[f32], from: u64) {
     }
 }
 
+/// Everything is as old in the copy.
 pub fn copy_dir(from: &Path, to: &Path) {
     fs::create_dir_all(to.join("audio")).unwrap();
-    for p in sound_files(from) {
-        fs::copy(&p, to.join("audio").join(p.file_name().unwrap())).unwrap();
-    }
-    if from.join("session.json").exists() {
-        fs::copy(from.join("session.json"), to.join("session.json")).unwrap();
+    let mut files = sound_files(from);
+    files.push(from.join("session.json"));
+    for path in files.iter().filter(|p| p.exists()) {
+        let copy = to.join(path.strip_prefix(from).unwrap());
+        fs::copy(path, &copy).unwrap();
+        let changed = fs::metadata(path).unwrap().modified().unwrap();
+        let file = fs::File::options().write(true).open(copy).unwrap();
+        file.set_modified(changed).unwrap();
     }
 }
