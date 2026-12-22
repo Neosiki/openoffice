@@ -1,1 +1,1 @@
-"NSMicrophoneUsageDescription" = "Mikrofon jest używany tylko podczas nagrywania notatki głosowej. Nagrania są przechowywane wyłącznie na tym urządzeniu.";
+"NSMicrophoneUsageDescription" = "Mikrofon służy do nagrywania notatek głosowych i do pokazywania poziomu dźwięku, zanim zaczniesz. Aplikacja sama nigdzie nie wysyła nagrań.";

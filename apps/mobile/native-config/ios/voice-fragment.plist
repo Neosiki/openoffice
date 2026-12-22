@@ -2,7 +2,7 @@
   <!-- Only in builds with voice notes (voice-release.json): asking for the microphone without a reason
        here ends the app, and the App Store refuses a background mode that nothing uses. -->
   <key>NSMicrophoneUsageDescription</key>
-  <string>The microphone is used only while you record a voice note. Recordings are stored on this device only.</string>
+  <string>The microphone is used to record voice notes and to show the sound level before you start. The app does not send recordings anywhere by itself.</string>
   <key>UIBackgroundModes</key>
   <array>
     <string>audio</string>

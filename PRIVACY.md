@@ -1,6 +1,6 @@
 # IeumOffice Privacy
 
-Last updated: December 21, 2026
+Last updated: December 22, 2026
 
 IeumOffice opens, edits and saves documents on your own PC. The project runs
 no server of its own: nothing is sent to IeumOffice or to its maintainers, and
@@ -760,10 +760,12 @@ Scan uses Apple's built-in VisionKit and Vision frameworks and sends nothing.
   your device storage.
 - **Microphone** (voice notes). The app
   asks for the microphone, and for notifications, when you first start a
-  recording. It records only after you start it, and goes on with the screen
-  off or in another app; on Android a notification shows this the whole time,
-  on iOS the system's microphone indicator does. Writing down what was said
-  happens on the device.
+  recording. Once you allowed it, the microphone is open while you record and
+  while the start screen shows how loud it is; nothing of the latter is kept.
+  The app records only after you start it, and goes on with the screen
+  off or in another app; on Android a notification shows this the whole time
+  if you allow notifications, on iOS the system's microphone indicator does.
+  Writing down what was said happens on the device.
 - **AI is off by default.** On a fresh installation, AI is switched off
   (**Settings → Use AI**) and all AI controls are hidden. Turning it on first
   shows what is sent and to whom, and asks you to agree. While AI is off, the

@@ -81,15 +81,25 @@ describe.each(LANGS)('in %s', (lang) => {
     saysTheSame(onIphone(lang), onIphone('en'), lang)
   })
 
-  it('says why it asks for the microphone', () => {
-    const asked = /^"NSMicrophoneUsageDescription" = "[^"]+";$/m
+  it('says why it asks for the microphone, the same on an iPhone and a Mac', () => {
+    const asked = (text: string) => /^"NSMicrophoneUsageDescription" = "([^"]+)";$/m.exec(text)![1]
     const apple = { zh: 'zh-Hans', 'zh-TW': 'zh-Hant' }[lang as string] ?? lang
-    const iphone = join(ROOT, 'native-config/ios', `${apple}.lproj/InfoPlist.voice.strings`)
-    // English stands in voice-fragment.plist.
-    if (lang !== 'en') expect(read(iphone)).toMatch(asked)
-    const mac = { zh: 'zh_CN', 'zh-TW': 'zh_TW', pt: 'pt_BR' }[lang as string] ?? lang
-    const strings = resolve(ROOT, '../shell/build/mac-info-strings', `${mac}.lproj`)
-    expect(read(strings, 'InfoPlist.strings')).toMatch(asked)
+    const native = join(ROOT, 'native-config/ios')
+    const iphone =
+      lang === 'en' // It stands in voice-fragment.plist.
+        ? /<string>(The microphone [^<]+)</.exec(read(native, 'voice-fragment.plist'))![1]
+        : asked(read(native, `${apple}.lproj/InfoPlist.voice.strings`))
+    const folders = {
+      zh: ['zh_CN'],
+      'zh-TW': ['zh_TW'],
+      pt: ['pt_BR', 'pt_PT'],
+      es: ['es', 'es_419'],
+    }
+    for (const mac of folders[lang as 'zh'] ?? [lang]) {
+      const strings = resolve(ROOT, '../shell/build/mac-info-strings', `${mac}.lproj`)
+      expect(asked(read(strings, 'InfoPlist.strings')), mac).toBe(iphone)
+    }
+    if (lang === 'en') expect(read(ROOT, '../shell/voice-packaging.cjs')).toContain(iphone)
   })
 })
 
