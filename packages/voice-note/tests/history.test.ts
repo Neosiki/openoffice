@@ -366,6 +366,48 @@ describe('the undo history', () => {
   })
 })
 
+describe('a text that was replaced by another one, which was undone', () => {
+  const half = (): VoiceNote => {
+    const note = sampleNote()
+    return { ...note, transcript: { ...note.transcript, state: 'partial', nextMs: 5_000 } }
+  }
+  const upTo = (note: VoiceNote, nextMs: number, turns = note.transcript.turns): VoiceNote => ({
+    ...note,
+    transcript: { ...note.transcript, nextMs, turns },
+  })
+
+  it('is gone for good once the old one goes on, but not what was undone after that', () => {
+    const history = new NoteHistory(half())
+    const [first] = history.note.transcript.turns
+    history.edit(replaceTurnText(history.note, first!.id, '고친 글'))
+    history.edit(upTo(history.note, 60_000, [turn('new', 'a', 0, '새 글')]))
+    history.edit(replaceTurnText(history.note, 'new', '새 글.'))
+    history.undo()
+    history.undo()
+    history.undo()
+    expect(history.canRedo).toBe(true)
+    // The engine may say something else about it, and the new text is still there to go back to.
+    history.absorb({ ...history.note })
+    history.redo()
+    history.redo()
+    expect(history.note.transcript.turns.map(({ text }) => text)).toEqual(['새 글'])
+    history.markSaved()
+    history.undo()
+    history.undo()
+
+    const more = [...history.note.transcript.turns, turn('t9', 'b', 9_000, '더 들은 글')]
+    history.absorb(upTo(history.note, 12_000, more))
+    history.redo()
+    expect(history.note.transcript.turns[0]!.text).toBe('고친 글')
+    expect(history.note.transcript.turns.at(-1)!.text).toBe('더 들은 글')
+    expect(history.redo()).toBe(false)
+    // What was saved can be reached by no step any more.
+    expect(history.dirty).toBe(true)
+    history.edit(replaceTurnText(history.note, 't9', '또 고친 글'))
+    expect(history.dirty).toBe(true)
+  })
+})
+
 describe('a note of 5000 turns', () => {
   const text = '오늘 회의에서 정한 내용을 다시 한 번 확인하고 다음 주까지 보내 주세요.'
   const big = (): VoiceNote => {

@@ -123,8 +123,22 @@ export class NoteHistory {
    */
   absorb(next: VoiceNote, giveBack: GiveBack | null = null): void {
     this.open = null
+    if (next.transcript.nextMs > this.current.transcript.nextMs) this.dropWhatHadMore()
     this.current = next
     this.giveBack = giveBack ?? this.giveBack
+  }
+
+  /**
+   * A text heard again was undone, and the old one goes on from where it was. To redo the
+   * undone one would now put both side by side, so it goes, with all that was done after it.
+   */
+  private dropWhatHadMore(): void {
+    const { nextMs } = this.current.transcript
+    const last = this.future.map(({ heardMs }) => heardMs > nextMs).lastIndexOf(true)
+    if (last < 0) return
+    this.future = this.future.slice(last + 1)
+    const depth = this.past.length + this.future.length
+    if (this.savedDepth !== null && this.savedDepth > depth) this.savedDepth = null
   }
 
   undo(): boolean {
