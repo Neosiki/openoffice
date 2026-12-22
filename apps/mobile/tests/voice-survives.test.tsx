@@ -1,6 +1,6 @@
 import { act } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { bytesSource, NoteDoc, openNote, type FolderNote } from '@genoffice/voice-note'
+import { bytesSource, NoteDoc, openNote, writeNote, type FolderNote } from '@genoffice/voice-note'
 import {
   beginAnew,
   byId,
@@ -635,6 +635,34 @@ describe('a note that is opened as the app begins', () => {
     await answer()
     await until(() => text().includes('시작합시다.'))
     expect(phone.interrupted).toBe(session)
+  })
+
+  it('shows the note as it is now when an earlier opening was called off', async () => {
+    await finishedAndBroken()
+    const answer = silentRecorder()
+    await openApp()
+    await until(() => unsavedRow().includes('확인하는 중'))
+    await openFinished()
+    // Longer than an answer is waited for.
+    await settle(5_500)
+    await press('voice-back')
+    await until(() => byId('mobile-home-screen'))
+    // Another app changes the text.
+    const base = await fileOf()
+    const { transcript } = base.note
+    const turns = transcript.turns.map((turn) => ({ ...turn, text: '밖에서 고친 글.', words: [] }))
+    const chunks: Uint8Array[] = []
+    const sink = { write: async (chunk: Uint8Array) => void chunks.push(chunk.slice()) }
+    const note = { ...base.note, transcript: { ...transcript, turns } }
+    await writeNote({ note, base, sounds: new Map(), sink })
+    phone.documents.get('saved')!.bytes = new Uint8Array(Buffer.concat(chunks))
+    await answer()
+    // The home asks about the one that broke off, and opens the note with it.
+    await until(() => named('녹음 마치기'))
+    await press('녹음 마치기')
+    await until(() => byId('editor-more-btn'))
+    expect(text()).toContain('밖에서 고친 글.')
+    expect(text()).not.toContain('시작합시다.')
   })
 
   const soundsAskedFor = () => command('mobile_voice_sound').map(({ args }) => args.file)
