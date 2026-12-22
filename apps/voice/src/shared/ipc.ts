@@ -141,7 +141,8 @@ export interface NoteScreen {
   heard: Heard | null
   /**
    * "Transcribe again", complete or not. When it is complete, take it in with
-   * `withRedo` as one edit and send the draft with `tookRedo`.
+   * `withRedo` as one edit and send the draft with `tookRedo` at once: until then the
+   * app keeps it as one that nobody has seen, whatever is undone or not saved.
    */
   redo: Heard | null
   hearing: HearingState

@@ -13,7 +13,7 @@ import {
   type NoteHost,
   type VoiceNote,
 } from '../src/index'
-import { Computer, PATH, rest, tell } from './computer'
+import { Computer, forever, PATH, rest, tell } from './computer'
 import { piece, start, voices } from './heard-helpers'
 
 // An end for what never comes, not a measure: each of these runs a note many times.
@@ -86,7 +86,7 @@ const words = (first: string, second: string, whole: number) =>
     .map((at) => `${first}@${at}-${at + 4900} ${second}@${at + 5000}-${at + 9900}`)
     .join(' ')
 
-/** A note that was written down, and then again; the page has all of it and nothing is sent yet. */
+/** A note that was written down, and then again; the page has all of it and has not said so yet. */
 async function heardAgain(of: Case, compares = false) {
   const computer = new Ended()
   if (!compares) computer.cannotCompare = true
@@ -127,14 +127,17 @@ async function heardAgain(of: Case, compares = false) {
   const old = doc.now
   const taken = withRedo(old, doc.redo!)
   expect(said(taken)).toBe(newOf(of))
-  doc.dirty = true
   return { computer, doc, old, taken }
 }
 type Page = Awaited<ReturnType<typeof heardAgain>>
 
+/** What a page does as soon as it has all of a redo. Whatever the person does next comes after it. */
+const taking = (doc: NoteDoc): void =>
+  void doc.keepDraft(draftOf(withRedo(doc.now, doc.redo!)), true)
+
 const GIVEN_UP: [string, (page: Page) => Promise<unknown>][] = [
-  ['undone at once', ({ doc }) => doc.dropDraft()],
-  ['not saved, at once', ({ doc }) => doc.close()],
+  ['undone at once', ({ doc }) => (taking(doc), doc.dropDraft())],
+  ['not saved, at once', ({ doc }) => (taking(doc), doc.close())],
   [
     'undone later',
     async ({ doc, taken }) => {
@@ -190,7 +193,7 @@ describe.each(CASES)('a text heard again, of a note %s', (_, of) => {
       // Nobody has said anything about one that was not even kept.
       if (next.redo) {
         next.goOn()
-        next.dirty = true
+        taking(next)
       }
       await next.close()
       const last = await computer.openedAgain()
@@ -240,6 +243,65 @@ describe.each(CASES)('a text heard again, of a note %s', (_, of) => {
     await next.save(draftOf(next.now), PATH)
     await next.close()
     expect(said(await computer.inFile())).toBe(newOf(of).replace('wrong.', 'right.'))
+    expect(computer.folders.size).toBe(0)
+  })
+})
+
+describe('a text heard again that no page has told of', () => {
+  it.each<[string, (page: Page, changed: VoiceNote) => Promise<unknown>]>([
+    [
+      'another change is undone',
+      async ({ doc }, changed) => {
+        await doc.keepDraft(draftOf(changed), false)
+        await doc.dropDraft()
+        await doc.close()
+      },
+    ],
+    [
+      'another change is undone at once',
+      async ({ doc }) => {
+        doc.dirty = true
+        await doc.dropDraft()
+        await doc.close()
+      },
+    ],
+    [
+      'another change is not saved',
+      async ({ doc }) => {
+        doc.dirty = true
+        await doc.close()
+      },
+    ],
+    [
+      'the note is saved without it',
+      async ({ doc, old }) => {
+        await doc.save(draftOf(old), PATH)
+        doc.dirty = false
+        await doc.close()
+      },
+    ],
+  ])('is still there when %s', async (_, happens) => {
+    const page = await heardAgain({ saved: true })
+    const id = page.old.transcript.turns[0]!.id
+    await happens(page, replaceTurnText(page.old, id, '하나!'))
+    const next = await page.computer.openedAgain()
+    expect([said(next.now), next.edited]).toEqual([OLD, null])
+    expect(said(withRedo(next.now, next.redo!))).toBe(NEW)
+  })
+
+  it('is none when nobody says a word, as before', async () => {
+    const computer = new Computer()
+    computer.words = (order, told) =>
+      tell(told, [start(order.file), voices(''), piece(0, 10_000, '')])
+    const doc = await computer.open()
+    doc.goOn()
+    await rest()
+    await doc.save(draftOf(doc.saved), PATH)
+    await doc.hearAgain('en')
+    await vi.waitFor(() => expect(computer.orders).toHaveLength(2))
+    await rest()
+    expect(doc.redo).toBeNull()
+    await doc.close()
     expect(computer.folders.size).toBe(0)
   })
 })
@@ -298,6 +360,16 @@ describe('a recording that is added after a text was heard again', () => {
 })
 
 describe('the rest of a redo', () => {
+  it('is turned down also when the disk did not take the draft that told of it', async () => {
+    const { computer, doc, taken } = await heardAgain({ saved: true })
+    const { folders } = doc['host']
+    vi.spyOn(folders, 'writeDraft').mockRejectedValue(new Error('no space'))
+    await expect(doc.keepDraft(draftOf(taken), true)).rejects.toThrow('no space')
+    await doc.close()
+    const next = await computer.openedAgain()
+    expect([said(next.now), next.edited, next.redo]).toEqual([OLD, null, null])
+  })
+
   it('asks who is one person when the old text is in no file only after the save', async () => {
     const { computer, doc, taken } = await heardAgain({ saved: false }, true)
     const before = computer.compared
@@ -311,6 +383,36 @@ describe('the rest of a redo', () => {
     await rest()
     expect(computer.compared).toBe(before + 1)
     expect((await computer.inFile()).transcript.alikeRuns).toContain('again')
+  })
+
+  it.each<[string, (page: Page) => Promise<unknown>]>([
+    ['undone', ({ doc }) => doc.dropDraft()],
+    ['undone, and that was saved', ({ doc, old }) => doc.save(draftOf(old), PATH)],
+  ])('asks who is one person when it was %s, and redone', async (_, undo) => {
+    const page = await heardAgain({ saved: true }, true)
+    const { computer, doc, taken } = page
+    // The person is faster than the engine.
+    computer.compare = forever
+    await doc.keepDraft(draftOf(taken), true)
+    await rest()
+    expect(computer.comparing).toBe(1)
+    await undo(page)
+    await rest()
+    expect([said(doc.now), computer.comparing, computer.folders.size]).toEqual([OLD, 0, 0])
+
+    computer.compare = (told) => tell(told, [{ kind: 'alike', groups: [[1, 2]] }])
+    await doc.keepDraft(draftOf(taken), false)
+    await rest()
+    expect(doc.now.transcript.alikeRuns).toContain('again')
+    // Asked once, whatever else is changed.
+    const before = computer.compared
+    await doc.keepDraft(draftOf(doc.now), false)
+    await rest()
+    expect(computer.compared).toBe(before)
+    await doc.save(draftOf(doc.now), PATH)
+    doc.dirty = false
+    await doc.close()
+    expect([said(await computer.inFile()), computer.folders.size]).toEqual([NEW, 0])
   })
 
   it('goes back to a text that was stopped halfway, which can be gone on with', async () => {

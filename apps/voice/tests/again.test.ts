@@ -196,6 +196,55 @@ describe('new text that is undone', () => {
     await until('the rest', () => open.note.transcript.state === 'done')
     expect(textOf(open.note)).toBe('w0 w1 w2 w3')
     expect(textOf(doc.saved)).toBe('w0 w1 w2 w3')
+    // Redone now, both would stand side by side.
+    expect(open.getView().canRedo).toBe(false)
+    open.redoStep()
+    expect(textOf(open.note)).toBe('w0 w1 w2 w3')
+  })
+
+  it('and redone before the old one went on is alone in the note, and so is the old one', async () => {
+    const doc = await place.open({ session: await place.recorded({ seconds: 4 }) })
+    place.speech.allow(2)
+    doc.goOn()
+    await until('half of it', () => doc.saved.transcript.nextMs === 2_000)
+    await doc.stopHearing()
+    const open = shownBy(doc)
+    place.speech.word = 'again'
+    await doc.hearAgain('en')
+    place.speech.allow(4)
+    await until('the new text', () => textOf(open.note) === 'again0 again1 again2 again3')
+    open.undoStep()
+    await until('the stop', () => open.getView().hearing.kind === 'stopped')
+    place.speech.word = 'w'
+    await doc.goOnHearing()
+    open.redoStep()
+    place.speech.allow(2)
+    await until('the rest', () => textOf(doc.saved) === 'w0 w1 w2 w3')
+    expect(textOf(open.note)).toBe('again0 again1 again2 again3')
+    open.undoStep()
+    expect(textOf(open.note)).toBe('w0 w1 w2 w3')
+  })
+
+  it.each([
+    ['with a file', true],
+    ['that is not saved', false],
+  ])('and redone still asks which voices are one person, in a note %s', async (_, saved) => {
+    place.speech.voices = 2
+    // Before the engine begins: it may be done with the voices at any time.
+    place.speech.alike = [[1, 2]]
+    const { doc, open } = await whole(saved)
+    open.undoStep()
+    await until('the old text', () => doc.redo === null && doc.edited === null)
+    open.redoStep()
+    await open.writeDraft()
+    expect(textOf(doc.now)).toBe('again0 again1 again2 again3')
+    if (!saved) await doc.save(draftOf(open.note), place.file('c.voicenote'))
+    await until('the answer about the new text', () => {
+      const { alikeRuns = [], turns } = open.note.transcript
+      return alikeRuns.some((run) => turns[0]!.id.startsWith(run))
+    })
+    expect(alikeGroups(open.note)).toHaveLength(1)
+    expect(alikeGroups(doc.now)).toHaveLength(1)
   })
 })
 

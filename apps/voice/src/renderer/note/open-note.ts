@@ -157,10 +157,16 @@ export class OpenNote {
     return true
   }
   undoStep(): void {
-    if (this.history.undo()) this.stepped()
+    if (this.history.undo()) this.wentBack()
   }
   redoStep(): void {
-    if (this.history.redo()) this.stepped()
+    if (this.history.redo()) this.wentBack()
+  }
+
+  /** Another text may be shown than before, for which more was heard meanwhile. */
+  private wentBack(): void {
+    if (this.heard) absorbHeard(this.history, this.heard)
+    this.stepped()
   }
 
   private stepped(): void {
@@ -307,5 +313,7 @@ export class OpenNote {
     this.again = taken
     this.history.edit(next)
     this.stepped()
+    // At once: only from this draft the app knows that the person has seen it.
+    void this.writeDraft()
   }
 }
