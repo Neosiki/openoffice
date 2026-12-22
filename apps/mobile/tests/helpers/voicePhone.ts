@@ -306,7 +306,11 @@ export class VoicePhone {
       }
       case 'mobile_voice_begin': {
         const { session, resume } = args.what as { session: string; resume?: boolean }
-        if (resume) this.interrupted = null
+        if (resume) {
+          const { state } = this.json<{ state: string }>(`${session}/session.json`) ?? {}
+          if (state === 'finished') throw 'closed'
+          this.interrupted = null
+        }
         this.session = session
         this.metering = false
         this.status = {

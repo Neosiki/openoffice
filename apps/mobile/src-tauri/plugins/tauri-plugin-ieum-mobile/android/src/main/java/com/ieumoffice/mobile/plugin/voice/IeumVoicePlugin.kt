@@ -89,6 +89,7 @@ class IeumVoicePlugin(private val activity: Activity) : Plugin(activity) {
         this.webView = webView
         if (!available) return
         link.connect()
+        link.lookForEnd()
         // A cold start brings the activity to the front before the plugins are there to hear it.
         val visible = (activity as? LifecycleOwner)?.lifecycle?.currentState
             ?.isAtLeast(Lifecycle.State.STARTED) == true

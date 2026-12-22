@@ -129,8 +129,8 @@ function Unsaved({ service, host }: { readonly service: VoiceService; readonly h
     if (!broken) return
     setBusy(true)
     try {
-      await service.desk.resume(broken)
-      await host.createNew('voicenote')
+      if (await service.desk.resume(broken)) await host.createNew('voicenote')
+      else await open({ session: broken })
     } catch (error) {
       host.showToast({ message: t(whyNotRecording(error)), tone: 'error' })
     } finally {

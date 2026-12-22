@@ -85,6 +85,20 @@ describe('voice notes in the Android project', () => {
     ).toEqual(called)
   })
 
+  const kotlin = (name: string) =>
+    read(ANDROID, `src/main/java/com/ieumoffice/mobile/plugin/voice/${name}.kt`)
+
+  it('takes a recording that ended without the app for ended only by its own word', () => {
+    expect(kotlin('VoiceFolders')).toContain('JSONObject(told).optString("state") == "finished"')
+    // Looked at when the app begins, and settled when going on is refused, whoever asked for it.
+    expect(kotlin('IeumVoicePlugin')).toMatch(/link\.connect\(\)\s+link\.lookForEnd\(\)/)
+    const link = kotlin('RecorderLink')
+    expect(link).toMatch(/VoiceFolders\.isFinished\(context, session\)\) return@thread/)
+    const begin = link.slice(link.indexOf('fun begin('), link.indexOf('fun send('))
+    expect(begin).toContain('if (refusal == "closed") settled(session)')
+    expect(begin.indexOf('settled(session)')).toBeLessThan(begin.indexOf('done(refusal)'))
+  })
+
   it('opens sound files away from the app and the recorder', () => {
     const manifest = read(ANDROID, 'src/voice/AndroidManifest.xml')
     const service = manifest.match(/<service[^>]*VoiceSoundsService[^>]*>/)![0]

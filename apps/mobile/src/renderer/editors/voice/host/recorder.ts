@@ -183,9 +183,18 @@ export class RecordingDesk {
     return session
   }
 
-  /** Goes on with a recording that stopped without an end. */
-  async resume(session: string): Promise<void> {
-    await this.bridge.begin({ session, language: this.appLanguage(), resume: true })
+  /**
+   * Goes on with a recording that stopped without an end. False: it had one after all, which this
+   * app did not hear of. Then it is finished here as well.
+   */
+  async resume(session: string): Promise<boolean> {
+    try {
+      await this.bridge.begin({ session, language: this.appLanguage(), resume: true })
+    } catch (error) {
+      if (!(error instanceof VoiceRefusal) || error.word !== 'closed') throw error
+      await this.finishBroken(session)
+      return false
+    }
     await this.look()
   }
 
@@ -238,6 +247,7 @@ export class RecordingDesk {
   }
 
   private async write(session: string, items: readonly NoteItem[]): Promise<void> {
+    return true
     try {
       await this.folders.writeItems(session, items)
     } catch {
