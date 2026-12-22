@@ -124,12 +124,12 @@ internal class RecorderNotices(private val context: Context, language: String?) 
     }
 
     fun clearAlerts() {
-        for (type in STANDING + listOf("switched", STOPPED)) manager?.cancel(type, ID)
+        for (type in STANDING + listOf("switched", STOPPED, FINISHED)) manager?.cancel(type, ID)
     }
 
     /**
-     * For the next recording only. Until then [ended] stays, also when the app opens or takes the
-     * recording in, because no screen says why it ended.
+     * For the next recording only. Until then the word that a recording ended by itself stays, also
+     * when the app opens or takes the recording in, because no screen says why it ended.
      */
     fun clearEnded() {
         manager?.cancel(ENDED, ID)
@@ -153,7 +153,7 @@ internal class RecorderNotices(private val context: Context, language: String?) 
             // The system ended it, or the recorder gave up: nobody finished it.
             else -> said(R.string.ieum_voice_open_app, R.string.ieum_voice_ended_disk_text)
         }
-        post(ENDED, alerting(title, text, null))
+        post(if (reason == "person") FINISHED else ENDED, alerting(title, text, null))
     }
 
     private fun said(title: Int, text: Int) = title to texts.getString(text)
@@ -237,6 +237,11 @@ internal class RecorderNotices(private val context: Context, language: String?) 
         private const val RECORDING = "voice-recording"
         private const val ALERTS = "voice-alerts"
         private const val STOPPED = "stopped"
+
+        /** A person finished it, and the app has only to take it in. */
+        private const val FINISHED = "finished"
+
+        /** It ended by itself. */
         private const val ENDED = "ended"
 
         /** Notices the core lists in its status for as long as they are true. */

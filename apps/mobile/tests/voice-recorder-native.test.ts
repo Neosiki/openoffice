@@ -121,8 +121,12 @@ describe('voice notes in the Android project', () => {
     expect(kotlin('VoiceRecorderService')).toMatch(
       /fun run\(\) \{\s+\/\/ As long[\s\S]{0,500}?notices\.clearAlerts\(\)\s+notices\.clearEnded\(\)/,
     )
-    // One that nobody finished is not said to be finished.
+    // A person's own finish needs no reason. That word goes with the others, once the app has the
+    // recording: it would ask to save a note that is saved, or gone.
+    expect(body(notices, 'clearAlerts')).toContain('STOPPED, FINISHED)')
     const ended = body(notices, 'ended')
+    expect(notices).toContain('post(if (reason == "person") FINISHED else ENDED, ')
+    // One that nobody finished is not said to be finished.
     expect(ended).toMatch(/"disk" -> said\(R\.string\.ieum_voice_ended_disk,/)
     expect(ended).toMatch(/"person" -> said\(R\.string\.ieum_voice_ended,/)
     expect(ended).toMatch(/else -> said\(R\.string\.ieum_voice_open_app,/)
