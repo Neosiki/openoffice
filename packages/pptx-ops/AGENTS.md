@@ -42,6 +42,7 @@
 
 - **강조 색·문자 간격(결정 0094).** `EditRun`에 `highlight`(`null`은 없음)·`letterSpacing`(pt)이 있고, `applyEditParagraphs`는 값이 실제로 바뀐 런에만 `highlightEdited`·`letterSpacingEdited`를 세운다(문자 간격은 0.05pt 미만 차이를 같은 값으로 본다). `setFont`가 `font.highlight`·`font.letterSpacingPt`를 검증해 받는다. 시험: `tests/selection-pane-ops.test.ts`.
 - **`setElementHidden`·`renameElement`(결정 0094).** 최상위 요소의 `p:cNvPr`만 고친다. `setElementHidden`은 적용 끝에 슬라이드를 다시 읽어(`materializeSlide`) 그 슬라이드의 요소 id가 모두 바뀐다. 문서는 `prompts/ops/element.md`. 시험: 같은 파일.
+- **그룹 안쪽 도형을 옮기거나 뒤집어도 연결선이 따라간다.** `setTransform`과 `flipElements`의 `group` 경로가 `updateConnectorsForMoved`를 부른다. 뒤집기는 엔진의 `flipGroupChild`로 그룹 XML에 쓴다. 전에는 모델만 바뀌어 저장하면 사라졌다. 시험: `tests/connector-follow-group.test.ts`.
 
 ## 테스트
 
