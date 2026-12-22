@@ -153,6 +153,7 @@ export interface Pdfium {
   _FPDFPage_GetAnnot(page: number, index: number): number
   _FPDFPage_CloseAnnot(annot: number): void
   _FPDFPage_RemoveAnnot(page: number, index: number): number
+  _EPDFAnnot_GetObjectNumber(annot: number): number
   _FPDFPage_CreateAnnot(page: number, subtype: number): number
   _FPDFAnnot_SetRect(annot: number, rect: number): number
   _FPDFAnnot_SetColor(
