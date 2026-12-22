@@ -1178,7 +1178,6 @@ impl Machine {
             return;
         }
         let slept_from = now.earlier(hole);
-        self.miss_after_rest(slept_from);
         self.begin_break(Reason::Sleep, slept_from);
         let asks = hole > self.limits.long_break_ms || self.slept_long(false, now);
         let reason = self.open.as_ref().map(|b| b.reason.clone());

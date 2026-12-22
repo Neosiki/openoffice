@@ -1603,6 +1603,22 @@ fn sound_that_comes_late_after_a_pause_tells_the_two_apart_as_well() {
 }
 
 #[test]
+fn sound_from_before_the_person_went_on_does_not_move_what_is_missing_since() {
+    let mut s = Sim::computer();
+    let old = s.number;
+    s.event(Event::Pause);
+    s.silent(1_000);
+    s.event(Event::Resume);
+    s.silent(5_200);
+    let pause = (5_000, 1_000, Reason::Pause);
+    assert_eq!(s.gaps(), std::slice::from_ref(&pause));
+    // A piece of the stream from before the pause, captured in it, comes only now.
+    assert_eq!(s.m.sound(old, at(5_500), 100, false), Take::No);
+    s.record(1_000);
+    assert_eq!(s.gaps(), [pause, (5_000, 5_200, Reason::Microphone)]);
+}
+
+#[test]
 fn pausing_keeps_what_was_missing_before() {
     // Paused while there is no microphone, and ended there.
     let mut s = with_usb();
@@ -2387,7 +2403,10 @@ fn a_stand_in_that_gives_only_zeros_gives_way_to_one_that_gave_sound() {
                 .last()
                 .is_some_and(|o| matches!(o.as_deref(), Some("b" | "built-in")));
             s.zero = stands_in;
-            s.record(if stands_in { 3_000 } else { 500 });
+            let asked = s.opens.len();
+            s.record(if stands_in { 2_900 } else { 500 });
+            assert_eq!(s.opens.len(), asked);
+            s.record(100);
             if !stands_in {
                 s.lost();
             }
@@ -2482,6 +2501,44 @@ fn what_the_system_opened_again_did_not_die() {
         s.opened("usb");
         assert!(s.opens.iter().all(|o| *o == Some("usb".into())));
     }
+}
+
+#[test]
+fn what_the_system_opened_again_and_then_gave_sound_can_die() {
+    let mut s = with_usb();
+    s.record(MINUTE);
+    for _ in 0..3 {
+        assert_eq!(s.opens.iter().flatten().filter(|o| *o != "usb").count(), 0);
+        s.record(300);
+        s.event(Event::Opened {
+            number: s.number,
+            device: device("usb"),
+            restarted: true,
+        });
+        dies_after(&mut s, 300, true);
+    }
+    assert_eq!(s.opens.last(), Some(&Some("built-in".into())));
+}
+
+#[test]
+fn a_microphone_that_comes_and_goes_in_a_call_did_not_die() {
+    let mut s = with_usb();
+    s.record(MINUTE);
+    s.event(call());
+    // The end of the call is not told, and it is given back only for moments.
+    for _ in 0..4 {
+        s.silent(30_100);
+        s.record(1_000);
+        s.lost();
+    }
+    s.event(Event::InterruptionEnded);
+    s.record(1_000);
+    assert!(s.opens.len() > 4);
+    assert!(
+        s.opens.iter().all(|o| *o == Some("usb".into())),
+        "{:?}",
+        s.opens
+    );
 }
 
 #[test]
