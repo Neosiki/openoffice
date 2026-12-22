@@ -15,8 +15,9 @@
 // - An annotation with replies is picked whole and may only be moved or deleted (spec S13); other
 //   actions leave it and count it in `refused`.
 // - Text boxes are never rotated; the caller hides the rotate handle when one is picked.
-// - A saved arrow stays an arrow and a measuring line keeps its label. A comment written on a saved
-//   drawing stays with it through a rewrite (the save copies it) and never goes into a copy.
+// - A saved arrow stays an arrow and a measuring line stays one; a resize works its number out
+//   again from the new length. A comment written on a saved drawing stays with it through a
+//   rewrite (the save copies it) and never goes into a copy.
 //
 // Geometry: the transform of a gesture is an affine map of page view units at 100% (y down, the
 // page as shown, rotation applied). It is turned into PDF user space through the page geometry, so
@@ -43,6 +44,7 @@ import {
   uprightRect,
   type TextBoxItem,
 } from '../../../../../../../../pdf/src/renderer/ink/ink-textbox'
+import { formatLength, scaleOfLabel } from '../../../../../../../../pdf/src/renderer/measure'
 import type { DrawingInput } from '../../../../../../../../pdf/src/shared/ipc'
 import type {
   SavedEditableAnnot,
@@ -54,6 +56,7 @@ import { inkStrokeTargets, isArrowEnding, type InkStrokeItem } from '../layer/in
 type Rect = [number, number, number, number]
 type InkDrawing = Extract<DrawingInput, { kind: 'ink' }>
 type FreeTextDrawing = Extract<DrawingInput, { kind: 'freetext' }>
+type MeasureDrawing = Extract<DrawingInput, { kind: 'measure' }>
 
 /** Share of a thing that must lie inside the loop to be picked ("mostly inside", spec S8). */
 export const LASSO_PICK_RATIO = 0.6
@@ -421,6 +424,15 @@ export interface MapOptions {
 const scaledFontSize = (size: number, o: MapOptions): number =>
   o.fontScale ? Math.max(1, Math.round(size * o.fontScale * 2) / 2) : size
 
+const lengthOf = (d: Pick<MeasureDrawing, 'from' | 'to'>): number =>
+  Math.hypot(d.to[0] - d.from[0], d.to[1] - d.from[1])
+
+/** A resized measuring line with the number of its new length; it was `pts` long before. */
+function measuredAgain(d: MeasureDrawing, pts: number): MeasureDrawing {
+  const scale = d.scale ?? scaleOfLabel(d.label, pts)
+  return scale ? { ...d, label: formatLength(lengthOf(d), scale), scale } : d
+}
+
 /** A drawing moved, scaled or turned by `f`. */
 export function mapDrawing(d: DrawingInput, f: PdfMap, o: MapOptions): DrawingInput {
   switch (d.kind) {
@@ -443,8 +455,16 @@ export function mapDrawing(d: DrawingInput, f: PdfMap, o: MapOptions): DrawingIn
     }
     case 'line':
     case 'arrow':
-    case 'measure':
-      return { ...d, from: f(d.from[0], d.from[1]), to: f(d.to[0], d.to[1]) }
+    case 'measure': {
+      const next = { ...d, from: f(d.from[0], d.from[1]), to: f(d.to[0], d.to[1]) }
+      if (next.kind !== 'measure') return next
+      if (!o.rigid) return measuredAgain(next, lengthOf(d))
+      // pasted on a page with another unit size: as long as it was, in other points
+      const same = lengthOf(next) / lengthOf(d)
+      if (next.scale && same > 0 && Number.isFinite(same))
+        next.scale = { ...next.scale, unitsPerPt: next.scale.unitsPerPt * same }
+      return next
+    }
     case 'polygon':
       return { ...d, vertices: d.vertices.map(([x, y]) => f(x, y)) }
     case 'freetext':

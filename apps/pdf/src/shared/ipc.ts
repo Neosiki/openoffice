@@ -768,6 +768,9 @@ export type DrawingInput =
       to: [number, number]
       /** Displayed text, e.g. "2.35 m" — non-empty, ≤ 64 chars */
       label: string
+      /** The scale a resized saved line was labelled with, so that resizing it again does not
+          add up the label's rounding; not written to the file */
+      scale?: { unitsPerPt: number; unit: string }
     })
   | (DrawBase & { kind: 'arrow'; from: [number, number]; to: [number, number] })
   | {

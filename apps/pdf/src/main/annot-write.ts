@@ -86,11 +86,18 @@ export function stringAsRead(s: string): PDFString | PDFHexString {
 
 /** A line's appearance draws `contents` the way save-pdf.ts writes a measure label */
 export function drawsMeasureLabel(appearance: string, contents: string): boolean {
-  const text = /\/F1 9 Tf\s[^()]*Tm\s*\(((?:\\.|[^\\)])*)\)\s*Tj/.exec(appearance)
-  const label = text?.[1]!.replace(/\\(.)/g, '$1')
-  // the stream keeps one byte of a char beyond ASCII, so only ASCII can be compared
-  return (
-    label?.length === contents.length &&
-    [...label].every((ch, i) => ch === contents[i] || contents.charCodeAt(i) > 0x7e)
-  )
+  const start = /\/F1 9 Tf\s[^()]*Tm\s*\(/.exec(appearance)
+  if (!start) return false
+  let at = start.index + start[0].length
+  for (let i = 0; i < contents.length; i++) {
+    // the stream keeps one byte of a char beyond ASCII, which may look like an escape or a
+    // bracket: any byte will do there
+    if (contents.charCodeAt(i) > 0x7e) {
+      at++
+      continue
+    }
+    if ('\\()'.includes(contents[i]!) && appearance[at++] !== '\\') return false
+    if (appearance[at++] !== contents[i]) return false
+  }
+  return /^\)\s*Tj/.test(appearance.slice(at, at + 8))
 }

@@ -54,6 +54,7 @@ import {
   scalingAbout,
   selectedAfter,
   translation,
+  type Affine,
   type LassoPage,
   type LassoPlan,
 } from '../src/renderer/editors/pdf/features/ink/lasso/lassoModel'
@@ -822,7 +823,7 @@ describe('what a rewrite keeps', () => {
     expect(clip.drawings).toMatchObject([{ kind: 'arrow', from: [150, 160], to: [50, 100] }])
   }, 60_000)
 
-  it('keeps the kind and the label of a measuring line', async () => {
+  it('keeps the kind and the label of a measuring line, with the number of its new length', async () => {
     const first = await startDoc()
     add(first.edit, {
       kind: 'measure',
@@ -841,12 +842,13 @@ describe('what a rewrite keeps', () => {
     for (const [name, change] of CHANGES) {
       const { edit, fake } = await startDoc(bytes)
       const keys = run(edit, change(pageOf(edit, saved), pick(edit, saved, ALL)))
-      expect(drawings(edit)[0]!.input, name).toMatchObject({ kind: 'measure', label: '7.1 (cm)' })
+      const label = name === 'size' ? '3.55 (cm)' : '7.1 (cm)'
+      expect(drawings(edit)[0]!.input, name).toMatchObject({ kind: 'measure', label })
       // still picked, so another change can follow
       expect(lassoSelection(pageOf(edit, saved), new Set(keys)).strokes, name).toHaveLength(1)
       expect(await edit.services.saveNow()).toBe(true)
       expect(await savedOf(fake.saved.at(-1)!), name).toMatchObject([
-        { type: 'line', contents: '7.1 (cm)', measure: true },
+        { type: 'line', contents: label, measure: true },
       ])
     }
     const { edit } = await startDoc(bytes)
@@ -859,6 +861,133 @@ describe('what a rewrite keeps', () => {
       from: [50, 300],
     })
   }, 120_000)
+
+  it('works out the number of a measuring line at every resize', async () => {
+    const first = await startDoc()
+    // 141.42 pt at 100 pt/m
+    add(first.edit, {
+      kind: 'measure',
+      pageIndex: 0,
+      color: [1, 0, 0],
+      width: 1,
+      from: [150, 250],
+      to: [250, 350],
+      label: '1.41 m',
+    })
+    expect(await first.edit.services.saveNow()).toBe(true)
+    const bytes = first.fake.saved.at(-1)!
+    const saved = await savedOf(bytes)
+
+    const { edit, fake } = await startDoc(bytes)
+    const label = () => (drawings(edit)[0]!.input as { label: string }).label
+    let picked = pick(edit, saved, ALL)
+    const change = (m: Affine) => {
+      const keys = run(edit, planTransform(pageOf(edit, saved), picked, m))
+      picked = lassoSelection(pageOf(edit, saved), new Set(keys))
+    }
+    // however small it was meanwhile, it grows back at the same scale
+    change(scalingAbout(100, 100, 0.001, 0.001))
+    expect(label()).toBe('0.00 m')
+    change(scalingAbout(100, 100, 2000, 2000))
+    expect(label()).toBe('2.82 m')
+    act(() => edit.services.undo())
+    expect(label()).toBe('0.00 m')
+    act(() => edit.services.redo())
+    change(translation(5, -5))
+    change(rotationAbout(200, 200, 0.4))
+    expect(label()).toBe('2.82 m')
+    expect(await edit.services.saveNow()).toBe(true)
+    expect(await savedOf(fake.saved.at(-1)!)).toMatchObject([{ contents: '2.82 m', measure: true }])
+  }, 120_000)
+
+  it('counts the length along the line on a turned page, whichever side is dragged', async () => {
+    const line: SavedShapeRead = {
+      ...savedSquare(),
+      type: 'line',
+      points: [50, 300, 200, 300],
+      contents: '1.50 m',
+      measure: true,
+    }
+    for (const [rot, x, y, label] of [
+      [0, 2, 1, '3.00 m'],
+      [0, 1, 2, '1.50 m'],
+      [90, 2, 1, '1.50 m'],
+      [90, 1, 2, '3.00 m'],
+    ] as const) {
+      const { edit } = await startDoc()
+      const page = { ...pageOf(edit, [line]), geom: { ...GEOM, rot } }
+      const plan = planTransform(page, pick(edit, [line], ALL), scalingAbout(0, 0, x, y))
+      expect(plan.ops, `${rot} ${x} ${y}`).toMatchObject([
+        { drawings: [{ kind: 'measure', label }] },
+      ])
+    }
+  }, 60_000)
+
+  it('keeps the scale of a resized measuring line pasted on a page with larger units', async () => {
+    const { edit } = await startDoc(2)
+    add(edit, {
+      kind: 'measure',
+      pageIndex: 0,
+      color: [1, 0, 0],
+      width: 1,
+      from: [100, 300],
+      to: [200, 300],
+      label: '2.00 m',
+    })
+    run(edit, planTransform(pageOf(edit), pick(edit, [], ALL), scalingAbout(0, 0, 0.5, 0.5)))
+    const cut = planCut(pageOf(edit), pick(edit, [], ALL))
+    run(edit, cut.plan)
+    const geom = { pw: 200, ph: 250, rot: 0, userUnit: 2 }
+    run(edit, planPaste(cut.clip, 1, geom))
+    expect(drawings(edit)[0]!.input).toMatchObject({ label: '1.00 m' })
+    const page = { ...pageOf(edit, [], 1), geom }
+    const sel = lassoSelection(page, new Set(pickLasso(page, ALL)))
+    run(edit, planTransform(page, sel, scalingAbout(0, 0, 2, 2)))
+    expect(drawings(edit)[0]!.input).toMatchObject({ label: '2.00 m' })
+  }, 60_000)
+
+  it.each(['킬로미터', '한칸', 'm (a)', 'a\\b', '㎞'])(
+    'follows the length of a line measured in %s through the file',
+    async (unit) => {
+      const first = await startDoc()
+      add(first.edit, {
+        kind: 'measure',
+        pageIndex: 0,
+        color: [1, 0, 0],
+        width: 1,
+        from: [50, 300],
+        to: [250, 300],
+        label: `2.00 ${unit}`,
+      })
+      let { edit, fake } = first
+      for (const now of ['1.00', '0.50']) {
+        expect(await edit.services.saveNow()).toBe(true)
+        const bytes = fake.saved.at(-1)!
+        const saved = await savedOf(bytes)
+        ;({ edit, fake } = await startDoc(bytes))
+        const half = scalingAbout(0, 0, 0.5, 0.5)
+        run(edit, planTransform(pageOf(edit, saved), pick(edit, saved, ALL), half))
+        const label = `${now} ${unit}`
+        expect(drawings(edit)[0]!.input).toMatchObject({ kind: 'measure', label })
+      }
+    },
+    60_000,
+  )
+
+  it('leaves a measuring line’s label that says no length as it is', async () => {
+    const { edit } = await startDoc()
+    add(edit, {
+      kind: 'measure',
+      pageIndex: 0,
+      color: [1, 0, 0],
+      width: 1,
+      from: [50, 300],
+      to: [200, 300],
+      label: 'gap A',
+    })
+    run(edit, planTransform(pageOf(edit), pick(edit, [], ALL), scalingAbout(0, 0, 0.5, 0.5)))
+    expect(drawings(edit)[0]!.input).toMatchObject({ kind: 'measure', label: 'gap A' })
+  }, 60_000)
 
   it('keeps somebody’s comment on the drawing and never puts it on a copy', async () => {
     const pdf = await PDFDocument.load(await textPdf(1))
