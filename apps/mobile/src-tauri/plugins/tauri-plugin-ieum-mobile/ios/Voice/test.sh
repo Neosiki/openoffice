@@ -14,21 +14,15 @@ sim=aarch64-apple-ios-sim
 [[ $(uname -m) == x86_64 ]] && sim=x86_64-apple-ios
 rustup target add aarch64-apple-ios $sim
 
-# Each becomes one object that shows nothing but its own functions, as in the plugin's build.rs: both
-# bring a copy of Rust's library.
+# Each becomes one object, as in the app (src-tauri/apple_prelink.rs): both bring a copy of Rust's
+# library.
+rustc --edition 2024 -o "$out/prelink" "$here/prelink.rs"
 library() {
-  local target=$1 crate=$2 name=$3 prefix=$4 sdk=iphoneos platform=ios arch=arm64 object list
-  [[ $target == "$sim" ]] && sdk=iphonesimulator platform=ios-simulator
-  [[ $target == x86_64-* ]] && arch=x86_64
+  local target=$1 crate=$2 name=$3 prefix=$4
   (cd "$plugin/$crate" && cargo rustc --lib --release --locked --crate-type staticlib --target "$target")
   mkdir -p "$here/lib"
-  object=$here/lib/$name.o list=$here/lib/$name.exports
-  grep -ohE "${prefix}_[a-z_]+\(" "$here/Sources/CIeumVoice/include/$prefix.h" | sort -u | sed 's/^/_/; s/($//' > "$list"
-  xcrun -sdk $sdk ld -r -arch $arch -platform_version $platform 15.0 "$(xcrun --sdk $sdk --show-sdk-version)" \
-    -exported_symbols_list "$list" $(sed 's/^/-u /' "$list") -o "$object" \
-    "$plugin/$crate/target/$target/release/lib$name.a"
-  rm -f "$here/lib/lib$name.a"
-  xcrun -sdk $sdk libtool -static -o "$here/lib/lib$name.a" "$object"
+  "$out/prelink" "$plugin/$crate/target/$target/release/lib$name.a" "$name" "$here/lib" "$target" \
+    $(grep -ohE "${prefix}_[a-z_]+\(" "$here/Sources/CIeumVoice/include/$prefix.h" | sort -u | tr -d "(")
 }
 libraries() {
   library "$1" voice ieum_voice_mobile ieum_voice

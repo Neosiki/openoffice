@@ -4,10 +4,12 @@ import {
   addSpeaker,
   alikeGroups,
   appendSound,
+  joinWithPrevious,
   mergeSpeakers,
   NoteHistory,
   renameSpeaker,
   setTurnToNewSpeaker,
+  splitTurn,
   withHeard,
   withRedo,
   type HeardRecord,
@@ -53,6 +55,32 @@ const appended = (note: VoiceNote, stretches: string, words: string) =>
 const MORE = '마@10000-11900 바.@12000-14900 사@15000-17000 아.@17000-19000'
 
 describe('recording on', () => {
+  it('brings no half of one result to the half of another', () => {
+    const half = heardFrom([start('half'), voices('1@0-10000'), piece(0, 5000, '가@0-4900')])
+    const whole = heardFrom([
+      start('whole'),
+      voices('1@0-10000'),
+      piece(0, 10_000, '나@0-4900 다@5000-9900'),
+    ])
+    const note = withHeard(recording(10_000), half)
+    expect(withHeard(note, whole)).toBe(note)
+  })
+
+  it('goes on after its own first turn was joined to an old one and split off again', () => {
+    const records = [
+      start('new', 10_000),
+      voices('1@0-4900 2@5000-20000'),
+      piece(10_000, 15_000, '마@10000-11900'),
+    ]
+    const half = withHeard(longer(first), heardFrom(records))
+    const own = half.transcript.turns.at(-1)!
+    const joined = joinWithPrevious(half, own.id)
+    const apart = splitTurn(joined, joined.transcript.turns.at(-1)!.id, '다 라.'.length)
+    expect(apart.transcript.turns.some(({ id }) => id.startsWith('new-'))).toBe(false)
+    const whole = heardFrom([...records, piece(15_000, 20_000, '바.@15000-17000')])
+    expect(lines(withHeard(apart, whole)).at(-1)).toContain('바.')
+  })
+
   it('finds the people of the note again under other numbers', () => {
     const note = appended(first, '7@0-4900 3@5000-9900 3@10000-14900 7@15000-19900', MORE)
     expect(lines(note)).toEqual(['A: 가 나.', 'B: 다 라.', 'B: 마 바.', 'A: 사 아.'])

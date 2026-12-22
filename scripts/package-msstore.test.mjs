@@ -9,12 +9,11 @@ import { test } from 'node:test'
 
 const read = (path) => readFileSync(new URL(path, import.meta.url), 'utf8')
 const nsis = read('../apps/shell/build/installer.nsh')
-// package-msstore.ps1 takes the voice block out where voice notes are not released
+// package-msstore.ps1 takes the voice blocks out where voice notes are not released
 const voiceReleased = JSON.parse(read('../apps/voice/release.json')).released
 const template = read('../apps/shell/build/msstore/AppxManifest.xml')
-const manifest = voiceReleased
-  ? template
-  : template.replace(/\s*<!--voice-->[\s\S]*?<!--\/voice-->/, '')
+const withoutVoice = template.replace(/\s*<!--voice-->[\s\S]*?<!--\/voice-->/g, '')
+const manifest = voiceReleased ? template : withoutVoice
 
 const PICTURES = new Set(['png', 'jpg', 'jpeg', 'webp', 'gif', 'bmp'])
 
@@ -57,6 +56,26 @@ test('each extension is declared once and each association has a valid name', ()
   assert.ok(names.length > 0)
   assert.equal(new Set(names).size, names.length)
   for (const name of names) assert.match(name, /^[a-z0-9][a-z0-9-]{0,99}$/)
+})
+
+// Windows closes the app for a Store update, which would end a recording. It
+// obeys the element only with a MaxVersionTested of 26100 or higher
+// (microsoft/terminal#18252), and Windows before that build installs the
+// package only when it may ignore the namespace.
+test('a Store update waits while the app records', () => {
+  const xml = template.replace(/<!--[\s\S]*?-->/g, '')
+  assert.match(
+    xml,
+    /<Properties>(?:(?!<\/Properties>)[\s\S])*<uap17:UpdateWhileInUse>defer<\/uap17:UpdateWhileInUse>\s*<\/Properties>/,
+  )
+  assert.match(
+    xml,
+    /xmlns:uap17="http:\/\/schemas\.microsoft\.com\/appx\/manifest\/uap\/windows10\/17"/,
+  )
+  assert.ok(/ IgnorableNamespaces="([^"]+)"/.exec(xml)[1].split(' ').includes('uap17'))
+  assert.ok(Number(/MaxVersionTested="10\.0\.(\d+)\.\d+"/.exec(xml)[1]) >= 26100)
+  // without voice notes updates come as they always did
+  assert.ok(!withoutVoice.includes('UpdateWhileInUse>'))
 })
 
 test('the associations belong to the app the package starts', () => {

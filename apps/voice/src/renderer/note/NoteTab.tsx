@@ -49,9 +49,12 @@ const SIDE_KEY = 'voice.side'
 const SPEED_KEY = 'voice.speed'
 const SKIP_KEY = 'voice.skipQuiet'
 
-/** Here the keys belong to what is typed: these fields are no part of the note. */
+/** What is typed here is no part of the note and has an undo of its own. A button there has none. */
+const TYPED = 'input:not([type="checkbox"]):not([type="radio"]), textarea, [contenteditable]'
 const hasOwnKeys = (target: EventTarget | null): boolean =>
-  target instanceof Element && target.closest('.find-panel, .vn-dialog, .ai-dock') !== null
+  target instanceof Element &&
+  target.matches(TYPED) &&
+  target.closest('.find-panel, .vn-dialog, .ai-dock') !== null
 
 /** How long the recording is that just ended: all of the note, or what was added to it. */
 function newLength({ manifest, notes }: VoiceNote, added: boolean): number {
@@ -301,9 +304,10 @@ export function NoteTab({
   }, [busy])
   const fromMenu = useRef<(command: 'undo' | 'redo' | 'find') => void>(() => {})
   fromMenu.current = (command) => {
-    if (command === 'undo') afterComposing(() => open.undoStep())
-    if (command === 'redo') afterComposing(() => open.redoStep())
-    if (command === 'find') openFind('find')
+    if (command === 'find') return openFind('find')
+    // On a Mac these keys go to the menu first, also while somebody types in a field of its own.
+    if (hasOwnKeys(document.activeElement)) return void document.execCommand(command)
+    if (!busy) afterComposing(() => (command === 'undo' ? open.undoStep() : open.redoStep()))
   }
   useEffect(() => window.voiceApi.onMenuCommand((command) => fromMenu.current(command)), [])
 

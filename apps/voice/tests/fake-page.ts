@@ -11,6 +11,7 @@ import type {
   RecordingScreen,
   SaveResult,
   VoiceApi,
+  VoiceMenuCommand,
   VoiceScreen,
 } from '../src/shared/ipc'
 
@@ -185,10 +186,17 @@ export class FakePage {
   status = (next: Omit<LiveRecording, 'items'>) => this.say('status', next)
   items = (items: LiveRecording['items']) => this.say('items', items)
   hearing = (state: HearingState) => this.say('hearing', state)
-  heard = (record: HeardRecord, again = false) => this.say('heard', { again, record })
+  /** The result that each of the two files is about, as the app tells it with every record. */
+  private readonly runs = { heard: '', redo: '' }
+  heard = (record: HeardRecord, again = false) => {
+    const file = again ? 'redo' : 'heard'
+    if (record.kind === 'start') this.runs[file] = record.run
+    this.say('heard', { again, record, run: this.runs[file] })
+  }
   models = (done: number) => this.say('models', done)
   askToSave = () => this.say('save-request', 'save')
   draftNow = () => this.say('draft-now')
+  menu = (command: VoiceMenuCommand) => this.say('menu', command)
 }
 
 export const statusOf = (change: Partial<RecordingStatus> = {}): RecordingStatus => ({

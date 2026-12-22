@@ -64,6 +64,7 @@ export const ms = {
     'Rakaman diteruskan apabila skrin dimatikan. Meleret aplikasi hingga tertutup akan menamatkannya.',
   voiceBrokeOffTitle: 'Rakaman terputus',
   voiceBrokeOffText: 'Bunyi setakat ini masih ada.',
+  voiceEndedDisk: 'Rakaman tamat: ruang habis',
   voiceNoticeSwitched: 'Kini merakam dengan mikrofon lain: {name}',
   voiceNoticeNoMicrophone:
     'Tiada mikrofon yang berfungsi. Rakaman diteruskan apabila anda menyambungkannya.',
@@ -156,11 +157,19 @@ export const ms = {
   voiceSoundMissing:
     'Fail asal telah diubah atau dialih keluar, jadi sebahagian bunyi terdahulu tidak dapat disimpan.',
   voiceChangedElsewhere: 'Fail ini diubah di tempat lain. Nota anda disimpan sebagai fail baharu.',
+  voiceCannotLook: 'Fail asal tidak dapat dibaca sekarang. Nota anda disimpan sebagai fail baharu.',
   voiceBehind:
     'Fail asal tidak dapat ditulis sepenuhnya. Seluruh nota ada dalam aplikasi. Simpan di tempat lain.',
   voiceSaveNoSpace: 'Ruang tidak mencukupi untuk menyimpan nota. Rakaman masih ada.',
   voiceSaveFailed: 'Nota tidak dapat disimpan. Rakaman masih ada.',
   voiceShareFailed: 'Nota tidak dapat dihantar.',
+  voiceShareAll: 'Hantar semuanya, bersama bunyi dan memo?',
+  voiceShareAllText:
+    'Nota suara mengandungi suara semua orang yang dirakam dan memo anda. Untuk menghantar teks sahaja, buka nota dan ketik [Kongsi].',
+  voiceShareAllMany:
+    'Terdapat nota suara antara fail ini. Nota itu mengandungi suara semua orang yang dirakam dan memo anda. Untuk menghantar teks sahaja, buka setiap nota dan ketik [Kongsi].',
+  voiceShareAllOpen: 'Buka nota',
+  voiceShareAllSend: 'Hantar semuanya',
   voiceCannotOpen: 'Nota tidak dapat dibuka',
   voiceFailNotANote: 'Ini bukan nota suara, atau fail itu rosak.',
   voiceFailTooLarge: 'Nota terlalu besar untuk dibuka.',

@@ -62,6 +62,7 @@ export const ja = {
   voiceStaysIos: '画面を消しても録音は続きます。アプリをスワイプして消すと録音が終わります。',
   voiceBrokeOffTitle: '録音が途切れました',
   voiceBrokeOffText: 'ここまでの音声は残っています。',
+  voiceEndedDisk: '空き容量がなくなり、録音を終了しました',
   voiceNoticeSwitched: '別のマイクで録音しています: {name}',
   voiceNoticeNoMicrophone: '使えるマイクがありません。マイクをつなぐと録音を続けます。',
   voiceNoticeNotAllowed:
@@ -152,11 +153,19 @@ export const ja = {
     '元のファイルが変更されたか削除されたため、以前の音声の一部を保存できませんでした。',
   voiceChangedElsewhere:
     'このファイルは別の場所で変更されました。ノートは新しいファイルとして保存します。',
+  voiceCannotLook: '元のファイルを今は読み込めません。ノートは新しいファイルとして保存します。',
   voiceBehind:
     '元のファイルに最後まで書き込めませんでした。ノートはアプリ内にすべて残っています。別の場所に保存してください。',
   voiceSaveNoSpace: '空き容量が足りず、ノートを保存できませんでした。録音は残っています。',
   voiceSaveFailed: 'ノートを保存できませんでした。録音は残っています。',
   voiceShareFailed: 'ノートを送れませんでした。',
+  voiceShareAll: '音声とメモも含めてすべて送りますか？',
+  voiceShareAllText:
+    '録音ノートには、録音された全員の声と書いたメモが入っています。文章だけを送るには、ノートを開いて［共有］を押してください。',
+  voiceShareAllMany:
+    '選んだファイルに録音ノートがあります。録音された全員の声と書いたメモが入っています。文章だけを送るには、ノートを一つずつ開いて［共有］を押してください。',
+  voiceShareAllOpen: 'ノートを開く',
+  voiceShareAllSend: 'すべて送る',
   voiceCannotOpen: 'ノートを開けません',
   voiceFailNotANote: '録音ノートではないか、ファイルが壊れています。',
   voiceFailTooLarge: 'ノートが大きすぎて開けません。',

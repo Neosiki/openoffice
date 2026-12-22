@@ -1,1 +1,1 @@
-"NSMicrophoneUsageDescription" = "Mikrofon hanya dipakai saat Anda merekam catatan suara. Rekaman hanya disimpan di perangkat ini.";
+"NSMicrophoneUsageDescription" = "Mikrofon dipakai untuk merekam catatan suara dan menampilkan tingkat suara sebelum Anda mulai. Aplikasi tidak mengirim rekaman ke mana pun dengan sendirinya.";

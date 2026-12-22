@@ -5,7 +5,13 @@ import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { AiStreamChunk } from '@genoffice/ai-provider'
 import { turnRefsOf } from './turn-refs-of'
-import { renameSpeaker, replaceTurnText, type VoiceNote } from '@genoffice/voice-note'
+import {
+  heardStart,
+  renameSpeaker,
+  replaceTurnText,
+  type HeardRecord,
+  type VoiceNote,
+} from '@genoffice/voice-note'
 import { changedWords } from '../src/renderer/ai/changed-words'
 import { timeOf } from '../src/renderer/ai/note-skill'
 import { AiRun } from '../src/renderer/ai/run'
@@ -16,7 +22,6 @@ import type { VoiceApi } from '../src/shared/ipc'
 import {
   fakeBrowser,
   FakePage,
-  heardBegins,
   markedText,
   noteOf,
   noteScreenOf,
@@ -248,15 +253,17 @@ describe('what it changes', () => {
     const host = { open, title: '', readOnly: false, marked: null, onMark: () => {} }
     const said = () => open.note.transcript.turns.map(({ text }) => text)
     const called = () => open.note.transcript.speakers.map(({ name }) => name)
-    open.heardRecord(heardBegins(), false)
-    open.heardRecord(voicesOf([0, 0, 10], [1, 10, 20], [0, 20, 60]), false)
-    open.heardRecord(pieceOf(0, 10, '사백 부로'), false)
+    const begins = heardStart(0, open.note.manifest.models)
+    const heard = (record: HeardRecord) => open.heardRecord(record, false, begins.run)
+    heard(begins)
+    heard(voicesOf([0, 0, 10], [1, 10, 20], [0, 20, 60]))
+    heard(pieceOf(0, 10, '사백 부로'))
     const run = new AiRun()
     const { id } = open.note.transcript.turns[0]!
     run.edit(host, replaceTurnText(open.note, id, '삼백 부로'), 1)
-    open.heardRecord(pieceOf(10, 20, '네 좋아요'), false)
+    heard(pieceOf(10, 20, '네 좋아요'))
     run.edit(host, renameSpeaker(open.note, open.note.transcript.speakers[0]!.id, '김'), 1)
-    open.heardRecord(pieceOf(20, 30, '그럼'), false)
+    heard(pieceOf(20, 30, '그럼'))
     expect([said(), called()[0]]).toEqual([['삼백 부로', '네 좋아요', '그럼'], '김'])
     expect(run.takeBack(host)).toBe(true)
     expect([said(), called()[0]]).toEqual([['사백 부로', '네 좋아요', '그럼'], null])

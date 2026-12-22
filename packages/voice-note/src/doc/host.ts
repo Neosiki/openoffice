@@ -54,6 +54,11 @@ export interface FolderNote {
    * (`NoteDoc.lookForUnread`).
    */
   unread?: true
+  /**
+   * Only for `append`: `heard.json` was heard while this recording stood alone, so its
+   * times count from the beginning of this recording and not of the note.
+   */
+  heardAlone?: true
   /** In how many openings of the note that was begun. */
   comparedIn?: number
   /** The folder is being deleted. What a crash left of it is deleted at the next start. */
@@ -102,7 +107,8 @@ export interface Folders {
   removeHeard(name: string, file: HeardFile): Promise<void>
   /**
    * `redo.json` becomes `heard.json`, in its place: the text heard again is the
-   * note's text now. Without it, which voices are one person is asked before the
+   * note's text now. Only asked for once the note file has a whole text, because
+   * what `heard.json` said is gone after it. Without it, which voices are one person is asked before the
    * words of a redo, as there is no later chance.
    */
   adoptRedo?(name: string): Promise<void>

@@ -63,6 +63,7 @@ export const id = {
     'Perekaman berlanjut saat layar mati. Menggeser aplikasi hingga tertutup akan mengakhirinya.',
   voiceBrokeOffTitle: 'Perekaman terputus',
   voiceBrokeOffText: 'Suara sejauh ini tetap ada.',
+  voiceEndedDisk: 'Perekaman berakhir: ruang habis',
   voiceNoticeSwitched: 'Sekarang merekam dengan mikrofon lain: {name}',
   voiceNoticeNoMicrophone:
     'Tidak ada mikrofon yang berfungsi. Perekaman berlanjut saat Anda menyambungkannya.',
@@ -154,11 +155,20 @@ export const id = {
   voiceSoundMissing:
     'File asli diubah atau dihapus, jadi sebagian suara sebelumnya tidak dapat disimpan.',
   voiceChangedElsewhere: 'File ini diubah di tempat lain. Catatan Anda disimpan sebagai file baru.',
+  voiceCannotLook:
+    'File asli tidak dapat dibaca saat ini. Catatan Anda disimpan sebagai file baru.',
   voiceBehind:
     'File asli tidak dapat ditulis sampai selesai. Seluruh catatan ada di dalam aplikasi. Simpan di tempat lain.',
   voiceSaveNoSpace: 'Ruang tidak cukup untuk menyimpan catatan. Rekamannya masih ada.',
   voiceSaveFailed: 'Catatan tidak dapat disimpan. Rekamannya masih ada.',
   voiceShareFailed: 'Catatan tidak dapat dikirim.',
+  voiceShareAll: 'Kirim semuanya, beserta suara dan memo?',
+  voiceShareAllText:
+    'Catatan suara berisi suara semua orang yang terekam dan memo Anda. Untuk mengirim teksnya saja, buka catatan lalu ketuk [Bagikan].',
+  voiceShareAllMany:
+    'Ada catatan suara di antara file ini. Isinya suara semua orang yang terekam dan memo Anda. Untuk mengirim teksnya saja, buka catatan satu per satu lalu ketuk [Bagikan].',
+  voiceShareAllOpen: 'Buka catatan',
+  voiceShareAllSend: 'Kirim semuanya',
   voiceCannotOpen: 'Catatan tidak dapat dibuka',
   voiceFailNotANote: 'Ini bukan catatan suara, atau filenya rusak.',
   voiceFailTooLarge: 'Catatan terlalu besar untuk dibuka.',

@@ -17,7 +17,8 @@
 //!   the APK needs no extra `.so` and the iOS app no extra framework (rustc
 //!   bundles the archive into the app's own static library for Xcode).
 //!   ELF targets use the `rust-lld` and `rust-objcopy` shipped with rustc;
-//!   Apple targets use Xcode's `ld -r -exported_symbols_list` and `libtool`.
+//!   Apple targets use Xcode's tools (`apple_prelink.rs`, which also explains
+//!   the one other symbol that stays visible there).
 //! - Windows (host tests only): a `cdylib`, linked through its import
 //!   library; the DLL is copied next to it in `OUT_DIR`, which `cargo test`
 //!   puts on the DLL search path.
@@ -32,6 +33,9 @@ use std::env;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
+
+#[path = "../../apple_prelink.rs"]
+mod apple_prelink;
 
 const LIB_NAME: &str = "ieum_sheets_engine";
 
@@ -57,7 +61,12 @@ fn run(command: &mut Command, what: &str) {
 }
 
 pub fn build_and_link() {
-    let manifest_dir = env_path("CARGO_MANIFEST_DIR");
+    let test_panic = env::var("PROFILE").as_deref() == Ok("debug");
+    build_and_link_for(&env_path("CARGO_MANIFEST_DIR"), test_panic);
+}
+
+/// `manifest_dir` is the app's; `ios-unwind-check` links the library too.
+pub fn build_and_link_for(manifest_dir: &Path, test_panic: bool) {
     let lib_dir = manifest_dir.join("src").join("sheets").join("engine-lib");
     let engine_dir = manifest_dir.join("../../sheets/native/xlsx-engine");
     for watched in [
@@ -70,6 +79,7 @@ pub fn build_and_link() {
             .join("src")
             .join("sheets")
             .join("engine_build.rs"),
+        manifest_dir.join("apple_prelink.rs"),
     ] {
         println!("cargo:rerun-if-changed={}", watched.display());
     }
@@ -78,7 +88,6 @@ pub fn build_and_link() {
 
     let target = env::var("TARGET").expect("TARGET is not set");
     let out_dir = env_path("OUT_DIR");
-    let test_panic = env::var("PROFILE").as_deref() == Ok("debug");
     let target_dir = env::var_os("IEUM_SHEETS_ENGINE_TARGET_DIR")
         .map(PathBuf::from)
         .unwrap_or_else(|| default_target_dir(&out_dir, &target));
@@ -124,7 +133,7 @@ pub fn build_and_link() {
         let staticlib = release_dir.join(format!("lib{LIB_NAME}.a"));
         let archive = out_dir.join(format!("lib{LIB_NAME}.a"));
         if target.contains("-apple-") {
-            prelink_macho(&staticlib, &out_dir, &archive, &target);
+            apple_prelink::prelink(&staticlib, LIB_NAME, EXPORTS, &out_dir, &target);
         } else {
             prelink_elf(&staticlib, &out_dir, &archive);
         }
@@ -256,72 +265,4 @@ fn gnu_archive(member: &str, object: &[u8], symbols: &[&str]) -> Vec<u8> {
         out.push(b'\n');
     }
     out
-}
-
-/// Mach-O (iOS, macOS): Xcode's `ld -r` with an exported-symbols list turns
-/// every other symbol local in one object (what Xcode's "single-object
-/// prelink" does), and `libtool` wraps it. Needs Xcode, as any iOS build does.
-fn prelink_macho(staticlib: &Path, out_dir: &Path, archive: &Path, target: &str) {
-    let (sdk, platform, default_min, deploy_env) =
-        if target.ends_with("-ios-sim") || target.starts_with("x86_64-apple-ios") {
-            ("iphonesimulator", "ios-simulator", "15.0", "IPHONEOS_DEPLOYMENT_TARGET")
-        } else if target.contains("-apple-ios") {
-            ("iphoneos", "ios", "15.0", "IPHONEOS_DEPLOYMENT_TARGET")
-        } else {
-            ("macosx", "macos", "11.0", "MACOSX_DEPLOYMENT_TARGET")
-        };
-    let min_version = env::var(deploy_env)
-        .ok()
-        .filter(|value| !value.trim().is_empty())
-        .unwrap_or_else(|| default_min.to_owned());
-    let sdk_version = Command::new("xcrun")
-        .args(["--sdk", sdk, "--show-sdk-version"])
-        .output()
-        .ok()
-        .filter(|out| out.status.success())
-        .map(|out| String::from_utf8_lossy(&out.stdout).trim().to_owned())
-        .filter(|value| !value.is_empty())
-        .unwrap_or_else(|| min_version.clone());
-    let arch = if target.starts_with("aarch64") {
-        "arm64"
-    } else {
-        "x86_64"
-    };
-    let list = out_dir.join(format!("{LIB_NAME}.exports"));
-    let names: String = EXPORTS
-        .iter()
-        .map(|symbol| format!("_{symbol}\n"))
-        .collect();
-    fs::write(&list, names).expect("write the export list");
-    let object = out_dir.join(format!("{LIB_NAME}.o"));
-    let mut ld = Command::new("xcrun");
-    ld.args([
-        "-sdk",
-        sdk,
-        "ld",
-        "-r",
-        "-arch",
-        arch,
-        "-platform_version",
-        platform,
-        &min_version,
-        &sdk_version,
-        "-exported_symbols_list",
-    ])
-    .arg(&list)
-    .arg("-o")
-    .arg(&object);
-    for symbol in EXPORTS {
-        ld.arg("-u").arg(format!("_{symbol}"));
-    }
-    ld.arg(staticlib);
-    run(&mut ld, "xcrun ld -r (engine prelink)");
-
-    let _ = fs::remove_file(archive);
-    let mut libtool = Command::new("xcrun");
-    libtool
-        .args(["-sdk", sdk, "libtool", "-static", "-o"])
-        .arg(archive)
-        .arg(&object);
-    run(&mut libtool, "xcrun libtool (engine archive)");
 }

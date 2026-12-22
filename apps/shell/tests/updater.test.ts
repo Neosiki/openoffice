@@ -1568,6 +1568,30 @@ describe('checkForUpdatesNow (r148 manual check)', () => {
     }
   })
 
+  it('opens the Microsoft Store only when a recording is over', async () => {
+    const original = Object.getOwnPropertyDescriptor(process, 'windowsStore')
+    Object.defineProperty(process, 'windowsStore', { configurable: true, value: true })
+    try {
+      const { checkForUpdatesNow } = await loadUpdater()
+      const { setUpdateRestartGate } = await import('../src/main/update-restart')
+      let recording = true
+      const held: (() => void)[] = []
+      setUpdateRestartGate((goOn) => recording && held.push(goOn) > 0)
+
+      await checkForUpdatesNow()
+      expect(held).toHaveLength(1)
+      expect(openExternal).not.toHaveBeenCalled()
+
+      recording = false
+      held[0]!()
+      await flushAsync()
+      expect(openExternal).toHaveBeenCalledExactlyOnceWith('ms-windows-store://downloadsandupdates')
+    } finally {
+      if (original) Object.defineProperty(process, 'windowsStore', original)
+      else Reflect.deleteProperty(process, 'windowsStore')
+    }
+  })
+
   function lastDialogOpts(): { type: string; message: string; buttons: string[] } {
     return showMessageBox.mock.calls.at(-1)![0] as never
   }

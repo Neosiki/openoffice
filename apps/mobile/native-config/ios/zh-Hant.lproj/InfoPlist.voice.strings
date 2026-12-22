@@ -1,1 +1,1 @@
-"NSMicrophoneUsageDescription" = "僅在你錄製錄音筆記時使用麥克風。錄音只儲存在這部裝置上。";
+"NSMicrophoneUsageDescription" = "麥克風用於錄製錄音筆記，以及在開始前顯示音量。應用程式不會自行把錄音傳送到任何地方。";

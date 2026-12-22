@@ -875,6 +875,8 @@ export async function checkForUpdatesNow(): Promise<void> {
   try {
     const lang = getUiLang()
     if (process.windowsStore) {
+      // the Store's page is where an update is installed, which ends a recording
+      if (updateRestartHeld(() => void checkForUpdatesNow())) return
       try {
         await shell.openExternal('ms-windows-store://downloadsandupdates')
       } catch (err) {

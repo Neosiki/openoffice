@@ -560,6 +560,72 @@ describe('finding and replacing', () => {
   })
 })
 
+describe('undo and redo in the menu, where the keys go first on a Mac', () => {
+  const asked: string[] = []
+  const fromMenu = (command: 'undo' | 'redo') => act(async () => page.menu(command))
+  beforeEach(() => {
+    asked.length = 0
+    document.execCommand = (command) => asked.push(command) > 0
+  })
+
+  it('take back what is typed in a field of its own, and leave the note alone', async () => {
+    await show()
+    await typeIn(textOf('t0'), '고친 글')
+    await key(window, { code: 'KeyF', key: 'f', ctrlKey: true })
+    await field(host.querySelector<HTMLInputElement>('.find-input')!, '사진')
+    await fromMenu('undo')
+    await fromMenu('redo')
+    expect(asked).toEqual(['undo', 'redo'])
+    expect(texts()[0]).toBe('고친 글')
+
+    await act(async () => textOf('t0').focus())
+    await fromMenu('undo')
+    expect(texts()[0]).toBe('표지 사진은 새로 찍죠')
+    await fromMenu('redo')
+    expect(texts()[0]).toBe('고친 글')
+    expect(asked).toHaveLength(2)
+  })
+
+  it('take back what a button beside such a field did to the note', async () => {
+    await show()
+    await key(window, { code: 'KeyH', key: 'h', ctrlKey: true })
+    const [find, by] = host.querySelectorAll<HTMLInputElement>('.find-input')
+    await field(find!, '사진')
+    await settle(200)
+    await field(by!, '그림')
+    const replaces = async () => {
+      // A click leaves the keyboard on the button.
+      await act(async () => button('바꾸기').focus())
+      await click('바꾸기')
+      expect(texts().join(' ')).toContain('그림')
+      expect(document.activeElement).toBe(button('바꾸기'))
+    }
+    await replaces()
+    await fromMenu('undo')
+    expect([texts().join(' ').includes('그림'), asked]).toEqual([false, []])
+    await fromMenu('redo')
+    expect([texts().join(' ').includes('그림'), asked]).toEqual([true, []])
+    await undo(document.activeElement!)
+    expect(texts().join(' ')).not.toContain('그림')
+  })
+
+  it('change nothing behind a question that is open', async () => {
+    await show()
+    await typeIn(textOf('t0'), '고친 글')
+    await click('노트 메뉴')
+    await act(async () =>
+      [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')]
+        .find((one) => one.textContent!.startsWith('다시 글로'))!
+        .click(),
+    )
+    expect(host.querySelector('[role="dialog"]')).not.toBeNull()
+    await fromMenu('undo')
+    await act(async () => (document.activeElement as HTMLElement).blur())
+    await fromMenu('undo')
+    expect(texts()[0]).toBe('고친 글')
+  })
+})
+
 describe('the rest of what a note can do', () => {
   const menu = async (name: string) => {
     await click('노트 메뉴')

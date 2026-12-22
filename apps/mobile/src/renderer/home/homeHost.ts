@@ -18,6 +18,8 @@ export interface HomeHost {
   /** Creates and opens an untitled document; the [+] sheet reads `createFormats` of EDITOR_KINDS. */
   createNew(format: MobileDocFormat): Promise<void>
   showToast(input: ToastRequest | string): void
+  /** Takes down the toast shown with this id, if it is still shown. */
+  dismissToast?(id: string): void
   refreshHome(): Promise<void>
   /** Opens the settings as a Back screen. The home's [Settings] tab does not come through here. */
   openSettings(): void

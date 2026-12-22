@@ -87,6 +87,96 @@ describe('voice notes in the Android project', () => {
     ).toEqual(called)
   })
 
+  const kotlin = (name: string) =>
+    read(ANDROID, `src/main/java/com/ieumoffice/mobile/plugin/voice/${name}.kt`)
+
+  it('takes a recording that ended without the app for ended only by its own word', () => {
+    expect(kotlin('VoiceFolders')).toContain('JSONObject(told).optString("state") == "finished"')
+    // Looked at when the app begins, and settled when going on is refused, whoever asked for it.
+    expect(kotlin('IeumVoicePlugin')).toMatch(/link\.connect\(\)\s+link\.lookForEnd\(\)/)
+    const link = kotlin('RecorderLink')
+    expect(link).toMatch(/VoiceFolders\.isFinished\(context, session\)\) return@thread/)
+    const begin = link.slice(link.indexOf('fun begin('), link.indexOf('fun send('))
+    expect(begin).toContain('if (refusal == "closed") settled(session)')
+    expect(begin.indexOf('settled(session)')).toBeLessThan(begin.indexOf('done(refusal)'))
+  })
+
+  it('leaves the word of how a recording ended until the next one begins', () => {
+    const notices = kotlin('RecorderNotices')
+    const body = (of: string, name: string) =>
+      of.slice(of.indexOf(`fun ${name}(`)).match(/^[\s\S]*?\n {4,8}\}/)![0]
+    expect(body(notices, 'clearAlerts')).not.toContain('ENDED')
+    expect(body(notices, 'clearEnded')).toContain('cancel(ENDED, ID)')
+    // The app settles a recording that ended without it, and that takes only the others away.
+    expect(body(kotlin('RecorderLink'), 'settled')).toContain('.clearAlerts()')
+    const callers = readdirSync(join(ANDROID, 'src/main/java/com/ieumoffice/mobile/plugin/voice'))
+      .map((file) => file.replace('.kt', ''))
+      .flatMap(
+        (name) =>
+          kotlin(name)
+            .match(/\.clearEnded\(\)/g)
+            ?.map(() => name) ?? [],
+      )
+    expect(callers).toEqual(['VoiceRecorderService'])
+    expect(kotlin('VoiceRecorderService')).toMatch(
+      /fun run\(\) \{\s+\/\/ As long[\s\S]{0,500}?notices\.clearAlerts\(\)\s+notices\.clearEnded\(\)/,
+    )
+    const ended = body(notices, 'ended')
+    expect(notices).toContain('post(if (reason == "person") FINISHED else ENDED, ')
+    // One that nobody finished is not said to be finished.
+    expect(ended).toMatch(/"disk" -> said\(R\.string\.ieum_voice_ended_disk,/)
+    expect(ended).toMatch(/"person" -> said\(R\.string\.ieum_voice_ended,/)
+    expect(ended).toMatch(/else -> said\(R\.string\.ieum_voice_open_app,/)
+  })
+
+  it('takes back that a person finished it once the app has it, but not before somebody sees the app', () => {
+    const notices = kotlin('RecorderNotices')
+    const link = kotlin('RecorderLink')
+    const body = (of: string, name: string) =>
+      of.slice(of.indexOf(`fun ${name}(`)).match(/^[\s\S]*?\n {4}\}/)![0]
+    expect(body(notices, 'clearAlerts')).not.toContain('FINISHED')
+    // Afterwards it would ask to save a note that is saved, or gone.
+    expect(body(notices, 'clearFinished')).toContain('cancel(FINISHED, ID)')
+    // [Finish] in the notification: the app takes the recording in behind the locked screen.
+    expect(body(link, 'settled')).toMatch(
+      /if \(inFront\) \w+\.clearFinished\(\) else tookIn = true/,
+    )
+    expect(body(link, 'front')).toMatch(
+      /if \(!inFront\) return\s+if \(tookIn\) \{\s+tookIn = false\s+RecorderNotices\(context, language\)\.clearFinished\(\)/,
+    )
+    // And the next recording takes it back, whoever took the last one in.
+    expect(kotlin('VoiceRecorderService')).toMatch(
+      /notices\.clearEnded\(\)\s+notices\.clearFinished\(\)/,
+    )
+  })
+
+  it('posts what still holds when the app is left, but not what was posted before', () => {
+    const service = kotlin('VoiceRecorderService')
+    expect(service).toMatch(
+      /private fun appLeft\(\) \{\s+inFront = false[\s\S]*?hands\.post \{ running\.tellStanding\(\) \}/,
+    )
+    // On every way out: the app goes to the back, is swiped away, or dies.
+    expect(service).toContain('if (!inFront) return appLeft()')
+    expect(service).toContain('override fun onTaskRemoved(rootIntent: Intent?) = appLeft()')
+    expect(service).toContain('override fun onCallbackDied(callback: IVoiceWatcher) = appLeft()')
+    expect(service).toContain(
+      'standing().filter { it.getString("type") !in posted }.forEach(::alert)',
+    )
+    expect(service).toContain('posted.retainAll(types)')
+  })
+
+  it('takes a notice for posted on both phones only when it was, not when a screen showed it', () => {
+    const swift = read(PLUGIN, 'ios/Voice/Sources/IeumVoice/VoiceRecorder.swift')
+    expect(swift).toContain('notices.filter { !posted.contains(')
+    expect(swift).toContain('posted.formIntersection(standing)')
+    // The one place that adds to it is the one that posts.
+    expect(swift.match(/posted\.(insert|formUnion)|posted = /g)).toEqual(['posted.insert'])
+    expect(swift).toMatch(/posted\.insert\(type\)\s+put\(type, type,/)
+    const service = kotlin('VoiceRecorderService')
+    expect(service.match(/posted(\.add| \+=)/g)).toEqual(['posted +='])
+    expect(service).toMatch(/posted \+= notice\.getString\("type"\)\s+notices\.alert\(notice\)/)
+  })
+
   it('opens sound files away from the app and the recorder', () => {
     const manifest = read(ANDROID, 'src/voice/AndroidManifest.xml')
     const service = manifest.match(/<service[^>]*VoiceSoundsService[^>]*>/)![0]
@@ -103,9 +193,9 @@ describe('voice notes in the iPhone project', () => {
   const names = (text: string, pattern: RegExp) =>
     [...new Set([...text.matchAll(pattern)].map((m) => m[1]))].sort()
   /** What the linker keeps of the two libraries. */
-  const linked = [...read(PLUGIN, 'build.rs').matchAll(/functions: &\[([^\]]+)\]/g)].flatMap((m) =>
-    names(m[1], /"(\w+)"/g),
-  )
+  const linked = [
+    ...read(PLUGIN, 'voice_libraries.rs').matchAll(/functions: &\[([^\]]+)\]/g),
+  ].flatMap((m) => names(m[1], /"(\w+)"/g))
   let made: string | undefined
 
   afterEach(() => {
@@ -240,6 +330,33 @@ describe('voice notes in the iPhone project', () => {
     expect(without()).toEqual(TODAY)
   })
 
+  it('says that a recording is finished only when a person finished it', () => {
+    const swift = read(VOICE, 'Sources/IeumVoice/VoiceRecorder.swift')
+    const over = swift.slice(
+      swift.indexOf('private func over('),
+      swift.indexOf('private func listen('),
+    )
+    expect(over).toMatch(/case "disk": put\("ended", "ended-disk"\)/)
+    expect(over).toMatch(/case "person": put\("ended", "ended"\)/)
+    // The words of Android: the title says that it stopped, the text that nothing is lost.
+    expect(over).toMatch(
+      /default:[\s\S]*?VoiceNote\(\s*title: texts\("open-app"\), text: texts\("ended-disk-text"\)/,
+    )
+    expect(over.match(/"ended"\)/g)).toHaveLength(1)
+  })
+
+  it('keeps in front only the notification that a recording ended by itself, and only in the list', () => {
+    const plugin = read(PLUGIN, 'ios/Sources/IeumVoicePlugin.swift')
+    const present = plugin.slice(plugin.indexOf('willPresent notification'))
+    expect(present).toMatch(
+      /let ended = notification\.request\.identifier == SystemBoard\.prefix \+ "ended"\s+completionHandler\(ended \? \[\.list\] : \[\]\)/,
+    )
+    // The name it is put up under.
+    expect(read(VOICE, 'Sources/IeumVoice/VoiceBoard.swift')).toContain(
+      'let id = Self.prefix + key',
+    )
+  })
+
   it('compiles them into no other build', () => {
     const own = ['IeumVoicePlugin.swift', 'IeumHearingPlugin.swift']
     for (const file of own) {
@@ -295,6 +412,11 @@ describe('the licenses of what writes notes down', () => {
       'Cohere Labs',
       'OpenMDW',
       'Nemotron',
+      'Xiph.Org, Skype Limited',
+      'Mozilla Foundation',
+      'claxon',
+      'lewton',
+      'TERMS AND CONDITIONS FOR USE, REPRODUCTION, AND DISTRIBUTION',
     ]
     for (const name of named) expect(texts, name).toContain(name)
     expect(VOICE_NOTICES).toMatch(/\.txt$/)
@@ -303,6 +425,26 @@ describe('the licenses of what writes notes down', () => {
       /transcribe-cpp = \{ version = "=([\d.]+)"/,
     )![1]
     expect(texts).toContain(`transcribe.cpp-${version}`)
+  })
+
+  it('name every crate that is linked, in the version that is built', () => {
+    // Build scripts, macros, tests and Windows: nothing of them is in the app.
+    const elsewhere =
+      /^(cc|cmake|find-msvc-tools|pkg-config|shlex|version_check|proc-macro2|quote|syn|unicode-ident|jni-sys-macros|serde_derive|thiserror-impl|tempfile|bitflags|errno|fastrand|getrandom|linux-raw-sys|once_cell|r-efi|rustix|same-file|walkdir|winapi-util|windows.*)$/
+    const listed = [
+      ...read(__dirname, '../licenses/voice-crates.txt').matchAll(/^ {2}(\S+ \S+) {2}—/gm),
+    ].map(([, crate]) => crate!)
+    const locked = ['voice', 'hear'].flatMap((folder) =>
+      [
+        ...read(PLUGIN, folder, 'Cargo.lock').matchAll(
+          /name = "(.+)"\r?\nversion = "(.+)"\r?\nsource/g,
+        ),
+      ]
+        .filter(([, name]) => !elsewhere.test(name!))
+        .map(([, name, version]) => `${name} ${version}`),
+    )
+    // Out of date? node apps/mobile/scripts/gen-voice-licenses.mjs
+    expect(listed.sort()).toEqual([...new Set(locked)].sort())
   })
 })
 

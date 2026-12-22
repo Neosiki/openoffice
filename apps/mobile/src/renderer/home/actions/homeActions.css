@@ -121,6 +121,7 @@
 
 .home-act-confirm-actions {
   display: flex;
+  flex-wrap: wrap;
   justify-content: flex-end;
   gap: var(--m-space-2);
 }

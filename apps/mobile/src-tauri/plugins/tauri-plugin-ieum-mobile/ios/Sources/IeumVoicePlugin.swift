@@ -108,13 +108,15 @@ public final class IeumVoicePlugin: Plugin, UNUserNotificationCenterDelegate {
         completionHandler()
     }
 
-    /// In front the screen shows it.
+    /// In front the app shows it. How a recording ended by itself it says for a few seconds only, so
+    /// that one is kept in the list.
     public func userNotificationCenter(
         _ center: UNUserNotificationCenter, willPresent notification: UNNotification,
         withCompletionHandler completionHandler:
             @escaping (UNNotificationPresentationOptions) -> Void
     ) {
-        completionHandler([])
+        let ended = notification.request.identifier == SystemBoard.prefix + "ended"
+        completionHandler(ended ? [.list] : [])
     }
 
     // MARK: - Commands

@@ -6,6 +6,7 @@ import {
   absorbHeard,
   addRecord,
   NoteHistory,
+  resultOf,
   withRedo,
   type Heard,
   type HeardRecord,
@@ -55,7 +56,10 @@ const nameOf = (path: string): string =>
 export class OpenNote {
   private readonly history: NoteHistory
   private redo: Heard | null
+  /** The page has taken the newest redo. It may have been undone since. */
   private tookRedo = false
+  /** Every result whose text this page has shown, by its `run`, oldest first. */
+  private readonly results = new Map<string, Heard>()
   /** Counts what the person did, to know whether more came while it was being saved. */
   private steps = 0
   /**
@@ -74,6 +78,7 @@ export class OpenNote {
   ) {
     this.history = new NoteHistory(screen.note, !screen.restored)
     this.redo = screen.redo
+    if (screen.heard) this.results.set(screen.heard.run, screen.heard)
     this.view = {
       note: screen.note,
       title: screen.title,
@@ -109,8 +114,14 @@ export class OpenNote {
 
   private show(change: Partial<NoteView> = {}): void {
     const { note, canUndo, canRedo } = this.history
-    this.view = { ...this.view, ...change, note, dirty: this.dirty, canUndo, canRedo }
+    const { dirty, heard } = this
+    this.view = { ...this.view, ...change, note, dirty, canUndo, canRedo, heard }
     for (const listener of this.listeners) listener()
+  }
+
+  /** What was heard for the text that is shown: an undo goes back to the one before. */
+  private get heard(): Heard | null {
+    return resultOf(this.history.note, this.results.values())
   }
 
   get note(): VoiceNote {
@@ -144,10 +155,16 @@ export class OpenNote {
     return true
   }
   undoStep(): void {
-    if (this.history.undo()) this.stepped()
+    if (this.history.undo()) this.wentBack()
   }
   redoStep(): void {
-    if (this.history.redo()) this.stepped()
+    if (this.history.redo()) this.wentBack()
+  }
+
+  /** Another text may be shown than before, for which more was heard meanwhile. */
+  private wentBack(): void {
+    if (this.heard) absorbHeard(this.history, this.heard)
+    this.stepped()
   }
 
   private stepped(): void {
@@ -262,16 +279,20 @@ export class OpenNote {
     this.redo = null
   }
 
-  heardRecord(record: HeardRecord, again: boolean): void {
+  heardRecord(record: HeardRecord, again: boolean, run: string): void {
     if (again) {
       // It was begun anew, perhaps after it had failed: nothing of the old one counts.
-      const before = record.kind === 'start' ? null : this.redo
-      this.redo = addRecord(before, record)
+      const begins = record.kind === 'start'
+      if (begins) this.tookRedo = false
+      this.redo = addRecord(begins ? null : this.redo, record)
       return this.takeRedo()
     }
-    const heard = addRecord(this.view.heard, record)
-    if (heard) absorbHeard(this.history, heard)
-    this.show({ heard })
+    const heard = addRecord(this.results.get(run) ?? null, record)
+    if (!heard) return
+    this.results.set(run, heard)
+    // The app does the same with the text it keeps, whichever that is.
+    absorbHeard(this.history, heard)
+    this.show()
   }
 
   /** The whole sound was heard again: that replaces the text, as one edit. */
@@ -282,9 +303,10 @@ export class OpenNote {
     if (next === this.history.note) return
     this.redo = null
     this.tookRedo = true
+    this.results.set(taken.run, { ...taken, isRedo: true })
     this.history.edit(next)
     this.stepped()
-    // It is the note's result from now on: which of its voices are one person comes to `heard.json`.
-    this.show({ heard: taken })
+    // At once: only from this draft the app knows that the person has seen it.
+    void this.writeDraft()
   }
 }
