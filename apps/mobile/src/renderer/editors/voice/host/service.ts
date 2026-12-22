@@ -27,13 +27,13 @@ const EMPTY_SOUND_BYTES = 4_096
 /** Longer than the phone takes to answer, also when it has to start the engine's process for it. */
 const ANSWER_MS = 5_000
 
-/** Ends with `work`, or without it when it takes longer than that. */
-export const inTime = (work: Promise<unknown>): Promise<void> =>
+/** Ends with `work`, or without it when it takes longer than that. Then it is false. */
+export const inTime = (work: Promise<unknown>): Promise<boolean> =>
   new Promise((done) => {
-    const timer = setTimeout(done, ANSWER_MS)
+    const timer = setTimeout(() => done(false), ANSWER_MS)
     const end = () => {
       clearTimeout(timer)
-      done()
+      done(true)
     }
     work.then(end, end)
   })
@@ -91,18 +91,14 @@ export class VoiceService {
   }
 
   private async start(): Promise<void> {
-    let isLate = false
-    const cleanUp = async (): Promise<void> => {
-      await Promise.all([this.desk.look(), this.board.look()])
-      await this.files.refreshNames().catch(() => {})
-      const { current, waiting } = this.board.state
-      // On Android the engine may outlive the app, and read from a copy that nobody else knows.
-      const isIdle = this.board.known && !current && waiting.length === 0
-      // Too late, somebody opens a note already. The next start does it.
-      if (isIdle && !isLate) await this.bridge.tidy(this.files.files)
-    }
-    await inTime(cleanUp())
-    isLate = true
+    // These may never be answered. Without the answers the next start cleans up.
+    const looks = Promise.all([this.desk.look(), this.board.look()])
+    const isAnswered = await inTime(looks.then(() => this.files.refreshNames()))
+    const { current, waiting } = this.board.state
+    // On Android the engine may outlive the app, and read from a copy that nobody else knows.
+    const isIdle = this.board.known && !current && waiting.length === 0
+    // Once begun it is waited for to its end: it would delete what is copied meanwhile.
+    if (isAnswered && isIdle) await this.bridge.tidy(this.files.files).catch(() => {})
     // Nobody waits for it: a cloud may take its time. Whoever opens such a note does.
     void this.files.finish().catch(() => {})
   }

@@ -429,6 +429,22 @@ describe('a note that is opened as the app begins', () => {
     expect(order.indexOf('mobile_voice_tidy')).toBeLessThan(order.indexOf('mobile_voice_note_open'))
   })
 
+  it('waits for a clean-up that has begun, however long that takes', async () => {
+    await saved()
+    between(async (name, go) => {
+      // Longer than a question is waited for.
+      if (name === 'mobile_voice_tidy') await wait(5_200)
+      const answer = await go()
+      if (name === 'mobile_voice_note_open') await wait(400)
+      return answer
+    })
+    await openApp()
+    await openRecent()
+    await until(() => text().includes('시작합시다.') || byId('voice-failed'))
+    expect(byId('voice-failed')).toBeNull()
+    expect([...phone.files.keys()].filter((path) => path.startsWith('voice/open/'))).toHaveLength(1)
+  })
+
   it('opens when the recorder and the engine do not answer, and is not cleaned up later', async () => {
     await saved()
     let answer = () => {}
