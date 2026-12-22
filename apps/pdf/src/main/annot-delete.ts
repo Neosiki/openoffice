@@ -4,7 +4,6 @@ import type { AnnotDeleteInput, AnnotRewriteFailure } from '../shared/ipc'
 
 /** Exports of the embedpdf build this module needs beyond the shared `Pdfium` surface */
 export interface AnnotPdfium extends Pdfium {
-  _EPDFAnnot_GetObjectNumber(annot: number): number
   _FPDFAnnot_HasKey(annot: number, key: number): number
   _FPDFAnnot_GetLinkedAnnot(annot: number, key: number): number
 }

@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto'
 import { chainPdfium, loadPdfium, saveDoc, withDocument } from './text-edit'
 import { createStrokeCtmFixer } from './stroke-ctm'
+import { cutRemovedAnnotations } from './annot-leftovers'
 import type { RedactionInput } from '../shared/ipc'
 
 /** PDF user-space rectangle. Callers retain original page indices until the redaction copy is made. */
@@ -207,18 +208,23 @@ function assertFormRedactionIsSafe(
 
 /** Remove non-widget annotations whose alternate text, comments, or appearance
  * would otherwise remain a recoverable side channel. Widgets are preflighted and
- * rejected above because their AcroForm parent values can outlive page removal. */
+ * rejected above because their AcroForm parent values can outlive page removal.
+ * The object numbers of what is taken off go into `removed`: something elsewhere in
+ * the file can still point at it and so keep its text (annot-leftovers.ts). */
 function removeHitAnnotations(
   m: Awaited<ReturnType<typeof loadPdfium>>,
   page: number,
   rect: readonly number[],
   pageIndex: number,
+  removed: Set<number>,
 ): void {
   for (let i = m._FPDFPage_GetAnnotCount(page) - 1; i >= 0; i--) {
     const annot = m._FPDFPage_GetAnnot(page, i)
     if (!annot) throw new Error(`PDFium could not inspect annotation on page ${pageIndex + 1}`)
     let hit: boolean
+    let objNum: number
     try {
+      objNum = m._EPDFAnnot_GetObjectNumber(annot)
       const ptr = m._malloc(16)
       try {
         if (!m._FPDFAnnot_GetRect(annot, ptr)) {
@@ -234,6 +240,7 @@ function removeHitAnnotations(
     if (hit && !m._FPDFPage_RemoveAnnot(page, i)) {
       throw new Error(`PDFium could not remove annotation on page ${pageIndex + 1}`)
     }
+    if (hit && objNum > 0) removed.add(objNum)
   }
 }
 
@@ -370,6 +377,7 @@ export function redactPdf(bytes: Uint8Array, regions: RedactionRegion[]): Promis
         }
       }
       const strokeFixer = createStrokeCtmFixer(bytes)
+      const removed = new Set<number>()
       const byPage = new Map<number, typeof checked>()
       for (const region of checked) {
         const own = byPage.get(region.pageIndex)
@@ -382,7 +390,7 @@ export function redactPdf(bytes: Uint8Array, regions: RedactionRegion[]): Promis
         try {
           await strokeFixer.preparePage(m, page, pageIndex)
           for (const region of own) {
-            removeHitAnnotations(m, page, region.nativeRect, region.pageIndex)
+            removeHitAnnotations(m, page, region.nativeRect, region.pageIndex, removed)
             const annot = m._FPDFPage_CreateAnnot(page, FPDF_ANNOT_REDACT)
             if (!annot)
               throw new Error(`PDFium could not create redaction on page ${region.pageIndex + 1}`)
@@ -443,13 +451,15 @@ export function redactPdf(bytes: Uint8Array, regions: RedactionRegion[]): Promis
           m._FPDF_ClosePage(page)
         }
       }
-      return { redacted: saveDoc(m, doc), strokeFixer }
-    }).then(async ({ redacted, strokeFixer }) => {
+      return { redacted: saveDoc(m, doc), strokeFixer, removed }
+    }).then(async ({ redacted, strokeFixer, removed }) => {
       // SaveAsCopy also writes the objects this session made and then replaced, so an
       // abandoned content stream could still carry erased text. Parsing the result anew
       // and saving that copy keeps only what the document reaches. Nothing may hand out
       // `redacted` itself, and the stroke fix must run on the clean copy.
-      const clean = await withDocument(m, redacted, async (doc) => saveDoc(m, doc))
+      let clean = await withDocument(m, redacted, async (doc) => saveDoc(m, doc))
+      const cut = await cutRemovedAnnotations(clean, removed)
+      if (cut) clean = await withDocument(m, cut, async (doc) => saveDoc(m, doc))
       return strokeFixer.fixSavedBytes(clean)
     })
   })
