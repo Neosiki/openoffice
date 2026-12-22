@@ -33,7 +33,8 @@ impl Tool {
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Outline {
     /// Closed polygon (the last point joins the first). Fill it with the nonzero rule: it
-    /// overlaps itself where the stroke does, always winding the same way, so no hole opens.
+    /// overlaps itself where the stroke does. Every outline winds the same way (negative
+    /// shoelace area in the units given), a dot too, so several can also be filled as one path.
     pub polygon: Vec<Point>,
     /// Width at each input point, in input order (one per input point).
     pub widths: Vec<f64>,
@@ -104,11 +105,12 @@ pub fn stroke_outline(points: &[[f64; 3]], width: f64, tool: Tool, use_pressure:
     Outline { polygon, widths }
 }
 
+/// Winds the same way as `ribbon`.
 fn circle(c: Point, r: f64) -> Vec<Point> {
     let n = CAP_SEGMENTS * 2;
     (0..n)
         .map(|k| {
-            let a = 2.0 * PI * k as f64 / n as f64;
+            let a = -2.0 * PI * k as f64 / n as f64;
             Point::new(c.x + r * a.cos(), c.y + r * a.sin())
         })
         .collect()

@@ -20,6 +20,7 @@ export const wasmsmoother_extend: (a: number, b: number, c: number, d: number, e
 export const wasmsmoother_finish: (a: number, b: number, c: number, d: number, e: number) => [number, number];
 export const wasmsmoother_new: (a: number, b: number, c: number) => [number, number, number];
 export const wasmsmoother_predict: (a: number) => [number, number];
+export const wasmsmoother_replaced: (a: number) => number;
 export const __wbindgen_externrefs: WebAssembly.Table;
 export const __wbindgen_malloc: (a: number, b: number) => number;
 export const __wbindgen_realloc: (a: number, b: number, c: number, d: number) => number;

@@ -7,7 +7,8 @@
 //   pointer id, places, pressures and times), so the first stroke is written whole. Later events
 //   reach the surface directly (it captures the pointer); any that land elsewhere are passed on.
 // - it lifts without moving: a link is followed, a memo pin opens its memo, on a form field edit
-//   mode opens with the field; anywhere else it is a dot.
+//   mode opens with the field; a tap the page itself answers (a highlight that opens its memo) is
+//   that; anywhere else it is a dot.
 // - it stays still for the long-press time: the text selection looks for a word under it. A word
 //   makes it a text selection (nothing is written); no word lets it go on as a stroke.
 //
@@ -336,8 +337,13 @@ export function createPenDirectWriter(env: PenDirectEnv): PenDirectWriter {
       end()
       return
     }
-    // a pen put down and lifted: a dot (spec S4 "dots")
-    beginWriting(p)
+    // a pen put down and lifted: a dot (spec S4 "dots"), unless the page answers this very event
+    // (it says so by preventing its default), which it only hears after this listener
+    stopTimer(p)
+    p.timer = setTimer(() => {
+      if (event.defaultPrevented) end()
+      else beginWriting(p)
+    }, 0)
   }
 
   /** Another pointer while the pen is held: a palm does nothing. */

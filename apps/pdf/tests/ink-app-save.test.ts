@@ -4,7 +4,14 @@
  * and what is changed while a save is running survives its reload (spec S13).
  */
 import { act } from 'react'
-import { PDFDocument } from 'pdf-lib'
+import {
+  PDFDict,
+  PDFDocument,
+  PDFName,
+  PDFRef,
+  decodePDFRawStream,
+  type PDFRawStream,
+} from 'pdf-lib'
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import { applySaveRequest } from '../src/main/save-pdf'
 import { readEditableAnnots } from '../src/main/read-editable-annots'
@@ -105,7 +112,7 @@ const key = (target: EventTarget, k: string, over: KeyboardEventInit = {}) =>
       ),
   )
 
-const arm = (tool: 'Annotation text box' | 'Pen' | 'Eraser') => {
+const arm = (tool: 'Annotation text box' | 'Pen' | 'Hand highlighter' | 'Eraser') => {
   act(() => button('Annotate').click())
   act(() => button(tool).click())
 }
@@ -533,4 +540,319 @@ it('one notice names everything a save had to leave out', async () => {
   const notice = document.querySelector('.pdf-toast-notice span')!.textContent!
   expect(notice.split('\n')).toHaveLength(2)
   expect(notice).toMatch(/2[\s\S]*3/)
+})
+
+describe('an open text box and what the person asks for next', () => {
+  const autosave = async () => {
+    const n = app.saves.length + 1
+    act(() => void window.dispatchEvent(new Event('blur')))
+    await app.until(() => app.saves.length >= n, 'the autosave')
+    await app.until(() => document.querySelector('.tb-save-ok'), 'the saved badge')
+  }
+  const open = async (bytes: Uint8Array) => {
+    app = await openPdfApp(bytes)
+    const toggle = document.querySelector<HTMLInputElement>('.autosave-toggle input')!
+    if (!toggle.checked) act(() => toggle.click())
+  }
+  const reopen = async (y: number, page = 0) => {
+    if (!layer(page).classList.contains('pdf-ink-textbox')) arm('Annotation text box')
+    await app.idle(50)
+    press(110, y, page)
+    await app.until(textarea, 'the saved box')
+  }
+  const click = (label: string) => act(() => button(label).click())
+  const closed = () => app.until(() => !textarea(), 'the box to close')
+
+  it('is finished by their Save, so that Escape does not go back past it', async () => {
+    await open(await blank())
+    await typeBox('a paragraph')
+    await autosave()
+    expect(app.dirty()).toBe(false)
+    key(textarea()!, 's', { ctrlKey: true })
+    await closed()
+    key(document.body, 'Escape')
+    await app.idle(50)
+    expect(app.dirty()).toBe(false)
+    expect(await texts()).toEqual(['a paragraph'])
+
+    // an export and a copy settle it too
+    await typeBox('exported', 0, 500)
+    await autosave()
+    app.emit('onExportImagesRequest')
+    await closed()
+    let copied: unknown = null
+    app.api.sendSaveAsResult = (ok: unknown) => void (copied = ok)
+    await typeBox('copied', 0, 400)
+    await autosave()
+    app.emit('onSaveAsRequest', '/copy.pdf')
+    act(() => (document.querySelector('.pdf-modal .primary') as HTMLElement).click())
+    await app.until(() => copied !== null, 'the copy')
+    expect(textarea()).toBeNull()
+    expect(await texts()).toEqual(['a paragraph', 'exported', 'copied'])
+  })
+
+  it('keeps its text when an autosave could not write it and that is undone', async () => {
+    await open(await fileWith(box('before', 300)))
+    const real = app.api.save
+    const failing = async () => {
+      const n = app.saves.length
+      let asked = false
+      app.api.save = async () => {
+        asked = true
+        return { ok: false, error: 'external-modified' }
+      }
+      act(() => void window.dispatchEvent(new Event('blur')))
+      await app.until(() => asked, 'the autosave')
+      await app.idle(50)
+      expect(app.saves).toHaveLength(n)
+      app.api.save = real
+    }
+    await typeBox('hello')
+    await failing()
+    click('Undo')
+    expect(textarea()!.value).toBe('hello')
+    expect(app.dirty()).toBe(true)
+    click('Done')
+    await closed()
+    await save()
+    expect(await texts()).toEqual(['before', 'hello'])
+
+    // the same on a box of the file: it is still that box, not a second one
+    await reopen(310)
+    type('after')
+    await failing()
+    click('Undo')
+    expect(app.dirty()).toBe(true)
+    click('Done')
+    await closed()
+    await save()
+    expect((await texts()).sort()).toEqual(['after', 'hello'])
+  })
+
+  it('of another program waits, unsaved, until it is finished', async () => {
+    const theirs = await PDFDocument.load(await fileWith(box('theirs', 300)))
+    const [ref] = theirs.getPage(0).node.Annots()!.asArray()
+    theirs.context.lookup(ref, PDFDict).delete(PDFName.of('GenOfficeText'))
+    await open(await theirs.save())
+    expect((await boxes())[0]!.ours).toBeNull()
+    await reopen(310)
+    type('changed')
+    act(() => void window.dispatchEvent(new Event('blur')))
+    await app.idle(100)
+    expect(app.saves).toHaveLength(0)
+    expect(app.dirty()).toBe(true)
+    key(textarea()!, 'Escape')
+    expect(app.dirty()).toBe(false)
+    expect((await boxes())[0]).toMatchObject({ text: 'theirs', ours: null })
+    await reopen(310)
+    type('changed')
+    await save()
+    expect((await boxes())[0]).toMatchObject({ text: 'changed', ours: { font: 'arial' } })
+  })
+
+  it('keeps its caret when an autosave renumbers its page, and waits for a composed letter', async () => {
+    await open(await blank())
+    act(() => button('Pages').click())
+    await typeBox('on two', 1)
+    click('Done')
+    await closed()
+    // the first page goes
+    act(() => button('Pages').click())
+    act(() => button('Delete page').click())
+    const remaining = () => document.querySelectorAll('svg.pdf-ink-layer').length === 2
+    await app.until(remaining, 'two pages')
+    await reopen(590)
+    const el = textarea()!
+    type('on two!')
+    el.setSelectionRange(2, 2)
+    act(() => void el.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true })))
+    act(() => void window.dispatchEvent(new Event('blur')))
+    await app.idle(100)
+    expect(app.saves).toHaveLength(0)
+    act(() => void el.dispatchEvent(new CompositionEvent('compositionend', { bubbles: true })))
+    await autosave()
+    expect(await texts()).toEqual(['on two!'])
+    await app.until(textarea, 'the box on its page')
+    expect(textarea()!.selectionStart).toBe(2)
+    expect(textarea()!.selectionEnd).toBe(2)
+    expect(document.activeElement).toBe(textarea())
+  })
+
+  it('opened again near the bottom moves up as it grows, and goes on fitting its text', async () => {
+    await open(await blank())
+    await typeBox('note', 0, 30)
+    await save()
+    const [before] = await boxes()
+    await reopen(20)
+    type('note, and quite a bit more of it than there was\nline two\nline three\nline four')
+    click('Done')
+    await closed()
+    await save()
+    const [after] = await boxes()
+    expect(after!.rect[1]).toBeGreaterThanOrEqual(0)
+    expect(after!.rect[3] - after!.rect[1]).toBeCloseTo(4 * 14 * 1.2 + 4, 0)
+    expect(after!.rect[2] - after!.rect[0]).toBeGreaterThan(3 * (before!.rect[2] - before!.rect[0]))
+  })
+})
+
+describe('a page turned under text boxes', () => {
+  /** Where an annotation lies on the page as it is shown, and how many lines its text has */
+  const shown = async () => {
+    const doc = await PDFDocument.load(app.bytes())
+    const page = doc.getPage(0)
+    const [a] = await boxes()
+    const dict = doc.context.lookup(PDFRef.of(a!.objNum), PDFDict)
+    const ap = dict.lookup(PDFName.of('AP'), PDFDict).lookup(PDFName.of('N')) as PDFRawStream
+    const lines = new TextDecoder('latin1')
+      .decode(decodePDFRawStream(ap).decode())
+      .match(/T[jJ]\b/g)!.length
+    return { rotate: page.getRotation().angle, rect: a!.rect, lines, bbox: ap.dict.toString() }
+  }
+  const turn = () => {
+    act(() => button('Pages').click())
+    act(() => button('Rotate right').click())
+  }
+
+  it.each(['turned', 'turned and back', 'opened on the turned page, and back'])(
+    'takes an open one with it: %s',
+    async (how) => {
+      const back = how !== 'turned'
+      app = await openPdfApp(
+        await fileWith(box('Meeting notes for today', 40, { rect: [100, 40, 300, 64] })),
+      )
+      await app.until(() => hits().length === 1, 'the saved box')
+      if (how.startsWith('opened')) turn()
+      for (let i = 0; i < 2; i++) {
+        pointer(hits()[0]!, 'pointerdown', 0, 0)
+        pointer(hits()[0]!, 'pointerup', 0, 0)
+      }
+      await app.until(textarea, 'the editor')
+      type('Meeting notes for today!')
+      if (!how.startsWith('opened')) turn()
+      if (back) act(() => button('Undo').click())
+      await save()
+      const { rotate, rect, lines } = await shown()
+      expect(rotate).toBe(back ? 0 : 90)
+      expect(lines).toBe(1)
+      const [x0, y0, x1, y1] = rect
+      expect(Math.min(x0, y0, 600 - x1, 800 - y1)).toBeGreaterThanOrEqual(0)
+      // about the same middle of the paper, upright as the page is shown
+      if (how.startsWith('opened')) {
+        // it did not fit sideways that near the edge, so it opened a little further in
+        expect(Math.abs(x0 - 100)).toBeLessThan(5)
+        expect(Math.abs(y1 - 64)).toBeLessThan(50)
+      } else if (back) expect([x0, y1]).toEqual([expect.closeTo(100, 0), expect.closeTo(64, 0)])
+      else expect((y0 + y1) / 2 < 130 && x1 - x0 < y1 - y0).toBe(true)
+    },
+  )
+
+  it('widens a saved one from its own width, not from its side', async () => {
+    app = await openPdfApp(
+      await fileWith(box('Meeting notes for today', 400, { rect: [100, 400, 300, 424] })),
+    )
+    turn()
+    await app.until(() => hits().length === 1, 'the saved box')
+    pointer(hits()[0]!, 'pointerdown', 0, 0)
+    pointer(hits()[0]!, 'pointerup', 0, 0)
+    await drag(document.querySelector('.pdf-ink-text-handle')!, 20, 0)
+    await app.until(
+      () => app.dirty() && !document.querySelector('.pdf-ink-text-handle'),
+      'the edit',
+    )
+    await save()
+    const { rotate, rect, lines } = await shown()
+    expect(rotate).toBe(90)
+    expect(lines).toBe(1)
+    expect(rect[3] - rect[1]).toBeCloseTo(200 + (20 * 800) / 600, 0)
+  })
+})
+
+describe('a drag that a save lands in', () => {
+  const land = async (change: () => void, release: (item: Element) => void) => {
+    const go = app.holdSave()
+    const n = app.saves.length + 1
+    act(() => button('Save').click())
+    await app.until(() => app.saves.length >= n, 'the save to start')
+    change()
+    await act(async () => go())
+    await saved(n)
+    await app.until(() => hits().length === 1, 'the box in the saved file')
+    release(hits()[0]!)
+  }
+
+  it.each(['over the box', 'elsewhere'])('moves the box, let go %s', async (where) => {
+    app = await openPdfApp(await fileWith(box('one', 600)))
+    await app.until(() => hits().length === 1, 'the saved box')
+    await drag(hits()[0]!, 100, 0)
+    const drop = (item: Element) => {
+      const target = where === 'elsewhere' ? layer() : item
+      pointer(target, 'pointermove', 50 * zoom(), 0)
+      pointer(target, 'pointerup', 50 * zoom(), 0)
+      expect(document.querySelectorAll('.pdf-ink-selected')).toHaveLength(0)
+    }
+    await land(() => pointer(hits()[0]!, 'pointerdown', 0, 0), drop)
+    await save()
+    expect((await boxes()).map((a) => Math.round(a.rect[0]))).toEqual([250])
+
+    expect(document.querySelector('.pdf-toast-notice')).toBeNull()
+  })
+
+  it('moves a box that was new when the drag began', async () => {
+    app = await openPdfApp(await blank())
+    await typeBox('new', 0, 600)
+    act(() => button('Done').click())
+    await app.until(() => !textarea(), 'the box to close')
+    act(() => button('Annotation text box').click())
+    await app.until(() => hits().length === 1, 'the pending box')
+    await land(
+      () => pointer(hits()[0]!, 'pointerdown', 0, 0),
+      () => {
+        pointer(layer(), 'pointermove', 50 * zoom(), 0)
+        pointer(layer(), 'pointerup', 50 * zoom(), 0)
+      },
+    )
+    await save()
+    expect((await boxes()).map((a) => Math.round(a.rect[0]))).toEqual([150])
+  })
+})
+
+it('an undo during an autosave leaves the open box on what is back', async () => {
+  app = await openPdfApp(await fileWith(box('before', 600)))
+  const toggle = document.querySelector<HTMLInputElement>('.autosave-toggle input')!
+  if (!toggle.checked) act(() => toggle.click())
+  arm('Annotation text box')
+  await app.idle(50)
+  press(110, 610)
+  await app.until(textarea, 'the saved box')
+  type('changed')
+  const release = app.holdSave()
+  act(() => void window.dispatchEvent(new Event('blur')))
+  await app.until(() => app.saves.length === 1, 'the autosave to start')
+  act(() => button('Undo').click())
+  await act(async () => release())
+  await saved(1)
+  expect(await texts()).toEqual(['changed'])
+  key(textarea()!, 'Escape')
+  expect(app.dirty()).toBe(true)
+  await save()
+  expect(await texts()).toEqual(['before'])
+})
+
+it('a click picks a highlighter stroke that is not saved yet; a press there does not move it', async () => {
+  app = await openPdfApp(await blank(1))
+  arm('Hand highlighter')
+  for (const [name, x] of [
+    ['pointerdown', 100],
+    ['pointermove', 200],
+    ['pointerup', 300],
+  ] as const)
+    pointer(layer(), name, x * zoom(), 100 * zoom())
+  act(() => button('Hand highlighter').click())
+  const page = layer().parentElement!
+  const mark = () => page.querySelector<SVGGElement>('.pdf-ink-multiply .pdf-draw-shape')!
+  expect(mark().style.pointerEvents).toBe('none')
+  pointer(page.querySelector('.pdf-page-content')!, 'click', 200 * zoom(), 100 * zoom())
+  expect(mark().style.pointerEvents).toBe('stroke')
+  act(() => document.querySelector<HTMLElement>('.pdf-del-popup-danger')!.click())
+  expect(mark()).toBeNull()
 })

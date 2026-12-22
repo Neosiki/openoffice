@@ -2,7 +2,13 @@
 import { describe, expect, it } from 'vitest'
 import type { LocalDrawing } from '../src/renderer/DrawLayer'
 import type { LocalAnnotDelete, LocalAnnotMove, SavedDrawnAnnot } from '../src/renderer/edit-state'
-import { lateDrawings, lateInkEdits, leftAfterSave } from '../src/renderer/ink/late-ink'
+import {
+  lateInk,
+  lateInkEdits,
+  lateMarkupEdits,
+  lateMarkups,
+  leftAfterSave,
+} from '../src/renderer/ink/late-ink'
 import type { DrawingInput } from '../src/shared/ipc'
 import type { SavedEditableAnnot } from '../src/shared/saved-annots'
 
@@ -25,12 +31,14 @@ const left = (d: {
   deletes?: LocalAnnotDelete[]
   sent: LocalAnnotMove[]
   written?: LocalAnnotMove[]
+  deleted?: LocalAnnotDelete[]
   pageMap?: Map<number, number>
 }) =>
   leftAfterSave({
     moves: d.moves ?? [],
     deletes: d.deletes ?? [],
     written: d.written ?? d.sent,
+    deleted: d.deleted ?? [],
     sentMoves: new Set(d.sent.map((m) => m.id)),
     sentDeletes: new Set(),
     pageMap: d.pageMap ?? same,
@@ -69,6 +77,15 @@ describe('moves and deletes of saved annotations', () => {
     ])
     const again = move('m2', annot(5), 650)
     expect(left({ moves: [again], sent: [sent], written: [] }).moves).toEqual([again])
+  })
+
+  it('of an annotation the save deleted have nothing left to do, whoever holds it now', () => {
+    const deleted = [{ id: 'd1', annot: annot(5) }]
+    const again = { id: 'd2', annot: annot(5) }
+    const kept = { id: 'd3', annot: annot(6) }
+    expect(
+      left({ moves: [move('m', annot(5), 10)], deletes: [again, kept], sent: [], deleted }),
+    ).toEqual({ moves: [], deletes: [kept] })
   })
 
   it('follow their page', () => {
@@ -138,8 +155,34 @@ describe('new drawings', () => {
     ours: true,
     inkHighlight: false,
   })
-  const edits = (was: LocalDrawing[], now: LocalDrawing[], file: SavedEditableAnnot[]) =>
-    lateInkEdits(lateDrawings(was, now, new Set()), same, () => file)
+  const geom = { pw: 600, ph: 800, rot: 0 }
+  interface Rewrites {
+    sent?: LocalAnnotDelete[]
+    now?: LocalAnnotDelete[]
+    moves?: LocalAnnotMove[]
+    original?: SavedEditableAnnot
+    deletedPages?: Set<number>
+  }
+  const late = (was: LocalDrawing[], now: LocalDrawing[], d: Rewrites = {}) =>
+    lateInk({
+      sent: { drawings: was, deletes: d.sent ?? [] },
+      now: { drawings: now, deletes: d.now ?? [], moves: d.moves ?? [] },
+      deletedPages: d.deletedPages ?? new Set(),
+      turnOf: () => 0,
+      original: () => d.original ?? null,
+    })
+  const edits = (
+    was: LocalDrawing[],
+    now: LocalDrawing[],
+    file: SavedEditableAnnot[],
+    d?: Rewrites,
+  ) =>
+    lateInkEdits(
+      late(was, now, d),
+      same,
+      () => file,
+      () => geom,
+    )
 
   it('that are as they were sent need nothing', () => {
     const a = text('a', 'one')
@@ -164,6 +207,15 @@ describe('new drawings', () => {
     expect(removed!.ops).toMatchObject([{ op: 'deleteSavedAnnot', annot: { objNum: 10 } }])
   })
 
+  it('a measuring line that was taken back goes too', () => {
+    const line = { kind: 'measure', pageIndex: 0, color: [0, 0, 0], width: 1, label: '2 m' }
+    const was = { id: 'm', input: { ...line, from: [1, 2], to: [30, 40] } as DrawingInput }
+    const file = { ...inFile(6, ''), type: 'line', points: [1, 2, 30, 40] } as unknown
+    expect(edits([was], [], [file as SavedEditableAnnot])[0]!.ops).toMatchObject([
+      { op: 'deleteSavedAnnot', annot: { objNum: 6 } },
+    ])
+  })
+
   it('that the save did not write are added again as they are now', () => {
     expect(edits([text('a', 'one')], [text('a', 'one more')], [])[0]!.ops).toMatchObject([
       { op: 'addDrawing', drawing: { text: 'one more' } },
@@ -172,7 +224,7 @@ describe('new drawings', () => {
   })
 
   it('on a page deleted during the save go with the page', () => {
-    expect(lateDrawings([text('a', 'one')], [], new Set([0]))).toEqual([])
+    expect(late([text('a', 'one')], [], { deletedPages: new Set([0]) })).toEqual([])
   })
 
   it('erased from a stroke group leave the rest of the group', () => {
@@ -185,8 +237,11 @@ describe('new drawings', () => {
       [ink('b', [p2!])],
       [inkInFile(3, [p1!, p2!])],
     )
-    // b is another object here, so it counts as moved: out of the group and in again
-    expect(out.flatMap((e) => e.ops.map((o) => o.op))).toEqual(['addDrawing', 'deleteSavedAnnot'])
+    // b is another object here, so it counts as moved: what it is now replaces the group
+    expect(out).toHaveLength(1)
+    expect(out[0]!.ops).toMatchObject([
+      { op: 'rewriteSavedAnnot', annot: { objNum: 3 }, drawings: [{ paths: [p2] }] },
+    ])
     const b = ink('b', [p2!])
     expect(edits([ink('a', [p1!]), b], [b], [inkInFile(3, [p1!, p2!])])[0]!.ops).toMatchObject([
       { op: 'rewriteSavedAnnot', annot: { objNum: 3 }, drawings: [{ paths: [p2] }] },
@@ -200,11 +255,106 @@ describe('new drawings', () => {
     ]
     const was = ink('k-0', [p1!, p2!], { replaces: 'k' })
     const rest = ink('r', [p2!], { replaces: 'k' })
-    const ops = edits([was], [rest], [inkInFile(3, [p1!, p2!])]).flatMap((e) => e.ops)
+    const held = [{ id: 'k', annot: annot(8), replaceKey: 'k' }]
+    const ops = edits([was], [rest], [inkInFile(3, [p1!, p2!])], { sent: held, now: held }).flatMap(
+      (e) => e.ops,
+    )
     expect(ops).toMatchObject([
-      { op: 'addDrawing', drawing: { paths: [p2] } },
-      { op: 'deleteSavedAnnot', annot: { objNum: 3 } },
+      { op: 'rewriteSavedAnnot', annot: { objNum: 3 }, drawings: [{ paths: [p2] }] },
     ])
-    expect(ops[0]!.drawing).not.toHaveProperty('replaces')
+    expect((ops[0]!.drawings as object[])[0]).not.toHaveProperty('replaces')
+  })
+
+  it('an undone rewrite or delete brings back what was there, moved where it was moved', () => {
+    const was = [text('k-0', 'after', { replaces: 'k' })]
+    const sent = [{ id: 'k', annot: annot(8), replaceKey: 'k' }]
+    const original = { ...inFile(8, 'before'), rect: [50, 600, 150, 620] } as SavedEditableAnnot
+    const file = [inFile(9, 'after')]
+    const moves = [move('m', annot(8), 30, 5)]
+    expect(edits(was, [], file, { sent, original, moves }).flatMap((e) => e.ops)).toMatchObject([
+      {
+        op: 'rewriteSavedAnnot',
+        annot: { objNum: 9 },
+        drawings: [{ kind: 'freetext', text: 'before', rect: [80, 605, 180, 625] }],
+      },
+    ])
+    expect(edits([], [], [], { sent: [{ id: 'k', annot: annot(8) }], original })).toMatchObject([
+      { names: ['8:freetext'], ops: [{ op: 'addDrawing', drawing: { text: 'before' } }] },
+    ])
+    // nobody read the old one: what the save wrote is better than nothing
+    expect(edits(was, [], file, { sent })).toEqual([])
+  })
+
+  it('shapes come back as they were read', () => {
+    const shape = (type: string, points: number[], over: object = {}) =>
+      ({
+        type,
+        pageIndex: 0,
+        objNum: 8,
+        rect: [0, 0, 100, 100],
+        hasReplies: false,
+        signature: false,
+        color: [1, 0, 0],
+        interiorColor: null,
+        width: 3,
+        points,
+        ...over,
+      }) as SavedEditableAnnot
+    const back = (original: SavedEditableAnnot) => {
+      const sent = [{ id: 'k', annot: { ...annot(8), type: original.type } }]
+      return edits([], [], [], { sent, original })[0]!.ops[0]!.drawing
+    }
+    expect(back(shape('square', [1, 2, 3, 4]))).toMatchObject({ kind: 'rect', rect: [1, 2, 3, 4] })
+    expect(back(shape('circle', [1, 2, 3, 4]))).toMatchObject({ kind: 'ellipse', width: 3 })
+    expect(back(shape('line', [1, 2, 3, 4]))).toMatchObject({ kind: 'line', from: [1, 2] })
+    expect(back(shape('line', [1, 2, 3, 4], { lineEndings: ['None', 'OpenArrow'] }))).toMatchObject(
+      { kind: 'arrow', from: [1, 2], to: [3, 4] },
+    )
+    expect(
+      back(shape('line', [1, 2, 3, 4], { lineEndings: ['ClosedArrow', 'None'] })),
+    ).toMatchObject({ kind: 'arrow', from: [3, 4], to: [1, 2] })
+    expect(back(shape('line', [1, 2, 3, 4], { measure: true, contents: '2 m' }))).toMatchObject({
+      kind: 'measure',
+      label: '2 m',
+    })
+    expect(back(shape('polygon', [1, 2, 3, 4, 5, 6]))).toMatchObject({
+      kind: 'polygon',
+      vertices: [
+        [1, 2],
+        [3, 4],
+        [5, 6],
+      ],
+    })
+    expect(back(shape('polyline', [1, 2, 3, 4]))).toMatchObject({ kind: 'ink', color: [1, 0, 0] })
+  })
+})
+
+describe('text markups', () => {
+  const quads = [[100, 620, 200, 620, 100, 600, 200, 600]]
+  const pending = { id: 'm', pageIndex: 1, type: 'highlight' as const, color: [1, 1, 0], quads }
+  const mark = pending as typeof pending & { color: [number, number, number] }
+  const saved = { ...mark, objNum: 4, rect: [100, 600, 200, 620] as SavedDrawnAnnot['rect'] }
+  const { id: _id, ...inFile } = saved
+  const ops = (
+    sent: { markups?: (typeof mark)[]; deletes?: LocalAnnotDelete[] },
+    now: { markups?: (typeof mark)[]; deletes?: LocalAnnotDelete[] },
+  ) => {
+    const all = (d: typeof sent) => ({ markups: [], deletes: [], ...d })
+    const changed = lateMarkups({ sent: all(sent), now: all(now), deletedPages: new Set() })
+    return lateMarkupEdits(changed, new Map([[1, 0]]), () => [{ ...inFile, pageIndex: 0 }])
+  }
+
+  it('erased, recoloured and brought back during the save', () => {
+    expect(ops({ markups: [mark] }, { markups: [mark] })).toEqual([])
+    expect(ops({ markups: [mark] }, {})).toMatchObject([{ op: 'deleteSavedAnnot' }])
+    expect(ops({ markups: [mark] }, { markups: [{ ...mark, color: [0, 1, 0] }] })).toMatchObject([
+      { op: 'deleteSavedAnnot', annot: { objNum: 4 } },
+      { op: 'addMarkup', markup: { color: [0, 1, 0], pageIndex: 0 } },
+    ])
+    const deletes = [{ id: 'd', annot: inFile }]
+    expect(ops({ deletes }, { deletes })).toEqual([])
+    expect(ops({ deletes }, {})).toMatchObject([
+      { op: 'addMarkup', markup: { quads, pageIndex: 0 } },
+    ])
   })
 })

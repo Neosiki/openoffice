@@ -744,6 +744,129 @@ describe('the eraser tool', () => {
   }, 90_000)
 })
 
+describe('the eraser and two fingers (fingers draw: no pen was seen)', () => {
+  const ys = (edit: PdfEditDocument['editSession']) =>
+    snapshot(edit).drawings.map((d) => (d.input as Ink).paths[0]![1])
+
+  /** Three strokes (PDF y = 300, 200, 100, in this order), the eraser on. */
+  async function start() {
+    const { doc, edit } = await startDoc()
+    for (const y of [300, 200, 100])
+      edit.services.dispatch([{ op: 'addDrawing', drawing: line(y, { paths: [[60, y, 300, y]] }) }])
+    mountWorkspace(doc)
+    press('pdf-tool-eraser')
+    await settle()
+    expect(eraseLayer().style.touchAction).toBe('none')
+    return { edit, el: eraseLayer() }
+  }
+
+  it('erase nothing, however the page is moved', async () => {
+    const { edit, el } = await start()
+    pointer(el, 'pointerdown', 21, 'touch', client(el, 180, 200))
+    expect(ys(edit)).toEqual([300, 200, 100])
+    pointer(el, 'pointerdown', 22, 'touch', client(el, 300, 250))
+    for (const p of path(client(el, 180, 200), client(el, 180, 90), 10))
+      pointer(el, 'pointermove', 21, 'touch', p)
+    pointer(el, 'pointerup', 21, 'touch', client(el, 180, 90))
+    pointer(el, 'pointerup', 22, 'touch', client(el, 300, 250))
+    expect(ys(edit)).toEqual([300, 200, 100])
+    expect(edit.services.canRedo()).toBe(false)
+  }, 60_000)
+
+  it.each(['the same page', 'the ground beside the page'])(
+    'undo the last step with a tap on a stroke, the second finger on %s',
+    async (where) => {
+      const { edit, el } = await start()
+      const second =
+        where === 'the same page' ? el : document.querySelector<HTMLElement>('.m-pdf-scroll')!
+      const [x, y] = client(el, 180, 200)
+      pointer(el, 'pointerdown', 21, 'touch', [x, y])
+      pointer(second, 'pointerdown', 22, 'touch', [x + 100, y])
+      pointer(el, 'pointermove', 21, 'touch', [x + 2, y + 3])
+      pointer(el, 'pointerup', 21, 'touch', [x + 2, y + 3])
+      pointer(second, 'pointerup', 22, 'touch', [x + 100, y])
+      expect(ys(edit)).toEqual([300, 200])
+      act(() => void edit.services.redo())
+      expect(ys(edit)).toEqual([300, 200, 100])
+    },
+    60_000,
+  )
+
+  it('bring back what the first one had erased, with what could be redone', async () => {
+    const { edit, el } = await start()
+    act(() => void edit.services.undo())
+    const before = snapshot(edit)
+    pointer(el, 'pointerdown', 21, 'touch', client(el, 180, 330))
+    for (const p of path(client(el, 180, 330), client(el, 180, 180), 10))
+      pointer(el, 'pointermove', 21, 'touch', p)
+    expect(ys(edit)).toEqual([])
+    pointer(document.querySelector('.m-pdf-scroll')!, 'pointerdown', 22, 'touch', [5, 5])
+    expect(snapshot(edit)).toBe(before)
+    // the finger still on the page erases no more
+    pointer(el, 'pointermove', 21, 'touch', client(el, 180, 300))
+    pointer(el, 'pointerup', 21, 'touch', client(el, 180, 300))
+    pointer(el, 'pointerup', 22, 'touch', [5, 5])
+    expect(ys(edit)).toEqual([300, 200])
+    act(() => void edit.services.redo())
+    expect(ys(edit)).toEqual([300, 200, 100])
+    act(() => void edit.services.undo())
+    act(() => void edit.services.undo())
+    expect(ys(edit)).toEqual([300])
+  }, 60_000)
+
+  it('leave a lone finger to erase: a tap when it lifts, a drag from where it landed', async () => {
+    const { edit, el } = await start()
+    pointer(el, 'pointerdown', 21, 'touch', client(el, 180, 300))
+    expect(ys(edit)).toEqual([300, 200, 100])
+    pointer(el, 'pointerup', 21, 'touch', client(el, 180, 300))
+    expect(ys(edit)).toEqual([200, 100])
+    pointer(el, 'pointerdown', 23, 'touch', client(el, 180, 200))
+    pointer(el, 'pointermove', 23, 'touch', client(el, 180, 160))
+    expect(ys(edit)).toEqual([100])
+    pointer(el, 'pointerup', 23, 'touch', client(el, 180, 160))
+    act(() => void edit.services.undo())
+    act(() => void edit.services.undo())
+    expect(ys(edit)).toEqual([300, 200, 100])
+  }, 60_000)
+
+  it('never hold a pen back: it erases as it lands', async () => {
+    const { edit, el } = await start()
+    pointer(el, 'pointerdown', 30, 'pen', client(el, 180, 300))
+    expect(ys(edit)).toEqual([200, 100])
+    pointer(el, 'pointerup', 30, 'pen', client(el, 180, 300))
+  }, 60_000)
+
+  it('give way to a pen: what a palm erased before it landed comes back', async () => {
+    const { edit, el } = await start()
+    pointer(el, 'pointerdown', 21, 'touch', client(el, 180, 120))
+    pointer(el, 'pointermove', 21, 'touch', client(el, 180, 80))
+    expect(ys(edit)).toEqual([300, 200])
+    pointer(el, 'pointerdown', 30, 'pen', client(el, 180, 300))
+    expect(ys(edit)).toEqual([200, 100])
+    pointer(el, 'pointermove', 21, 'touch', client(el, 180, 100))
+    pointer(el, 'pointerup', 21, 'touch', client(el, 180, 100))
+    pointer(el, 'pointerup', 30, 'pen', client(el, 180, 300))
+    expect(ys(edit)).toEqual([200, 100])
+  }, 60_000)
+
+  it('drop a stroke being written, also when the second one lands on another page', async () => {
+    const { doc, edit } = await startDoc()
+    mountWorkspace(doc)
+    press('pdf-ink-preset-2')
+    const el = writeLayer()
+    pointer(el, 'pointerdown', 21, 'touch', client(el, 60, 300))
+    for (const p of path(client(el, 60, 300), client(el, 200, 300), 10))
+      pointer(el, 'pointermove', 21, 'touch', p)
+    pointer(document.querySelector('.m-pdf-scroll')!, 'pointerdown', 22, 'touch', [5, 5])
+    pointer(el, 'pointerup', 21, 'touch', client(el, 200, 300))
+    pointer(el, 'pointerup', 22, 'touch', [5, 5])
+    expect(snapshot(edit).drawings).toEqual([])
+    // a finger alone writes again
+    drag(el, 24, path(client(el, 60, 300), client(el, 200, 300), 10), 'touch')
+    expect(snapshot(edit).drawings).toHaveLength(1)
+  }, 60_000)
+})
+
 /** The shared engine with its read of the saved annotations held back until `release()`. */
 function holdSavedRead() {
   const engine = createInThreadPdfEngine()
@@ -813,6 +936,48 @@ describe('a press before the file’s saved strokes were read', () => {
     release()
     await settle()
     expect(snapshot(edit).annotDeletes).toEqual([])
+  }, 90_000)
+
+  /** One written stroke, then a press over saved strokes only, before their read came. */
+  async function pressOverSavedOnly(kind: Kind = 'pen') {
+    const bytes = await pdfWithSaved()
+    const release = holdSavedRead()
+    const { doc, edit } = await startDoc(bytes)
+    edit.services.dispatch([
+      { op: 'addDrawing', drawing: line(350, { paths: [[60, 350, 300, 350]] }) },
+    ])
+    mountWorkspace(doc)
+    press('pdf-tool-eraser')
+    await settle()
+    const el = eraseLayer()
+    drag(el, 3, path(client(el, 180, 320), client(el, 180, 280), 20), kind)
+    expect(snapshot(edit).annotDeletes).toEqual([])
+    return { edit, release, el }
+  }
+
+  it('drops it when the person undid something since, and leaves the redo', async () => {
+    const { edit, release } = await pressOverSavedOnly()
+    act(() => void edit.services.undo())
+    expect(snapshot(edit).drawings).toEqual([])
+    release()
+    await settle()
+    expect(snapshot(edit).annotDeletes).toEqual([])
+    expect(edit.services.canRedo()).toBe(true)
+    act(() => void edit.services.redo())
+    expect(snapshot(edit).drawings).toHaveLength(1)
+  }, 90_000)
+
+  it('erases when a finger’s press was alone, and not when a second finger took it back', async () => {
+    const { edit, release, el } = await pressOverSavedOnly('touch')
+    // the second press goes over the other saved stroke (y = 150) and is taken back
+    pointer(el, 'pointerdown', 41, 'touch', client(el, 180, 170))
+    pointer(el, 'pointermove', 41, 'touch', client(el, 180, 130))
+    pointer(el, 'pointerdown', 42, 'touch', client(el, 300, 130))
+    pointer(el, 'pointerup', 41, 'touch', client(el, 180, 130))
+    pointer(el, 'pointerup', 42, 'touch', client(el, 300, 130))
+    release()
+    await settle()
+    expect(snapshot(edit).annotDeletes).toHaveLength(1)
   }, 90_000)
 })
 

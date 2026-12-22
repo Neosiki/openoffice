@@ -245,7 +245,7 @@ export function inkRewriteOf(a: SavedInkRead, keep: number[]): InkDrawing {
 }
 
 /** Pending ink `d` with only `keep` of its strokes; everything else of it stays */
-function restOf(d: InkDrawing, keep: number[]): InkDrawing {
+export function restOf(d: InkDrawing, keep: number[]): InkDrawing {
   const rest: InkDrawing = { ...d, paths: keep.map((i) => d.paths[i]!) }
   if (d.widths?.length === d.paths.length) rest.widths = keep.map((i) => d.widths![i]!)
   else delete rest.widths

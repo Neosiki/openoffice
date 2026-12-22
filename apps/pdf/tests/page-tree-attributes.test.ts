@@ -1,4 +1,6 @@
 // @vitest-environment node
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import {
   PDFArray,
@@ -10,7 +12,11 @@ import {
   type PDFObject,
   type PDFRef,
 } from 'pdf-lib'
-import { decryptDocument, permissionsFromP } from '../src/main/pdf-crypt'
+import {
+  decryptDocument,
+  encryptDocumentWithOriginalProtection,
+  permissionsFromP,
+} from '../src/main/pdf-crypt'
 import { applySaveRequest } from '../src/main/save-pdf'
 import type { SavePdfRequest } from '../src/shared/ipc'
 
@@ -133,6 +139,47 @@ describe('pages under a page-tree node of their own', () => {
     )
     const opened = await decryptDocument(out.bytes, 'pw')
     expect((await shown(opened.bytes)).slice(0, 2)).toEqual([BRANCH, BRANCH])
+  })
+})
+
+describe('protecting pages that share resources and are drawn on', () => {
+  const stamp = {
+    image: Buffer.from(
+      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==',
+      'base64',
+    ),
+    rect: [20, 20, 60, 60] as [number, number, number, number],
+  }
+  const stamps = [2, 3].map((pageIndex) => ({ ...stamp, pageIndex }))
+  const fresh = {
+    protectionDirty: true,
+    encryption: { userPassword: 'pw', ownerPassword: 'owner', permissions: permissionsFromP(-4) },
+  }
+
+  it.each([undefined, [3, 2, 1, 0]])('keeps their strings readable (order %j)', async (order) => {
+    const out = await applySaveRequest(
+      await nestedPdf(),
+      request({ ...fresh, stamps, ...(order ? { pageOrder: order } : {}) }),
+    )
+    const pages = await shown((await decryptDocument(out.bytes, 'pw')).bytes)
+    expect(pages.map((p) => p.palette).filter(Boolean)).toEqual(['PALETTE', 'PALETTE'])
+  })
+
+  // before AES-256 each object has a key of its own, so two pages cannot share one ciphertext
+  it('keeps them under the old protection of a file, page by page', async () => {
+    const legacy = await decryptDocument(
+      new Uint8Array(readFileSync(join(__dirname, 'fixtures', 'enc-r4-aes128.pdf'))),
+      's3cret',
+    )
+    const doc = await PDFDocument.load(await nestedPdf(), { updateMetadata: false })
+    encryptDocumentWithOriginalProtection(doc, legacy.protection!)
+    const sealed = await doc.save({ useObjectStreams: false })
+    const out = await applySaveRequest(
+      sealed,
+      request({ protectionDirty: false, decryption: { userPassword: 's3cret' }, stamps }),
+    )
+    const pages = await shown((await decryptDocument(out.bytes, 's3cret')).bytes)
+    expect(pages.map((p) => p.palette).filter(Boolean)).toEqual(['PALETTE', 'PALETTE'])
   })
 })
 

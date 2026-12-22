@@ -15,6 +15,9 @@ export const pt = {
   pdfInkPagesMarginRemove: 'Remover margem',
   pdfInkPagesRemoveAsk: 'Na margem: {list}. Excluir e reduzir a página?',
   pdfInkPagesRemoveConfirm: 'Excluir e reduzir',
+  pdfInkPagesReplaceAsk:
+    'Com a nova margem, estes itens ficam fora da página: {list}. Excluir e mudar a margem?',
+  pdfInkPagesReplaceConfirm: 'Excluir e mudar',
   pdfInkPagesRemoveBlocked:
     'A margem tem itens que não podem ser excluídos aqui ({list}), por isso ela fica.',
   pdfInkPagesListJoin: ', ',

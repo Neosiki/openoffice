@@ -27,6 +27,7 @@ import {
 import { setEngineAssetLoader } from '../src/renderer/editors/pdf/engine/assets'
 import { setSharedPdfEngine } from '../src/renderer/editors/pdf/engine'
 import { createInThreadPdfEngine } from '../src/renderer/editors/pdf/engine/inThread'
+import { linkedNoteOps } from '../src/renderer/editors/pdf/features/annot/noteLink'
 import { saveInkSettings, DEFAULT_INK_SETTINGS } from '../src/renderer/editors/pdf/features/ink'
 import {
   NATIVE_PEN_ERASER_EVENT,
@@ -627,6 +628,42 @@ describe('a memo in view mode', () => {
     expect(clicks).toHaveBeenCalledTimes(1)
     expect(currentMode).toBe('edit')
     expect(inks(edit)).toHaveLength(1)
+  })
+})
+
+describe('a highlight with a memo in view mode', () => {
+  it('opens the memo at a pen tap, as at a finger’s, and nothing is written', async () => {
+    const { doc, edit } = await startDoc(await pdf())
+    edit.services.dispatch(
+      linkedNoteOps({
+        world: { edits: edit.store.getSnapshot(), saved: () => [] },
+        pageIndex: 0,
+        quads: [[150, 220, 250, 220, 150, 200, 250, 200]],
+        noteId: edit.services.newId(),
+        contents: 'read me',
+        author: '',
+        now: 0,
+        page: { pw: 400 },
+      }),
+    )
+    mountView(doc)
+    await settle()
+    const scale = Number.parseFloat(page0().style.width) / 400
+    const on: [number, number] = [200 * scale, 290 * scale]
+    const dialog = () => document.querySelector('[role="dialog"]')
+    const written = () => inks(edit).filter((d) => d.kind === 'ink')
+    pointer(page0(), 'pointerdown', 4, 'pen', on)
+    pointer(page0(), 'pointerup', 4, 'pen', on)
+    await settle()
+    expect(dialog()!.textContent).toContain('read me')
+    expect(currentMode).toBe('view')
+    expect(written()).toHaveLength(0)
+
+    // a stroke from the same place is written, a tap beside it is a dot
+    write(5, on, [on[0] + 60, on[1]])
+    await settle()
+    expect(currentMode).toBe('edit')
+    expect(written()).toHaveLength(1)
   })
 })
 

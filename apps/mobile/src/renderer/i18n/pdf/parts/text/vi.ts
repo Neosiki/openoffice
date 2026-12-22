@@ -20,6 +20,7 @@ export const vi = {
   pdfTextFontSubstituted: 'Các ký tự này sẽ dùng phông chữ khác: {chars}',
   pdfTextScannedPage: 'Trang này không có chữ. Bạn chỉ có thể thêm chữ mới.',
   pdfTextFailed: 'Không thể đưa văn bản vào tài liệu. Nội dung bạn đã nhập vẫn còn; hãy thử lại.',
+  pdfTextDiscard: 'Bỏ thay đổi',
   pdfTextNoMatch: 'Không thể sửa đoạn chữ này: không tìm thấy trong tài liệu.',
   pdfTextOverflow: 'Chữ đã sửa sẽ đè lên chữ bên dưới. Hãy rút ngắn lại.',
   pdfTextSelectionEdit: 'Sửa chữ',

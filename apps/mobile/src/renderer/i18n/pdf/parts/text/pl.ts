@@ -21,6 +21,7 @@ export const pl = {
   pdfTextScannedPage: 'Ta strona nie zawiera tekstu. Możesz tylko dodać nowy tekst.',
   pdfTextFailed:
     'Nie udało się wstawić tekstu do dokumentu. Wpisany tekst nadal tu jest; spróbuj ponownie.',
+  pdfTextDiscard: 'Odrzuć zmiany',
   pdfTextNoMatch: 'Nie można edytować tego tekstu: nie znaleziono go w dokumencie.',
   pdfTextOverflow: 'Edytowany tekst nachodziłby na tekst poniżej. Skróć go.',
   pdfTextSelectionEdit: 'Edytuj tekst',

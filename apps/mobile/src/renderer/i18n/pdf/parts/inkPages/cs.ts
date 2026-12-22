@@ -15,6 +15,8 @@ export const cs = {
   pdfInkPagesMarginRemove: 'Odebrat okraj',
   pdfInkPagesRemoveAsk: 'Na okraji: {list}. Smazat je a stránku zmenšit?',
   pdfInkPagesRemoveConfirm: 'Smazat a zmenšit',
+  pdfInkPagesReplaceAsk: 'S novým okrajem zůstane mimo stránku: {list}. Smazat je a okraj změnit?',
+  pdfInkPagesReplaceConfirm: 'Smazat a změnit',
   pdfInkPagesRemoveBlocked:
     'Na okraji jsou položky, které zde nelze smazat ({list}), takže okraj zůstává.',
   pdfInkPagesListJoin: ', ',

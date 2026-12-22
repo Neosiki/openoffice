@@ -7,7 +7,7 @@ use ink_engine::lasso::lasso_select;
 use ink_engine::outline::{Tool, stroke_outline};
 use ink_engine::shape::{Shape, ShapeOptions, recognize_shape, straight_line};
 use ink_engine::simplify::{simplify_indices, simplify_stroke};
-use ink_engine::smooth::{Smoother, Strength, smooth_stroke};
+use ink_engine::smooth::{SmoothedPoint, Smoother, Strength, smooth_stroke};
 
 fn p(x: f64, y: f64) -> Point {
     Point::new(x, y)
@@ -86,50 +86,234 @@ fn smoother_survives_pauses_duplicates_and_time_going_back() {
     all.extend(s.extend(15.0, 0.0, 900.0, 0.5)); // long pause
     let predicted = s.predict();
     assert!(!predicted.is_empty());
-    all.extend(s.finish(20.0, 0.0, 910.0, 0.5));
+    let end = s.finish(20.0, 0.0, 910.0, 0.5);
+    all.truncate(all.len() - end.replaced);
+    all.extend(end.points);
     assert!(all.len() >= 4);
     assert!(all.windows(2).all(|w| w[1].t >= w[0].t));
-    assert!((all.last().unwrap().x - 20.0).abs() < 1.5);
+    assert!((all.last().unwrap().x - 20.0).abs() < 1e-9);
+    // nothing is left to end
+    assert_eq!(s.finish(20.0, 0.0, 920.0, 0.5).points, vec![]);
     // a fresh stroke after finishing
     let again = s.begin(50.0, 50.0, 1000.0, 0.3);
     assert_eq!(again.len(), 1);
     assert!((again[0].x - 50.0).abs() < 1e-9);
 }
 
+/// How the hand moves near the end of a stroke.
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum Ending {
+    /// Lifts at full speed.
+    Flick,
+    /// Slows down over the last 80 ms, then lifts.
+    Slowing,
+    /// Slows down, stops for 60 ms, then lifts.
+    Resting,
+}
+
+/// A path written at `speed` (px/s), sampled at `hz`: `[x, y, t_ms, pressure]`. The last sample
+/// lies at the end of the path.
+fn hand(path: &[Point], speed: f64, hz: f64, ending: Ending) -> Vec<[f64; 4]> {
+    let total: f64 = path.windows(2).map(|w| w[0].distance(w[1])).sum();
+    let at = |mut s: f64| {
+        for w in path.windows(2) {
+            let l = w[0].distance(w[1]);
+            if s <= l && l > 0.0 {
+                return w[0].lerp(w[1], s / l);
+            }
+            s -= l;
+        }
+        *path.last().unwrap()
+    };
+    let brake = (speed * 0.042).min(total * 0.6);
+    let (mut s, mut ticks) = (0.0, 0usize);
+    let mut out = Vec::new();
+    let mut push = |q: Point, ticks: usize| out.push([q.x, q.y, ticks as f64 / 9.6, 0.5]);
+    while s < total {
+        if ticks.is_multiple_of((9600.0 / hz) as usize) {
+            push(at(s), ticks);
+        }
+        let slow = ending != Ending::Flick && total - s < brake;
+        let share = if slow { (total - s) / brake } else { 1.0 };
+        s += speed * (0.0025 + 0.9975 * share).sqrt() / 9600.0;
+        ticks += 1;
+    }
+    push(at(total), ticks);
+    if ending == Ending::Resting {
+        push(at(total), ticks + 288);
+        push(at(total), ticks + 576);
+    }
+    out
+}
+
+/// Lines, arcs and letters without a corner close to their end, with the radius of their
+/// tightest curve.
+fn strokes_by_hand() -> Vec<(String, f64, Vec<Point>)> {
+    let arc = |cx: f64, cy: f64, rx: f64, ry: f64, from: f64, to: f64| -> Vec<Point> {
+        (0..=200)
+            .map(|i| {
+                let a = (from + (to - from) * i as f64 / 200.0).to_radians();
+                p(cx + rx * a.cos(), cy + ry * a.sin())
+            })
+            .collect()
+    };
+    let mut out = Vec::new();
+    for l in [10.0, 30.0, 100.0] {
+        out.push((
+            format!("line {l}"),
+            f64::INFINITY,
+            vec![p(0.0, 0.0), p(l, l * 0.3)],
+        ));
+    }
+    for r in [4.0, 7.0, 14.0, 25.0, 60.0] {
+        for turn in [90.0, 180.0, 300.0] {
+            out.push((format!("arc {r} {turn}"), r, arc(0.0, 0.0, r, r, 0.0, turn)));
+        }
+    }
+    for s in [12.0, 20.0, 40.0] {
+        let mut letter = |name: &str, tightest: f64, pieces: Vec<Vec<Point>>| {
+            let path = pieces
+                .concat()
+                .iter()
+                .map(|q| p(q.x * s, q.y * s))
+                .collect();
+            out.push((format!("{name} {s}"), tightest * s, path));
+        };
+        letter("c", 0.5, vec![arc(0.5, 0.5, 0.5, 0.5, -45.0, -315.0)]);
+        letter("o", 0.4, vec![arc(0.5, 0.5, 0.45, 0.5, -90.0, -460.0)]);
+        letter(
+            "bracket",
+            0.3,
+            vec![arc(0.9, 0.6, 0.5, 0.8, -120.0, -240.0)],
+        );
+        letter(
+            "n",
+            0.32,
+            vec![
+                vec![p(0.0, 0.0), p(0.0, 1.0), p(0.03, 0.35)],
+                arc(0.35, 0.35, 0.32, 0.32, 180.0, 360.0),
+                vec![p(0.67, 1.0)],
+            ],
+        );
+        letter(
+            "e",
+            0.4,
+            vec![
+                vec![p(0.0, 0.5), p(0.9, 0.5)],
+                arc(0.45, 0.5, 0.45, 0.5, 0.0, -310.0),
+            ],
+        );
+        letter(
+            "j",
+            0.25,
+            vec![
+                vec![p(0.5, 0.0), p(0.5, 1.0)],
+                arc(0.25, 1.0, 0.25, 0.25, 0.0, 150.0),
+            ],
+        );
+    }
+    out
+}
+
 #[test]
-fn fast_flicks_reach_the_pen_up_point_at_every_strength() {
+fn a_stroke_ends_where_the_pen_lifted_without_a_hook() {
+    let turn = |a: Point, b: Point, c: Point| {
+        let (u, v) = ((b.x - a.x, b.y - a.y), (c.x - b.x, c.y - b.y));
+        (u.0 * v.1 - u.1 * v.0)
+            .atan2(u.0 * v.0 + u.1 * v.1)
+            .to_degrees()
+            .abs()
+    };
     for strength in [Strength::Low, Strength::Medium, Strength::High] {
-        for speed in [300.0, 800.0, 1500.0, 2500.0] {
-            for bend in [0.0, 1.0, 3.0] {
-                // 240 Hz for 0.1 s at a constant speed: the pen lifts while still moving
-                let raw: Vec<[f64; 4]> = (0..=24)
-                    .map(|i| {
-                        let t = i as f64 / 240.0;
-                        let a = bend * t * 10.0;
-                        let r = speed * t;
-                        [r * a.cos(), r * a.sin(), t * 1000.0, 0.2 + 0.02 * i as f64]
-                    })
-                    .collect();
-                let out = smooth_stroke(&raw, strength, 1.0);
-                let up = p(raw[24][0], raw[24][1]);
-                let line: Vec<Point> = out.iter().map(|q| p(q.x, q.y)).collect();
-                let gap = line
-                    .windows(2)
-                    .map(|w| distance_to_segment(up, w[0], w[1]).0)
-                    .fold(f64::INFINITY, f64::min);
-                assert!(gap <= 0.011, "{strength:?} {speed} {bend}: {gap}");
-                assert!(out.windows(2).all(|w| w[1].t >= w[0].t));
-                assert!(out.last().unwrap().pressure > 0.4);
+        for ending in [Ending::Flick, Ending::Slowing, Ending::Resting] {
+            for (name, tightest, path) in strokes_by_hand() {
+                for speed in [40.0, 100.0, 200.0, 400.0, 600.0, 1000.0, 1600.0, 2500.0] {
+                    // a hand goes round no faster than this
+                    if speed > 60.0 * tightest {
+                        continue;
+                    }
+                    for hz in [60.0, 120.0, 240.0] {
+                        let case = format!("{strength:?} {ending:?} {name} {speed} px/s {hz} Hz");
+                        let raw = hand(&path, speed, hz, ending);
+                        let out = smooth_stroke(&raw, strength, 1.0);
+                        let up = p(raw.last().unwrap()[0], raw.last().unwrap()[1]);
+                        let end = out.last().unwrap();
+                        assert!(p(end.x, end.y).distance(up) < 1e-6, "{case}");
+                        assert!(out.windows(2).all(|w| w[1].t >= w[0].t), "{case}");
+                        // the line as it is saved: no sharp turn in its last 4 px
+                        let pts: Vec<[f64; 3]> = out.iter().map(|q| [q.x, q.y, 0.5]).collect();
+                        let saved: Vec<Point> =
+                            simplify_stroke(&pts, 2.0, Tool::Ballpoint, true, 0.12)
+                                .into_iter()
+                                .map(|i| p(out[i].x, out[i].y))
+                                .collect();
+                        let mut back = 0.0;
+                        for w in saved.windows(3).rev() {
+                            back += w[1].distance(w[2]);
+                            if back > 4.0 {
+                                break;
+                            }
+                            let turn = turn(w[0], w[1], w[2]);
+                            assert!(turn <= 42.0, "{case}: {turn} degrees {back} px before");
+                        }
+                    }
+                }
             }
         }
     }
 }
 
 #[test]
+fn the_end_replaces_the_samples_given_out_before() {
+    // the pen stops dead: the line had already swung past it
+    let raw: Vec<[f64; 4]> = (0..40)
+        .map(|i| [(i as f64 * 5.0).min(100.0), 0.0, i as f64 * 8.0, 0.5])
+        .collect();
+    let mut s = Smoother::new(Strength::Low, 1.0);
+    let mut shown: Vec<SmoothedPoint> = s.begin(0.0, 0.0, 0.0, 0.5);
+    for q in &raw[1..39] {
+        shown.extend(s.extend(q[0], q[1], q[2], q[3]));
+    }
+    assert!(shown.iter().any(|q| q.x > 101.0));
+    let end = s.finish(100.0, 0.0, raw[39][2], 0.5);
+    assert!(end.replaced > 0 && end.replaced < shown.len());
+    shown.truncate(shown.len() - end.replaced);
+    shown.extend(end.points);
+    assert!(shown.windows(2).all(|w| w[1].x >= w[0].x));
+    assert!((shown.last().unwrap().x - 100.0).abs() < 1e-9);
+    assert_eq!(shown, smooth_stroke(&raw, Strength::Low, 1.0));
+}
+
+#[test]
+fn the_end_keeps_its_place_on_a_closed_loop_and_its_pressure_at_rest() {
+    // round and a little over the start: the first pass of the pen-up point stays
+    let ring: Vec<[f64; 4]> = (0..=88)
+        .map(|i| {
+            let a = i as f64 * std::f64::consts::TAU / 80.0;
+            [20.0 * a.cos(), 20.0 * a.sin(), i as f64 * 8.0, 0.5]
+        })
+        .collect();
+    let out = smooth_stroke(&ring, Strength::Medium, 1.0);
+    let length: f64 = out
+        .windows(2)
+        .map(|w| p(w[0].x, w[0].y).distance(p(w[1].x, w[1].y)))
+        .sum();
+    assert!(length > 125.0, "{length}");
+    // pressed down where it stops, light when it lifts
+    let mut raw: Vec<[f64; 4]> = (0..=30)
+        .map(|i| [i as f64 * 4.0, 0.0, i as f64 * 8.0, 0.4])
+        .collect();
+    raw.extend((1..=30).map(|i| [120.0, 0.0, 240.0 + i as f64 * 8.0, 0.4 + 0.02 * i as f64]));
+    raw.push([120.0, 0.0, 488.0, 0.1]);
+    let out = smooth_stroke(&raw, Strength::Low, 1.0);
+    assert!(out.last().unwrap().pressure > 0.8);
+}
+
+#[test]
 fn smoother_handles_a_single_tap() {
     let mut s = Smoother::new(Strength::Low, 1.0);
     let mut all = s.begin(3.0, 4.0, 0.0, 0.7);
-    all.extend(s.finish(3.0, 4.0, 0.0, 0.7));
+    all.extend(s.finish(3.0, 4.0, 0.0, 0.7).points);
     assert!(!all.is_empty());
     assert!(
         all.iter()
@@ -204,6 +388,24 @@ fn a_dot_is_a_circle_and_duplicates_keep_their_widths() {
             .polygon
             .is_empty()
     );
+}
+
+#[test]
+fn every_outline_winds_the_same_way() {
+    // one path of several outlines, filled with the nonzero rule: a dot on a line is ink
+    let tools = [Tool::Fountain, Tool::Ballpoint, Tool::Highlighter];
+    for tool in tools {
+        let line = stroke_outline(&[[0.0, 0.0, 0.5], [40.0, 0.0, 0.5]], 4.0, tool, true).polygon;
+        for x in [0.0, 20.0, 40.0] {
+            for y in [0.0, 1.0, -2.0] {
+                let dot = stroke_outline(&[[x, y, 0.9]], 4.0, Tool::Fountain, true).polygon;
+                for q in [p(x, y), p(x + 0.4, y * 0.5), p(20.0, 0.5)] {
+                    let n = winding(q, &line) + winding(q, &dot);
+                    assert!(n < 0, "{tool:?} dot at {x},{y}: {n} at {q:?}");
+                }
+            }
+        }
+    }
 }
 
 /// How often the closed polygon goes round `q` (counterclockwise positive).
@@ -317,8 +519,8 @@ fn an_outline_has_no_holes_where_it_overlaps_itself() {
             }
         }
         assert!(
-            least >= 0 || most <= 0,
-            "stroke {k} winds both ways: {least}..{most}"
+            least < 0 && most <= 0,
+            "stroke {k} winds the other way: {least}..{most}"
         );
     }
 }

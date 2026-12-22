@@ -209,6 +209,16 @@ export function createPdfEditSession(options: PdfEditSessionOptions): PdfEditSes
   /** Open inputs a feature has not committed yet (a text box being typed in). */
   const drafts = new Set<PdfOpenDraft>()
   const openDraft = (): PdfOpenDraft | undefined => [...drafts].at(-1)
+  /** The draft Redo opens again, and the edits it closed over: undo and redo lead back to the
+      same snapshot, and anything else done to the document to another one. */
+  let closedDraft: { readonly over: EditSnapshot; readonly reopen: () => boolean } | null = null
+  const canReopen = () => closedDraft?.over === store.getSnapshot()
+  const reopenDraft = (): boolean => {
+    if (!closedDraft || !canReopen() || services.isSaving()) return false
+    const { reopen } = closedDraft
+    closedDraft = null
+    return reopen()
+  }
   // a restored recovery copy is unsaved until it is written somewhere; an open draft is unsaved too
   const unsaved = () => store.hasEdits() || model.fromRecovery || drafts.size > 0
   /** False when one was refused: it is still open, and leaving it out would lose what was typed */
@@ -336,6 +346,11 @@ export function createPdfEditSession(options: PdfEditSessionOptions): PdfEditSes
     return doc.session
   }
 
+  /** Opens a lost document again. The host's own way first: it stops when the person has left the
+      document meanwhile, and `openSession` would put it over what they went to. */
+  const openAgain = (session: MobileDocSession): Promise<void> =>
+    host.reopen ? host.reopen() : host.openSession(session)
+
   /**
    * The file holds new bytes this session cannot show: its model is the file before the write, and
    * a save made from it would undo what was just written. The session ends for good (as after a
@@ -349,7 +364,7 @@ export function createPdfEditSession(options: PdfEditSessionOptions): PdfEditSes
     host.markDirty(false)
     notifyModelListeners()
     toastError(t('pdfEditReloadFailed'))
-    setTimeout(() => void host.openSession(session).catch(() => {}), 0)
+    setTimeout(() => void openAgain(session).catch(() => {}), 0)
   }
 
   /** The file now holds `bytes`: show what it holds, with no pending edits and a fresh undo
@@ -622,7 +637,7 @@ export function createPdfEditSession(options: PdfEditSessionOptions): PdfEditSes
         notifyModelListeners()
         toastError(t('pdfEditReloadFailed'))
         await host.refreshHome().catch(() => {})
-        await host.openSession(nextSession).catch(() => {})
+        await openAgain(nextSession).catch(() => {})
         return { ok: false, reason: 'reload-failed' }
       }
       store.reset()
@@ -656,9 +671,11 @@ export function createPdfEditSession(options: PdfEditSessionOptions): PdfEditSes
     },
     getEdits: () => store.getSnapshot(),
     undo: () => openDraft()?.undo() || store.undo(),
-    redo: () => openDraft()?.redo() || store.redo(),
+    redo: () => openDraft()?.redo() || reopenDraft() || store.redo(),
+    takeBack: (coalesceKey) => store.takeBack(coalesceKey),
+    historyMoves: () => store.historyMoves(),
     canUndo: () => drafts.size > 0 || store.canUndo(),
-    canRedo: () => drafts.size > 0 || store.canRedo(),
+    canRedo: () => drafts.size > 0 || canReopen() || store.canRedo(),
     getModel: () => model,
     getSession: () => docSession,
     saveNow: () => save(docState(), false),
@@ -717,12 +734,17 @@ export function createPdfEditSession(options: PdfEditSessionOptions): PdfEditSes
     },
     registerDraft(draft) {
       drafts.add(draft)
+      closedDraft = null
       host.markDirty(true)
       return () => {
         if (!drafts.delete(draft)) return
         host.markDirty(unsaved())
       }
     },
+    keepClosedDraft(reopen) {
+      closedDraft = { over: store.getSnapshot(), reopen }
+    },
+    settleDrafts: () => (drafts.size > 0 ? flushDrafts() : null),
     draftChanged() {
       gate.bump()
       host.contentChanged()
@@ -737,6 +759,7 @@ export function createPdfEditSession(options: PdfEditSessionOptions): PdfEditSes
     hasPendingRedactions: () => pendingRedactions > 0,
     applyRedactions,
     showToast: (input) => host.showToast(input),
+    dismissToast: (id) => host.dismissToast?.(id),
     translate: (key, params) => host.translate(key, params),
   }
 

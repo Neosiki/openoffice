@@ -1872,8 +1872,7 @@ function keepBranchAttributes(pdfDoc: PDFDocument, page: PDFPage): void {
       const value = node.get(key)
       if (value !== undefined) {
         if (value instanceof PDFDict) {
-          // One shared object: the resources are not repeated on every page, and the
-          // protection pass does not meet their strings twice
+          // One shared object: the resources are not repeated on every page
           node.set(key, pdfDoc.context.register(value))
           page.node.set(key, node.get(key)!)
         } else page.node.set(key, value instanceof PDFArray ? value.clone() : value)

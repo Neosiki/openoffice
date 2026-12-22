@@ -20,6 +20,10 @@ export class WasmSmoother {
     finish(x: number, y: number, t: number, pressure: number): Float64Array;
     constructor(strength_name: string, units_per_px: number);
     predict(): Float64Array;
+    /**
+     * How many samples given out before the last `finish` replaced.
+     */
+    replaced(): number;
 }
 
 export function wasm_erase_parts(paths_json: string, trail: Float64Array | number[]): string;
@@ -71,6 +75,7 @@ export interface InitOutput {
     readonly wasmsmoother_finish: (a: number, b: number, c: number, d: number, e: number) => [number, number];
     readonly wasmsmoother_new: (a: number, b: number, c: number) => [number, number, number];
     readonly wasmsmoother_predict: (a: number) => [number, number];
+    readonly wasmsmoother_replaced: (a: number) => number;
     readonly __wbindgen_externrefs: WebAssembly.Table;
     readonly __wbindgen_malloc: (a: number, b: number) => number;
     readonly __wbindgen_realloc: (a: number, b: number, c: number, d: number) => number;

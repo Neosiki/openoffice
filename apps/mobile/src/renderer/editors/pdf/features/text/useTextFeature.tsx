@@ -21,7 +21,13 @@ import { joinBlockLines, spliceBlockText } from '../../../../../../../pdf/src/re
 import type { TextEditInput } from '../../../../../../../pdf/src/shared/ipc'
 import type { SavedFreeTextRead } from '../../../../../../../pdf/src/shared/saved-annots'
 import { useBackLayer } from '../../../../shell/backStack'
-import type { Op, PdfFeatureChrome, PdfFeatureContext, PdfFeaturePage } from '../../edit/types'
+import type {
+  Op,
+  PdfFeatureChrome,
+  PdfFeatureContext,
+  PdfFeaturePage,
+  PdfOpenDraft,
+} from '../../edit/types'
 import { readSavedPages, takeRedrawNotice } from '../ink/layer/savedInk'
 import type { PdfSelectedText } from '../../view/textSelectionModel'
 import { createDraftHistory, draftDiffers } from './draftHistory'
@@ -32,6 +38,7 @@ import {
   freeTextDraftUnchanged,
   freeTextEditOf,
   freeTextLocked,
+  freeTextOn,
   freeTextTargetNow,
   freeTextWithWidth,
   moveTextBoxOps,
@@ -74,6 +81,9 @@ import {
 /** Finger tolerance around text blocks, CSS px. */
 const BLOCK_SLOP_PX = 8
 
+/** The message about a box the document cannot take: it goes when the box does. */
+const REFUSED_TOAST = 'pdf-text-refused'
+
 /** What putting a draft into the document takes. */
 type DraftPlan =
   | { readonly kind: 'unchanged' }
@@ -91,6 +101,14 @@ type CommitResult = 'done' | 'stale' | { readonly refused: string }
 
 type InsertStyle = Pick<InsertDraft, 'fontSize' | 'color' | 'font' | 'bold'>
 type SelectionRequest = PdfSelectedText & { readonly remove: boolean }
+
+/** What the session asks of the open box, by the callbacks of the last render. */
+interface DraftApi {
+  settle(): Promise<string | null>
+  step(dir: 'undo' | 'redo'): boolean
+  planDraft(d: TextDraft, copy: boolean): Promise<DraftPlan>
+  tellRefused(say: string): void
+}
 
 /** The saved text boxes of one open document, by original page index (spec S12, T9 reader). */
 interface SavedBoxes {
@@ -111,11 +129,30 @@ export function useTextFeature(ctx: PdfFeatureContext): PdfFeatureChrome {
   const [draft, setDraftState] = useState<TextDraft | null>(null)
   const [selectionRequest, setSelectionRequest] = useState<SelectionRequest | null>(null)
   const draftRef = useRef<TextDraft | null>(null)
+  const mountedRef = useRef(false)
+  const draftApiRef = useRef<DraftApi | null>(null)
+  /** The open box as the session knows it. */
+  const openInputRef = useRef<PdfOpenDraft>({
+    flush: async () => {
+      const refused = await draftApiRef.current!.settle()
+      if (refused) draftApiRef.current!.tellRefused(refused)
+      return refused === null
+    },
+    peek: async () => {
+      const d = draftRef.current
+      const plan = d ? await draftApiRef.current!.planDraft(d, true) : null
+      return plan?.kind === 'ops' ? plan.ops : []
+    },
+    undo: () => draftApiRef.current!.step('undo'),
+    redo: () => draftApiRef.current!.step('redo'),
+  })
   /** Bumped by every change the person makes to the open box (not by background probes):
       a commit that awaited the engine applies only if nothing was typed meanwhile. */
   const userRevRef = useRef(0)
   /** The steps of the open draft: undo and redo act on them while it is open. */
   const historyRef = useRef(createDraftHistory())
+  /** Takes the open box off the session's list of open inputs. */
+  const unregisterRef = useRef<(() => void) | null>(null)
   const setDraft = useCallback(
     (next: TextDraft | null) => {
       const prev = draftRef.current
@@ -129,6 +166,14 @@ export function useTextFeature(ctx: PdfFeatureContext): PdfFeatureChrome {
         historyRef.current.clear()
       draftRef.current = next
       setDraftState(next)
+      // the session hears of it at once, not at the next render: a save that has just put the
+      // box in must not count it as still open
+      if (next) unregisterRef.current ??= services.registerDraft(openInputRef.current)
+      else if (prev) {
+        unregisterRef.current?.()
+        unregisterRef.current = null
+        services.dismissToast(REFUSED_TOAST)
+      }
       // what is in the recovery copy is out of date, a closed box included
       if (prev && (!next || draftDiffers(prev, next))) services.draftChanged()
     },
@@ -204,6 +249,48 @@ export function useTextFeature(ctx: PdfFeatureContext): PdfFeatureChrome {
     (message: string, tone: 'info' | 'error' = 'info') => services.showToast({ message, tone }),
     [services],
   )
+
+  /** Whether the page leaves with the next save, or is no longer in the document at all. */
+  const pageGone = useCallback(
+    (pageIndex: number): boolean => {
+      const now = services.getEdits()
+      const pages = services.getModel().pages.length + now.blankPages.length
+      return now.deleted.has(pageIndex) || pageIndex >= pages
+    },
+    [services],
+  )
+  /** Closes the open box with nothing of it in the document; Redo opens it again as it was. */
+  const closeKept = useCallback(() => {
+    const d = draftRef.current
+    if (!d) return
+    const history = historyRef.current
+    historyRef.current = createDraftHistory()
+    setDraft(null)
+    services.keepClosedDraft(() => {
+      const c = ctxRef.current
+      if (!mountedRef.current || !c.editing || pageGone(d.pageIndex)) return false
+      setUserDraft(d)
+      historyRef.current = history
+      if (!activeRef.current) c.setActiveTool('textbox')
+      return true
+    })
+  }, [pageGone, services, setDraft, setUserDraft])
+  /** Why the document cannot take the open box, with the way to give up what was typed in it. */
+  const tellRefused = useCallback(
+    (say: string) => {
+      const refused = draftRef.current
+      services.showToast({
+        message: say,
+        tone: 'error',
+        id: REFUSED_TOAST,
+        // a box refused only because a save is being written can go in a moment later
+        ...(refused && !services.isSaving()
+          ? { action: { label: ctxRef.current.t('pdfTextDiscard'), onPress: closeKept } }
+          : {}),
+      })
+    },
+    [closeKept, services],
+  )
   const canDraw = useCallback(
     (text: string, font?: string, bold?: boolean, italic?: boolean) =>
       services.engine().canDrawText(text, font, bold, italic),
@@ -219,10 +306,15 @@ export function useTextFeature(ctx: PdfFeatureContext): PdfFeatureChrome {
         toast(ctxRef.current.t('saveStateSaving'))
         return false
       }
+      if (pageGone(d.pageIndex)) {
+        // what is typed there could not be kept
+        toast(ctxRef.current.t('pdfPagesDeletedHint'))
+        return false
+      }
       setUserDraft(d)
       return true
     },
-    [services, setUserDraft, toast],
+    [pageGone, services, setUserDraft, toast],
   )
 
   /** Dry-run the draft's run once (PC startBlockEdit probe) and read its fonts' names. */
@@ -258,7 +350,12 @@ export function useTextFeature(ctx: PdfFeatureContext): PdfFeatureChrome {
           if (v.reason) {
             // The block cannot be matched as one unit: the tapped line instead (PC fallback),
             // only while the draft is untouched
-            if (cur.block && cur.tapLine && cur.value === (cur.foldBase ?? cur.oldText)) {
+            if (
+              cur.block &&
+              cur.tapLine &&
+              cur.value === (cur.foldBase ?? cur.oldText) &&
+              !historyRef.current.canRedo()
+            ) {
               void pageTextRef.current.entry(cur.pageIndex).then((entry) => {
                 if (!sameDraft(draftRef.current) || !cur.tapLine) return
                 const line = lineDraftFor(cur.pageIndex, cur.tapLine, entry)
@@ -296,7 +393,8 @@ export function useTextFeature(ctx: PdfFeatureContext): PdfFeatureChrome {
   /** A new annotation text box whose top-left corner is the tap (spec S9). */
   const openBoxAt = useCallback(
     (pageIndex: number, vx: number, vy: number) => {
-      openDraft(freeTextDraftAt(pageIndex, vx, vy, insertStyleRef.current))
+      const geom = ctxRef.current.pageGeom(pageIndex)
+      openDraft(freeTextDraftAt(pageIndex, vx, vy, insertStyleRef.current, geom))
     },
     [openDraft],
   )
@@ -571,13 +669,13 @@ export function useTextFeature(ctx: PdfFeatureContext): PdfFeatureChrome {
   )
 
   const planDraft = useCallback(
-    (d: TextDraft, copy = false): Promise<DraftPlan> =>
-      d.kind === 'freetext'
-        ? planFreeText(d, copy)
-        : d.kind === 'insert'
-          ? planInsert(d)
-          : planEdit(d),
-    [planEdit, planFreeText, planInsert],
+    async (d: TextDraft, copy = false): Promise<DraftPlan> => {
+      // a box goes with its page, as the ones already in the document do
+      if (pageGone(d.pageIndex)) return { kind: 'unchanged' }
+      if (d.kind === 'freetext') return planFreeText(d, copy)
+      return d.kind === 'insert' ? planInsert(d) : planEdit(d)
+    },
+    [pageGone, planEdit, planFreeText, planInsert],
   )
 
   const runningRef = useRef<Promise<CommitResult> | null>(null)
@@ -596,6 +694,10 @@ export function useTextFeature(ctx: PdfFeatureContext): PdfFeatureChrome {
         const failed = apply(plan.ops)
         if (failed) return { refused: failed }
         plan.after?.()
+      } else if (historyRef.current.canRedo()) {
+        // typed and undone: what Redo would bring back is in no other place
+        closeKept()
+        return 'done'
       }
       setDraft(null)
       return 'done'
@@ -609,7 +711,7 @@ export function useTextFeature(ctx: PdfFeatureContext): PdfFeatureChrome {
       })
     runningRef.current = run
     return run
-  }, [apply, planDraft, setDraft])
+  }, [apply, closeKept, planDraft, setDraft])
 
   /** Commits what is typed by the time it ends; null when it is in, else why it was refused. */
   const settle = useCallback(async (): Promise<string | null> => {
@@ -623,9 +725,9 @@ export function useTextFeature(ctx: PdfFeatureContext): PdfFeatureChrome {
   /** The check mark, Back and a tap elsewhere: a refused box stays open and says why. */
   const confirm = useCallback(() => {
     void commit().then((result) => {
-      if (typeof result === 'object') toast(result.refused, 'error')
+      if (typeof result === 'object') tellRefused(result.refused)
     })
-  }, [commit, toast])
+  }, [commit, tellRefused])
   useBackLayer(active && draft !== null, confirm)
 
   const composingRef = useRef<HTMLTextAreaElement | null>(null)
@@ -646,44 +748,28 @@ export function useTextFeature(ctx: PdfFeatureContext): PdfFeatureChrome {
       const d = draftRef.current
       if (!d) return false
       const next = historyRef.current[dir](d)
-      if (next || dir === 'undo') {
+      if (next) {
         userRevRef.current += 1
         setDraft(next)
+      } else if (dir === 'undo') {
+        // one Undo too many: Redo brings the box back, and then what was typed in it
+        if (historyRef.current.canRedo()) closeKept()
+        else setDraft(null)
       }
       return true
     },
-    [setDraft],
+    [closeKept, setDraft],
   )
 
   // An open box is part of the document: it counts as unsaved, a save or share commits it first,
   // and a recovery copy holds what it would add
-  const hasDraft = draft !== null
-  const draftApi = { settle, step, planDraft, toast }
-  const draftApiRef = useRef(draftApi)
-  draftApiRef.current = draftApi
-  useEffect(() => {
-    if (!hasDraft) return
-    return services.registerDraft({
-      flush: async () => {
-        const refused = await draftApiRef.current.settle()
-        if (refused) draftApiRef.current.toast(refused, 'error')
-        return refused === null
-      },
-      peek: async () => {
-        const d = draftRef.current
-        const plan = d ? await draftApiRef.current.planDraft(d, true) : null
-        return plan?.kind === 'ops' ? plan.ops : []
-      },
-      undo: () => draftApiRef.current.step('undo'),
-      redo: () => draftApiRef.current.step('redo'),
-    })
-  }, [hasDraft, services])
-
-  const mountedRef = useRef(false)
+  draftApiRef.current = { settle, step, planDraft, tellRefused }
   useEffect(() => {
     mountedRef.current = true
     return () => {
       mountedRef.current = false
+      unregisterRef.current?.()
+      unregisterRef.current = null
     }
   }, [])
   /** Why the box came back; said once the tool is on again, after the tool's own hint. */
@@ -692,7 +778,7 @@ export function useTextFeature(ctx: PdfFeatureContext): PdfFeatureChrome {
   // comes back on with the box open, so the text can be put right
   useEffect(() => {
     if (active) {
-      if (cameBackRef.current) toast(cameBackRef.current, 'error')
+      if (cameBackRef.current) tellRefused(cameBackRef.current)
       cameBackRef.current = null
       return
     }
@@ -700,14 +786,14 @@ export function useTextFeature(ctx: PdfFeatureContext): PdfFeatureChrome {
     void settle().then((refused) => {
       if (!refused || !draftRef.current || !mountedRef.current) return
       if (activeRef.current) {
-        toast(refused, 'error')
+        tellRefused(refused)
         return
       }
       cameBackRef.current = refused
       if (!ctxRef.current.editing) ctxRef.current.enterEdit()
       ctxRef.current.setActiveTool('textbox')
     })
-  }, [active, settle, toast])
+  }, [active, settle, tellRefused])
 
   // ── taps ──────────────────────────────────────────────────────────────────
 
@@ -813,7 +899,10 @@ export function useTextFeature(ctx: PdfFeatureContext): PdfFeatureChrome {
       if (!d) return
       // nothing typed into a box that cannot take it is lost at the check mark (spec S12)
       if (d.kind === 'freetext' && freeTextLocked(d)) toast(ctxRef.current.t('pdfInkTextReplied'))
-      else setUserDraft(patch(d))
+      else {
+        const on = ctxRef.current.pageGeom(d.pageIndex)
+        setUserDraft(patch(d.kind === 'freetext' ? freeTextOn(d, on) : d))
+      }
     },
     [setUserDraft, toast],
   )
@@ -852,7 +941,7 @@ export function useTextFeature(ctx: PdfFeatureContext): PdfFeatureChrome {
     confirm()
   }, [confirm, dispatch, retargeted, setDraft, setUserDraft])
 
-  // one tap is one finger: the layers ask whether another one was on the screen too
+  // one tap is one finger or the pen: the layers ask whether a press is part of something else
   const pressGuardRef = useRef<PressGuard | null>(null)
   useEffect(() => {
     if (!active || typeof document === 'undefined') return
@@ -863,7 +952,10 @@ export function useTextFeature(ctx: PdfFeatureContext): PdfFeatureChrome {
       pressGuardRef.current = null
     }
   }, [active])
-  const severalFingers = useCallback(() => pressGuardRef.current?.several() ?? false, [])
+  const strayPress = useCallback(
+    (pointerId: number) => pressGuardRef.current?.stray(pointerId) ?? false,
+    [],
+  )
 
   // ── chrome ────────────────────────────────────────────────────────────────
 
@@ -879,7 +971,7 @@ export function useTextFeature(ctx: PdfFeatureContext): PdfFeatureChrome {
         inputLabel={t(draft?.kind === 'edit' ? 'pdfTextEditLabel' : 'pdfTextInputLabel')}
         boxLabel={t('pdfInkToolTextBox')}
         resizeLabel={t('pdfInkTextResize')}
-        severalFingers={severalFingers}
+        strayPress={strayPress}
         readOnly={draft?.kind === 'freetext' && freeTextLocked(draft)}
         onTap={onTap}
         onOpenBox={onOpenBox}
@@ -906,7 +998,7 @@ export function useTextFeature(ctx: PdfFeatureContext): PdfFeatureChrome {
       onOpenInsert,
       onTap,
       patchDraft,
-      severalFingers,
+      strayPress,
       t,
     ],
   )
@@ -969,7 +1061,7 @@ export function useTextFeature(ctx: PdfFeatureContext): PdfFeatureChrome {
     ) : null
 
   return {
-    blocksTextSelection: hasDraft,
+    blocksTextSelection: draft !== null,
     // behind the long-press menu's [More] (spec 3.4)
     textSelectionActions: [
       {

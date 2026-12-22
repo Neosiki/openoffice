@@ -39,13 +39,26 @@ pub struct SmoothedPoint {
     pub pressure: f64,
 }
 
+/// The end of a stroke. It takes the place of the last `replaced` samples given out before.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct StrokeEnd {
+    pub replaced: usize,
+    pub points: Vec<SmoothedPoint>,
+}
+
+/// The pen counts as arrived once it stays this near (CSS pixels) to where it lifts.
+const ARRIVED_PX: f64 = 1.0;
+
+/// Cosine of the angle (53 degrees) to the pen-up point from which the line is turning away.
+const TOWARDS_COS: f64 = 0.6;
+
+/// Length of line over which each unit of the last correction is spread: it bends the line by
+/// 14 degrees at most.
+const END_SPREAD: f64 = 8.0;
+
 /// Modeler parameters for a strength. Lengths are CSS pixels times `units_per_px`.
 pub fn params_for(strength: Strength, units_per_px: f64) -> ModelerParams {
-    let scale = if units_per_px.is_finite() && units_per_px > 0.0 {
-        units_per_px
-    } else {
-        1.0
-    };
+    let scale = scale_of(units_per_px);
     // (moving-average window s, full smoothing below px/s, no smoothing above px/s, spring mass)
     let (timeout, floor, ceiling, mass) = match strength {
         Strength::Low => (0.025, 20.0, 30.0, 0.6),
@@ -64,9 +77,19 @@ pub fn params_for(strength: Strength, units_per_px: f64) -> ModelerParams {
     }
 }
 
+fn scale_of(units_per_px: f64) -> f64 {
+    if units_per_px.is_finite() && units_per_px > 0.0 {
+        units_per_px
+    } else {
+        1.0
+    }
+}
+
 /// Smooths one stroke as it is written: `begin`, any number of `extend`, then `finish`.
 pub struct Smoother {
     params: ModelerParams,
+    /// Units per CSS pixel.
+    scale: f64,
     modeler: Option<StrokeModeler>,
     /// Last input as the modeler saw it: position, modeler time (s), pressure.
     last: Option<((f64, f64), f64, f64)>,
@@ -74,8 +97,10 @@ pub struct Smoother {
     origin_ms: f64,
     /// Caller time (ms) of the last input, to clamp clocks that step back.
     last_ms: f64,
-    /// Last smoothed sample given out.
-    last_out: Option<SmoothedPoint>,
+    /// The stroke as it came: position and caller time (ms).
+    raw: Vec<(Point, f64)>,
+    /// The stroke as it was given out.
+    line: Vec<SmoothedPoint>,
     /// Seconds of pauses cut out of the modeler's clock, added back to output times.
     skipped: f64,
 }
@@ -84,11 +109,13 @@ impl Smoother {
     pub fn new(strength: Strength, units_per_px: f64) -> Self {
         Self {
             params: params_for(strength, units_per_px),
+            scale: scale_of(units_per_px),
             modeler: None,
             last: None,
             origin_ms: 0.0,
             last_ms: 0.0,
-            last_out: None,
+            raw: Vec::new(),
+            line: Vec::new(),
             skipped: 0.0,
         }
     }
@@ -97,7 +124,8 @@ impl Smoother {
     pub fn begin(&mut self, x: f64, y: f64, t_ms: f64, pressure: f64) -> Vec<SmoothedPoint> {
         self.modeler = StrokeModeler::new(self.params).ok();
         self.last = None;
-        self.last_out = None;
+        self.raw.clear();
+        self.line.clear();
         self.skipped = 0.0;
         if !(x.is_finite() && y.is_finite()) {
             self.modeler = None;
@@ -115,7 +143,8 @@ impl Smoother {
         let out = self.feed(input);
         if !out.is_empty() {
             self.last = Some(((x, y), 0.0, pressure));
-            self.last_out = out.last().copied();
+            self.raw.push((Point::new(x, y), self.origin_ms));
+            self.line.extend(&out);
         }
         out
     }
@@ -124,32 +153,103 @@ impl Smoother {
         self.step(ModelerInputEventType::Move, x, y, t_ms, pressure)
     }
 
-    /// Ends the stroke at the pen-up point. The output always reaches that point.
-    pub fn finish(&mut self, x: f64, y: f64, t_ms: f64, pressure: f64) -> Vec<SmoothedPoint> {
-        let before = self.last_out;
-        let mut out = self.step(ModelerInputEventType::Up, x, y, t_ms, pressure);
-        // The modeler catches up with the pen in a set number of steps, too few for a fast
-        // flick: draw the rest of the way. A line that already ran past the point stays.
-        if let (Some(((x, y), _, _)), Some(end)) = (self.last, self.last_out) {
-            let up = Point::new(x, y);
-            let at = |q: &SmoothedPoint| Point::new(q.x, q.y);
-            let line: Vec<Point> = before.iter().chain(&out).map(at).collect();
-            let gap = line
-                .windows(2)
-                .map(|w| distance_to_segment(up, w[0], w[1]).0)
-                .fold(up.distance(at(&end)), f64::min);
-            if gap > self.params.sampling_end_of_stroke_stopping_distance {
-                out.push(SmoothedPoint {
-                    x,
-                    y,
-                    t: self.last_ms.max(end.t),
-                    pressure: end.pressure,
+    /// Ends the stroke exactly at the pen-up point, in the direction it was going.
+    pub fn finish(&mut self, x: f64, y: f64, t_ms: f64, pressure: f64) -> StrokeEnd {
+        if self.last.is_none() {
+            return StrokeEnd::default();
+        }
+        let given = self.line.len();
+        self.step(ModelerInputEventType::Up, x, y, t_ms, pressure);
+        self.modeler = None;
+        self.last = None;
+        let kept = self.settle_end().min(given);
+        StrokeEnd {
+            replaced: given - kept,
+            points: self.line[kept..].to_vec(),
+        }
+    }
+
+    /// The modeler's line hangs on the pen like a weight on a spring: it swings past a pen that
+    /// stops and curls back, and runs beside one that lifts in a curve. So the line is cut where
+    /// it is done approaching the pen-up point, and the rest of the way is spread over the line
+    /// before the cut. Returns how many samples stayed as they were.
+    fn settle_end(&mut self) -> usize {
+        let (Some(&(up, _)), false) = (self.raw.last(), self.line.is_empty()) else {
+            return self.line.len();
+        };
+        // Before the pen arrives, the line may pass the point for other reasons (a closed loop).
+        let arrival = self
+            .raw
+            .iter()
+            .rev()
+            .take_while(|(q, _)| q.distance(up) <= ARRIVED_PX * self.scale)
+            .last()
+            .map_or(0.0, |(_, t)| *t);
+        let line = &mut self.line;
+        let first = line.partition_point(|q| q.t < arrival).max(1);
+        let at = |q: &SmoothedPoint| Point::new(q.x, q.y);
+
+        // The cut: this share of the way from sample `k` to the next one.
+        let (mut k, mut share) = (line.len() - 1, 0.0);
+        let mut least = f64::NEG_INFINITY;
+        for i in first..line.len() {
+            let (a, b) = (at(&line[i - 1]), at(&line[i]));
+            let dot = (b.x - a.x) * (up.x - a.x) + (b.y - a.y) * (up.y - a.y);
+            let towards = dot / (a.distance(b) * a.distance(up)).max(1e-12);
+            if towards < least {
+                k = i - 1;
+                break;
+            }
+            if towards > 0.0 {
+                let (_, nearest) = distance_to_segment(up, a, b);
+                if nearest < 1.0 {
+                    (k, share) = (i - 1, nearest);
+                    break;
+                }
+                least = least.max(if towards > TOWARDS_COS {
+                    TOWARDS_COS
+                } else {
+                    0.0
                 });
             }
         }
-        self.modeler = None;
-        self.last = None;
-        out
+        let (from, to) = (line[k], line[(k + 1).min(line.len() - 1)]);
+        let mix = |a: f64, b: f64| a + (b - a) * share;
+        let mut end = SmoothedPoint {
+            x: mix(from.x, to.x),
+            y: mix(from.y, to.y),
+            t: mix(from.t, to.t),
+            pressure: mix(from.pressure, to.pressure),
+        };
+        // A pen pressed down while it rests still leaves its thick end.
+        for q in &line[k + 1..] {
+            end.pressure = end.pressure.max(q.pressure);
+        }
+        line.truncate(if share > 0.0 { k + 1 } else { k });
+        line.push(end);
+
+        let (dx, dy) = (up.x - end.x, up.y - end.y);
+        let spread = END_SPREAD * dx.hypot(dy);
+        let mut start = line.len() - 1;
+        let mut length = 0.0;
+        while start > 0 && length < spread {
+            length += at(&line[start]).distance(at(&line[start - 1]));
+            start -= 1;
+        }
+        let whole = length.min(spread);
+        let mut back = 0.0; // along the line, from its end
+        for i in (start..line.len()).rev() {
+            let next = (i > start).then(|| at(&line[i]).distance(at(&line[i - 1])));
+            let left = if whole > 0.0 {
+                (1.0 - back / whole).max(0.0)
+            } else {
+                1.0
+            };
+            line[i].x += dx * left * left;
+            line[i].y += dy * left * left;
+            back += next.unwrap_or(0.0);
+        }
+        start
     }
 
     /// Where the stroke is heading, for drawing ahead of the pen. Never part of the stroke.
@@ -220,7 +320,8 @@ impl Smoother {
             pressure,
         });
         self.last = Some(((x, y), time, pressure));
-        self.last_out = out.last().copied().or(self.last_out);
+        self.raw.push((Point::new(x, y), t_ms));
+        self.line.extend(&out);
         out
     }
 
@@ -268,14 +369,14 @@ pub fn smooth_stroke(
     let Some((first, rest)) = samples.split_first() else {
         return Vec::new();
     };
-    let mut out = smoother.begin(first[0], first[1], first[2], first[3]);
+    smoother.begin(first[0], first[1], first[2], first[3]);
     let (middle, last) = match rest.split_last() {
         Some((last, middle)) => (middle, *last),
         None => (rest, *first),
     };
     for s in middle {
-        out.extend(smoother.extend(s[0], s[1], s[2], s[3]));
+        smoother.extend(s[0], s[1], s[2], s[3]);
     }
-    out.extend(smoother.finish(last[0], last[1], last[2], last[3]));
-    out
+    smoother.finish(last[0], last[1], last[2], last[3]);
+    smoother.line
 }

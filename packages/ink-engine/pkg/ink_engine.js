@@ -116,6 +116,14 @@ export class WasmSmoother {
         wasm.__wbindgen_free(ret[0], ret[1] * 8, 8);
         return v1;
     }
+    /**
+     * How many samples given out before the last `finish` replaced.
+     * @returns {number}
+     */
+    replaced() {
+        const ret = wasm.wasmsmoother_replaced(this.__wbg_ptr);
+        return ret >>> 0;
+    }
 }
 if (Symbol.dispose) WasmSmoother.prototype[Symbol.dispose] = WasmSmoother.prototype.free;
 

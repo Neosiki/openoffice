@@ -13,7 +13,7 @@
 import { isInkEngineReady } from '@genoffice/ink-engine'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef } from 'react'
 import { copyInkTiming } from '../../../../../../../../pdf/src/renderer/ink/ink-group'
-import type { EditSnapshot, PdfFeatureContext } from '../../../edit/types'
+import type { PdfFeatureContext } from '../../../edit/types'
 import type { PdfOpenedDocument } from '../../../view'
 import { pageInkStrokes } from '../layer/inkItems'
 import { useInkLayer } from '../layer/useInkLayer'
@@ -31,8 +31,8 @@ export interface InkEraseGesture {
   /** The trail over saved strokes, and over saved text markups, that were not read yet. */
   lateInk: number[]
   lateMarkups: number[]
-  /** The edits as they were before the press changed anything. */
-  before: EditSnapshot | null
+  /** The undo history the remembered trail belongs to (`historyMoves`). */
+  history: number
   toldMemo: boolean
   toldReplied: boolean
   toldRefused: boolean
@@ -53,6 +53,8 @@ export interface InkEraser {
    * a pen move brings several); `radius` in PDF units.
    */
   eraseTo(gesture: InkEraseGesture, xy: readonly number[], radius: number): void
+  /** The press was not meant (a second finger landed): what it erased comes back. */
+  takeBack(gesture: InkEraseGesture): void
   /** Reads the saved strokes and text markups of pages the eraser may touch. */
   prepare(pages: readonly number[]): void
 }
@@ -116,7 +118,6 @@ export function useInkEraser(ctx: PdfFeatureContext): InkEraser {
       }
       return
     }
-    g.before ??= edits
     for (const { from, to } of plan.replacedDrawings) copyInkTiming(from, to)
     if (plan.deletedWhole && !g.toldReplied) {
       g.toldReplied = true
@@ -132,9 +133,14 @@ export function useInkEraser(ctx: PdfFeatureContext): InkEraser {
   const catchUp = useCallback(() => {
     for (const g of [...late.current]) {
       const { editing, model, services } = ctxRef.current
-      const edits = services.getEdits()
-      // an undo took the press back, or its page or document is gone: the rest of it is void
-      if (!editing || g.model !== model || edits.deleted.has(g.pageIndex) || edits === g.before) {
+      // The person undid or redid something since: an erase now would come out of nowhere and
+      // clear what can be redone. Or the press's page or document is gone. The rest of it is void.
+      if (
+        !editing ||
+        g.model !== model ||
+        services.getEdits().deleted.has(g.pageIndex) ||
+        g.history !== services.historyMoves()
+      ) {
         late.current.delete(g)
         continue
       }
@@ -173,7 +179,7 @@ export function useInkEraser(ctx: PdfFeatureContext): InkEraser {
         last: null,
         lateInk: [],
         lateMarkups: [],
-        before: null,
+        history: ctxRef.current.services.historyMoves(),
         toldMemo: false,
         toldReplied: false,
         toldRefused: false,
@@ -184,8 +190,14 @@ export function useInkEraser(ctx: PdfFeatureContext): InkEraser {
 
   const eraseTo = useCallback(
     (g: InkEraseGesture, xy: readonly number[], radius: number) => {
-      const { editing, model } = ctxRef.current
+      const { editing, model, services } = ctxRef.current
       if (!editing || !isInkEngineReady() || xy.length < 2) return
+      if (g.history !== services.historyMoves()) {
+        // undone with the pen still down: what it went over so far is void, the rest counts
+        g.history = services.historyMoves()
+        g.lateInk = []
+        g.lateMarkups = []
+      }
       const trail = g.last ? [g.last[0], g.last[1], radius] : []
       for (let i = 0; i + 1 < xy.length; i += 2) trail.push(xy[i]!, xy[i + 1]!, radius)
       g.last = [xy[xy.length - 2]!, xy[xy.length - 1]!]
@@ -202,5 +214,10 @@ export function useInkEraser(ctx: PdfFeatureContext): InkEraser {
     [catchUp, erase],
   )
 
-  return useMemo(() => ({ begin, eraseTo, prepare }), [begin, eraseTo, prepare])
+  const takeBack = useCallback((g: InkEraseGesture) => {
+    late.current.delete(g)
+    ctxRef.current.services.takeBack(g.key)
+  }, [])
+
+  return useMemo(() => ({ begin, eraseTo, takeBack, prepare }), [begin, eraseTo, takeBack, prepare])
 }

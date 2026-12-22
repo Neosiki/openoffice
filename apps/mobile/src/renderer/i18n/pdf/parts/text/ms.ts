@@ -21,6 +21,7 @@ export const ms = {
   pdfTextScannedPage: 'Halaman ini tiada teks. Anda hanya boleh menambah teks baharu.',
   pdfTextFailed:
     'Teks tidak dapat dimasukkan ke dalam dokumen. Apa yang anda taip masih ada; sila cuba lagi.',
+  pdfTextDiscard: 'Buang perubahan',
   pdfTextNoMatch: 'Teks ini tidak boleh diedit: ia tidak ditemui dalam dokumen.',
   pdfTextOverflow: 'Teks yang diedit akan bertindih dengan teks di bawahnya. Sila pendekkan.',
   pdfTextSelectionEdit: 'Edit teks',

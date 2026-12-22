@@ -17,9 +17,9 @@ import type { PdfRect, SavedPageAnnots } from '../../../../../../../../pdf/src/s
 import type { MobileStringKey } from '../../../../../i18n/strings'
 import type { PdfFeatureContext, PdfFeaturePage } from '../../../edit/types'
 import { pdfPageGeom } from '../../../view/model'
-import { grownPageGeom, growthOf } from '../../../view/pageGrowth'
 import { blankPageOp, visiblePages } from '../../pages/pageOps'
 import { IconMarginAdd, IconNotePage } from '../pageTools/icons'
+import { takeRedrawNotice } from '../layer/savedInk'
 import { knownSavedMargins, loadMarginFacts, loadSavedMargins } from '../pageTools/marginFacts'
 import {
   countedKinds,
@@ -38,8 +38,16 @@ import {
   type MarginSide,
   type MarginStep,
 } from '../pageTools/marginPlan'
-import { MarginRemoveDialog, MarginSheet, NotePageSheet } from '../pageTools/PageToolSheets'
+import {
+  MarginRemoveDialog,
+  MarginSheet,
+  NotePageSheet,
+  type MarginQuestion,
+} from '../pageTools/PageToolSheets'
 import type { InkToolChrome, InkToolModule } from '../types'
+
+/** A margin change ready to run, with what it deletes. */
+type MarginPlan = Pick<MarginRemovalPlan, 'ops' | 'counts' | 'redrawsOthers'>
 
 const COUNT_KEYS: Readonly<Record<MarginItemKind, MobileStringKey>> = {
   pen: 'pdfInkPagesCountPen',
@@ -167,10 +175,7 @@ export function usePageToolSheets(
   const [paper, setPaper] = useState<NotePaper>(() => loadNotePaper())
   const [saved, setSaved] = useState(() => knownSavedMargins(model))
   const [busy, setBusy] = useState(false)
-  const [ask, setAsk] = useState<{
-    message: string
-    ops: Parameters<typeof services.dispatch>[0]
-  } | null>(null)
+  const [ask, setAsk] = useState<{ question: MarginQuestion; plan: MarginPlan } | null>(null)
   const editingRef = useRef(editing)
   editingRef.current = editing
   // the note page just inserted: scrolled to once the viewer shows it
@@ -187,8 +192,22 @@ export function usePageToolSheets(
     setNoteOpen(false)
     setAsk(null)
   }, [editing])
-  // another document model (after a save): its own read
-  useEffect(() => setSaved(knownSavedMargins(model)), [model])
+  // another document model (after a save): its own read, and no plan made from the old one
+  const modelRef = useRef(model)
+  modelRef.current = model
+  useEffect(() => {
+    setSaved(knownSavedMargins(model))
+    setAsk(null)
+    if (!marginOpen) return
+    let live = true
+    loadSavedMargins(services, model).then(
+      (read) => live && setSaved(read),
+      () => {},
+    )
+    return () => {
+      live = false
+    }
+  }, [model, marginOpen, services])
 
   const documentPages = model.pages.length
   const visible = useMemo(() => visiblePages(edits, documentPages), [edits, documentPages])
@@ -206,10 +225,6 @@ export function usePageToolSheets(
     setAnchor(input.anchorPage())
     input.closeOrganizer()
     setMarginOpen(true)
-    loadSavedMargins(services, model).then(
-      (read) => setSaved(read),
-      () => {},
-    )
   }
 
   const openNote = () => {
@@ -232,20 +247,21 @@ export function usePageToolSheets(
       (p) => pdfPageGeom(model, p, current.rotations.get(p) ?? 0),
       (p) => saved?.get(p),
     )
-    askOrApply(plan)
+    askOrApply('replace', plan)
   }
 
   /** Runs the batch at once, or asks first when it deletes something the person made. */
-  const askOrApply = (plan: Pick<MarginRemovalPlan, 'ops' | 'counts'>) => {
-    if (plan.counts.size === 0) {
-      // nothing in the margin: no question (mockup 12)
-      if (dispatchOrSay([...plan.ops])) setMarginOpen(false)
-      return
-    }
-    setAsk({
-      message: t('pdfInkPagesRemoveAsk', { list: marginItemList(t, plan.counts) }),
-      ops: [...plan.ops],
-    })
+  const askOrApply = (question: MarginQuestion, plan: MarginPlan) => {
+    // nothing in the margin: no question (mockup 12)
+    if (plan.counts.size === 0) applyMargin(plan)
+    else setAsk({ question, plan })
+  }
+
+  const applyMargin = (plan: MarginPlan) => {
+    if (!dispatchOrSay([...plan.ops])) return
+    setMarginOpen(false)
+    if (plan.redrawsOthers && takeRedrawNotice(services))
+      services.showToast(t('pdfInkRedrawOthers'))
   }
 
   const remove = async () => {
@@ -260,20 +276,13 @@ export function usePageToolSheets(
     } finally {
       setBusy(false)
     }
-    if (!editingRef.current) return
+    if (!editingRef.current || modelRef.current !== model) return
     const current = services.getEdits()
     const plan = planMarginRemoval(
       removable,
       current,
       (p) => facts.get(p) ?? null,
-      (p) => pageBoxOf(pdfPageGeom(model, p)),
-      (p) =>
-        pageBoxOf(
-          grownPageGeom(
-            pdfPageGeom(model, p, current.rotations.get(p) ?? 0),
-            growthOf(current.margins?.get(p)),
-          ),
-        ),
+      (p) => pdfPageGeom(model, p, current.rotations.get(p) ?? 0),
     )
     if (plan.blocked.size > 0) {
       services.showToast({
@@ -282,7 +291,7 @@ export function usePageToolSheets(
       })
       return
     }
-    if (plan.ops.length > 0) askOrApply(plan)
+    if (plan.ops.length > 0) askOrApply('remove', plan)
   }
 
   const dispatchOrSay = (ops: Parameters<typeof services.dispatch>[0]): boolean => {
@@ -349,13 +358,14 @@ export function usePageToolSheets(
         onClose={() => setNoteOpen(false)}
       />
       <MarginRemoveDialog
-        message={editing ? (ask?.message ?? null) : null}
+        question={ask?.question ?? 'remove'}
+        list={editing && ask ? marginItemList(t, ask.plan.counts) : null}
         t={t}
         onCancel={() => setAsk(null)}
         onConfirm={() => {
-          const ops = ask?.ops
+          const plan = ask?.plan
           setAsk(null)
-          if (ops && dispatchOrSay(ops)) setMarginOpen(false)
+          if (plan) applyMargin(plan)
         }}
       />
     </>

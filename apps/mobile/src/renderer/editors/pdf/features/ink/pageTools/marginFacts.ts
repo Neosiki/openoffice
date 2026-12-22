@@ -2,6 +2,7 @@
 // the annotations lying in a margin, read once per opened document through the engine's
 // `readSavedAnnots` (T9), plus the pdf.js read of saved markups and notes, which their
 // deletes need. A save reloads the document (a new model), which starts a new read.
+import { initInkEngine } from '@genoffice/ink-engine'
 import { loadSavedAnnots } from '../../../../../../../../pdf/src/renderer/annotation-catalog'
 import type { SavedPageAnnots } from '../../../../../../../../pdf/src/shared/saved-annots'
 import type { PdfEditServices } from '../../../edit/types'
@@ -43,13 +44,18 @@ export function knownSavedMargins(
   return known.get(model)
 }
 
-/** The facts the removal of `pages`' margins needs. */
+/**
+ * The facts the removal of `pages`' margins needs. Where saved fountain pen strokes may have to be
+ * written again, the ink engine that draws their outlines is loaded too.
+ */
 export async function loadMarginFacts(
   services: Pick<PdfEditServices, 'engine'>,
   model: PdfOpenedDocument,
   pages: readonly number[],
 ): Promise<ReadonlyMap<number, PageMarginFacts>> {
   const saved = await loadSavedMargins(services, model)
+  const pressure = pages.some((p) => saved.get(p)?.annots.some((a) => a.type === 'ink' && a.widths))
+  if (pressure) await initInkEngine()
   const out = new Map<number, PageMarginFacts>()
   for (const page of pages) {
     const read = saved.get(page) ?? null

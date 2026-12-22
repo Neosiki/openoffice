@@ -15,6 +15,9 @@ export const hi = {
   pdfInkPagesMarginRemove: 'हाशिया हटाएँ',
   pdfInkPagesRemoveAsk: 'हाशिये में: {list}। इन्हें हटाकर पेज छोटा करें?',
   pdfInkPagesRemoveConfirm: 'हटाएँ और छोटा करें',
+  pdfInkPagesReplaceAsk:
+    'नए हाशिये के साथ ये पेज के बाहर रह जाएँगे: {list}। इन्हें हटाकर हाशिया बदलें?',
+  pdfInkPagesReplaceConfirm: 'हटाएँ और बदलें',
   pdfInkPagesRemoveBlocked:
     'हाशिये में ऐसी चीज़ें हैं जिन्हें यहाँ हटाया नहीं जा सकता ({list}), इसलिए हाशिया बना रहेगा।',
   pdfInkPagesListJoin: ', ',

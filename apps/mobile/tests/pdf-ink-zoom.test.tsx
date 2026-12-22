@@ -669,6 +669,80 @@ describe('zoom writing strip', () => {
     expect(host.querySelector('canvas')).toBeNull()
   })
 
+  it('shows erased saved strokes gone while the eraser goes on over a slow page', async () => {
+    const marks = new Map<string, unknown>()
+    const renders: { hidden: string[]; canvas: HTMLCanvasElement; finish(): Promise<void> }[] = []
+    const proxy = {
+      annotationStorage: {
+        getRawValue: (id: string) => marks.get(id),
+        setValue: (id: string, value: unknown) => void marks.set(id, value),
+        remove: (id: string) => void marks.delete(id),
+      },
+      getPage: async () => ({
+        rotate: 0,
+        view: [0, 0, 400, 500],
+        getViewport: () => ({ width: 400, height: 500 }),
+        getAnnotations: async () => [],
+        render: ({ canvas }: { canvas: HTMLCanvasElement }) => {
+          let done = () => {}
+          let fail = (_: Error) => {}
+          const promise = new Promise<void>((resolve, reject) => {
+            done = resolve
+            fail = reject
+          })
+          renders.push({
+            hidden: [...marks.keys()],
+            canvas,
+            finish: () => act(async () => done()),
+          })
+          return { promise, cancel: () => fail(new Error('cancelled')) }
+        },
+      }),
+    } as unknown as PDFDocumentProxy
+    let erase: (hidden: string[]) => void = () => {}
+    function Picture() {
+      const [hidden, setHidden] = useState<string[]>([])
+      erase = setHidden
+      return (
+        <ZoomPicture
+          doc={proxy}
+          pageIndex={0}
+          geom={{ pw: 400, ph: 500, rot: 0 }}
+          x={0}
+          y={0}
+          zoom={2}
+          width={300}
+          height={100}
+          hiddenAnnotIds={hidden}
+        />
+      )
+    }
+    const wait = () =>
+      act(async () => {
+        await new Promise((r) => setTimeout(r, ZOOM_PICTURE_DELAY_MS + 40))
+      })
+    const host = mount(<Picture />)
+    const shown = () => host.querySelector('canvas')
+    await wait()
+    await renders[0]!.finish()
+    expect(shown()).toBe(renders[0]!.canvas)
+    // one more stroke goes while each render is under way
+    act(() => erase(['1R']))
+    await wait()
+    act(() => erase(['1R', '2R']))
+    await wait()
+    act(() => erase(['1R', '2R', '3R']))
+    await wait()
+    expect(renders.map((r) => r.hidden)).toEqual([[], ['1R']])
+    await renders[1]!.finish()
+    expect(shown()).toBe(renders[1]!.canvas)
+    // then the picture is drawn once more, with the list of the moment
+    expect(renders.map((r) => r.hidden).slice(2)).toEqual([['1R', '2R', '3R']])
+    await renders[2]!.finish()
+    expect(shown()).toBe(renders[2]!.canvas)
+    expect(renders).toHaveLength(3)
+  })
+
   it('shows unsaved highlights, text boxes and signatures under the pen', async () => {
     const { doc, edit, model } = await startDoc()
     mountWorkspace(doc)

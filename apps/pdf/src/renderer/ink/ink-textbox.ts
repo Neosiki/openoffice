@@ -179,6 +179,22 @@ export function textBoxEditView(
   }
 }
 
+/**
+ * The rect (PDF user space) a box is written again with: its own, but for a saved box under an
+ * unsaved quarter turn the one it opens at, or its text would be broken into a narrow column.
+ */
+export function uprightRect(
+  item: TextBoxItem,
+  geom: PageGeom,
+  pendingRotation: number,
+): [number, number, number, number] {
+  if (item.source.kind !== 'saved' || pendingRotation % 180 === 0) return item.rect
+  const v = textBoxEditView(item, geom, pendingRotation)
+  const [ax, ay] = viewToPdf(geom, v.x, v.y)
+  const [bx, by] = viewToPdf(geom, v.x + v.w, v.y + v.h)
+  return [Math.min(ax, bx), Math.min(ay, by), Math.max(ax, bx), Math.max(ay, by)]
+}
+
 /** Move a box by (dx, dy) PDF points; with `geom`, no further than its page (no ops when it is already at the edge) */
 export function moveTextBoxOps(item: TextBoxItem, dx: number, dy: number, geom?: PageGeom): Op[] {
   if (geom) {

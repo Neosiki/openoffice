@@ -58,8 +58,9 @@ export interface TextPageLayerProps {
   readonly resizeLabel: string
   /** The open draft can be read but not changed. */
   readonly readOnly: boolean
-  /** The press now ending had more than one finger: undo by two fingers, a zoom, not a tap. */
-  severalFingers(): boolean
+  /** The press of this pointer is not a tap or a drag of its own: one of several fingers (undo by
+      two fingers, a zoom), or the hand resting beside the pen. */
+  strayPress(pointerId: number): boolean
   onTap(pageIndex: number, vx: number, vy: number): void
   onOpenInsert(id: string): void
   onMoveInsert(id: string, origin: [number, number]): void
@@ -99,9 +100,7 @@ export function TextPageLayer(props: TextPageLayerProps) {
       data-active={active}
       data-testid={`pdf-text-layer-${pageIndex}`}
     >
-      {active && (
-        <TapCatcher page={page} severalFingers={props.severalFingers} onTap={props.onTap} />
-      )}
+      {active && <TapCatcher page={page} strayPress={props.strayPress} onTap={props.onTap} />}
       {edits
         .filter((te) => te.input.pageIndex === pageIndex && !draftOwned.has(te.id) && !te.scanLayer)
         .map((te) => {
@@ -134,7 +133,7 @@ export function TextPageLayer(props: TextPageLayerProps) {
             geom={geom}
             scale={scale}
             active={active}
-            severalFingers={props.severalFingers}
+            strayPress={props.strayPress}
             onOpen={() => props.onOpenInsert(ins.id)}
             onMove={(origin) => props.onMoveInsert(ins.id, origin)}
           />
@@ -149,7 +148,7 @@ export function TextPageLayer(props: TextPageLayerProps) {
             scale={scale}
             active={active}
             label={props.boxLabel}
-            severalFingers={props.severalFingers}
+            strayPress={props.strayPress}
             onOpen={() => props.onOpenBox(item)}
             onMove={(dx, dy) => props.onMoveBox(item, dx, dy)}
           />
@@ -173,28 +172,30 @@ export function TextPageLayer(props: TextPageLayerProps) {
 /** Takes taps on the page while letting one finger scroll it (pointercancel on pan). */
 function TapCatcher({
   page,
-  severalFingers,
+  strayPress,
   onTap,
-}: Pick<TextPageLayerProps, 'severalFingers' | 'onTap'> & { page: PdfFeaturePage }) {
+}: Pick<TextPageLayerProps, 'strayPress' | 'onTap'> & { page: PdfFeaturePage }) {
   const downRef = useRef<{ id: number; x: number; y: number } | null>(null)
   return (
     <div
       className="m-pdf-text-catcher"
       data-testid={`pdf-text-catcher-${page.pageIndex}`}
       onPointerDown={(e) => {
+        // the hand put down while the pen is on the page: the pen's tap goes on
+        if (strayPress(e.pointerId)) return
         downRef.current = { id: e.pointerId, x: e.clientX, y: e.clientY }
       }}
       onPointerUp={(e) => {
         const down = downRef.current
-        downRef.current = null
-        if (e.defaultPrevented || severalFingers()) return
         if (!down || down.id !== e.pointerId) return
+        downRef.current = null
+        if (e.defaultPrevented || strayPress(e.pointerId)) return
         if (Math.hypot(e.clientX - down.x, e.clientY - down.y) > TAP_SLOP) return
         const [vx, vy] = pointIn(e, e.currentTarget, page.scale)
         onTap(page.pageIndex, vx, vy)
       }}
-      onPointerCancel={() => {
-        downRef.current = null
+      onPointerCancel={(e) => {
+        if (downRef.current?.id === e.pointerId) downRef.current = null
       }}
     />
   )
@@ -211,7 +212,7 @@ function InsertPreview({
   geom,
   scale,
   active,
-  severalFingers,
+  strayPress,
   onOpen,
   onMove,
 }: {
@@ -219,7 +220,7 @@ function InsertPreview({
   geom: PageGeom
   scale: number
   active: boolean
-  severalFingers: () => boolean
+  strayPress: (pointerId: number) => boolean
   onOpen: () => void
   onMove: (origin: [number, number]) => void
 }) {
@@ -251,6 +252,7 @@ function InsertPreview({
         active
           ? (e) => {
               e.stopPropagation()
+              if (strayPress(e.pointerId)) return
               e.currentTarget.setPointerCapture?.(e.pointerId)
               setDrag({ id: e.pointerId, from: [e.clientX, e.clientY], to: [e.clientX, e.clientY] })
             }
@@ -269,8 +271,9 @@ function InsertPreview({
           ? (e) => {
               e.stopPropagation()
               const cur = dragRef.current
+              if (!cur || cur.id !== e.pointerId) return
               setDrag(null)
-              if (!cur || cur.id !== e.pointerId || severalFingers()) return
+              if (strayPress(e.pointerId)) return
               const dx = e.clientX - cur.from[0]
               const dy = e.clientY - cur.from[1]
               if (Math.hypot(dx, dy) <= TAP_SLOP) {
@@ -284,7 +287,9 @@ function InsertPreview({
             }
           : undefined
       }
-      onPointerCancel={active ? () => setDrag(null) : undefined}
+      onPointerCancel={
+        active ? (e) => dragRef.current?.id === e.pointerId && setDrag(null) : undefined
+      }
     >
       {textInsertPreviewContent(insert, scale)}
     </div>
@@ -515,7 +520,7 @@ function FreeTextBox({
   scale,
   active,
   label,
-  severalFingers,
+  strayPress,
   onOpen,
   onMove,
 }: {
@@ -524,7 +529,7 @@ function FreeTextBox({
   scale: number
   active: boolean
   label: string
-  severalFingers: () => boolean
+  strayPress: (pointerId: number) => boolean
   onOpen: () => void
   onMove: (dx: number, dy: number) => void
 }) {
@@ -598,6 +603,7 @@ function FreeTextBox({
         active
           ? (e) => {
               e.stopPropagation()
+              if (strayPress(e.pointerId)) return
               e.currentTarget.setPointerCapture?.(e.pointerId)
               setDrag({ id: e.pointerId, from: [e.clientX, e.clientY], to: [e.clientX, e.clientY] })
             }
@@ -616,8 +622,9 @@ function FreeTextBox({
           ? (e) => {
               e.stopPropagation()
               const cur = dragRef.current
+              if (!cur || cur.id !== e.pointerId) return
               setDrag(null)
-              if (!cur || cur.id !== e.pointerId || severalFingers()) return
+              if (strayPress(e.pointerId)) return
               const dx = e.clientX - cur.from[0]
               const dy = e.clientY - cur.from[1]
               if (Math.hypot(dx, dy) <= TAP_SLOP) {
@@ -629,7 +636,9 @@ function FreeTextBox({
             }
           : undefined
       }
-      onPointerCancel={active ? () => setDrag(null) : undefined}
+      onPointerCancel={
+        active ? (e) => dragRef.current?.id === e.pointerId && setDrag(null) : undefined
+      }
     >
       {lines.map((line, i) => (
         <div key={i} className="m-pdf-text-box-line">

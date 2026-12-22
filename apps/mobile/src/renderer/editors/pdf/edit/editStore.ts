@@ -78,6 +78,10 @@ export interface PdfEditStore {
   undoSnapshots(): readonly EditSnapshot[]
   undo(): boolean
   redo(): boolean
+  /** The step of this coalesce key was not meant: it goes, and both histories are as before it. */
+  takeBack(coalesceKey: string): boolean
+  /** Grows with every undo and redo. */
+  historyMoves(): number
   canUndo(): boolean
   canRedo(): boolean
   hasEdits(): boolean
@@ -108,6 +112,9 @@ export function createPdfEditStore(options: PdfEditStoreOptions): PdfEditStore {
   let undoStack: EditSnapshot[] = []
   let redoStack: EditSnapshot[] = []
   let coalesceKey: string | null = null
+  /** Both histories before the last step (`takeBack`). */
+  let earlier = { undoStack, redoStack }
+  let moves = 0
   let locked = false
   const listeners = new Set<() => void>()
 
@@ -128,6 +135,7 @@ export function createPdfEditStore(options: PdfEditStoreOptions): PdfEditStore {
       if (plan.failures.length > 0 || plan.ops.length === 0) return plan
       const key = dispatchOptions?.coalesceKey
       if (!(key && coalesceKey === key)) {
+        earlier = { undoStack, redoStack }
         undoStack = [...undoStack.slice(-(PDF_UNDO_LIMIT - 1)), state]
       }
       coalesceKey = key ?? null
@@ -147,6 +155,7 @@ export function createPdfEditStore(options: PdfEditStoreOptions): PdfEditStore {
       undoStack = undoStack.slice(0, -1)
       redoStack = [...redoStack, state]
       coalesceKey = null
+      moves += 1
       commit(top)
       return true
     },
@@ -156,9 +165,20 @@ export function createPdfEditStore(options: PdfEditStoreOptions): PdfEditStore {
       redoStack = redoStack.slice(0, -1)
       undoStack = [...undoStack, state]
       coalesceKey = null
+      moves += 1
       commit(top)
       return true
     },
+    takeBack(key) {
+      const top = undoStack[undoStack.length - 1]
+      if (locked || coalesceKey !== key || !top) return false
+      undoStack = earlier.undoStack
+      redoStack = earlier.redoStack
+      coalesceKey = null
+      commit(top)
+      return true
+    },
+    historyMoves: () => moves,
     canUndo: () => undoStack.length > 0,
     canRedo: () => redoStack.length > 0,
     hasEdits: () => snapshotHasEdits(state),

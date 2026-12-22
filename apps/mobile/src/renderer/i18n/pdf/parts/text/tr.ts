@@ -20,6 +20,7 @@ export const tr = {
   pdfTextFontSubstituted: 'Bu karakterler başka bir yazı tipiyle gösterilecek: {chars}',
   pdfTextScannedPage: 'Bu sayfada metin yok. Yalnızca yeni metin ekleyebilirsiniz.',
   pdfTextFailed: 'Metin belgeye eklenemedi. Yazdıklarınız duruyor; lütfen yeniden deneyin.',
+  pdfTextDiscard: 'Değişiklikleri sil',
   pdfTextNoMatch: 'Bu metin düzenlenemez: belgede bulunamadı.',
   pdfTextOverflow: 'Düzenlenen metin alttaki metnin üzerine taşar. Lütfen kısaltın.',
   pdfTextSelectionEdit: 'Metni düzenle',

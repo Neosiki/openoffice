@@ -5,7 +5,11 @@
 // (apps/pdf/src/renderer/ink/ink-text.ts), which follows the save's writer
 // (apps/pdf/src/main/freetext-annot.ts); only the measuring face is the phone's app font.
 // No React here; useTextFeature.tsx owns the state and TextPageLayer.tsx draws it.
-import { viewToPdf, type PageGeom } from '../../../../../../../pdf/src/renderer/annotations'
+import {
+  pdfToView,
+  viewToPdf,
+  type PageGeom,
+} from '../../../../../../../pdf/src/renderer/annotations'
 import { hexTo255, rgb255ToHex } from '../../../../../../../pdf/src/renderer/color-presets'
 import type { LocalDrawing } from '../../../../../../../pdf/src/renderer/DrawLayer'
 import type {
@@ -17,7 +21,6 @@ import {
   FREETEXT_PADDING,
   MIN_FREETEXT_WIDTH,
   buildFreeText,
-  freeTextBoxWithWidth,
   freeTextLines,
   freeTextRoom,
   freeTextViewBox,
@@ -59,6 +62,11 @@ export interface FreeTextDraft {
   readonly pageIndex: number
   /** Top-left corner of the box, page view units at 100% (the box stands upright on screen). */
   readonly at: [number, number]
+  /**
+   * The page as it was when `at` was taken. The page can turn or change its size under the open
+   * box (an AI change taken back); the box then goes with its place on the page.
+   */
+  readonly geom?: PageGeom
   readonly value: string
   readonly fontSize: number
   /** CSS hex. */
@@ -66,8 +74,8 @@ export interface FreeTextDraft {
   readonly font: TextFontId
   readonly bold: boolean
   /**
-   * The box width in points: a reopened box keeps its own, a width drag sets it. Absent on a new
-   * box until it is dragged: the box then fits its longest line, up to the page's edge.
+   * The box width in points: set by a width drag, or a reopened box's own when it was not simply
+   * as wide as its text. Without one the box fits its longest line, up to the page's edge.
    */
   readonly widthPt?: number
   /** The box being changed; absent for a new one. */
@@ -103,9 +111,21 @@ export function freeTextDraftAt(
   vx: number,
   vy: number,
   style: FreeTextStyle,
+  geom?: PageGeom,
 ): FreeTextDraft {
-  return { kind: 'freetext', pageIndex, at: [vx, vy], value: '', ...style }
+  return {
+    kind: 'freetext',
+    pageIndex,
+    at: [vx, vy],
+    ...(geom ? { geom } : {}),
+    value: '',
+    ...style,
+  }
 }
+
+/** How far a box may be from the width of its text and still count as fitted to it: the PC
+    measures with another cut of the same faces. Below the slack every fitted box has. */
+const FITTED_WIDTH_TOLERANCE = 0.05
 
 /**
  * Reopen a box as it shows now: its place, width, text and style. `pendingRotation` is the
@@ -119,20 +139,24 @@ export function freeTextDraftOf(
 ): FreeTextDraft {
   const box = textBoxEditView(item, geom, pendingRotation)
   const rewrites = edits && rewrittenObjNum(item, edits)
-  return {
+  const fitted: FreeTextDraft = {
     kind: 'freetext',
     pageIndex: item.pageIndex,
     at: [box.x, box.y],
+    geom,
     value: item.text,
     fontSize: item.style.fontSize,
     color: unitRgbToHex(item.style.color),
     font: isTextFontId(item.style.font) ? item.style.font : DEFAULT_TEXT_FONT,
     bold: item.style.bold,
-    widthPt: box.widthPt,
     openedWidthPt: box.widthPt,
     target: item,
     ...(rewrites !== undefined ? { rewrites } : {}),
   }
+  // a box nobody widened goes on fitting its text, or a longer sentence would be squeezed into
+  // the width of the old one
+  const off = Math.abs(freeTextFrameOf(fitted, geom).widthPt - box.widthPt)
+  return off <= box.widthPt * FITTED_WIDTH_TOLERANCE ? fitted : { ...fitted, widthPt: box.widthPt }
 }
 
 /** The delete and new-box halves of an unsaved rewrite share a key (spec S13). */
@@ -205,25 +229,32 @@ function layoutOf(
   d: FreeTextDraft,
   geom: PageGeom,
 ): { rect: [number, number, number, number]; wraps: boolean } {
-  const measure = measureOf(d)
-  if (!d.target || d.widthPt === undefined)
-    return newFreeTextBox({
-      at: d.at,
-      text: d.value,
-      fontSize: d.fontSize,
-      measure,
-      geom,
-      ...(d.widthPt !== undefined ? { width: d.widthPt } : {}),
-    })
-  const text = plainFreeText(d.value).trimEnd()
-  const rect = freeTextBoxWithWidth({
-    at: d.at,
-    width: d.widthPt,
-    lineCount: freeTextLines(text, d.widthPt, measure).length,
+  const moved = d.geom !== undefined && !sameGeom(d.geom, geom)
+  return newFreeTextBox({
+    at: moved ? carriedCorner(d, d.geom!, geom) : d.at,
+    text: d.value,
     fontSize: d.fontSize,
+    measure: measureOf(d),
     geom,
+    placed: moved || d.target !== undefined,
+    ...(d.widthPt !== undefined ? { width: d.widthPt } : {}),
   })
-  return { rect, wraps: true }
+}
+
+const sameGeom = (a: PageGeom, b: PageGeom): boolean =>
+  a.pw === b.pw &&
+  a.ph === b.ph &&
+  a.rot === b.rot &&
+  (a.x0 ?? 0) === (b.x0 ?? 0) &&
+  (a.y0 ?? 0) === (b.y0 ?? 0)
+
+/** Where the box starts on the page as it is now: about the same middle, as a turn does with a
+    box in the document (edit-ops rotatePages). */
+function carriedCorner(d: FreeTextDraft, from: PageGeom, to: PageGeom): [number, number] {
+  const { rect } = layoutOf(d, from)
+  const { w, h } = freeTextViewBox(rect, from)
+  const [cx, cy] = pdfToView(to, (rect[0] + rect[2]) / 2, (rect[1] + rect[3]) / 2)
+  return [cx - w / 2, cy - h / 2]
 }
 
 /** The box (PDF user space) the draft commits to. */
@@ -249,6 +280,13 @@ export function freeTextFrameOf(d: FreeTextDraft, geom: PageGeom): FreeTextFrame
   return { x, y, h, widthPt, wraps, maxWidthPt: freeTextRoom(x, geom) }
 }
 
+/** The draft placed on the page as it is now: what is typed next grows from where the box shows. */
+export function freeTextOn(d: FreeTextDraft, geom: PageGeom): FreeTextDraft {
+  if (!d.geom || sameGeom(d.geom, geom)) return d
+  const { x, y } = freeTextFrameOf(d, geom)
+  return { ...d, at: [x, y], geom }
+}
+
 /** The draft with a width the person set, from the corner the box is shown at. */
 export function freeTextWithWidth(
   d: FreeTextDraft,
@@ -256,7 +294,7 @@ export function freeTextWithWidth(
   geom: PageGeom,
 ): FreeTextDraft {
   const { x, y } = freeTextFrameOf(d, geom)
-  return { ...d, widthPt, ...(d.target ? {} : { at: [x, y] as [number, number] }) }
+  return { ...d, widthPt, at: [x, y], geom }
 }
 
 /** The `freetext` drawing of a new box; null when it holds only whitespace. */

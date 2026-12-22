@@ -1,12 +1,18 @@
 /**
  * Changes made to pen strokes, shapes and text boxes while a save was writing them (spec S13).
  *
- * The reload after a save drops the pending edits the save took along. One that changed in the
- * meantime is different: the file holds it as it was when the save started. A box moved again
- * would jump by the first move, a stroke taken back would return, and text added to a box would
- * be gone. So a later move is counted from where the file has the box now, and a later change
- * of a new drawing becomes a change of the annotation the save made of it.
+ * The rule: once the save has landed, what is shown and what the next save writes are what the
+ * person had when the reload finished, whatever was done, undone or redone while it ran.
+ *
+ * Pending edits count from the file as it was before the save. The reload drops those the save
+ * took along; the rest have to count from the new file. A later move is counted from where the
+ * file has the box now (leftAfterSave). Anything the save wrote that is not as it was sent
+ * turns the annotation the save made of it into what the person has now (lateInk,
+ * lateInkEdits), and that includes an undo: an annotation the save deleted or rewrote comes
+ * back with the content it was read with. Another program's look cannot be written back; its
+ * content is.
  */
+import { MARKUP_COLORS, quadToRect, type LocalMarkup, type PageGeom } from '../annotations'
 import type { LocalDrawing } from '../DrawLayer'
 import type { Op } from '../edit-ops'
 import {
@@ -16,11 +22,13 @@ import {
   type LocalAnnotDelete,
   type LocalAnnotMove,
   type SavedDrawnAnnot,
+  type SavedMarkupAnnot,
 } from '../edit-state'
-import type { DrawingInput } from '../../shared/ipc'
+import type { DrawingInput, MarkupInput } from '../../shared/ipc'
 import type { SavedEditableAnnot, SavedInkRead } from '../../shared/saved-annots'
 import { inkRewriteOf, savedDrawnOf } from './ink-erase'
 import { plainFreeText } from './ink-text'
+import { savedTextStyle, uprightRect } from './ink-textbox'
 
 /** The remap of a page's original index to its index in the saved file */
 type PageMap = ReadonlyMap<number, number>
@@ -53,15 +61,17 @@ export function annotAfterSave<T extends SavedDrawnAnnot>(
 /**
  * The pending moves and deletes left after a save.
  *
- * `written` are the moves it did (without the ones it had to skip), `sentMoves` and
- * `sentDeletes` the ids it took along. A move's dx/dy are a total from the saved place, so what
- * is left of a later one is its total less what is in the file now; a move taken back during
- * the save leaves the way back.
+ * `written` and `deleted` are the moves and deletes it did (without the ones it had to skip),
+ * `sentMoves` and `sentDeletes` the ids it took along. A move's dx/dy are a total from the
+ * saved place, so what is left of a later one is its total less what is in the file now; a
+ * move taken back during the save leaves the way back. An annotation the save deleted has
+ * nothing left to move or delete, whoever holds it now (lateInk brings it back).
  */
 export function leftAfterSave(d: {
   moves: readonly LocalAnnotMove[]
   deletes: readonly LocalAnnotDelete[]
   written: readonly LocalAnnotMove[]
+  deleted: readonly LocalAnnotDelete[]
   sentMoves: ReadonlySet<string>
   sentDeletes: ReadonlySet<string>
   pageMap: PageMap
@@ -69,8 +79,9 @@ export function leftAfterSave(d: {
 }): { moves: LocalAnnotMove[]; deletes: LocalAnnotDelete[] } {
   const { written, pageMap } = d
   const place = <T extends SavedDrawnAnnot>(annot: T) => annotAfterSave(annot, written, pageMap)
+  const gone = new Set(d.deleted.map((x) => savedAnnotKey(x.annot)))
   const deletes = d.deletes.flatMap((x): LocalAnnotDelete[] => {
-    if (d.sentDeletes.has(x.id)) return []
+    if (d.sentDeletes.has(x.id) || gone.has(savedAnnotKey(x.annot))) return []
     // the object number may be stale after the rewrite; the save path's subtype and rect
     // fallback still finds the annotation
     if (isSavedDrawnAnnot(x.annot)) {
@@ -82,7 +93,7 @@ export function leftAfterSave(d: {
     return [pageIndex === x.annot.pageIndex ? x : { ...x, annot: { ...x.annot, pageIndex } }]
   })
   const moves = d.moves.flatMap((m): LocalAnnotMove[] => {
-    if (d.sentMoves.has(m.id)) return []
+    if (d.sentMoves.has(m.id) || gone.has(savedAnnotKey(m.annot))) return []
     const annot = place(m.annot)
     if (!annot) return []
     const w = written.find((x) => savedAnnotKey(x.annot) === savedAnnotKey(m.annot))
@@ -104,13 +115,18 @@ export function leftAfterSave(d: {
   return { moves, deletes }
 }
 
-/** A drawing the save wrote and what became of it since */
-interface LateDrawing {
-  was: LocalDrawing
-  /** Null when it was removed */
-  now: LocalDrawing | null
-  /** What the eraser left of it: new drawings standing for the same saved annotation */
-  rest: LocalDrawing[]
+/** A pen stroke, shape or text box the save took along that is not as it was sent */
+export interface LateInk {
+  /** Its page before the save */
+  pageIndex: number
+  /** What the save wrote of it */
+  wrote: readonly LocalDrawing[]
+  /** What the person has of it now as pending drawings; none when it was removed */
+  now: readonly LocalDrawing[]
+  /** What the person has now when it is the annotation from before the save again (undone) */
+  back: SavedEditableAnnot | null
+  /** The unsaved turn of the page `back` was read on, in degrees */
+  turned: number
 }
 
 /** The kinds a save writes as an annotation that can be found again and edited */
@@ -120,6 +136,7 @@ const FINDABLE: ReadonlySet<DrawingInput['kind']> = new Set([
   'ellipse',
   'line',
   'arrow',
+  'measure',
   'polygon',
   'freetext',
 ])
@@ -127,27 +144,78 @@ const FINDABLE: ReadonlySet<DrawingInput['kind']> = new Set([
 const replacesOf = (d: DrawingInput): string | undefined =>
   'replaces' in d ? d.replaces : undefined
 
-/** The drawings the save wrote that are not as they were when it started */
-export function lateDrawings(
-  written: readonly LocalDrawing[],
-  now: readonly LocalDrawing[],
-  deletedPages: ReadonlySet<number>,
-): LateDrawing[] {
-  const byId = new Map(now.map((d) => [d.id, d]))
-  const sent = new Set(written.map((d) => d.id))
-  const taken = new Set<string>()
-  return written.flatMap((was): LateDrawing[] => {
-    if (!FINDABLE.has(was.input.kind) || deletedPages.has(was.input.pageIndex)) return []
-    const cur = byId.get(was.id) ?? null
-    if (cur === was) return []
-    const key = replacesOf(was.input)
-    const rest =
-      cur === null && key !== undefined && !taken.has(key)
-        ? now.filter((d) => !sent.has(d.id) && replacesOf(d.input) === key)
-        : []
-    if (key !== undefined && rest.length > 0) taken.add(key)
-    return [{ was, now: cur, rest }]
-  })
+/** `a` shifted by its pending in-place move, geometry and all */
+function shiftedAnnot(a: SavedEditableAnnot, m: LocalAnnotMove | undefined): SavedEditableAnnot {
+  if (!m) return a
+  const flat = (v: readonly number[]) => v.map((n, i) => n + (i % 2 === 0 ? m.dx : m.dy))
+  const rect = flat(a.rect) as [number, number, number, number]
+  if (a.type === 'freetext') return { ...a, rect }
+  return a.type === 'ink'
+    ? { ...a, rect, paths: a.paths.map(flat) }
+    : { ...a, rect, points: flat(a.points) }
+}
+
+/**
+ * What the save took along and the person has changed since.
+ *
+ * Everything pending counts from the file before the save (F0): `sent` is what the save wrote
+ * of it, `now` what the person has. A new drawing is compared by its id. An annotation of F0
+ * the save deleted or rewrote is compared as a whole, whatever holds it now: the same change,
+ * another one, a move, or nothing at all when the change was undone. `original` answers such
+ * an annotation as it was read from F0; one nobody read cannot come back, so what the save
+ * wrote of it is left alone.
+ */
+export function lateInk({
+  sent,
+  now,
+  deletedPages,
+  turnOf,
+  original,
+}: {
+  sent: { drawings: readonly LocalDrawing[]; deletes: readonly LocalAnnotDelete[] }
+  now: {
+    drawings: readonly LocalDrawing[]
+    deletes: readonly LocalAnnotDelete[]
+    moves: readonly LocalAnnotMove[]
+  }
+  deletedPages: ReadonlySet<number>
+  turnOf: (pageIndex: number) => number
+  original: (annot: SavedDrawnAnnot) => SavedEditableAnnot | null
+}): LateInk[] {
+  const out: LateInk[] = []
+  const standFor = (list: readonly LocalDrawing[], d: LocalAnnotDelete | undefined) =>
+    d ? list.filter((x) => replacesOf(x.input) === d.id) : []
+  const ofDelete = new Set(sent.deletes.map((d) => d.id))
+  for (const was of sent.drawings) {
+    const { pageIndex, kind } = was.input
+    if (!FINDABLE.has(kind) || deletedPages.has(pageIndex)) continue
+    if (ofDelete.has(replacesOf(was.input) ?? '')) continue
+    const cur = now.drawings.find((d) => d.id === was.id)
+    if (cur !== was)
+      out.push({ pageIndex, wrote: [was], now: cur ? [cur] : [], back: null, turned: 0 })
+  }
+  for (const d of sent.deletes) {
+    const { annot } = d
+    if (!isSavedDrawnAnnot(annot) || deletedPages.has(annot.pageIndex)) continue
+    const key = savedAnnotKey(annot)
+    const held = now.deletes.find(
+      (x) => isSavedDrawnAnnot(x.annot) && savedAnnotKey(x.annot) === key,
+    )
+    const wrote = standFor(sent.drawings, d)
+    const has = standFor(now.drawings, held)
+    if (held && has.length === wrote.length && has.every((x) => wrote.includes(x))) continue
+    const from = held ? null : original(annot)
+    if (!held && !from) continue
+    const move = now.moves.find((m) => savedAnnotKey(m.annot) === key)
+    out.push({
+      pageIndex: annot.pageIndex,
+      wrote,
+      now: has,
+      back: from && shiftedAnnot(from, move),
+      turned: turnOf(annot.pageIndex),
+    })
+  }
+  return out
 }
 
 /** Same numbers but for the writer's rounding */
@@ -172,6 +240,7 @@ const shapePoints = (d: DrawingInput): { type: SavedEditableAnnot['type']; point
       return { type: 'circle', points: d.rect }
     case 'line':
     case 'arrow':
+    case 'measure':
       return { type: 'line', points: [...d.from, ...d.to] }
     case 'polygon':
       return { type: 'polygon', points: d.vertices.flat() }
@@ -180,110 +249,252 @@ const shapePoints = (d: DrawingInput): { type: SavedEditableAnnot['type']; point
   }
 }
 
+/** Which strokes of `a` those of `paths` are, none twice nor in `gone`; null unless all are there */
+function strokesIn(
+  a: SavedInkRead,
+  paths: readonly number[][],
+  gone: ReadonlySet<number>,
+): number[] | null {
+  const found = new Set(gone)
+  for (const p of paths) {
+    const i = a.paths.findIndex((q, k) => !found.has(k) && near(p, q))
+    if (i < 0) return null
+    found.add(i)
+  }
+  return paths.length > 0 ? [...found].slice(gone.size) : null
+}
+
+const NONE: ReadonlySet<number> = new Set()
+
 /** The annotation a save made of a drawing; the topmost of several alike */
 export function writtenAnnotOf(
   d: DrawingInput,
   annots: readonly SavedEditableAnnot[],
+  goneIn: (a: SavedEditableAnnot) => ReadonlySet<number> = () => NONE,
 ): SavedEditableAnnot | null {
   const found = annots.filter((a) => {
     if (d.kind === 'freetext') return isBoxOf(d, a)
-    if (d.kind === 'ink')
-      return (
-        a.type === 'ink' &&
-        d.paths.length > 0 &&
-        d.paths.every((p) => a.paths.some((q) => near(p, q)))
-      )
+    if (d.kind === 'ink') return a.type === 'ink' && strokesIn(a, d.paths, goneIn(a)) !== null
     const { type, points } = shapePoints(d)
     return a.type === type && 'points' in a && near(points, a.points, 0.5)
   })
   return found.at(-1) ?? null
 }
 
-/** A pending drawing as a new one on the saved file's page: what it replaced is gone already */
-function anew(d: LocalDrawing, pageIndex: number): Op {
-  const { replaces: _gone, ...input } = d.input as DrawingInput & { replaces?: string }
-  return { op: 'addDrawing', drawing: { ...input, pageIndex } }
+/** An annotation of the file before the save as a drawing, for one the save took out of it */
+function redrawn(a: SavedEditableAnnot, turned: number, geom: PageGeom): DrawingInput {
+  if (a.type === 'ink')
+    return inkRewriteOf(
+      a,
+      a.paths.map((_, i) => i),
+    )
+  const origin = {
+    pageIndex: a.pageIndex,
+    ...(a.authorRaw !== undefined ? { authorRaw: a.authorRaw } : {}),
+    ...(a.creationDateRaw !== undefined ? { creationDateRaw: a.creationDateRaw } : {}),
+  }
+  if (a.type === 'freetext') {
+    const source = { kind: 'saved', annot: a, move: null } as const
+    const style = savedTextStyle(a)
+    const item = { key: '', source, style, rect: a.rect, text: a.text, drawnByLayer: false }
+    const rect = uprightRect({ ...item, pageIndex: a.pageIndex }, geom, turned)
+    return { ...origin, kind: 'freetext', rect, text: plainFreeText(a.text), ...style }
+  }
+  const p = a.points
+  const base = {
+    ...origin,
+    color: a.color ?? ([0, 0, 0] as [number, number, number]),
+    width: a.width,
+  }
+  const rect = [p[0]!, p[1]!, p[2]!, p[3]!] as [number, number, number, number]
+  switch (a.type) {
+    case 'square':
+      return { ...base, kind: 'rect', rect }
+    case 'circle':
+      return { ...base, kind: 'ellipse', rect }
+    case 'line': {
+      const ends: [number, number][] = [
+        [p[0]!, p[1]!],
+        [p[2]!, p[3]!],
+      ]
+      if (a.measure && a.contents)
+        return { ...base, kind: 'measure', from: ends[0]!, to: ends[1]!, label: a.contents }
+      const [atStart, atEnd] = (a.lineEndings ?? []).map((e) => /Arrow$/.test(e))
+      // an arrow has its head at `to`
+      if (atStart && !atEnd) ends.reverse()
+      return { ...base, kind: atStart || atEnd ? 'arrow' : 'line', from: ends[0]!, to: ends[1]! }
+    }
+    case 'polygon':
+      return {
+        ...base,
+        kind: 'polygon',
+        vertices: Array.from({ length: p.length >> 1 }, (_, i) => [p[2 * i]!, p[2 * i + 1]!]),
+      }
+    case 'polyline':
+      return { ...base, kind: 'ink', paths: [[...p]], tool: 'ballpoint' }
+  }
 }
 
+/** A drawing for the saved file's page: what it stood for before the save is gone */
+function anew(d: DrawingInput, pageIndex: number, over?: SavedEditableAnnot): DrawingInput {
+  const { replaces: _gone, ...input } = d as DrawingInput & {
+    replaces?: string
+    authorRaw?: string
+    creationDateRaw?: string
+  }
+  // changed since the save, it keeps the author and date it was saved with
+  const authorRaw = input.authorRaw ?? over?.authorRaw
+  const creationDateRaw = input.creationDateRaw ?? over?.creationDateRaw
+  return {
+    ...input,
+    pageIndex,
+    ...(authorRaw !== undefined ? { authorRaw } : {}),
+    ...(creationDateRaw !== undefined ? { creationDateRaw } : {}),
+  } as DrawingInput
+}
+
+/** What a thing changed during the save is called: its drawings' ids, or its annotation's key */
+const lateNames = (l: LateInk): string[] => [
+  ...l.wrote.map((d) => d.id),
+  ...l.now.map((d) => d.id),
+  ...(l.back ? [savedAnnotKey(l.back)] : []),
+]
+
 /**
- * The edits that bring the late changes into the reloaded document, one batch per drawing
- * (`id`, the drawing before the save) or per stroke group. `annotsOn` answers the saved file's
- * annotations of a page. A drawing the save did not write is added again as it is now.
+ * The edits that bring the late changes into the reloaded document, one batch per annotation
+ * the save made (`names`: the things it takes in, see lateNames). Each becomes what the person
+ * has now, as a rewrite, so that a comment on it stays; strokes that share its group stay in
+ * it. `annotsOn` answers the saved file's annotations of a page, `geomOf` its geometry. What
+ * the save did not write is added again as it is now.
  */
 export function lateInkEdits(
-  late: readonly LateDrawing[],
+  late: readonly LateInk[],
   pageMap: PageMap,
   annotsOn: (pageIndex: number) => readonly SavedEditableAnnot[],
-): { id: string; ops: Op[] }[] {
-  const out: { id: string; ops: Op[] }[] = []
-  const taken = new Set<string>()
-  /** Strokes to leave out of a saved group: several late strokes can share one annotation */
-  const groups = new Map<string, { annot: SavedInkRead; gone: Set<number> }>()
-  for (const { was, now, rest } of late) {
-    const pageIndex = pageMap.get(was.input.pageIndex)
+  geomOf: (pageIndex: number) => PageGeom,
+): { names: string[]; ops: Op[] }[] {
+  const out: { names: string[]; ops: Op[] }[] = []
+  /** By annotation of the saved file: its strokes that go (all of another kind) and what comes */
+  const changed = new Map<
+    string,
+    { annot: SavedEditableAnnot; gone: Set<number>; names: string[]; come: DrawingInput[] }
+  >()
+  for (const l of late) {
+    const pageIndex = pageMap.get(l.pageIndex)
     if (pageIndex === undefined) continue
-    const annot = writtenAnnotOf(
-      was.input,
-      annotsOn(pageIndex).filter((a) => !taken.has(savedAnnotKey(a))),
-    )
-    const added = now ? [anew(now, pageIndex)] : annot ? rest.map((d) => anew(d, pageIndex)) : []
-    if (annot?.type === 'ink' && was.input.kind === 'ink') {
+    const has = l.back ? [redrawn(l.back, l.turned, geomOf(pageIndex))] : l.now.map((d) => d.input)
+    const annots = annotsOn(pageIndex)
+    let first: SavedEditableAnnot | null = null
+    for (const { input } of l.wrote) {
+      const annot = writtenAnnotOf(
+        input,
+        annots.filter((a) => a.type === 'ink' || !changed.has(savedAnnotKey(a))),
+        (a) => changed.get(savedAnnotKey(a))?.gone ?? NONE,
+      )
+      if (!annot) continue
       const key = savedAnnotKey(annot)
-      const group = groups.get(key) ?? { annot, gone: new Set<number>() }
-      groups.set(key, group)
-      for (const p of was.input.paths)
-        group.gone.add(annot.paths.findIndex((q, i) => !group.gone.has(i) && near(p, q)))
-      if (added.length > 0) out.push({ id: was.id, ops: added })
-      continue
+      const change = changed.get(key) ?? { annot, gone: new Set<number>(), names: [], come: [] }
+      changed.set(key, change)
+      if (annot.type === 'ink' && input.kind === 'ink')
+        for (const i of strokesIn(annot, input.paths, change.gone)!) change.gone.add(i)
+      if (first) continue
+      first = annot
+      change.names.push(...lateNames(l))
+      change.come.push(...has.map((d) => anew(d, pageIndex, annot)))
     }
-    if (!annot) {
-      if (added.length > 0) out.push({ id: was.id, ops: added })
-      continue
-    }
-    taken.add(savedAnnotKey(annot))
-    if (now?.input.kind === 'freetext') {
-      // a rewrite keeps the author and date the box was saved with
-      const { replaces: _gone, ...input } = now.input
+    if (!first && has.length > 0)
       out.push({
-        id: was.id,
-        ops: [
-          {
-            op: 'rewriteSavedAnnot',
-            annot: savedDrawnOf(annot),
-            drawings: [
-              {
-                ...input,
-                pageIndex,
-                ...(annot.authorRaw !== undefined ? { authorRaw: annot.authorRaw } : {}),
-                ...(annot.creationDateRaw !== undefined
-                  ? { creationDateRaw: annot.creationDateRaw }
-                  : {}),
-              },
-            ],
-          },
-        ],
+        names: lateNames(l),
+        ops: has.map((d): Op => ({ op: 'addDrawing', drawing: anew(d, pageIndex) })),
       })
-      continue
-    }
-    out.push({
-      id: was.id,
-      ops: [{ op: 'deleteSavedAnnot', annot: savedDrawnOf(annot) }, ...added],
-    })
   }
-  for (const [key, { annot, gone }] of groups) {
-    const keep = annot.paths.map((_, i) => i).filter((i) => !gone.has(i))
+  for (const { annot, gone, names, come } of changed.values()) {
+    const keep =
+      annot.type === 'ink' ? annot.paths.map((_, i) => i).filter((i) => !gone.has(i)) : []
+    const drawings = [
+      ...(annot.type === 'ink' && keep.length > 0 ? [inkRewriteOf(annot, keep)] : []),
+      ...come,
+    ]
     out.push({
-      id: key,
+      names,
       ops: [
-        keep.length > 0
-          ? {
-              op: 'rewriteSavedAnnot',
-              annot: savedDrawnOf(annot),
-              drawings: [inkRewriteOf(annot, keep)],
-            }
+        drawings.length > 0
+          ? { op: 'rewriteSavedAnnot', annot: savedDrawnOf(annot), drawings }
           : { op: 'deleteSavedAnnot', annot: savedDrawnOf(annot) },
       ],
     })
   }
   return out
+}
+
+/** A text highlight (or other text markup) the save took along that is not as it was sent */
+export interface LateMarkup {
+  /** Its page before the save */
+  pageIndex: number
+  /** What the save wrote; null for one it deleted */
+  wrote: LocalMarkup | null
+  /** What the person has now; null when it was removed */
+  now: MarkupInput | null
+}
+
+/**
+ * The same for text markups, which the eraser takes too: a new one erased, undone or recoloured
+ * during the save, and a deleted one brought back. One with a comment is left out, its thread
+ * is more than a markup.
+ */
+export function lateMarkups({
+  sent,
+  now,
+  deletedPages,
+}: {
+  sent: { markups: readonly LocalMarkup[]; deletes: readonly LocalAnnotDelete[] }
+  now: { markups: readonly LocalMarkup[]; deletes: readonly LocalAnnotDelete[] }
+  deletedPages: ReadonlySet<number>
+}): LateMarkup[] {
+  const changed = sent.markups.flatMap((wrote): LateMarkup[] => {
+    const cur = now.markups.find((m) => m.id === wrote.id)
+    return cur === wrote ? [] : [{ pageIndex: wrote.pageIndex, wrote, now: cur ?? null }]
+  })
+  const held = new Set(now.deletes.map((d) => savedAnnotKey(d.annot)))
+  const back = sent.deletes.flatMap(({ annot }): LateMarkup[] => {
+    if (held.has(savedAnnotKey(annot)) || !('quads' in annot)) return []
+    const { pageIndex, type, quads, color } = annot
+    const now = { pageIndex, type, quads, color: color ?? MARKUP_COLORS[type] }
+    return [{ pageIndex, wrote: null, now }]
+  })
+  return [...changed, ...back].filter((m) => !deletedPages.has(m.pageIndex))
+}
+
+/** The edits that bring those into the reloaded document; `markupsOn` answers its markups */
+export function lateMarkupEdits(
+  late: readonly LateMarkup[],
+  pageMap: PageMap,
+  markupsOn: (pageIndex: number) => readonly SavedMarkupAnnot[],
+): Op[] {
+  const taken = new Set<SavedMarkupAnnot>()
+  return late.flatMap(({ pageIndex: before, wrote, now }): Op[] => {
+    const pageIndex = pageMap.get(before)
+    if (pageIndex === undefined) return []
+    const boxes = (quads: readonly number[][]) => quads.flatMap((q) => quadToRect(q))
+    const annot =
+      wrote &&
+      markupsOn(pageIndex)
+        .filter(
+          (a) =>
+            !taken.has(a) && a.type === wrote.type && near(boxes(wrote.quads), boxes(a.quads), 0.5),
+        )
+        .at(-1)
+    if (annot) taken.add(annot)
+    const { id: _id, ...markup } = (now ?? {}) as LocalMarkup
+    return [
+      ...(annot ? [{ op: 'deleteSavedAnnot', annot }] : []),
+      ...(now ? [{ op: 'addMarkup', markup: { ...markup, pageIndex } }] : []),
+    ]
+  })
+}
+
+/** What the reload after a save has read of the saved file, by page */
+export interface LateRead {
+  annots: Map<number, readonly SavedEditableAnnot[]>
+  markups: Map<number, readonly SavedMarkupAnnot[]>
 }

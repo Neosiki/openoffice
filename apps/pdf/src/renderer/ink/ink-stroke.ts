@@ -134,7 +134,8 @@ export function buildInkStroke(r: StrokeRequest): InkDrawing | null {
 /**
  * The fountain outline of a saved path, rebuilt from its per-point widths (a rewrite
  * of this app's fountain group keeps the pressure look). Widths come back as the
- * pressure that gives them on the engine's pressure curve; all in PDF space.
+ * pressure that gives them on the engine's pressure curve; all in PDF space. The outline
+ * runs the way a stroke just written does: a group of both can be filled as one path.
  */
 export function inkOutlineFromWidths(
   path: readonly number[],
@@ -148,5 +149,9 @@ export function inkOutlineFromWidths(
     xyp.push(path[i]!, path[i + 1]!, pressure)
   }
   if (xyp.length === 0) return []
-  return Array.from(strokeOutline(xyp, { width, tool: 'fountain', usePressure: true }).polygon)
+  const { polygon } = strokeOutline(xyp, { width, tool: 'fountain', usePressure: true })
+  // `buildInkStroke` mirrors the engine's outline (view y down, PDF y up); this one is not
+  const outline: number[] = []
+  for (let i = polygon.length - 2; i >= 0; i -= 2) outline.push(polygon[i]!, polygon[i + 1]!)
+  return outline
 }

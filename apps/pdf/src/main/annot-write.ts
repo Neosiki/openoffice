@@ -22,9 +22,18 @@ export function pdfDateString(ms: number): string {
   )
 }
 
+/**
+ * The page's /Annots. A value that is no array counts as none, as in viewers: pdf-lib's typed
+ * lookup throws on it, and one malformed page must not stop work on the others.
+ */
+export function annotsOf(page: PDFPage): PDFArray | undefined {
+  const annots = page.node.lookup(PDFName.of('Annots'))
+  return annots instanceof PDFArray ? annots : undefined
+}
+
 /** Append an annotation reference to the page's /Annots (created when missing) */
 export function appendAnnot(pdfDoc: PDFDocument, page: PDFPage, annotRef: PDFRef): void {
-  const existing = page.node.lookupMaybe(PDFName.of('Annots'), PDFArray)
+  const existing = annotsOf(page)
   if (existing) existing.push(annotRef)
   else page.node.set(PDFName.of('Annots'), pdfDoc.context.obj([annotRef]))
 }

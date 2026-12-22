@@ -407,6 +407,9 @@ afterEach(async () => {
 
 // ── the plan (no screen) ────────────────────────────────────────────────────
 
+/** A page of the file, `width` × 500 points, its margin included */
+const fileGeom = (width: number) => ({ pw: width, ph: 500, rot: 0, x0: 0, y0: 0, userUnit: 1 })
+
 const store = (pages: number) =>
   createPdfEditStore({
     context: (s) => ({
@@ -595,7 +598,7 @@ describe('margin ops', () => {
       [0, 1],
       edits,
       () => facts(null),
-      () => [0, 0, 400, 500],
+      () => fileGeom(400),
     )
     expect(plan.pages).toEqual([0])
     expect(plan.ops).toEqual([
@@ -655,7 +658,7 @@ describe('margin ops', () => {
       [0],
       edits,
       () => facts(read, { notes: [note] }),
-      () => [0, 0, 600, 500],
+      () => fileGeom(600),
     )
     expect(plan.ops).toEqual([
       {
@@ -688,7 +691,7 @@ describe('margin ops', () => {
       [0],
       edits,
       () => facts(others),
-      () => [0, 0, 600, 500],
+      () => fileGeom(600),
     )
     expect(taken.ops).toEqual([
       {
@@ -751,7 +754,7 @@ describe('margin ops', () => {
             ],
           }),
         ),
-      () => [0, 0, 600, 500],
+      () => fileGeom(600),
     )
     expect(countedKinds(blocked.blocked)).toEqual([
       { kind: 'signature', n: 1 },
@@ -773,7 +776,7 @@ describe('margin ops', () => {
         [0],
         emptyEditSnapshot(),
         () => facts(read),
-        () => [0, 0, 650, 500],
+        () => fileGeom(650),
       ).ops,
     ).toEqual([])
     const pendingRemove = {
@@ -838,8 +841,7 @@ describe('margin ops', () => {
         [0],
         s.getSnapshot(),
         () => facts(read),
-        () => [0, 0, 400, 500],
-        () => [0, 0, 600, 500],
+        () => fileGeom(read ? 600 : 400),
       )
       expect(plan.ops.map((o) => o.op)).toEqual([
         'clearSavedAnnotMove',
@@ -879,13 +881,172 @@ describe('margin ops', () => {
       [0],
       s.getSnapshot(),
       () => facts(null),
-      () => [0, 0, 400, 500],
-      () => [0, 0, 600, 500],
+      () => fileGeom(400),
     )
     expect(plan.ops.map((o) => o.op)).toEqual(['clearPageMargin'])
     // a wider margin on the same side takes nothing away either
     const wider = planMarginGrow([0], 'right', 1, s.getSnapshot(), geomOf(new Map()))
     expect(wider.ops.map((o) => o.op)).toEqual(['setPageMargin'])
+  })
+
+  const penAt = (paths: number[][], over: object = {}): Op => ({
+    op: 'addDrawing',
+    drawing: { kind: 'ink', pageIndex: 0, color: [0, 0, 0], width: 4, paths, ...over } as never,
+  })
+  /** A saved ink of `paths`; /Rect reaches a little past the strokes, as the save writes it */
+  const savedInk = (objNum: number, paths: number[][], over: object = {}) => {
+    const xs = paths.flatMap((p) => p.filter((_, i) => i % 2 === 0))
+    const ys = paths.flatMap((p) => p.filter((_, i) => i % 2 === 1))
+    return {
+      type: 'ink' as const,
+      pageIndex: 0,
+      objNum,
+      rect: [Math.min(...xs) - 3, Math.min(...ys) - 3, Math.max(...xs) + 3, Math.max(...ys) + 3],
+      hasReplies: false,
+      signature: false,
+      paths,
+      color: [0, 0, 1],
+      width: 4,
+      tool: 'ballpoint' as const,
+      ours: true,
+      inkHighlight: false,
+      ...over,
+    } as SavedPageAnnots['annots'][number]
+  }
+  const savedWith = (...annots: SavedPageAnnots['annots']) =>
+    savedPage({
+      annots,
+      marginAnnots: annots.map((a) => ({ objNum: a.objNum, subtype: 'Ink', rect: a.rect })),
+    })
+  const removal = (s: ReturnType<typeof store>, read: SavedPageAnnots | null) =>
+    planMarginRemoval(
+      [0],
+      s.getSnapshot(),
+      () => facts(read),
+      () => fileGeom(read ? 600 : 400),
+    )
+
+  it('takes only the strokes of a joined ink that lie in the margin, and counts those', () => {
+    const paths = [
+      [300, 100, 330, 100],
+      // over the old edge: a part stays visible, so it stays
+      [380, 100, 420, 100],
+      [410, 100, 440, 100],
+      [450, 100, 480, 100],
+    ]
+    const s = store(1)
+    const saved = savedInk(12, paths, { authorRaw: 'me' })
+    const plan = removal(s, savedWith(saved))
+    expect([...plan.counts]).toEqual([['pen', 2]])
+    expect(plan.redrawsOthers).toBe(false)
+    expect(s.dispatch([...plan.ops]).failures).toEqual([])
+    const left = s.getSnapshot()
+    expect(left.annotDeletes).toHaveLength(1)
+    expect(left.drawings.map((d) => d.input)).toMatchObject([
+      {
+        kind: 'ink',
+        paths: paths.slice(0, 2),
+        authorRaw: 'me',
+        replaces: left.annotDeletes[0]!.replaceKey,
+      },
+    ])
+    s.undo()
+    expect(s.getSnapshot().annotDeletes).toEqual([])
+    expect(s.getSnapshot().drawings).toEqual([])
+
+    // moved by this session: judged and written again where it shows
+    const annot = { pageIndex: 0, objNum: 12, type: 'ink' as const, rect: saved.rect }
+    s.dispatch([{ op: 'moveSavedAnnot', annot, dx: 50, dy: 7 }])
+    const moved = removal(s, savedWith(saved))
+    expect(moved.ops.map((o) => o.op)).toEqual([
+      'clearSavedAnnotMove',
+      'rewriteSavedAnnot',
+      'setPageMargin',
+    ])
+    expect([...moved.counts]).toEqual([['pen', 3]])
+    expect(s.dispatch([...moved.ops]).failures).toEqual([])
+    expect(s.getSnapshot().drawings[0]!.input).toMatchObject({ paths: [[350, 107, 380, 107]] })
+
+    // the same for an unsaved drawing of several strokes, its pressure kept stroke by stroke
+    const s2 = store(1)
+    s2.dispatch([
+      { op: 'setPageMargin', margin: { pageIndex: 0, side: 'right', amount: 200, edge: 'x2' } },
+      penAt(paths, { tool: 'fountain', widths: paths.map((_, i) => [i + 1, i + 1]) }),
+    ])
+    const pending = removal(s2, null)
+    expect([...pending.counts]).toEqual([['pen', 2]])
+    s2.dispatch([...pending.ops])
+    expect(s2.getSnapshot().drawings.map((d) => d.input)).toMatchObject([
+      {
+        paths: paths.slice(0, 2),
+        widths: [
+          [1, 1],
+          [2, 2],
+        ],
+      },
+    ])
+  })
+
+  it('keeps or takes a signature and an annotation with replies as one', () => {
+    const across = [
+      [300, 100, 330, 100],
+      [450, 100, 480, 100],
+    ]
+    const inside = [across[1]!, [500, 100, 520, 100]]
+    for (const whole of [{ hasReplies: true }, { signature: true }]) {
+      const s = store(1)
+      const kept = removal(s, savedWith(savedInk(12, across, whole)))
+      expect(kept.ops.map((o) => o.op)).toEqual(['setPageMargin'])
+      expect(kept.counts.size).toBe(0)
+      const taken = removal(s, savedWith(savedInk(12, inside, whole)))
+      expect(taken.ops.map((o) => o.op)).toEqual(['deleteSavedAnnot', 'setPageMargin'])
+      expect([...taken.counts]).toEqual([
+        ['signature' in whole ? 'signature' : 'pen', 2 - +('signature' in whole)],
+      ])
+    }
+  })
+
+  it('leaves saved writing that only touches an edge of the paper, moved or not', () => {
+    const rims = [
+      [1, 100, 80, 100],
+      [100, 499, 120, 499],
+      [100, 1, 120, 1],
+      // along the edge the margin was added at: half of its width is past it
+      [399, 100, 399, 200],
+    ].map((path, i) => savedInk(20 + i, [path]))
+    const s = store(1)
+    expect(removal(s, savedWith(...rims)).ops.map((o) => o.op)).toEqual(['setPageMargin'])
+    const { objNum, rect } = rims[0]!
+    s.dispatch([
+      { op: 'moveSavedAnnot', annot: { pageIndex: 0, objNum, type: 'ink', rect }, dx: 0, dy: 30 },
+    ])
+    expect(removal(s, savedWith(...rims)).ops.map((o) => o.op)).toEqual(['setPageMargin'])
+    // the same strokes before the save
+    const s2 = store(1)
+    s2.dispatch([
+      { op: 'setPageMargin', margin: { pageIndex: 0, side: 'right', amount: 200, edge: 'x2' } },
+      ...rims.map((r) => penAt((r as { paths: number[][] }).paths)),
+    ])
+    expect(removal(s2, null).ops.map((o) => o.op)).toEqual(['clearPageMargin'])
+    // a stamp and a note at another edge stay too
+    const others = savedPage({
+      marginAnnots: [
+        { objNum: 30, subtype: 'Stamp', rect: [-5, 100, 50, 150] },
+        { objNum: 31, subtype: 'Text', rect: [100, 495, 120, 513] },
+      ],
+    })
+    expect(removal(s, others).counts.size).toBe(0)
+  })
+
+  it('goes by the stroke itself, not by its bounds, where two margins meet at a corner', () => {
+    // grown on the right and at the bottom; the stroke runs round the corner of the page
+    const read = savedPage({
+      originalBox: { mediaBox: [0, 100, 400, 500], cropBox: null, expanded: [0, 0, 600, 500] },
+      annots: [savedInk(12, [[300, 50, 450, 50, 450, 300]])],
+    })
+    const plan = removal(store(1), read)
+    expect([...plan.counts]).toEqual([['pen', 1]])
+    expect(plan.ops.map((o) => o.op)).toEqual(['deleteSavedAnnot', 'setPageMargin'])
   })
 
   it('a new unsaved margin counts what the old one held', () => {
@@ -921,13 +1082,7 @@ describe('margin ops', () => {
     const s = store(1)
     const file = () => ({ pw: 600, ph: 500, rot: 0, x0: 0, y0: 0, userUnit: 1 })
     const read = savedPage()
-    const remove = () =>
-      planMarginRemoval(
-        [0],
-        s.getSnapshot(),
-        () => facts(read),
-        () => pageBoxOf(file()),
-      )
+    const remove = () => planMarginRemoval([0], s.getSnapshot(), () => facts(read), file)
     s.dispatch([...remove().ops])
     const removing = s.getSnapshot().margins!.get(0)
     expect(pageBoxOf(marginBaseGeom(file(), removing))).toEqual([0, 0, 400, 500])
@@ -953,14 +1108,9 @@ describe('margin ops', () => {
     const gone = { pageIndex: 0, remove: true, originalBox: [0, 0, 400, 500] }
     expect(remove().ops).toEqual([{ op: 'setPageMargin', margin: gone }])
     // also when the file's margin record could not be read
-    expect(
-      planMarginRemoval(
-        [0],
-        s.getSnapshot(),
-        () => null,
-        () => pageBoxOf(file()),
-      ).ops,
-    ).toEqual([{ op: 'setPageMargin', margin: gone }])
+    expect(planMarginRemoval([0], s.getSnapshot(), () => null, file).ops).toEqual([
+      { op: 'setPageMargin', margin: gone },
+    ])
   })
 
   it('goes back to the visible part of the original boxes', () => {
@@ -1004,7 +1154,7 @@ describe('margin ops', () => {
       [0],
       s.getSnapshot(),
       () => facts(read),
-      () => [0, 0, 600, 500],
+      () => fileGeom(600),
     )
     expect(back.ops).toEqual([
       {
@@ -1019,7 +1169,7 @@ describe('margin ops', () => {
       [0],
       s2.getSnapshot(),
       () => facts(read),
-      () => [0, 0, 600, 500],
+      () => fileGeom(600),
     )
     expect(still.ops.map((o) => o.op)).toEqual([
       'clearSavedAnnotMove',
@@ -1296,8 +1446,13 @@ describe('an unsaved margin changed for another', () => {
     click('pdf-pages-margin')
     click('pdf-ink-margin-side-bottom')
     click('pdf-ink-margin-apply')
+    // the dialog is about the margin that comes, not about removing one
+    const dialog = q('pdf-ink-margin-remove-dialog')!.querySelector('[role="alertdialog"]')!
+    expect(dialog.getAttribute('aria-label')).toBe(tk('pdfInkPagesMarginAdd'))
+    expect(dialog.querySelector('h2')?.textContent).toBe(tk('pdfInkPagesMarginAdd'))
+    expect(q('pdf-ink-margin-remove-confirm')?.textContent).toBe(tk('pdfInkPagesReplaceConfirm'))
     expect(q('pdf-ink-margin-remove-message')?.textContent).toBe(
-      tk('pdfInkPagesRemoveAsk', { list: tk('pdfInkPagesCountPen', { n: 1 }) }),
+      tk('pdfInkPagesReplaceAsk', { list: tk('pdfInkPagesCountPen', { n: 1 }) }),
     )
     expect(edit.store.getSnapshot()).toBe(before)
     click('pdf-ink-margin-remove-cancel')
@@ -1418,6 +1573,152 @@ describe('remove margin', () => {
     })
     const boxes = await pageBoxes(fake.saved.at(-1)!)
     expect(boxes[0]).toEqual({ mediaBox: [0, 0, 400, 500], original: false, subtypes: [] })
+  }, 60_000)
+
+  /** The strokes of every Ink on the first page of saved bytes */
+  async function savedInks(bytes: Uint8Array): Promise<number[][][]> {
+    const file = await PDFDocument.load(bytes, { updateMetadata: false })
+    const annots = file.getPage(0).node.lookupMaybe(PDFName.of('Annots'), PDFArray)
+    return Array.from({ length: annots?.size() ?? 0 }, (_, i) =>
+      annots!
+        .lookup(i, PDFDict)
+        .lookup(PDFName.of('InkList'), PDFArray)
+        .asArray()
+        .map((path) => (path as PDFArray).asArray().map((n) => (n as PDFNumber).asNumber())),
+    )
+  }
+
+  for (const [pen, preset] of [
+    ['fountain', 0],
+    ['ballpoint', 2],
+  ] as const)
+    it(`keeps the words on the page that were written in one go with the ones in the margin (${pen})`, async () => {
+      inkCanvases()
+      const { doc, edit, fake, toasts } = await startDoc(await textPdf(['A']))
+      const host = mountWorkspace(doc)
+      const save = () =>
+        act(async () => {
+          expect(await edit.services.saveNow(), toasts.join('\n')).toBe(true)
+        })
+      openOrganizer()
+      click('pdf-pages-margin')
+      click('pdf-ink-margin-apply')
+      choosePreset(preset)
+      const px = pageBoxSize(host, 0).width / 600
+      const spans = [
+        [0.5, 330],
+        [340, 380],
+        [390, 415],
+        [420, 440],
+      ]
+      // written without a pause, however slow the machine is
+      const clock = vi.spyOn(Date, 'now').mockReturnValue(Date.now())
+      for (const [from, to] of spans)
+        penStroke(q('pdf-ink-write-layer-0')!, line([from! * px, 100 * px], [to! * px, 100 * px]))
+      clock.mockRestore()
+      expect(edit.store.getSnapshot().drawings).toHaveLength(4)
+      await save()
+      // the save joined them into one annotation
+      expect((await savedInks(fake.saved.at(-1)!)).map((ink) => ink.length)).toEqual([4])
+
+      openOrganizer()
+      click('pdf-pages-margin')
+      await settle(() => q('pdf-ink-margin-remove') !== null)
+      click('pdf-ink-margin-remove')
+      await settle(() => q('pdf-ink-margin-remove-dialog') !== null)
+      expect(q('pdf-ink-margin-remove-dialog')!.querySelector('h2')?.textContent).toBe(
+        tk('pdfInkPagesMarginRemove'),
+      )
+      expect(q('pdf-ink-margin-remove-message')?.textContent).toBe(
+        tk('pdfInkPagesRemoveAsk', { list: tk('pdfInkPagesCountPen', { n: 1 }) }),
+      )
+      click('pdf-ink-margin-remove-confirm')
+      await save()
+      expect((await savedPageOf(fake.saved.at(-1)!)).box).toEqual([0, 0, 400, 500])
+      const [ink, ...more] = await savedInks(fake.saved.at(-1)!)
+      expect(more).toEqual([])
+      expect(ink!.map((path) => Math.round(path[0]! / 10) * 10)).toEqual([0, 340, 390])
+      expect(toasts).not.toContain(tk('pdfInkRedrawOthers'))
+    }, 90_000)
+
+  it('asks nothing for saved writing at another edge of the paper, and keeps it', async () => {
+    inkCanvases()
+    const { doc, edit, fake, toasts } = await startDoc(await grownPdf())
+    const host = mountWorkspace(doc)
+    choosePreset(2)
+    const px = pageBoxSize(host, 0).width / 600
+    penStroke(q('pdf-ink-write-layer-0')!, line([0.5 * px, 100 * px], [80 * px, 100 * px]))
+    await act(async () => {
+      expect(await edit.services.saveNow(), toasts.join('\n')).toBe(true)
+    })
+    expect((await savedPageOf(fake.saved.at(-1)!)).rects[0]![0]).toBeLessThan(0)
+    openOrganizer()
+    click('pdf-pages-margin')
+    await settle(() => q('pdf-ink-margin-remove') !== null)
+    click('pdf-ink-margin-remove')
+    await settle(
+      () =>
+        q('pdf-ink-margin-remove-dialog') !== null || edit.store.getSnapshot().margins?.size === 1,
+    )
+    expect(q('pdf-ink-margin-remove-dialog')).toBeNull()
+    expect(edit.store.getSnapshot().annotDeletes).toEqual([])
+    expect(edit.store.getSnapshot().margins?.get(0)).toEqual(REMOVED)
+  }, 60_000)
+
+  it('drops an open question when a save puts another version of the file behind it', async () => {
+    const { doc, edit, fake, toasts } = await startDoc(await grownPdf({ ink: true }))
+    mountWorkspace(doc)
+    act(() => void edit.services.dispatch([inkAt(100)]))
+    openOrganizer()
+    click('pdf-pages-margin')
+    await settle(() => q('pdf-ink-margin-remove') !== null)
+    click('pdf-ink-margin-remove')
+    await settle(() => q('pdf-ink-margin-remove-dialog') !== null)
+    await act(async () => {
+      expect(await edit.services.saveNow(), toasts.join('\n')).toBe(true)
+    })
+    expect(fake.saved).toHaveLength(1)
+    // its answer names annotations of the file as it was
+    expect(q('pdf-ink-margin-remove-dialog')).toBeNull()
+    // asked again, from the file as it is
+    await settle(() => q('pdf-ink-margin-remove') !== null)
+    click('pdf-ink-margin-remove')
+    await settle(() => q('pdf-ink-margin-remove-dialog') !== null)
+    click('pdf-ink-margin-remove-confirm')
+    expect(edit.store.getSnapshot().annotDeletes).toHaveLength(1)
+  }, 60_000)
+
+  it('says that another app’s handwriting is redrawn when only a part of it goes', async () => {
+    const source = await PDFDocument.load(await grownPdf())
+    const ink = source.context.register(
+      source.context.obj({
+        Type: 'Annot',
+        Subtype: 'Ink',
+        Rect: [298, 298, 502, 322],
+        InkList: [
+          [300, 300, 330, 320],
+          [450, 300, 500, 320],
+        ],
+        C: [0, 0, 1],
+        BS: { W: 2 },
+        F: 4,
+      }),
+    )
+    source.getPage(0).node.set(PDFName.of('Annots'), source.context.obj([ink]))
+    const { doc, fake, edit, toasts } = await startDoc(await source.save())
+    mountWorkspace(doc)
+    openOrganizer()
+    click('pdf-pages-margin')
+    await settle(() => q('pdf-ink-margin-remove') !== null)
+    click('pdf-ink-margin-remove')
+    await settle(() => q('pdf-ink-margin-remove-dialog') !== null)
+    expect(toasts).toEqual([])
+    click('pdf-ink-margin-remove-confirm')
+    expect(toasts).toEqual([tk('pdfInkRedrawOthers')])
+    await act(async () => {
+      expect(await edit.services.saveNow(), toasts.join('\n')).toBe(true)
+    })
+    expect(await savedInks(fake.saved.at(-1)!)).toEqual([[[300, 300, 330, 320]]])
   }, 60_000)
 
   it('asks nothing when the margin is empty, and refuses what it cannot delete', async () => {

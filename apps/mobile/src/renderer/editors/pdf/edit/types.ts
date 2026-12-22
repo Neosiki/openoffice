@@ -162,6 +162,14 @@ export interface PdfEditServices {
    */
   undo(): boolean
   redo(): boolean
+  /**
+   * The step written under this coalesce key was not meant (a second finger landed): it goes
+   * without a redo, and what could be undone and redone before it still can be. False when it is
+   * not the last step.
+   */
+  takeBack(coalesceKey: string): boolean
+  /** Grows with every undo and redo of the document: work held back since an older one is void. */
+  historyMoves(): number
   canUndo(): boolean
   canRedo(): boolean
   /** The open document right now (it is replaced after a save or `reopenFromBytes`). */
@@ -184,9 +192,18 @@ export interface PdfEditServices {
   engine(): PdfEngine
   setRequestExtras(patch: Partial<PdfRequestExtras>): void
   registerOpContext(provider: PdfOpContextProvider): () => void
-  /** The document counts as unsaved while a draft is registered. Save, share and PDF export
-      flush it first and stop when it is refused. Returns the unregister call. */
+  /** The document counts as unsaved while a draft is registered. Save, share, PDF export and the
+      page organizer flush it first and stop when it is refused. Returns the unregister call: made
+      as the draft closes, so nothing asked right after a flush still counts it. */
   registerDraft(draft: PdfOpenDraft): () => void
+  /**
+   * A draft that closed without what was typed: Redo opens it again (`reopen`, false when it
+   * cannot) whenever the document is as it is now and no other draft was opened since.
+   */
+  keepClosedDraft(reopen: () => boolean): void
+  /** Puts every open draft into the document; false when one was refused (it said why). Null
+      when none is open, so what waits for nothing can go on in the same tap. */
+  settleDrafts(): Promise<boolean> | null
   /** The open draft changed (every keystroke): a recovery copy is due again. */
   draftChanged(): void
   /** A save is under way: nothing can be put into the document until it ends. */
@@ -206,6 +223,8 @@ export interface PdfEditServices {
     options?: PdfRedactionApplyOptions,
   ): Promise<PdfRedactionApplyResult>
   showToast(input: ToastRequest | string): void
+  /** Takes down the toast shown with this id, if it is still shown. */
+  dismissToast(id: string): void
   translate(key: MobileStringKey, params?: Params): string
 }
 

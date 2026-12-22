@@ -28,6 +28,7 @@ import {
 import { GENOFFICE_INK_KEYS, INK_TOOL_NAMES, type DrawingInput, type InkTool } from '../shared/ipc'
 import { inkFingerprint, roundInkCoord } from '../shared/ink-fingerprint'
 import {
+  annotsOf,
   appendAnnot,
   pdfDateString,
   pdfTextOf,
@@ -400,7 +401,7 @@ export function readInkAnnots(pdfDoc: PDFDocument, pageIndex: number): SavedInkA
   const pages = pdfDoc.getPages()
   const page = pages[pageIndex]
   if (!page) return []
-  const annots = page.node.lookupMaybe(PDFName.of('Annots'), PDFArray)
+  const annots = annotsOf(page)
   if (!annots) return []
 
   const entries: { ref: PDFRef | undefined; dict: PDFDict }[] = []

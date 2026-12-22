@@ -110,6 +110,41 @@ describe('the finished fountain stroke', () => {
     const end = session.xy().slice(-2)
     expect(Math.hypot(end[0]! + 80, end[1]!)).toBeLessThan(0.05)
   })
+
+  it('ends without a hook, whether the pen lifts at once or stops first', () => {
+    for (const strength of ['low', 'medium', 'high'] as const) {
+      for (const speed of [300, 600, 1000]) {
+        for (const resting of [0, 60]) {
+          // most of a "c" of 14 px radius at 240 Hz
+          const n = Math.round(((14 * 4.7) / speed) * 240)
+          const at = (i: number) => {
+            const a = -0.8 - (4.7 * Math.min(i, n)) / n
+            return { x: 14 * Math.cos(a), y: 14 * Math.sin(a), t: (i * 1000) / 240, p: 0.7 }
+          }
+          const smoother = new InkSmoother(strength)
+          const session = new InkStrokeSession('pen', fountain, smoother, at(0))
+          const late = new InkStrokeSession('pen', fountain, null, at(0))
+          for (let i = 1; i <= n + (resting * 240) / 1000; i++) {
+            session.extend(at(i))
+            late.extend(at(i))
+          }
+          session.finish(null)
+          late.finish(null)
+          smoother.dispose()
+          const xyp = session.finalXyp(strength, 1)
+          const name = `${strength} ${speed} px/s, resting ${resting} ms`
+          // the engine loaded late gives the same stroke
+          expect(late.finalXyp(strength, 1).length, name).toBe(xyp.length)
+          const path = writtenInk({ style: fountain, xyp, geom, usePressure: true })!.paths[0]!
+          const [x0, y0, x1, y1, x2, y2] = path.slice(-6) as number[]
+          expect(Math.hypot(x2! - at(n).x, geom.ph - y2! - at(n).y), name).toBeLessThan(1e-6)
+          const turn = Math.atan2(y2! - y1!, x2! - x1!) - Math.atan2(y1! - y0!, x1! - x0!)
+          const degrees = (Math.abs(Math.atan2(Math.sin(turn), Math.cos(turn))) * 180) / Math.PI
+          expect(degrees, name).toBeLessThan(35)
+        }
+      }
+    }
+  })
 })
 
 describe('a stroke held at its end', () => {
@@ -174,7 +209,15 @@ describe('the lasso', () => {
     }
     const drawings = [{ id: 'word', input }]
     const strokes = pageInkStrokes({ pageIndex: 0, drawings, saved: [], annotDeletes: [] })
-    const page: LassoPage = { pageIndex: 0, geom, strokes, boxes: [], drawings, annotMoves: [] }
+    const page: LassoPage = {
+      pageIndex: 0,
+      geom,
+      pendingRotation: 0,
+      strokes,
+      boxes: [],
+      drawings,
+      annotMoves: [],
+    }
     for (const turns of [1, 1.5, 1.75, 2, 3]) {
       const loop = arc(300, 400, 80, 80, 0, turns * 360).flat()
       expect(pickLasso(page, loop), `${turns}`).toHaveLength(1)

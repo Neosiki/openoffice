@@ -20,7 +20,8 @@ export const es = {
   pdfTextFontSubstituted: 'Estos caracteres usarán otra fuente: {chars}',
   pdfTextScannedPage: 'Esta página no tiene texto. Solo puedes añadir texto nuevo.',
   pdfTextFailed:
-    'No se pudo añadir el texto al documento. Lo que escribió sigue aquí; inténtelo de nuevo.',
+    'No se pudo añadir el texto al documento. Lo que escribiste sigue aquí; inténtalo de nuevo.',
+  pdfTextDiscard: 'Descartar cambios',
   pdfTextNoMatch: 'No se puede editar este texto: no se encontró en el documento.',
   pdfTextOverflow: 'El texto editado se superpondría al texto de abajo. Acórtalo.',
   pdfTextSelectionEdit: 'Editar texto',

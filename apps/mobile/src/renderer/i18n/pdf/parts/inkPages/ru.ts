@@ -15,6 +15,9 @@ export const ru = {
   pdfInkPagesMarginRemove: 'Убрать поле',
   pdfInkPagesRemoveAsk: 'На поле: {list}. Удалить их и уменьшить страницу?',
   pdfInkPagesRemoveConfirm: 'Удалить и уменьшить',
+  pdfInkPagesReplaceAsk:
+    'С новым полем за пределами страницы окажутся: {list}. Удалить их и изменить поле?',
+  pdfInkPagesReplaceConfirm: 'Удалить и изменить',
   pdfInkPagesRemoveBlocked:
     'На поле есть элементы, которые здесь нельзя удалить ({list}), поэтому поле остаётся.',
   pdfInkPagesListJoin: ', ',

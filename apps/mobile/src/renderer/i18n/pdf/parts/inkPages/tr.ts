@@ -15,6 +15,9 @@ export const tr = {
   pdfInkPagesMarginRemove: 'Kenar boşluğunu kaldır',
   pdfInkPagesRemoveAsk: 'Kenar boşluğunda: {list}. Bunlar silinip sayfa küçültülsün mü?',
   pdfInkPagesRemoveConfirm: 'Sil ve küçült',
+  pdfInkPagesReplaceAsk:
+    'Yeni kenar boşluğuyla şunlar sayfanın dışında kalır: {list}. Bunlar silinip kenar boşluğu değiştirilsin mi?',
+  pdfInkPagesReplaceConfirm: 'Sil ve değiştir',
   pdfInkPagesRemoveBlocked:
     'Kenar boşluğunda burada silinemeyen öğeler var ({list}), bu yüzden boşluk kalıyor.',
   pdfInkPagesListJoin: ', ',

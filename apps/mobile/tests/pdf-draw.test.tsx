@@ -1232,6 +1232,25 @@ describe('drawing in the editor', () => {
     expect(edit.store.getSnapshot().drawings).toHaveLength(1)
   })
 
+  it('drops a finger’s shape when a second finger lands on another page', async () => {
+    const { doc, edit } = await startDoc(['One', 'Two'])
+    const host = mountWorkspace(doc)
+    pressPen(host)
+    pickShape('rect')
+    const [first, second] = [layerOf(host, 0)!, layerOf(host, 1)!]
+    pointer(first, 'pointerdown', 5, 'touch', 20, 20)
+    pointer(first, 'pointermove', 5, 'touch', 120, 120)
+    pointer(second, 'pointerdown', 6, 'touch', 200, 300)
+    pointer(first, 'pointerup', 5, 'touch', 120, 120)
+    pointer(second, 'pointerup', 6, 'touch', 200, 300)
+    expect(edit.store.getSnapshot().drawings).toEqual([])
+    stroke(first, 7, 'touch', [
+      [20, 20],
+      [120, 120],
+    ])
+    expect(edit.store.getSnapshot().drawings).toHaveLength(1)
+  })
+
   it('draws the chosen shape, color and width as a PC addDrawing', async () => {
     const { doc, edit } = await startDoc(['One', 'Two'])
     const host = mountWorkspace(doc)

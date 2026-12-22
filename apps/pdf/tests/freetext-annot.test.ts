@@ -386,11 +386,52 @@ describe('annotation text box on a PC (Latin edit fonts, Korean fallback)', () =
       },
     )
 
+    const rectOf = (doc: PDFDocument) =>
+      freeTextDicts(doc)[0]!
+        .lookup(PDFName.of('Rect'), PDFArray)
+        .asArray()
+        .map((v) => Number(v.toString()))
+
+    // 10 pt above what the screen shows as the bottom of the 595 x 842 page
+    it.each<[number, FreeText['rect'], number, number]>([
+      [0, [100, 10, 220, 30.8], 1, 0],
+      [90, [564.2, 100, 585, 220], 2, 595],
+      [180, [100, 811.2, 220, 832], 3, 842],
+      [270, [10, 100, 30.8, 220], 0, 0],
+    ])('moves up from the bottom of the page (/Rotate %i)', async (rotate, rect, edge, at) => {
+      const { doc, bytes } = await writeAndReload([box({ ...long, rect })], undefined, rotate)
+      const saved = rectOf(doc)
+      expect(saved[edge]).toBeCloseTo(at, 1)
+      const axis = edge % 2
+      const lines = (saved[axis + 2]! - saved[axis]! - 4) / (14 * 1.2)
+      expect(lines).toBeCloseTo(Math.round(lines), 1)
+      expect(lines).toBeGreaterThan(1)
+      expect([saved[1 - axis], saved[3 - axis]]).toEqual([rect[1 - axis], rect[3 - axis]])
+      expect((await pdfjsAnnotationText(bytes)).join(' ')).toBe(long.text)
+    })
+
+    it('goes by the part of the page that is shown, and never past its top', async () => {
+      const cropped = async (crop: [number, number, number, number]) => {
+        const doc = await blankDoc()
+        const page = doc.getPages()[0]!
+        page.setCropBox(...crop)
+        const drawing = box({ ...long, rect: [100, 210, 220, 230.8] })
+        await mod.writeFreeTextAnnots(doc, [{ page, drawing }])
+        return rectOf(await PDFDocument.load(await doc.save()))
+      }
+      expect((await cropped([50, 200, 500, 600]))[1]).toBeCloseTo(200, 1)
+      // too little page for every line: the first ones stay in sight
+      expect((await cropped([50, 200, 500, 40]))[3]).toBeCloseTo(240, 1)
+    })
+
     it('leaves a box that holds its lines as it was asked for', async () => {
       const tight: FreeText['rect'] = [100, 600, 400, 619]
       const { doc } = await writeAndReload([box({ text: 'one line', rect: tight })])
       const rect = freeTextDicts(doc)[0]!.lookup(PDFName.of('Rect'), PDFArray)
       expect(rect.toString()).toBe('[ 100 600 400 619 ]')
+      // also one that was put partly below the page
+      const low = await writeAndReload([box({ text: 'one line', rect: [100, -5, 400, 14] })])
+      expect(rectOf(low.doc)).toEqual([100, -5, 400, 14])
     })
   })
 })

@@ -140,9 +140,10 @@ export function freeTextViewBox(
   }
 }
 
-/** Where a new box starts for a press at `at`: its first line and a few letters fit on the page */
-function newFreeTextAt(
+/** Where a box asked for at `at` starts: its first line and `room` points of width fit on the page */
+function freeTextStart(
   at: readonly [number, number],
+  room: number,
   fontSize: number,
   geom: PageGeom,
 ): [number, number] {
@@ -150,7 +151,7 @@ function newFreeTextAt(
   const page = geomDispSize(geom)
   const line = (fontSize * FREETEXT_LINE_HEIGHT + FREETEXT_PADDING * 2) * unit
   return [
-    Math.max(0, Math.min(at[0], page.width - fontSize * MIN_ROOM_EM * unit)),
+    Math.max(0, Math.min(at[0], page.width - room * unit)),
     Math.max(0, Math.min(at[1], page.height - line)),
   ]
 }
@@ -165,6 +166,8 @@ export function freeTextRoom(x: number, geom: PageGeom): number {
  * `width` points when the person set one. Text that reaches the edge wraps there (`wraps`), a
  * box started too near the edge starts further in, and one that grows past the bottom edge
  * moves up, so nothing typed ends outside the page.
+ *
+ * `placed`: the box is on the page already. It stays where it is as long as it fits there.
  */
 export function newFreeTextBox(d: {
   at: [number, number]
@@ -173,14 +176,24 @@ export function newFreeTextBox(d: {
   measure: TextMeasure
   geom: PageGeom
   width?: number
+  placed?: boolean
 }): { rect: [number, number, number, number]; wraps: boolean } {
   const { fontSize, measure, geom } = d
   const text = plainFreeText(d.text).trimEnd()
-  const start = newFreeTextAt(d.at, fontSize, geom)
-  const width = d.width ?? freeTextRoom(start[0], geom)
   const lineWidths = text.split('\n').map(measure)
   const boxAt = (at: [number, number]) => freeTextBox({ at, lineWidths, fontSize, geom })
-  const wraps = d.width !== undefined || freeTextViewBox(boxAt(start), geom).widthPt > width + 1e-6
+  const fitted = freeTextViewBox(boxAt(d.at), geom).widthPt
+  const minRoom = fontSize * MIN_ROOM_EM
+  // a placed box wider than the page (another app's) is laid out as wide as the page
+  const set = d.width !== undefined && d.placed ? Math.min(d.width, freeTextRoom(0, geom)) : d.width
+  const start = freeTextStart(
+    d.at,
+    d.placed ? (set ?? Math.min(fitted, minRoom)) : minRoom,
+    fontSize,
+    geom,
+  )
+  const width = set ?? freeTextRoom(start[0], geom)
+  const wraps = set !== undefined || fitted > width + 1e-6
   const lineCount = wraps ? freeTextLines(text, width, measure).length : 0
   const layOut = wraps
     ? (at: [number, number]) => freeTextBoxWithWidth({ at, width, lineCount, fontSize, geom })

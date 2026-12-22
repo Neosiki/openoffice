@@ -1,9 +1,14 @@
 // @vitest-environment node
+import { createElement } from 'react'
+import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
 import { PDFDocument } from 'pdf-lib'
-import { createCanvas } from '@napi-rs/canvas'
+import { createCanvas, Path2D } from '@napi-rs/canvas'
 import { AnnotationMode, getDocument } from 'pdfjs-dist/legacy/build/pdf.mjs'
 import { addInkAnnot } from '../src/main/ink-annot'
+import { DrawLayer } from '../src/renderer/DrawLayer'
+import { inkRewriteOf } from '../src/renderer/ink/ink-erase'
+import type { SavedInkRead } from '../src/shared/saved-annots'
 import type { PageGeom } from '../src/shared/page-geom'
 import {
   buildInkStroke,
@@ -117,6 +122,123 @@ describe('the finished fountain stroke', () => {
     // the outline rebuilt from the saved widths (after a partial erase, a color change) too
     const again = inkOutlineFromWidths(backUp.paths[0]!, backUp.widths![0]!, 2)
     for (const y of [103, 115, 121]) expect(inked(again, [95, y], [105, y])).toBeGreaterThan(1.6)
+  })
+
+  it('shows strokes of one group that lie on each other without a hole', () => {
+    const line = [
+      [40, 100],
+      [100, 100],
+    ]
+    const across = [
+      [70, 80],
+      [70, 120],
+    ]
+    const dot = [
+      [55, 100],
+      [55, 100],
+    ]
+    for (const rot of [0, 90, 180, 270]) {
+      const pen = (corners: number[][]) =>
+        buildInkStroke({
+          tool: 'fountain',
+          samples:
+            corners === dot ? [{ x: 55, y: 100, t: 0, p: 0.7 }] : samples(corners, () => 0.7),
+          width: 3,
+          color: [0, 0, 0],
+          geom: { ...geom, rot },
+          scale: 1,
+          usePressure: true,
+        })!
+      const fresh = [line, across, dot].map(pen)
+      const joined = (parts: InkDrawing[]): InkDrawing => ({
+        ...parts[0]!,
+        paths: parts.flatMap((d) => d.paths),
+        widths: parts.flatMap((d) => d.widths!),
+        outlines: parts.flatMap((d) => d.outlines!),
+      })
+      const all = joined(fresh)
+      // the same strokes after a partial erase: the outlines come from the saved widths
+      const saved = {
+        type: 'ink',
+        pageIndex: 0,
+        color: [0, 0, 0],
+        width: 3,
+        tool: 'fountain',
+        ours: true,
+        paths: all.paths,
+        widths: all.widths,
+      } as SavedInkRead
+      const rebuilt = [0, 1, 2].map((i) => inkRewriteOf(saved, [i]))
+      const groups = {
+        written: all,
+        rewritten: inkRewriteOf(saved, [0, 1, 2]),
+        'written on rewritten': joined([rebuilt[0]!, fresh[1]!, fresh[2]!]),
+        'rewritten on written': joined([fresh[0]!, rebuilt[1]!, rebuilt[2]!]),
+      }
+      for (const [name, input] of Object.entries(groups)) {
+        const html = renderToStaticMarkup(
+          createElement(DrawLayer, {
+            geom: { ...geom, rot },
+            scale: 1,
+            pageWidth: geom.pw,
+            pageHeight: geom.ph,
+            drawings: [{ id: 'g', input }],
+            savedNotes: [],
+            activeNoteKey: null,
+            tool: null,
+            color: [0, 0, 0],
+            strokeWidth: 2,
+            selectedId: null,
+            selectTitle: '',
+            noteOpenTitle: '',
+            onCommit: () => {},
+            onNoteAt: () => {},
+            onNoteOpen: () => {},
+            onSelect: () => {},
+          }),
+        )
+        const d = /d="([^"]*)"[^>]*fill-rule="nonzero"/.exec(html)![1]!
+        const context = createCanvas(geom.ph, geom.ph).getContext('2d')
+        context.scale(2, 2)
+        context.translate(-20, -60)
+        context.fill(new Path2D(d), 'nonzero')
+        const ink = (x: number, y: number) =>
+          context.getImageData((x - 20) * 2, (y - 60) * 2, 1, 1).data[3]!
+        for (const [x, y] of [
+          [47, 100],
+          [55, 100],
+          [70, 100],
+          [70, 90],
+        ])
+          expect(ink(x!, y!), `${name}, rotation ${rot}, at ${x},${y}`).toBe(255)
+        expect(ink(47, 90)).toBe(0)
+      }
+    }
+  })
+
+  it('ends where the pen lifted, without a hook', () => {
+    for (const speed of [300, 600, 1000]) {
+      // most of a "c", lifted while still moving
+      const points: PenSample[] = []
+      const n = Math.round(((14 * 4.7) / speed) * 240)
+      for (let i = 0; i <= n; i++) {
+        const a = -0.8 - (4.7 * i) / n
+        points.push({ x: 100 + 14 * Math.cos(a), y: 100 + 14 * Math.sin(a), t: i * 4.1667, p: 0.7 })
+      }
+      const path = written(points).paths[0]!
+      const [x0, y0, x1, y1, x2, y2] = path.slice(-6) as [
+        number,
+        number,
+        number,
+        number,
+        number,
+        number,
+      ]
+      expect(Math.hypot(x2 - points[n]!.x, geom.ph - y2 - points[n]!.y)).toBeLessThan(1e-6)
+      const turn = Math.atan2(y2 - y1, x2 - x1) - Math.atan2(y1 - y0, x1 - x0)
+      const degrees = (Math.abs(Math.atan2(Math.sin(turn), Math.cos(turn))) * 180) / Math.PI
+      expect(degrees, `${speed}`).toBeLessThan(35)
+    }
   })
 
   it('is filled without holes in the saved annotation', async () => {

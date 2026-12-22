@@ -8,6 +8,7 @@ import { join } from 'node:path'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { DrawLayer, type LocalDrawing } from '../src/renderer/DrawLayer'
+import { pendingHighlighterAt } from '../src/renderer/ink/ink-pick'
 import type { InkDrawing } from '../src/renderer/ink/ink-stroke'
 
 beforeAll(() => {
@@ -92,6 +93,30 @@ describe('pending strokes on the page', () => {
     for (const type of ['pointerdown', 'pointerup'])
       act(() => void mark!.dispatchEvent(new MouseEvent(type, { bubbles: true })))
     expect(onSelect).toHaveBeenCalledWith('mark', 0, 0)
+  })
+
+  it('leaves the words under a highlighter stroke to the pointer until the stroke is picked', () => {
+    const mark = ink('mark', { tool: 'highlighter', width: 18 })
+    const shape = () => host.querySelector<SVGGElement>('.pdf-ink-multiply .pdf-draw-shape')!
+    show([mark, ink('pen')], { tool: null, scale: 1.5 })
+    expect(shape().style.pointerEvents).toBe('none')
+    expect(
+      host.querySelector<SVGGElement>('.pdf-draw-layer .pdf-draw-shape')!.style.pointerEvents,
+    ).toBe('stroke')
+    show([mark], { tool: null, scale: 1.5, selectedId: 'mark' })
+    expect(shape().style.pointerEvents).toBe('stroke')
+    // about as wide as the stroke shows (27 px), not a band over the lines around it
+    const widths = [...shape().querySelectorAll('polyline')].map((l) =>
+      Number(l.getAttribute('stroke-width')),
+    )
+    expect(widths).toEqual([35, 27])
+  })
+
+  it('finds the highlighter stroke a click on the page is on', () => {
+    const mark = ink('mark', { tool: 'highlighter', width: 12, paths: [[50, 700, 150, 700]] })
+    const pen = ink('pen', { paths: [[50, 700, 150, 700]] })
+    const at = (y: number) => pendingHighlighterAt([mark, pen], 100, y, 1)?.id
+    expect([at(700), at(709), at(711)]).toEqual(['mark', 'mark', undefined])
   })
 })
 

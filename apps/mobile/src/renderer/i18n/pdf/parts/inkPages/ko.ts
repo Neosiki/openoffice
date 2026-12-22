@@ -15,6 +15,8 @@ export const ko = {
   pdfInkPagesMarginRemove: '여백 없애기',
   pdfInkPagesRemoveAsk: '{list}가 여백에 있습니다. 함께 지우고 줄일까요?',
   pdfInkPagesRemoveConfirm: '지우고 줄이기',
+  pdfInkPagesReplaceAsk: '여백을 새로 바꾸면 {list}가 쪽 밖에 남습니다. 함께 지우고 바꿀까요?',
+  pdfInkPagesReplaceConfirm: '지우고 바꾸기',
   pdfInkPagesRemoveBlocked: '여백에 여기서 지울 수 없는 것({list})이 있어 여백을 없애지 못합니다.',
   pdfInkPagesListJoin: ', ',
   pdfInkPagesCountPen: '펜 글씨 {n}개',

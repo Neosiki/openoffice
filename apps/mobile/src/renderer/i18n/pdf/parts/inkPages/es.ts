@@ -15,6 +15,9 @@ export const es = {
   pdfInkPagesMarginRemove: 'Quitar margen',
   pdfInkPagesRemoveAsk: 'En el margen: {list}. ¿Eliminarlos y reducir la página?',
   pdfInkPagesRemoveConfirm: 'Eliminar y reducir',
+  pdfInkPagesReplaceAsk:
+    'Con el nuevo margen, esto queda fuera de la página: {list}. ¿Eliminarlo y cambiar el margen?',
+  pdfInkPagesReplaceConfirm: 'Eliminar y cambiar',
   pdfInkPagesRemoveBlocked:
     'El margen contiene elementos que no se pueden eliminar aquí ({list}), así que se mantiene.',
   pdfInkPagesListJoin: ', ',

@@ -15,6 +15,8 @@ export const zhTW = {
   pdfInkPagesMarginRemove: '移除頁邊',
   pdfInkPagesRemoveAsk: '頁邊中有：{list}。要一併刪除並縮小頁面嗎？',
   pdfInkPagesRemoveConfirm: '刪除並縮小',
+  pdfInkPagesReplaceAsk: '換成新的頁邊後，以下內容會落在頁面之外：{list}。要一併刪除並更換頁邊嗎？',
+  pdfInkPagesReplaceConfirm: '刪除並更換',
   pdfInkPagesRemoveBlocked: '頁邊中有無法在此刪除的內容（{list}），因此保留頁邊。',
   pdfInkPagesListJoin: '、',
   pdfInkPagesCountPen: '手寫 {n} 個',

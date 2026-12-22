@@ -126,6 +126,11 @@ export interface PptxController {
    * eraser drag) merge into a single undo step. Returns the number of deleted elements.
    */
   eraseInkElements(slideIndex: number, elementIds: readonly string[], coalesceKey?: string): number
+  /**
+   * The eraser drag of this key was not meant (a second finger landed): its ink comes back without
+   * a redo, and what could be redone before it still can be. False when it is not the last step.
+   */
+  takeBackErase(coalesceKey: string): boolean
   /** Clears every erasable ink stroke on the slide as one undo step. Returns deleted count. */
   clearSlideInk(slideIndex: number): number
   /** Number of erasable ink strokes currently on the slide. */
@@ -249,6 +254,8 @@ export function createPptxController(options: PptxControllerOptions): PptxContro
   const holders = new Map<string, readonly number[]>()
   const undoStack: PptxHistoryEntry[] = []
   const redoStack: PptxHistoryEntry[] = []
+  /** What could be redone before the last eraser drag began (`takeBackErase`). */
+  let redoBeforeErase: readonly PptxHistoryEntry[] = []
 
   let base64: string | null = options.base64
   let deck: PptxDeck | null = null
@@ -444,6 +451,7 @@ export function createPptxController(options: PptxControllerOptions): PptxContro
         redoStack.length = 0
         return
       }
+      redoBeforeErase = [...redoStack]
     }
     undoStack.push(entry)
     if (undoStack.length > PPTX_UNDO_LIMIT) undoStack.shift()
@@ -607,6 +615,18 @@ export function createPptxController(options: PptxControllerOptions): PptxContro
       onChanged?.()
       notify()
       return result.deleted
+    },
+    takeBackErase(coalesceKey) {
+      const top = undoStack[undoStack.length - 1]
+      if (!deck || disposed || top?.kind !== 'ink' || top.coalesceKey !== coalesceKey) return false
+      undoStack.pop()
+      redoStack.splice(0, redoStack.length, ...redoBeforeErase)
+      deck.applyInkSnapshot(top.before)
+      refreshHeldSlide(top.slideIndex)
+      editRevision += 1
+      onChanged?.()
+      notify()
+      return true
     },
     clearSlideInk(slideIndex) {
       if (!deck || disposed || slideIndex < 0 || slideIndex >= deck.slideCount) return 0

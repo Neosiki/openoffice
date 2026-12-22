@@ -57,8 +57,14 @@ describe('ink engine', () => {
     const predicted = smoother.predict()
     expect(predicted.length % 4).toBe(0)
     expect(predicted[predicted.length - 4]).toBeGreaterThan(out[out.length - 4])
-    const end = smoother.finish(200, 0, 1320, 0.5)
-    expect(end[end.length - 4]).toBeCloseTo(200, 0)
+    const { replaced, samples } = smoother.finish(200, 0, 1320, 0.5)
+    expect(samples[samples.length - 4]).toBeCloseTo(200, 9)
+    // together they are the stroke smoothed at once
+    const raw = Array.from({ length: 40 }, (_, i) => [i * 5, 0, 1000 + i * 8, 0.5]).flat()
+    const whole = [...first, ...out].slice(0, (out.length / 4 + 1 - replaced) * 4)
+    expect([...whole, ...samples]).toEqual(
+      Array.from(smoothStroke([...raw, 200, 0, 1320, 0.5], 'medium')),
+    )
     expect(smoother.predict().length).toBe(0)
     smoother.dispose()
   })

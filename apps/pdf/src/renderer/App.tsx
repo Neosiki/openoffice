@@ -77,6 +77,7 @@ import { InkLayer } from './ink/InkLayer'
 import {
   createInkDrafts,
   currentTextBox,
+  draftTextBox,
   editedTextBox,
   inkDraftBefore,
   inkDraftChanged,
@@ -85,15 +86,18 @@ import {
 } from './ink/ink-text-draft'
 import {
   annotAfterSave,
-  lateDrawings,
+  lateInk,
   lateInkEdits,
+  lateMarkupEdits,
+  lateMarkups,
   leftAfterSave,
   writtenAnnotOf,
+  type LateRead,
 } from './ink/late-ink'
 import { InkRibbon } from './ink/InkRibbon'
 import { planErase, savedDrawnOf } from './ink/ink-erase'
 import { copyInkTiming, groupInkForSave, recordInkTiming } from './ink/ink-group'
-import { highlighterInkAt } from './ink/ink-pick'
+import { highlighterInkAt, pendingHighlighterAt } from './ink/ink-pick'
 import { inkSaveNotices, OncePerDocument } from './ink/ink-notices'
 import { plainFreeText } from './ink/ink-text'
 import { markupsWithMemo } from './note-links'
@@ -546,6 +550,7 @@ import {
   previewExcludedAnnots,
   rectsNear,
   replacesSaved,
+  savedAnnotKey,
   savedAnnotsInUse,
 } from './edit-state'
 import { usePanDrag } from './pan-drag'
@@ -747,6 +752,14 @@ export default function App() {
     expandFull: t('ribbonExpand'),
   })
   const [doc, setDoc] = useState<PDFDocumentProxy | null>(null)
+  /** The document the pending ink edits count from, with the annotations its load has read. On
+      the reload after a save it follows `doc` once those edits are carried over */
+  const [inkDoc, setInkDoc] = useState<{
+    doc: PDFDocumentProxy | null
+    known?: ReadonlyMap<number, readonly SavedEditableAnnot[]>
+  }>({ doc: null })
+  /** The document whose file a save is writing */
+  const [savingDoc, setSavingDoc] = useState<PDFDocumentProxy | null>(null)
   const [filePath, setFilePath] = useState('')
   /** this tab shows an untitled copy (a skill template's): its first save asks where */
   const untitledCopyRef = useRef(false)
@@ -941,9 +954,6 @@ export default function App() {
     inkDrafts.subscribe,
     () => inkDrafts.get()?.pageIndex ?? null,
   )
-  const inkDraftTyped = useSyncExternalStore(inkDrafts.subscribe, () =>
-    inkDraftChanged(inkDrafts.get()),
-  )
   /** Pending content rewrites of saved note comments (one entry per note, latest text) */
   const [noteEdits, setNoteEdits] = useState<LocalNoteEdit[]>([])
   /** Mirrors for AI tool calls, which run several per turn before React re-renders */
@@ -1021,6 +1031,14 @@ export default function App() {
   const [drawings, setDrawings] = useState<LocalDrawing[]>([])
   const drawingsRef = useRef(drawings)
   drawingsRef.current = drawings
+  // asked again on every render: an undo can take away the box an open editor stands on
+  const inkDraftTyped = useSyncExternalStore(inkDrafts.subscribe, () =>
+    inkDraftChanged(inkDrafts.get(), {
+      drawings: drawingsRef.current,
+      annotDeletes: annotDeletesRef.current,
+      annotMoves: annotMovesRef.current,
+    }),
+  )
   const [drawTool, setDrawTool] = useState<DrawTool | null>(null)
   /** real-world scale for the measure tool; lives in the session only */
   const measureScaleRef = useRef<MeasureScale | null>(null)
@@ -2042,6 +2060,10 @@ export default function App() {
         .catch(() => setSavedAttachments(new Map()))
       setPendingAttachmentAdds([])
       setPendingAttachmentRemoves([])
+      // what changed while the file was being written, with the file's own copy of it; read
+      // before the new document shows, so that little is left to read after it
+      const lateRead: LateRead | null = saved ? { annots: new Map(), markups: new Map() } : null
+      if (saved && lateRead) await readLateRef.current(path, saved, loaded, lateRead)
       try {
         setFormCatalog(await buildFormCatalog(loaded))
       } catch {
@@ -2087,9 +2109,9 @@ export default function App() {
       setDiskChange(null)
       void window.pdfApi.watchDiskFile?.(path)
       if (renderedPages) await renderedPages
-      // the file's own copy of what changed while it was being written; read before the
-      // subtraction below, which has to happen in one go
-      const lateInk = saved ? await readLateInkRef.current(path, saved) : null
+      // what changed since then; the subtraction below has to happen in one go
+      const late =
+        saved && lateRead ? await readLateRef.current(path, saved, loaded, lateRead) : null
       if (!saved) {
         setAiSelection(null)
         setAskPop(null)
@@ -2145,18 +2167,19 @@ export default function App() {
         )
         // the AI marks stay over what the save wrote, on the pages as the file has them now
         setAiMarks((prev) => (prev ? { ...prev, marks: remapMarks(prev.marks, remap) } : prev))
-        setMarkups((prev) =>
-          prev.flatMap((mk) => {
-            if (saved.markupIds.has(mk.id)) return []
-            const ni = remap.get(mk.pageIndex)
-            return ni === undefined ? [] : [ni === mk.pageIndex ? mk : { ...mk, pageIndex: ni }]
-          }),
-        )
+        const markupsSent = new Set(saved.markupsWritten.map((mk) => mk.id))
+        markupsRef.current = markupsRef.current.flatMap((mk) => {
+          if (markupsSent.has(mk.id)) return []
+          const ni = remap.get(mk.pageIndex)
+          return ni === undefined ? [] : [ni === mk.pageIndex ? mk : { ...mk, pageIndex: ni }]
+        })
+        setMarkups(markupsRef.current)
         // Moves and deletes of saved annotations count from where this save left them
         const left = leftAfterSave({
           moves: annotMovesRef.current,
           deletes: annotDeletesRef.current,
           written: saved.annotMovesWritten,
+          deleted: saved.annotDeletesWritten,
           sentMoves: saved.annotMoveIds,
           sentDeletes: saved.annotDeleteIds,
           pageMap: remap,
@@ -2164,8 +2187,6 @@ export default function App() {
         })
         annotMovesRef.current = left.moves
         setAnnotMoves(left.moves)
-        annotDeletesRef.current = left.deletes
-        setAnnotDeletes(left.deletes)
         // The refs move with the state here: the late ink changes below are edits on top
         noteEditsRef.current = noteEditsRef.current.flatMap((e) => {
           if (saved.noteEditIds.has(e.id)) return []
@@ -2181,12 +2202,16 @@ export default function App() {
           return [{ ...e, annot: { ...e.annot, pageIndex: ni, contents } }]
         })
         setNoteEdits(noteEditsRef.current)
+        const dropped = new Set(annotDeletesRef.current.map((d) => d.id))
+        for (const d of left.deletes) dropped.delete(d.id)
+        annotDeletesRef.current = left.deletes
+        setAnnotDeletes(left.deletes)
         drawingsRef.current = drawingsRef.current.flatMap((dr) => {
           if (saved.drawingIds.has(dr.id)) return []
-          // erased once more while the save ran: it stands for an annotation this save has
-          // replaced, so the next one could not write it (what is left comes back as a
-          // change of the new annotation, late-ink.ts)
-          if (replacesSaved(dr.input, saved.annotDeleteIds)) return []
+          // changed once more while the save ran: it stands for an annotation this save has
+          // taken out, so the next one could not write it (it comes back as a change of the
+          // new annotation, late-ink.ts)
+          if (replacesSaved(dr.input, dropped)) return []
           const ni = remap.get(dr.input.pageIndex)
           if (ni === undefined) return []
           return [ni === dr.input.pageIndex ? dr : { ...dr, input: { ...dr.input, pageIndex: ni } }]
@@ -2298,8 +2323,18 @@ export default function App() {
           })
           return mapped.every((n, i) => n === i) ? null : mapped
         })
-        if (lateInk) carryLateInkRef.current(saved, remap, lateInk)
+        if (late) {
+          carryLateRef.current(saved, remap, late, (i) => ({
+            pw: all[i]!.width,
+            ph: all[i]!.height,
+            rot: (rots[i] ?? 0) + (nextRotations.get(i) ?? 0),
+            x0: origins[i]?.[0] ?? 0,
+            y0: origins[i]?.[1] ?? 0,
+            userUnit: userUnits[i] ?? 1,
+          }))
+        }
       }
+      setInkDoc({ doc: loaded, ...(late ? { known: late.annots } : {}) })
       setFileSize(byteLength)
       setSelected(null)
       setMarkupMenu(null)
@@ -3639,12 +3674,16 @@ export default function App() {
   }, [doc])
 
   const savedInk = useSavedInk({
-    doc,
+    doc: inkDoc.doc,
+    known: inkDoc.known,
+    held: savingDoc !== null && savingDoc === inkDoc.doc,
     path: filePath,
     pages: [...visibleRows].flatMap((r) => rows[r] ?? []),
     password: diskPasswordRef.current,
     enabled: !readOnly,
   })
+  const savedInkRef = useRef(savedInk)
+  savedInkRef.current = savedInk
   /** Saved annotations a pending delete, rewrite or move holds are hidden from the page
       bitmap (spec S12 "who draws"), so an erased or rewritten stroke never shows twice */
   const hiddenAnnotsByPage = useMemo(
@@ -3655,7 +3694,7 @@ export default function App() {
   const [textEditKey, setTextEditKey] = useState<string | null>(null)
   useEffect(() => {
     setInkSel(null)
-  }, [doc])
+  }, [inkDoc])
 
   /** Load saved markup + note annotations for pages scrolled into view: markups so
       clicking one can select it for deletion, notes so their comment threads show.
@@ -4452,10 +4491,21 @@ export default function App() {
       const m = onPage[i]!
       if (hitQuads(m.quads)) return select({ kind: 'markup', id: m.id, ...at })
     }
-    // A saved hand-highlighter stroke: a click picks it, a drag selects the words under it
-    const ink = inkPickable
-      ? highlighterInkAt(pickableInk(origIdx), px, py, scale * (g.userUnit ?? 1))
+    // A hand-highlighter stroke: a click picks it, a drag selects the words under it
+    const pxPerUnit = scale * (g.userUnit ?? 1)
+    const drawn = inkPickable
+      ? pendingHighlighterAt(
+          drawings.filter((d) => d.input.pageIndex === origIdx),
+          px,
+          py,
+          pxPerUnit,
+        )
       : null
+    if (drawn) {
+      setInkSel(null)
+      return select({ kind: 'drawing', id: drawn.id, ...at })
+    }
+    const ink = inkPickable ? highlighterInkAt(pickableInk(origIdx), px, py, pxPerUnit) : null
     if (ink) {
       e.stopPropagation()
       setSelected(null)
@@ -6748,8 +6798,9 @@ export default function App() {
     // What this save writes — the post-save reload subtracts exactly this, keeping
     // any edits the user makes while the write is in flight
     const snapshot: SavedSnapshot = {
-      markupIds: new Set(markups.map((mk) => mk.id)),
+      markupsWritten: markups,
       annotDeleteIds: new Set(annotDeletes.map((d) => d.id)),
+      annotDeletesWritten: annotDeletes,
       annotMoveIds: new Set(annotMoves.map((m) => m.id)),
       annotMovesWritten: annotMoves,
       noteEditIds: new Set(noteFlush.noteEdits.map((e) => e.id)),
@@ -6773,6 +6824,7 @@ export default function App() {
     inFlightPageMapRef.current = snapshot.pageMap
     const run = (async (): Promise<boolean> => {
       setSaveState('saving')
+      setSavingDoc(doc)
       const result = await window.pdfApi.save({
         path: filePath,
         ...editsPayload(edits, noteFlush, fields),
@@ -6795,11 +6847,13 @@ export default function App() {
       // what this save wrote is in the file now: the reload below drops those annotations
       // from the editing document, and their "in the file" confirmations must not read
       // that as "removed before any save" (reading 3.5)
-      const written = [...snapshot.drawingIds, ...snapshot.markupIds]
+      const written = [...snapshot.drawingIds, ...snapshot.markupsWritten.map((mk) => mk.id)]
       saveConfirmations.hold(written)
       noticeSkipped(result)
       const skippedMoves = new Set(result.skippedAnnotMoves?.map((f) => f.moveIndex))
       snapshot.annotMovesWritten = annotMoves.filter((_, i) => !skippedMoves.has(i))
+      const skippedRewrites = new Set(result.skippedRewrites?.map((f) => f.replaceKey))
+      snapshot.annotDeletesWritten = annotDeletes.filter((d) => !skippedRewrites.has(d.id))
       // The write landed: a pending protection change is what the disk carries now
       if (pendingDiskPasswordRef.current !== undefined) {
         diskPasswordRef.current =
@@ -6861,6 +6915,7 @@ export default function App() {
       return true
     })()
     const tracked = run.finally(() => {
+      setSavingDoc(null)
       if (saveInFlightRef.current === tracked) {
         saveInFlightRef.current = null
         inFlightNoteWritesRef.current = new Map()
@@ -6904,7 +6959,7 @@ export default function App() {
   ): Promise<boolean> => {
     let write = saveInPlace
     let finished = true
-    if (inkDraftChanged(inkDrafts.get())) {
+    if (inkTextToFinish(autosave)) {
       // The open annotation text box goes in first. An autosave leaves it open: it comes by
       // itself, in the middle of a sentence, and must not take the box or the caret away.
       finished = await finishInkText(autosave)
@@ -6949,7 +7004,7 @@ export default function App() {
     annotations: 'keep' | 'flatten' | 'strip' = 'keep',
   ): Promise<boolean> => {
     if (!filePath) return false
-    if (inkDraftChanged(inkDrafts.get())) {
+    if (inkTextToFinish()) {
       if (!(await finishInkText())) return false
       // a save in flight does not hold the box: the copy starts after it, from what is left
       await saveInFlightRef.current?.catch(() => false)
@@ -7205,7 +7260,9 @@ export default function App() {
       !readOnly &&
       !presenting &&
       !saveAsFlowRef.current &&
-      !redactionRequestInFlightRef.current,
+      !redactionRequestInFlightRef.current &&
+      // renumbered pages are drawn anew, which would cut the letter being composed in two
+      !(inkDrafts.composing && visList.some((origIdx, i) => origIdx !== i)),
     () => void save(true),
   )
 
@@ -7447,7 +7504,7 @@ export default function App() {
   }
 
   const moveTextBox = (item: TextBoxItem, dx: number, dy: number) => {
-    // a save that landed during the drag may have changed what the box is
+    // an undo during the drag may have changed what the box is
     const box = currentTextBox(item, snapshot())
     if (!box) return
     const plan = applyEditOps(moveTextBoxOps(box, dx, dy))
@@ -7497,6 +7554,14 @@ export default function App() {
     return plan
   }
 
+  /** Whether the open annotation text box has something to put in the document first */
+  const inkTextToFinish = (autosave = false): boolean => {
+    const d = inkDrafts.get()
+    // what an autosave wrote is settled by anything the person asks for: Escape must not go
+    // back past their own Save, copy or print
+    return inkDraftChanged(d, snapshot()) || (!autosave && d?.before !== undefined)
+  }
+
   /**
    * Put the annotation text box being typed among the pending edits and close it; `keepOpen`
    * (an autosave) leaves it open on the box it made, with its caret and what is typed next.
@@ -7509,12 +7574,18 @@ export default function App() {
       const cur = inkDrafts.get()
       return cur?.id === d.id ? cur : null
     }
-    if (deletedRef.current.has(d.pageIndex) || !inkDraftChanged(d)) {
+    if (deletedRef.current.has(d.pageIndex) || !inkDraftChanged(d, snapshot())) {
       if (!keepOpen) inkDrafts.set(null)
       return true
     }
-    // a box just emptied is about to be typed into again: an autosave does not delete it
-    if (keepOpen && d.text.trim() === '') return true
+    if (keepOpen) {
+      // a box just emptied is about to be typed into again: an autosave does not delete it
+      if (d.text.trim() === '') return true
+      // another program's look cannot be brought back once it is written over: its box waits,
+      // unsaved, for the person to finish it
+      const source = draftTextBox(d, snapshot())?.source
+      if (source?.kind === 'saved' && source.annot.ours === null) return true
+    }
     // typing waits for the answer, or the last letters would miss the box
     if (!keepOpen) inkDrafts.set({ ...d, finishing: true })
     const stay = (): false => {
@@ -7532,8 +7603,9 @@ export default function App() {
     // the text the fonts were asked about; the place and the box as they are now
     const typed = { ...cur, text: d.text, style: d.style }
     const state = snapshot()
-    const box = typed.target && currentTextBox(typed.target, state)
-    const edit = inkDraftEdit(typed, pageGeomRef.current(typed.pageIndex), state)
+    const geom = pageGeomRef.current(typed.pageIndex)
+    const box = draftTextBox(typed, state)
+    const edit = inkDraftEdit(typed, geom, state)
     // the editor and the box it leaves behind change places in one paint
     const done = flushSync((): boolean => {
       const plan = applyTextBoxEdit(edit, box, keepOpen)
@@ -7542,7 +7614,8 @@ export default function App() {
         inkDrafts.set({
           ...cur,
           target: editedTextBox(plan, box, snapshot()),
-          before: inkDraftBefore(cur),
+          origin: cur.origin !== undefined ? cur.origin : box,
+          before: inkDraftBefore(cur, box, geom, rotDelta(cur.pageIndex)),
         })
       } else inkDrafts.set(null)
       return true
@@ -7555,7 +7628,7 @@ export default function App() {
     const d = inkDrafts.get()
     if (!d) return
     inkDrafts.set(null)
-    const ops = inkDraftUndo(d, snapshot())
+    const ops = inkDraftUndo(d, pageGeomRef.current(d.pageIndex), snapshot())
     if (ops.length > 0) applyEditOps(ops)
   }
 
@@ -7571,81 +7644,129 @@ export default function App() {
 
   // ── Ink changed while a save was writing it (ink/late-ink.ts) ──
 
-  const lateInkOf = (saved: SavedSnapshot) => {
-    const open = inkDrafts.get()?.target?.source
-    return {
-      late: lateDrawings(saved.drawingsWritten, drawingsRef.current, deletedRef.current),
-      // the box an editor stayed open on through an autosave
-      opened:
-        open?.kind === 'pending'
-          ? (saved.drawingsWritten.find((d) => d.id === open.id) ?? null)
-          : null,
-    }
-  }
-
-  /** The late changes with the saved file's annotations on their pages. Asked again while the
-      person goes on changing things, so the answer covers what there is when it returns. */
-  const readLateInk = async (path: string, saved: SavedSnapshot) => {
-    const read = new Map<number, readonly SavedEditableAnnot[]>()
+  /** What changed since the save started, with the saved file's annotations on the pages it is
+      on. `read` keeps those: it is asked before and after the new document shows. */
+  const readLate = async (
+    path: string,
+    saved: SavedSnapshot,
+    loaded: PDFDocumentProxy,
+    read: LateRead,
+  ) => {
     for (;;) {
-      const { late, opened } = lateInkOf(saved)
-      const pages = new Set(
-        [...late.map((l) => l.was), ...(opened ? [opened] : [])]
-          .map((d) => saved.pageMap.get(d.input.pageIndex))
-          .filter((p) => p !== undefined && !read.has(p)) as number[],
+      const now = snapshot()
+      const deletedPages = deletedRef.current
+      const ink = lateInk({
+        sent: { drawings: saved.drawingsWritten, deletes: saved.annotDeletesWritten },
+        now: {
+          drawings: now.drawings,
+          deletes: now.annotDeletes,
+          moves: now.annotMoves ?? [],
+        },
+        deletedPages,
+        turnOf: rotDelta,
+        original: (a) =>
+          savedInkRef.current
+            .get(a.pageIndex)
+            ?.find((x) => savedAnnotKey(x) === savedAnnotKey(a)) ?? null,
+      })
+      const markups = lateMarkups({
+        sent: { markups: saved.markupsWritten, deletes: saved.annotDeletesWritten },
+        now: { markups: now.markups, deletes: now.annotDeletes },
+        deletedPages,
+      })
+      // the boxes an open editor and a drag stand on
+      const d = inkDrafts.get()
+      const typed = d && draftTextBox(d, now)
+      const held = inkDrafts.dragged && currentTextBox(inkDrafts.dragged, now)
+      const sentBox = (b: TextBoxItem | null) =>
+        b?.source.kind === 'pending' && saved.drawingIds.has(b.source.id) ? [b.pageIndex] : []
+      const unread = (pages: number[], known: ReadonlyMap<number, unknown>) => [
+        ...new Set(pages.flatMap((p) => saved.pageMap.get(p) ?? []).filter((p) => !known.has(p))),
+      ]
+      const inkPages = unread(
+        [...ink.map((l) => l.pageIndex), ...sentBox(typed), ...sentBox(held)],
+        read.annots,
       )
-      if (pages.size === 0) return { late, opened, read }
-      const answer = await window.pdfApi
-        .savedAnnots({
-          path,
-          pages: [...pages],
-          ...(diskPasswordRef.current !== null ? { password: diskPasswordRef.current } : {}),
-        })
-        .catch(() => [])
-      for (const p of pages) read.set(p, [])
-      for (const page of answer) read.set(page.pageIndex, page.annots)
+      const markupPages = unread(
+        markups.map((m) => m.pageIndex),
+        read.markups,
+      )
+      if (inkPages.length === 0 && markupPages.length === 0)
+        return { ...read, ink, lateMarkups: markups, typed, held }
+      if (inkPages.length > 0) {
+        const answer = await window.pdfApi
+          .savedAnnots({
+            path,
+            pages: inkPages,
+            ...(diskPasswordRef.current !== null ? { password: diskPasswordRef.current } : {}),
+          })
+          .catch(() => [])
+        for (const p of inkPages) read.annots.set(p, [])
+        for (const page of answer) read.annots.set(page.pageIndex, page.annots)
+      }
+      for (const p of markupPages) read.markups.set(p, (await loadSavedAnnots(loaded, p)).markups)
     }
   }
-  const readLateInkRef = useRef(readLateInk)
-  readLateInkRef.current = readLateInk
+  const readLateRef = useRef(readLate)
+  readLateRef.current = readLate
 
-  /** Bring the late changes, and the box an editor is open on, into the reloaded document */
-  const carryLateInk = (
+  /** Bring the late changes, and the boxes an editor and a drag stand on, into the reloaded
+      document */
+  const carryLate = (
     saved: SavedSnapshot,
     pageMap: ReadonlyMap<number, number>,
-    { late, opened, read }: Awaited<ReturnType<typeof readLateInk>>,
+    late: Awaited<ReturnType<typeof readLate>>,
+    geomOf: (pageIndex: number) => PageGeom,
   ) => {
-    const annotsOn = (p: number) => read.get(p) ?? []
+    const annotsOn = (p: number) => late.annots.get(p) ?? []
     const plans = new Map<string, PlanResult>()
-    for (const { id, ops } of lateInkEdits(late, pageMap, annotsOn))
-      plans.set(id, applyEditOpsRef.current(ops))
+    const apply = (ops: Op[]) => {
+      const plan = applyEditOpsRef.current(ops)
+      if (plan.failures.length > 0) console.error('[pdf] late change:', plan.failures[0]!.error)
+      return plan
+    }
+    for (const { names, ops } of lateInkEdits(late.ink, pageMap, annotsOn, geomOf)) {
+      const plan = apply(ops)
+      for (const name of names) plans.set(name, plan)
+    }
+    const markupOps = lateMarkupEdits(late.lateMarkups, pageMap, (p) => late.markups.get(p) ?? [])
+    if (markupOps.length > 0) apply(markupOps)
+    // undoing what the save wrote brings another program's content back, not its look
+    const theirs = late.ink.some(({ back }) => back && 'ours' in back && !back.ours)
+    if (theirs && redrawNoticeRef.current.take(filePath)) showNotice(t('inkRedrawOthers'))
+
+    const now = snapshot()
+    const after = (box: TextBoxItem | null): TextBoxItem | null => {
+      const pageIndex = box && pageMap.get(box.pageIndex)
+      if (!box || pageIndex === undefined || pageIndex === null) return null
+      const { source } = box
+      const at = (next: TextBoxItem['source']) =>
+        currentTextBox({ ...box, pageIndex, source: next }, now)
+      if (source.kind === 'saved') {
+        const plan = plans.get(savedAnnotKey(source.annot))
+        if (plan) return editedTextBox(plan, null, now)
+        const annot = annotAfterSave(source.annot, saved.annotMovesWritten, pageMap)
+        return annot && at({ ...source, annot })
+      }
+      const plan = plans.get(source.id)
+      if (plan) return editedTextBox(plan, null, now)
+      const sent = saved.drawingsWritten.find((d) => d.id === source.id)
+      if (!sent) return at(source)
+      const annot = writtenAnnotOf(sent.input, annotsOn(pageIndex))
+      return annot?.type === 'freetext' ? at({ kind: 'saved', annot, move: null }) : null
+    }
+    inkDrafts.dragged = after(late.held)
     const d = inkDrafts.get()
     if (!d) return
     const pageIndex = pageMap.get(d.pageIndex)
-    if (pageIndex === undefined) {
-      inkDrafts.set(null)
-      return
-    }
-    let target = d.target
-    if (target?.source.kind === 'saved') {
-      const annot = annotAfterSave(target.source.annot, saved.annotMovesWritten, pageMap)
-      target = annot && { ...target, pageIndex, source: { ...target.source, annot } }
-    } else if (target && opened) {
-      const plan = plans.get(opened.id)
-      if (plan) target = editedTextBox(plan, null, snapshot())
-      else {
-        const changed = late.some((l) => l.was === opened)
-        const annot = changed ? null : writtenAnnotOf(opened.input, annotsOn(pageIndex))
-        target =
-          annot?.type === 'freetext'
-            ? { ...target, pageIndex, source: { kind: 'saved', annot, move: null } }
-            : null
-      }
-    } else if (target) target = { ...target, pageIndex }
-    inkDrafts.set({ ...d, pageIndex, target })
+    inkDrafts.set(
+      pageIndex === undefined
+        ? null
+        : { ...d, pageIndex, target: after(late.typed), origin: undefined },
+    )
   }
-  const carryLateInkRef = useRef(carryLateInk)
-  carryLateInkRef.current = carryLateInk
+  const carryLateRef = useRef(carryLate)
+  carryLateRef.current = carryLate
 
   /** Render stamps in current page order; page numbers depend on visList, so both preview and save compute fresh */
   const renderStamps = useCallback(
@@ -8966,7 +9087,7 @@ export default function App() {
       opFailed(t('redactStructureBlocked'))
       return undefined
     }
-    if (dirty && !(await save(false, true))) return undefined
+    if ((dirty || inkTextToFinish()) && !(await save(false, true))) return undefined
     return fn()
   }
 

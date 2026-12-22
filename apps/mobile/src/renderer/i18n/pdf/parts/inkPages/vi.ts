@@ -15,6 +15,8 @@ export const vi = {
   pdfInkPagesMarginRemove: 'Bỏ lề',
   pdfInkPagesRemoveAsk: 'Trong lề có: {list}. Xóa chúng và thu nhỏ trang?',
   pdfInkPagesRemoveConfirm: 'Xóa và thu nhỏ',
+  pdfInkPagesReplaceAsk: 'Với lề mới, các mục này sẽ nằm ngoài trang: {list}. Xóa chúng và đổi lề?',
+  pdfInkPagesReplaceConfirm: 'Xóa và đổi',
   pdfInkPagesRemoveBlocked: 'Lề có mục không thể xóa ở đây ({list}) nên lề được giữ lại.',
   pdfInkPagesListJoin: ', ',
   pdfInkPagesCountPen: 'chữ viết tay: {n}',

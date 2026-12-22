@@ -15,6 +15,9 @@ export const pl = {
   pdfInkPagesMarginRemove: 'Usuń margines',
   pdfInkPagesRemoveAsk: 'Na marginesie: {list}. Usunąć je i zmniejszyć stronę?',
   pdfInkPagesRemoveConfirm: 'Usuń i zmniejsz',
+  pdfInkPagesReplaceAsk:
+    'Z nowym marginesem poza stroną znajdą się: {list}. Usunąć je i zmienić margines?',
+  pdfInkPagesReplaceConfirm: 'Usuń i zmień',
   pdfInkPagesRemoveBlocked:
     'Na marginesie są elementy, których nie można tu usunąć ({list}), więc margines zostaje.',
   pdfInkPagesListJoin: ', ',

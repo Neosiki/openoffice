@@ -3,6 +3,7 @@
 // bitmap on screen until a re-render (zoom) has finished so the page never flashes.
 import { useEffect, useRef } from 'react'
 import type { PDFDocumentProxy, RenderTask } from 'pdfjs-dist'
+import { latestRender } from './latestRender'
 import { AnnotationMode, TextLayer } from './pdfjs'
 import {
   hiddenAnnotIdsKey,
@@ -139,23 +140,14 @@ export function PdfPageCanvas({
       void textLayer.render().catch(() => {})
     }
 
-    // The eraser hides one annotation after another while the pen moves. A render under way is
-    // finished and shown, then the page is drawn again with the list as it is by then: starting
-    // over at each one would leave the erased strokes on a slow page until the pen rests.
-    let drawing = false
-    let drawnKey: string | null = null
-    const redraw = async () => {
-      if (drawing) return
-      drawing = true
-      while (!cancelled && drawnKey !== wantedKeyRef.current) {
-        drawnKey = wantedKeyRef.current
-        // a page PDF.js cannot draw stays blank; the probe already reported it
-        await draw(drawnKey).catch(() => {})
-      }
-      drawing = false
-    }
-    redrawRef.current = () => void redraw()
-    void redraw()
+    // a page PDF.js cannot draw stays blank; the probe already reported it
+    const redraw = latestRender(
+      () => wantedKeyRef.current,
+      draw,
+      () => cancelled,
+    )
+    redrawRef.current = redraw
+    redraw()
     return () => {
       cancelled = true
       redrawRef.current = null

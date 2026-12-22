@@ -57,6 +57,25 @@ export function usePagesFeature(ctx: PdfFeatureContext): PdfFeatureChrome {
   const editingRef = useRef(editing)
   editingRef.current = editing
 
+  /**
+   * Opens the organizer once a text box still being typed in is in the document: the page
+   * operations turn, delete and count what is there. A box the document cannot take has said why,
+   * and the organizer stays closed.
+   */
+  const openOrganizer = useCallback(
+    (page?: number) => {
+      const show = () => {
+        if (!editingRef.current) return
+        if (page !== undefined) setPicked(new Set([page]))
+        setOpen(true)
+      }
+      const typed = services.settleDrafts()
+      if (typed) void typed.then((settled) => settled && show())
+      else show()
+    },
+    [services],
+  )
+
   const documentPages = model.pages.length
   const visible = useMemo(() => visiblePages(edits, documentPages), [edits, documentPages])
   const selected = useMemo(() => inVisibleOrder(visible, picked), [visible, picked])
@@ -92,10 +111,9 @@ export function usePagesFeature(ctx: PdfFeatureContext): PdfFeatureChrome {
       pendingOpen.current = null
     } else if (editing) {
       pendingOpen.current = null
-      setPicked(new Set([request.page]))
-      setOpen(true)
+      openOrganizer(request.page)
     }
-  }, [editing, model, ctx.canEdit])
+  }, [editing, model, ctx.canEdit, openOrganizer])
 
   const say = useCallback(
     (key: MobileStringKey, params?: Params, tone: 'info' | 'error' = 'info') =>
@@ -302,7 +320,7 @@ export function usePagesFeature(ctx: PdfFeatureContext): PdfFeatureChrome {
       })
       if (outcome === 'done') {
         say('pdfPagesImportDone', { n: count })
-        setOpen(true)
+        openOrganizer()
       } else if (outcome === 'blocked') {
         const reason = importBlockReason(services.getModel(), services.getSession())
         if (reason) say(reason, undefined, 'error')
@@ -357,7 +375,7 @@ export function usePagesFeature(ctx: PdfFeatureContext): PdfFeatureChrome {
   return {
     onMorePress: () => {
       if (editingRef.current) {
-        setOpen(true)
+        openOrganizer()
       } else if (ctx.canEdit && documentPages > 0) {
         pendingOpen.current = { model, page: ctx.viewer?.getCurrentPage() ?? 0 }
         ctx.enterEdit()

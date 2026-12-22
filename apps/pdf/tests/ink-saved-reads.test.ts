@@ -6,7 +6,11 @@ import { act, createElement } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { useSavedInk } from '../src/renderer/ink/useSavedInk'
-import type { SavedAnnotsRequest, SavedPageAnnots } from '../src/shared/saved-annots'
+import type {
+  SavedAnnotsRequest,
+  SavedEditableAnnot,
+  SavedPageAnnots,
+} from '../src/shared/saved-annots'
 
 beforeAll(() => {
   ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
@@ -113,6 +117,32 @@ describe('reading saved annotations while scrolling', () => {
     expect(known()).toEqual([])
     expect(asked()[2]).toEqual([0, 1])
     await asks[2]!.answer()
+    expect(known()).toEqual([0, 1])
+  })
+
+  it('takes what the reload has read, and asks for the rest only', async () => {
+    const saved = {}
+    const known = new Map([[1, [{ objNum: 7 } as SavedEditableAnnot]]])
+    view([0], { doc: saved, known })
+    expect(got.get(1)).toEqual([{ objNum: 7 }])
+    view([0, 1], { doc: saved, known })
+    expect(asked()).toEqual([[0]])
+    await asks[0]!.answer()
+    expect(known.size).toBe(1)
+    expect(got.get(0)![0]!.objNum).toBe(100)
+    expect(got.get(1)![0]!.objNum).toBe(7)
+  })
+
+  it('does not take the file a save is writing for the document it was read from', async () => {
+    view([0])
+    view([0, 1], { held: true })
+    // the read began before the save and ends during it: it may have seen either file
+    await asks[0]!.answer()
+    expect(known()).toEqual([])
+    expect(asks).toHaveLength(1)
+    view([0, 1])
+    expect(asked()[1]).toEqual([0, 1])
+    await asks[1]!.answer()
     expect(known()).toEqual([0, 1])
   })
 

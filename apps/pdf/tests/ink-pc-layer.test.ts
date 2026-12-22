@@ -172,6 +172,24 @@ describe('PC ink layer', () => {
     expect(onStroke).toHaveBeenCalledTimes(1)
   })
 
+  it('draws the line so far at the new zoom when the page is zoomed during a stroke', () => {
+    const onStroke = vi.fn()
+    const show = (scale: number) =>
+      act(() => root.render(createElement(InkLayer, layerProps({ tool: 'pen', onStroke, scale }))))
+    const live = () => layerSvg().querySelector('polyline')!.getAttribute('points')
+    show(1)
+    fire(layerSvg(), 'pointerdown', 50, 50)
+    fire(layerSvg(), 'pointermove', 100, 50)
+    expect(live()).toBe('50,50 50,50 100,50')
+    show(2)
+    expect(live()).toBe('100,100 100,100 200,100')
+    fire(layerSvg(), 'pointermove', 300, 100)
+    expect(live()).toBe('100,100 100,100 200,100 300,100')
+    fire(layerSvg(), 'pointerup', 300, 100)
+    expect(live()).toBe('')
+    expect(onStroke).toHaveBeenCalledTimes(1)
+  })
+
   it('does not offer signatures to the no-tool pick', () => {
     const sig = savedInk({ objNum: 13, signature: true })
     const sigBox = savedBox({ objNum: 31, signature: true })

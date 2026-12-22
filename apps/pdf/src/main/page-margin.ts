@@ -154,10 +154,46 @@ function grow(box: PdfBox, edge: [number, 1 | -1], amount: number): PdfBox {
   return out
 }
 
+/** The part of a page viewers show: its CropBox, as far as the MediaBox reaches */
+function visiblePart(media: PdfBox, crop: PdfBox | null): PdfBox {
+  const m = normalized(media)
+  if (!crop) return m
+  const c = normalized(crop)
+  const both: PdfBox = [
+    Math.max(m[0], c[0]),
+    Math.max(m[1], c[1]),
+    Math.min(m[2], c[2]),
+    Math.min(m[3], c[3]),
+  ]
+  return both[0] < both[2] && both[1] < both[3] ? both : m
+}
+
+/** The box of the page viewers show now, normalized; null without a readable MediaBox */
+export function visibleBoxOf(page: PDFPage): PdfBox | null {
+  const media = readBoxValue(page, page.node.getInheritableAttribute(MEDIA_BOX))
+  const crop = readBoxValue(page, page.node.getInheritableAttribute(CROP_BOX))
+  return media && visiblePart(media, crop)
+}
+
+/**
+ * What a margin added to the page, as a test for a rectangle that reaches into it. Only the
+ * edges that moved count: what sticks out over another edge of the paper was cut off before
+ * the margin came, and removing the margin takes nothing from it.
+ */
+export function marginTest(page: PDFPage, original: OriginalPageBox): (rect: PdfBox) => boolean {
+  const before = visiblePart(original.mediaBox, original.cropBox)
+  const now = visibleBoxOf(page) ?? before
+  const open = before.map((v, i) => {
+    const out = i < 2 ? -1 : 1
+    return (now[i]! - v) * out > BOX_EPSILON ? v : out * Infinity
+  }) as PdfBox
+  return (rect) => rectOutsideBox(rect, open)
+}
+
 /** The /GenOfficeOriginalBox record of a page; null when there is none or it is malformed */
 export function readOriginalBox(page: PDFPage): OriginalPageBox | null {
-  const record = page.node.lookupMaybe(ORIGINAL_BOX, PDFDict)
-  if (!record) return null
+  const record = page.node.lookup(ORIGINAL_BOX)
+  if (!(record instanceof PDFDict)) return null
   const mediaBox = readBoxValue(page, record.get(MEDIA_BOX))
   const expanded = readBoxValue(page, record.get(EXPANDED))
   if (!mediaBox || !expanded) return null

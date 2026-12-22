@@ -3,6 +3,7 @@ import type { PointerEvent as ReactPointerEvent, ReactElement } from 'react'
 import { pdfToView, viewToPdf } from './annotations'
 import type { PageGeom } from './annotations'
 import { FreeTextSvg } from './ink/FreeTextSvg'
+import { highlighterTargetPx, isHighlighterDrawing } from './ink/ink-pick'
 import type { DrawingInput } from '../shared/ipc'
 
 export type DrawTool =
@@ -33,9 +34,6 @@ export const INK_LAYER_TOOLS: ReadonlySet<DrawTool> = new Set([
 
 /** Opacity of the hand highlighter preview: the saved appearance's /CA (ink-annot.ts) */
 export const HIGHLIGHTER_PREVIEW_OPACITY = 0.4
-
-/** A pending hand-highlighter stroke: drawn in the multiplied layer below the other shapes */
-const isHighlighter = (d: DrawingInput): boolean => d.kind === 'ink' && d.tool === 'highlighter'
 
 /** Displayed-pixel box (scaled) */
 interface Box {
@@ -150,7 +148,10 @@ function drawingShape(
   const stroke = hit ? 'transparent' : cssRgb(d.color)
   // widths are PDF units: the page's user unit scales them like the coordinates
   const k = scale * (geom.userUnit ?? 1)
-  const w = hit ? Math.max(16, d.width * k * 4) : d.width * k
+  const hitWidth = isHighlighterDrawing(d)
+    ? highlighterTargetPx(d.width, k)
+    : Math.max(16, d.width * k * 4)
+  const w = hit ? hitWidth : d.width * k
   if (d.kind === 'ink') {
     // the fountain pen fills the outline its save appearance fills (spec S13)
     if (!hit && d.tool === 'fountain' && d.outlines?.length === d.paths.length) {
@@ -191,7 +192,7 @@ function drawingShape(
               strokeLinecap="round"
               strokeLinejoin="round"
               // per stroke, not for the group: crossing strokes darken, as in the saved file
-              opacity={!hit && isHighlighter(d) ? HIGHLIGHTER_PREVIEW_OPACITY : undefined}
+              opacity={!hit && isHighlighterDrawing(d) ? HIGHLIGHTER_PREVIEW_OPACITY : undefined}
             />
           )
         })}
@@ -629,11 +630,14 @@ export function DrawLayer({
         onPointerUp={shapeUp}
         onPointerCancel={() => setDrag(null)}
         style={{
-          pointerEvents: tool
-            ? 'none'
-            : d.input.kind === 'image' || d.input.kind === 'freetext'
-              ? 'auto'
-              : 'stroke',
+          // a highlighter stroke lies over the words it marks: until the page's click has picked
+          // it (ink-pick.ts), a press there selects those words
+          pointerEvents:
+            tool || (isHighlighterDrawing(d.input) && d.id !== selectedId)
+              ? 'none'
+              : d.input.kind === 'image' || d.input.kind === 'freetext'
+                ? 'auto'
+                : 'stroke',
         }}
       >
         <title>{selectTitle}</title>
@@ -641,7 +645,7 @@ export function DrawLayer({
         {drawingShape(d.input, geom, scale)}
       </g>
     )
-  const highlights = drawings.filter((d) => isHighlighter(d.input))
+  const highlights = drawings.filter((d) => isHighlighterDrawing(d.input))
 
   return (
     <>
@@ -663,7 +667,7 @@ export function DrawLayer({
         onDoubleClick={onDouble}
       >
         <g className="pdf-doc-ink">
-          {drawings.filter((d) => !isHighlighter(d.input)).map(shape)}
+          {drawings.filter((d) => !isHighlighterDrawing(d.input)).map(shape)}
           {live && live.kind !== 'link' && drawingShape(live, geom, scale)}
         </g>
         {live?.kind === 'link' && drawingShape(live, geom, scale)}

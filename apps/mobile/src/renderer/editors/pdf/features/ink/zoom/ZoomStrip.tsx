@@ -130,7 +130,7 @@ function PendingEdits({ t, view }: { t: T; view: ZoomStripView }) {
           boxLabel={t('pdfInkToolTextBox')}
           resizeLabel=""
           readOnly
-          severalFingers={never}
+          strayPress={never}
           onComposing={nothing}
           onTap={nothing}
           onOpenInsert={nothing}

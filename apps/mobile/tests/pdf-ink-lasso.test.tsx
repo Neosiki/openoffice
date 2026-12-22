@@ -10,7 +10,18 @@ import { join, resolve } from 'node:path'
 import { act, type ReactNode } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
-import { PDFDocument, PDFName, PDFString, StandardFonts } from 'pdf-lib'
+import {
+  decodePDFRawStream,
+  PDFArray,
+  PDFDict,
+  PDFDocument,
+  PDFName,
+  PDFStream,
+  PDFString,
+  StandardFonts,
+  type PDFNumber,
+  type PDFRawStream,
+} from 'pdf-lib'
 import type { MobileClient, MobileDocSession } from '@genoffice/mobile-bridge/transport'
 import { savedAnnotKey } from '../../pdf/src/renderer/edit-state'
 import type { DrawingInput } from '../../pdf/src/shared/ipc'
@@ -52,6 +63,8 @@ import { freeTextBoxesOn } from '../src/renderer/editors/pdf/features/text/freeT
 import type { PdfOpenedDocument } from '../src/renderer/editors/pdf/view/model'
 import { openPdfModel } from '../src/renderer/editors/pdf/view/openPdf'
 import { pcUnlockProbe } from '../src/renderer/editors/pdf/view/pcEngineHooks'
+import { DEFAULT_FINGER_TAP_OPTIONS } from '../src/renderer/editors/shared/penInput'
+import { BUNDLED_FONTS } from '../src/renderer/editors/pdf/engine/fontTable'
 import { MobileLocaleProvider } from '../src/renderer/i18n'
 import { BackStackProvider } from '../src/renderer/shell/backStack'
 import { translateMobile } from '../src/renderer/i18n/strings'
@@ -216,6 +229,7 @@ function pageOf(edit: Edit, saved: readonly SavedEditableAnnot[] = [], pageIndex
   return {
     pageIndex,
     geom: GEOM,
+    pendingRotation: 0,
     strokes: pageInkStrokes({
       pageIndex,
       drawings: s.drawings,
@@ -291,6 +305,11 @@ beforeAll(() => {
     if (asset === 'hb-subset.wasm') {
       return new Uint8Array(readFileSync(mobileRequire.resolve('harfbuzzjs/hb-subset.wasm')))
     }
+    const font = BUNDLED_FONTS.find((f) => f.asset === asset)
+    if (font)
+      return new Uint8Array(
+        readFileSync(resolve(__dirname, '../src/renderer/assets/fonts', font.woff2)),
+      )
     throw new Error(`asset not used by these tests: ${asset}`)
   })
   if (!Element.prototype.setPointerCapture) Element.prototype.setPointerCapture = () => {}
@@ -445,6 +464,26 @@ describe('moving', () => {
     const wide = { x0: -50, y0: 0, x1: 450, y1: 100 }
     expect(keepOnPage(translation(30, 0), wide, GEOM)).toEqual([1, 0, 0, 1, 30, 0])
     expect(keepOnPage(translation(90, 0), wide, GEOM)).toEqual([1, 0, 0, 1, 50, 0])
+  }, 60_000)
+
+  it('leaves the part past the edge where it is: a move across does not push it in', async () => {
+    const { edit } = await startDoc()
+    // written over the right edge of the 400 pt wide page
+    add(edit, pen([[200, 300, 440, 300]]))
+    const path0 = () => (drawings(edit)[0]!.input as Ink).paths[0]!
+    const drag = (dx: number, dy: number) =>
+      run(edit, planTransform(pageOf(edit), pick(edit, [], ALL), translation(dx, dy)))
+    drag(0, 50)
+    expect(path0()).toEqual([200, 250, 440, 250])
+    // further out it does not go; inwards it does
+    drag(30, 0.5)
+    expect(path0()).toEqual([200, 249.5, 440, 249.5])
+    drag(-10, 0)
+    expect(path0()).toEqual([190, 249.5, 430, 249.5])
+    // and the same past the left edge
+    expect(keepOnPage(translation(-5, 7), { x0: -40, y0: 10, x1: 100, y1: 20 }, GEOM)).toEqual([
+      1, 0, 0, 1, 0, 7,
+    ])
   }, 60_000)
 
   it('rewrites a group of which only some strokes were moved', async () => {
@@ -1079,6 +1118,179 @@ describe('the lasso on the page', () => {
     for (const p of loop.slice(1)) pointer(layer, 'pointermove', id, 'pen', ...p)
     pointer(layer, 'pointerup', id, 'pen', ...loop.at(-1)!)
   }
+
+  /** Two strokes, the one at PDF y = 300 written first; both picked. */
+  async function startPicked() {
+    const { doc, edit } = await startDoc(2)
+    mountWorkspace(doc)
+    add(edit, pen([[50, 300, 150, 300]]))
+    add(edit, pen([[50, 400, 150, 400]]))
+    click('pdf-tool-lasso')
+    await settle()
+    const layer = q('pdf-ink-lasso-layer-0')!
+    loopAll(layer, 1)
+    const ys = () => drawings(edit).map((d) => (d.input as Ink).paths[0]![1])
+    // fingers right after the pen would be a palm, not an undo tap
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, DEFAULT_FINGER_TAP_OPTIONS.palmGuardMs + 20))
+    })
+    return { edit, layer, body: q('pdf-ink-lasso-body-0')!, ys }
+  }
+
+  it.each([
+    ['the finger on the frame lifts first', [2, 3], 'pdf-ink-lasso-layer-0'],
+    ['the finger on the frame lifts last', [3, 2], 'pdf-ink-lasso-layer-0'],
+    ['the other finger is on the next page', [3, 2], 'pdf-ink-lasso-layer-1'],
+  ])(
+    'undoes with a two-finger tap that touches the frame: %s',
+    async (_name, order, on) => {
+      const { edit, layer, body, ys } = await startPicked()
+      const other = q(on)!
+      pointer(body, 'pointerdown', 2, 'touch', 100, 100)
+      pointer(other, 'pointerdown', 3, 'touch', 200, 300)
+      pointer(layer, 'pointermove', 2, 'touch', 101, 103)
+      for (const id of order)
+        if (id === 2) pointer(layer, 'pointerup', 2, 'touch', 101, 103)
+        else pointer(other, 'pointerup', 3, 'touch', 200, 300)
+      expect(ys()).toEqual([300])
+      expect(edit.services.canRedo()).toBe(true)
+      act(() => void edit.services.redo())
+      expect(ys()).toEqual([300, 400])
+    },
+    60_000,
+  )
+
+  it('drops a frame drag when a second finger lands, and starts none with that finger', async () => {
+    const { edit, layer, body, ys } = await startPicked()
+    const steps = undoSteps(edit)
+    pointer(body, 'pointerdown', 2, 'touch', 100, 100)
+    pointer(layer, 'pointermove', 2, 'touch', 100, 160)
+    expect(layer.querySelector('.m-pdf-lasso-ghost')).not.toBeNull()
+    pointer(body, 'pointerdown', 3, 'touch', 120, 100)
+    expect(layer.querySelector('.m-pdf-lasso-ghost')).toBeNull()
+    for (const id of [2, 3]) pointer(layer, 'pointermove', id, 'touch', 100, 220)
+    for (const id of [2, 3]) pointer(layer, 'pointerup', id, 'touch', 100, 220)
+    expect(undoSteps(edit)).toBe(steps)
+    expect(ys()).toEqual([300, 400])
+  }, 60_000)
+
+  it('moves the frame by a hair with a pen, not with a finger’s tremble', async () => {
+    const { edit, layer, body, ys } = await startPicked()
+    const steps = undoSteps(edit)
+    pointer(body, 'pointerdown', 2, 'touch', 100, 100)
+    pointer(layer, 'pointermove', 2, 'touch', 104, 103)
+    pointer(layer, 'pointerup', 2, 'touch', 104, 103)
+    expect(undoSteps(edit)).toBe(steps)
+    pointer(body, 'pointerdown', 4, 'pen', 100, 100)
+    pointer(layer, 'pointermove', 4, 'pen', 100, 104)
+    pointer(layer, 'pointerup', 4, 'pen', 100, 104)
+    expect(undoSteps(edit)).toBe(steps + 1)
+    expect(ys()[0]).toBeLessThan(300)
+    // a finger that went out and came back a little way means the small move
+    pointer(q('pdf-ink-lasso-body-0')!, 'pointerdown', 5, 'touch', 100, 100)
+    pointer(layer, 'pointermove', 5, 'touch', 100, 130)
+    pointer(layer, 'pointermove', 5, 'touch', 100, 104)
+    pointer(layer, 'pointerup', 5, 'touch', 100, 104)
+    expect(undoSteps(edit)).toBe(steps + 2)
+  }, 60_000)
+
+  it('gives the frame to a pen that lands while a palm is dragging it', async () => {
+    const { layer, body, ys } = await startPicked()
+    pointer(body, 'pointerdown', 2, 'touch', 100, 100)
+    pointer(layer, 'pointermove', 2, 'touch', 100, 200)
+    pointer(q('pdf-ink-lasso-body-0')!, 'pointerdown', 4, 'pen', 90, 100)
+    pointer(layer, 'pointermove', 4, 'pen', 90, 80)
+    pointer(layer, 'pointerup', 2, 'touch', 100, 200)
+    expect(ys()).toEqual([300, 400])
+    pointer(layer, 'pointerup', 4, 'pen', 90, 80)
+    expect(ys()[0]).toBeGreaterThan(300)
+  }, 60_000)
+
+  /** Width, height and number of text lines of page 0's text boxes as written. */
+  async function writtenBoxes(bytes: Uint8Array) {
+    const pdf = await PDFDocument.load(bytes, { updateMetadata: false })
+    const annots = pdf.getPage(0).node.lookup(PDFName.of('Annots'), PDFArray)
+    return annots
+      .asArray()
+      .map((ref) => pdf.context.lookup(ref, PDFDict))
+      .filter((a) => String(a.get(PDFName.of('Subtype'))) === '/FreeText')
+      .map((a) => {
+        const look = a
+          .lookup(PDFName.of('AP'), PDFDict)
+          .lookup(PDFName.of('N'), PDFStream) as PDFRawStream
+        const [x0, y0, x1, y1] = look.dict
+          .lookup(PDFName.of('BBox'), PDFArray)
+          .asArray()
+          .map((n) => (n as PDFNumber).asNumber())
+        const text = Buffer.from(decodePDFRawStream(look).decode()).toString('latin1')
+        return { w: x1! - x0!, h: y1! - y0!, lines: text.match(/ Tj/g)!.length }
+      })
+  }
+
+  it('keeps the lines of a saved text box on a page turned but not saved', async () => {
+    const first = await startDoc(1)
+    add(first.edit, {
+      kind: 'freetext',
+      pageIndex: 0,
+      rect: [100, 300, 300, 324],
+      text: 'Meeting notes for today',
+      fontSize: 12,
+      color: [0, 0, 0],
+      bold: false,
+      font: 'arial',
+    } as DrawingInput)
+    expect(await first.edit.services.saveNow()).toBe(true)
+    const bytes = first.fake.saved.at(-1)!
+    expect(await writtenBoxes(bytes)).toEqual([{ w: 200, h: 24, lines: 1 }])
+
+    /** The file open with page 0 turned a quarter, everything on it picked. */
+    async function turned() {
+      const { doc, edit, fake } = await startDoc(bytes)
+      mountWorkspace(doc)
+      act(() => void edit.services.dispatch([{ op: 'rotatePages', pages: [0], dir: 90 }]))
+      click('pdf-tool-lasso')
+      await settle()
+      const layer = q('pdf-ink-lasso-layer-0')!
+      loopAll(layer, 1)
+      const written = async () => {
+        await act(async () => void expect(await edit.services.saveNow()).toBe(true))
+        return writtenBoxes(fake.saved.at(-1)!)
+      }
+      return { layer, written }
+    }
+    const unmount = () => {
+      for (const { root, host } of roots.splice(0)) {
+        act(() => root.unmount())
+        host.remove()
+      }
+    }
+
+    const color = await turned()
+    click('pdf-ink-lasso-color')
+    act(() => document.querySelector<HTMLElement>('[data-testid^="pdf-ink-lasso-color-"]')!.click())
+    expect(await color.written()).toEqual([{ w: 200, h: 24, lines: 1 }])
+    unmount()
+
+    const copy = await turned()
+    click('pdf-ink-lasso-copy')
+    click('pdf-ink-lasso-paste')
+    expect(await copy.written()).toEqual([
+      { w: 200, h: 24, lines: 1 },
+      { w: 200, h: 24, lines: 1 },
+    ])
+    unmount()
+
+    const size = await turned()
+    const corner = q('pdf-ink-lasso-handle-1-1')!
+    const at = corner.querySelector('circle')!
+    const [x, y] = [Number(at.getAttribute('cx')), Number(at.getAttribute('cy'))]
+    pointer(corner, 'pointerdown', 4, 'pen', x, y)
+    pointer(size.layer, 'pointermove', 4, 'pen', x + 20, y + 40)
+    pointer(size.layer, 'pointerup', 4, 'pen', x + 20, y + 40)
+    const [resized] = await size.written()
+    expect(resized!.lines).toBe(1)
+    expect(resized!.w).toBeGreaterThan(200)
+  }, 120_000)
 
   /** A document with one saved square whose read is held back until `release()`. */
   async function startHeld() {

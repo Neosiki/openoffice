@@ -21,7 +21,7 @@ import { pdfToView } from '../../../../../../../../pdf/src/renderer/annotations'
 import { cssRgb } from '../../../../../../../../pdf/src/renderer/DrawLayer'
 import type { DrawingInput } from '../../../../../../../../pdf/src/shared/ipc'
 import type { PdfFeaturePage } from '../../../edit/types'
-import { isPenEraserSignal, type PenInputRouter } from '../../../../shared/penInput'
+import { claimFinger, isPenEraserSignal, type PenInputRouter } from '../../../../shared/penInput'
 import { loadEraserOptions } from '../eraser/eraserPrefs'
 import { erasePoint, eraseRadius, eraserRadiusPx } from '../eraser/InkEraseLayer'
 import type { InkEraseGesture, InkEraser } from '../eraser/useInkEraser'
@@ -180,9 +180,17 @@ export function InkWriteLayer(props: InkWriteLayerProps) {
     }
   }
 
+  /** Ends the claim of the finger that writes, if one does. */
+  const releaseRef = useRef<(() => void) | null>(null)
+  const releaseFinger = () => {
+    releaseRef.current?.()
+    releaseRef.current = null
+  }
+
   const cancelGesture = () => {
     stopTimer(gestureRef.current)
     gestureRef.current = null
+    releaseFinger()
     hideLive()
   }
 
@@ -191,6 +199,7 @@ export function InkWriteLayer(props: InkWriteLayerProps) {
     () => () => {
       stopTimer(gestureRef.current)
       gestureRef.current = null
+      releaseRef.current?.()
       frameRef.current?.cancel()
       smootherRef.current?.smoother.dispose()
       smootherRef.current = null
@@ -410,6 +419,12 @@ export function InkWriteLayer(props: InkWriteLayerProps) {
     if (decision.route === 'pass') return
     e.preventDefault()
     if (decision.route === 'block') return
+    if (e.pointerType === 'touch') {
+      // a second finger may land on another page, or between two: the stroke goes all the same
+      const release = claimFinger(e.pointerId, cancelGesture)
+      if (!release) return
+      releaseRef.current = release
+    }
     try {
       e.currentTarget.setPointerCapture?.(e.pointerId)
     } catch {
@@ -456,6 +471,7 @@ export function InkWriteLayer(props: InkWriteLayerProps) {
     const g = gestureRef.current
     if (!g || g.pointerId !== e.pointerId) return
     gestureRef.current = null
+    releaseFinger()
     if (g.kind === 'stroke') finishStroke(g, sampleOf(e.nativeEvent, box()))
     hideLive()
   }

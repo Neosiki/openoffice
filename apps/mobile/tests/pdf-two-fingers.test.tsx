@@ -1,6 +1,7 @@
 // Two fingers on the PDF pages: they move the page and zoom it at once, the point under their
 // midpoint follows it, nothing jumps when they lift (one after the other), a two-finger tap (undo)
-// leaves the page alone, and a palm beside the pages does nothing while a pen writes.
+// leaves the page alone, and a palm beside the pages does nothing while a pen writes, while the
+// pen's own touch, where no page layer took it, is left to scroll the page.
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { act, createRef } from 'react'
@@ -31,11 +32,14 @@ const px = (value: string) => Number.parseFloat(value)
 function touch(
   type: string,
   points: readonly Pt[],
-  opts: { cancelable?: boolean; on?: Element } = {},
+  opts: { cancelable?: boolean; on?: Element; changed?: number } = {},
 ): Event {
   const event = new Event(type, { bubbles: true, cancelable: opts.cancelable ?? true })
   Object.defineProperty(event, 'touches', {
     value: points.map(([clientX, clientY]) => ({ clientX, clientY })),
+  })
+  Object.defineProperty(event, 'changedTouches', {
+    value: opts.changed === undefined ? [] : [{ identifier: opts.changed }],
   })
   act(() => void (opts.on ?? scroller()).dispatchEvent(event))
   return event
@@ -299,6 +303,51 @@ describe('two fingers on the pages', () => {
     touch('touchend', [])
   })
 
+  it('do not leap when one of three lifts before the page began to move', () => {
+    mountViewer(10)
+    // two fingers and a palm; the first lifts, the other two move or spread
+    const three = () => {
+      scrollTo(500)
+      touch('touchstart', [
+        [100, 400],
+        [200, 400],
+      ])
+      touch('touchstart', [
+        [100, 400],
+        [200, 400],
+        [320, 700],
+      ])
+      touch('touchend', [
+        [200, 400],
+        [320, 700],
+      ])
+    }
+    three()
+    touch('touchmove', [
+      [200, 389],
+      [320, 689],
+    ])
+    expect(scroller().scrollTop).toBeCloseTo(501, 6)
+    touch('touchmove', [
+      [200, 380],
+      [320, 680],
+    ])
+    expect(scroller().scrollTop).toBeCloseTo(510, 6)
+    touch('touchend', [])
+
+    // a zoom that starts then holds the place that was between the first two
+    three()
+    const held: Pt = [150, 900]
+    expect(shows(held)[1]).toBeCloseTo(400, 6)
+    touch('touchmove', [
+      [200, 385],
+      [320, 715],
+    ])
+    expect(column().style.transform).toContain('scale(1.')
+    expect(shows(held)[1]).toBeCloseTo(400, 6)
+    touch('touchend', [])
+  })
+
   it('do not scroll twice where the browser already scrolls by itself', () => {
     mountViewer(10)
     scrollTo(500)
@@ -354,6 +403,58 @@ describe('a palm beside the pages', () => {
     ])
     expect(column().style.transform).toContain('scale(1.')
     touch('touchend', [])
+  })
+})
+
+describe('the pen’s own touch', () => {
+  const pen = (type: string, on: Element) =>
+    act(
+      () =>
+        void on.dispatchEvent(
+          new PointerEvent(type, { bubbles: true, pointerId: 9, pointerType: 'pen' }),
+        ),
+    )
+
+  it('is left to scroll the page where no layer took it; a palm’s is still held', () => {
+    let down = false
+    mountViewer(10, () => down)
+    const page = q('.m-pdf-page')
+    down = true
+    pen('pointerdown', page)
+    const at: Pt = [100, 100]
+    const palm: Pt = [300, 600]
+    const own = (type: string, points: readonly Pt[]) =>
+      touch(type, points, { on: page, changed: 4 }).defaultPrevented
+    const other = (type: string, points: readonly Pt[]) =>
+      touch(type, points, { on: page, changed: 5 }).defaultPrevented
+    expect(own('touchstart', [at])).toBe(false)
+    expect(own('touchmove', [[100, 60]])).toBe(false)
+    expect(other('touchstart', [at, palm])).toBe(true)
+    expect(other('touchmove', [at, palm])).toBe(true)
+    // the two are no pinch
+    expect(own('touchmove', [[100, 20], palm])).toBe(false)
+    expect(column().style.transform).toBe('')
+    pen('pointerup', page)
+    down = false
+  })
+
+  it('is not mistaken: the touch after a layer took the pen’s is a palm’s', () => {
+    let down = false
+    mountViewer(10, () => down)
+    const page = q('.m-pdf-page')
+    page.addEventListener(
+      'touchstart',
+      (e) => {
+        e.preventDefault()
+        e.stopPropagation()
+      },
+      { once: true },
+    )
+    down = true
+    pen('pointerdown', page)
+    touch('touchstart', [[100, 100]], { on: page, changed: 4 })
+    const palm = touch('touchstart', [[300, 600]], { changed: 5 })
+    expect(palm.defaultPrevented).toBe(true)
   })
 })
 

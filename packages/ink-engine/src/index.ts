@@ -85,9 +85,16 @@ function floats(points: Points): Float64Array {
   return points instanceof Float64Array ? points : Float64Array.from(points)
 }
 
+/** The end of a stroke; `replaced` samples given out last make way for `samples`. */
+export interface StrokeEnd {
+  replaced: number
+  samples: Float64Array
+}
+
 /**
- * Smooths the stroke being written. `begin`, `extend` and `finish` each return the new smoothed
- * samples `[x, y, t, pressure, …]`; `predict` returns where the pen is heading, for the screen
+ * Smooths the stroke being written. `begin` and `extend` return the new smoothed samples
+ * `[x, y, t, pressure, …]`; `finish` brings the line to the pen-up point, which also changes
+ * its last samples (see `StrokeEnd`). `predict` returns where the pen is heading, for the screen
  * only. Lengths are CSS pixels unless `unitsPerPx` says otherwise; `t` is milliseconds.
  * Call `dispose` when done with the smoother (not after every stroke).
  */
@@ -109,8 +116,9 @@ export class InkSmoother {
     return this.inner.extend(x, y, t, pressure)
   }
 
-  finish(x: number, y: number, t: number, pressure: number): Float64Array {
-    return this.inner.finish(x, y, t, pressure)
+  finish(x: number, y: number, t: number, pressure: number): StrokeEnd {
+    const samples = this.inner.finish(x, y, t, pressure)
+    return { replaced: this.inner.replaced(), samples }
   }
 
   predict(): Float64Array {

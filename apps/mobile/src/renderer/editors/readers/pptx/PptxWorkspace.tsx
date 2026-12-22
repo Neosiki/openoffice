@@ -209,6 +209,7 @@ function SlideStage({
             onStrokeStart={onStrokeStart}
             onCommit={onCommitInk}
             onErase={onEraseInk}
+            onEraseTakenBack={(coalesceKey) => controller.takeBackErase(coalesceKey)}
           />
         </div>
       </div>

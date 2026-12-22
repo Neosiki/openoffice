@@ -17,6 +17,7 @@ import {
 import type { MobileClient, MobileDocSession } from '@genoffice/mobile-bridge/transport'
 import type { SavePdfRequest } from '../../pdf/src/shared/ipc'
 import type { SavedFreeTextRead } from '../../pdf/src/shared/saved-annots'
+import type { ToastRequest } from '../src/renderer/components/Toast'
 import type { EditorHost } from '../src/renderer/editors/editorKind'
 import { startPdfEditDocument, type PdfEditDocument } from '../src/renderer/editors/pdf/edit'
 import { setSharedPdfEngine, type PdfEngine } from '../src/renderer/editors/pdf/engine'
@@ -58,11 +59,12 @@ const ko = (key: Parameters<typeof translateMobile>[1], params?: Record<string, 
 
 // ── fixtures ────────────────────────────────────────────────────────────────
 
-/** A 400×500 page with 'Hello World' in Helvetica at (40, 400), 14 pt. */
-async function textPdf(): Promise<Uint8Array> {
+/** 400×500 pages with 'Hello World' in Helvetica at (40, 400), 14 pt. */
+async function textPdf(pages = 1): Promise<Uint8Array> {
   const doc = await PDFDocument.create()
   const font = await doc.embedFont(StandardFonts.Helvetica)
-  doc.addPage([400, 500]).drawText('Hello World', { x: 40, y: 400, size: 14, font })
+  for (let i = 0; i < pages; i++)
+    doc.addPage([400, 500]).drawText('Hello World', { x: 40, y: 400, size: 14, font })
   return doc.save({ useObjectStreams: false })
 }
 
@@ -154,15 +156,27 @@ function fakeClient(fileBytes: Uint8Array) {
 
 function fakeHost(client: MobileClient) {
   const toasts: string[] = []
-  const state = { dirty: false }
+  const state = {
+    dirty: false,
+    /** The toast on screen, with its button. */
+    shown: null as ToastRequest | null,
+    onDirty: (_dirty: boolean) => {},
+  }
   const host: EditorHost = {
     client,
     markDirty: (dirty) => {
       state.dirty = dirty
+      state.onDirty(dirty)
     },
     updateSession: () => {},
     setNotice: () => {},
-    showToast: (input) => toasts.push(typeof input === 'string' ? input : input.message),
+    showToast: (input) => {
+      state.shown = typeof input === 'string' ? { message: input } : input
+      toasts.push(state.shown.message)
+    },
+    dismissToast: (id) => {
+      if (state.shown?.id === id) state.shown = null
+    },
     contentChanged: () => {},
     refreshHome: async () => {},
     openSession: async () => {},
@@ -1255,6 +1269,422 @@ describe('a box stays on its page', () => {
     drag(host, boxes(host)[0]!, 50, 0)
     expect(started.edit.store.undoSnapshots()).toHaveLength(steps)
   }, 60_000)
+})
+
+describe('a box opened again', () => {
+  const inPage = ([x1, y1, x2, y2]: readonly number[]) =>
+    x1! >= -1e-6 && y1! >= -1e-6 && x2! <= 400 + 1e-6 && y2! <= 500 + 1e-6
+  const place = async (
+    started: StartedDoc,
+    host: HTMLElement,
+    text: string,
+    at: [number, number],
+  ) => {
+    await typeNewBox(host, text, at)
+    click(host, 'pdf-text-confirm')
+    await waitFor(() => !draftBox(host), 'the placed box')
+    drag(host, boxWithText(host, text)!, 0, 0)
+    return waitFor(() => draftBox(host), 'the box again')
+  }
+  const left = (box: HTMLElement) => Number.parseFloat(box.style.left)
+  const width = (box: HTMLElement) => Number.parseFloat(box.style.width)
+
+  it('moves up as it grows past the bottom, and is saved inside the page', async () => {
+    const started = await startDoc(await textPdf())
+    const { host, app, press } = mountEditor(started)
+    const text = 'note\nline two\nline three\nline four'
+    typeInto(await place(started, host, 'note', [40, 470]), text)
+    press('done')
+    await waitFor(() => app.mode === 'view', 'view mode')
+    const [box] = await savedBoxes(started.fake.saved[0]!)
+    expect(box!.text).toBe(text)
+    expect(inPage(box!.rect)).toBe(true)
+    // the text is what decides: all four lines are inside
+    expect(box!.rect[3] - box!.rect[1]).toBeGreaterThanOrEqual(4 * 14 * 1.2)
+  }, 120_000)
+
+  it('goes on fitting its text, unless its width was set by hand', async () => {
+    const started = await startDoc(await textPdf())
+    const { host } = mountEditor(started)
+    const opened = await place(started, host, 'note', [40, 200])
+    const was = width(opened)
+    typeInto(opened, 'note and a longer sentence')
+    expect(draftBox(host)!.getAttribute('wrap')).toBe('off')
+    expect(width(draftBox(host)!)).toBeGreaterThan(was * 3)
+    typeInto(draftBox(host)!, 'note')
+    drag(host, q(host, 'pdf-text-box-resize')!, 30, 0)
+    const set = width(draftBox(host)!)
+    click(host, 'pdf-text-confirm')
+    await waitFor(() => !draftBox(host), 'the box closed')
+    drag(host, boxWithText(host, 'note')!, 0, 0)
+    typeInto(await waitFor(() => draftBox(host), 'the box'), 'note and a longer sentence')
+    expect(draftBox(host)!.getAttribute('wrap')).toBe('soft')
+    expect(width(draftBox(host)!)).toBeCloseTo(set, 3)
+  }, 60_000)
+
+  it('stays at the right edge it was moved to until its text needs the room', async () => {
+    const started = await startDoc(await textPdf())
+    const { host } = mountEditor(started)
+    await placeBox(started, host, 'ab')
+    drag(host, boxes(host)[0]!, 900, 0)
+    const at = left(boxes(host)[0]!)
+    drag(host, boxes(host)[0]!, 0, 0)
+    const box = await waitFor(() => draftBox(host), 'the box')
+    expect(left(box)).toBeCloseTo(at, 3)
+    typeInto(box, 'ab with a good deal more text')
+    click(host, 'pdf-text-confirm')
+    await waitFor(() => !draftBox(host), 'the box closed')
+    const d = started.edit.store.getSnapshot().drawings[0]!.input
+    if (d.kind !== 'freetext') throw new Error('not a text box')
+    expect(inPage(d.rect)).toBe(true)
+    expect(d.rect[2] - d.rect[0]).toBeGreaterThan(5 * 14)
+  }, 60_000)
+})
+
+describe('the hand resting beside the pen', () => {
+  const send = (el: Element, type: string, id: number, kind: 'pen' | 'touch', x = 90, y = 90) =>
+    act(() => {
+      const e = new MouseEvent(type, { bubbles: true, cancelable: true, clientX: x, clientY: y })
+      Object.defineProperties(e, {
+        pointerId: { value: id },
+        pointerType: { value: kind },
+        isPrimary: { value: true },
+      })
+      el.dispatchEvent(e)
+    })
+  const PALM = 5
+  const PEN = 9
+
+  it('spoils neither a pen tap nor a pen drag, whichever touches first', async () => {
+    const started = await startDoc(await textPdf())
+    const { host } = mountEditor(started)
+    await placeBox(started, host, 'first')
+    const catcher = q(host, 'pdf-text-catcher-0')!
+    const rect = () => {
+      const d = started.edit.store.getSnapshot().drawings[0]!.input
+      return d.kind === 'freetext' ? d.rect : []
+    }
+    // the hand first: a drag of the box, then a tap on empty page
+    send(catcher, 'pointerdown', PALM, 'touch', 300, 400)
+    const x = rect()[0]!
+    const box = boxes(host)[0]!
+    send(box, 'pointerdown', PEN, 'pen', 0, 0)
+    send(box, 'pointermove', PEN, 'pen', 40, 0)
+    send(box, 'pointerup', PEN, 'pen', 40, 0)
+    expect(rect()[0]! - x).toBeCloseTo(40 / pageScale(host), 3)
+    send(catcher, 'pointerdown', PEN, 'pen', 90, 300)
+    send(catcher, 'pointerup', PEN, 'pen', 90, 300)
+    await waitFor(() => draftBox(host), 'the box of the pen tap')
+    // lifting the hand is not a tap: the box stays open
+    send(catcher, 'pointerup', PALM, 'touch', 300, 400)
+    await settle()
+    expect(draftBox(host)).not.toBeNull()
+    act(() => void started.edit.services.undo())
+    expect(draftBox(host)).toBeNull()
+
+    // the pen first, the hand put down and taken away by the system before it lifts
+    send(catcher, 'pointerdown', PEN, 'pen', 90, 300)
+    send(catcher, 'pointerdown', PALM, 'touch', 300, 400)
+    send(catcher, 'pointercancel', PALM, 'touch', 300, 400)
+    send(catcher, 'pointerup', PEN, 'pen', 90, 300)
+    await waitFor(() => draftBox(host), 'the box of the pen tap')
+  }, 60_000)
+})
+
+describe('page operations while a box is open', () => {
+  const pagesSheet = () => document.querySelector('[data-testid="pdf-pages-sheet"]')
+  const inDocument = (testId: string) =>
+    act(() => document.querySelector<HTMLElement>(`[data-testid="${testId}"]`)!.click())
+  const chooseOrganize = () => {
+    inDocument('editor-more-btn')
+    inDocument('editor-more-pdfEdit-pages')
+  }
+  const middle = (r: readonly number[]) => [(r[0]! + r[2]!) / 2, (r[1]! + r[3]!) / 2]
+
+  it('put the box in the document first, so it turns with its page', async () => {
+    const started = await startDoc(await textPdf())
+    const { host, app, press } = mountEditor(started)
+    await typeNewBox(host, 'note', [40, 400])
+    chooseOrganize()
+    await waitFor(pagesSheet, 'the organizer')
+    expect(draftBox(host)).toBeNull()
+    expect(pendingTexts(started)).toEqual(['note'])
+    const d = started.edit.store.getSnapshot().drawings[0]!.input
+    const before = middle(d.kind === 'freetext' ? d.rect : [])
+    inDocument('pdf-pages-pick-0')
+    inDocument('pdf-pages-rotate')
+    expect(started.edit.store.getSnapshot().rotations.get(0)).toBe(90)
+    press('done')
+    await waitFor(() => app.mode === 'view', 'view mode')
+    const [box] = await savedBoxes(started.fake.saved[0]!)
+    expect(box!.text).toBe('note')
+    expect(middle(box!.rect)[0]).toBeCloseTo(before[0]!, 0)
+    expect(middle(box!.rect)[1]).toBeCloseTo(before[1]!, 0)
+  }, 120_000)
+
+  it('delete the box with its page, and [Done] saves', async () => {
+    const started = await startDoc(await textPdf(2))
+    const { host, app, press } = mountEditor(started)
+    await typeNewBox(host, 'note', [40, 400])
+    chooseOrganize()
+    await waitFor(pagesSheet, 'the organizer')
+    inDocument('pdf-pages-pick-0')
+    inDocument('pdf-pages-delete')
+    expect([...started.edit.store.getSnapshot().deleted]).toEqual([0])
+    press('done')
+    await waitFor(() => app.mode === 'view', 'view mode')
+    expect((await PDFDocument.load(started.fake.saved[0]!)).getPageCount()).toBe(1)
+    expect(started.toasts.at(-1)).toBe(ko('savedNotice'))
+  }, 120_000)
+
+  it('ask before a margin with the box typed in it is removed', async () => {
+    const started = await startDoc(await textPdf())
+    const { host } = mountEditor(started)
+    act(
+      () =>
+        void started.edit.services.dispatch([
+          { op: 'setPageMargin', margin: { pageIndex: 0, side: 'right', amount: 200 } },
+        ]),
+    )
+    await typeNewBox(host, 'margin note', [440, 300])
+    chooseOrganize()
+    await waitFor(pagesSheet, 'the organizer')
+    inDocument('pdf-pages-margin')
+    const remove = () =>
+      document.querySelector<HTMLButtonElement>('[data-testid="pdf-ink-margin-remove"]')
+    await waitFor(() => remove() && !remove()!.disabled, 'Remove margin')
+    act(() => remove()!.click())
+    await waitFor(
+      () => document.querySelector('[data-testid="pdf-ink-margin-remove-message"]'),
+      'the question',
+    )
+    expect(pendingTexts(started)).toEqual(['margin note'])
+  }, 60_000)
+
+  it('wait for a text the document cannot take: the organizer stays closed and says why', async () => {
+    const started = await startDoc(await textPdf())
+    const { host } = mountEditor(started)
+    await typeNewBox(host, 'smile 😀')
+    chooseOrganize()
+    await waitFor(
+      () => started.toasts.at(-1) === ko('pdfTextCannotDraw', { chars: '😀' }),
+      'the refusal',
+    )
+    await settle()
+    expect(pagesSheet()).toBeNull()
+    expect(draftBox(host)?.value).toBe('smile 😀')
+    typeInto(draftBox(host)!, 'smile')
+    chooseOrganize()
+    await waitFor(pagesSheet, 'the organizer')
+    expect(pendingTexts(started)).toEqual(['smile'])
+  }, 60_000)
+
+  it('made past the organizer leave the box on its place, or take it with its page', async () => {
+    const started = await startDoc(await textPdf(2))
+    const { edit } = started
+    const { host, app, press } = mountEditor(started)
+    const rectNow = () => {
+      const d = edit.store.getSnapshot().drawings[0]!.input
+      if (d.kind !== 'freetext') throw new Error('not a text box')
+      return d.rect
+    }
+    // the same box in the document before the turn and open during it
+    await typeNewBox(host, 'note', [40, 400])
+    click(host, 'pdf-text-confirm')
+    await waitFor(() => pendingTexts(started).length === 1, 'the box')
+    act(() => void edit.services.dispatch([{ op: 'rotatePages', pages: [0], dir: 90 }]))
+    const turned = rectNow()
+    act(() => void edit.store.undo())
+    act(() => void edit.store.undo())
+    await typeNewBox(host, 'note', [40, 400])
+    act(() => void edit.services.dispatch([{ op: 'rotatePages', pages: [0], dir: 90 }]))
+    // typing goes on from where the box shows, the start of the line staying where it is
+    const { left } = draftBox(host)!.style
+    typeInto(draftBox(host)!, 'note and more')
+    expect(Number.parseFloat(draftBox(host)!.style.left)).toBeCloseTo(Number.parseFloat(left), 3)
+    typeInto(draftBox(host)!, 'note')
+    click(host, 'pdf-text-confirm')
+    await waitFor(() => pendingTexts(started).length === 1, 'the box')
+    rectNow().forEach((v, i) => expect(v).toBeCloseTo(turned[i]!, 0))
+
+    // no box opens on a page about to go, and the one open on it does not hold back the save
+    await typeNewBox(host, 'gone with its page', [40, 200])
+    act(() => void edit.services.dispatch([{ op: 'deletePage', pageIndex: 0 }]))
+    press('done')
+    await waitFor(() => app.mode === 'view', 'view mode')
+    expect((await PDFDocument.load(started.fake.saved[0]!)).getPageCount()).toBe(1)
+  }, 120_000)
+
+  it('leave no way to type on a page about to go', async () => {
+    const started = await startDoc(await textPdf(2))
+    const { host } = mountEditor(started)
+    pressTextTool(host)
+    act(() => void started.edit.services.dispatch([{ op: 'deletePage', pageIndex: 0 }]))
+    tap(host, 200, 300)
+    await waitFor(() => started.toasts.at(-1) === ko('pdfPagesDeletedHint'), 'the notice')
+    expect(draftBox(host)).toBeNull()
+  }, 60_000)
+})
+
+describe('closing with [Save]', () => {
+  /** The document in App's session controller, the person answering "save". */
+  async function controlled(started: StartedDoc) {
+    const { doc, s, state } = started
+    const controller = createMobileSessionController({
+      confirmUnsavedSwitch: async () => 'save',
+      saveCurrentDocument: (current) => doc.save!(current, false),
+    })
+    await controller.handleExternalOpenIntent({ session: s })
+    state.onDirty = (dirty) => controller.markDirty(dirty)
+    return controller
+  }
+
+  it('closes at once when the open box holds no change', async () => {
+    for (const at of [
+      [200, 300],
+      [60, 95],
+    ] as const) {
+      const started = await startDoc(await textPdf())
+      const { host } = mountEditor(started)
+      const controller = await controlled(started)
+      pressTextTool(host)
+      tap(host, at[0], at[1])
+      await waitFor(() => draftBox(host), 'the box')
+      expect(controller.getActive()?.dirty).toBe(true)
+      await act(async () => expect((await controller.closeActive()).switched).toBe(true))
+      expect(started.fake.saved).toHaveLength(0)
+    }
+  }, 60_000)
+})
+
+describe('one Undo too many', () => {
+  it('is taken back by Redo, with what was typed', async () => {
+    const started = await startDoc(await textPdf())
+    const { host, press } = mountEditor(started)
+    await placeBox(started, host, 'first')
+    await typeNewBox(host, 'a long note')
+    press('undo')
+    expect(draftBox(host)?.value).toBe('')
+    press('undo')
+    expect(draftBox(host)).toBeNull()
+    // even past the document's own last step
+    press('undo')
+    expect(pendingTexts(started)).toEqual([])
+    press('redo')
+    expect(pendingTexts(started)).toEqual(['first'])
+    expect(draftBox(host)).toBeNull()
+    press('redo')
+    expect(draftBox(host)?.value).toBe('')
+    press('redo')
+    expect(draftBox(host)?.value).toBe('a long note')
+    click(host, 'pdf-text-confirm')
+    await waitFor(() => pendingTexts(started).length === 2, 'the note')
+    expect(pendingTexts(started)).toEqual(['first', 'a long note'])
+  }, 60_000)
+
+  it('of a reopened box too, with the tool turned off meanwhile', async () => {
+    const started = await startDoc(await textPdf())
+    const { host, press } = mountEditor(started, 820)
+    await placeBox(started, host, 'abc')
+    drag(host, boxes(host)[0]!, 0, 0)
+    typeInto(await waitFor(() => draftBox(host), 'the box'), 'abc and more')
+    press('undo')
+    press('undo')
+    expect(draftBox(host)).toBeNull()
+    click(host, 'pdf-tool-eraser')
+    press('redo')
+    expect(draftBox(host)?.value).toBe('abc')
+    expect(q(host, 'pdf-text-bar')).not.toBeNull()
+    press('redo')
+    await settle()
+    expect(draftBox(host)?.value).toBe('abc and more')
+    expect(pendingTexts(started)).toEqual(['abc'])
+  }, 60_000)
+
+  it('is over once the document changed or another box was opened', async () => {
+    const started = await startDoc(await textPdf())
+    const { edit } = started
+    const { host, press } = mountEditor(started)
+    const undone = async () => {
+      await typeNewBox(host, 'typed')
+      press('undo')
+      press('undo')
+      expect(draftBox(host)).toBeNull()
+      expect(edit.services.canRedo()).toBe(true)
+    }
+    await undone()
+    act(() => void edit.services.dispatch([{ op: 'rotatePages', pages: [0], dir: 90 }]))
+    expect(edit.services.canRedo()).toBe(false)
+    press('redo')
+    expect(draftBox(host)).toBeNull()
+    await undone()
+    tap(host, 100, 200)
+    await waitFor(() => draftBox(host), 'another box')
+    press('undo')
+    expect(draftBox(host)).toBeNull()
+    press('redo')
+    expect(draftBox(host)).toBeNull()
+  }, 60_000)
+})
+
+describe('giving up a change the document cannot take', () => {
+  it('is offered by the refusal, touches nothing in the document, and Redo takes it back', async () => {
+    const started = await startDoc(await textPdf())
+    const { edit, state } = started
+    const { host, press } = mountEditor(started)
+    recorder.engine.validateTextEdits = async (_bytes, list) =>
+      list.map(() => ({ reason: 'not found' }) as never)
+    pressTextTool(host)
+    tap(host, 60, 95)
+    const box = await waitFor(() => draftBox(host), 'the edit box')
+    await settle()
+    for (const text of [
+      'Hello there World',
+      'Hello there big World',
+      'Hello there big wide World',
+    ]) {
+      typeInto(box, text)
+    }
+    await systemBack()
+    await waitFor(() => state.shown?.message === ko('pdfTextNoMatch'), 'the refusal')
+    // refused again and again, it is never dropped by itself
+    await systemBack()
+    await settle()
+    expect(draftBox(host)?.value).toBe('Hello there big wide World')
+
+    expect(state.shown?.action?.label).toBe(ko('pdfTextDiscard'))
+    act(() => state.shown!.action!.onPress())
+    expect(draftBox(host)).toBeNull()
+    expect(edit.store.hasEdits()).toBe(false)
+    expect(state.dirty).toBe(false)
+    expect(state.shown).toBeNull()
+
+    press('redo')
+    expect(draftBox(host)?.value).toBe('Hello there big wide World')
+    press('undo')
+    expect(draftBox(host)?.value).toBe('Hello there big World')
+  }, 60_000)
+
+  it('leaves the document closable', async () => {
+    const started = await startDoc(await textPdf())
+    const { host, app, press } = mountEditor(started)
+    await placeBox(started, host, 'first')
+    await typeNewBox(host, 'smile 😀')
+    press('done')
+    await waitFor(() => app.done === 1, '[Done]')
+    expect(app.mode).toBe('edit')
+    act(() => started.state.shown!.action!.onPress())
+    press('done')
+    await waitFor(() => app.mode === 'view', 'view mode')
+    expect((await savedBoxes(started.fake.saved[0]!)).map((b) => b.text)).toEqual(['first'])
+  }, 120_000)
+
+  it('is said to the person the way the rest of the screen speaks', () => {
+    // these two address the reader informally everywhere else
+    expect(translateMobile('es', 'pdfTextFailed')).toContain('Lo que escribiste')
+    expect(translateMobile('es', 'pdfTextFailed')).toContain('inténtalo')
+    expect(translateMobile('nl', 'pdfTextFailed')).not.toMatch(/\bu\b/)
+  })
 })
 
 describe('without a pointer', () => {

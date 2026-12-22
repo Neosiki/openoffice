@@ -15,6 +15,9 @@ export const ms = {
   pdfInkPagesMarginRemove: 'Buang jidar',
   pdfInkPagesRemoveAsk: 'Dalam jidar: {list}. Padam sekali dan kecilkan halaman?',
   pdfInkPagesRemoveConfirm: 'Padam dan kecilkan',
+  pdfInkPagesReplaceAsk:
+    'Dengan jidar baharu, ini berada di luar halaman: {list}. Padam dan tukar jidar?',
+  pdfInkPagesReplaceConfirm: 'Padam dan tukar',
   pdfInkPagesRemoveBlocked:
     'Jidar mengandungi item yang tidak boleh dipadam di sini ({list}), jadi jidar kekal.',
   pdfInkPagesListJoin: ', ',

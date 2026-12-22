@@ -7,13 +7,14 @@
 // reference unit is the PDF point at 100%, which is the view unit. Everything is mapped to PDF
 // user space through the page geometry at the end, rotation and /UserUnit included.
 //
-// Performance (spec S5): the sample arrays only grow by `push`; nothing copies every point of
-// the stroke on each pointer move.
+// Performance (spec S5): the sample arrays only grow by `push` while the pen moves; nothing
+// copies every point of the stroke on each pointer move.
 import {
   InkSmoother,
   isInkEngineReady,
   recognizeShape,
   simplifyStroke,
+  smoothStroke,
   straightLine,
   strokeOutline,
   type RecognizedShape,
@@ -60,7 +61,7 @@ export interface InkPenStyle {
  * smoothed when the stroke ends).
  */
 export class InkStrokeSession {
-  /** Smoothed samples [x, y, t, p, …] in view units, append-only. */
+  /** Smoothed samples [x, y, t, p, …] in view units; `finish` may change the last ones. */
   readonly smoothed: number[] = []
   /** Raw samples [x, y, t, p, …] as they came, append-only. */
   readonly raw: number[] = []
@@ -83,7 +84,7 @@ export class InkStrokeSession {
     this.add(sample, 'extend')
   }
 
-  /** The last sample (the last one again when null): the smoother lets the line reach the pen. */
+  /** The last sample (the last one again when null): the smoother ends the line right there. */
   finish(sample: InkSample | null): void {
     if (this.ended) return
     this.add(sample ?? this.last(), 'finish')
@@ -146,7 +147,9 @@ export class InkStrokeSession {
   /** The finished stroke's points [x, y, pressure, …] (smoothed now when the engine came late). */
   finalXyp(strength: SmoothingStrength, scale: number): number[] {
     if (this.smoother || this.raw.length <= 8 || !isInkEngineReady()) return this.xyp()
-    const out = smoothedOnce(this.raw, strength, scale)
+    const line = smoothStroke(this.raw, strength, 1 / Math.max(scale, 0.01))
+    const out: number[] = []
+    for (let i = 0; i + 3 < line.length; i += 4) out.push(line[i]!, line[i + 1]!, line[i + 3]!)
     return out.length >= 3 ? out : this.xyp()
   }
 
@@ -160,43 +163,17 @@ export class InkStrokeSession {
     this.pressures.push(p)
     if (!this.smoother) return
     try {
-      const fresh =
-        step === 'begin'
-          ? this.smoother.begin(sample.x, sample.y, t, p)
-          : step === 'extend'
-            ? this.smoother.extend(sample.x, sample.y, t, p)
-            : this.smoother.finish(sample.x, sample.y, t, p)
+      let fresh: Float64Array
+      if (step === 'finish') {
+        const end = this.smoother.finish(sample.x, sample.y, t, p)
+        this.smoothed.length -= end.replaced * 4
+        fresh = end.samples
+      } else fresh = this.smoother[step](sample.x, sample.y, t, p)
       for (let i = 0; i < fresh.length; i++) this.smoothed.push(fresh[i]!)
     } catch {
       // a sample the smoother refuses: the raw one is kept
     }
   }
-}
-
-function smoothedOnce(
-  raw: readonly number[],
-  strength: SmoothingStrength,
-  scale: number,
-): number[] {
-  const smoother = new InkSmoother(strength, { unitsPerPx: 1 / Math.max(scale, 0.01) })
-  const out: number[] = []
-  try {
-    const n = raw.length / 4
-    for (let i = 0; i < n; i++) {
-      const [x, y, t, p] = [raw[i * 4]!, raw[i * 4 + 1]!, raw[i * 4 + 2]!, raw[i * 4 + 3]!]
-      const fresh =
-        i === 0
-          ? smoother.begin(x, y, t, p)
-          : i === n - 1
-            ? smoother.finish(x, y, t, p)
-            : smoother.extend(x, y, t, p)
-      for (let j = 0; j + 3 < fresh.length; j += 4)
-        out.push(fresh[j]!, fresh[j + 1]!, fresh[j + 3]!)
-    }
-  } finally {
-    smoother.dispose()
-  }
-  return out
 }
 
 /** A view-space point list [x, y, …] mapped to PDF user space. */

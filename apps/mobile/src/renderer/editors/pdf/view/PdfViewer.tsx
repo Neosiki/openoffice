@@ -419,9 +419,25 @@ export const PdfViewer = forwardRef<PdfViewerHandle, PdfViewerProps>(function Pd
     const el = scrollRef.current
     const surface = viewportRef.current
     if (!el || !surface) return
-    /** A touch beside the pages while a pen writes (a palm; the page's own layer stops its own). */
+    // The pen's own touch: the first one after the pen came down (touches do not say which they
+    // are on Android). A layer that writes with the pen stops it there; one that gets this far
+    // is nobody's, and scrolls the page.
+    let penLanding = false
+    let penTouch: number | null = null
+    const onPointer = (e: PointerEvent) => {
+      if (e.pointerType !== 'pen') return
+      penLanding = e.type === 'pointerdown'
+      penTouch = null
+    }
+    const onAnyStart = (e: TouchEvent) => {
+      if (penLanding) penTouch = e.changedTouches[0]?.identifier ?? null
+      penLanding = false
+    }
+    /** A pen is down: its touch is left to the browser, any other (a palm) does nothing. */
     const heldByPen = (e: TouchEvent): boolean => {
       if (!penDownRef.current?.()) return false
+      const own = penTouch !== null && [...e.changedTouches].some((t) => t.identifier === penTouch)
+      if (own) return true
       if (e.cancelable) e.preventDefault()
       e.stopPropagation()
       return true
@@ -478,8 +494,9 @@ export const PdfViewer = forwardRef<PdfViewerHandle, PdfViewerProps>(function Pd
         if (travel > PAN_SLOP_PX || pinch.zooming) {
           pinch.panning = true
           const slop = travel > 0 ? Math.min(PAN_SLOP_PX, travel) / travel : 0
-          pinch.offsetX = -dx * slop
-          pinch.offsetY = -dy * slop
+          // on top of what a changed pair of fingers left
+          pinch.offsetX -= dx * slop
+          pinch.offsetY -= dy * slop
         }
       }
       if (!pinch.panning) return
@@ -546,11 +563,19 @@ export const PdfViewer = forwardRef<PdfViewerHandle, PdfViewerProps>(function Pd
       setFitWidth(false)
       setManualScale(clampScale(pinch.startScale * pinch.ratio))
     }
+    surface.addEventListener('pointerdown', onPointer, true)
+    surface.addEventListener('pointerup', onPointer, true)
+    surface.addEventListener('pointercancel', onPointer, true)
+    surface.addEventListener('touchstart', onAnyStart, { capture: true, passive: true })
     surface.addEventListener('touchstart', onStart, { passive: false })
     surface.addEventListener('touchmove', onMove, { passive: false })
     surface.addEventListener('touchend', onEnd)
     surface.addEventListener('touchcancel', onEnd)
     return () => {
+      surface.removeEventListener('pointerdown', onPointer, true)
+      surface.removeEventListener('pointerup', onPointer, true)
+      surface.removeEventListener('pointercancel', onPointer, true)
+      surface.removeEventListener('touchstart', onAnyStart, true)
       surface.removeEventListener('touchstart', onStart)
       surface.removeEventListener('touchmove', onMove)
       surface.removeEventListener('touchend', onEnd)

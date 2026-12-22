@@ -53,6 +53,7 @@ fn points(flat: &[f64]) -> Vec<Point> {
 #[wasm_bindgen]
 pub struct WasmSmoother {
     inner: Smoother,
+    replaced: usize,
 }
 
 #[wasm_bindgen]
@@ -61,6 +62,7 @@ impl WasmSmoother {
     pub fn new(strength_name: &str, units_per_px: f64) -> Result<WasmSmoother, JsValue> {
         Ok(Self {
             inner: Smoother::new(strength(strength_name)?, units_per_px),
+            replaced: 0,
         })
     }
 
@@ -73,7 +75,14 @@ impl WasmSmoother {
     }
 
     pub fn finish(&mut self, x: f64, y: f64, t: f64, pressure: f64) -> Vec<f64> {
-        flat(self.inner.finish(x, y, t, pressure))
+        let end = self.inner.finish(x, y, t, pressure);
+        self.replaced = end.replaced;
+        flat(end.points)
+    }
+
+    /// How many samples given out before the last `finish` replaced.
+    pub fn replaced(&self) -> usize {
+        self.replaced
     }
 
     pub fn predict(&mut self) -> Vec<f64> {

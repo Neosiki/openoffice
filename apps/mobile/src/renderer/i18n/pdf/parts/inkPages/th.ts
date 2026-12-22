@@ -15,6 +15,9 @@ export const th = {
   pdfInkPagesMarginRemove: 'เอาระยะขอบออก',
   pdfInkPagesRemoveAsk: 'ในระยะขอบมี: {list} ลบและย่อหน้าไหม',
   pdfInkPagesRemoveConfirm: 'ลบและย่อ',
+  pdfInkPagesReplaceAsk:
+    'เมื่อใช้ระยะขอบใหม่ รายการเหล่านี้จะอยู่นอกหน้า: {list} ลบและเปลี่ยนระยะขอบไหม',
+  pdfInkPagesReplaceConfirm: 'ลบและเปลี่ยน',
   pdfInkPagesRemoveBlocked: 'ในระยะขอบมีรายการที่ลบที่นี่ไม่ได้ ({list}) จึงคงระยะขอบไว้',
   pdfInkPagesListJoin: ', ',
   pdfInkPagesCountPen: 'ลายมือ: {n}',

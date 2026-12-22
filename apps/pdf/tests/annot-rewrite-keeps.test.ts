@@ -17,6 +17,8 @@ import {
   PDFString,
   decodePDFRawStream,
 } from 'pdf-lib'
+import { applyAnnotDeletesWithRewrites } from '../src/main/annot-delete'
+import { removedAnnotsLeftIn } from '../src/main/annot-leftovers'
 import { applySaveRequest } from '../src/main/save-pdf'
 import { readEditableAnnots } from '../src/main/read-editable-annots'
 import type { AnnotDeleteInput, DrawingInput, SavePdfRequest } from '../src/shared/ipc'
@@ -176,6 +178,40 @@ describe('the comment on a rewritten annotation', () => {
     expect(text).toContain('(7.10 cm \\(a\\)) Tj')
   })
 
+  it('does not become a comment on what is left of a measuring line cut by the eraser', async () => {
+    const { bytes } = await buildAnnotPdf([])
+    const saved = await applySaveRequest(
+      bytes,
+      request({
+        drawings: [
+          {
+            kind: 'measure',
+            pageIndex: 0,
+            color: RED,
+            width: 1,
+            from: [100, 300],
+            to: [300, 300],
+            label: '12.3 cm',
+          },
+        ],
+      }),
+    )
+    const [read] = (await readEditableAnnots(saved.bytes, [0]))[0]!.annots
+    const out = await applySaveRequest(
+      saved.bytes,
+      request({
+        annotDeletes: [del(read!.objNum, 'line', { rect: read!.rect, replaceKey: 'k' })],
+        drawings: [ink(300, 'k'), ink(310, 'k')],
+      }),
+    )
+    const annots = await readAnnots(out.bytes)
+    expect(annots.map((a) => [a.subtype, stringOf(a.dict, 'Contents')])).toEqual([
+      ['Ink', undefined],
+      ['Ink', undefined],
+    ])
+    expect(await everything(out.bytes)).not.toContain('12.3 cm')
+  })
+
   it('on a plain line of another app is not drawn as a label', async () => {
     const { bytes, objNums } = await buildAnnotPdf([
       {
@@ -261,6 +297,89 @@ describe('the popup of an annotation', () => {
       request({ annotDeletes: [del(objNums[0]!, 'note', { contents: 'note' })] }),
     )
     expect((await readAnnots(out.bytes)).map((a) => a.subtype)).toEqual(['Popup'])
+  })
+})
+
+describe('looking for what a delete left behind', () => {
+  const removed = (objNum: number, popupNum = 0) => ({
+    objNum,
+    popupNum,
+    subtype: 'ink' as const,
+  })
+  const file = (text: string) => Buffer.from(text, 'latin1')
+
+  it('takes a number for itself only, and finds the popup by its own', () => {
+    const bytes = file('%PDF-1.7\r\n112 0 obj\r\n<<>>\r\n7 0 obj <<>> 0 obj 30 0 objx 0 0 obj')
+    const asked = [removed(12), removed(2), removed(112), removed(5, 7), removed(30), removed(0)]
+    expect(removedAnnotsLeftIn(bytes, asked).map((r) => r.objNum)).toEqual([112, 5, 30])
+    expect(removedAnnotsLeftIn(file('4 0 obj'), [removed(4)])).toHaveLength(1)
+    expect(removedAnnotsLeftIn(file('4 0 ob'), [removed(4)])).toEqual([])
+  })
+
+  it('reads the file once, however many annotations went', () => {
+    const bytes = new Uint8Array(20 * 1024 * 1024)
+    // bytes that look like nothing, as compressed pictures do
+    for (let i = 0, x = 1; i < bytes.length; i++) bytes[i] = (x = (x * 48271) % 2147483647) >> 8
+    const asked = Array.from({ length: 3000 }, (_, i) => removed(1000 + i, 5000 + i))
+    const start = performance.now()
+    expect(removedAnnotsLeftIn(bytes, asked)).toEqual([])
+    expect(performance.now() - start).toBeLessThan(2000)
+  })
+
+  it('works on a file that keeps its annotations in object streams', async () => {
+    const built = await buildAnnotPdf([
+      { subtype: 'Square', rect: RECT, contents: 'SECRETCOMMENT', popup: true },
+    ])
+    const packed = await (await PDFDocument.load(built.bytes)).save({ useObjectStreams: true })
+    expect(Buffer.from(packed).includes('/ObjStm')).toBe(true)
+    const [square] = await readAnnots(packed)
+    const deletes = [del(square!.objNum, 'square')]
+    // PDFium, whose output is searched, unpacks every object it keeps
+    const stage = await applyAnnotDeletesWithRewrites(packed, deletes)
+    expect(Buffer.from(stage.bytes).includes('/ObjStm')).toBe(false)
+    expect(removedAnnotsLeftIn(stage.bytes, stage.removed)).toEqual(stage.removed)
+    const out = await applySaveRequest(packed, request({ annotDeletes: deletes }))
+    expect(await readAnnots(out.bytes)).toEqual([])
+    expect(await everything(out.bytes)).not.toContain('SECRET')
+  })
+})
+
+describe('a page whose /Annots is no array', () => {
+  const malformed = async () => {
+    const { bytes, objNums } = await buildAnnotPdf([
+      { subtype: 'Square', rect: RECT, contents: 'SECRETCOMMENT', popup: true },
+    ])
+    const doc = await PDFDocument.load(bytes)
+    const annot = doc.context.obj({ Type: 'Annot', Subtype: 'Square', Rect: RECT })
+    doc.addPage([612, 792]).node.set(N('Annots'), doc.context.register(annot))
+    doc.addPage([612, 792]).node.set(N('Annots'), doc.context.obj(7))
+    return { bytes: await doc.save({ useObjectStreams: false }), objNum: objNums[0]! }
+  }
+
+  it('does not stop a delete or a rewrite on another page', async () => {
+    const { bytes, objNum } = await malformed()
+    const deleted = await applySaveRequest(
+      bytes,
+      request({ annotDeletes: [del(objNum, 'square')] }),
+    )
+    expect(await readAnnots(deleted.bytes)).toEqual([])
+    expect(await everything(deleted.bytes)).not.toContain('SECRET')
+    const rewritten = await applySaveRequest(
+      bytes,
+      request({
+        annotDeletes: [del(objNum, 'square', { replaceKey: 'k' })],
+        drawings: [{ kind: 'rect', pageIndex: 0, color: RED, width: 3, rect: RECT, replaces: 'k' }],
+      }),
+    )
+    expect((await readAnnots(rewritten.bytes)).map((a) => a.subtype)).toEqual(['Popup', 'Square'])
+  })
+
+  it('can be written on', async () => {
+    const { bytes } = await malformed()
+    const drawings = [1, 2].map((pageIndex) => ({ ...ink(110), pageIndex }))
+    const out = await applySaveRequest(bytes, request({ drawings }))
+    const pages = await readEditableAnnots(out.bytes, [1, 2])
+    expect(pages.map((p) => p.annots.map((a) => a.type))).toEqual([['ink'], ['ink']])
   })
 })
 

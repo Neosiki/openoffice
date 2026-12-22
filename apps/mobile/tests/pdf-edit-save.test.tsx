@@ -290,7 +290,7 @@ async function startDoc(
     features: options.features,
   })
   docs.push(doc)
-  return { doc, fake, log, s, model, edit: doc.editSession }
+  return { doc, fake, log, s, model, host, edit: doc.editSession }
 }
 
 const roots: { root: Root; host: HTMLElement }[] = []
@@ -544,6 +544,19 @@ describe('save', () => {
     expect(fake.saved).toHaveLength(1)
     // the file is opened again in a new document
     await vi.waitFor(() => expect(log.reopened).toEqual([s]))
+  })
+
+  it('leaves it to the host to open a lost document again, where the host can', async () => {
+    const { doc, edit, log, s, host } = await startDoc(await textPdf(['Hello']))
+    // App's reopen: nothing when the person has gone home or to another document meanwhile
+    let asked = 0
+    host.reopen = async () => void (asked += 1)
+    edit.services.dispatch([rectOp()])
+    reopening.fails = true
+    expect(await doc.save!(docState(s), false)).toBe(true)
+    await vi.waitFor(() => expect(asked).toBe(1))
+    await new Promise((r) => setTimeout(r, 20))
+    expect(log.reopened).toEqual([])
   })
 
   it('groups pen strokes on a note page by that page’s own size', () => {

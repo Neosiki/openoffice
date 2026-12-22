@@ -22,7 +22,8 @@ export function draftDiffers(a: TextDraft, b: TextDraft): boolean {
 
 function withUserFields(draft: TextDraft, from: TextDraft): TextDraft {
   const next: Record<string, unknown> = { ...draft }
-  for (const k of USER_FIELDS) {
+  // the page `at` was taken on goes with it
+  for (const k of [...USER_FIELDS, 'geom']) {
     if (k in from) next[k] = (from as unknown as Fields)[k]
     else delete next[k]
   }
@@ -43,6 +44,7 @@ export interface DraftHistory {
   /** The draft one step back or forward; null when there is none. */
   undo(now: TextDraft): TextDraft | null
   redo(now: TextDraft): TextDraft | null
+  canRedo(): boolean
   /** Another box was opened, or none is open. */
   clear(): void
 }
@@ -90,5 +92,6 @@ export function createDraftHistory(now: () => number = () => Date.now()): DraftH
       typing = null
       return withUserFields(current, next)
     },
+    canRedo: () => future.length > 0,
   }
 }

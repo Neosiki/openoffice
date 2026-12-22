@@ -6,7 +6,8 @@
 // Also here: the pen's side button / eraser end turns that pen into an eraser while held
 // (`isPenEraserSignal`, `PointerDecision.eraser`, `router.move`; on Android the app reports the
 // held side button itself, `NATIVE_PEN_ERASER_EVENT`), a tool may let fingers draw
-// even after a pen (`fingerAlwaysDraws`), and two/three-finger taps undo/redo
+// even after a pen (`fingerAlwaysDraws`), a finger's press that ends when a second finger lands
+// anywhere on the pages (`claimFinger`), and two/three-finger taps undo/redo
 // (`createFingerTapRecognizer` for the logic, `attachFingerTapGestures` to wire it up).
 
 /** localStorage key of the remembered pen state (device only, never in a document). */
@@ -217,6 +218,7 @@ export function createPenInputRouter(options: PenInputRouterOptions = {}): PenIn
   const nativeEraser = options.nativeEraser ?? nativePenEraserActive
   // start listening now, so a state the app sends before the first pen down is not missed
   if (!options.nativeEraser) listenNativePenEraser()
+  listenPageFingers()
   /** The web signal or the app's state; only ever asked for pen pointers. */
   const penErases = (input: PenButtons, pointerType: string) =>
     isPenEraserSignal({ ...input, pointerType }) || nativeEraser()
@@ -419,6 +421,62 @@ export function createFingerTapRecognizer(options: FingerTapOptions = {}): Finge
       if (session) session.valid = false
       if (fingers.size === 0) session = null
     },
+  }
+}
+
+// ── a finger's press, until a second finger lands ───────────────────────────
+// Two fingers zoom, scroll or tap for undo, and they never land together: the first one begins
+// what a single finger does. The router tells the layer the second finger lands on, which may be
+// another page's, or none (between two pages). So a layer claims its finger here and hears of any
+// other finger, or pen, on the pages.
+
+/** Where fingers belong together: the PDF pages, the zoom writing strip, the slide. */
+const PAGE_AREA = '.m-pdf-viewport, .m-pdf-zoom-area, .mobile-pptx-stage'
+
+/** How far (CSS px) a finger may move and still be part of a two-finger tap. */
+export const FINGER_SLOP_PX = DEFAULT_FINGER_TAP_OPTIONS.maxMovePx
+
+const pageFingers = new Set<number>()
+const claims = new Map<number, () => void>()
+let pageFingersListening = false
+
+function listenPageFingers() {
+  if (pageFingersListening || typeof window === 'undefined') return
+  pageFingersListening = true
+  const listen = { capture: true, passive: true } as const
+  window.addEventListener(
+    'pointerdown',
+    (e) => {
+      if (e.pointerType !== 'touch' && e.pointerType !== 'pen') return
+      if (!(e.target instanceof Element) || !e.target.closest(PAGE_AREA)) return
+      if (e.pointerType === 'touch') {
+        // a primary touch is the first on the screen: one still listed lost its release
+        if (e.isPrimary) pageFingers.clear()
+        pageFingers.add(e.pointerId)
+      }
+      for (const [id, taken] of [...claims]) {
+        if (id === e.pointerId) continue
+        claims.delete(id)
+        taken()
+      }
+    },
+    listen,
+  )
+  const gone = (e: PointerEvent) => void pageFingers.delete(e.pointerId)
+  window.addEventListener('pointerup', gone, listen)
+  window.addEventListener('pointercancel', gone, listen)
+}
+
+/**
+ * A finger starts something on a page. `taken` is called once when another finger or a pen comes
+ * down on the pages: take back what this one began. Null when another finger is there already
+ * (this one starts nothing). Call the returned function when the press ends.
+ */
+export function claimFinger(pointerId: number, taken: () => void): (() => void) | null {
+  for (const id of pageFingers) if (id !== pointerId) return null
+  claims.set(pointerId, taken)
+  return () => {
+    if (claims.get(pointerId) === taken) claims.delete(pointerId)
   }
 }
 

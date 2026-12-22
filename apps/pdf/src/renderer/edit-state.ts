@@ -236,8 +236,11 @@ export interface EditSnapshot {
     subtracts exactly this instead of wiping all edit state, so anything the user did
     while the write was in flight stays pending on the reloaded document. */
 export interface SavedSnapshot {
-  markupIds: Set<string>
+  /** Pending text markups as they were sent */
+  markupsWritten: LocalMarkup[]
   annotDeleteIds: Set<string>
+  /** Pending deletes this save did (not the rewrites it had to skip): what they held is gone */
+  annotDeletesWritten: LocalAnnotDelete[]
   /** Pending moves of saved annotations this save took along, and the ones it did (not the
       ones it skipped): later changes of the same annotations start from there */
   annotMoveIds: Set<string>

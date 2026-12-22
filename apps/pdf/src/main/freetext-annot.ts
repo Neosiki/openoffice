@@ -29,10 +29,18 @@ import {
   PDFString,
 } from 'pdf-lib'
 import type { PDFDocument, PDFObject, PDFPage } from 'pdf-lib'
-import { appendAnnot, pdfDateString, pdfTextOf, setRewriteText, stringAsRead } from './annot-write'
+import {
+  annotsOf,
+  appendAnnot,
+  pdfDateString,
+  pdfTextOf,
+  setRewriteText,
+  stringAsRead,
+} from './annot-write'
 import { fontCoversText, mappedGlyph } from './font-cmap'
 import { isTruetype } from './font-locate'
 import { identityCffCharset, subsetTtf } from './font-subset'
+import { visibleBoxOf } from './page-margin'
 import { canDrawText, fallbackFontFor, loadEditFont, visualLine } from './text-edit'
 import { wrapTextMeasured } from '../renderer/text-wrap'
 import { fnv1a64Hex } from '../shared/ink-fingerprint'
@@ -384,13 +392,28 @@ function missingHeight(lineCount: number, fontSize: number, height: number): num
   return round2(text + 2 * FREETEXT_PADDING_PT - height)
 }
 
-/** The rect grown by `extra` on the side that is the bottom on screen for the page's rotation */
-function grownDown(rect: readonly number[], rotate: number, extra: number): number[] {
-  const [x1, y1, x2, y2] = rect as [number, number, number, number]
-  if (rotate === 90) return [x1, y1, round2(x2 + extra), y2]
-  if (rotate === 180) return [x1, y1, x2, round2(y2 + extra)]
-  if (rotate === 270) return [round2(x1 - extra), y1, x2, y2]
-  return [x1, round2(y1 - extra), x2, y2]
+/**
+ * The rect grown by `extra` on the side that is the bottom on screen for the page's rotation.
+ * Lines below the page's edge would be lost, so a box that passes it moves up, as far as the
+ * top of the page lets it.
+ */
+function grownDown(rect: readonly number[], rotate: number, extra: number, page: PDFPage) {
+  const axis = rotate % 180 === 0 ? 1 : 0
+  /** Which way is down on screen along that axis */
+  const down = rotate === 90 || rotate === 180 ? 1 : -1
+  const out = [...rect]
+  out[axis + (down > 0 ? 2 : 0)]! += down * extra
+  const box = visibleBoxOf(page)
+  if (box) {
+    const start = out[axis]! - box[axis]!
+    const end = box[axis + 2]! - out[axis + 2]!
+    // the free space beyond the box's shown bottom (below 0: how far it sticks out) and top
+    const [below, above] = down > 0 ? [end, start] : [start, end]
+    const up = Math.max(0, Math.min(-below, above))
+    out[axis]! -= down * up
+    out[axis + 2]! -= down * up
+  }
+  return out.map(round2)
 }
 
 /** The appearance's content stream: the laid-out lines, top to bottom */
@@ -501,7 +524,7 @@ export async function writeFreeTextAnnots(
     }
     const lines = layoutLines(d, face, shown()[0])
     const extra = missingHeight(lines.length, d.fontSize, shown()[1])
-    if (extra > 0) rect = grownDown(rect, rotate, extra)
+    if (extra > 0) rect = grownDown(rect, rotate, extra, page)
     const [vw, vh] = shown()
     const matrix = ROTATION_MATRIX[rotate]
     const ap = ctx.stream(appearanceOps(d, face, syntheticBold, lines, vw, vh), {
@@ -632,8 +655,8 @@ export function parseDefaultAppearance(da: string | undefined): FreeTextDaStyle 
 }
 
 function ownStyle(dict: PDFDict): FreeTextOwnStyle | null {
-  const gen = dict.lookupMaybe(PDFName.of(GENOFFICE_INK_KEYS.text), PDFDict)
-  if (!gen || numberOf(gen.lookup(PDFName.of('V'))) !== 1) return null
+  const gen = dict.lookup(PDFName.of(GENOFFICE_INK_KEYS.text))
+  if (!(gen instanceof PDFDict) || numberOf(gen.lookup(PDFName.of('V'))) !== 1) return null
   const fontName = gen.lookup(PDFName.of('Font'))
   const font = fontName instanceof PDFName ? FONT_ID_OF[fontName.decodeText()] : undefined
   const bold = gen.lookup(PDFName.of('Bold'))
@@ -653,13 +676,13 @@ function ownStyle(dict: PDFDict): FreeTextOwnStyle | null {
 export function readFreeTextAnnots(pdfDoc: PDFDocument, pageIndex: number): SavedFreeTextAnnot[] {
   const page = pdfDoc.getPages()[pageIndex]
   if (!page) return []
-  const annots = page.node.lookupMaybe(PDFName.of('Annots'), PDFArray)
+  const annots = annotsOf(page)
   if (!annots) return []
   const entries: { ref: PDFRef | null; dict: PDFDict }[] = []
   for (let i = 0; i < annots.size(); i++) {
     const raw = annots.get(i)
-    const dict = pdfDoc.context.lookupMaybe(raw, PDFDict)
-    if (dict) entries.push({ ref: raw instanceof PDFRef ? raw : null, dict })
+    const dict = pdfDoc.context.lookup(raw)
+    if (dict instanceof PDFDict) entries.push({ ref: raw instanceof PDFRef ? raw : null, dict })
   }
   const repliedTo = new Set<number>()
   for (const { dict } of entries) {
@@ -671,8 +694,9 @@ export function readFreeTextAnnots(pdfDoc: PDFDocument, pageIndex: number): Save
     if (!ref) continue
     const subtype = dict.lookup(PDFName.of('Subtype'))
     if (!(subtype instanceof PDFName) || subtype.decodeText() !== 'FreeText') continue
-    const rectArr = dict.lookupMaybe(PDFName.of('Rect'), PDFArray)
-    const nums = rectArr?.asArray().map((v) => numberOf(pdfDoc.context.lookup(v)) ?? NaN) ?? []
+    const rectArr = dict.lookup(PDFName.of('Rect'))
+    if (!(rectArr instanceof PDFArray)) continue
+    const nums = rectArr.asArray().map((v) => numberOf(pdfDoc.context.lookup(v)) ?? NaN)
     if (nums.length !== 4 || !nums.every(Number.isFinite)) continue
     const [x1, y1, x2, y2] = nums as [number, number, number, number]
     const item: SavedFreeTextAnnot = {

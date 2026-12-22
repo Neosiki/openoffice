@@ -40,6 +40,7 @@ import { inkOutlineFromWidths } from '../../../../../../../../pdf/src/renderer/i
 import {
   editTextBoxOps,
   moveTextBoxOps,
+  textBoxEditView,
   type TextBoxItem,
 } from '../../../../../../../../pdf/src/renderer/ink/ink-textbox'
 import type { DrawingInput } from '../../../../../../../../pdf/src/shared/ipc'
@@ -114,6 +115,8 @@ export const keepsBoxes = (m: Affine): boolean => keepsAxes(m) || (near(m[0], 0)
 export interface LassoPage {
   readonly pageIndex: number
   readonly geom: PageGeom
+  /** The page's unsaved turn, clockwise degrees (already in `geom`). */
+  readonly pendingRotation: number
   /** The ink layer's stroke list (`strokesOn`): pending and saved strokes and shapes. */
   readonly strokes: readonly InkStrokeItem[]
   /** The page's annotation text boxes as shown (pending, and saved ones left in place). */
@@ -227,10 +230,15 @@ export function selectionBounds(sel: LassoSelection, geom: PageGeom): ViewBox | 
   return Number.isFinite(x0) ? { x0, y0, x1, y1 } : null
 }
 
-/** The shift nearest to `shift` that keeps lo..hi inside 0..size (or covering it, when longer). */
+/**
+ * The shift nearest to `shift` that keeps lo..hi inside 0..size (or covering it, when longer).
+ * What sticks out already may stay where it is or come in, but not go further out.
+ */
 function shiftInside(lo: number, hi: number, size: number, shift: number): number {
   const room = size - (hi - lo)
-  return Math.min(Math.max(lo + shift, Math.min(0, room)), Math.max(0, room)) - lo
+  const least = Math.min(0, room, lo)
+  const most = Math.max(0, room, lo)
+  return Math.min(Math.max(lo + shift, least), most) - lo
 }
 
 /**
@@ -354,12 +362,26 @@ function savedShape(a: SavedShapeRead, dx: number, dy: number): DrawingInput {
   }
 }
 
+/**
+ * The rect a text box is written again with. Text is written upright on the page as shown, but a
+ * saved box under an unsaved quarter turn still lies on its side: its own rect would be a narrow
+ * column of broken lines (textBoxEditView).
+ */
+function writtenRect(b: TextBoxItem, page: LassoPage): Rect {
+  if (b.source.kind !== 'saved' || page.pendingRotation % 180 === 0) return [...b.rect] as Rect
+  const v = textBoxEditView(b, page.geom, page.pendingRotation)
+  return normRect([
+    ...viewToPdf(page.geom, v.x, v.y),
+    ...viewToPdf(page.geom, v.x + v.w, v.y + v.h),
+  ])
+}
+
 /** A text box as a `freetext` drawing (where it shows now, in its style). */
-function boxDrawing(b: TextBoxItem): FreeTextDrawing {
+function boxDrawing(b: TextBoxItem, page: LassoPage): FreeTextDrawing {
   return {
     kind: 'freetext',
     pageIndex: b.pageIndex,
-    rect: [...b.rect] as Rect,
+    rect: writtenRect(b, page),
     text: b.text,
     fontSize: b.style.fontSize,
     color: [...b.style.color] as Rgb,
@@ -665,7 +687,7 @@ function planChange(page: LassoPage, sel: LassoSelection, change: Change): Lasso
         select.push({ keys: [b.key] })
         continue
       }
-      const next = mapDrawing(boxDrawing(b), f, mapOpts) as FreeTextDrawing
+      const next = mapDrawing(boxDrawing(b, page), f, mapOpts) as FreeTextDrawing
       const edit = editTextBoxOps(b, {
         text: b.text,
         rect: next.rect,
@@ -681,7 +703,7 @@ function planChange(page: LassoPage, sel: LassoSelection, change: Change): Lasso
       }
       const edit = editTextBoxOps(b, {
         text: b.text,
-        rect: b.rect,
+        rect: writtenRect(b, page),
         style: { ...b.style, color: [...change.style.color] as Rgb },
       })
       pushBoxEdit(edit, b)
@@ -777,7 +799,7 @@ export function copySelection(page: LassoPage, sel: LassoSelection): LassoClip {
       drawings.push(savedShape(annot, move?.[0] ?? 0, move?.[1] ?? 0))
     }
   }
-  for (const b of sel.boxes) drawings.push(boxDrawing(b))
+  for (const b of sel.boxes) drawings.push(boxDrawing(b, page))
   return { drawings: drawings.map(detached), geom: page.geom }
 }
 

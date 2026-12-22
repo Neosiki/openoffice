@@ -10,6 +10,7 @@ import {
   type PDFObject,
 } from 'pdf-lib'
 import type { RemovedAnnot } from './annot-delete'
+import { annotsOf } from './annot-write'
 
 /**
  * An annotation taken off its page stays in the file for as long as anything else points
@@ -152,6 +153,35 @@ const LEFT_AS_BEFORE: ReadonlySet<RemovedAnnot['subtype']> = new Set([
   'note',
 ])
 
+const OBJ_HEAD = [...' 0 obj'].map((char) => char.charCodeAt(0))
+/** By the byte under the end of OBJ_HEAD: how far it can move before it could match again */
+const OBJ_SKIP = new Uint8Array(256).fill(OBJ_HEAD.length)
+OBJ_HEAD.slice(0, -1).forEach((byte, i) => (OBJ_SKIP[byte] = OBJ_HEAD.length - 1 - i))
+
+/**
+ * Which of the `wanted` object numbers the file defines, in one pass however many are asked.
+ * For PDFium's output only: it writes every object plainly as "N 0 obj", those that came in
+ * an object stream too. The phone's Buffer stand-in searches byte by byte, hence the skips.
+ */
+function definedIn(bytes: Uint8Array, wanted: ReadonlySet<number>): Set<number> {
+  const found = new Set<number>()
+  const last = OBJ_HEAD.length - 1
+  for (let end = last; end < bytes.length; end += OBJ_SKIP[bytes[end]!]!) {
+    let back = last
+    while (back >= 0 && bytes[end - last + back] === OBJ_HEAD[back]) back--
+    if (back >= 0) continue
+    // the whole number before it: "112 0 obj" is not object 12
+    let objNum = 0
+    for (let i = end - last - 1, unit = 1; i >= 0; i--, unit *= 10) {
+      const digit = bytes[i]! - 0x30
+      if (digit < 0 || digit > 9) break
+      objNum += digit * unit
+    }
+    if (wanted.has(objNum)) found.add(objNum)
+  }
+  return found
+}
+
 /**
  * The removed annotations of which PDFium's save kept something: it writes only what the
  * document reaches, so a removed annotation still in there has something pointing at it.
@@ -161,16 +191,11 @@ export function removedAnnotsLeftIn(
   bytes: Uint8Array,
   removed: readonly RemovedAnnot[],
 ): RemovedAnnot[] {
-  const file = Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength)
-  const has = (objNum: number): boolean => {
-    if (objNum <= 0) return false
-    const head = `${objNum} 0 obj`
-    for (let at = file.indexOf(head); at >= 0; at = file.indexOf(head, at + 1)) {
-      if (at === 0 || file[at - 1]! < 0x30 || file[at - 1]! > 0x39) return true
-    }
-    return false
-  }
-  return removed.filter((r) => !LEFT_AS_BEFORE.has(r.subtype) && (has(r.objNum) || has(r.popupNum)))
+  const asked = removed.filter((r) => !LEFT_AS_BEFORE.has(r.subtype))
+  const numbers = new Set(asked.flatMap((r) => [r.objNum, r.popupNum]).filter((n) => n > 0))
+  if (numbers.size === 0) return []
+  const left = definedIn(bytes, numbers)
+  return asked.filter((r) => left.has(r.objNum) || left.has(r.popupNum))
 }
 
 /** Only the popup: an ordinary delete keeps the answers of other people (spec S13). */
@@ -201,7 +226,7 @@ export function settleRemovedAnnots(
   // an object number can only be trusted while nothing on a page answers to it
   const listed = new Set<number>()
   for (const page of doc.getPages()) {
-    for (const entry of page.node.lookupMaybe(N('Annots'), PDFArray)?.asArray() ?? []) {
+    for (const entry of annotsOf(page)?.asArray() ?? []) {
       if (entry instanceof PDFRef) listed.add(entry.objectNumber)
     }
   }
@@ -212,7 +237,8 @@ export function settleRemovedAnnots(
   const structParents: number[] = []
   for (const { objNum, popupNum, subtype, replaceKey } of removed) {
     const old = listed.has(objNum) ? undefined : dictAt(objNum)
-    const isOld = old?.lookupMaybe(N('Subtype'), PDFName)?.decodeText().toLowerCase() === subtype
+    const name = old?.lookup(N('Subtype'))
+    const isOld = name instanceof PDFName && name.decodeText().toLowerCase() === subtype
     const popup = dictAt(popupNum)
     const parent = popup?.get(N('Parent'))
     const isPopup =

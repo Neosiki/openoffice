@@ -15,6 +15,9 @@ export const en = {
   pdfInkPagesMarginRemove: 'Remove margin',
   pdfInkPagesRemoveAsk: 'In the margin: {list}. Delete them and shrink the page?',
   pdfInkPagesRemoveConfirm: 'Delete and shrink',
+  pdfInkPagesReplaceAsk:
+    'With the new margin, these end up off the page: {list}. Delete them and change the margin?',
+  pdfInkPagesReplaceConfirm: 'Delete and change',
   pdfInkPagesRemoveBlocked:
     'The margin holds items that cannot be deleted here ({list}), so it stays.',
   pdfInkPagesListJoin: ', ',

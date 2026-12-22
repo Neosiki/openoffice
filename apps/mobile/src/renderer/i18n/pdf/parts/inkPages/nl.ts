@@ -15,6 +15,9 @@ export const nl = {
   pdfInkPagesMarginRemove: 'Marge verwijderen',
   pdfInkPagesRemoveAsk: 'In de marge: {list}. Mee verwijderen en de pagina verkleinen?',
   pdfInkPagesRemoveConfirm: 'Verwijderen en verkleinen',
+  pdfInkPagesReplaceAsk:
+    'Met de nieuwe marge valt dit buiten de pagina: {list}. Verwijderen en de marge wijzigen?',
+  pdfInkPagesReplaceConfirm: 'Verwijderen en wijzigen',
   pdfInkPagesRemoveBlocked:
     'In de marge staan items die hier niet kunnen worden verwijderd ({list}), dus de marge blijft.',
   pdfInkPagesListJoin: ', ',
