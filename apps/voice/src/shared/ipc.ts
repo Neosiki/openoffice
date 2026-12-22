@@ -351,7 +351,8 @@ export interface VoiceApi {
   stopHearing(): Promise<void>
   hearAgain(language: string): Promise<void>
   onHearing(handler: (state: HearingState) => void): Stop
-  onHeard(handler: (heard: { again: boolean; record: HeardRecord }) => void): Stop
+  /** `run`: the result the record is a part of, which may not be the one that is shown. */
+  onHeard(handler: (heard: { again: boolean; record: HeardRecord; run: string }) => void): Stop
 
   models(): Promise<ModelsState>
   getModels(): Promise<ModelsResult>

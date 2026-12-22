@@ -41,7 +41,8 @@ import { last, Listeners, sameParts, sameStamp, those } from './small'
 export type NoteKey = { path: string } | { session: string }
 
 interface DocEvents<Code extends string> {
-  record: [HeardFile, HeardRecord]
+  /** `run`: the result it is a part of. It says nothing about any other. */
+  record: [HeardFile, HeardRecord, run: string]
   hearing: [NoteHearing<Code>]
   /** The note was put together anew, with other sound: load it again. */
   reloaded: []
@@ -701,7 +702,8 @@ export class NoteDoc<Code extends string = string> extends Listeners<DocEvents<C
       this.saved = this.withNews(this.saved)
       this.edited = this.edited && this.withNews(this.edited)
     }
-    this.emit('record', file, record)
+    const heard = file === 'redo.json' ? this.redo : this.heard
+    if (heard) this.emit('record', file, record, heard.run)
   }
 
   /** With everything that was heard by now, which a page may not have seen yet. */

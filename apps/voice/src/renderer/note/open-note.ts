@@ -275,7 +275,7 @@ export class OpenNote {
     this.redo = null
   }
 
-  heardRecord(record: HeardRecord, again: boolean): void {
+  heardRecord(record: HeardRecord, again: boolean, run: string): void {
     if (again) {
       // It was begun anew, perhaps after it had failed: nothing of the old one counts.
       const begins = record.kind === 'start'
@@ -283,11 +283,16 @@ export class OpenNote {
       this.redo = addRecord(begins ? null : this.redo, record)
       return this.takeRedo()
     }
-    const before = this.heard
-    const heard = addRecord(before, record)
-    if (before !== null && before === this.again) this.again = heard
+    const isAgain = this.again?.run === run
+    const heard = addRecord(
+      isAgain ? this.again : this.first?.run === run ? this.first : null,
+      record,
+    )
+    if (!heard) return
+    if (isAgain) this.again = heard
     else this.first = heard
-    if (heard) absorbHeard(this.history, heard)
+    // The app does the same with the text it keeps, whichever that is.
+    absorbHeard(this.history, heard)
     this.show()
   }
 

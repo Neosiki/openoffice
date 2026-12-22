@@ -229,11 +229,12 @@ export class VoiceDocument implements NoteBookForAi {
         this.redo = addRecord(begins ? null : this.redo, record)
         return this.takeRedo()
       }
-      const before = this.heard
-      const heard = addRecord(before, record)
-      if (before !== null && before === this.again) this.again = heard
+      // One that the note goes on with, or the redo that was taken, whichever text is shown.
+      const { heard } = doc
+      if (!heard) return
+      if (this.again?.run === heard.run) this.again = heard
       else this.first = heard
-      if (heard && this.history) absorbHeard(this.history, heard)
+      if (this.history) absorbHeard(this.history, heard)
       this.showNote()
     })
     doc.on('reloaded', () => {
