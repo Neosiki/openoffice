@@ -36,10 +36,6 @@ fn lets_only_a_persons_wishes_through() {
         event(json!({ "type": "discard-and-finish", "confirmFromMs": 7 })).unwrap(),
         json!({ "type": "discard-and-finish", "confirmFromMs": 7 })
     );
-    assert_eq!(
-        event(json!({ "type": "notices-seen", "notices": ["no-sound"] })).unwrap(),
-        json!({ "type": "notices-seen", "notices": ["no-sound"] })
-    );
     // Without the time it answers no question, so it must not reach the core.
     assert!(event(json!({ "type": "discard-and-finish" })).is_err());
     for system in ["system-ending", "interrupted", "app-left", "lost"] {

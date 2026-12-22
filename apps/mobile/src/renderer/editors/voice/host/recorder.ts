@@ -51,8 +51,6 @@ export class RecordingDesk {
   private cutAtMs: number | null = null
   /** What the recorder has told and nobody has shown yet, the latest of each kind. */
   private readonly untold = new Map<RecorderNotice['type'], RecorderNotice>()
-  /** What the recorder knows to have been seen. */
-  private seen: readonly RecorderNotice['type'][] = []
   private screens = 0
 
   constructor(
@@ -169,14 +167,12 @@ export class RecordingDesk {
     return null
   }
 
-  /** The person sees the recording screen, and with it all that stands now. */
-  sawStanding(): void {
-    const { standing } = this
-    for (const type of standing) this.untold.delete(type)
-    const isNews = standing.some((type) => !this.seen.includes(type))
-    this.seen = standing
-    if (!isNews) return
-    this.bridge.send({ type: 'notices-seen', notices: standing }).catch(() => (this.seen = []))
+  /**
+   * The recording screen is lit, and with it all that stands now: no toast says it again. Whether
+   * somebody looks at it nobody knows, so the recorder still posts it when the app is left.
+   */
+  shownStanding(): void {
+    for (const type of this.standing) this.untold.delete(type)
   }
 
   private get standing(): readonly RecorderNotice['type'][] {

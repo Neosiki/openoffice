@@ -128,7 +128,7 @@ describe('voice notes in the Android project', () => {
     expect(ended).toMatch(/else -> said\(R\.string\.ieum_voice_open_app,/)
   })
 
-  it('posts what still holds when the app is left, but not what was posted or seen', () => {
+  it('posts what still holds when the app is left, but not what was posted before', () => {
     const service = kotlin('VoiceRecorderService')
     expect(service).toMatch(
       /private fun appLeft\(\) \{\s+inFront = false[\s\S]*?hands\.post \{ running\.tellStanding\(\) \}/,
@@ -138,18 +138,21 @@ describe('voice notes in the Android project', () => {
     expect(service).toContain('override fun onTaskRemoved(rootIntent: Intent?) = appLeft()')
     expect(service).toContain('override fun onCallbackDied(callback: IVoiceWatcher) = appLeft()')
     expect(service).toContain(
-      'standing().filter { it.getString("type") !in known }.forEach(::alert)',
+      'standing().filter { it.getString("type") !in posted }.forEach(::alert)',
     )
-    expect(service).toContain('known.retainAll(types)')
+    expect(service).toContain('posted.retainAll(types)')
   })
 
-  it('names what the recording screen has shown alike on both phones, and keeps it from the core', () => {
+  it('takes a notice for posted on both phones only when it was, not when a screen showed it', () => {
     const swift = read(PLUGIN, 'ios/Voice/Sources/IeumVoice/VoiceRecorder.swift')
-    expect(read(PLUGIN, 'src/recorder.rs')).toContain('"type": "notices-seen", "notices": notices')
-    expect(kotlin('VoiceRecorderService')).toContain('const val NOTICES_SEEN = "notices-seen"')
-    expect(kotlin('VoiceRecorderService')).toMatch(/NOTICES_SEEN -> \{[^}]*\}\s+return\s+\}/)
-    expect(swift).toMatch(/case "notices-seen":[\s\S]*?known\.formUnion\([\s\S]*?return true/)
-    expect(swift).toContain('notices.filter { !known.contains(')
+    expect(swift).toContain('notices.filter { !posted.contains(')
+    expect(swift).toContain('posted.formIntersection(standing)')
+    // The one place that adds to it is the one that posts.
+    expect(swift.match(/posted\.(insert|formUnion)|posted = /g)).toEqual(['posted.insert'])
+    expect(swift).toMatch(/posted\.insert\(type\)\s+put\(type, type,/)
+    const service = kotlin('VoiceRecorderService')
+    expect(service.match(/posted(\.add| \+=)/g)).toEqual(['posted +='])
+    expect(service).toMatch(/posted \+= notice\.getString\("type"\)\s+notices\.alert\(notice\)/)
   })
 
   it('opens sound files away from the app and the recorder', () => {
