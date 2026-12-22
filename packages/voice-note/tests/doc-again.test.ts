@@ -708,4 +708,23 @@ describe('a text that waits where it was stopped', () => {
     await vi.waitFor(() => expect(said(next.now)).toBe(OLD))
     expect(said(next.saved)).toBe(NEW)
   })
+
+  it('opens and waits also while the disk takes no writes', async () => {
+    const { computer, doc, old } = await halfBefore('1@0-5000 2@5000-10000')
+    await doc.keepDraft(draftOf(old), false)
+    await doc.close({ keepDrafts: true })
+    // The app ended before the stop was noted down.
+    for (const { note } of computer.folders.values()) delete note.stopped
+    const host = computer.host()
+    const full = vi.spyOn(host.folders, 'writeNote').mockRejectedValue(new Error('no space'))
+    const next = await new NoteDoc(host).load({ path: PATH })
+    next.goOn()
+    await rest()
+    expect(full).toHaveBeenCalled()
+    expect([said(next.now), said(next.saved)]).toEqual(['하나.', NEW])
+    expect(next.hearing.state).toEqual({ kind: 'stopped' })
+    full.mockRestore()
+    await next.goOnHearing()
+    await vi.waitFor(() => expect(said(next.now)).toBe(OLD))
+  })
 })

@@ -348,7 +348,8 @@ export class NoteDoc<Code extends string = string> extends Listeners<DocEvents<C
   private async become(built: Built): Promise<void> {
     Object.assign(this, built)
     this.dirty = this.edited !== null
-    if (this.edited) await this.follow(this.edited)
+    // What it notes down is known here all the same: a disk that takes nothing now closes no note.
+    if (this.edited) await this.follow(this.edited).catch(() => {})
   }
 
   private async textOf({ name }: WorkFolder): Promise<Pick<Layer, 'heard' | 'draft'>> {
