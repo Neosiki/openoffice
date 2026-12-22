@@ -152,11 +152,19 @@ export const cs = {
   voiceSoundMissing:
     'Původní soubor byl změněn nebo odstraněn, takže část dřívějšího zvuku se nepodařilo uložit.',
   voiceChangedElsewhere: 'Tento soubor byl změněn jinde. Vaše poznámka se uloží jako nový soubor.',
+  voiceCannotLook: 'Původní soubor teď nejde přečíst. Vaše poznámka se uloží jako nový soubor.',
   voiceBehind:
     'Původní soubor se nepodařilo zapsat celý. Celá poznámka je v aplikaci. Uložte ji jinam.',
   voiceSaveNoSpace: 'K uložení poznámky není dost místa. Nahrávka tu stále je.',
   voiceSaveFailed: 'Poznámku se nepodařilo uložit. Nahrávka tu stále je.',
   voiceShareFailed: 'Poznámku se nepodařilo odeslat.',
+  voiceShareAll: 'Poslat všechno, i se zvukem a zápisky?',
+  voiceShareAllText:
+    'Hlasová poznámka obsahuje hlasy všech nahraných lidí a vaše zápisky. Chcete-li poslat jen text, otevřete poznámku a stiskněte [Sdílet].',
+  voiceShareAllMany:
+    'Mezi těmito soubory jsou hlasové poznámky. Obsahují hlasy všech nahraných lidí a vaše zápisky. Chcete-li poslat jen text, otevřete každou poznámku a stiskněte [Sdílet].',
+  voiceShareAllOpen: 'Otevřít poznámku',
+  voiceShareAllSend: 'Poslat všechno',
   voiceCannotOpen: 'Poznámku nelze otevřít',
   voiceFailNotANote: 'Toto není hlasová poznámka, nebo je soubor poškozený.',
   voiceFailTooLarge: 'Poznámka je příliš velká na otevření.',

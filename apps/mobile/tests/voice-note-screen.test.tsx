@@ -22,6 +22,7 @@ import { VoiceDocument } from '../src/renderer/editors/voice/document'
 import { voiceService } from '../src/renderer/editors/voice/host/service'
 import { pieceEnds, SoundPieces } from '../src/renderer/editors/voice/player/pieces'
 import { fileNameOf } from '../src/renderer/editors/voice/export/make'
+import { SYSTEM_BACK } from '../src/renderer/shell/backStack'
 import { FakeAudio, marked, sounds } from './helpers/soundAndMarks'
 import {
   beginAnew,
@@ -34,9 +35,11 @@ import {
   phone,
   press,
   putAway,
+  record,
   recorded,
   settle,
   text,
+  type,
   until,
 } from './helpers/voiceApp'
 import { SAID } from './helpers/voicePhone'
@@ -111,9 +114,9 @@ async function write(element: HTMLElement, value: string): Promise<void> {
   })
   await settle(20)
 }
-async function fill(input: HTMLInputElement, value: string): Promise<void> {
+async function fill(input: HTMLInputElement | HTMLTextAreaElement, value: string): Promise<void> {
   await act(async () => {
-    const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!
+    const set = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(input), 'value')!.set!
     set.call(input, value)
     input.dispatchEvent(new Event('input', { bubbles: true }))
   })
@@ -506,6 +509,93 @@ describe('the rest of what can be done', () => {
     expect(rows[1]!.querySelector('textarea')!.value).toBe('부수 확인')
     await press(rows[0]!.querySelector('button:last-child'))
     expect(byId('voice-items')!.querySelectorAll('li')).toHaveLength(1)
+  })
+})
+
+describe('a memo that is corrected', () => {
+  const box = () => byId('voice-items')!.querySelector<HTMLTextAreaElement>('textarea')!
+  const shown = async () => {
+    if (!isOpen('voice-items')) {
+      await press('editor-more-btn')
+      await press('editor-more-voice-items')
+    }
+    return box().value
+  }
+  const back = () =>
+    act(async () => void (window as unknown as Record<string, () => boolean>)[SYSTEM_BACK]!())
+  const drag = async () => {
+    const grip = byId('voice-items')!.querySelector('.mobile-sheet-grip')!
+    for (const [kind, clientY] of [
+      ['down', 100],
+      ['move', 300],
+      ['up', 300],
+    ] as const) {
+      const event = new MouseEvent(`pointer${kind}`, { bubbles: true, clientY })
+      await act(async () => void grip.dispatchEvent(event))
+    }
+  }
+
+  for (const [way, leave] of [
+    ['Back', back],
+    ['dragging the sheet down', drag],
+  ] as const) {
+    it(`is kept when the list goes away with ${way}`, async () => {
+      await openFromComputer()
+      expect(await shown()).toBe('부수 확인')
+      await act(async () => box().focus())
+      // The space is still there for the next word.
+      await fill(box(), '부수 다시 ')
+      expect(box().value).toBe('부수 다시 ')
+      await fill(box(), '부수 다시 확인 ')
+      await leave()
+      await until(() => !isOpen('voice-items'))
+      expect(await shown()).toBe('부수 다시 확인')
+      await leave()
+      await until(() => !isOpen('voice-items'))
+      await press('editor-mode-toggle')
+      await press(document.querySelector('[aria-label="실행취소"]'))
+      expect(await shown()).toBe('부수 확인')
+    })
+  }
+
+  it('has its words again when it was emptied', async () => {
+    await openFromComputer()
+    await shown()
+    await act(async () => box().focus())
+    for (const typed of ['부수', '부', '']) await fill(box(), typed)
+    expect(box().value).toBe('')
+    await back()
+    await until(() => !isOpen('voice-items'))
+    expect(await shown()).toBe('부수 확인')
+  })
+
+  it('is kept letter by letter while it is recorded, and the last of them stays', async () => {
+    await openApp()
+    await record(5_000)
+    await type('voice-memo', '처음 메모')
+    await settle()
+    const session = phone.session!
+    const kept = () => JSON.stringify(phone.json(`${session}/notes.json`))
+    expect(kept()).toContain('처음 메모')
+    // The first of the writes is the slowest.
+    const { invoke } = phone.transport
+    let wait = 120
+    vi.spyOn(phone.transport, 'invoke').mockImplementation(async (name, args) => {
+      if (name === 'mobile_voice_folder_write') {
+        await new Promise((done) => setTimeout(done, (wait = Math.max(0, wait - 40))))
+      }
+      return invoke(name, args)
+    })
+    const memo = document.querySelector<HTMLTextAreaElement>('.voice-memo-text')!
+    await act(async () => memo.focus())
+    for (const typed of ['처음 메모 ㄱ', '처음 메모 고', '처음 메모 고침']) await fill(memo, typed)
+    expect(memo.value).toBe('처음 메모 고침')
+    await back()
+    await until(() => byId('mobile-home-screen'))
+    await until(() => kept().includes('처음 메모 고침'))
+    await settle(200)
+    expect(kept()).toContain('처음 메모 고침')
+    vi.restoreAllMocks()
   })
 })
 

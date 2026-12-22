@@ -158,11 +158,20 @@ export const nl = {
     'Het oorspronkelijke bestand is gewijzigd of verwijderd, dus een deel van het eerdere geluid kon niet worden opgeslagen.',
   voiceChangedElsewhere:
     'Dit bestand is ergens anders gewijzigd. Je notitie wordt als nieuw bestand opgeslagen.',
+  voiceCannotLook:
+    'Het originele bestand kan nu niet worden gelezen. Je notitie wordt als nieuw bestand opgeslagen.',
   voiceBehind:
     'Het oorspronkelijke bestand kon niet volledig worden geschreven. De hele notitie staat in de app. Sla haar op een andere plek op.',
   voiceSaveNoSpace: 'Er is niet genoeg ruimte om de notitie op te slaan. De opname is er nog.',
   voiceSaveFailed: 'De notitie kon niet worden opgeslagen. De opname is er nog.',
   voiceShareFailed: 'De notitie kon niet worden verstuurd.',
+  voiceShareAll: 'Alles versturen, met het geluid en de memo’s?',
+  voiceShareAllText:
+    'Een spraaknotitie bevat de stemmen van iedereen op de opname en je memo’s. Open de notitie en tik op [Delen] om alleen de tekst te versturen.',
+  voiceShareAllMany:
+    'Tussen deze bestanden zitten spraaknotities. Die bevatten de stemmen van iedereen op de opname en je memo’s. Open elke notitie en tik op [Delen] om alleen de tekst te versturen.',
+  voiceShareAllOpen: 'Notitie openen',
+  voiceShareAllSend: 'Alles versturen',
   voiceCannotOpen: 'De notitie kan niet worden geopend',
   voiceFailNotANote: 'Dit is geen spraaknotitie, of het bestand is beschadigd.',
   voiceFailTooLarge: 'De notitie is te groot om te openen.',

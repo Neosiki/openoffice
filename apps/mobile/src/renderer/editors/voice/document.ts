@@ -30,7 +30,7 @@ import type { EditorHost } from '../editorKind'
 import { isFull, VOICE_NOTE_EXT, withoutExtension } from './host/files'
 import type { HearingFailure } from './host/hearer'
 import { SoundOpening } from './host/opening'
-import type { OpenDoc, VoiceService } from './host/service'
+import { inTime, type OpenDoc, type VoiceService } from './host/service'
 import type { NoteHearing } from '@genoffice/voice-note'
 import { finishLetters } from './note/letters'
 import type { MobileStringKey } from '../../i18n/strings'
@@ -184,8 +184,10 @@ export class VoiceDocument implements NoteBookForAi {
   async begin(find: () => Promise<NoteKey | null>): Promise<void> {
     const { desk } = this.service
     try {
+      // What `find` copies would be cleaned up with what the last app left.
+      await this.service.ready
       const key = await find()
-      await desk.look()
+      await inTime(desk.look())
       const live = desk.view.live?.session ?? null
       if (live !== null && (key === null || (await this.service.isRecorded(key)))) {
         return this.showRecording(live)
@@ -568,12 +570,15 @@ export class VoiceDocument implements NoteBookForAi {
     const { files, bridge } = this.service
     this.dropTimer()
     try {
-      const conflict = await doc.conflict()
+      // A document that cannot be looked at now is never written over: the note goes elsewhere.
+      const conflict = await doc.conflict().catch(() => 'unknown' as const)
       const mayWrite = this.ownFile || this.docSession.writable
       const before = doc.path
       const own = !asNew && !conflict && mayWrite && !this.isBehind ? before : null
       if (conflict === 'changed-elsewhere' && !this.isBehind)
         host.showToast(host.translate('voiceChangedElsewhere'))
+      if (conflict === 'unknown' && !asNew && !this.isBehind)
+        host.showToast(host.translate('voiceCannotLook'))
       const name = this.view?.title ?? ''
       let soundMissing = false
       const write = async (path: string): Promise<void> => {

@@ -161,11 +161,20 @@ export const es = {
     'El archivo original se modificó o eliminó, así que no se pudo guardar parte del sonido anterior.',
   voiceChangedElsewhere:
     'Este archivo se cambió en otro sitio. Tu nota se guarda como un archivo nuevo.',
+  voiceCannotLook:
+    'El archivo original no se puede leer ahora mismo. Tu nota se guarda como un archivo nuevo.',
   voiceBehind:
     'No se pudo escribir el archivo original por completo. La nota está completa en la aplicación. Guárdala en otro lugar.',
   voiceSaveNoSpace: 'No hay espacio suficiente para guardar la nota. La grabación sigue ahí.',
   voiceSaveFailed: 'No se pudo guardar la nota. La grabación sigue ahí.',
   voiceShareFailed: 'No se pudo enviar la nota.',
+  voiceShareAll: '¿Enviar todo, con el sonido y los apuntes?',
+  voiceShareAllText:
+    'Una nota de voz contiene las voces de todas las personas grabadas y tus apuntes. Para enviar solo el texto, abre la nota y pulsa [Compartir].',
+  voiceShareAllMany:
+    'Hay notas de voz entre estos archivos. Contienen las voces de todas las personas grabadas y tus apuntes. Para enviar solo el texto, abre cada nota y pulsa [Compartir].',
+  voiceShareAllOpen: 'Abrir la nota',
+  voiceShareAllSend: 'Enviar todo',
   voiceCannotOpen: 'No se puede abrir la nota',
   voiceFailNotANote: 'No es una nota de voz, o el archivo está dañado.',
   voiceFailTooLarge: 'La nota es demasiado grande para abrirla.',

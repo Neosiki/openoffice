@@ -161,11 +161,20 @@ export const it = {
     'Il file originale è stato modificato o rimosso, quindi una parte del suono precedente non è stata salvata.',
   voiceChangedElsewhere:
     'Questo file è stato modificato altrove. La nota viene salvata come nuovo file.',
+  voiceCannotLook:
+    'Il file originale non è leggibile in questo momento. La nota viene salvata come nuovo file.',
   voiceBehind:
     'Non è stato possibile scrivere per intero il file originale. La nota è completa nell’app. Salvala in un’altra posizione.',
   voiceSaveNoSpace: 'Spazio insufficiente per salvare la nota. La registrazione c’è ancora.',
   voiceSaveFailed: 'Impossibile salvare la nota. La registrazione c’è ancora.',
   voiceShareFailed: 'Impossibile inviare la nota.',
+  voiceShareAll: 'Inviare tutto, con il suono e gli appunti?',
+  voiceShareAllText:
+    'Una nota vocale contiene le voci di tutte le persone registrate e i tuoi appunti. Per inviare solo il testo, apri la nota e tocca [Condividi].',
+  voiceShareAllMany:
+    'Tra questi file ci sono note vocali. Contengono le voci di tutte le persone registrate e i tuoi appunti. Per inviare solo il testo, apri ogni nota e tocca [Condividi].',
+  voiceShareAllOpen: 'Apri la nota',
+  voiceShareAllSend: 'Invia tutto',
   voiceCannotOpen: 'Impossibile aprire la nota',
   voiceFailNotANote: 'Non è una nota vocale, oppure il file è danneggiato.',
   voiceFailTooLarge: 'La nota è troppo grande per essere aperta.',

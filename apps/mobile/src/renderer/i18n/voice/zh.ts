@@ -137,10 +137,18 @@ export const zh = {
   voiceMended: '录音文件的开头已损坏，已修复后打开。损坏处极短的一段声音可能缺失。',
   voiceSoundMissing: '原文件已更改或删除，因此之前的部分声音无法保存。',
   voiceChangedElsewhere: '这个文件在别处被修改过。笔记将另存为新文件。',
+  voiceCannotLook: '现在无法读取原文件。笔记将另存为新文件。',
   voiceBehind: '未能完整写入原文件。笔记完整地保存在应用中，请将它保存到其他位置。',
   voiceSaveNoSpace: '空间不足，无法保存笔记。录音仍然保留。',
   voiceSaveFailed: '无法保存笔记。录音仍然保留。',
   voiceShareFailed: '无法发送笔记。',
+  voiceShareAll: '要连同声音和备忘全部发送吗？',
+  voiceShareAllText:
+    '录音笔记中有录音里所有人的声音和您写的备忘。只想发送文字时，请打开笔记并按［分享］。',
+  voiceShareAllMany:
+    '所选文件中有录音笔记，其中有录音里所有人的声音和您写的备忘。只想发送文字时，请逐个打开笔记并按［分享］。',
+  voiceShareAllOpen: '打开笔记',
+  voiceShareAllSend: '全部发送',
   voiceCannotOpen: '无法打开笔记',
   voiceFailNotANote: '这不是录音笔记，或者文件已损坏。',
   voiceFailTooLarge: '笔记太大，无法打开。',

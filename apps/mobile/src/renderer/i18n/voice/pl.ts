@@ -157,11 +157,20 @@ export const pl = {
     'Pierwotny plik został zmieniony lub usunięty, więc nie udało się zapisać części wcześniejszego dźwięku.',
   voiceChangedElsewhere:
     'Ten plik zmieniono w innym miejscu. Notatka zostanie zapisana jako nowy plik.',
+  voiceCannotLook:
+    'Nie można teraz odczytać oryginalnego pliku. Notatka zostanie zapisana jako nowy plik.',
   voiceBehind:
     'Nie udało się zapisać całego pierwotnego pliku. Cała notatka jest w aplikacji. Zapisz ją w innym miejscu.',
   voiceSaveNoSpace: 'Zabrakło miejsca, aby zapisać notatkę. Nagranie nadal jest.',
   voiceSaveFailed: 'Nie udało się zapisać notatki. Nagranie nadal jest.',
   voiceShareFailed: 'Nie udało się wysłać notatki.',
+  voiceShareAll: 'Wysłać wszystko, z dźwiękiem i zapiskami?',
+  voiceShareAllText:
+    'Notatka głosowa zawiera głosy wszystkich nagranych osób i Twoje zapiski. Aby wysłać tylko tekst, otwórz notatkę i naciśnij [Udostępnij].',
+  voiceShareAllMany:
+    'Wśród tych plików są notatki głosowe. Zawierają głosy wszystkich nagranych osób i Twoje zapiski. Aby wysłać tylko tekst, otwórz każdą notatkę i naciśnij [Udostępnij].',
+  voiceShareAllOpen: 'Otwórz notatkę',
+  voiceShareAllSend: 'Wyślij wszystko',
   voiceCannotOpen: 'Nie można otworzyć notatki',
   voiceFailNotANote: 'To nie jest notatka głosowa albo plik jest uszkodzony.',
   voiceFailTooLarge: 'Notatka jest za duża, aby ją otworzyć.',

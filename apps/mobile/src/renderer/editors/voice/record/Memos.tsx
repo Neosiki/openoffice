@@ -2,6 +2,7 @@
 import { useLayoutEffect, useRef, useState, type RefObject } from 'react'
 import { useImeEnterGuard } from '@genoffice/ui'
 import { formatNoteTime, type NoteItem } from '@genoffice/voice-note'
+import { useTyped } from '../../../../../../voice/src/renderer/components/use-typed'
 import { IconVoiceFlag, IconVoicePlay, IconVoiceTrash } from '../../../components/icons/voice'
 import { IconButton, iconPx } from '../../../ds'
 import { useMobileLocale } from '../../../i18n'
@@ -78,7 +79,10 @@ export function Memos({
   )
 }
 
-/** One of them, here and in the list of a finished note. */
+/**
+ * One of them, here and in the list of a finished note. Every letter is kept at once: Back takes
+ * the whole list away, and a field that goes with it tells nobody that it was left.
+ */
 export function Memo({
   item,
   time,
@@ -95,9 +99,10 @@ export function Memo({
   readonly onRemove: () => void
 }) {
   const { t } = useMobileLocale()
-  const [draft, setDraft] = useState<string | null>(null)
+  const [shown, type, leave] = useTyped(item.text)
+  /** what it was when the person began to change it */
+  const before = useRef<string | null>(null)
   const ime = useImeEnterGuard()
-  const shown = draft ?? item.text
   // All of it is seen, however long it is.
   const box = useRef<HTMLTextAreaElement>(null)
   useLayoutEffect(() => {
@@ -106,13 +111,13 @@ export function Memo({
     current.style.height = 'auto'
     current.style.height = `${current.scrollHeight}px`
   }, [shown])
-  const keep = () => {
-    if (draft === null) return
-    setDraft(null)
-    const text = draft.trim()
+  const change = (value: string) => {
+    before.current ??= item.text
+    const text = value.trim()
     // A memo without a word would not be seen any more; there is a button to delete it.
-    if (text === item.text || (text === '' && item.kind === 'memo')) return
-    onEdit?.(text)
+    const kept = text === '' && item.kind === 'memo' ? before.current : text
+    type(value, kept)
+    if (kept !== item.text) onEdit?.(kept)
   }
   return (
     <li>
@@ -139,8 +144,11 @@ export function Memo({
         placeholder={item.kind === 'mark' ? t('voiceMark') : undefined}
         enterKeyHint="done"
         value={shown}
-        onChange={(event) => setDraft(event.target.value)}
-        onBlur={keep}
+        onChange={(event) => change(event.target.value)}
+        onBlur={() => {
+          before.current = null
+          leave()
+        }}
         onCompositionStart={ime.handleCompositionStart}
         onCompositionEnd={ime.handleCompositionEnd}
         onKeyDown={(event) => {

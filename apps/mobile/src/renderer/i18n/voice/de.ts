@@ -163,11 +163,20 @@ export const de = {
     'Die ursprüngliche Datei wurde geändert oder entfernt, deshalb konnte ein Teil des früheren Tons nicht gespeichert werden.',
   voiceChangedElsewhere:
     'Diese Datei wurde anderswo geändert. Deine Notiz wird als neue Datei gespeichert.',
+  voiceCannotLook:
+    'Die Originaldatei kann gerade nicht gelesen werden. Deine Notiz wird als neue Datei gespeichert.',
   voiceBehind:
     'Die ursprüngliche Datei konnte nicht vollständig geschrieben werden. Die Notiz ist vollständig in der App. Speichere sie an einem anderen Ort.',
   voiceSaveNoSpace: 'Der Platz reicht nicht, um die Notiz zu speichern. Die Aufnahme ist noch da.',
   voiceSaveFailed: 'Die Notiz konnte nicht gespeichert werden. Die Aufnahme ist noch da.',
   voiceShareFailed: 'Die Notiz konnte nicht gesendet werden.',
+  voiceShareAll: 'Alles senden, mit Ton und Memos?',
+  voiceShareAllText:
+    'Eine Sprachnotiz enthält die Stimmen aller aufgenommenen Personen und deine Memos. Um nur den Text zu senden, öffne die Notiz und tippe auf [Teilen].',
+  voiceShareAllMany:
+    'Unter diesen Dateien sind Sprachnotizen. Sie enthalten die Stimmen aller aufgenommenen Personen und deine Memos. Um nur den Text zu senden, öffne jede Notiz einzeln und tippe auf [Teilen].',
+  voiceShareAllOpen: 'Notiz öffnen',
+  voiceShareAllSend: 'Alles senden',
   voiceCannotOpen: 'Die Notiz kann nicht geöffnet werden',
   voiceFailNotANote: 'Das ist keine Sprachnotiz, oder die Datei ist beschädigt.',
   voiceFailTooLarge: 'Die Notiz ist zu groß zum Öffnen.',
