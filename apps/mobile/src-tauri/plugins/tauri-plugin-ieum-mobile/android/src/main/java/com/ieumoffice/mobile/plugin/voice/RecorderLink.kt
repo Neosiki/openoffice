@@ -27,6 +27,9 @@ internal class RecorderLink(private val context: Context, private val changed: (
     private var recorder: IVoiceRecorder? = null
     private var inFront = false
 
+    /** A recording was settled while nobody saw the app: the word to save it still stands. */
+    private var tookIn = false
+
     /** A recording whose recorder died under this process's eyes: it goes on by itself. */
     private var bringBack: String? = null
     private val deaths = ArrayDeque<Long>()
@@ -152,12 +155,15 @@ internal class RecorderLink(private val context: Context, private val changed: (
 
     /**
      * The interrupted recording has been dealt with: continued, finished or given up. If it had ended
-     * by itself, the notification that says why stays.
+     * by itself, the notification that says why stays. The one that asks to save it stays until
+     * somebody sees the app: it also gets here behind a locked screen, right after [Finish] there.
      */
     fun settled(session: String) {
         if (begun == session) begun = null
         if (bringBack == session) bringBack = null
-        RecorderNotices(context, language).clearAlerts()
+        val notices = RecorderNotices(context, language)
+        notices.clearAlerts()
+        if (inFront) notices.clearFinished() else tookIn = true
     }
 
     /** What was told since the last question, oldest first. */
@@ -167,6 +173,10 @@ internal class RecorderLink(private val context: Context, private val changed: (
         this.inFront = inFront
         ask { it.front(inFront) }
         if (!inFront) return
+        if (tookIn) {
+            tookIn = false
+            RecorderNotices(context, language).clearFinished()
+        }
         val wanted = memory.getString(WANTED, null)
         if (wanted != null) {
             memory.edit().remove(WANTED).apply()

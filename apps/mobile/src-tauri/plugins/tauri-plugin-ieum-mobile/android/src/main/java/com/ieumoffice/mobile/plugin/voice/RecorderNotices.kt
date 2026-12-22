@@ -124,7 +124,7 @@ internal class RecorderNotices(private val context: Context, language: String?) 
     }
 
     fun clearAlerts() {
-        for (type in STANDING + listOf("switched", STOPPED, FINISHED)) manager?.cancel(type, ID)
+        for (type in STANDING + listOf("switched", STOPPED)) manager?.cancel(type, ID)
     }
 
     /**
@@ -134,6 +134,11 @@ internal class RecorderNotices(private val context: Context, language: String?) 
      */
     fun clearEnded() {
         manager?.cancel(ENDED, ID)
+    }
+
+    /** The app has the recording that a person finished, and somebody sees the app. */
+    fun clearFinished() {
+        manager?.cancel(FINISHED, ID)
     }
 
     /** The recorder is gone and may not start again by itself. Tapping opens the app, which does. */

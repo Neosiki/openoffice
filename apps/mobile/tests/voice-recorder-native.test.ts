@@ -121,15 +121,33 @@ describe('voice notes in the Android project', () => {
     expect(kotlin('VoiceRecorderService')).toMatch(
       /fun run\(\) \{\s+\/\/ As long[\s\S]{0,500}?notices\.clearAlerts\(\)\s+notices\.clearEnded\(\)/,
     )
-    // A person's own finish needs no reason. That word goes with the others, once the app has the
-    // recording: it would ask to save a note that is saved, or gone.
-    expect(body(notices, 'clearAlerts')).toContain('STOPPED, FINISHED)')
     const ended = body(notices, 'ended')
     expect(notices).toContain('post(if (reason == "person") FINISHED else ENDED, ')
     // One that nobody finished is not said to be finished.
     expect(ended).toMatch(/"disk" -> said\(R\.string\.ieum_voice_ended_disk,/)
     expect(ended).toMatch(/"person" -> said\(R\.string\.ieum_voice_ended,/)
     expect(ended).toMatch(/else -> said\(R\.string\.ieum_voice_open_app,/)
+  })
+
+  it('takes back that a person finished it once the app has it, but not before somebody sees the app', () => {
+    const notices = kotlin('RecorderNotices')
+    const link = kotlin('RecorderLink')
+    const body = (of: string, name: string) =>
+      of.slice(of.indexOf(`fun ${name}(`)).match(/^[\s\S]*?\n {4}\}/)![0]
+    expect(body(notices, 'clearAlerts')).not.toContain('FINISHED')
+    // Afterwards it would ask to save a note that is saved, or gone.
+    expect(body(notices, 'clearFinished')).toContain('cancel(FINISHED, ID)')
+    // [Finish] in the notification: the app takes the recording in behind the locked screen.
+    expect(body(link, 'settled')).toMatch(
+      /if \(inFront\) \w+\.clearFinished\(\) else tookIn = true/,
+    )
+    expect(body(link, 'front')).toMatch(
+      /if \(!inFront\) return\s+if \(tookIn\) \{\s+tookIn = false\s+RecorderNotices\(context, language\)\.clearFinished\(\)/,
+    )
+    // And the next recording takes it back, whoever took the last one in.
+    expect(kotlin('VoiceRecorderService')).toMatch(
+      /notices\.clearEnded\(\)\s+notices\.clearFinished\(\)/,
+    )
   })
 
   it('posts what still holds when the app is left, but not what was posted before', () => {

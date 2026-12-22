@@ -261,6 +261,7 @@ class VoiceRecorderService : Service() {
                 // Also the one that said the recording had stopped.
                 notices.clearAlerts()
                 notices.clearEnded()
+                notices.clearFinished()
                 tellDevices()
                 audio.registerAudioDeviceCallback(devices, hands)
                 look.run()
