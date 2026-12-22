@@ -111,6 +111,11 @@ export interface SavedFreeTextRead extends SavedAnnotCommon {
   ours: SavedFreeTextOwnStyle | null
   /** What /DA says (other apps' style); null where it says nothing usable */
   da: { fontSize: number | null; color: Rgb | null }
+  /**
+   * The page rotation its lines stand upright on, when not 0: the turn of its appearance, else
+   * its /Rotate. It keeps this when its page is turned, and lies on its side there.
+   */
+  textRotation?: 90 | 180 | 270
 }
 
 export type SavedEditableAnnot = SavedInkRead | SavedShapeRead | SavedFreeTextRead

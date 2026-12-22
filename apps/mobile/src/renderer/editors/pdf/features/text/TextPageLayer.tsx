@@ -71,8 +71,8 @@ export interface TextPageLayerProps {
   onOpenBox(item: TextBoxItem): void
   /** Moved by (dx, dy) PDF points. */
   onMoveBox(item: TextBoxItem, dx: number, dy: number): void
-  /** The width handle set the open box's width, in points. */
-  onDraftWidth(widthPt: number): void
+  /** The width handle set the open box's width, in points; one drag passes the same `drag`. */
+  onDraftWidth(widthPt: number, drag?: object): void
 }
 
 const pointIn = (e: { clientX: number; clientY: number }, el: Element, scale: number) => {
@@ -314,7 +314,7 @@ function DraftBox({
   readOnly: boolean
   onValue: (value: string) => void
   onComposing: TextPageLayerProps['onComposing']
-  onWidth: (widthPt: number) => void
+  onWidth: TextPageLayerProps['onDraftWidth']
 }) {
   const ref = useRef<HTMLTextAreaElement>(null)
   const { geom, scale } = page
@@ -454,13 +454,21 @@ function WidthHandle({
   frame: FreeTextFrame
   page: PdfFeaturePage
   label: string
-  onWidth: (widthPt: number) => void
+  onWidth: TextPageLayerProps['onDraftWidth']
 }) {
   const { geom, scale } = page
   const k = scale * (geom.userUnit ?? 1)
   const width = frame.widthPt
-  const set = (w: number) => onWidth(Math.max(MIN_FREETEXT_WIDTH, Math.min(w, frame.maxWidthPt)))
-  const startRef = useRef<{ id: number; x: number; width: number } | null>(null)
+  const set = (w: number, drag?: object) =>
+    onWidth(Math.max(MIN_FREETEXT_WIDTH, Math.min(w, frame.maxWidthPt)), drag)
+  const startRef = useRef<{ id: number; x: number; width: number; moved: boolean } | null>(null)
+  const dragTo = (clientX: number) => {
+    const start = startRef.current
+    // a press that goes nowhere leaves the box fitting its text
+    if (!start || (!start.moved && clientX === start.x)) return
+    start.moved = true
+    set(start.width + (clientX - start.x) / k, start)
+  }
   const lineH = fontSize * FREETEXT_LINE_HEIGHT * k
   return (
     <div
@@ -487,19 +495,15 @@ function WidthHandle({
         e.preventDefault()
         e.stopPropagation()
         e.currentTarget.setPointerCapture?.(e.pointerId)
-        startRef.current = { id: e.pointerId, x: e.clientX, width }
+        startRef.current = { id: e.pointerId, x: e.clientX, width, moved: false }
       }}
       onPointerMove={(e) => {
-        const start = startRef.current
-        if (!start || start.id !== e.pointerId) return
-        set(start.width + (e.clientX - start.x) / k)
+        if (startRef.current?.id === e.pointerId) dragTo(e.clientX)
       }}
       onPointerUp={(e) => {
         e.stopPropagation()
-        const start = startRef.current
+        if (startRef.current?.id === e.pointerId) dragTo(e.clientX)
         startRef.current = null
-        if (!start || start.id !== e.pointerId) return
-        set(start.width + (e.clientX - start.x) / k)
       }}
       onPointerCancel={() => {
         startRef.current = null

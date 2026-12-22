@@ -8,6 +8,8 @@ import {
   lateMarkupEdits,
   lateMarkups,
   leftAfterSave,
+  withoutOldBoxes,
+  writtenAnnotOf,
 } from '../src/renderer/ink/late-ink'
 import type { DrawingInput } from '../src/shared/ipc'
 import type { SavedEditableAnnot } from '../src/shared/saved-annots'
@@ -168,7 +170,6 @@ describe('new drawings', () => {
       sent: { drawings: was, deletes: d.sent ?? [] },
       now: { drawings: now, deletes: d.now ?? [], moves: d.moves ?? [] },
       deletedPages: d.deletedPages ?? new Set(),
-      turnOf: () => 0,
       original: () => d.original ?? null,
     })
   const edits = (
@@ -176,12 +177,13 @@ describe('new drawings', () => {
     now: LocalDrawing[],
     file: SavedEditableAnnot[],
     d?: Rewrites,
+    shown = geom,
   ) =>
     lateInkEdits(
       late(was, now, d),
       same,
       () => file,
-      () => geom,
+      () => shown,
     )
 
   it('that are as they were sent need nothing', () => {
@@ -213,6 +215,45 @@ describe('new drawings', () => {
     const file = { ...inFile(6, ''), type: 'line', points: [1, 2, 30, 40] } as unknown
     expect(edits([was], [], [file as SavedEditableAnnot])[0]!.ops).toMatchObject([
       { op: 'deleteSavedAnnot', annot: { objNum: 6 } },
+    ])
+  })
+
+  it('a box the save moved up at the page bottom is found, on the page as it was written', () => {
+    const sent = text('a', 'one', { rect: [100, 10, 200, 30] })
+    const moved = { ...inFile(9, 'one'), rect: [100, 0, 200, 44.4] } as SavedEditableAnnot
+    const taller = { ...moved, rect: [100, 5, 200, 44.4] } as SavedEditableAnnot
+    expect(writtenAnnotOf(sent.input, [moved], geom)).toBe(moved)
+    // its text in the same column, but not where the writer puts it
+    expect(writtenAnnotOf(sent.input, [taller], geom)).toBeNull()
+    expect(writtenAnnotOf(sent.input, [moved], { ...geom, rot: 90 })).toBeNull()
+    // the page was turned while the save ran
+    const ops = lateInkEdits(
+      late([sent], []),
+      same,
+      () => [moved],
+      () => ({ ...geom, rot: 90 }),
+      () => geom,
+    )
+    expect(ops[0]!.ops).toMatchObject([{ op: 'deleteSavedAnnot', annot: { objNum: 9 } }])
+  })
+
+  it('a box that was in the file before the save is not what it wrote', () => {
+    const old = inFile(9, 'one')
+    const wrote = inFile(12, 'one')
+    const others = [inFile(11, 'two'), inkInFile(3, [[1, 1, 5, 5]])]
+    expect(withoutOldBoxes([old, ...others, wrote], [{ ...old, objNum: 4 }])).toEqual([
+      ...others,
+      wrote,
+    ])
+    expect(withoutOldBoxes([old], [old])).toEqual([])
+  })
+
+  it('a dot is found among the strokes of its group, though it is written as two points', () => {
+    const line = [1, 1, 5, 5]
+    const b = ink('b', [line])
+    const file = [inkInFile(3, [line, [7, 8, 7, 8]])]
+    expect(edits([ink('a', [[7, 8]]), b], [b], file)[0]!.ops).toMatchObject([
+      { op: 'rewriteSavedAnnot', annot: { objNum: 3 }, drawings: [{ paths: [line] }] },
     ])
   })
 
@@ -281,6 +322,11 @@ describe('new drawings', () => {
     expect(edits([], [], [], { sent: [{ id: 'k', annot: annot(8) }], original })).toMatchObject([
       { names: ['8:freetext'], ops: [{ op: 'addDrawing', drawing: { text: 'before' } }] },
     ])
+    // on a page the save turned it is written upright: 100 along the page's y axis
+    const turned = edits(was, [], file, { sent, original }, { ...geom, rot: 90 })
+    expect((turned[0]!.ops[0]!.drawings as object[])[0]).toMatchObject({
+      rect: [90, 560, 110, 660],
+    })
     // nobody read the old one: what the save wrote is better than nothing
     expect(edits(was, [], file, { sent })).toEqual([])
   })

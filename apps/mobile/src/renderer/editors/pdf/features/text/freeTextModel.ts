@@ -128,16 +128,15 @@ export function freeTextDraftAt(
 const FITTED_WIDTH_TOLERANCE = 0.05
 
 /**
- * Reopen a box as it shows now: its place, width, text and style. `pendingRotation` is the
- * page's unsaved turn (a saved box lies on its side under it, textBoxEditView).
+ * Reopen a box as it shows now: its place, width, text and style (a saved box may lie on its
+ * side on a turned page, textBoxEditView).
  */
 export function freeTextDraftOf(
   item: TextBoxItem,
   geom: PageGeom,
-  pendingRotation = 0,
   edits?: FreeTextEdits,
 ): FreeTextDraft {
-  const box = textBoxEditView(item, geom, pendingRotation)
+  const box = textBoxEditView(item, geom)
   const rewrites = edits && rewrittenObjNum(item, edits)
   const fitted: FreeTextDraft = {
     kind: 'freetext',

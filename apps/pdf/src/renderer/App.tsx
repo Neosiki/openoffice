@@ -82,6 +82,7 @@ import {
   inkDraftBefore,
   inkDraftChanged,
   inkDraftEdit,
+  inkDraftPlace,
   inkDraftUndo,
 } from './ink/ink-text-draft'
 import {
@@ -91,6 +92,7 @@ import {
   lateMarkupEdits,
   lateMarkups,
   leftAfterSave,
+  withoutOldBoxes,
   writtenAnnotOf,
   type LateRead,
 } from './ink/late-ink'
@@ -2324,7 +2326,8 @@ export default function App() {
           return mapped.every((n, i) => n === i) ? null : mapped
         })
         if (late) {
-          carryLateRef.current(saved, remap, late, (i) => ({
+          const pageCount = loaded.numPages + inFlightBlanks.length
+          carryLateRef.current(saved, remap, late, pageCount, (i) => ({
             pw: all[i]!.width,
             ph: all[i]!.height,
             rot: (rots[i] ?? 0) + (nextRotations.get(i) ?? 0),
@@ -3331,7 +3334,14 @@ export default function App() {
    * (coalesceKey folds repeats). Post-save reload, undo/redo restore and async
    * display metadata (validated bounds, ghost PNGs) are the only direct writes left.
    */
-  const applyEditOps = (ops: Op[], opts?: { coalesceKey?: string }): PlanResult => {
+  const applyEditOps = (
+    ops: Op[],
+    opts?: {
+      coalesceKey?: string
+      /** The page count of a document just loaded, which this render does not know yet */
+      pageCount?: number
+    },
+  ): PlanResult => {
     const structuralIndex = ops.findIndex(
       (op) => op.op === 'rotatePages' || op.op === 'deletePage' || op.op === 'setPageOrder',
     )
@@ -3345,7 +3355,9 @@ export default function App() {
         ],
       }
     }
-    const plan = planEditOps(ops, editOpContext(), newId)
+    const context = editOpContext()
+    if (opts?.pageCount !== undefined) context.pageCount = opts.pageCount
+    const plan = planEditOps(ops, context, newId)
     if (plan.failures.length > 0 || plan.ops.length === 0) return plan
     const pushed = pushUndo(opts?.coalesceKey)
     // a batch the AI applied belongs to its run's changes card
@@ -7613,9 +7625,10 @@ export default function App() {
       if (keepOpen) {
         inkDrafts.set({
           ...cur,
+          ...inkDraftPlace(typed, geom),
           target: editedTextBox(plan, box, snapshot()),
           origin: cur.origin !== undefined ? cur.origin : box,
-          before: inkDraftBefore(cur, box, geom, rotDelta(cur.pageIndex)),
+          before: inkDraftBefore(cur, box, geom),
         })
       } else inkDrafts.set(null)
       return true
@@ -7663,7 +7676,6 @@ export default function App() {
           moves: now.annotMoves ?? [],
         },
         deletedPages,
-        turnOf: rotDelta,
         original: (a) =>
           savedInkRef.current
             .get(a.pageIndex)
@@ -7716,16 +7728,34 @@ export default function App() {
     saved: SavedSnapshot,
     pageMap: ReadonlyMap<number, number>,
     late: Awaited<ReturnType<typeof readLate>>,
+    pageCount: number,
     geomOf: (pageIndex: number) => PageGeom,
   ) => {
-    const annotsOn = (p: number) => late.annots.get(p) ?? []
+    const rewritten = new Set(saved.annotDeletesWritten.map((d) => savedAnnotKey(d.annot)))
+    const stayed = [...savedInkRef.current.values()].flat().flatMap((a) => {
+      if (a.type !== 'freetext' || rewritten.has(savedAnnotKey(a))) return []
+      return annotAfterSave(a, saved.annotMovesWritten, pageMap) ?? []
+    })
+    const annotsOn = (p: number) =>
+      withoutOldBoxes(
+        late.annots.get(p) ?? [],
+        stayed.filter((a) => a.pageIndex === p),
+      )
+    const writtenOn = (p: number) => {
+      const shown = geomOf(p)
+      return { ...shown, rot: shown.rot - rotDelta(p) }
+    }
     const plans = new Map<string, PlanResult>()
+    let refused: string | null = null
     const apply = (ops: Op[]) => {
-      const plan = applyEditOpsRef.current(ops)
-      if (plan.failures.length > 0) console.error('[pdf] late change:', plan.failures[0]!.error)
+      const plan = applyEditOpsRef.current(ops, { pageCount })
+      if (plan.failures.length > 0) {
+        refused = plan.failures[0]!.error
+        console.error('[pdf] late change:', refused)
+      }
       return plan
     }
-    for (const { names, ops } of lateInkEdits(late.ink, pageMap, annotsOn, geomOf)) {
+    for (const { names, ops } of lateInkEdits(late.ink, pageMap, annotsOn, geomOf, writtenOn)) {
       const plan = apply(ops)
       for (const name of names) plans.set(name, plan)
     }
@@ -7733,7 +7763,9 @@ export default function App() {
     if (markupOps.length > 0) apply(markupOps)
     // undoing what the save wrote brings another program's content back, not its look
     const theirs = late.ink.some(({ back }) => back && 'ours' in back && !back.ours)
-    if (theirs && redrawNoticeRef.current.take(filePath)) showNotice(t('inkRedrawOthers'))
+    // a change that could not be brought over is lost: say so
+    if (refused !== null) showNotice(refused)
+    else if (theirs && redrawNoticeRef.current.take(filePath)) showNotice(t('inkRedrawOthers'))
 
     const now = snapshot()
     const after = (box: TextBoxItem | null): TextBoxItem | null => {
@@ -7752,7 +7784,7 @@ export default function App() {
       if (plan) return editedTextBox(plan, null, now)
       const sent = saved.drawingsWritten.find((d) => d.id === source.id)
       if (!sent) return at(source)
-      const annot = writtenAnnotOf(sent.input, annotsOn(pageIndex))
+      const annot = writtenAnnotOf(sent.input, annotsOn(pageIndex), writtenOn(pageIndex))
       return annot?.type === 'freetext' ? at({ kind: 'saved', annot, move: null }) : null
     }
     inkDrafts.dragged = after(late.held)
@@ -15116,7 +15148,6 @@ export default function App() {
                               <InkLayer
                                 pageIndex={origIdx}
                                 geom={geom}
-                                pendingRotation={rotDelta(origIdx)}
                                 drafts={inkDrafts}
                                 onFinishText={finishInkText}
                                 onCancelText={cancelInkText}

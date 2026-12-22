@@ -212,7 +212,6 @@ describe('the lasso', () => {
     const page: LassoPage = {
       pageIndex: 0,
       geom,
-      pendingRotation: 0,
       strokes,
       boxes: [],
       drawings,

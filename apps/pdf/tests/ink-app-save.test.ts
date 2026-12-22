@@ -10,12 +10,15 @@ import {
   PDFName,
   PDFRef,
   decodePDFRawStream,
+  degrees,
   type PDFRawStream,
 } from 'pdf-lib'
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import { applySaveRequest } from '../src/main/save-pdf'
 import { readEditableAnnots } from '../src/main/read-editable-annots'
+import { writtenAnnotOf } from '../src/renderer/ink/late-ink'
 import type { DrawingInput, SavePdfRequest } from '../src/shared/ipc'
+import { viewToPdf, type PageGeom } from '../src/shared/page-geom'
 import type { SavedFreeTextRead, SavedInkRead } from '../src/shared/saved-annots'
 import { openPdfApp, scrollTo, type PdfApp } from './helpers/pdf-app'
 
@@ -62,16 +65,19 @@ const box = (text: string, y: number, over: object = {}): DrawingInput => ({
   ...over,
 })
 
-const fileWith = async (...drawings: DrawingInput[]): Promise<Uint8Array> =>
+const written = async (bytes: Uint8Array, over: Partial<SavePdfRequest>): Promise<Uint8Array> =>
   (
-    await applySaveRequest(await blank(), {
+    await applySaveRequest(bytes, {
       path: '',
       markups: [],
-      drawings,
+      drawings: [],
       formValues: [],
       stamps: [],
+      ...over,
     } as unknown as SavePdfRequest)
   ).bytes
+const fileWith = async (...drawings: DrawingInput[]): Promise<Uint8Array> =>
+  written(await blank(), { drawings })
 
 const annots = async (page = 0) => (await readEditableAnnots(app.bytes(), [page]))[0]!.annots
 const boxes = async (page = 0) =>
@@ -746,11 +752,31 @@ describe('a page turned under text boxes', () => {
     },
   )
 
-  it('widens a saved one from its own width, not from its side', async () => {
-    app = await openPdfApp(
-      await fileWith(box('Meeting notes for today', 400, { rect: [100, 400, 300, 424] })),
-    )
-    turn()
+  /** A box of one line, 200 wide, on a page turned a quarter: in the file, or not saved yet */
+  const openTurned = async (how: string) => {
+    let bytes = await fileWith(box('Meeting notes for today', 400, { rect: [100, 400, 300, 424] }))
+    if (how === 'saved') bytes = await written(bytes, { rotations: [{ pageIndex: 0, delta: 90 }] })
+    app = await openPdfApp(bytes)
+    if (how !== 'saved') turn()
+  }
+
+  it.each(['saved', 'not saved'])('opens one at its own width, the turn %s', async (how) => {
+    await openTurned(how)
+    await app.until(() => hits().length === 1, 'the saved box')
+    for (let i = 0; i < 2; i++) {
+      pointer(hits()[0]!, 'pointerdown', 0, 0)
+      pointer(hits()[0]!, 'pointerup', 0, 0)
+    }
+    await app.until(textarea, 'the editor')
+    type('Meeting notes for today!')
+    await save()
+    const { rotate, rect, lines } = await shown()
+    expect([rotate, lines]).toEqual([90, 1])
+    expect(rect[3] - rect[1]).toBeGreaterThan(rect[2] - rect[0])
+  })
+
+  it.each(['saved', 'not saved'])('widens one from its own width, the turn %s', async (how) => {
+    await openTurned(how)
     await app.until(() => hits().length === 1, 'the saved box')
     pointer(hits()[0]!, 'pointerdown', 0, 0)
     pointer(hits()[0]!, 'pointerup', 0, 0)
@@ -855,4 +881,201 @@ it('a click picks a highlighter stroke that is not saved yet; a press there does
   expect(mark().style.pointerEvents).toBe('stroke')
   act(() => document.querySelector<HTMLElement>('.pdf-del-popup-danger')!.click())
   expect(mark()).toBeNull()
+})
+
+describe('what a save wrote is found again', () => {
+  const HANGUL = '가나다라마바사아자차카타파하가나다라마바사아자차카타파하'
+  const autosave = async () => {
+    const n = app.saves.length + 1
+    act(() => void window.dispatchEvent(new Event('blur')))
+    await app.until(() => app.saves.length >= n, 'the autosave')
+    await app.until(() => document.querySelector('.tb-save-ok'), 'the saved badge')
+    await app.idle(50)
+  }
+  const open = async (bytes: Uint8Array, autosaves = false) => {
+    app = await openPdfApp(bytes)
+    const toggle = document.querySelector<HTMLInputElement>('.autosave-toggle input')!
+    if (toggle.checked !== autosaves) act(() => toggle.click())
+  }
+  const click = (label: string) => act(() => button(label).click())
+  const done = async () => {
+    click('Done')
+    await app.until(() => !textarea(), 'the box to close')
+  }
+  const during = async (change: () => Promise<void> | void) => {
+    const release = app.holdSave()
+    const n = app.saves.length + 1
+    click('Save')
+    await app.until(() => app.saves.length >= n, 'the save to start')
+    await change()
+    await act(async () => release())
+    await saved(n)
+  }
+  const penStroke = (...points: [number, number][]) => {
+    const at = (type: string, [x, y]: [number, number]) =>
+      pointer(layer(), type, x * zoom(), (800 - y) * zoom())
+    at('pointerdown', points[0]!)
+    for (const p of points.slice(1)) at('pointermove', p)
+    at('pointerup', points.at(-1)!)
+  }
+  const strokes = async (page = 0) =>
+    (await annots(page))
+      .filter((a): a is SavedInkRead => a.type === 'ink')
+      .flatMap((a) => a.paths.map((p) => [Math.round(p[0]!), Math.round(p[1]!)]))
+
+  it('an open box that grew and moved up at the page bottom is written once', async () => {
+    await open(await blank(), true)
+    await typeBox(HANGUL, 0, 28)
+    await autosave()
+    // the save made it taller and moved it up
+    const sent = app.saves[0]!.drawings[0] as Extract<DrawingInput, { kind: 'freetext' }>
+    const [wrote] = await boxes()
+    expect(wrote!.rect[1]).toBe(0)
+    expect(wrote!.rect[3]).toBeGreaterThan(sent.rect[3] + 1)
+    expect(sent.rect[1]).toBeGreaterThan(1)
+    expect(app.dirty()).toBe(false)
+
+    type(`${HANGUL}가`)
+    await autosave()
+    expect(await texts()).toEqual([`${HANGUL}가`])
+    expect(app.dirty()).toBe(false)
+    key(textarea()!, 'Escape')
+    await save()
+    expect(await texts()).toEqual([])
+  })
+
+  it.each(['undone', 'changed'])('such a box %s during the save', async (what) => {
+    // an old box with the same text in the same column is not taken for it
+    await open(await fileWith(box(HANGUL, 300, { rect: [100, 300, 296, 320.8] })))
+    await app.until(() => hits().length === 1, 'the old box')
+    await typeBox(HANGUL, 0, 28)
+    await done()
+    await during(async () => {
+      if (what === 'undone') return click('Undo')
+      press(110, 20)
+      await app.until(textarea, 'the pending box')
+      type('short')
+      await done()
+    })
+    expect(await texts()).toEqual([HANGUL, HANGUL])
+    expect(app.dirty()).toBe(true)
+    await save()
+    expect(await texts()).toEqual(what === 'undone' ? [HANGUL] : [HANGUL, 'short'])
+    expect((await boxes())[0]!.rect[3]).toBeCloseTo(320.8, 1)
+  })
+
+  it('a dot undone during the save goes', async () => {
+    await open(await blank())
+    arm('Pen')
+    penStroke([100, 600], [200, 600], [300, 600])
+    penStroke([330, 600])
+    await during(() => click('Undo'))
+    expect(await strokes()).toHaveLength(2)
+    expect(app.dirty()).toBe(true)
+    await save()
+    expect(await strokes()).toEqual([[100, 600]])
+  })
+
+  it('on a blank page put in before it: retyped text', async () => {
+    await open(await blank(1))
+    click('Pages')
+    click('Insert blank page')
+    await app.until(() => document.querySelectorAll('svg.pdf-ink-layer').length === 2, 'the page')
+    await typeBox('one', 1)
+    await done()
+    await during(async () => {
+      press(110, 595, 1)
+      await app.until(textarea, 'the pending box')
+      type('one and more')
+      await done()
+    })
+    expect(await texts(1)).toEqual(['one'])
+    expect(app.dirty()).toBe(true)
+    await save()
+    expect(await texts(1)).toEqual(['one and more'])
+    expect(document.querySelector('.pdf-toast-notice')).toBeNull()
+  })
+
+  it('on the last page after a blank one put in before it: an undone stroke', async () => {
+    await open(await blank(2))
+    click('Pages')
+    click('Insert blank page')
+    await app.until(() => document.querySelectorAll('svg.pdf-ink-layer').length === 3, 'the page')
+    arm('Pen')
+    const last = (y: number) => {
+      for (const [name, x] of [
+        ['pointerdown', 100],
+        ['pointermove', 200],
+        ['pointerup', 300],
+      ] as const)
+        pointer(layer(2), name, x * zoom(), (800 - y) * zoom())
+    }
+    last(600)
+    last(500)
+    await during(() => click('Undo'))
+    expect(await strokes(2)).toHaveLength(2)
+    expect(app.dirty()).toBe(true)
+    await save()
+    expect(await strokes(2)).toEqual([[100, 600]])
+  })
+
+  it('an autosave leaves a short new box near the right edge where it is', async () => {
+    await open(await blank(), true)
+    arm('Annotation text box')
+    press(580, 600)
+    await app.until(textarea, 'the text box editor')
+    type('abc')
+    const place = () => {
+      const { left, top } = textarea()!.closest<HTMLElement>('.pdf-ink-textbox')!.style
+      return [left, top]
+    }
+    const before = place()
+    await autosave()
+    expect(app.saves).toHaveLength(1)
+    expect(place()).toEqual(before)
+    expect((await boxes())[0]!.rect[0] * zoom()).toBeCloseTo(Number.parseFloat(before[0]!), 0)
+    // and it goes on from there
+    type('abcd')
+    expect(place()).toEqual(before)
+  })
+})
+
+describe('the box the writer made of one', () => {
+  const page = async (rotate: number, crop: boolean): Promise<[Uint8Array, PageGeom]> => {
+    const doc = await PDFDocument.create()
+    const p = doc.addPage([600, 800])
+    p.setRotation(degrees(rotate))
+    if (crop) p.setCropBox(50, 60, 400, 500)
+    const geom = crop
+      ? { pw: 400, ph: 500, x0: 50, y0: 60, rot: rotate }
+      : { pw: 600, ph: 800, rot: rotate }
+    return [await doc.save(), geom]
+  }
+
+  it.each(
+    [0, 90, 180, 270].flatMap((r) => [
+      [r, false],
+      [r, true],
+    ]) as [number, boolean][],
+  )('at the bottom of a page turned by %i (cropped: %s)', async (rotate, crop) => {
+    const [bytes, geom] = await page(rotate, crop)
+    const height = rotate % 180 === 0 ? geom.ph : geom.pw
+    const at = (bottom: number, h = 20.8, lines = 3) => {
+      const [ax, ay] = viewToPdf(geom, 40, height - bottom - h)
+      const [bx, by] = viewToPdf(geom, 190, height - bottom)
+      const rect = [Math.min(ax, bx), Math.min(ay, by), Math.max(ax, bx), Math.max(ay, by)]
+      return box('가나다라마바사아자차'.repeat(lines), 0, { rect })
+    }
+    // the last one all but fills the page: it moves up only as far as the top lets it
+    const full = at(4, height - 10, Math.ceil(height / 16.8) + 2)
+    for (const sent of [at(0.7), at(7), at(14), at(16.7), at(120), full]) {
+      const other = at(200)
+      const request = { path: '', markups: [], drawings: [other, sent], formValues: [], stamps: [] }
+      const out = await applySaveRequest(bytes, request as unknown as SavePdfRequest)
+      const file = (await readEditableAnnots(out.bytes, [0]))[0]!.annots
+      expect(file).toHaveLength(2)
+      expect(writtenAnnotOf(sent, file, geom)).toBe(file[1])
+      expect(writtenAnnotOf(other, file, geom)).toBe(file[0])
+    }
+  })
 })

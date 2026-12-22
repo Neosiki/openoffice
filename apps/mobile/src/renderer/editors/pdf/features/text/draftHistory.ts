@@ -15,9 +15,19 @@ const USER_FIELDS = ['value', 'fontSize', 'size', 'color', 'font', 'bold', 'widt
 
 type Fields = Readonly<Record<string, unknown>>
 
+/** The corner is worked out anew by every width change: only rounding apart is the same place. */
+function sameValue(a: unknown, b: unknown): boolean {
+  if (typeof a === 'number' && typeof b === 'number') return Math.abs(a - b) < 1e-6
+  if (Array.isArray(a) && Array.isArray(b))
+    return a.length === b.length && a.every((v, i) => sameValue(v, b[i]))
+  return a === b
+}
+
 /** Whether the person changed anything between two states of one draft. */
 export function draftDiffers(a: TextDraft, b: TextDraft): boolean {
-  return USER_FIELDS.some((k) => (a as unknown as Fields)[k] !== (b as unknown as Fields)[k])
+  return USER_FIELDS.some(
+    (k) => !sameValue((a as unknown as Fields)[k], (b as unknown as Fields)[k]),
+  )
 }
 
 function withUserFields(draft: TextDraft, from: TextDraft): TextDraft {
@@ -39,8 +49,8 @@ function sameWord(from: string, to: string): boolean {
 }
 
 export interface DraftHistory {
-  /** The person changed the open draft. */
-  record(from: TextDraft, to: TextDraft): void
+  /** The person changed the open draft. Changes in a row with the same `drag` are one step. */
+  record(from: TextDraft, to: TextDraft, drag?: object): void
   /** The draft one step back or forward; null when there is none. */
   undo(now: TextDraft): TextDraft | null
   redo(now: TextDraft): TextDraft | null
@@ -53,15 +63,17 @@ export function createDraftHistory(now: () => number = () => Date.now()): DraftH
   let past: TextDraft[] = []
   let future: TextDraft[] = []
   let typing: { at: number; grows: boolean } | null = null
+  let dragging: object | null = null
 
   const clear = () => {
     past = []
     future = []
     typing = null
+    dragging = null
   }
   return {
     clear,
-    record(from, to) {
+    record(from, to, drag) {
       if (!draftDiffers(from, to)) return
       const at = now()
       const typed = !draftDiffers({ ...from, value: to.value }, to)
@@ -72,8 +84,10 @@ export function createDraftHistory(now: () => number = () => Date.now()): DraftH
         typing.grows === grows &&
         at - typing.at < STEP_PAUSE_MS &&
         sameWord(from.value, to.value)
-      if (!goesOn) past = [...past.slice(1 - MAX_STEPS), from]
+      const sameDrag = drag !== undefined && drag === dragging
+      if (!goesOn && !sameDrag) past = [...past.slice(1 - MAX_STEPS), from]
       typing = typed ? { at, grows } : null
+      dragging = drag ?? null
       future = []
     },
     undo(current) {
@@ -82,6 +96,7 @@ export function createDraftHistory(now: () => number = () => Date.now()): DraftH
       past = past.slice(0, -1)
       future = [...future, current]
       typing = null
+      dragging = null
       return withUserFields(current, back)
     },
     redo(current) {
@@ -90,6 +105,7 @@ export function createDraftHistory(now: () => number = () => Date.now()): DraftH
       future = future.slice(0, -1)
       past = [...past, current]
       typing = null
+      dragging = null
       return withUserFields(current, next)
     },
     canRedo: () => future.length > 0,

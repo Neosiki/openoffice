@@ -180,10 +180,10 @@ export function useTextFeature(ctx: PdfFeatureContext): PdfFeatureChrome {
     [services],
   )
   const setUserDraft = useCallback(
-    (next: TextDraft | null) => {
+    (next: TextDraft | null, drag?: object) => {
       userRevRef.current += 1
       const prev = draftRef.current
-      if (prev && next) historyRef.current.record(prev, next)
+      if (prev && next) historyRef.current.record(prev, next, drag)
       setDraft(next)
     },
     [setDraft],
@@ -839,8 +839,7 @@ export function useTextFeature(ctx: PdfFeatureContext): PdfFeatureChrome {
       }
       const c = ctxRef.current
       const now = services.getEdits()
-      const turned = now.rotations.get(item.pageIndex) ?? 0
-      if (!openDraft(freeTextDraftOf(item, c.pageGeom(item.pageIndex), turned, now))) return
+      if (!openDraft(freeTextDraftOf(item, c.pageGeom(item.pageIndex), now))) return
       // said as it opens, so nothing typed is lost to the refusal (spec S12)
       if (item.source.kind === 'saved' && item.source.annot.hasReplies)
         toast(c.t('pdfInkTextReplied'))
@@ -894,25 +893,27 @@ export function useTextFeature(ctx: PdfFeatureContext): PdfFeatureChrome {
   )
 
   const patchDraft = useCallback(
-    (patch: (d: TextDraft) => TextDraft) => {
+    (patch: (d: TextDraft) => TextDraft, drag?: object) => {
       const d = draftRef.current
       if (!d) return
       // nothing typed into a box that cannot take it is lost at the check mark (spec S12)
       if (d.kind === 'freetext' && freeTextLocked(d)) toast(ctxRef.current.t('pdfInkTextReplied'))
       else {
         const on = ctxRef.current.pageGeom(d.pageIndex)
-        setUserDraft(patch(d.kind === 'freetext' ? freeTextOn(d, on) : d))
+        setUserDraft(patch(d.kind === 'freetext' ? freeTextOn(d, on) : d), drag)
       }
     },
     [setUserDraft, toast],
   )
 
   const onDraftWidth = useCallback(
-    (widthPt: number) =>
-      patchDraft((d) =>
-        d.kind === 'freetext'
-          ? freeTextWithWidth(d, widthPt, ctxRef.current.pageGeom(d.pageIndex))
-          : d,
+    (widthPt: number, drag?: object) =>
+      patchDraft(
+        (d) =>
+          d.kind === 'freetext'
+            ? freeTextWithWidth(d, widthPt, ctxRef.current.pageGeom(d.pageIndex))
+            : d,
+        drag,
       ),
     [patchDraft],
   )

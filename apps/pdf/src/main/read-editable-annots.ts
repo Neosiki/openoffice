@@ -15,6 +15,7 @@ import {
   PDFNumber,
   PDFRawStream,
   PDFRef,
+  PDFStream,
   decodePDFRawStream,
   type PDFObject,
   type PDFPage,
@@ -23,6 +24,7 @@ import type {
   PdfRect,
   Rgb,
   SavedEditableAnnot,
+  SavedFreeTextRead,
   SavedInkRead,
   SavedMarginAnnot,
   SavedPageAnnots,
@@ -191,7 +193,12 @@ function readWholePage(doc: PDFDocument, pageIndex: number): SavedPageAnnots {
     }
     const text = texts.get(objNum)
     if (text) {
-      annots.push({ ...text, type: 'freetext', signature: signatureOf(dict) })
+      annots.push({
+        ...text,
+        type: 'freetext',
+        signature: signatureOf(dict),
+        ...textRotationOf(doc, dict),
+      })
       continue
     }
     const shape = readShape(doc, dict, pageIndex, objNum, repliedTo.has(objNum))
@@ -486,6 +493,19 @@ function appearanceShapeBox(doc: PDFDocument, dict: PDFDict, rect: PdfRect): Pdf
  */
 function isInvisible(doc: PDFDocument, dict: PDFDict): boolean {
   return ((numberOf(doc, dict.get(PDFName.of('F'))) ?? 0) & (2 | 32)) !== 0
+}
+
+/** SavedFreeTextRead.textRotation; a slanted text counts as the nearest quarter turn */
+function textRotationOf(doc: PDFDocument, dict: PDFDict): Pick<SavedFreeTextRead, 'textRotation'> {
+  const stream = resolved(doc, dictOf(doc, dict.get(PDFName.of('AP')))?.get(PDFName.of('N')))
+  const m =
+    stream instanceof PDFStream ? numbersOf(doc, stream.dict.get(PDFName.of('Matrix'))) : undefined
+  const quarter = (degrees: number) => (((Math.round(degrees / 90) * 90) % 360) + 360) % 360
+  // pdf.js turns the text inside the stream: its /Matrix only shifts, and /Rotate has the turn
+  const turn =
+    (m?.length === 6 ? quarter((Math.atan2(m[1]!, m[0]!) * 180) / Math.PI) : 0) ||
+    quarter(numberOf(doc, dict.get(PDFName.of('Rotate'))) ?? 0)
+  return turn === 90 || turn === 180 || turn === 270 ? { textRotation: turn } : {}
 }
 
 function signatureOf(dict: PDFDict): boolean {

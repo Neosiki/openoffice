@@ -9,12 +9,13 @@ import { join, resolve } from 'node:path'
 import { act, useState } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
-import { PDFDocument, PDFName, PDFString, StandardFonts } from 'pdf-lib'
+import { degrees, PDFDocument, PDFName, PDFString, StandardFonts } from 'pdf-lib'
 import {
   createMobileSessionController,
   type ActiveDocState,
 } from '@genoffice/mobile-bridge/session-state'
 import type { MobileClient, MobileDocSession } from '@genoffice/mobile-bridge/transport'
+import type { Op } from '../../pdf/src/renderer/edit-ops'
 import type { SavePdfRequest } from '../../pdf/src/shared/ipc'
 import type { SavedFreeTextRead } from '../../pdf/src/shared/saved-annots'
 import type { ToastRequest } from '../src/renderer/components/Toast'
@@ -72,7 +73,7 @@ async function textPdf(pages = 1): Promise<Uint8Array> {
  * The same page with three boxes another app wrote (no /GenOfficeText): A and C plain,
  * B with a reply pointing at it (/IRT).
  */
-async function otherAppPdf(): Promise<Uint8Array> {
+async function otherAppPdf(turn = 0): Promise<Uint8Array> {
   const doc = await PDFDocument.create()
   const font = await doc.embedFont(StandardFonts.Helvetica)
   const page = doc.addPage([400, 500])
@@ -96,6 +97,7 @@ async function otherAppPdf(): Promise<Uint8Array> {
   box([100, 100, 220, 130], 'Box C')
   add({ Subtype: 'Text', Rect: [250, 200, 270, 220], Contents: PDFString.of('reply'), IRT: b })
   void PDFName
+  page.setRotation(degrees(turn))
   return doc.save({ useObjectStreams: false })
 }
 
@@ -1015,6 +1017,56 @@ describe('undo and redo while a box is open', () => {
     expect(pendingTexts(started)).toEqual(['abc'])
   }, 60_000)
 
+  it('take one drag of the width handle as one step', async () => {
+    const started = await startDoc(await textPdf())
+    const { host, press } = mountEditor(started)
+    await typeNewBox(host, 'some words here')
+    const handle = () => q(host, 'pdf-text-box-resize')!
+    const left = () => Number.parseFloat(handle().style.left)
+    const send = (type: string, x: number) => act(() => pointer(handle(), type, x, 0))
+    const wide = left()
+
+    // a press that goes nowhere is no step, and the box goes on fitting its text
+    send('pointerdown', 0)
+    send('pointerup', 0)
+    press('undo')
+    expect(draftBox(host)?.value).toBe('')
+    press('redo')
+    expect(draftBox(host)?.value).toBe('some words here')
+
+    // more moves than the history keeps
+    send('pointerdown', 0)
+    for (let i = 1; i <= 250; i += 1) send('pointermove', -i / 5)
+    send('pointerup', -50)
+    const narrow = left()
+    expect(narrow).toBeCloseTo(wide - 50, 1)
+    send('pointerdown', 0)
+    send('pointermove', 10)
+    // typed in the middle of a drag: a step of its own
+    typeInto(draftBox(host)!, 'some words here!')
+    send('pointermove', 20)
+    send('pointermove', 30)
+    send('pointercancel', 30)
+    expect(left()).toBeCloseTo(narrow + 30, 1)
+
+    const back = () => {
+      press('undo')
+      return [draftBox(host)?.value, draftBox(host) && Math.round(left() - narrow)]
+    }
+    expect(back()).toEqual(['some words here!', 10])
+    expect(back()).toEqual(['some words here', 10])
+    expect(back()).toEqual(['some words here', 0])
+    expect(back()).toEqual(['some words here', 50])
+    // the width is free again, as before the drag
+    typeInto(draftBox(host)!, 'some words')
+    expect(left()).toBeLessThan(wide - 5)
+    press('undo')
+    press('undo')
+    expect(draftBox(host)?.value).toBe('')
+    press('undo')
+    expect(draftBox(host)).toBeNull()
+  }, 60_000)
+
   it('group letters typed in a row and part them at words and pauses', () => {
     let at = 0
     const history = createDraftHistory(() => at)
@@ -1108,26 +1160,34 @@ describe('the box a draft was opened from', () => {
     expect(q(host, 'pdf-text-bold')!.getAttribute('aria-pressed')).toBe('false')
   }, 60_000)
 
-  it('opens a saved box of a page turned but not saved at the width of its lines', async () => {
-    const started = await startDoc(await otherAppPdf())
-    const { edit } = started
-    const { host } = mountEditor(started)
-    act(() => void edit.services.dispatch([{ op: 'rotatePages', pages: [0], dir: 90 }]))
-    pressTextTool(host)
-    // the box is 120 wide and 30 tall in the file; on the turned page it stands on its side
-    const box = await waitFor(() => boxWithText(host, 'Box A'), 'box A')
-    drag(host, box, 0, 0)
-    const input = await waitFor(() => draftBox(host), 'the box')
-    expect(Number.parseFloat(input.style.width)).toBeCloseTo(120 * pageScale(host), 0)
-    typeInto(input, 'Box A2')
-    click(host, 'pdf-text-confirm')
-    await waitFor(() => pendingTexts(started).length === 1, 'the rewrite')
-    const d = edit.store.getSnapshot().drawings[0]!.input
-    if (d.kind !== 'freetext') throw new Error('not a text box')
-    // upright on the turned page: its width runs along the page's y axis
-    expect(d.rect[3] - d.rect[1]).toBeCloseTo(120)
-    expect(d.rect[2] - d.rect[0]).toBeCloseTo(12 * 1.2 + 4)
-  }, 60_000)
+  it.each([
+    ['but not saved', 0],
+    ['and saved', 90],
+  ])(
+    'opens a saved box of a page turned %s at the width of its lines',
+    async (_how, turn) => {
+      const started = await startDoc(await otherAppPdf(turn))
+      const { edit } = started
+      const { host } = mountEditor(started)
+      if (!turn)
+        act(() => void edit.services.dispatch([{ op: 'rotatePages', pages: [0], dir: 90 }]))
+      pressTextTool(host)
+      // the box is 120 wide and 30 tall in the file; on the turned page it stands on its side
+      const box = await waitFor(() => boxWithText(host, 'Box A'), 'box A')
+      drag(host, box, 0, 0)
+      const input = await waitFor(() => draftBox(host), 'the box')
+      expect(Number.parseFloat(input.style.width)).toBeCloseTo(120 * pageScale(host), 0)
+      typeInto(input, 'Box A2')
+      click(host, 'pdf-text-confirm')
+      await waitFor(() => pendingTexts(started).length === 1, 'the rewrite')
+      const d = edit.store.getSnapshot().drawings[0]!.input
+      if (d.kind !== 'freetext') throw new Error('not a text box')
+      // upright on the turned page: its width runs along the page's y axis
+      expect(d.rect[3] - d.rect[1]).toBeCloseTo(120)
+      expect(d.rect[2] - d.rect[0]).toBeCloseTo(12 * 1.2 + 4)
+    },
+    60_000,
+  )
 })
 
 describe('two fingers on the page', () => {
@@ -1625,6 +1685,61 @@ describe('one Undo too many', () => {
     press('redo')
     expect(draftBox(host)).toBeNull()
   }, 60_000)
+
+  const stroke = (color: [number, number, number]): Op => ({
+    op: 'addDrawing',
+    drawing: { kind: 'ink', pageIndex: 0, color, width: 2, paths: [[10, 10, 20, 20]] },
+  })
+
+  it('does not come back in place of strokes written and undone since', async () => {
+    const started = await startDoc(await textPdf())
+    const { edit } = started
+    const { host, press } = mountEditor(started)
+    await typeNewBox(host, 'a long note')
+    press('undo')
+    press('undo')
+    expect(draftBox(host)).toBeNull()
+    // the AI and others write to the store without the services
+    act(() => void edit.services.dispatch([stroke([0, 0, 1])]))
+    act(() => void edit.store.dispatch([stroke([1, 0, 0])]))
+    press('undo')
+    press('undo')
+    expect(pendingTexts(started)).toEqual([])
+    press('redo')
+    expect(draftBox(host)).toBeNull()
+    expect(pendingTexts(started)).toEqual(['ink'])
+    press('redo')
+    expect(pendingTexts(started)).toEqual(['ink', 'ink'])
+    expect(edit.services.canRedo()).toBe(false)
+  }, 60_000)
+
+  it('still comes back after a step that was refused or taken back, before older redo steps', async () => {
+    const started = await startDoc(await textPdf())
+    const { edit } = started
+    const { host, press } = mountEditor(started)
+    await placeBox(started, host, 'first')
+    press('undo')
+    await typeNewBox(host, 'typed')
+    press('undo')
+    press('undo')
+    expect(draftBox(host)).toBeNull()
+    act(() => {
+      edit.services.dispatch([])
+      const none = edit.services.dispatch([{ op: 'rotatePages', pages: [99], dir: 90 }])
+      expect(none.failures).toHaveLength(1)
+      edit.services.dispatch([stroke([0, 0, 1])], { coalesceKey: 'erase' })
+      edit.services.dispatch([stroke([1, 0, 0])], { coalesceKey: 'erase' })
+    })
+    expect(pendingTexts(started)).toEqual(['ink', 'ink'])
+    act(() => void edit.services.takeBack('erase'))
+    expect(pendingTexts(started)).toEqual([])
+    press('redo')
+    expect(draftBox(host)?.value).toBe('')
+    press('undo')
+    expect(draftBox(host)).toBeNull()
+    act(() => void edit.store.redo())
+    expect(pendingTexts(started)).toEqual(['first'])
+  }, 60_000)
 })
 
 describe('giving up a change the document cannot take', () => {
@@ -1711,6 +1826,10 @@ describe('without a pointer', () => {
     const handle = q(host, 'pdf-text-box-resize')!
     const width = Number(handle.getAttribute('aria-valuenow'))
     key(handle, 'ArrowRight')
+    expect(Number(handle.getAttribute('aria-valuenow'))).toBe(width + 10)
+    // every press is a step
+    key(handle, 'ArrowRight')
+    act(() => void started.edit.services.undo())
     expect(Number(handle.getAttribute('aria-valuenow'))).toBe(width + 10)
     expect(Number(handle.getAttribute('aria-valuemax'))).toBe(360)
   }, 60_000)

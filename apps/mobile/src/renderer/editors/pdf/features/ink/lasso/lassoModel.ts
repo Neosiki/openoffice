@@ -40,7 +40,7 @@ import { inkOutlineFromWidths } from '../../../../../../../../pdf/src/renderer/i
 import {
   editTextBoxOps,
   moveTextBoxOps,
-  textBoxEditView,
+  uprightRect,
   type TextBoxItem,
 } from '../../../../../../../../pdf/src/renderer/ink/ink-textbox'
 import type { DrawingInput } from '../../../../../../../../pdf/src/shared/ipc'
@@ -115,8 +115,6 @@ export const keepsBoxes = (m: Affine): boolean => keepsAxes(m) || (near(m[0], 0)
 export interface LassoPage {
   readonly pageIndex: number
   readonly geom: PageGeom
-  /** The page's unsaved turn, clockwise degrees (already in `geom`). */
-  readonly pendingRotation: number
   /** The ink layer's stroke list (`strokesOn`): pending and saved strokes and shapes. */
   readonly strokes: readonly InkStrokeItem[]
   /** The page's annotation text boxes as shown (pending, and saved ones left in place). */
@@ -362,26 +360,12 @@ function savedShape(a: SavedShapeRead, dx: number, dy: number): DrawingInput {
   }
 }
 
-/**
- * The rect a text box is written again with. Text is written upright on the page as shown, but a
- * saved box under an unsaved quarter turn still lies on its side: its own rect would be a narrow
- * column of broken lines (textBoxEditView).
- */
-function writtenRect(b: TextBoxItem, page: LassoPage): Rect {
-  if (b.source.kind !== 'saved' || page.pendingRotation % 180 === 0) return [...b.rect] as Rect
-  const v = textBoxEditView(b, page.geom, page.pendingRotation)
-  return normRect([
-    ...viewToPdf(page.geom, v.x, v.y),
-    ...viewToPdf(page.geom, v.x + v.w, v.y + v.h),
-  ])
-}
-
-/** A text box as a `freetext` drawing (where it shows now, in its style). */
+/** A text box as a `freetext` drawing (where it shows now, upright, in its style). */
 function boxDrawing(b: TextBoxItem, page: LassoPage): FreeTextDrawing {
   return {
     kind: 'freetext',
     pageIndex: b.pageIndex,
-    rect: writtenRect(b, page),
+    rect: [...uprightRect(b, page.geom)],
     text: b.text,
     fontSize: b.style.fontSize,
     color: [...b.style.color] as Rgb,
@@ -434,6 +418,9 @@ export interface MapOptions {
   readonly fontScale?: number
 }
 
+const scaledFontSize = (size: number, o: MapOptions): number =>
+  o.fontScale ? Math.max(1, Math.round(size * o.fontScale * 2) / 2) : size
+
 /** A drawing moved, scaled or turned by `f`. */
 export function mapDrawing(d: DrawingInput, f: PdfMap, o: MapOptions): DrawingInput {
   switch (d.kind) {
@@ -460,12 +447,12 @@ export function mapDrawing(d: DrawingInput, f: PdfMap, o: MapOptions): DrawingIn
       return { ...d, from: f(d.from[0], d.from[1]), to: f(d.to[0], d.to[1]) }
     case 'polygon':
       return { ...d, vertices: d.vertices.map(([x, y]) => f(x, y)) }
-    case 'freetext': {
-      const size = o.fontScale
-        ? Math.max(1, Math.round(d.fontSize * o.fontScale * 2) / 2)
-        : d.fontSize
-      return { ...d, rect: normRect(mapFlat([...d.rect], f)), fontSize: size }
-    }
+    case 'freetext':
+      return {
+        ...d,
+        rect: normRect(mapFlat([...d.rect], f)),
+        fontSize: scaledFontSize(d.fontSize, o),
+      }
     default:
       return d
   }
@@ -687,11 +674,10 @@ function planChange(page: LassoPage, sel: LassoSelection, change: Change): Lasso
         select.push({ keys: [b.key] })
         continue
       }
-      const next = mapDrawing(boxDrawing(b, page), f, mapOpts) as FreeTextDrawing
       const edit = editTextBoxOps(b, {
         text: b.text,
-        rect: next.rect,
-        style: { ...b.style, fontSize: next.fontSize },
+        rect: uprightRect(b, page.geom, (r) => normRect(mapFlat(r, f))),
+        style: { ...b.style, fontSize: scaledFontSize(b.style.fontSize, mapOpts) },
       })
       pushBoxEdit(edit, b)
       continue
@@ -703,7 +689,7 @@ function planChange(page: LassoPage, sel: LassoSelection, change: Change): Lasso
       }
       const edit = editTextBoxOps(b, {
         text: b.text,
-        rect: writtenRect(b, page),
+        rect: uprightRect(b, page.geom),
         style: { ...b.style, color: [...change.style.color] as Rgb },
       })
       pushBoxEdit(edit, b)

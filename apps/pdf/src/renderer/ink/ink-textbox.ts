@@ -17,7 +17,7 @@ import type { LocalDrawing } from '../DrawLayer'
 import type { Op } from '../edit-ops'
 import { savedAnnotKey, type LocalAnnotDelete, type LocalAnnotMove } from '../edit-state'
 import type { FreeTextFontId } from '../../shared/ipc'
-import type { SavedEditableAnnot, SavedFreeTextRead } from '../../shared/saved-annots'
+import type { PdfRect, SavedEditableAnnot, SavedFreeTextRead } from '../../shared/saved-annots'
 import { geomDispSize } from '../../shared/page-geom'
 import { savedDrawnOf } from './ink-erase'
 import { freeTextViewBox, plainFreeText, type FreeTextDrawing } from './ink-text'
@@ -155,41 +155,60 @@ export function boxShiftInPage(
 }
 
 /**
- * Where a box opens for editing (view units at 100%). Text is typed upright on the screen, but
- * a saved box under an unsaved quarter turn still lies on its side with its page: it opens at
- * the width its lines were laid out for, not at the narrow side that shows.
+ * Whether a box's lines run up or down the page as it is shown. Only a saved one can: it keeps
+ * the turn it was laid out for when its page is turned, saved or not (a pending box is laid out
+ * anew, edit-ops rotatePages).
  */
-export function textBoxEditView(
-  item: TextBoxItem,
-  geom: PageGeom,
-  pendingRotation = 0,
-): { x: number; y: number; w: number; h: number; widthPt: number } {
-  const box = freeTextViewBox(item.rect, geom)
-  if (item.source.kind !== 'saved' || pendingRotation % 180 === 0) return box
+const liesOnSide = (item: TextBoxItem, geom: PageGeom): boolean =>
+  item.source.kind === 'saved' && (geom.rot - (item.source.annot.textRotation ?? 0)) % 180 !== 0
+
+/** A shown box (view units) pulled inside its page; a wider one gets the page's width */
+function insidePage(x: number, y: number, w: number, h: number, geom: PageGeom) {
   const page = geomDispSize(geom)
-  // about the same middle, as a turn does with a box not saved yet (edit-ops rotatePages)
-  const w = Math.min(box.h, page.width)
-  const h = box.w
+  const width = Math.min(w, page.width)
   return {
-    x: pulledIn(box.x + (box.w - w) / 2, w, page.width),
-    y: pulledIn(box.y + (box.h - h) / 2, h, page.height),
-    w,
+    x: pulledIn(x, width, page.width),
+    y: pulledIn(y, h, page.height),
+    w: width,
     h,
-    widthPt: w / (geom.userUnit ?? 1),
+    widthPt: width / (geom.userUnit ?? 1),
   }
 }
 
 /**
- * The rect (PDF user space) a box is written again with: its own, but for a saved box under an
- * unsaved quarter turn the one it opens at, or its text would be broken into a narrow column.
+ * Where a box opens for editing (view units at 100%). Text is typed upright on the screen, so a
+ * saved box that lies on its side opens at the width its lines were laid out for, not at the
+ * narrow side that shows.
+ */
+export function textBoxEditView(
+  item: TextBoxItem,
+  geom: PageGeom,
+): { x: number; y: number; w: number; h: number; widthPt: number } {
+  const box = freeTextViewBox(item.rect, geom)
+  if (!liesOnSide(item, geom)) return box
+  // about the same middle, as a turn does with a box not saved yet (edit-ops rotatePages)
+  const [x, y] = [box.x + (box.w - box.h) / 2, box.y + (box.h - box.w) / 2]
+  return insidePage(x, y, box.h, box.w, geom)
+}
+
+/**
+ * The rect (PDF user space) a box is written again with, changed by `change` (a resize): its own,
+ * but for one on its side the one it opens at, or its text would be broken into a narrow column.
+ * That one reaches past the side that shows, so what a change makes of it is pulled in again.
  */
 export function uprightRect(
   item: TextBoxItem,
   geom: PageGeom,
-  pendingRotation: number,
-): [number, number, number, number] {
-  if (item.source.kind !== 'saved' || pendingRotation % 180 === 0) return item.rect
-  const v = textBoxEditView(item, geom, pendingRotation)
+  change: (rect: PdfRect) => PdfRect = (rect) => rect,
+): PdfRect {
+  if (!liesOnSide(item, geom)) return change(item.rect)
+  const upright = viewRect(textBoxEditView(item, geom), geom)
+  const { x, y, w, h } = freeTextViewBox(change(upright), geom)
+  return viewRect(insidePage(x, y, w, h, geom), geom)
+}
+
+/** A shown box (view units) in PDF user space */
+function viewRect(v: { x: number; y: number; w: number; h: number }, geom: PageGeom): PdfRect {
   const [ax, ay] = viewToPdf(geom, v.x, v.y)
   const [bx, by] = viewToPdf(geom, v.x + v.w, v.y + v.h)
   return [Math.min(ax, bx), Math.min(ay, by), Math.max(ax, bx), Math.max(ay, by)]

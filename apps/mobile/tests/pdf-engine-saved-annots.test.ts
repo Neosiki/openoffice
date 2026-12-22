@@ -59,6 +59,7 @@ async function samplePdf(): Promise<{ bytes: Uint8Array; ink: number; square: nu
     BS: { W: 2 },
     LE: [PDFName.of('None'), PDFName.of('None')],
   })
+  add({ Subtype: 'FreeText', Rect: [10, 200, 30, 300], Rotate: 90 })
   return { bytes: await doc.save({ useObjectStreams: false }), ink, square }
 }
 
@@ -82,6 +83,7 @@ describe('readSavedAnnots engine operation', () => {
           ],
         },
         { type: 'square', objNum: square, width: 2, points: [101, 101, 199, 149] },
+        { type: 'freetext', rect: [10, 200, 30, 300], textRotation: 90 },
       ])
       expect(pages[1]).toEqual({
         pageIndex: 1,

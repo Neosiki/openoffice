@@ -76,6 +76,8 @@ export interface PdfEditStore {
   preview(ops: Op[]): EditSnapshot
   /** The snapshots Undo would restore, oldest first (the AI run's undo-as-one check reads them). */
   undoSnapshots(): readonly EditSnapshot[]
+  /** The snapshot the next Redo would restore; undefined when there is none. */
+  nextRedo(): EditSnapshot | undefined
   undo(): boolean
   redo(): boolean
   /** The step of this coalesce key was not meant: it goes, and both histories are as before it. */
@@ -149,6 +151,7 @@ export function createPdfEditStore(options: PdfEditStoreOptions): PdfEditStore {
       return plan.failures.length > 0 ? state : reduceEditOps(state, plan.ops)
     },
     undoSnapshots: () => undoStack,
+    nextRedo: () => redoStack[redoStack.length - 1],
     undo() {
       const top = undoStack[undoStack.length - 1]
       if (locked || !top) return false

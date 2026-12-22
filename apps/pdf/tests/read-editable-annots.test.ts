@@ -306,6 +306,57 @@ describe('readEditableAnnots', () => {
     })
   })
 
+  it('tells the page turn a text box was laid out for', async () => {
+    const doc = await PDFDocument.create()
+    const page = doc.addPage([300, 400])
+    const add = (matrix: unknown[] | null, fields: Record<string, unknown> = {}) =>
+      addRaw(doc, page, {
+        Subtype: 'FreeText',
+        Rect: [100, 100, 200, 120],
+        ...(matrix
+          ? {
+              AP: {
+                N: doc.context.register(
+                  doc.context.stream('BT ET', {
+                    Subtype: 'Form',
+                    BBox: [0, 0, 100, 20],
+                    ...(matrix.length > 0 ? { Matrix: matrix as number[] } : {}),
+                  }),
+                ),
+              },
+            }
+          : {}),
+        ...fields,
+      })
+    add([0, 1, -1, 0, 0, 0])
+    add([-1, 0, 0, -1, 200, 120])
+    add([0, -0.5, 0.5, 0, 0, 0])
+    // the appearance is what shows, whatever /Rotate says
+    add([0, 1, -1, 0, 0, 0], { Rotate: 180 })
+    // pdf.js: turned inside the stream, a /Matrix that only shifts, and the turn in /Rotate
+    add([1, 0, 0, 1, -100, -100], { Rotate: 90 })
+    add([], { Rotate: 90 })
+    add(null, { Rotate: -90 })
+    add([])
+    add(null)
+    add([0, 1], { Rotate: 'x' })
+    page.setRotation(degrees(90))
+    const [read] = await readEditableAnnots(await doc.save(), [0])
+    expect(read!.annots.map((a) => (a as SavedFreeTextRead).textRotation)).toEqual([
+      90,
+      180,
+      270,
+      90,
+      90,
+      90,
+      270,
+      undefined,
+      undefined,
+      undefined,
+    ])
+    expect('textRotation' in read!.annots.at(-1)!).toBe(false)
+  })
+
   it('lists only editable kinds, in /Annots order', async () => {
     const { bytes } = await fixture()
     const [page] = await readEditableAnnots(bytes, [0])

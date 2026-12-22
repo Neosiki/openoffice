@@ -12,6 +12,7 @@ import { createRoot, type Root } from 'react-dom/client'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   decodePDFRawStream,
+  degrees,
   PDFArray,
   PDFDict,
   PDFDocument,
@@ -229,7 +230,6 @@ function pageOf(edit: Edit, saved: readonly SavedEditableAnnot[] = [], pageIndex
   return {
     pageIndex,
     geom: GEOM,
-    pendingRotation: 0,
     strokes: pageInkStrokes({
       pageIndex,
       drawings: s.drawings,
@@ -1206,10 +1206,11 @@ describe('the lasso on the page', () => {
     expect(ys()[0]).toBeGreaterThan(300)
   }, 60_000)
 
-  /** Width, height and number of text lines of page 0's text boxes as written. */
+  /** Size and number of text lines of page 0's text boxes as written, and where they lie. */
   async function writtenBoxes(bytes: Uint8Array) {
     const pdf = await PDFDocument.load(bytes, { updateMetadata: false })
     const annots = pdf.getPage(0).node.lookup(PDFName.of('Annots'), PDFArray)
+    const numbers = (a: PDFArray) => a.asArray().map((n) => (n as PDFNumber).asNumber())
     return annots
       .asArray()
       .map((ref) => pdf.context.lookup(ref, PDFDict))
@@ -1218,78 +1219,172 @@ describe('the lasso on the page', () => {
         const look = a
           .lookup(PDFName.of('AP'), PDFDict)
           .lookup(PDFName.of('N'), PDFStream) as PDFRawStream
-        const [x0, y0, x1, y1] = look.dict
-          .lookup(PDFName.of('BBox'), PDFArray)
-          .asArray()
-          .map((n) => (n as PDFNumber).asNumber())
+        const [x0, y0, x1, y1] = numbers(look.dict.lookup(PDFName.of('BBox'), PDFArray))
         const text = Buffer.from(decodePDFRawStream(look).decode()).toString('latin1')
-        return { w: x1! - x0!, h: y1! - y0!, lines: text.match(/ Tj/g)!.length }
+        return {
+          size: { w: x1! - x0!, h: y1! - y0!, lines: text.match(/ Tj/g)!.length },
+          rect: numbers(a.lookup(PDFName.of('Rect'), PDFArray)),
+        }
       })
   }
 
-  it('keeps the lines of a saved text box on a page turned but not saved', async () => {
-    const first = await startDoc(1)
-    add(first.edit, {
+  const ONE_LINE = { w: 200, h: 24, lines: 1 }
+  const turnPage = (edit: Edit, dir: number) =>
+    act(() => void edit.services.dispatch([{ op: 'rotatePages', pages: [0], dir }]))
+  const saveNow = (edit: Edit) =>
+    act(async () => void expect(await edit.services.saveNow()).toBe(true))
+
+  /** A file with one box of one line, 200 × 24, its page turned by `turn` before it was typed. */
+  async function boxFile(rect: number[], turn = 0): Promise<Uint8Array> {
+    const { edit, fake } = await startDoc(1)
+    if (turn) turnPage(edit, turn)
+    add(edit, {
       kind: 'freetext',
       pageIndex: 0,
-      rect: [100, 300, 300, 324],
+      rect,
       text: 'Meeting notes for today',
       fontSize: 12,
       color: [0, 0, 0],
       bold: false,
       font: 'arial',
     } as DrawingInput)
-    expect(await first.edit.services.saveNow()).toBe(true)
-    const bytes = first.fake.saved.at(-1)!
-    expect(await writtenBoxes(bytes)).toEqual([{ w: 200, h: 24, lines: 1 }])
+    await saveNow(edit)
+    const bytes = fake.saved.at(-1)!
+    expect(await writtenBoxes(bytes)).toEqual([{ size: ONE_LINE, rect }])
+    return bytes
+  }
 
-    /** The file open with page 0 turned a quarter, everything on it picked. */
-    async function turned() {
-      const { doc, edit, fake } = await startDoc(bytes)
-      mountWorkspace(doc)
-      act(() => void edit.services.dispatch([{ op: 'rotatePages', pages: [0], dir: 90 }]))
-      click('pdf-tool-lasso')
-      await settle()
-      const layer = q('pdf-ink-lasso-layer-0')!
-      loopAll(layer, 1)
-      const written = async () => {
-        await act(async () => void expect(await edit.services.saveNow()).toBe(true))
-        return writtenBoxes(fake.saved.at(-1)!)
-      }
-      return { layer, written }
+  /** The same file with its page turned and saved. */
+  async function turnedFile(bytes: Uint8Array, dir: number): Promise<Uint8Array> {
+    const { edit, fake } = await startDoc(bytes)
+    turnPage(edit, dir)
+    await saveNow(edit)
+    return fake.saved.at(-1)!
+  }
+
+  /**
+   * The same box as another app writes it: no style of ours, and no /Matrix or /Rotate. With
+   * `turn` as pdf.js types it on a page turned so: turned inside the stream, a /Matrix that only
+   * shifts, and the turn in /Rotate.
+   */
+  async function otherAppFile(rect: number[], turn?: 90 | 270): Promise<Uint8Array> {
+    const pdf = await PDFDocument.load(await textPdf(1))
+    if (turn) pdf.getPage(0).setRotation(degrees(turn))
+    const text = 'BT /Helv 12 Tf 2 8 Td (Meeting notes for today) Tj ET'
+    const [x0, y0, x1, y1] = rect as [number, number, number, number]
+    const cm = turn === 90 ? `0 1 -1 0 ${x1} ${y0}` : `0 -1 1 0 ${x0} ${y1}`
+    const look = pdf.context.stream(turn ? `${cm} cm ${text}` : text, {
+      Type: 'XObject',
+      Subtype: 'Form',
+      BBox: turn ? rect : [0, 0, 200, 24],
+      ...(turn ? { Matrix: [1, 0, 0, 1, -x0, -y0] } : {}),
+    })
+    const box = pdf.context.obj({
+      Type: 'Annot',
+      Subtype: 'FreeText',
+      Rect: rect,
+      F: 4,
+      ...(turn ? { Rotate: turn } : {}),
+      AP: { N: pdf.context.register(look) },
+    })
+    box.set(PDFName.of('Contents'), PDFString.of('Meeting notes for today'))
+    box.set(PDFName.of('DA'), PDFString.of('/Helv 12 Tf 0 0 0 rg'))
+    pdf.getPage(0).node.addAnnot(pdf.context.register(box))
+    return pdf.save({ useObjectStreams: false })
+  }
+
+  /** The file open with everything on page 0 picked, after `turns` (each saved with 'save'). */
+  async function pickAll(bytes: Uint8Array, turns: readonly (number | 'save')[]) {
+    const { doc, edit, fake } = await startDoc(bytes)
+    mountWorkspace(doc)
+    for (const turn of turns) {
+      if (turn === 'save') await saveNow(edit)
+      else turnPage(edit, turn)
     }
-    const unmount = () => {
-      for (const { root, host } of roots.splice(0)) {
-        act(() => root.unmount())
-        host.remove()
-      }
+    click('pdf-tool-lasso')
+    await settle()
+    const layer = q('pdf-ink-lasso-layer-0')!
+    loopAll(layer, 1)
+    return {
+      /** Drags the corner handle and saves. */
+      resize: (dx: number, dy: number) => {
+        const corner = q('pdf-ink-lasso-handle-1-1')!
+        const at = corner.querySelector('circle')!
+        const [x, y] = [Number(at.getAttribute('cx')), Number(at.getAttribute('cy'))]
+        pointer(corner, 'pointerdown', 4, 'pen', x, y)
+        pointer(layer, 'pointermove', 4, 'pen', x + dx, y + dy)
+        pointer(layer, 'pointerup', 4, 'pen', x + dx, y + dy)
+      },
+      written: async () => {
+        await saveNow(edit)
+        const boxes = await writtenBoxes(fake.saved.at(-1)!)
+        for (const { root, host } of roots.splice(0)) {
+          act(() => root.unmount())
+          host.remove()
+        }
+        return boxes
+      },
     }
+  }
 
-    const color = await turned()
-    click('pdf-ink-lasso-color')
-    act(() => document.querySelector<HTMLElement>('[data-testid^="pdf-ink-lasso-color-"]')!.click())
-    expect(await color.written()).toEqual([{ w: 200, h: 24, lines: 1 }])
-    unmount()
+  const ON_PAGE = [100, 300, 300, 324]
+  it.each<[string, () => Promise<Uint8Array>, (number | 'save')[]]>([
+    ['turned but not saved', () => boxFile(ON_PAGE), [90]],
+    ['turned and saved', async () => turnedFile(await boxFile(ON_PAGE), 90), []],
+    ['turned and saved in this session', () => boxFile(ON_PAGE), [90, 'save']],
+    ['turned back after that save', async () => turnedFile(await boxFile(ON_PAGE), 90), [-90]],
+    ['turned before the box was typed', () => boxFile([150, 100, 174, 300], 90), []],
+    ['turned by half', () => boxFile(ON_PAGE), [180]],
+    ['turned under another app’s box', () => otherAppFile(ON_PAGE), [90]],
+    ['turned and saved under one', async () => turnedFile(await otherAppFile(ON_PAGE), 90), []],
+    ['turned before pdf.js typed it', () => otherAppFile([150, 100, 174, 300], 90), []],
+    ['turned the other way before that', () => otherAppFile([150, 100, 174, 300], 270), []],
+    ['turned back after pdf.js typed it', () => otherAppFile([150, 100, 174, 300], 90), [-90]],
+  ])(
+    'keeps the lines of a saved text box on a page %s',
+    async (_name, file, turns) => {
+      const bytes = await file()
+      const color = await pickAll(bytes, turns)
+      click('pdf-ink-lasso-color')
+      act(() =>
+        document.querySelector<HTMLElement>('[data-testid^="pdf-ink-lasso-color-"]')!.click(),
+      )
+      expect((await color.written()).map((b) => b.size)).toEqual([ONE_LINE])
 
-    const copy = await turned()
-    click('pdf-ink-lasso-copy')
-    click('pdf-ink-lasso-paste')
-    expect(await copy.written()).toEqual([
-      { w: 200, h: 24, lines: 1 },
-      { w: 200, h: 24, lines: 1 },
-    ])
-    unmount()
+      const copy = await pickAll(bytes, turns)
+      click('pdf-ink-lasso-copy')
+      click('pdf-ink-lasso-paste')
+      // the one copied stays as it was written
+      const [original] = await writtenBoxes(bytes)
+      expect((await copy.written()).map((b) => b.size)).toEqual([original!.size, ONE_LINE])
 
-    const size = await turned()
-    const corner = q('pdf-ink-lasso-handle-1-1')!
-    const at = corner.querySelector('circle')!
-    const [x, y] = [Number(at.getAttribute('cx')), Number(at.getAttribute('cy'))]
-    pointer(corner, 'pointerdown', 4, 'pen', x, y)
-    pointer(size.layer, 'pointermove', 4, 'pen', x + 20, y + 40)
-    pointer(size.layer, 'pointerup', 4, 'pen', x + 20, y + 40)
-    const [resized] = await size.written()
-    expect(resized!.lines).toBe(1)
-    expect(resized!.w).toBeGreaterThan(200)
+      const size = await pickAll(bytes, turns)
+      size.resize(20, 40)
+      const [resized] = await size.written()
+      expect(resized!.size.lines).toBe(1)
+      expect(resized!.size.w).toBeGreaterThan(200)
+    },
+    120_000,
+  )
+
+  it('keeps a text box it writes upright on the page when it is made larger', async () => {
+    // on the turned page a narrow strip near the left edge; its lines reach further left
+    const bytes = await boxFile([60, 40, 260, 64])
+    const saved = await turnedFile(bytes, 90)
+    for (const [file, turns] of [
+      [bytes, [90]],
+      [saved, []],
+    ] as const) {
+      const size = await pickAll(file, turns)
+      size.resize(15, 100)
+      const [{ rect, size: made }] = (await size.written()) as [
+        Awaited<ReturnType<typeof writtenBoxes>>[0],
+      ]
+      expect(made.w).toBeGreaterThan(250)
+      // the page's own y axis runs to the right there
+      expect(rect[1]).toBeGreaterThanOrEqual(0)
+      expect(rect[3]).toBeLessThanOrEqual(500)
+    }
   }, 120_000)
 
   /** A document with one saved square whose read is held back until `release()`. */

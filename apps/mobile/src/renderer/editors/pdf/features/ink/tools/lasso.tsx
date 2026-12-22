@@ -99,7 +99,6 @@ function useLasso(ctx: PdfFeatureContext): InkToolChrome {
     return {
       pageIndex,
       geom: ctx.pageGeom(pageIndex),
-      pendingRotation: edits.rotations.get(pageIndex) ?? 0,
       strokes: layer.strokesOn(pageIndex),
       boxes: freeTextBoxesOn(pageIndex, edits, savedBoxes),
       drawings: edits.drawings,

@@ -94,8 +94,6 @@ export interface InkLayerProps {
   /** Original page index */
   pageIndex: number
   geom: PageGeom
-  /** The unsaved part of the page's rotation in degrees */
-  pendingRotation?: number
   scale: number
   /** Page display size at 100% */
   pageWidth: number
@@ -266,7 +264,7 @@ export function InkLayer(props: InkLayerProps): ReactElement {
     })
   }
 
-  const openEditor = (item: TextBoxItem) => openDraft(inkDraftOf(item, geom, props.pendingRotation))
+  const openEditor = (item: TextBoxItem) => openDraft(inkDraftOf(item, geom))
 
   // a request from the selection popup opens the box's editor on its page
   useEffect(() => {
@@ -558,7 +556,7 @@ export function InkLayer(props: InkLayerProps): ReactElement {
   }
 
   /** Where a width drag starts: the box as it is written again (textBoxEditView) */
-  const resizedFrom = (item: TextBoxItem) => textBoxEditView(item, geom, props.pendingRotation)
+  const resizedFrom = (item: TextBoxItem) => textBoxEditView(item, geom)
 
   /** How far a drag moves its box (PDF points): no further than the page */
   const draggedBy = (d: TextDrag): { dx: number; dy: number } => {

@@ -310,6 +310,59 @@ fn the_end_keeps_its_place_on_a_closed_loop_and_its_pressure_at_rest() {
 }
 
 #[test]
+fn a_small_hook_at_the_end_stays_when_the_pen_lifts() {
+    for strength in [Strength::Low, Strength::Medium, Strength::High] {
+        for ending in [Ending::Flick, Ending::Slowing, Ending::Resting] {
+            for (leg, hook) in [
+                (8.0, 5.0),
+                (15.0, 6.0),
+                (15.0, 8.0),
+                (40.0, 6.0),
+                (40.0, 12.0),
+            ] {
+                for turn in [105.0f64, 120.0, 135.0, 150.0, 165.0, 175.0] {
+                    for speed in [60.0, 100.0, 150.0, 250.0, 400.0] {
+                        for hz in [120.0, 240.0] {
+                            let case = format!(
+                                "{strength:?} {ending:?} {leg}+{hook} px {turn} deg {speed} px/s {hz} Hz"
+                            );
+                            let (sin, cos) = turn.to_radians().sin_cos();
+                            let corner = p(leg, 0.0);
+                            let up = p(leg + hook * cos, hook * sin);
+                            let raw = hand(&[p(0.0, 0.0), corner, up], speed, hz, ending);
+                            let away = |line: &[SmoothedPoint]| {
+                                line.windows(2)
+                                    .map(|w| {
+                                        let (a, b) = (p(w[0].x, w[0].y), p(w[1].x, w[1].y));
+                                        distance_to_segment(corner, a, b).0
+                                    })
+                                    .fold(f64::INFINITY, f64::min)
+                            };
+                            let mut s = Smoother::new(strength, 1.0);
+                            let mut line = s.begin(0.0, 0.0, raw[0][2], 0.5);
+                            let (last, middle) = raw[1..].split_last().unwrap();
+                            for q in middle {
+                                line.extend(s.extend(q[0], q[1], q[2], q[3]));
+                            }
+                            let shown = away(&line);
+                            let end = s.finish(last[0], last[1], last[2], last[3]);
+                            assert!(end.replaced <= line.len(), "{case}");
+                            line.truncate(line.len() - end.replaced);
+                            line.extend(end.points);
+                            let saved = away(&line);
+                            assert!(saved <= shown + 1.0, "{case}: {shown} then {saved} px");
+                            let q = line.last().unwrap();
+                            assert!(p(q.x, q.y).distance(up) < 1e-6, "{case}");
+                            assert!(line.windows(2).all(|w| w[1].t >= w[0].t), "{case}");
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+#[test]
 fn smoother_handles_a_single_tap() {
     let mut s = Smoother::new(Strength::Low, 1.0);
     let mut all = s.begin(3.0, 4.0, 0.0, 0.7);

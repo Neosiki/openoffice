@@ -139,9 +139,14 @@ export function inkDraftFrame(
 
 /** The draft placed on the page as it is now: what is typed next grows from where it shows */
 export function inkDraftOn(d: InkTextDraft, geom: PageGeom): InkTextDraft {
-  if (sameGeom(d.geom, geom)) return d
+  return sameGeom(d.geom, geom) ? d : { ...d, ...inkDraftPlace(d, geom) }
+}
+
+/** Where the draft shows, for one an autosave puts on the page: as a placed box it no longer
+    keeps the room a new one takes at the page's edge, and must not jump there */
+export function inkDraftPlace(d: InkTextDraft, geom: PageGeom): Pick<InkTextDraft, 'at' | 'geom'> {
   const { x, y } = freeTextViewBox(inkDraftFrame(d, geom).rect, geom)
-  return { ...d, at: [x, y], geom }
+  return { at: [x, y], geom }
 }
 
 /** How far a box may be from the width of its text and still count as fitted to it: another
@@ -155,9 +160,8 @@ const FITTED_WIDTH_TOLERANCE = 0.05
 export function inkDraftOf(
   item: TextBoxItem,
   geom: PageGeom,
-  pendingRotation = 0,
 ): Omit<InkTextDraft, 'id' | 'pageIndex'> {
-  const { x, y, widthPt } = textBoxEditView(item, geom, pendingRotation)
+  const { x, y, widthPt } = textBoxEditView(item, geom)
   const d = { at: [x, y] as [number, number], geom, text: item.text, style: item.style }
   const fitted = { ...d, target: item, widthPt: null }
   const width = freeTextViewBox(inkDraftFrame(fitted, geom).rect, geom).widthPt
@@ -276,13 +280,12 @@ export const inkDraftBefore = (
   d: InkTextDraft,
   target: TextBoxItem | null,
   geom: PageGeom,
-  pendingRotation: number,
 ): TextBoxContent | null =>
   d.before !== undefined
     ? d.before
     : target && {
         text: target.text,
-        rect: uprightRect(target, geom, pendingRotation),
+        rect: uprightRect(target, geom),
         style: target.style,
         geom,
       }

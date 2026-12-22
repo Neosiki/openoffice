@@ -198,7 +198,7 @@ export interface PdfEditServices {
   registerDraft(draft: PdfOpenDraft): () => void
   /**
    * A draft that closed without what was typed: Redo opens it again (`reopen`, false when it
-   * cannot) whenever the document is as it is now and no other draft was opened since.
+   * cannot) at this place in the history, until the document is changed or another draft opened.
    */
   keepClosedDraft(reopen: () => boolean): void
   /** Puts every open draft into the document; false when one was refused (it said why). Null

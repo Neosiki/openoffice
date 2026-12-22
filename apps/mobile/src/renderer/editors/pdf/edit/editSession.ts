@@ -209,10 +209,17 @@ export function createPdfEditSession(options: PdfEditSessionOptions): PdfEditSes
   /** Open inputs a feature has not committed yet (a text box being typed in). */
   const drafts = new Set<PdfOpenDraft>()
   const openDraft = (): PdfOpenDraft | undefined => [...drafts].at(-1)
-  /** The draft Redo opens again, and the edits it closed over: undo and redo lead back to the
-      same snapshot, and anything else done to the document to another one. */
-  let closedDraft: { readonly over: EditSnapshot; readonly reopen: () => boolean } | null = null
-  const canReopen = () => closedDraft?.over === store.getSnapshot()
+  /** The draft Redo opens again, and where in the history it closed. Undo and redo lead back to
+      that place; a step made since has another redo in front of it, even once it is undone. */
+  let closedDraft: {
+    readonly over: EditSnapshot
+    readonly nextRedo: EditSnapshot | undefined
+    readonly reopen: () => boolean
+  } | null = null
+  const canReopen = () =>
+    closedDraft !== null &&
+    closedDraft.over === store.getSnapshot() &&
+    closedDraft.nextRedo === store.nextRedo()
   const reopenDraft = (): boolean => {
     if (!closedDraft || !canReopen() || services.isSaving()) return false
     const { reopen } = closedDraft
@@ -742,7 +749,7 @@ export function createPdfEditSession(options: PdfEditSessionOptions): PdfEditSes
       }
     },
     keepClosedDraft(reopen) {
-      closedDraft = { over: store.getSnapshot(), reopen }
+      closedDraft = { over: store.getSnapshot(), nextRedo: store.nextRedo(), reopen }
     },
     settleDrafts: () => (drafts.size > 0 ? flushDrafts() : null),
     draftChanged() {

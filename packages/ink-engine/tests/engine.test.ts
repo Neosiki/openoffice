@@ -69,6 +69,31 @@ describe('ink engine', () => {
     smoother.dispose()
   })
 
+  it('keeps a small hook at the end of a stroke', () => {
+    // 20 px at 100 px/s and a 6 px hook, sampled at 240 Hz, then the pen rests for 100 ms
+    const [cos, sin] = [Math.cos((165 * Math.PI) / 180), Math.sin((165 * Math.PI) / 180)]
+    const smoother = new InkSmoother('high')
+    const line = [...smoother.begin(0, 0, 0, 0.5)]
+    const fromCorner = () => {
+      let least = Infinity
+      for (let i = 0; i < line.length; i += 4)
+        least = Math.min(least, Math.hypot(line[i] - 20, line[i + 1]))
+      return least
+    }
+    for (let i = 1; i < 87; i++) {
+      const way = Math.min((i * 100) / 240, 26)
+      const [x, y] = way <= 20 ? [way, 0] : [20 + (way - 20) * cos, (way - 20) * sin]
+      line.push(...smoother.extend(x, y, (i * 25) / 6, 0.5))
+    }
+    const shown = fromCorner()
+    const { replaced, samples } = smoother.finish(20 + 6 * cos, 6 * sin, 362.5, 0.5)
+    line.length -= replaced * 4
+    line.push(...samples)
+    expect(fromCorner()).toBeLessThan(shown + 0.5)
+    expect(line[line.length - 4]).toBeCloseTo(20 + 6 * cos, 9)
+    smoother.dispose()
+  })
+
   it('smooths a recorded stroke and rejects an unknown strength', () => {
     const samples = [0, 0, 0, 0.5, 10, 1, 8, 0.5, 20, -1, 16, 0.5, 30, 0, 24, 0.5]
     const out = smoothStroke(samples, 'high')

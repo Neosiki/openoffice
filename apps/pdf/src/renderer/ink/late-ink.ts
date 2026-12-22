@@ -26,8 +26,9 @@ import {
 } from '../edit-state'
 import type { DrawingInput, MarkupInput } from '../../shared/ipc'
 import type { SavedEditableAnnot, SavedInkRead } from '../../shared/saved-annots'
+import { geomDispSize } from '../../shared/page-geom'
 import { inkRewriteOf, savedDrawnOf } from './ink-erase'
-import { plainFreeText } from './ink-text'
+import { freeTextViewBox, plainFreeText } from './ink-text'
 import { savedTextStyle, uprightRect } from './ink-textbox'
 
 /** The remap of a page's original index to its index in the saved file */
@@ -125,8 +126,6 @@ export interface LateInk {
   now: readonly LocalDrawing[]
   /** What the person has now when it is the annotation from before the save again (undone) */
   back: SavedEditableAnnot | null
-  /** The unsaved turn of the page `back` was read on, in degrees */
-  turned: number
 }
 
 /** The kinds a save writes as an annotation that can be found again and edited */
@@ -169,7 +168,6 @@ export function lateInk({
   sent,
   now,
   deletedPages,
-  turnOf,
   original,
 }: {
   sent: { drawings: readonly LocalDrawing[]; deletes: readonly LocalAnnotDelete[] }
@@ -179,7 +177,6 @@ export function lateInk({
     moves: readonly LocalAnnotMove[]
   }
   deletedPages: ReadonlySet<number>
-  turnOf: (pageIndex: number) => number
   original: (annot: SavedDrawnAnnot) => SavedEditableAnnot | null
 }): LateInk[] {
   const out: LateInk[] = []
@@ -191,8 +188,7 @@ export function lateInk({
     if (!FINDABLE.has(kind) || deletedPages.has(pageIndex)) continue
     if (ofDelete.has(replacesOf(was.input) ?? '')) continue
     const cur = now.drawings.find((d) => d.id === was.id)
-    if (cur !== was)
-      out.push({ pageIndex, wrote: [was], now: cur ? [cur] : [], back: null, turned: 0 })
+    if (cur !== was) out.push({ pageIndex, wrote: [was], now: cur ? [cur] : [], back: null })
   }
   for (const d of sent.deletes) {
     const { annot } = d
@@ -212,7 +208,6 @@ export function lateInk({
       wrote,
       now: has,
       back: from && shiftedAnnot(from, move),
-      turned: turnOf(annot.pageIndex),
     })
   }
   return out
@@ -222,15 +217,53 @@ export function lateInk({
 const near = (a: readonly number[], b: readonly number[], tolerance = 0.02): boolean =>
   a.length === b.length && a.every((v, i) => Math.abs(v - b[i]!) <= tolerance)
 
+type NewBox = Extract<DrawingInput, { kind: 'freetext' }>
+
+/** `sent` made taller at one side: the writer's own font metrics may need more lines */
+const isGrown = (sent: readonly number[], rect: readonly number[]): boolean =>
+  sent.filter((v, i) => Math.abs(v - rect[i]!) <= 0.5).length >= 3
+
 /**
- * The box a save wrote for `d`: its text, and its rect, which the writer makes taller at one
- * side when its own font metrics need more lines.
+ * `sent` made taller and moved up by what it would pass the bottom of `page`, as far as the
+ * page's top lets it (freetext-annot.ts grownDown). `page` is the page the box was written on.
  */
-const isBoxOf = (d: Extract<DrawingInput, { kind: 'freetext' }>, a: SavedEditableAnnot): boolean =>
-  a.type === 'freetext' &&
-  a.ours !== null &&
-  plainFreeText(a.text) === plainFreeText(d.text) &&
-  d.rect.filter((v, i) => Math.abs(v - a.rect[i]!) <= 0.5).length >= 3
+function isGrownAndMoved(sent: readonly number[], rect: readonly number[], page: PageGeom) {
+  const was = freeTextViewBox(sent, page)
+  const is = freeTextViewBox(rect, page)
+  const up = Math.max(0, Math.min(was.y + is.h - geomDispSize(page).height, was.y))
+  const tolerance = 0.5 * (page.userUnit ?? 1)
+  return is.h > was.h && near([was.x, was.w, was.y - up], [is.x, is.w, is.y], tolerance)
+}
+
+/** The boxes a save may have written for `d`, by its text and its place */
+function boxesOf(d: NewBox, annots: readonly SavedEditableAnnot[], page: PageGeom) {
+  const alike = annots.filter(
+    (a) =>
+      a.type === 'freetext' && a.ours !== null && plainFreeText(a.text) === plainFreeText(d.text),
+  )
+  const found = alike.filter((a) => isGrown(d.rect, a.rect))
+  return found.length > 0 ? found : alike.filter((a) => isGrownAndMoved(d.rect, a.rect, page))
+}
+
+/**
+ * A page's annotations in the saved file less the text boxes that were there before the save
+ * (`before`, as it left them): one with the same text at the same place is not what it wrote.
+ */
+export function withoutOldBoxes(
+  annots: readonly SavedEditableAnnot[],
+  before: readonly SavedEditableAnnot[],
+): SavedEditableAnnot[] {
+  const left = [...annots]
+  for (const b of before) {
+    if (b.type !== 'freetext') continue
+    // new boxes come after the old ones
+    const i = left.findIndex(
+      (a) => a.type === 'freetext' && a.text === b.text && near(a.rect, b.rect, 0.5),
+    )
+    if (i >= 0) left.splice(i, 1)
+  }
+  return left
+}
 
 const shapePoints = (d: DrawingInput): { type: SavedEditableAnnot['type']; points: number[] } => {
   switch (d.kind) {
@@ -256,7 +289,9 @@ function strokesIn(
   gone: ReadonlySet<number>,
 ): number[] | null {
   const found = new Set(gone)
-  for (const p of paths) {
+  for (const path of paths) {
+    // a dot is written as the same point twice (ink-annot.ts preparePaths)
+    const p = path.length === 2 ? [...path, ...path] : path
     const i = a.paths.findIndex((q, k) => !found.has(k) && near(p, q))
     if (i < 0) return null
     found.add(i)
@@ -266,14 +301,15 @@ function strokesIn(
 
 const NONE: ReadonlySet<number> = new Set()
 
-/** The annotation a save made of a drawing; the topmost of several alike */
+/** The annotation a save made of a drawing on `page`; the topmost of several alike */
 export function writtenAnnotOf(
   d: DrawingInput,
   annots: readonly SavedEditableAnnot[],
+  page: PageGeom,
   goneIn: (a: SavedEditableAnnot) => ReadonlySet<number> = () => NONE,
 ): SavedEditableAnnot | null {
+  if (d.kind === 'freetext') return boxesOf(d, annots, page).at(-1) ?? null
   const found = annots.filter((a) => {
-    if (d.kind === 'freetext') return isBoxOf(d, a)
     if (d.kind === 'ink') return a.type === 'ink' && strokesIn(a, d.paths, goneIn(a)) !== null
     const { type, points } = shapePoints(d)
     return a.type === type && 'points' in a && near(points, a.points, 0.5)
@@ -282,7 +318,7 @@ export function writtenAnnotOf(
 }
 
 /** An annotation of the file before the save as a drawing, for one the save took out of it */
-function redrawn(a: SavedEditableAnnot, turned: number, geom: PageGeom): DrawingInput {
+function redrawn(a: SavedEditableAnnot, geom: PageGeom): DrawingInput {
   if (a.type === 'ink')
     return inkRewriteOf(
       a,
@@ -297,7 +333,7 @@ function redrawn(a: SavedEditableAnnot, turned: number, geom: PageGeom): Drawing
     const source = { kind: 'saved', annot: a, move: null } as const
     const style = savedTextStyle(a)
     const item = { key: '', source, style, rect: a.rect, text: a.text, drawnByLayer: false }
-    const rect = uprightRect({ ...item, pageIndex: a.pageIndex }, geom, turned)
+    const rect = uprightRect({ ...item, pageIndex: a.pageIndex }, geom)
     return { ...origin, kind: 'freetext', rect, text: plainFreeText(a.text), ...style }
   }
   const p = a.points
@@ -364,14 +400,16 @@ const lateNames = (l: LateInk): string[] => [
  * The edits that bring the late changes into the reloaded document, one batch per annotation
  * the save made (`names`: the things it takes in, see lateNames). Each becomes what the person
  * has now, as a rewrite, so that a comment on it stays; strokes that share its group stay in
- * it. `annotsOn` answers the saved file's annotations of a page, `geomOf` its geometry. What
- * the save did not write is added again as it is now.
+ * it. `annotsOn` answers the saved file's annotations of a page, `geomOf` its geometry as shown
+ * and `writtenOn` as it is in the file, without a turn made since. What the save did not write
+ * is added again as it is now.
  */
 export function lateInkEdits(
   late: readonly LateInk[],
   pageMap: PageMap,
   annotsOn: (pageIndex: number) => readonly SavedEditableAnnot[],
   geomOf: (pageIndex: number) => PageGeom,
+  writtenOn: (pageIndex: number) => PageGeom = geomOf,
 ): { names: string[]; ops: Op[] }[] {
   const out: { names: string[]; ops: Op[] }[] = []
   /** By annotation of the saved file: its strokes that go (all of another kind) and what comes */
@@ -382,13 +420,14 @@ export function lateInkEdits(
   for (const l of late) {
     const pageIndex = pageMap.get(l.pageIndex)
     if (pageIndex === undefined) continue
-    const has = l.back ? [redrawn(l.back, l.turned, geomOf(pageIndex))] : l.now.map((d) => d.input)
+    const has = l.back ? [redrawn(l.back, geomOf(pageIndex))] : l.now.map((d) => d.input)
     const annots = annotsOn(pageIndex)
     let first: SavedEditableAnnot | null = null
     for (const { input } of l.wrote) {
       const annot = writtenAnnotOf(
         input,
         annots.filter((a) => a.type === 'ink' || !changed.has(savedAnnotKey(a))),
+        writtenOn(pageIndex),
         (a) => changed.get(savedAnnotKey(a))?.gone ?? NONE,
       )
       if (!annot) continue

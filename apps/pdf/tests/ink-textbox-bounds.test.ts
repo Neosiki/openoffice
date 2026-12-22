@@ -1,6 +1,6 @@
 /**
  * Where annotation text boxes may be (spec S9): a new box wraps at the page edge, a dragged
- * one stays on the page, a saved one under an unsaved turn opens at the width of its lines,
+ * one stays on the page, a saved one on its side is written upright at the width of its lines,
  * and pasted spaces the fonts lack become plain ones. The phone and the PC share these rules.
  */
 import { describe, expect, it } from 'vitest'
@@ -17,6 +17,7 @@ import {
   editTextBoxOps,
   moveTextBoxOps,
   textBoxEditView,
+  uprightRect,
   type TextBoxItem,
 } from '../src/renderer/ink/ink-textbox'
 import { geomDispSize, type PageGeom } from '../src/shared/page-geom'
@@ -120,25 +121,70 @@ describe('a dragged box', () => {
   })
 })
 
-describe('the box opened for editing', () => {
-  const saved = (rect: [number, number, number, number]): TextBoxItem => ({
+describe('a box opened for editing or written again', () => {
+  const saved = (rect: [number, number, number, number], textRotation?: number): TextBoxItem => ({
     ...pending(rect),
     key: 'S7',
-    source: { kind: 'saved', annot: {} as never, move: null },
+    source: { kind: 'saved', annot: { textRotation } as never, move: null },
+  })
+  const rect: [number, number, number, number] = [100, 300, 220, 330]
+
+  it.each([
+    [0, 0],
+    [180, 0],
+    [0, 180],
+    [90, 90],
+    [90, 270],
+    [-90, 270],
+  ])('is the shown one on a page turned by %i, laid out for %i', (rot, textRotation) => {
+    const item = saved(rect, textRotation || undefined)
+    expect(textBoxEditView(item, page(rot))).toEqual(freeTextViewBox(rect, page(rot)))
+    expect(uprightRect(item, page(rot))).toEqual(rect)
   })
 
-  it('is the shown one, except a saved box on its side under an unsaved quarter turn', () => {
-    const rect: [number, number, number, number] = [100, 300, 220, 330]
-    expect(textBoxEditView(saved(rect), page(), 0)).toEqual(freeTextViewBox(rect, page()))
-    expect(textBoxEditView(saved(rect), page(180), 180).widthPt).toBeCloseTo(120)
-    expect(textBoxEditView(pending(rect), page(90), 90).widthPt).toBeCloseTo(30)
-    const turned = textBoxEditView(saved(rect), page(90), 90)
+  it('is the shown one while it is not saved yet', () => {
+    expect(textBoxEditView(pending(rect), page(90)).widthPt).toBeCloseTo(30)
+    expect(uprightRect(pending(rect), page(90))).toEqual(rect)
+  })
+
+  it.each([
+    [90, 0],
+    [270, 0],
+    [0, 90],
+    [180, 270],
+  ])('stands up on a page turned by %i, laid out for %i', (rot, textRotation) => {
+    const geom = page(rot, { x0: 20, y0: 30, userUnit: 2 })
+    const wide: [number, number, number, number] =
+      rot % 180 === 0 ? [100, 100, 110, 180] : [100, 100, 180, 110]
+    const upright = freeTextViewBox(uprightRect(saved(wide, textRotation), geom), geom)
+    expect(upright.widthPt).toBeCloseTo(80)
+    expect(upright.h).toBeCloseTo(20)
+    expect(textBoxEditView(saved(wide, textRotation), geom).x).toBeCloseTo(upright.x)
+  })
+
+  it('stands up about its own middle', () => {
+    const turned = textBoxEditView(saved(rect), page(90))
     expect(turned.widthPt).toBeCloseTo(120)
     expect(turned.h).toBeCloseTo(30)
     // about the same middle
     const shown = freeTextViewBox(rect, page(90))
     expect(turned.x + turned.w / 2).toBeCloseTo(shown.x + shown.w / 2)
     expect(turned.y + turned.h / 2).toBeCloseTo(shown.y + shown.h / 2)
+  })
+
+  it('stays on the page when a resize makes it longer, and only then', () => {
+    // on the turned page a strip 24 wide at x 40; its lines run 200 from x 0
+    const side: [number, number, number, number] = [60, 40, 260, 64]
+    const longer = (by: number) => (r: readonly number[]) =>
+      [r[0]!, 40 + (r[1]! - 40) * by, r[2]!, 40 + (r[3]! - 40) * by] as typeof side
+    const at = (by: number) =>
+      freeTextViewBox(uprightRect(saved(side), page(90), longer(by)), page(90))
+    expect(at(1.5)).toMatchObject({ x: 0, w: expect.closeTo(300) })
+    // no further than the far edge either
+    expect(at(4)).toMatchObject({ x: 0, w: 500 })
+    // a box that stood upright goes where the person takes it
+    expect(uprightRect(saved(side), page(), longer(-1))).toEqual([60, 40, 260, 16])
+    expect(uprightRect(saved(side), page(), (r) => [r[0] - 90, r[1], r[2], r[3]])[0]).toBe(-30)
   })
 })
 
