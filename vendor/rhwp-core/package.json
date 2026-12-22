@@ -1,6 +1,6 @@
 {
   "name": "@rhwp/core",
-  "version": "0.9.1-ieum.58",
+  "version": "0.9.1-ieum.59",
   "description": "rhwp v0.9.1 HWP/HWPX engine (WebAssembly) rebuilt with the patches in ./patches",
   "private": true,
   "type": "module",
@@ -96,9 +96,10 @@
       "0094-legacy-hwp5-des-encrypt-version-0.patch",
       "0095-hangul-width-of-the-drawn-face.patch",
       "0096-cell-picture-and-its-pushed-line.patch",
-      "0097-edited-page-starts-flow-on.patch"
+      "0097-edited-page-starts-flow-on.patch",
+      "0098-header-footer-object-flow.patch"
     ],
     "wasmPack": "0.15.0",
-    "wasmSha256": "97efe2407943666eb3ed18084ebac20c23c31b9b38b1c68d94d225e5ac6a34fd"
+    "wasmSha256": "f4c3d84066da1536e45a8ee9659bc7ce58c9dece86d2412521b87917df648c4c"
   }
 }
