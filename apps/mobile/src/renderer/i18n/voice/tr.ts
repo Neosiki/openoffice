@@ -157,6 +157,13 @@ export const tr = {
   voiceSaveNoSpace: 'Notu kaydetmek için yeterli yer yok. Ses kaydı duruyor.',
   voiceSaveFailed: 'Not kaydedilemedi. Ses kaydı duruyor.',
   voiceShareFailed: 'Not gönderilemedi.',
+  voiceShareAll: 'Ses ve kısa notlarla birlikte her şey gönderilsin mi?',
+  voiceShareAllText:
+    'Sesli notta kaydedilen herkesin sesi ve kısa notlarınız bulunur. Yalnızca metni göndermek için notu açıp [Paylaş] düğmesine dokunun.',
+  voiceShareAllMany:
+    'Bu dosyaların arasında sesli notlar var. Bunlarda kaydedilen herkesin sesi ve kısa notlarınız bulunur. Yalnızca metni göndermek için her notu açıp [Paylaş] düğmesine dokunun.',
+  voiceShareAllOpen: 'Notu aç',
+  voiceShareAllSend: 'Her şeyi gönder',
   voiceCannotOpen: 'Not açılamıyor',
   voiceFailNotANote: 'Bu bir sesli not değil ya da dosya bozuk.',
   voiceFailTooLarge: 'Not açılamayacak kadar büyük.',

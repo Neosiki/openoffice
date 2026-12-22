@@ -162,6 +162,13 @@ export const ms = {
   voiceSaveNoSpace: 'Ruang tidak mencukupi untuk menyimpan nota. Rakaman masih ada.',
   voiceSaveFailed: 'Nota tidak dapat disimpan. Rakaman masih ada.',
   voiceShareFailed: 'Nota tidak dapat dihantar.',
+  voiceShareAll: 'Hantar semuanya, bersama bunyi dan memo?',
+  voiceShareAllText:
+    'Nota suara mengandungi suara semua orang yang dirakam dan memo anda. Untuk menghantar teks sahaja, buka nota dan ketik [Kongsi].',
+  voiceShareAllMany:
+    'Terdapat nota suara antara fail ini. Nota itu mengandungi suara semua orang yang dirakam dan memo anda. Untuk menghantar teks sahaja, buka setiap nota dan ketik [Kongsi].',
+  voiceShareAllOpen: 'Buka nota',
+  voiceShareAllSend: 'Hantar semuanya',
   voiceCannotOpen: 'Nota tidak dapat dibuka',
   voiceFailNotANote: 'Ini bukan nota suara, atau fail itu rosak.',
   voiceFailTooLarge: 'Nota terlalu besar untuk dibuka.',

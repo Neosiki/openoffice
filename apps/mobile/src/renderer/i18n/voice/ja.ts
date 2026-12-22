@@ -158,6 +158,13 @@ export const ja = {
   voiceSaveNoSpace: '空き容量が足りず、ノートを保存できませんでした。録音は残っています。',
   voiceSaveFailed: 'ノートを保存できませんでした。録音は残っています。',
   voiceShareFailed: 'ノートを送れませんでした。',
+  voiceShareAll: '音声とメモも含めてすべて送りますか？',
+  voiceShareAllText:
+    '録音ノートには、録音された全員の声と書いたメモが入っています。文章だけを送るには、ノートを開いて［共有］を押してください。',
+  voiceShareAllMany:
+    '選んだファイルに録音ノートがあります。録音された全員の声と書いたメモが入っています。文章だけを送るには、ノートを一つずつ開いて［共有］を押してください。',
+  voiceShareAllOpen: 'ノートを開く',
+  voiceShareAllSend: 'すべて送る',
   voiceCannotOpen: 'ノートを開けません',
   voiceFailNotANote: '録音ノートではないか、ファイルが壊れています。',
   voiceFailTooLarge: 'ノートが大きすぎて開けません。',

@@ -142,6 +142,13 @@ export const zhTW = {
   voiceSaveNoSpace: '空間不足，無法儲存筆記。錄音仍然保留。',
   voiceSaveFailed: '無法儲存筆記。錄音仍然保留。',
   voiceShareFailed: '無法傳送筆記。',
+  voiceShareAll: '要連同聲音和備忘全部傳送嗎？',
+  voiceShareAllText:
+    '錄音筆記中有錄音裡所有人的聲音和您寫的備忘。只想傳送文字時，請開啟筆記並按［分享］。',
+  voiceShareAllMany:
+    '選取的檔案中有錄音筆記，其中有錄音裡所有人的聲音和您寫的備忘。只想傳送文字時，請逐一開啟筆記並按［分享］。',
+  voiceShareAllOpen: '開啟筆記',
+  voiceShareAllSend: '全部傳送',
   voiceCannotOpen: '無法開啟筆記',
   voiceFailNotANote: '這不是錄音筆記，或檔案已損壞。',
   voiceFailTooLarge: '筆記太大，無法開啟。',

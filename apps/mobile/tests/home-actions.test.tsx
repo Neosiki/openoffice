@@ -324,6 +324,7 @@ function Harness({ fake, listKind, items, onOpenPdfTool, expose }: HarnessProps)
     host: fake.host,
     onOpenPdfTool,
     onStartSelect: (item) => selection.start(item.key),
+    onOpenFile: () => {},
     onSelectionDone: selection.clear,
   })
   expose?.({ runBulk: actions.runBulk })
@@ -600,7 +601,7 @@ describe('other actions', () => {
     expect(byTestId('home-act-group-new')).not.toBeNull()
 
     function NoHost() {
-      const actions = useHomeFileActions({ listKind: 'recent', host: null })
+      const actions = useHomeFileActions({ listKind: 'recent', host: null, onOpenFile: () => {} })
       return (
         <>
           <HomeFileRow

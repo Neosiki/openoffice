@@ -160,6 +160,13 @@ export const en = {
   voiceSaveNoSpace: 'There was not enough space to save the note. The recording is still there.',
   voiceSaveFailed: 'The note could not be saved. The recording is still there.',
   voiceShareFailed: 'The note could not be sent.',
+  voiceShareAll: 'Send everything, with the sound and memos?',
+  voiceShareAllText:
+    'A voice note holds the voices of everyone in the recording and your memos. To send only the text, open the note and press [Share].',
+  voiceShareAllMany:
+    'There are voice notes among these files. They hold the voices of everyone in the recordings and your memos. To send only the text, open each note and press [Share].',
+  voiceShareAllOpen: 'Open the note',
+  voiceShareAllSend: 'Send everything',
   voiceCannotOpen: 'The note cannot be opened',
   voiceFailNotANote: 'This is not a voice note, or the file is damaged.',
   voiceFailTooLarge: 'The note is too large to open.',

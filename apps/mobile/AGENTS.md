@@ -344,6 +344,7 @@ EPUB(`.epub`)과 PowerPoint(`.pptx`)를 **읽기만** 한다(고치기는 2판).
 - **소리는 두 분쯤씩 WAV로 받아 재생한다**(`player/pieces.ts`, 명령 `mobile_voice_sound`). iOS 15의 웹뷰는 Ogg Opus를 모른다. 조각은 말이 없는 곳에서 자른다. 이어지는 자리에서 짧게 끊기기 때문이다. m4a와 aac는 30초쯤씩이다. 2분을 푸는 데 1초가 넘게 걸리고, 누른 자리마다 그만큼 기다리기 때문이다. 셋만 쥐고, 사람이 재생을 누르기 전에는 하나도 받지 않는다. 녹음하는 동안에는 재생을 막는다. 마이크가 듣고, 아이폰에서는 마이크를 빼앗을 수 있다.
 - 화면의 자판은 낱말을 조합하던 채로 둘 때가 있다. 단추가 글을 바꾸기 전에 `note/letters.ts`의 `finishLetters`로 그 낱말을 끝낸다.
 - 오디오 파일 열기(`host/opening.ts`): 폴더를 `gone: true`로 먼저 만들고, 소리가 다 준비된 뒤에 `note.json`을 쓴다. 그 전에 멈추거나 앱이 꺼지면 아무 데도 보이지 않고 지워진다.
+- **노트 밖에서 공유할 때는 먼저 묻는다.** 홈의 모든 목록(최근, 즐겨찾기, 폴더, 받은 파일)은 `home/actions/useHomeFileActions.tsx`를 거치고, 고른 것에 녹음 노트가 있으면 모두의 목소리와 메모가 함께 간다고 한 번 말한다. 원본을 다른 앱에 넘기는 길을 더하면 거기서도 묻는다.
 - AI는 글만 받는다(`ai/voiceAi.ts`). 첫 화면의 세 부탁과 "글만 보냅니다" 줄은 `EditorDocument.aiStart`로 공용 AI 창에 준다.
 - 문구는 `src/renderer/i18n/voice/`(열쇠는 모두 `voice`로 시작)이고 22개 언어다. PC에 같은 문구가 있으면 그 번역과 같게 쓴다(`apps/voice/src/renderer/i18n`). 알림(`ieum_voice.xml`, `VoiceTexts.swift`)과 마이크 안내(`InfoPlist.voice.strings`)까지 한 언어도 빠지지 않았는지 `tests/voice-languages.test.ts`가 본다. 설정의 도움말 글은 `voiceHelp1`~`5`이고, 스위치가 켜진 빌드에만 보인다.
 - 시험: `tests/voice-app.test.tsx`(녹음과 저장), `tests/voice-note-screen.test.tsx`(보기, 고치기, 듣기, 내보내기, AI), `tests/voice-survives.test.tsx`(앱이나 엔진이 죽었을 때). 앱 전체를 `tests/helpers/voicePhone.ts`의 메모리 속 휴대폰으로 돌린다. Rust 명령의 답이 바뀌면 그 파일도 고친다.

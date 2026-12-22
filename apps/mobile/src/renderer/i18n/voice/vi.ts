@@ -157,6 +157,13 @@ export const vi = {
   voiceSaveNoSpace: 'Không đủ chỗ để lưu ghi chú. Bản ghi vẫn còn.',
   voiceSaveFailed: 'Không thể lưu ghi chú. Bản ghi vẫn còn.',
   voiceShareFailed: 'Không thể gửi ghi chú.',
+  voiceShareAll: 'Gửi tất cả, kèm âm thanh và ghi nhớ?',
+  voiceShareAllText:
+    'Ghi chú giọng nói chứa giọng của tất cả những người được ghi âm và các ghi nhớ của bạn. Để chỉ gửi văn bản, hãy mở ghi chú và nhấn [Chia sẻ].',
+  voiceShareAllMany:
+    'Trong các tệp này có ghi chú giọng nói. Chúng chứa giọng của tất cả những người được ghi âm và các ghi nhớ của bạn. Để chỉ gửi văn bản, hãy mở từng ghi chú và nhấn [Chia sẻ].',
+  voiceShareAllOpen: 'Mở ghi chú',
+  voiceShareAllSend: 'Gửi tất cả',
   voiceCannotOpen: 'Không thể mở ghi chú',
   voiceFailNotANote: 'Đây không phải là ghi chú giọng nói, hoặc tệp đã hỏng.',
   voiceFailTooLarge: 'Ghi chú quá lớn nên không mở được.',

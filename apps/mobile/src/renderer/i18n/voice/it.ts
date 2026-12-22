@@ -168,6 +168,13 @@ export const it = {
   voiceSaveNoSpace: 'Spazio insufficiente per salvare la nota. La registrazione c’è ancora.',
   voiceSaveFailed: 'Impossibile salvare la nota. La registrazione c’è ancora.',
   voiceShareFailed: 'Impossibile inviare la nota.',
+  voiceShareAll: 'Inviare tutto, con il suono e gli appunti?',
+  voiceShareAllText:
+    'Una nota vocale contiene le voci di tutte le persone registrate e i tuoi appunti. Per inviare solo il testo, apri la nota e tocca [Condividi].',
+  voiceShareAllMany:
+    'Tra questi file ci sono note vocali. Contengono le voci di tutte le persone registrate e i tuoi appunti. Per inviare solo il testo, apri ogni nota e tocca [Condividi].',
+  voiceShareAllOpen: 'Apri la nota',
+  voiceShareAllSend: 'Invia tutto',
   voiceCannotOpen: 'Impossibile aprire la nota',
   voiceFailNotANote: 'Non è una nota vocale, oppure il file è danneggiato.',
   voiceFailTooLarge: 'La nota è troppo grande per essere aperta.',

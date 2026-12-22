@@ -142,6 +142,13 @@ export const zh = {
   voiceSaveNoSpace: '空间不足，无法保存笔记。录音仍然保留。',
   voiceSaveFailed: '无法保存笔记。录音仍然保留。',
   voiceShareFailed: '无法发送笔记。',
+  voiceShareAll: '要连同声音和备忘全部发送吗？',
+  voiceShareAllText:
+    '录音笔记中有录音里所有人的声音和您写的备忘。只想发送文字时，请打开笔记并按［分享］。',
+  voiceShareAllMany:
+    '所选文件中有录音笔记，其中有录音里所有人的声音和您写的备忘。只想发送文字时，请逐个打开笔记并按［分享］。',
+  voiceShareAllOpen: '打开笔记',
+  voiceShareAllSend: '全部发送',
   voiceCannotOpen: '无法打开笔记',
   voiceFailNotANote: '这不是录音笔记，或者文件已损坏。',
   voiceFailTooLarge: '笔记太大，无法打开。',

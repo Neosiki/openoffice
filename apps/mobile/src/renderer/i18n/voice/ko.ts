@@ -150,6 +150,13 @@ export const ko = {
   voiceSaveNoSpace: '자리가 모자라 노트를 저장하지 못했습니다. 녹음은 그대로 있습니다.',
   voiceSaveFailed: '노트를 저장하지 못했습니다. 녹음은 그대로 있습니다.',
   voiceShareFailed: '노트를 보내지 못했습니다.',
+  voiceShareAll: '소리와 메모까지 모두 보낼까요?',
+  voiceShareAllText:
+    '녹음 노트에는 녹음된 모든 사람의 목소리와 적어 둔 메모가 들어 있습니다. 글만 보내려면 노트를 열고 [공유]를 누르세요.',
+  voiceShareAllMany:
+    '고른 파일에 녹음 노트가 있습니다. 녹음된 모든 사람의 목소리와 적어 둔 메모가 들어 있습니다. 글만 보내려면 노트를 하나씩 열고 [공유]를 누르세요.',
+  voiceShareAllOpen: '노트 열기',
+  voiceShareAllSend: '모두 보내기',
   voiceCannotOpen: '노트를 열 수 없습니다',
   voiceFailNotANote: '녹음 노트 파일이 아니거나 망가졌습니다.',
   voiceFailTooLarge: '노트가 너무 커서 열 수 없습니다.',

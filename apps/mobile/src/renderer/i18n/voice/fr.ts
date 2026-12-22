@@ -172,6 +172,13 @@ export const fr = {
     'Espace insuffisant pour sauvegarder la note. L’enregistrement est toujours là.',
   voiceSaveFailed: 'Impossible de sauvegarder la note. L’enregistrement est toujours là.',
   voiceShareFailed: 'Impossible d’envoyer la note.',
+  voiceShareAll: 'Tout envoyer, avec le son et les mémos ?',
+  voiceShareAllText:
+    'Une note vocale contient les voix de toutes les personnes enregistrées et vos mémos. Pour n’envoyer que le texte, ouvrez la note et appuyez sur [Partager].',
+  voiceShareAllMany:
+    'Il y a des notes vocales parmi ces fichiers. Elles contiennent les voix de toutes les personnes enregistrées et vos mémos. Pour n’envoyer que le texte, ouvrez chaque note et appuyez sur [Partager].',
+  voiceShareAllOpen: 'Ouvrir la note',
+  voiceShareAllSend: 'Tout envoyer',
   voiceCannotOpen: 'Impossible d’ouvrir la note',
   voiceFailNotANote: 'Ce n’est pas une note vocale, ou le fichier est endommagé.',
   voiceFailTooLarge: 'La note est trop volumineuse pour être ouverte.',

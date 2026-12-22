@@ -61,6 +61,7 @@ export function ReceiveScreen({ batch, host, onClose }: ReceiveScreenProps) {
       setRemovedKeys((previous) => new Set([...previous, ...rows.map((row) => row.key)])),
     onOpenPdfTool: setFlowStart,
     onStartSelect: (item) => selection.start(item.key),
+    onOpenFile: (item) => void openItem(item),
     onSelectionDone: selection.clear,
   })
 
