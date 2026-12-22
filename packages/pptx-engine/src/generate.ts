@@ -1714,6 +1714,14 @@ export function generateXfrmXml(t: Transform, tag = 'a:xfrm'): string {
  *   (a group's chOff/chExt untouched).
  */
 export function patchElementXfrm(el: SlideElement, originalXml: string): string {
+  return tryPatchElementXfrm(el, originalXml) ?? originalXml
+}
+
+/**
+ * patchElementXfrm that tells "nowhere to write the xfrm" (null) apart from a patch whose
+ * result happens to equal the input (the transform the XML already had).
+ */
+export function tryPatchElementXfrm(el: SlideElement, originalXml: string): string | null {
   const t = el.transform
   const isFrame = el.type === 'table' || el.type === 'chart' || el.type === 'passthrough'
   const xfrmTag = isFrame ? 'p:xfrm' : 'a:xfrm'
@@ -1721,7 +1729,7 @@ export function patchElementXfrm(el: SlideElement, originalXml: string): string 
   if (open) {
     const start = open.index
     const close = originalXml.indexOf(`</${xfrmTag}>`, start)
-    if (close < 0) return originalXml
+    if (close < 0) return null
     const end = close + `</${xfrmTag}>`.length
     const inner = originalXml.slice(start + open[0].length, close)
     // Keep children other than off/ext (chOff/chExt…)
@@ -1738,10 +1746,10 @@ export function patchElementXfrm(el: SlideElement, originalXml: string): string 
       `</${xfrmTag}>`
     return originalXml.slice(0, start) + replaced + originalXml.slice(end)
   }
-  if (isFrame) return originalXml
+  if (isFrame) return null
   // No xfrm: inject after the spPr / grpSpPr open tag (self-closing <p:spPr/> expanded first)
   const spPr = /<(p:spPr|p:grpSpPr|pic:spPr)(\s[^>]*?)?(\/?)>/.exec(originalXml)
-  if (!spPr) return originalXml
+  if (!spPr) return null
   const tag = spPr[1]!
   if (spPr[3] === '/') {
     const openTag = `<${tag}${spPr[2] ?? ''}>`

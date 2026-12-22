@@ -30,4 +30,11 @@ export const id = {
     'Hapus model ucapan ({size} MB)? Teks film yang sudah dibuat tetap ada. Model akan diunduh lagi saat Anda membuat teks film dari ucapan berikutnya.',
   speechRemoveYes: 'Hapus',
   speechNone: 'Belum ada model ucapan yang diunduh.',
+  musicDip: 'Kecilkan musik saat bicara',
+  musicNone: 'Video ini tidak punya musik yang disesuaikan aplikasi.',
+  musicNoSpeech:
+    'Tidak ada klip yang berisi ucapan, jadi tidak ada bagian untuk mengecilkan musik.',
+  musicDipFailed: 'Musik tidak dapat dikecilkan saat bicara. {reason}',
+  musicStepChanged:
+    'Video sudah berubah sejak itu, jadi langkah ini tidak dapat diurungkan atau diulang.',
 } satisfies Record<keyof typeof zh, string>

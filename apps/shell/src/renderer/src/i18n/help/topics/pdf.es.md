@@ -48,6 +48,16 @@ Herramientas de dibujo: **Dibujar, Rectángulo, Elipse, Línea, Flecha, Nota**, 
 
   ¿Se equivocó? El botón de borrar marcas elimina las marcas actuales para que pueda volver a dibujar.
 
+## Pluma y escritura a mano (Anotar)
+
+La pestaña Anotar tiene cuatro herramientas para escribir a mano: **Pluma ▾**, **Resaltador a mano**, **Cuadro de texto de anotación** y **Borrador**. La pluma y los ajustes elegidos se guardan en este PC, y lo que escribes entra en el archivo al guardar.
+
+- **Pluma**: en ▾ elige **Pluma estilográfica** o **Bolígrafo**, el grosor y el color. La estilográfica cambia de grosor según la presión sobre una tableta gráfica; el bolígrafo escribe siempre con el mismo grosor.
+- **Resaltador a mano**: traza a mano una línea translúcida que no sigue el texto. Haz una pausa al final para que quede recta. Con clic derecho eliges el color y el grosor.
+- **Cuadro de texto de anotación**: haz clic en la página para colocar un cuadro y escribe. Puedes elegir la fuente, el tamaño, el color del texto y la negrita. Arrástralo para moverlo, arrastra su borde derecho para cambiar el ancho y haz doble clic para editar el texto. Otras apps de PDF lo muestran como anotación y el texto del documento no cambia. Es una herramienta distinta de **Añadir texto**, que pone texto en el documento. Un cuadro con respuestas solo se puede mover o eliminar. Si otra app edita un cuadro y lo vuelve a dibujar con su propia fuente, el texto en alfabetos no latinos, como el coreano o el chino, puede verse ilegible.
+- **Borrador**: quita enteros los trazos que toca, también la escritura, las formas y los resaltados ya guardados en el archivo. Nunca borra firmas, y omite los resaltados que tienen una nota; haz clic en ellos para eliminarlos.
+- Si borras solo algunos trazos de una escritura hecha en otra app, el resto se vuelve a dibujar al modo de esta app y puede verse algo distinto.
+
 ## Notas adhesivas y cadenas de comentarios
 
 - La **herramienta Nota** clava un chinchete y abre una tarjeta en el margen para ese texto (el nombre del autor es configurable); al confirmar, se guarda como una anotación de texto PDF estándar.

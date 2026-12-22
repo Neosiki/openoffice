@@ -247,3 +247,12 @@
 | [0253](0253-doc-tracked-deletions-left-out.md)                | 옛 워드 문서(.doc)는 변경 추적으로 지운 글을 빼고 연다                                                            | 2026-12-20 |
 | [0254](0254-video-editor-add-on.md)                           | 이미지 편집기는 앱에 넣고, 영상 편집기는 원하는 사람만 설정에서 추가한다                                          | 2026-12-20 |
 | [0255](0255-html-slide-editing.md)                            | HTML 슬라이드는 장 단위로 고치고, 원문은 고친 곳만 바꾼다                                                         | 2026-12-21 |
+| [0256](0256-pc-notice-both-stores.md)                         | PC 앱의 모바일 안내에 Google Play를 더하고, 앱을 받을 수 있는 나라에서 모두 보인다                                | 2026-12-20 |
+| [0257](0257-video-sounds.md)                                  | 영상 편집기의 효과음은 앱에 넣고, 음악은 처음 쓸 때 받으며, 넣으면 저절로 맞춘다                                  | 2026-12-21 |
+| [0258](0258-drawio-design-builtin-and-diagram-fallback.md)    | drawio-design을 다이어그램 편집기 기본 스킬로 싣고, 기존 diagram 스킬을 대체용으로 물린다                         | 2026-12-21 |
+| [0259](0259-mobile-pdf-ink.md)                                | 모바일 PDF를 필기 도구로 만들고, 필기는 표준 PDF 주석에 우리 키를 더해 저장한다                                   | 2026-12-21 |
+| [0260](0260-recorder-of-its-own.md)                           | 녹음은 앱과 따로 도는 프로그램이 맡고, 앱이 꺼져도 이어진다                                                       | 2026-12-21 |
+| [0261](0261-voice-note-file-and-models.md)                    | 녹음 노트는 `.voicenote` 파일 하나이고, 글로 옮기기는 기기 안에서 한다                                            | 2026-12-21 |
+| [0262](0262-mobile-scan-bundles-and-book-camera.md)           | 스캔을 묶음으로 기기에 남기고, 책 모드는 앱의 카메라 화면과 기기 안 처리 엔진 하나로 한다                         | 2026-12-22 |
+| [0263](0263-edited-hangul-pages-refilled.md)                  | 고친 한글 문서의 쪽은 한글이 적어 둔 줄 높이로 다시 채운다                                                        | 2026-12-22 |
+| [0264](0264-mobile-pdf-page-panel.md)                         | 모바일 PDF의 쪽 미리보기는 넓은 창에서 문서 옆 패널, 좁은 창에서 시트이고 저장 전 내용도 보인다                   | 2026-12-23 |

@@ -13,6 +13,7 @@ import { pdfToolsStrings } from '../src/renderer/i18n/pdfTools'
 import { readersStrings } from '../src/renderer/i18n/readers'
 import { scanStrings } from '../src/renderer/i18n/scan'
 import { sheetsStrings } from '../src/renderer/i18n/sheets'
+import { voiceStrings } from '../src/renderer/i18n/voice'
 import { webStrings } from '../src/renderer/i18n/web'
 
 const BUNDLES: Record<string, Record<string, Record<string, string>>> = {
@@ -26,6 +27,7 @@ const BUNDLES: Record<string, Record<string, Record<string, string>>> = {
   mindmap: mindmapStrings,
   scan: scanStrings,
   docSearch: docSearchStrings,
+  voice: voiceStrings,
 }
 
 describe('mobile per-track string bundles', () => {
@@ -64,7 +66,7 @@ describe('mobile per-track string bundles', () => {
       resolve(import.meta.dirname, '../src/renderer/i18n/strings.ts'),
       'utf8',
     )
-    for (const name of ['mindmap', 'scan', 'docSearch']) {
+    for (const name of ['mindmap', 'scan', 'docSearch', 'voice']) {
       for (const lang of LANGS) {
         const access = lang === 'zh-TW' ? `['zh-TW']` : `.${lang}`
         expect(strings, `${name}.${lang}`).toContain(`...${name}Strings${access},`)

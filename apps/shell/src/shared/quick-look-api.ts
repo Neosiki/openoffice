@@ -10,6 +10,7 @@ export type QuickLookFamily =
   | 'hwp'
   | 'xmind'
   | 'whiteboard'
+  | 'voice'
   | 'md'
   | 'html'
   | 'image'
@@ -32,6 +33,7 @@ const FAMILY_BY_EXT: Readonly<Record<string, QuickLookFamily>> = {
   hwpx: 'hwp',
   xmind: 'xmind',
   whiteboard: 'whiteboard',
+  voicenote: 'voice',
   md: 'md',
   markdown: 'md',
   html: 'html',

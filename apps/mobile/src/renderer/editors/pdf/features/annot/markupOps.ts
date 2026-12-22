@@ -3,16 +3,13 @@
 // edits and the saved markups of each page. The feature dispatches what these return.
 // Painting a selection goes through paintPlan.ts instead: on mobile it never deletes.
 import type { MarkupInput, MarkupType } from '../../../../../../../pdf/src/shared/ipc'
-import {
-  MARKUP_COLORS,
-  quadToRect,
-  type LocalMarkup,
-} from '../../../../../../../pdf/src/renderer/annotations'
+import { MARKUP_COLORS, quadToRect } from '../../../../../../../pdf/src/renderer/annotations'
 import type { SavedMarkupAnnot } from '../../../../../../../pdf/src/renderer/edit-state'
 import {
   type LineMarkupType,
   type Rgb,
 } from '../../../../../../../pdf/src/renderer/selection-colors'
+import type { MarkupMatch } from '../../../../../../../pdf/src/renderer/note-links'
 import type { EditSnapshot, Op } from '../../edit/types'
 
 export const MARKUP_TYPES: readonly MarkupType[] = [
@@ -25,7 +22,8 @@ export const MARKUP_TYPES: readonly MarkupType[] = [
 /** A text selection: PDF-space quads by original page index. */
 export type SelectionQuads = ReadonlyMap<number, number[][]>
 
-export type MarkupMatch = { readonly pending: LocalMarkup } | { readonly saved: SavedMarkupAnnot }
+/** A pending or saved text markup (shared with the PC, note-links.ts). */
+export type { MarkupMatch }
 
 /** What the rules read: the pending edits and the markups saved in the file per page. */
 export interface MarkupWorld {
@@ -96,6 +94,16 @@ export function paintOps(
     ...add.map((markup): Op => ({ op: 'addMarkup', markup })),
   ]
 }
+
+/** Whoever made this saved markup locked it in the file: nothing changes or deletes it. */
+export const isLockedMarkup = (m: MarkupMatch): boolean => 'saved' in m && m.saved.locked === true
+
+/**
+ * Whether a batch would change or delete an annotation locked in the file. The op registry
+ * refuses such a batch whole; the screens ask first, to say why.
+ */
+export const touchesLocked = (ops: readonly Op[]): boolean =>
+  ops.some((op) => (op.annot as { locked?: true } | undefined)?.locked === true)
 
 /** Delete one markup (the markup sheet). */
 export const deleteMarkupOps = (m: MarkupMatch): Op[] => removeOps(m)

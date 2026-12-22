@@ -43,6 +43,7 @@ export const PAPER_POINTS: Readonly<Record<PdfToolPaper, { w: number; h: number 
     A3: { w: 842, h: 1191 },
     A4: { w: 595, h: 842 },
     A5: { w: 420, h: 595 },
+    B5: { w: 516, h: 729 },
     Letter: { w: 612, h: 792 },
     Legal: { w: 612, h: 1008 },
   },
@@ -89,13 +90,14 @@ export function toolOutputExtension(tool: PdfToolId): 'pdf' | 'txt' {
 
 /**
  * A tool ran but has nothing to write: a PDF without any text layer (toText),
- * or none of the chosen kinds of annotation (stripAnnots)
+ * or none of the chosen kinds of annotation, or only locked ones (stripAnnots)
  */
 export class PdfToolRefusal extends Error {
   constructor(
     readonly reason:
       | 'no-text'
       | 'no-annots'
+      | 'annots-locked'
       | 'not-smaller'
       | 'no-ocr-changes'
       | 'no-embedded-images'

@@ -7,7 +7,8 @@ import type { Params } from '@genoffice/i18n'
 import { Sheet } from '../../../../components/Sheet'
 import type { MobileStringKey } from '../../../../i18n/strings'
 import type { EditSnapshot } from '../../edit/types'
-import type { PageGeom, PdfOpenedDocument } from '../../view'
+import { pdfPageGeom, type PageGeom, type PdfOpenedDocument } from '../../view'
+import { filePageCss } from '../../view/pageGrowth'
 import {
   IconPagesBlankAfter,
   IconPagesBlankBefore,
@@ -18,6 +19,7 @@ import {
   IconPagesImport,
   IconPagesLater,
   IconPagesRotate,
+  IconPagesScanInsert,
 } from './icons'
 import { pageDisplaySize } from './pageOps'
 import { PageThumb } from './PageThumb'
@@ -50,6 +52,19 @@ export interface PagesSheetProps {
   readonly onBlank: (side: 'before' | 'after') => void
   /** Null when the frame cannot write pages into the file (the entry is left out). */
   readonly onImport: (() => void) | null
+  /** Null when scan-to-insert is unavailable (no file writer or home runtime). */
+  readonly onScanInsert?: (() => void) | null
+  /** More actions after the page actions (the handwriting tools' margin and note page). */
+  readonly extraActions?: readonly PagesSheetExtraAction[]
+}
+
+/** An action another feature adds to the organizer. */
+export interface PagesSheetExtraAction {
+  readonly id: string
+  readonly label: string
+  readonly icon: ReactNode
+  readonly onPress: () => void
+  readonly testId: string
 }
 
 interface DragState {
@@ -157,6 +172,11 @@ export function PagesSheet(props: PagesSheetProps) {
             const isBlank = page >= documentPages
             const size = pageDisplaySize(edits, documentPages, pageGeom, page)
             const wide = size.width / size.height >= 0.75
+            const rotation = edits.rotations.get(page) ?? 0
+            // the bitmap is the file's page: an unsaved margin is paper beside it
+            const file = isBlank
+              ? null
+              : filePageCss(pageGeom(page), pdfPageGeom(model, page, rotation), 1)
             const on = picked.has(page)
             const dragging = drag?.moving.has(page) ?? false
             const label = isBlank
@@ -202,11 +222,25 @@ export function PagesSheet(props: PagesSheetProps) {
                         ...(wide ? { width: '100%' } : { height: '100%' }),
                       }}
                     >
-                      <PageThumb
-                        doc={model.proxy}
-                        pageNo={isBlank || model.failedPages.has(page + 1) ? null : page + 1}
-                        rotationDelta={isBlank ? 0 : (edits.rotations.get(page) ?? 0)}
-                      />
+                      <span
+                        className="m-pdf-pages-file"
+                        style={
+                          file
+                            ? {
+                                left: `${(file.left / size.width) * 100}%`,
+                                top: `${(file.top / size.height) * 100}%`,
+                                width: `${(file.width / size.width) * 100}%`,
+                                height: `${(file.height / size.height) * 100}%`,
+                              }
+                            : undefined
+                        }
+                      >
+                        <PageThumb
+                          doc={model.proxy}
+                          pageNo={isBlank || model.failedPages.has(page + 1) ? null : page + 1}
+                          rotationDelta={isBlank ? 0 : rotation}
+                        />
+                      </span>
                     </span>
                     {on ? (
                       <span className="m-pdf-pages-check" aria-hidden="true">
@@ -291,6 +325,25 @@ export function PagesSheet(props: PagesSheetProps) {
               testId="pdf-pages-import"
             />
           ) : null}
+          {props.onScanInsert ? (
+            <Action
+              label={t('scanInsertEntry')}
+              icon={<IconPagesScanInsert size={iconPx('m')} />}
+              disabled={busy}
+              onPress={props.onScanInsert}
+              testId="pdf-pages-scan-insert"
+            />
+          ) : null}
+          {props.extraActions?.map((action) => (
+            <Action
+              key={action.id}
+              label={action.label}
+              icon={action.icon}
+              disabled={busy}
+              onPress={action.onPress}
+              testId={action.testId}
+            />
+          ))}
         </div>
       </div>
     </Sheet>

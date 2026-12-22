@@ -37,6 +37,7 @@ export function BatchSummary({
     if (item.status === 'target-not-met' && item.achievedBytes !== undefined) {
       return formatBytes(item.achievedBytes, lang)
     }
+    if (item.lockedKept) return t('annotsLockedKept', { n: item.lockedKept })
     return null
   }
 

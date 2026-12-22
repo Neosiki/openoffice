@@ -37,6 +37,7 @@ import { EditorShell, type EditorQuickActionItem } from '../../../shell/EditorSh
 import { useViewportLayout } from '../../../shell/useViewportLayout'
 import type { EditorHost, EditorWorkspaceProps } from '../../editorKind'
 import {
+  attachFingerTapGestures,
   createPenInputRouter,
   fingerDrawsWith,
   loadPenPrefs,
@@ -79,7 +80,11 @@ function isInkTool(tool: PptxEditTool | null): tool is PptxInkTool {
   return tool === 'pen' || tool === 'highlighter' || tool === 'eraser'
 }
 
-/** The slide on screen with swipe, edge taps, pinch zoom/pan, and the freehand ink layer. */
+/**
+ * The slide on screen with swipe, edge taps, pinch zoom/pan, and the freehand ink layer.
+ * While an ink tool is on, a two-finger tap undoes and a three-finger tap redoes (shared
+ * rule and device switch in `penInput.ts`).
+ */
 function SlideStage({
   controller,
   current,
@@ -138,6 +143,7 @@ function SlideStage({
     tapZones: 'edges',
     singlePointer,
     rtl,
+    penDown: router.penDown,
     onNext: () => controller.goTo(controller.current() + 1),
     onPrev: () => controller.goTo(controller.current() - 1),
     onZooming,
@@ -146,9 +152,30 @@ function SlideStage({
     resetKey: current,
   })
   const { zoom, x, y } = gestures.view
+  const [stageEl, setStageEl] = useState<HTMLElement | null>(null)
+  const { stageRef } = gestures
+  const bindStage = useCallback(
+    (node: HTMLElement | null) => {
+      stageRef(node)
+      setStageEl(node)
+    },
+    [stageRef],
+  )
+  useEffect(() => {
+    if (!stageEl || !inkActive) return
+    return attachFingerTapGestures(stageEl, {
+      onUndo: () => {
+        if (controller.canUndo()) controller.undo()
+      },
+      onRedo: () => {
+        if (controller.canRedo()) controller.redo()
+      },
+      isPenDown: () => router.penDown(),
+    })
+  }, [controller, inkActive, router, stageEl])
   return (
     <div
-      ref={gestures.stageRef}
+      ref={bindStage}
       className="mobile-pptx-stage"
       {...gestures.handlers}
       data-zoomed={zoom > 1 ? 'true' : undefined}
@@ -182,6 +209,7 @@ function SlideStage({
             onStrokeStart={onStrokeStart}
             onCommit={onCommitInk}
             onErase={onEraseInk}
+            onEraseTakenBack={(coalesceKey) => controller.takeBackErase(coalesceKey)}
           />
         </div>
       </div>

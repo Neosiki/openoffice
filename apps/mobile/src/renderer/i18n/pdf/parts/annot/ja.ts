@@ -11,6 +11,7 @@ export const ja = {
   pdfAnnotMarkupTitle: 'マークアップの色',
   pdfAnnotOpenNote: 'メモを開く',
   pdfAnnotFailed: '注釈を変更できませんでした。',
+  pdfAnnotLocked: 'ロックされた注釈のため変更できません。',
   pdfAnnotReplyPlaceholder: '返信を入力',
   pdfAnnotSlot: 'ペン {n}：{kind}',
   pdfAnnotSlotSample: 'あ',
@@ -21,7 +22,6 @@ export const ja = {
   pdfAnnotAreaKindNotice: '文字のない場所はハイライトで塗ります。',
   pdfAnnotViewActionDropped:
     '編集画面に切り替わらなかったため、塗れませんでした。もう一度押してください。',
-  pdfAnnotCloseBar: '閉じる',
   pdfAnnotStripLabel: 'マークの編集',
   pdfAnnotStripAuthor: '{name} さんが付けたマーク',
   pdfAnnotAddNote: 'メモを付ける',

@@ -20,9 +20,9 @@ export const zhTW = {
   homeAccessFoldersBody: '「資料夾」分頁只顯示你連結的資料夾。',
   homeAccessCamera: '相機',
   homeAccessCameraAndroid:
-    '在 Android 上，Google 文件掃描器會在自己的畫面使用相機。GenOffice 不會要求相機權限。',
+    '使用[文件]拍攝時，Google 掃描器會在自己的畫面中使用相機。首次使用[書籍]時，GenOffice 會要求相機權限。拍攝的照片不會傳出裝置。',
   homeAccessCameraIos:
-    '在 iOS 上，Apple 文件掃描器會使用相機。第一次掃描時，iOS 可能會詢問相機權限。',
+    '掃描文件時會使用相機。第一次掃描時，iOS 可能會要求相機權限。拍攝的照片不會傳出裝置。',
   homeAccessCameraBody: '掃描文件時會使用相機。',
   homeAccessInternetBody:
     '使用 AI 或開啟含有線上內容的 HTML 檔案時，應用程式會連線。也會向應用程式商店查詢是否有新版本，可在設定中關閉。',

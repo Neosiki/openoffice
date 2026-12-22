@@ -1,7 +1,7 @@
 import { existsSync, statSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { BrowserWindow, Menu, Tray, ipcMain, screen, shell } from 'electron'
-import type { IpcMainInvokeEvent, NativeImage } from 'electron'
+import type { IpcMainInvokeEvent, MenuItemConstructorOptions, NativeImage } from 'electron'
 import { productName, type Lang } from '@genoffice/i18n'
 import { safeExternalUrl } from '@genoffice/electron-utils'
 import {
@@ -21,6 +21,7 @@ import {
 import { quickLookText } from '../../renderer/src/i18n/strings-quick-look'
 import { clearQuickLookCache, extractQuickLook } from './extract'
 import { WinExplorerQuickLookHook } from './win-explorer-hook'
+import { isVoiceNote, voiceNotesOn } from '../voice-notes-on'
 
 export interface QuickLookRect {
   x: number
@@ -88,6 +89,15 @@ export interface QuickLookWindowDeps {
   lang(): Lang
   theme(): QuickLookTheme
   trayIcon(): NativeImage | null
+  /**
+   * What the icon beside the clock says while sound is recorded. It is there then
+   * whatever the settings say, and it is the same icon: there is never a second one.
+   */
+  recordingEntry?: () => {
+    tooltip: string
+    menu: MenuItemConstructorOptions[]
+    open(): void
+  } | null
   readSettings(): QuickLookSettings
   writeSettings(next: QuickLookSettings): void
   openInEditor(filePath: string): void
@@ -185,6 +195,7 @@ function fromParentOrAnyShellWindow(event: IpcMainInvokeEvent): boolean {
 
 function isPreviewableRegularFile(filePath: string): boolean {
   if (!filePath || !isQuickLookSupportedPath(filePath)) return false
+  if (isVoiceNote(filePath) && !voiceNotesOn()) return false
   try {
     const st = statSync(filePath)
     return st.isFile()
@@ -197,8 +208,10 @@ function syncTrayMenu(): void {
   if (!tray || !deps) return
   const lang = deps.lang()
   const appTitle = productName(lang)
-  tray.setToolTip(`${appTitle} — ${quickLookText(lang, 'windowTitle')}`)
+  const recording = deps.recordingEntry?.() ?? null
+  tray.setToolTip(recording?.tooltip ?? `${appTitle} — ${quickLookText(lang, 'windowTitle')}`)
   const menu = Menu.buildFromTemplate([
+    ...(recording ? [...recording.menu, { type: 'separator' as const }] : []),
     {
       label: quickLookText(lang, 'trayOpen'),
       click: () => deps?.showShellWindow(),
@@ -236,25 +249,41 @@ export function syncQuickLookRuntime(): void {
       destroyQuickLookWindow()
     }
 
-    const wantTray = settings.explorerSpacePreview && settings.keepInTray
-    if (wantTray && !tray) {
-      const icon = deps.trayIcon()
-      if (icon) {
-        try {
-          tray = new Tray(icon)
-          tray.on('click', () => deps?.showShellWindow())
-          tray.on('double-click', () => deps?.showShellWindow())
-          syncTrayMenu()
-        } catch {
-          tray = null
-        }
+    syncQuickLookTray()
+  }
+}
+
+function openFromTray(): void {
+  const recording = deps?.recordingEntry?.()
+  if (recording) recording.open()
+  else deps?.showShellWindow()
+}
+
+/** The icon beside the clock, for the previews, for a recording, or for both. */
+export function syncQuickLookTray(): void {
+  if (process.platform !== 'win32' || !deps) return
+  const settings = deps.readSettings()
+  // Before the previews are set up, only a recording brings the icon.
+  const forPreviews =
+    deferredSyncTimer === null && settings.explorerSpacePreview && settings.keepInTray
+  const wantTray = forPreviews || Boolean(deps.recordingEntry?.())
+  if (wantTray && !tray) {
+    const icon = deps.trayIcon()
+    if (icon) {
+      try {
+        tray = new Tray(icon)
+        tray.on('click', openFromTray)
+        tray.on('double-click', openFromTray)
+        syncTrayMenu()
+      } catch {
+        tray = null
       }
-    } else if (!wantTray && tray) {
-      tray.destroy()
-      tray = null
-    } else if (tray) {
-      syncTrayMenu()
     }
+  } else if (!wantTray && tray) {
+    tray.destroy()
+    tray = null
+  } else if (tray) {
+    syncTrayMenu()
   }
 }
 

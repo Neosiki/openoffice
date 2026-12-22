@@ -840,6 +840,7 @@ export function AiPanel({
     )
     loopRef.current = new AgentLoop({
       transport: transportRef.current,
+      sentWithDocument: true,
       toolsAllowed: () =>
         settingsRef.current ? localModelCapabilities(settingsRef.current).tools !== false : true,
       skill: composed,

@@ -83,6 +83,7 @@ export interface IconButtonProps extends Omit<
   readonly pressed?: boolean
   /** Round floating look (FloatingTools). */
   readonly round?: boolean
+  readonly ref?: Ref<HTMLButtonElement>
 }
 
 /** Icon-only button: 48 press area, name required (5.7). */

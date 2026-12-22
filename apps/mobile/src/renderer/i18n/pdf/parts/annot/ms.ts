@@ -11,6 +11,7 @@ export const ms = {
   pdfAnnotMarkupTitle: 'Warna tanda',
   pdfAnnotOpenNote: 'Buka nota',
   pdfAnnotFailed: 'Anotasi tidak dapat ditukar.',
+  pdfAnnotLocked: 'Anotasi ini dikunci dan tidak boleh diubah.',
   pdfAnnotReplyPlaceholder: 'Tulis balasan',
   pdfAnnotSlot: 'Pen {n}: {kind}',
   pdfAnnotSlotSample: 'A',
@@ -21,7 +22,6 @@ export const ms = {
   pdfAnnotAreaKindNotice: 'Kawasan tanpa teks diserlahkan.',
   pdfAnnotViewActionDropped:
     'Mod edit tidak dibuka, jadi tiada apa-apa ditanda. Ketik sekali lagi.',
-  pdfAnnotCloseBar: 'Tutup',
   pdfAnnotStripLabel: 'Edit tanda',
   pdfAnnotStripAuthor: 'Ditanda oleh {name}',
   pdfAnnotAddNote: 'Tambah nota',

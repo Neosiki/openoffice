@@ -5,6 +5,7 @@ import type { PDFDocumentProxy, RenderTask } from 'pdfjs-dist'
 import { pdfRectToCss, quadToRect } from './annotations'
 import type { LocalMarkup, PageGeom } from './annotations'
 import { MAX_PAGE_RENDER_PIXELS } from './view-config'
+import { hiddenAnnotIdsKey, planHiddenAnnotRender, withHiddenAnnots } from './hidden-annots'
 
 function smoothPageImageUpscaling(context: CanvasRenderingContext2D): () => void {
   const drawImage = context.drawImage
@@ -80,6 +81,7 @@ export function PdfPage({
   rotationDelta,
   visible,
   onRenderState,
+  hiddenAnnotIds,
 }: {
   doc: PDFDocumentProxy
   pageNo: number
@@ -88,8 +90,15 @@ export function PdfPage({
   rotationDelta: number
   visible: boolean
   onRenderState: (doc: PDFDocumentProxy, pageNo: number, pending: boolean) => void
+  /**
+   * PDF.js ids ("123R") of saved annotations to leave out of the bitmap: the ones a
+   * pending delete, rewrite or move holds (hidden-annots.ts `hiddenAnnotIdsByPage`)
+   */
+  hiddenAnnotIds?: readonly string[]
 }) {
   const holderRef = useRef<HTMLDivElement>(null)
+  // a stable dependency for the render effect; the list itself is read through the key
+  const hiddenKey = hiddenAnnotIdsKey(hiddenAnnotIds)
   useEffect(() => {
     const holder = holderRef.current
     if (!holder) return
@@ -126,16 +135,25 @@ export function PdfPage({
       canvas.style.width = `${Math.floor(viewport.width)}px`
       canvas.style.height = `${Math.floor(viewport.height)}px`
       const context = canvas.getContext('2d', { alpha: false, willReadFrequently: true })
+      // FormLayer renders interactive widgets as HTML. Exclude their saved appearance
+      // streams from the page bitmap or filled values are drawn twice after a reload.
+      const plan = await planHiddenAnnotRender(
+        doc,
+        page,
+        hiddenKey ? hiddenKey.split(',') : [],
+        AnnotationMode.ENABLE_FORMS,
+      ).catch(() => ({ annotationMode: AnnotationMode.ENABLE_FORMS, storageIds: [] }))
+      if (cancelled) return
       const restoreDrawImage = context && smoothPageImageUpscaling(context)
       try {
-        renderTask = page.render({
-          canvas,
-          viewport,
-          // FormLayer renders interactive widgets as HTML. Exclude their saved appearance
-          // streams from the page bitmap or filled values are drawn twice after a reload.
-          annotationMode: AnnotationMode.ENABLE_FORMS,
-          transform: dpr !== 1 ? [dpr, 0, 0, dpr, 0, 0] : undefined,
-        })
+        renderTask = withHiddenAnnots(doc.annotationStorage, plan.storageIds, () =>
+          page.render({
+            canvas,
+            viewport,
+            annotationMode: plan.annotationMode,
+            transform: dpr !== 1 ? [dpr, 0, 0, dpr, 0, 0] : undefined,
+          }),
+        )
         await renderTask.promise
       } catch {
         return // cancelled
@@ -164,7 +182,7 @@ export function PdfPage({
       cancelled = true
       renderTask?.cancel()
     }
-  }, [doc, pageNo, scale, rotationDelta, visible, onRenderState])
+  }, [doc, pageNo, scale, rotationDelta, visible, onRenderState, hiddenKey])
   return <div ref={holderRef} className="pdf-page-content" />
 }
 

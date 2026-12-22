@@ -498,6 +498,34 @@ function replaceStrings(node: unknown, transform: (data: Uint8Array) => Uint8Arr
   walk(node)
 }
 
+/**
+ * Copy every dictionary and array that sits directly under more than one holder. pdf-lib puts
+ * the /Resources a page inherits onto the page as the same object once the page is drawn on;
+ * the file then holds it once per holder, and each copy needs its strings encrypted once,
+ * under its own object's key.
+ */
+function separateShared(context: PDFDocument['context']): void {
+  const stack: unknown[] = context
+    .enumerateIndirectObjects()
+    .map(([, obj]) => (obj instanceof PDFStream ? obj.dict : obj))
+  const held = new Set(stack)
+  while (stack.length > 0) {
+    const holder = stack.pop()
+    const own = (value: unknown, put: (copy: PDFDict | PDFArray) => void): void => {
+      if (!(value instanceof PDFDict) && !(value instanceof PDFArray)) return
+      const mine = held.has(value) ? value.clone() : value
+      if (mine !== value) put(mine)
+      held.add(mine)
+      stack.push(mine)
+    }
+    if (holder instanceof PDFDict) {
+      for (const [key, value] of holder.entries()) own(value, (copy) => holder.set(key, copy))
+    } else if (holder instanceof PDFArray) {
+      holder.asArray().forEach((value, i) => own(value, (copy) => holder.set(i, copy)))
+    }
+  }
+}
+
 /** Every string and stream of the document, except the /Encrypt dict's own */
 function transformPayloads(
   doc: PDFDocument,
@@ -507,6 +535,7 @@ function transformPayloads(
   encryptMetadata = true,
 ): void {
   const context = doc.context
+  separateShared(context)
   for (const [ref, obj] of context.enumerateIndirectObjects()) {
     if (skip && ref.toString() === skip.toString()) continue
     const strings = (data: Uint8Array): Uint8Array => transform(ref, data, true)

@@ -129,6 +129,9 @@ export const pl = {
   optCleanPages: 'Strony do oczyszczenia (puste: wszystkie strony)',
   noteStripAnnots: 'Pola formularza zostają. Treść usuniętych adnotacji nie zostaje w nowym pliku.',
   errNoAnnots: 'Brak adnotacji wybranych rodzajów.',
+  errAnnotsLocked:
+    'Wszystkie adnotacje wybranych rodzajów są zablokowane, więc niczego nie usunięto.',
+  annotsLockedKept: 'Pozostawione zablokowane adnotacje: {n}.',
   errNoKinds: 'Wybierz co najmniej jeden rodzaj do usunięcia.',
   toolBlankPages: 'Usuń puste strony',
   descBlankPages: 'Pokaż strony, które wyglądają na puste, i usuń tylko wybrane',

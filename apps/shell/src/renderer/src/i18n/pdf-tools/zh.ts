@@ -124,6 +124,8 @@ export const zh = {
   optCleanPages: '要清理的页面（留空则为全部页面）',
   noteStripAnnots: '表单域会保留。已删除注释的内容不会留在新文件中。',
   errNoAnnots: '没有所选类型的注释。',
+  errAnnotsLocked: '所选类型的注释全部已锁定，因此未删除任何内容。',
+  annotsLockedKept: '已保留 {n} 个锁定的注释。',
   errNoKinds: '请至少选择一种要删除的类型。',
   toolBlankPages: '查找并删除空白页',
   descBlankPages: '列出可能为空白的页面，只删除您选中的页面',

@@ -8,6 +8,7 @@ import { Button, iconPx } from '../../../../ds'
 import type { MobileStringKey } from '../../../../i18n/strings'
 import type { Params } from '@genoffice/i18n'
 import type { PdfFeaturePage } from '../../edit/types'
+import { pageTouches } from '../../view/pagePresses'
 import { IconRedactTrash } from './icons'
 import {
   dragPointsToPdfRect,
@@ -81,7 +82,7 @@ export function RedactOverlay({
     const el = layerRef.current
     if (!el || !active) return
     const onTouchStart = (e: TouchEvent) => {
-      if (e.touches.length >= 2) {
+      if (pageTouches(e).length >= 2) {
         cancelAll()
       }
     }

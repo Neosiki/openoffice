@@ -1,9 +1,10 @@
 import { app, ipcMain, shell } from 'electron'
 import { readAppSettings, writeAppSetting } from './app-settings'
 import {
-  MOBILE_APP_STORE_URL,
+  isMobileStoreId,
   MOBILE_STORE_CHANNELS,
   MOBILE_STORE_NOTICE_KEY,
+  MOBILE_STORE_URLS,
   mobileStoreState,
   type MobileStoreState,
 } from '../shared/mobile-store'
@@ -13,7 +14,7 @@ interface MobileStoreDeps {
   lang: () => string
 }
 
-/** Home card and Settings → About row for the phone app (decision 0231) */
+/** Home card and Settings → About row for the phone app (decisions 0231, 0256) */
 export function registerMobileStoreIpc(deps: MobileStoreDeps): void {
   const read = (): MobileStoreState =>
     mobileStoreState(
@@ -25,9 +26,10 @@ export function registerMobileStoreIpc(deps: MobileStoreDeps): void {
 
   ipcMain.handle(MOBILE_STORE_CHANNELS.get, () => read())
   ipcMain.handle(MOBILE_STORE_CHANNELS.dismiss, () => markSeen())
-  ipcMain.handle(MOBILE_STORE_CHANNELS.open, () => {
+  ipcMain.handle(MOBILE_STORE_CHANNELS.open, (_event, store: unknown) => {
+    if (!isMobileStoreId(store)) return
     markSeen()
-    shell.openExternal(MOBILE_APP_STORE_URL).catch(() => {
+    shell.openExternal(MOBILE_STORE_URLS[store]).catch(() => {
       // no browser handler available; the QR code beside the button still works
     })
   })

@@ -72,6 +72,19 @@ vi.mock('../../image/src/main/image-main', () => ({
   requestImageClose: vi.fn(() => Promise.resolve(true)),
 }))
 
+const recordingHoldsWindow = vi.fn(() => false)
+const mayCloseDespiteRecording = vi.fn((_window: unknown) => Promise.resolve(true))
+vi.mock('../src/main/voice-shell', () => ({
+  recordingHoldsWindow: () => recordingHoldsWindow(),
+  mayCloseDespiteRecording: (window: unknown) => mayCloseDespiteRecording(window),
+}))
+const requestVoiceClose = vi.fn((_contents: unknown) => Promise.resolve(true))
+const voiceCloseCancelled = vi.fn()
+vi.mock('../../voice/src/main/voice-main', () => ({
+  requestVoiceClose: (contents: unknown) => requestVoiceClose(contents),
+  voiceCloseCancelled: () => voiceCloseCancelled(),
+}))
+
 interface TabStub {
   id: string
   webContents: { id: number }
@@ -127,6 +140,7 @@ type DirtyKinds =
   | 'diagram'
   | 'whiteboard'
   | 'image'
+  | 'voice'
   | 'slides'
   | 'docs'
 
@@ -146,6 +160,7 @@ function fakeManager(dirty: Partial<Record<DirtyKinds, TabStub[]>> = {}) {
     dirtyDiagramTabs: () => dirty.diagram ?? [],
     dirtyWhiteboardTabs: () => dirty.whiteboard ?? [],
     dirtyImageTabs: () => dirty.image ?? [],
+    dirtyVoiceTabs: () => dirty.voice ?? [],
     dirtySlidesTabs: () => dirty.slides ?? [],
     docsTabs: () => dirty.docs ?? [],
   }
@@ -380,5 +395,42 @@ describe('failure in the prompt chain', () => {
     expect(win.requestClose()).toBe(true)
     await flush()
     expect(requestSheetsClose).toHaveBeenCalledTimes(2)
+  })
+})
+
+describe('a recording in the window', () => {
+  afterEach(() => recordingHoldsWindow.mockReturnValue(false))
+
+  it('is asked about first, and nothing else is when it goes on', async () => {
+    recordingHoldsWindow.mockReturnValue(true)
+    mayCloseDespiteRecording.mockResolvedValueOnce(false)
+    const win = new FakeWindow()
+    const onVetoed = vi.fn()
+    const docs = [{ id: 't1', webContents: { id: 1 } }]
+    install(win as never, fakeManager({ pdf: docs }) as never, { onVetoed })
+    expect(win.requestClose()).toBe(true)
+    await flush()
+    expect(mayCloseDespiteRecording).toHaveBeenCalledWith(win)
+    expect(requestPdfClose).not.toHaveBeenCalled()
+    expect(win.destroyed).toBe(false)
+    expect(onVetoed).toHaveBeenCalled()
+    expect(voiceCloseCancelled).toHaveBeenCalled()
+  })
+
+  it('that was finished lets the window close after the other questions', async () => {
+    recordingHoldsWindow.mockReturnValue(true)
+    const dirty: Partial<Record<DirtyKinds, TabStub[]>> = {}
+    mayCloseDespiteRecording.mockImplementationOnce(() => {
+      // [Later]: now it is a note that is not saved
+      dirty.voice = [{ id: 't2', webContents: { id: 2 } }]
+      recordingHoldsWindow.mockReturnValue(false)
+      return Promise.resolve(true)
+    })
+    const win = new FakeWindow()
+    install(win as never, fakeManager(dirty) as never)
+    expect(win.requestClose()).toBe(true)
+    await flush()
+    expect(requestVoiceClose).toHaveBeenCalledWith({ id: 2 })
+    expect(win.destroyed).toBe(true)
   })
 })

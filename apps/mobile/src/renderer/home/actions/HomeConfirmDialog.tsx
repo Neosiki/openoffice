@@ -13,6 +13,8 @@ export interface HomeConfirmDialogProps {
   readonly confirmLabel: string
   /** Defaults to "Cancel". */
   readonly cancelLabel?: string
+  /** Another way to go on, between [cancel] and the confirm button. */
+  readonly other?: { readonly label: string; readonly onPress: () => void }
   /** Irreversible actions draw the confirm button in the danger color. */
   readonly danger?: boolean
   /** Button placement (design system 7): iOS cancel left / action right; Android right-aligned. */
@@ -33,6 +35,7 @@ export function HomeConfirmDialog({
   message,
   confirmLabel,
   cancelLabel,
+  other,
   danger = false,
   platform,
   onConfirm,
@@ -82,6 +85,11 @@ export function HomeConfirmDialog({
           >
             {cancelLabel ?? t('homeActCancel')}
           </Button>
+          {other && (
+            <Button variant="secondary" data-testid={`${testId}-other`} onClick={other.onPress}>
+              {other.label}
+            </Button>
+          )}
           <Button
             variant={danger ? 'danger' : 'primary'}
             data-testid={`${testId}-ok`}

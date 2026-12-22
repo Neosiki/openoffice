@@ -61,6 +61,36 @@ export const tr = {
   homeHelpAiBody3:
     'İçerik, seçtiğiniz yapay zekâ hizmetine yalnızca yapay zekâdan bir şey istediğinizde gider. Yapay zekâyı yeniden kapatırsanız tüm yapay zekâ düğmeleri kaybolur. Word ve PPT belgelerinde, EPUB kitaplarında ve zihin haritalarında yapay zekâ içeriği okuyup yanıtlar, ancak belgeyi henüz değiştiremez.',
 
+  homeHelpInkTitle: 'PDF üzerine el yazısı',
+  homeHelpInkBody1:
+    "Bir PDF'de [Düzenle] düğmesine dokunduğunuzda yazı çubuğu çıkar. Tablette veya en az 600px genişliğindeki pencerede üstte tek bir satırdır; telefonda alttaki çubuktur. Telefon çubuğuna sığmayan araçlar [Daha fazla araç] altındadır.",
+  homeHelpInkBody2:
+    'İki kalem vardır: [Dolma kalem] ve [Tükenmez kalem]. Dolma kalem ne kadar bastırırsanız o kadar kalın yazar; tükenmez kalem hep aynı kalınlıkta yazar. Çubukta, her biri tür, renk ve kalınlık tutan dört kalem yuvası vardır. Seçili yuvaya yeniden dokunarak penceresini açın; orada değiştirdikleriniz o yuvada kalır.',
+  homeHelpInkBody3:
+    '[El vurgulayıcısı] metne bağlı kalmadan istediğiniz yere yarı saydam bir çizgi çeker. Renk ve kalınlık seçmek için yeniden dokunun; seçiminiz bu cihazda kalır. [Metin vurgulayıcısı] belgenin metnini boyar.',
+  homeHelpInkBody4:
+    'Nasıl ve neyi sileceğini seçmek için [Silgi] düğmesine yeniden dokunun. [Tüm çizgiler] (varsayılan) dokunduğu her çizgiyi tamamen, [Parçalar] yalnızca dokunduğu yeri siler. [Hepsi], [Yalnızca kalemler] veya [Yalnızca vurgulayıcılar] arasından seçin.',
+  homeHelpInkBody5:
+    'Silgi notları, metin kutularını, imzaları, bağlantıları, form alanlarını ve sayfanın kendi içeriğini asla silmez. Notu olan vurguları da atlar; bunları kaldırmak için üzerlerine dokunun. Kaleminizin yan düğmesi varsa düğmeyi basılı tuttuğunuz sürece silgi olur.',
+  homeHelpInkBody6:
+    'El yazısını seçmek için [Kement] ile çevresini çizin. Seçimi taşımak için sürükleyin; boyutunu değiştirmek veya döndürmek için tutamaçları kullanın. Menüsü rengi ve kalınlığı değiştirir; Kopyala, Kes, Yapıştır ve Sil de içerir.',
+  homeHelpInkBody7:
+    '[Metin kutusu] açıkken boş bir yere dokunarak not metin kutusu ekleyin. Kutuyu taşımak için sürükleyin, düzenlemek için dokunun. Belgenin kendi metnine dokunmak o metni yerinde düzenler. Metin kutusu Korece, temel Latin harfleri ve rakamları kabul eder; ğ, ş, ı gibi Türkçe harfler ve diğer karakterler yazmayı bitirdiğinizde reddedilir.',
+  homeHelpInkBody8:
+    'Çubuktaki [Büyüterek yaz], sayfadaki bir çerçeve için büyük bir yazma şeridi açar; yeniden dokunursanız kapanır. Oraya yazdıklarınız çerçeveye küçülerek girer; [Sonraki yer] yazmaya devam edeceğiniz yere geçer.',
+  homeHelpInkBody9:
+    '[Şekiller] en son kullandığınız şekli çizer (başta dikdörtgen); dikdörtgen, daire, çizgi veya ok seçmek için yeniden dokunun. [Kalem menüsü] içinde [Şekil düzeltme] seçeneğini açın; çizdiğiniz şekil sonunda kısa bir an durduğunuzda düzelir. [Parmak dokunuşuyla geri al] seçeneğini açın; iki parmakla dokunarak geri alın, üç parmakla yineleyin.',
+  homeHelpInkBody10:
+    'Okuma modunda da yazabilirsiniz: kalemi sayfaya koyun, son kullandığınız kalem veya vurgulayıcıyla yazmaya başlar. Parmaklar yine kaydırır ve yakınlaştırır. Kalemle kısa basmak bağlantıyı açar ya da form alanını doldurmaya başlatır; uzun basmak metin seçer. Sertifikayla imzalanmış belgelere doğrudan yazılmaz; önce [Düzenle] düğmesine dokunun.',
+  homeHelpInkBody11:
+    '[⋯] > [Sayfaları düzenle] > [Kenar boşluğu ekle] sayfanın sağında veya altında yazacak yer açar; üç genişlik vardır ([Dar], [Orta], [Geniş]) ve [Bu sayfa] ya da [Tüm sayfalar] için uygulanır. Kenar boşluğunda bir şey varsa [Kenar boşluğunu kaldır] önce sorar.',
+  homeHelpInkBody12:
+    '[Sayfaları düzenle] > [Arkasına not sayfası ekle], geçerli sayfanın arkasına aynı boyutta bir sayfa ekler; kağıt [Boş], [Çizgili] veya [Kareli] olabilir. Yeni sayfa hemen görünür ve hemen üzerine yazılabilir.',
+  homeHelpInkBody13:
+    'El yazısı, [Bitti] düğmesine dokunduğunuzda dosyaya kaydedilir. Başka uygulamalarda yazılmış el yazısı da düzenlenebilir; ancak renk veya kalınlık değişince ya da kısmen silinince yeniden çizilir ve biraz farklı görünebilir.',
+  homeHelpInkBody14:
+    'Sayfaların küçük resimlerine bakarak gezinmek için [Sayfa küçük resimleri] öğesine dokunun. Genişliği 840 piksel ve üzeri olan pencerelerde bu, üstteki bir düğmedir; resimler siz okuyup yazarken belgenin yanında açık kalır. Daha dar ekranlarda [⋯] içindedir. Henüz kaydetmediğiniz el yazısı da resimlerde görünür.',
+
   homeHelpFeedbackTitle: 'Geri bildirim gönder',
   homeHelpFeedbackBody:
     'Anket tarayıcınızda açılır. Aşağıdaki bilgiler panoya kopyalanır, böylece ankete yapıştırabilirsiniz. Uygulama kendi başına hiçbir şey göndermez ve belge içerikleri asla eklenmez.',

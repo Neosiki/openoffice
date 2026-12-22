@@ -22,9 +22,9 @@ export const it = {
   homeAccessFoldersBody: 'La scheda Cartelle mostra solo le cartelle che colleghi.',
   homeAccessCamera: 'Fotocamera',
   homeAccessCameraAndroid:
-    'Su Android, lo scanner di documenti di Google usa la fotocamera nella sua schermata. GenOffice non chiede l’accesso alla fotocamera.',
+    'Quando acquisisci con [Documento], lo scanner di Google usa la fotocamera nella sua schermata. La prima volta che usi [Libro], GenOffice chiede l’autorizzazione alla fotocamera. Le foto scattate non lasciano mai il tuo dispositivo.',
   homeAccessCameraIos:
-    'Su iOS, lo scanner di documenti di Apple usa la fotocamera. iOS può chiedere il permesso alla prima scansione.',
+    'La fotocamera viene usata quando scansioni documenti. iOS può chiedere l’autorizzazione alla fotocamera alla prima scansione. Le foto scattate non lasciano mai il tuo dispositivo.',
   homeAccessCameraBody: 'La fotocamera viene usata per scansionare i documenti.',
   homeAccessInternetBody:
     'L’app si connette quando usi l’IA o apri un file HTML con contenuti online. Chiede anche allo store delle app se c’è una nuova versione; puoi disattivarlo nelle impostazioni.',

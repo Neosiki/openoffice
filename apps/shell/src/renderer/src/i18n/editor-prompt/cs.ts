@@ -14,6 +14,7 @@ export const cs = {
   item_hwp: 'Editor hangul (HWP)',
   item_epub: 'Editor EPUB',
   item_image: 'Editor obrázků',
+  item_voice: 'Hlasová poznámka',
   offMessage: '{item}: vypnuto. Zapnout a otevřít?',
   offDetailFiles: 'Počet souborů, které se v něm otevřou: {count}.',
   turnOnAndOpen: 'Zapnout a otevřít',

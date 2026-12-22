@@ -130,6 +130,9 @@ export const es = {
   noteStripAnnots:
     'Los campos de formulario se conservan. El contenido de las anotaciones quitadas no queda en el archivo nuevo.',
   errNoAnnots: 'No hay anotaciones de los tipos elegidos.',
+  errAnnotsLocked:
+    'Todas las anotaciones de los tipos elegidos están bloqueadas, así que no se ha quitado nada.',
+  annotsLockedKept: 'Anotaciones bloqueadas que se han dejado: {n}.',
   errNoKinds: 'Elija al menos un tipo que quitar.',
   toolBlankPages: 'Quitar páginas en blanco',
   descBlankPages: 'Mostrar las páginas que parecen en blanco y quitar solo las elegidas',

@@ -128,6 +128,8 @@ export const cs = {
   optCleanPages: 'Stránky k úklidu (prázdné: všechny stránky)',
   noteStripAnnots: 'Pole formuláře zůstanou. Obsah odebraných poznámek v novém souboru nezůstane.',
   errNoAnnots: 'Žádné poznámky zvolených druhů tu nejsou.',
+  errAnnotsLocked: 'Všechny poznámky zvolených druhů jsou uzamčené, nic se neodebralo.',
+  annotsLockedKept: 'Uzamčené poznámky ponechané v souboru: {n}.',
   errNoKinds: 'Vyberte aspoň jeden druh k odebrání.',
   toolBlankPages: 'Odebrat prázdné stránky',
   descBlankPages: 'Ukáže stránky, které vypadají prázdně, a odebere jen vybrané',

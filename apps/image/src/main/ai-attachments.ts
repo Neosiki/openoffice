@@ -27,6 +27,7 @@ import { createI18n, getUiLang } from '@genoffice/i18n'
 import { AI_CHANNELS } from '../shared/ai-api'
 import type {
   AttachmentAddResult,
+  AttachmentChannels,
   AttachmentImageResult,
   AttachmentMeta,
   AttachmentReadResult,
@@ -538,16 +539,20 @@ export function readAttachmentImage(filePath: unknown): AttachmentImageResult {
   }
 }
 
-/** `filePathOf`: the picture a tab has open, whose neighbours may be read. */
+/**
+ * `filePathOf`: the file a tab has open, whose neighbours may be read. The editor of
+ * voice notes reads attachments the same way, over channels of its own.
+ */
 export function registerAttachmentIpc(
   filePathOf: (webContentsId: number) => string | undefined,
+  channels: Readonly<Record<keyof AttachmentChannels, string>> = AI_CHANNELS,
 ): void {
   const mayRead = (wcId: number, filePath: unknown): boolean =>
     typeof filePath === 'string' &&
     (sharedPathGrants().has(wcId, filePath) || isBesideDocument(filePathOf(wcId), filePath))
-  const notGranted = { ok: false, error: 'image: path not granted to this view' } as const
+  const notGranted = { ok: false, error: 'path not granted to this view' } as const
 
-  ipcMain.handle(AI_CHANNELS.addAttachments, async (e): Promise<AttachmentAddResult | null> => {
+  ipcMain.handle(channels.addAttachments, async (e): Promise<AttachmentAddResult | null> => {
     const win =
       BrowserWindow.fromWebContents(e.sender) ?? BrowserWindow.getFocusedWindow() ?? undefined
     const picked = await showOpenDialogWithMemory(dialog, win, {
@@ -562,25 +567,22 @@ export function registerAttachmentIpc(
     sharedPathGrants().grant(e.sender.id, picked.filePaths)
     return collectAttachments(picked.filePaths)
   })
-  ipcMain.handle(AI_CHANNELS.addAttachmentPaths, (_e, paths: unknown) =>
+  ipcMain.handle(channels.addAttachmentPaths, (_e, paths: unknown) =>
     collectAttachments(Array.isArray(paths) ? paths : []),
   )
+  ipcMain.handle(channels.addPastedImage, (e, data: unknown, ext: unknown): AttachmentAddResult => {
+    const saved = savePastedImage(data, ext)
+    if (saved === 'too-large') return { accepted: [], rejected: [tm('errImageTooLarge')] }
+    if (!saved) return { accepted: [], rejected: [tm('errNotImage')] }
+    sharedPathGrants().grant(e.sender.id, [saved])
+    return collectAttachments([saved])
+  })
   ipcMain.handle(
-    AI_CHANNELS.addPastedImage,
-    (e, data: unknown, ext: unknown): AttachmentAddResult => {
-      const saved = savePastedImage(data, ext)
-      if (saved === 'too-large') return { accepted: [], rejected: [tm('errImageTooLarge')] }
-      if (!saved) return { accepted: [], rejected: [tm('errNotImage')] }
-      sharedPathGrants().grant(e.sender.id, [saved])
-      return collectAttachments([saved])
-    },
-  )
-  ipcMain.handle(
-    AI_CHANNELS.readAttachment,
+    channels.readAttachment,
     (e, filePath: unknown, offset: unknown, maxChars: unknown) =>
       mayRead(e.sender.id, filePath) ? readAttachmentPage(filePath, offset, maxChars) : notGranted,
   )
-  ipcMain.handle(AI_CHANNELS.readAttachmentImage, (e, filePath: unknown) =>
+  ipcMain.handle(channels.readAttachmentImage, (e, filePath: unknown) =>
     mayRead(e.sender.id, filePath) ? readAttachmentImage(filePath) : notGranted,
   )
 }

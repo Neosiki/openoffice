@@ -23,6 +23,7 @@
     "./search": "./src/search/index.ts",
     "./mindmap": "./src/mindmap/index.ts",
     "./scan": "./src/scan/index.ts",
+    "./voice": "./src/voice/index.ts",
     "./input-access": "./src/input-access/index.ts",
     "./print": "./src/print/index.ts"
   },

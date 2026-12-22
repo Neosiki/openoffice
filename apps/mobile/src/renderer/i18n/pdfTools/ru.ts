@@ -27,6 +27,8 @@ export const ru = {
   pdfToolsDescRotate: pc.descRotate,
   pdfToolsToolBlankPages: pc.toolBlankPages,
   pdfToolsDescBlankPages: pc.descBlankPages,
+  pdfToolsToolOcr: pc.toolOcr,
+  pdfToolsDescOcr: pc.descOcr,
   pdfToolsToolImagesToPdf: pc.toolImagesToPdf,
   pdfToolsDescImagesToPdf: pc.descImagesToPdf,
   pdfToolsToolToText: pc.toolToText,
@@ -148,6 +150,8 @@ export const ru = {
   pdfToolsOptCleanPages: pc.optCleanPages,
   pdfToolsNoteStripAnnots: pc.noteStripAnnots,
   pdfToolsErrNoAnnots: pc.errNoAnnots,
+  pdfToolsErrAnnotsLocked: pc.errAnnotsLocked,
+  pdfToolsAnnotsLockedKept: pc.annotsLockedKept,
   pdfToolsErrNoKinds: pc.errNoKinds,
   pdfToolsOptPaper: pc.optPaper,
   pdfToolsOptImageSize: pc.optImageSize,
@@ -172,6 +176,8 @@ export const ru = {
   pdfToolsOptBackgroundPage: pc.optBackgroundPage,
   pdfToolsOptApplyPages: pc.optApplyPages,
   pdfToolsNoteOverlay: pc.noteOverlay,
+  pdfToolsOptReocrExisting: pc.optReocrExisting,
+  pdfToolsErrNoOcrChanges: pc.errNoOcrChanges,
   // Blank-page review (PC text)
   pdfToolsFindBlank: pc.findBlank,
   pdfToolsFindingBlank: pc.findingBlank,
@@ -194,8 +200,14 @@ export const ru = {
   // Result sheet (PC text)
   pdfToolsDoneOne: pc.doneOne,
   pdfToolsDoneMany: pc.doneMany,
+  pdfToolsDoneOcr: pc.doneOcr,
   pdfToolsClose: pc.close,
   // Mobile-only text
+  pdfToolsOcrOffline:
+    'Для первой загрузки модели распознавания текста требуется подключение к интернету.',
+  pdfToolsOcrMlKitDeclined:
+    'Невозможно использовать этот инструмент без согласия с уведомлением Google ML Kit.',
+  pdfToolsOcrUnavailable: 'Распознавание текста на устройстве недоступно на этом устройстве.',
   pdfToolsDeviceNote: 'Эти инструменты работают только на этом устройстве и не используют ИИ.',
   pdfToolsEditCard: 'Правка, подпись',
   pdfToolsEditCardDesc: 'Открывает PDF в редакторе PDF, чтобы изменить или подписать его',

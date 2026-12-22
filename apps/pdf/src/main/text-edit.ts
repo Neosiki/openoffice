@@ -153,6 +153,7 @@ export interface Pdfium {
   _FPDFPage_GetAnnot(page: number, index: number): number
   _FPDFPage_CloseAnnot(annot: number): void
   _FPDFPage_RemoveAnnot(page: number, index: number): number
+  _EPDFAnnot_GetObjectNumber(annot: number): number
   _FPDFPage_CreateAnnot(page: number, subtype: number): number
   _FPDFAnnot_SetRect(annot: number, rect: number): number
   _FPDFAnnot_SetColor(
@@ -338,7 +339,7 @@ const EDIT_FONT_PATHS: Record<string, Record<EditFontStyle, string[]>> = {
 
 const editFontCache = new Map<string, Buffer | null>()
 
-function loadEditFont(id: string, style: EditFontStyle = 'regular'): Buffer | null {
+export function loadEditFont(id: string, style: EditFontStyle = 'regular'): Buffer | null {
   const key = `${id}#${style}`
   let cached = editFontCache.get(key)
   if (cached === undefined) {

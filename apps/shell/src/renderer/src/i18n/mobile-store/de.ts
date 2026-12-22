@@ -1,13 +1,15 @@
 import type { zh } from './zh'
 
 export const de = {
-  mobileStoreCardTitle: 'GenOffice gibt es jetzt für iPhone und iPad',
+  mobileStoreCardTitle: 'GenOffice gibt es jetzt für Handy und Tablet',
   mobileStoreCardBody:
-    'Scannen Sie den QR-Code mit der Handykamera oder laden Sie die App im App Store. Eine Android-Version ist in Vorbereitung.',
+    'Scannen Sie den QR-Code mit der Handykamera oder klicken Sie auf die Schaltfläche.',
   mobileStoreOpen: 'Im App Store ansehen',
+  mobileStoreOpenPlay: 'In Google Play ansehen',
   mobileStoreDismiss: 'Schließen',
   mobileStoreQrAlt: 'QR-Code der App-Store-Seite',
+  mobileStoreQrAltPlay: 'QR-Code der Google-Play-Seite',
   mobileStoreAboutLabel: 'Auf dem Handy nutzen',
   mobileStoreAboutDesc:
-    'Die App für iPhone und iPad gibt es im App Store. Sie können auch den QR-Code mit der Handykamera scannen. Eine Android-Version ist in Vorbereitung.',
+    'Laden Sie die App für Handy und Tablet oder scannen Sie den QR-Code mit der Handykamera.',
 } satisfies Record<keyof typeof zh, string>

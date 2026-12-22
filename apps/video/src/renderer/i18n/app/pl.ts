@@ -31,4 +31,10 @@ export const pl = {
     'Usunąć model mowy ({size} MB)? Utworzone już napisy pozostaną. Model zostanie pobrany ponownie przy następnym tworzeniu napisów z mowy.',
   speechRemoveYes: 'Usuń',
   speechNone: 'Nie pobrano modelu mowy.',
+  musicDip: 'Ściszaj muzykę podczas mowy',
+  musicNone: 'W tym filmie nie ma muzyki dopasowywanej przez aplikację.',
+  musicNoSpeech: 'Żaden klip nie zawiera mowy, więc nie ma gdzie ściszyć muzyki.',
+  musicDipFailed: 'Nie udało się ściszyć muzyki podczas mowy. {reason}',
+  musicStepChanged:
+    'Film zmienił się od tego czasu, więc tego kroku nie można cofnąć ani powtórzyć.',
 } satisfies Record<keyof typeof zh, string>

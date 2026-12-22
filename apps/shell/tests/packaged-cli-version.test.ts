@@ -69,12 +69,17 @@ function loadConfig(opts: {
                 require('node:fs').readFileSync(resolve(shellRoot, '../../NOTICE'), 'utf8').trim(),
                 `${PRODUCT_NAME} — Third-Party Software Notices`,
                 '@embedpdf/pdfium\nCopyright 2014 PDFium Authors\nApache License',
-                '1 crates, all under permissive terms:\n'.repeat(7),
+                // one section more once the voice programs are released
+                '1 crates, all under permissive terms:\n'.repeat(10),
               ].join('\n')
             }
             return require('node:fs').readFileSync(path, encoding as BufferEncoding)
           },
         }
+      }
+      if (id.replace(/\\/g, '/').endsWith('/voice-packaging.cjs')) {
+        // Built by tools/prepare-voice.mjs, which these tests do not run.
+        return { ...require(id), assertVoicePartsPresent: () => {} }
       }
       return require(id)
     },

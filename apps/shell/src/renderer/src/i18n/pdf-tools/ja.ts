@@ -129,6 +129,8 @@ export const ja = {
   optCleanPages: '対象ページ（空欄ならすべてのページ）',
   noteStripAnnots: 'フォームの入力欄は残します。削除した注釈の内容は新しいファイルに残りません。',
   errNoAnnots: '選んだ種類の注釈はありません。',
+  errAnnotsLocked: '選んだ種類の注釈はすべてロックされているため、削除しませんでした。',
+  annotsLockedKept: 'ロックされた注釈 {n} 件は残しました。',
   errNoKinds: '削除する種類を 1 つ以上選んでください。',
   toolBlankPages: '白紙ページを探して削除',
   descBlankPages: '白紙らしいページを表示し、選んだページだけを削除します',

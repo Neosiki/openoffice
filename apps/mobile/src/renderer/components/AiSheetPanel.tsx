@@ -38,7 +38,7 @@ import type { AiNoticeKind } from '../ai/notices'
 import type { PendingPhoto } from '../ai/photos'
 import { QueueStrip, type QueueStripItem } from '../ai/QueueStrip'
 import type { AiTurn } from '../ai/turns'
-import type { EditorAiLinks } from '../editors/editorKind'
+import type { EditorAiLinks, EditorAiStart } from '../editors/editorKind'
 import { AiReplyActions, AiReplyText, AiTurnSteps } from './AiTurnParts'
 import { IconAiPhoto } from './icons/ai'
 import { IconClose, IconSend, IconStop } from './MobileIcons'
@@ -122,6 +122,8 @@ export interface AiSheetPanelProps {
   readonly canPolish?: boolean
   /** a workbook: the quick requests are about its cells, not about prose */
   readonly spreadsheet?: boolean
+  /** what this document offers of its own before the first message */
+  readonly start?: EditorAiStart
   readonly autoSwitchedNotice: boolean
   readonly recoveryNotice: ChatGptRecoveryNoticeKind
   /** free-limit: when the free allowance resets (epoch ms), when known */
@@ -222,6 +224,7 @@ export function AiSheetPanel({
   readOnlyKind = false,
   canPolish = false,
   spreadsheet = false,
+  start,
   autoSwitchedNotice,
   recoveryNotice,
   noticeResetsAt,
@@ -458,7 +461,13 @@ export function AiSheetPanel({
   )
 
   const showQuick = gate.kind !== 'connect' && !streaming && !draft.trim()
-  const quickRequests = spreadsheet ? SHEET_REQUESTS : canPolish ? EDIT_REQUESTS : TEXT_REQUESTS
+  const quickRequests = start
+    ? start.requests
+    : spreadsheet
+      ? SHEET_REQUESTS
+      : canPolish
+        ? EDIT_REQUESTS
+        : TEXT_REQUESTS
   const placeholder = t(readOnlyKind || !canMutate ? 'aiPlaceholderAsk' : 'aiPlaceholder')
 
   // what the AI can do with this document: said before the first message, not over every answer
@@ -474,6 +483,14 @@ export function AiSheetPanel({
             {t('aiReadOnlyHint')}
           </div>
         )
+      )}
+      {start && (
+        <div className="mobile-inline-info" role="status" data-testid="ai-start-lines">
+          {start
+            .lines()
+            .map((line) => t(line))
+            .join(' ')}
+        </div>
       )}
     </>
   )

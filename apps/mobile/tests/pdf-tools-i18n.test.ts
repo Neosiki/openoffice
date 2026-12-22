@@ -34,6 +34,8 @@ const REUSED_PC_KEYS: readonly PcKey[] = [
   'descRotate',
   'toolBlankPages',
   'descBlankPages',
+  'toolOcr',
+  'descOcr',
   'toolImagesToPdf',
   'descImagesToPdf',
   'toolToText',
@@ -155,6 +157,8 @@ const REUSED_PC_KEYS: readonly PcKey[] = [
   'optCleanPages',
   'noteStripAnnots',
   'errNoAnnots',
+  'errAnnotsLocked',
+  'annotsLockedKept',
   'errNoKinds',
   'optPaper',
   'optImageSize',
@@ -179,6 +183,8 @@ const REUSED_PC_KEYS: readonly PcKey[] = [
   'optBackgroundPage',
   'optApplyPages',
   'noteOverlay',
+  'optReocrExisting',
+  'errNoOcrChanges',
   // blank-page review
   'findBlank',
   'findingBlank',
@@ -201,6 +207,7 @@ const REUSED_PC_KEYS: readonly PcKey[] = [
   // result sheet
   'doneOne',
   'doneMany',
+  'doneOcr',
   'close',
 ]
 
@@ -239,6 +246,9 @@ const MOBILE_ONLY_KEYS: readonly string[] = [
   'pdfToolsDiscardConfirm',
   'pdfToolsCancel',
   'pdfToolsLabelDocument',
+  'pdfToolsOcrOffline',
+  'pdfToolsOcrMlKitDeclined',
+  'pdfToolsOcrUnavailable',
 ]
 
 /**
@@ -274,6 +284,7 @@ const MOBILE_TOOL_IDS = [
   'reverse',
   'rotate',
   'blankPages',
+  'ocr',
   'imagesToPdf',
   'toText',
   'compress',

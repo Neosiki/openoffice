@@ -33,9 +33,12 @@ export interface ToolResultFile {
 export type ToolRunFailure =
   | 'no-text'
   | 'no-annots'
+  | 'annots-locked'
   | 'not-smaller'
   | 'no-bookmarks'
   | 'wrong-password'
+  | 'no-ocr-changes'
+  | 'offline-ocr'
   | 'failed'
   | 'repair-failed'
   | 'too-large'
@@ -49,6 +52,10 @@ export type ToolRunOutcome =
       sizeBefore?: number
       /** split by size: 1-based pages that alone are larger than the size asked for */
       oversizedPages?: number[]
+      /** stripAnnots: annotations that stayed because they are locked */
+      lockedKept?: number
+      /** ocr: counts of newly recognized pages and skipped pages that already had text */
+      ocrSummary?: { ocredPages: number; skippedPages: number }
     }
   | { ok: false; reason: ToolRunFailure }
 
@@ -62,6 +69,38 @@ export interface BlankCandidateView {
 export type BlankPagesOutcome =
   | { ok: true; pageCount: number; candidates: BlankCandidateView[] }
   | { ok: false; reason: 'stopped' | 'failed' | 'too-large' }
+
+/** Unrotated page geometry matching apps/pdf/src/shared/page-geom.ts PageGeom */
+export interface OcrPageGeom {
+  pw: number
+  ph: number
+  rot: number
+  x0?: number
+  y0?: number
+}
+
+/** One rendered PDF page ready for on-device text recognition */
+export interface OcrPageRender {
+  pageIndex: number
+  pageNum: number
+  width: number
+  height: number
+  widthPt: number
+  heightPt: number
+  geom: OcrPageGeom
+  imageBytes: Uint8Array
+}
+
+export interface OcrScanOptions {
+  applyPages?: string
+  reocrExisting?: boolean
+}
+
+export type OcrPageCallbackResult = { ok: true } | { ok: false; reason: 'offline-ocr' | 'failed' }
+
+export type OcrScanOutcome =
+  | { ok: true; skippedPages: number }
+  | { ok: false; reason: 'stopped' | 'failed' | 'too-large' | 'offline-ocr' }
 
 export interface PdfToolsEngine {
   /** What a picked file is for `tool` (page count or problem), and its size */
@@ -78,6 +117,13 @@ export interface PdfToolsEngine {
     file: ToolFile,
     onProgress?: (done: number, total: number) => void,
   ): Promise<BlankPagesOutcome>
+  /** Render target pages at 200 DPI (max 2400px) one at a time for on-device OCR */
+  scanForOcr(
+    file: ToolFile,
+    options: OcrScanOptions,
+    onPage: (page: OcrPageRender) => Promise<OcrPageCallbackResult>,
+    onProgress?: (done: number, total: number) => void,
+  ): Promise<OcrScanOutcome>
   /** One ZIP holding `files` (split parts), named `zipName` */
   zip(files: readonly ToolResultFile[], zipName: string): Promise<ToolResultFile>
   /** End the worker now: the pending and queued calls settle as stopped; the next call starts a fresh worker */

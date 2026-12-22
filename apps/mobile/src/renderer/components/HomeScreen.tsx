@@ -20,6 +20,7 @@ import {
   type RecoveryEntry,
 } from '@genoffice/mobile-bridge/transport'
 import { Button, EmptyState, IconButton, iconPx } from '../ds'
+import { HomeVoiceNotes } from '../editors/voice/home/HomeVoiceNotes'
 import { EDITOR_KINDS } from '../editors/registry'
 import {
   favoriteFileItem,
@@ -167,6 +168,7 @@ export function HomeScreen({
   const cards = homeCardList(EDITOR_KINDS, prefs, isEditorOn)
   const pdfToolsReady = host !== undefined && link !== null && isEditorOn(PDF_TOOLS_ID)
   const [createOpen, setCreateOpen] = useState(false)
+  const [recording, setRecording] = useState(false)
   const [flowStart, setFlowStart] = useState<PdfToolStart | null>(null)
   const [scanOpen, setScanOpen] = useState(false)
   const searchOpen = useDocSearchOpen()
@@ -249,6 +251,7 @@ export function HomeScreen({
     onChanged: refreshLists,
     onOpenPdfTool: setFlowStart,
     onStartSelect: (item) => selection.start(item.key),
+    onOpenFile: (item) => openItem(items.findIndex(({ key }) => key === item.key)),
     onSelectionDone: selection.clear,
   }
   const recentActions = useHomeFileActions({ ...actionOptions, listKind: 'recent' })
@@ -334,7 +337,8 @@ export function HomeScreen({
 
   const recentBody = (
     <main key="recent" className="mobile-page-body home-frame-body" onScroll={handleBodyScroll}>
-      {interruptedSafWrite && (
+      {host && <HomeVoiceNotes host={host} onLive={setRecording} />}
+      {!recording && interruptedSafWrite && (
         <p
           className="mobile-card mobile-recovery-banner"
           role="status"
@@ -343,7 +347,7 @@ export function HomeScreen({
           {t('homeInterruptedSafWrite')}
         </p>
       )}
-      {recoveryEntries.length > 0 && (
+      {!recording && recoveryEntries.length > 0 && (
         <section
           className="mobile-card mobile-recovery-banner"
           aria-label={t('recoveryBannerTitle')}

@@ -11,6 +11,7 @@ export const pl = {
   pdfAnnotMarkupTitle: 'Kolor oznaczenia',
   pdfAnnotOpenNote: 'Otwórz notatkę',
   pdfAnnotFailed: 'Nie udało się zmienić adnotacji.',
+  pdfAnnotLocked: 'Ta adnotacja jest zablokowana i nie można jej zmienić.',
   pdfAnnotReplyPlaceholder: 'Napisz odpowiedź',
   pdfAnnotSlot: 'Pisak {n}: {kind}',
   pdfAnnotSlotSample: 'A',
@@ -21,7 +22,6 @@ export const pl = {
   pdfAnnotAreaKindNotice: 'Miejsca bez tekstu są wyróżniane.',
   pdfAnnotViewActionDropped:
     'Tryb edycji się nie włączył, więc nic nie zaznaczono. Stuknij ponownie.',
-  pdfAnnotCloseBar: 'Zamknij',
   pdfAnnotStripLabel: 'Edytuj oznaczenie',
   pdfAnnotStripAuthor: 'Oznaczone przez: {name}',
   pdfAnnotAddNote: 'Dodaj notatkę',

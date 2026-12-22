@@ -18,8 +18,10 @@ import { IconChevronRight } from '../../components/MobileIcons'
 import type { MobileAiSettingsSlot } from '../../ai/settingsSlot'
 import { useActiveDocKey, useHomeRuntime } from '../../home/homeRuntime'
 import { Button, iconPx, ListRow, SettingsGroup } from '../../ds'
+import { SettingsVoiceNotes } from '../../editors/voice/settings/SettingsVoiceNotes'
 import type { HomeHost } from '../../home/homeHost'
 import { useMobileLocale } from '../../i18n'
+import { ScanStorageRow } from '../../tools/scan/ScanStorageRow'
 import { AiStorageRows } from './AiSection'
 import { formatBytes } from './homeSettingsModel'
 import { SettingsConfirm } from './SettingsConfirm'
@@ -82,15 +84,18 @@ export function StorageSection({
         <p className="home-set-desc">{t('homeSetStorageLead')}</p>
       </div>
       {runtime ? (
-        <StorageCards
-          host={runtime}
-          activeDocKey={keepDocKey}
-          platform={platform}
-          aiRow={aiRow}
-          backupsRow={backupsRow}
-          backupBytes={backupBytes}
-          onUsage={onUsage}
-        />
+        <>
+          <StorageCards
+            host={runtime}
+            activeDocKey={keepDocKey}
+            platform={platform}
+            aiRow={aiRow}
+            backupsRow={backupsRow}
+            backupBytes={backupBytes}
+            onUsage={onUsage}
+          />
+          <SettingsVoiceNotes host={runtime} />
+        </>
       ) : (
         <>
           {aiRow}
@@ -140,6 +145,7 @@ function StorageCards({
   const client = host.client
   const [usage, setUsage] = useState<StorageUsage | null>(null)
   const [indexStats, setIndexStats] = useState<SearchIndexStats | null>(null)
+  const [scanDraftBytes, setScanDraftBytes] = useState(0)
   const [pending, setPending] = useState<ClearStorageKind | 'searchIndex' | null>(null)
   const [busy, setBusy] = useState(false)
 
@@ -164,9 +170,14 @@ function StorageCards({
     if (!usage) return
     const { recoveryBytes, tempBytes, receivedBytes = 0 } = usage
     onUsage?.(
-      recoveryBytes + tempBytes + usage.backupBytes + receivedBytes + (indexStats?.bytes ?? 0),
+      recoveryBytes +
+        tempBytes +
+        usage.backupBytes +
+        receivedBytes +
+        (indexStats?.bytes ?? 0) +
+        scanDraftBytes,
     )
-  }, [usage, indexStats, onUsage])
+  }, [usage, indexStats, scanDraftBytes, onUsage])
 
   const confirmClear = async () => {
     if (!pending || busy) return
@@ -261,6 +272,7 @@ function StorageCards({
           usage?.recoveryBytes,
           t('homeSetStorageRecoveryNote'),
         )}
+        <ScanStorageRow host={host} platform={platform} onBytes={setScanDraftBytes} />
         {backupsRow}
       </SettingsGroup>
       <SettingsConfirm

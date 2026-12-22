@@ -21,12 +21,15 @@ import { createI18n } from '@genoffice/i18n'
 import type { MobileClient, MobileDocSession } from '@genoffice/mobile-bridge/transport'
 import type { DocumentMode } from '@genoffice/mobile-bridge/view-edit-gate'
 import { strings as pcStrings } from '../../pdf/src/renderer/i18n/strings'
+import { inkKindsPdf } from '../../pdf/tests/helpers/ink-kinds-pdf'
 import type { EditorAiContext, EditorAiRun, EditorHost } from '../src/renderer/editors/editorKind'
 import {
   buildSavePdfRequest,
   startPdfEditDocument,
   type PdfEditDocument,
 } from '../src/renderer/editors/pdf/edit'
+import { createMobilePdfAiDeps, pendingSummaryOf } from '../src/renderer/editors/pdf/ai/deps'
+import type { PdfAiEnv } from '../src/renderer/editors/pdf/ai/createAiRun'
 import type { PdfOpenedDocument } from '../src/renderer/editors/pdf/view/model'
 import { openPdfModel } from '../src/renderer/editors/pdf/view/openPdf'
 import { pcUnlockProbe } from '../src/renderer/editors/pdf/view/pcEngineHooks'
@@ -123,10 +126,10 @@ function fakeHost() {
 const opened: PdfOpenedDocument[] = []
 const docs: PdfEditDocument[] = []
 
-async function startDoc() {
+async function startDoc(bytes?: Uint8Array) {
   const { host, toasts } = fakeHost()
   const model = await openPdfModel({
-    bytes: await samplePdf(),
+    bytes: bytes ?? (await samplePdf()),
     fileName: 'report.pdf',
     writable: true,
     isUntitled: false,
@@ -483,6 +486,94 @@ describe('a scripted run', () => {
     const run = await doc.createAiRun!(fake.ctx)
     await runScript(run, [[call('read_pages', { start: 1 })]])
     expect(fake.undo).toBeNull()
+  })
+})
+
+// ── the ink tools' annotation kinds (ink spec S15) ──────────────────────────
+
+describe('what the page tools and the lasso changed', () => {
+  it('is in the unsaved list the AI reads, and an added page is scrolled to', async () => {
+    const { doc, store } = await startDoc()
+    expect(pendingSummaryOf(store.getSnapshot())).toBe('')
+    const plan = store.dispatch([
+      { op: 'setPageMargin', margin: { pageIndex: 0, side: 'right', amount: 100 } },
+      {
+        op: 'moveSavedAnnot',
+        annot: { pageIndex: 0, objNum: 7, type: 'ink', rect: [0, 0, 1, 1] },
+        dx: 5,
+        dy: 0,
+      },
+      { op: 'insertBlankPage', after: 0, pageIndex: 2, width: 400, height: 500 },
+    ])
+    expect(plan.failures).toEqual([])
+    const summary = pendingSummaryOf(store.getSnapshot())
+    expect(summary).toContain('page margin changes: 1')
+    expect(summary).toContain('moved handwriting and text boxes: 1')
+
+    const shown: number[] = []
+    const viewer = { scrollToPage: (i: number) => shown.push(i) }
+    const env = { editSession: doc.editSession, viewer: () => viewer } as unknown as PdfAiEnv
+    const deps = createMobilePdfAiDeps(env, { dispatch: (ops) => store.dispatch(ops) })
+    expect(deps.gotoPage(3)).toBe(true)
+    expect(deps.gotoPage(1)).toBe(true)
+    expect(shown).toEqual([2, 0])
+  })
+})
+
+describe('a file with pens, hand highlighters, text boxes and margins', () => {
+  /** Object numbers of a page's saved annotations by /Subtype. */
+  async function objNums(doc: PdfEditDocument, pageIndex: number, subtype: string) {
+    const page = await doc.editSession.getModel().proxy.getPage(pageIndex + 1)
+    const annots = (await page.getAnnotations()) as { id: string; subtype: string }[]
+    return annots.filter((a) => a.subtype === subtype).map((a) => Number(/^(\d+)R$/.exec(a.id)![1]))
+  }
+
+  it('reads its notes and markups and passes the rest by without an error', async () => {
+    const { doc, store } = await startDoc(await inkKindsPdf())
+    const run = await doc.createAiRun!(fakeCtx().ctx)
+    const { results } = await runScript(run, [
+      [call('read_annotations', {}), call('read_pages', { start: 1, end: 2 })],
+      [call('delete_markup', { page: 1 })],
+    ])
+    expect(results.filter((r) => r.isError)).toEqual([])
+    const read = results.find((r) => r.name === 'read_annotations')!.output
+    expect(read).toContain('[Page 1]')
+    expect(read).toContain('"Look here"')
+    expect(read).toMatch(/Markup S\d+: highlight on "Hello"/)
+    expect(read).not.toContain('[Page 2]')
+    expect(read).not.toMatch(/Ink|FreeText|First line/)
+    // "remove every markup of the page" took the highlight alone
+    const [highlight] = await objNums(doc, 0, 'Highlight')
+    expect(store.getSnapshot().annotDeletes.map((d) => [d.annot.type, d.annot.objNum])).toEqual([
+      ['highlight', highlight],
+    ])
+  })
+
+  it('does not count a pending pen or text box delete as a removed markup', async () => {
+    const { doc } = await startDoc(await inkKindsPdf())
+    const run = await doc.createAiRun!(fakeCtx().ctx)
+    const summary = 'The document has 1 note thread(s) and 1 text markup(s)'
+    const context = () => run.skill.buildContext?.() ?? ''
+    for (let i = 0; i < 200 && !context().includes(summary); i++) {
+      await new Promise((r) => setTimeout(r, 5))
+    }
+    expect(context()).toContain(summary)
+    // the eraser took a pen stroke group; the list deleted a text box
+    const [ink] = await objNums(doc, 0, 'Ink')
+    const [box] = await objNums(doc, 0, 'FreeText')
+    const plan = doc.editSession.services.dispatch([
+      {
+        op: 'deleteSavedAnnot',
+        annot: { pageIndex: 0, objNum: ink, type: 'ink', rect: [0, 0, 1, 1] },
+      },
+      {
+        op: 'deleteSavedAnnot',
+        annot: { pageIndex: 0, objNum: box, type: 'freetext', rect: [0, 0, 1, 1], contents: '' },
+      },
+    ] as never)
+    expect(plan.failures).toEqual([])
+    expect(context()).toContain(summary)
+    run.finish?.()
   })
 })
 

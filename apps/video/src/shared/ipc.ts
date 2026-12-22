@@ -10,6 +10,8 @@ export const VIDEO_CHANNELS = {
   read: 'video:read',
   apply: 'video:apply',
   undo: 'video:undo',
+  redo: 'video:redo',
+  musicStep: 'video:music-step',
   background: 'video:background',
   exportRequest: 'video:export-request',
   exportRun: 'video:export-run',
@@ -18,6 +20,7 @@ export const VIDEO_CHANNELS = {
   exportShow: 'video:export-show',
   captionSpeech: 'video:caption-speech',
   captionSpeechStop: 'video:caption-speech-stop',
+  dipMusic: 'video:dip-music',
   speechState: 'video:speech-state',
   speechAnswer: 'video:speech-answer',
   speechStop: 'video:speech-stop',
@@ -85,6 +88,21 @@ export interface VideoUndoResult {
   film?: string
 }
 
+export interface VideoRedoResult {
+  redone: boolean
+  /** as in `VideoApplyResult` */
+  film?: string
+}
+
+/** A step of the app's own (music dipped once speech was heard), for the page's history. */
+export interface VideoMusicStep {
+  token: string
+  /** as in `VideoApplyResult` */
+  film: string
+  /** the project it is in, by the editor's id */
+  project: string
+}
+
 /** Captions made from what is said in the video, and how to take them back. */
 export interface VideoSpeechResult {
   ok: boolean
@@ -98,6 +116,18 @@ export interface VideoSpeechResult {
   film?: string
 }
 
+/**
+ * The app's music dipped while people speak, asked by the AI as the menu asks it (music-fit.mjs `dipNow`): what came
+ * of it, and the dip's step when one was made.
+ */
+export interface VideoDipResult {
+  kind: 'dipped' | 'unchanged' | 'noMusic' | 'none' | 'declined' | 'off' | 'failed' | 'stopped'
+  reason?: string
+  token?: string
+  /** as in `VideoApplyResult` */
+  film?: string
+}
+
 /** Captions from speech, as the tab shows it. */
 export type VideoSpeechState =
   | { kind: 'idle' }
@@ -105,6 +135,8 @@ export type VideoSpeechState =
   | { kind: 'ask'; megabytes: number }
   | { kind: 'getting'; done: number }
   | { kind: 'hearing'; done: number }
+  /** something to say once, about music that could not be dipped */
+  | { kind: 'note'; text: string }
 
 /** How an export ended: the file's name, or that the person gave no place for it or stopped it. */
 export type VideoExportOutcome = { saved: string } | { cancelled: true }
@@ -117,11 +149,17 @@ export interface VideoCoreApi {
   readVideo(): Promise<string>
   applyVideoOps(ops: unknown[]): Promise<VideoApplyResult>
   undoVideoStep(token: string): Promise<VideoUndoResult>
+  /** makes a step of the app's own again after its undo */
+  redoVideoStep(token: string): Promise<VideoRedoResult>
+  /** the app dipped music as a step of its own */
+  onMusicStep(handler: (step: VideoMusicStep) => void): () => void
   /** the color of the plain background in a clip's picture, as #rrggbb; null when it has none */
   backgroundOf(clip: string): Promise<string | null>
   /** writes down what is said and puts it on the film as captions; `replace` those there already */
   captionSpeech(replace: boolean): Promise<VideoSpeechResult>
   stopCaptionSpeech(): void
+  /** dips the app's music while people speak: the songs of these clips, else every song that still dips */
+  dipMusic(clips: string[]): Promise<VideoDipResult>
   onSpeechState(handler: (state: VideoSpeechState) => void): () => void
   /** may the model be fetched? */
   answerSpeech(yes: boolean): void

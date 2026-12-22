@@ -3,7 +3,8 @@
 // or [Open memo], [Delete], and — when the file names a person — the markup's author
 // (never the PC default name, authorName.ts). The colors sit in a 4 × 2 grid and the
 // two buttons in a column beside it, so every control keeps the 48 px touch target
-// (--m-hit) with 8 px between controls on 360–412 px wide phones.
+// (--m-hit) with 8 px between controls on 360–412 px wide phones. A markup locked in the
+// file gets a line saying so and the memo button only.
 //
 // It floats over the pages inside the stage (out of the flow, after the pages in the
 // DOM), so opening and closing it never moves the document (I1). A press outside it, a
@@ -36,6 +37,8 @@ export interface MarkupStripProps {
   readonly author: string | null
   /** A memo is linked to the markup: the memo button opens it. */
   readonly linked: boolean
+  /** Locked in the file: no colors and no [Delete]. */
+  readonly locked: boolean
   readonly onPick: (color: Rgb) => void
   readonly onMemo: () => void
   readonly onDelete: () => void
@@ -93,24 +96,33 @@ export function MarkupStrip(props: MarkupStripProps) {
           {t('pdfAnnotStripAuthor', { name: author })}
         </p>
       )}
+      {props.locked && (
+        <p className="m-pdf-annot-strip-author" data-testid="pdf-annot-strip-locked">
+          {t('pdfAnnotLocked')}
+        </p>
+      )}
       <div className="m-pdf-annot-strip-row">
-        <div
-          className="m-pdf-annot-strip-colors"
-          role="group"
-          aria-label={t('pdfAnnotMarkupTitle')}
-        >
-          {MARKUP_PALETTE.map((p, i) => (
-            <Swatch
-              key={p.hex}
-              color={p.hex}
-              label={t('pdfAnnotColor', { n: i + 1 })}
-              selected={sameColor(props.color, p.color)}
-              onSelect={() => props.onPick([...p.color])}
-              testId={`pdf-annot-strip-color-${i}`}
-            />
-          ))}
-        </div>
-        <span className="m-pdf-annot-strip-divider" aria-hidden="true" />
+        {!props.locked && (
+          <>
+            <div
+              className="m-pdf-annot-strip-colors"
+              role="group"
+              aria-label={t('pdfAnnotMarkupTitle')}
+            >
+              {MARKUP_PALETTE.map((p, i) => (
+                <Swatch
+                  key={p.hex}
+                  color={p.hex}
+                  label={t('pdfAnnotColor', { n: i + 1 })}
+                  selected={sameColor(props.color, p.color)}
+                  onSelect={() => props.onPick([...p.color])}
+                  testId={`pdf-annot-strip-color-${i}`}
+                />
+              ))}
+            </div>
+            <span className="m-pdf-annot-strip-divider" aria-hidden="true" />
+          </>
+        )}
         <div className="m-pdf-annot-strip-actions">
           <IconButton
             label={props.linked ? t('pdfAnnotOpenNote') : t('pdfAnnotAddNote')}
@@ -119,13 +131,15 @@ export function MarkupStrip(props: MarkupStripProps) {
             data-testid="pdf-annot-strip-memo"
             data-linked={props.linked ? 'true' : undefined}
           />
-          <IconButton
-            label={t('pdfAnnotRemove')}
-            icon={<IconAnnotDelete size={iconPx('m')} />}
-            className="m-pdf-annot-strip-delete"
-            onClick={props.onDelete}
-            data-testid="pdf-annot-strip-delete"
-          />
+          {!props.locked && (
+            <IconButton
+              label={t('pdfAnnotRemove')}
+              icon={<IconAnnotDelete size={iconPx('m')} />}
+              className="m-pdf-annot-strip-delete"
+              onClick={props.onDelete}
+              data-testid="pdf-annot-strip-delete"
+            />
+          )}
         </div>
       </div>
     </div>

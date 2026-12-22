@@ -17,9 +17,9 @@ import { mirrorPageEngine } from '../src/mirror-pages'
 import type { FlattenPdfium } from '../src/annot-flatten'
 import type { PdfTextPdfium } from '../src/mirror-text'
 import { checkToolResult, inspectToolInput } from '../src/rules'
-import { PdfToolRefusal, checkOptions, outputNames } from '../src/tool-rules'
+import { PdfToolRefusal, PAPER_POINTS, checkOptions, outputNames } from '../src/tool-rules'
 import { runPdfTool, runSplitPdfTool, type PageEngine } from '../src/tools'
-import type { PdfToolId, PdfToolOptions } from '../src/tool-ids'
+import { PDF_TOOL_PAPERS, type PdfToolId, type PdfToolOptions } from '../src/tool-ids'
 
 const FIXED_NOW = new Date('2026-01-02T03:04:05Z')
 
@@ -210,6 +210,14 @@ describe('runPdfTool with the mirror page engine', () => {
       await runPdfTool('pageSize', [doc], sizeOpts, { engine }),
       await pc.runPdfTool('pageSize', [doc], sizeOpts),
     )
+    const b5SizeOpts = checked('pageSize', { paper: 'B5' }, 5)
+    const b5Mirror = await runPdfTool('pageSize', [doc], b5SizeOpts, { engine })
+    const b5Pc = await pc.runPdfTool('pageSize', [doc], b5SizeOpts)
+    same(b5Mirror, b5Pc)
+    const b5Doc = await PDFDocument.load(b5Mirror[0]!)
+    for (const page of b5Doc.getPages()) {
+      expect([Math.round(page.getWidth()), Math.round(page.getHeight())]).toEqual([516, 729])
+    }
     const splitOpts = checked('splitPages', { perPage: 4 }, 5)
     same(
       await runPdfTool('splitPages', [doc], splitOpts, { engine }),
@@ -327,6 +335,45 @@ describe('runPdfTool with the mirror page engine', () => {
         `${tool} runs as a job`,
       )
     }
+  })
+
+  it('accepts JIS B5 in PDF_TOOL_PAPERS, checkOptions, pageSize and imagesToPdf to PC bytes', async () => {
+    expect(PDF_TOOL_PAPERS).toEqual(['A3', 'A4', 'A5', 'B5', 'Letter', 'Legal'])
+    expect(PAPER_POINTS.B5).toEqual({ w: 516, h: 729 })
+    expect(checkOptions('pageSize', { paper: 'B5' }, 3)).toEqual({
+      ok: true,
+      options: { paper: 'B5' },
+    })
+    expect(checkOptions('pageSize', { paper: 'B4' }, 3)).toEqual({
+      ok: true,
+      options: { paper: 'A4' },
+    })
+    expect(checkOptions('imagesToPdf', { imagePaper: 'B5', margin: 'none' }, 1)).toEqual({
+      ok: true,
+      options: { imagePaper: 'B5', margin: 'none' },
+    })
+    expect(checkOptions('merge', { unifyPaper: 'B5' }, 2)).toEqual({
+      ok: true,
+      options: { unifyPaper: 'B5' },
+    })
+    expect(outputNames('pageSize', 'a.pdf', 1, { paper: 'B5' })).toEqual(['a-B5.pdf'])
+    expect(outputNames('pageSize', 'a.pdf', 1, { paper: 'B5' })).toEqual(
+      pc.outputNames('pageSize', 'a.pdf', 1, { paper: 'B5' }),
+    )
+
+    const portraitJpeg = Uint8Array.from([
+      0xff, 0xd8, 0xff, 0xc0, 0x00, 0x11, 8, 0, 20, 0, 10, 3, 1, 0x11, 0, 2, 0x11, 0, 3, 0x11, 0,
+      0xff, 0xd9,
+    ])
+    const imgOpts = checked('imagesToPdf', { imagePaper: 'B5', margin: 'none' }, 1)
+    const mirrorOut = await runPdfTool('imagesToPdf', [portraitJpeg, jpeg], imgOpts, { engine })
+    const pcOut = await pc.runPdfTool('imagesToPdf', [portraitJpeg, jpeg], imgOpts)
+    same(mirrorOut, pcOut)
+    const outDoc = await PDFDocument.load(mirrorOut[0]!)
+    expect(outDoc.getPages().map((p) => [p.getWidth(), p.getHeight()])).toEqual([
+      [516, 729],
+      [729, 516],
+    ])
   })
 
   it('refuses no input', async () => {

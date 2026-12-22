@@ -723,8 +723,8 @@ describe('render window', () => {
     const pinchStart = new Event('touchstart', { bubbles: true })
     Object.defineProperty(pinchStart, 'touches', {
       value: [
-        { clientX: 360, clientY: 400 },
-        { clientX: 80, clientY: 400 },
+        { clientX: 360, clientY: 400, target: thumb },
+        { clientX: 80, clientY: 400, target: scroll },
       ],
     })
     act(() => void thumb.dispatchEvent(pinchStart))

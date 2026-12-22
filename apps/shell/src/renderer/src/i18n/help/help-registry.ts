@@ -9,6 +9,7 @@
  */
 
 import { imageEditorOffered } from '../../../../shared/image-editor-query'
+import { voiceNotesOffered } from '../../../../shared/voice-notes-query'
 import { brandText, LANGS } from '@genoffice/i18n'
 import { topicTitle } from './help-titles'
 
@@ -325,6 +326,35 @@ const ALL_HELP_TOPICS: HelpTopicMeta[] = [
     ],
   },
   {
+    id: 'voice',
+    group: 'apps',
+    order: 11,
+    keywords: [
+      'voice',
+      'recording',
+      'record',
+      'microphone',
+      'transcribe',
+      'transcript',
+      'speakers',
+      'minutes',
+      'voicenote',
+      'm4a',
+      'mp3',
+      '녹음',
+      '받아쓰기',
+      '회의록',
+      '화자',
+      '마이크',
+      '录音',
+      '转文字',
+      '会议纪要',
+      '録音',
+      '文字起こし',
+      '議事録',
+    ],
+  },
+  {
     id: 'hwp',
     group: 'apps',
     order: 11,
@@ -577,10 +607,12 @@ const ALL_HELP_TOPICS: HelpTopicMeta[] = [
   },
 ]
 
-/** The topics of this run: the image editor's only where the editor is offered (decision 0249). */
-export const HELP_TOPICS: HelpTopicMeta[] = ALL_HELP_TOPICS.filter(
-  ({ id }) => id !== 'image' || imageEditorOffered(),
-)
+/** The topics of this run: one that is held only where its editor is offered (decision 0249). */
+export const HELP_TOPICS: HelpTopicMeta[] = ALL_HELP_TOPICS.filter(({ id }) => {
+  if (id === 'image') return imageEditorOffered()
+  if (id === 'voice') return voiceNotesOffered()
+  return true
+})
 
 /**
  * The topic the manual opens at: the `topic` of its URL when that names a
@@ -620,6 +652,16 @@ const images = import.meta.glob<string>('./topics/img/*.png', {
   eager: true,
 })
 
+/** screenshots of held topics; they move to ./topics/img with their topic */
+const heldImages = import.meta.glob<string>('./held/img/*.png', {
+  query: '?url',
+  import: 'default',
+  eager: true,
+})
+
+const imageAt = (name: string): string | undefined =>
+  images[`./topics/img/${name}`] ?? heldImages[`./held/img/${name}`]
+
 /**
  * Bundled asset URL for a topic image href, or undefined when absent.
  *
@@ -630,16 +672,13 @@ const images = import.meta.glob<string>('./topics/img/*.png', {
  * language has real UI in the shot is not shown the English chrome instead.
  */
 export function helpImage(href: string, lang?: string): string | undefined {
-  const name = href.replace(/^\.\//, '')
+  const name = href.replace(/^(\.\/)?img\//, '')
   const suffix = '.png'
-  if (!name.endsWith(suffix)) return images[`./topics/${name}`]
+  if (!name.endsWith(suffix)) return imageAt(name)
   const stem = name.slice(0, -suffix.length)
   const suffixLang = lang ? helpLangSuffix(lang) : null
-  if (suffixLang) {
-    const localized = images[`./topics/${stem}.${suffixLang}${suffix}`]
-    if (localized !== undefined) return localized
-  }
-  return images[`./topics/${stem}.en${suffix}`] ?? images[`./topics/${name}`]
+  const localized = suffixLang && imageAt(`${stem}.${suffixLang}${suffix}`)
+  return localized || (imageAt(`${stem}.en${suffix}`) ?? imageAt(name))
 }
 
 /**

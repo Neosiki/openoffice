@@ -19,6 +19,9 @@ export const pt = {
   pdfTextCannotDraw: 'Estes caracteres não podem ser adicionados: {chars}',
   pdfTextFontSubstituted: 'Estes caracteres usarão outra fonte: {chars}',
   pdfTextScannedPage: 'Esta página não tem texto. Você só pode adicionar texto novo.',
+  pdfTextFailed:
+    'Não foi possível colocar o texto no documento. O que você digitou continua aqui; tente novamente.',
+  pdfTextDiscard: 'Descartar alterações',
   pdfTextNoMatch: 'Este texto não pode ser editado: não foi encontrado no documento.',
   pdfTextOverflow: 'O texto editado sobreporia o texto abaixo. Encurte-o.',
   pdfTextSelectionEdit: 'Editar texto',

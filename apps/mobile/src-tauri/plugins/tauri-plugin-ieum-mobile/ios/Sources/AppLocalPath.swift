@@ -15,6 +15,18 @@ enum AppLocalPath {
         return roots.contains(where: { real.hasPrefix(realPath($0) + "/") }) ? file : nil
     }
 
+    /// Voice notes are copied to `voice/open` in the app's data and not to its caches, which the system
+    /// may empty: for a moment such a copy is the only place where all of a note is. Nothing else in the
+    /// data may be written over by a document, or written into one. `NOTE_COPIES` in `src/fs.rs` is the
+    /// same rule.
+    static func noteCopy(_ path: String, data: URL) -> URL? {
+        let folder = data.appendingPathComponent("voice/open", isDirectory: true)
+        guard let file = file(path, inside: [folder]), file.pathExtension == "voicenote",
+            realPath(file.deletingLastPathComponent()) == realPath(folder)
+        else { return nil }
+        return file
+    }
+
     /// `realpath(3)` of the nearest folder above `url` that exists (or of `url` itself), with the
     /// steps that do not exist yet put back behind it.
     static func realPath(_ url: URL) -> String {

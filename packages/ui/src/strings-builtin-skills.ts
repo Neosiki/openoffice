@@ -23,6 +23,7 @@ export const BUILTIN_SKILL_NAMES = [
   'hwp-official-prose',
   'hangeul-gosu',
   'mindmap',
+  'drawio-design',
   'diagram',
   'whiteboard',
   'html-document',
@@ -67,6 +68,8 @@ const zh = {
     '制作韩文（.hwpx）文档：报告、计划书、公文、通知、简报、学习单等，排版讲究；也能填写收到的表格，并检查措辞、数字和打印效果。所需程序已随本应用附带，无需另外安装。',
   'builtinSkillDesc.mindmap':
     '根据主题或资料制作思维导图：均衡地设 3 到 7 个主分支，标题简短、说明放在备注里，最后检查结构。',
+  'builtinSkillDesc.drawio-design':
+    '绘制编辑级原生 .drawio 图表（52 种类型）：采用 4px 网格、正交连线与克制配色（1~2 个重点节点），支持结构检查和多种源格式导入。',
   'builtinSkillDesc.diagram':
     '绘制清晰易读的图表：选对图表类型，流向保持一个方向，文字简短、颜色少用，并检查重叠和孤立的图形。',
   'builtinSkillDesc.whiteboard':
@@ -129,6 +132,8 @@ export const BUILTIN_SKILL_STRINGS = defineStrings({
       'Makes Hangul (.hwpx) documents with a designed layout: reports, plans, official letters, notices, newsletters and worksheets. It also fills in forms you received and checks wording, numbers and print. Everything it needs comes with the app, so there is nothing else to install.',
     'builtinSkillDesc.mindmap':
       'Builds a mind map from a topic or material: three to seven balanced main branches, short titles with the detail in notes, and a structure check at the end.',
+    'builtinSkillDesc.drawio-design':
+      'Draws editorial, native editable .drawio diagrams across 52 types using a 4px grid, orthogonal routing, restrained accent colour (1–2 focal nodes), structural checks, and source-format extraction.',
     'builtinSkillDesc.diagram':
       'Draws a clear diagram: picks the type that fits, keeps one direction, short labels and few colours, and checks for overlaps and loose shapes.',
     'builtinSkillDesc.whiteboard':
@@ -182,6 +187,8 @@ export const BUILTIN_SKILL_STRINGS = defineStrings({
       '報告書・計画書・公文・お知らせ・学級通信・学習プリントなどのハングル文書（.hwpx）を、整ったレイアウトで作ります。受け取った様式への記入や、文章・数値・印刷の点検もします。必要なものはアプリに含まれているため、追加のインストールはいりません。',
     'builtinSkillDesc.mindmap':
       'テーマや資料からマインドマップを作ります。主な枝を 3〜7 本でバランスよく取り、タイトルは短く、説明はノートに置き、最後に構成を点検します。',
+    'builtinSkillDesc.drawio-design':
+      '編集デザインのネイティブ .drawio 図（52 種類）を作成します。4px グリッド、直交コネクタ、抑えたアクセント色（強調は 1〜2 か所）で整え、構成チェックと他形式からの読み込みにも対応します。',
     'builtinSkillDesc.diagram':
       '読みやすい図を描きます。合った種類を選び、流れは一方向に、文字は短く、色は少なくし、重なりや孤立した図形を点検します。',
     'builtinSkillDesc.whiteboard':
@@ -236,6 +243,8 @@ export const BUILTIN_SKILL_STRINGS = defineStrings({
       '보고서·계획서·공문·안내문·소식지·활동지 같은 한글 문서(.hwpx)를 짜임새 있는 디자인으로 만듭니다. 받은 양식에 내용을 채우고, 문장·수치·인쇄까지 점검합니다. 필요한 프로그램이 앱에 들어 있어 따로 설치할 것이 없습니다.',
     'builtinSkillDesc.mindmap':
       '주제나 자료로 마인드맵을 만듭니다. 큰 가지 3~7개를 고르게 잡고, 제목은 짧게 쓰고 설명은 메모에 두며, 마지막에 짜임을 점검합니다.',
+    'builtinSkillDesc.drawio-design':
+      '편집 디자인 감각의 네이티브 .drawio 다이어그램(52종)을 그립니다. 4px 격자, 직교 연결선, 절제된 강조색(핵심 1~2곳)을 쓰고, 구조 점검과 다른 형식 불러오기를 지원합니다.',
     'builtinSkillDesc.diagram':
       '읽기 쉬운 다이어그램을 그립니다. 알맞은 종류를 고르고, 흐름은 한 방향으로, 글은 짧게, 색은 적게 쓰며, 겹침과 떨어진 도형을 점검합니다.',
     'builtinSkillDesc.whiteboard':
@@ -290,6 +299,8 @@ export const BUILTIN_SKILL_STRINGS = defineStrings({
       "Crée des documents Hangul (.hwpx) soigneusement mis en page : rapports, plans, courriers officiels, avis, bulletins et fiches d'activité. Remplit aussi les formulaires reçus et vérifie le texte, les chiffres et l'impression. Tout ce qu'il faut est fourni avec l'application : rien d'autre à installer.",
     'builtinSkillDesc.mindmap':
       'Construit une carte mentale à partir d’un sujet ou de documents : trois à sept branches principales équilibrées, des titres courts avec le détail dans les notes, et une vérification de la structure à la fin.',
+    'builtinSkillDesc.drawio-design':
+      'Crée des diagrammes .drawio natifs et soignés (52 types) sur une grille de 4 px, avec des connecteurs orthogonaux, une couleur d’accent sobre (1 à 2 nœuds), une vérification structurelle et l’import de sources.',
     'builtinSkillDesc.diagram':
       'Dessine un diagramme clair : choisit le type adapté, garde un seul sens de lecture, des libellés courts et peu de couleurs, puis vérifie les chevauchements et les formes isolées.',
     'builtinSkillDesc.whiteboard':
@@ -344,6 +355,8 @@ export const BUILTIN_SKILL_STRINGS = defineStrings({
       'Erstellt Hangul-Dokumente (.hwpx) mit durchdachtem Layout: Berichte, Pläne, amtliche Schreiben, Mitteilungen, Rundbriefe und Arbeitsblätter. Füllt auch erhaltene Formulare aus und prüft Formulierungen, Zahlen und Druckbild. Alles Nötige ist in der App enthalten, es muss nichts zusätzlich installiert werden.',
     'builtinSkillDesc.mindmap':
       'Baut eine Mindmap aus einem Thema oder Material: drei bis sieben ausgewogene Hauptzweige, kurze Titel mit den Details in Notizen und am Ende eine Prüfung der Struktur.',
+    'builtinSkillDesc.drawio-design':
+      'Erstellt redaktionelle, nativ bearbeitbare .drawio-Diagramme in 52 Typen mit 4-px-Raster, orthogonalen Verbindungen, sparsamer Akzentfarbe (1–2 Schwerpunkte), Strukturprüfung und Quellimport.',
     'builtinSkillDesc.diagram':
       'Zeichnet ein klares Diagramm: wählt den passenden Typ, hält eine Leserichtung, kurze Beschriftungen und wenige Farben ein und prüft auf Überlappungen und lose Formen.',
     'builtinSkillDesc.whiteboard':
@@ -398,6 +411,8 @@ export const BUILTIN_SKILL_STRINGS = defineStrings({
       'Crea documentos Hangul (.hwpx) con un diseño cuidado: informes, planes, oficios, avisos, boletines y fichas de actividades. También rellena los formularios recibidos y revisa la redacción, las cifras y la impresión. Todo lo necesario viene con la aplicación, así que no hay que instalar nada más.',
     'builtinSkillDesc.mindmap':
       'Construye un mapa mental a partir de un tema o de materiales: de tres a siete ramas principales equilibradas, títulos cortos con el detalle en las notas y una revisión de la estructura al final.',
+    'builtinSkillDesc.drawio-design':
+      'Crea diagramas .drawio nativos y editables de estilo editorial en 52 tipos, con cuadrícula de 4 px, conectores ortogonales, acento sobrio (1–2 nodos focales), comprobación estructural e importación de fuentes.',
     'builtinSkillDesc.diagram':
       'Dibuja un diagrama claro: elige el tipo adecuado, mantiene una sola dirección, etiquetas cortas y pocos colores, y revisa solapamientos y formas sueltas.',
     'builtinSkillDesc.whiteboard':
@@ -452,6 +467,8 @@ export const BUILTIN_SKILL_STRINGS = defineStrings({
       'สร้างเอกสารฮันกึล (.hwpx) ที่จัดหน้าอย่างประณีต เช่น รายงาน แผนงาน หนังสือราชการ ประกาศ จดหมายข่าว และใบงาน กรอกแบบฟอร์มที่ได้รับ และตรวจถ้อยคำ ตัวเลข และการพิมพ์ สิ่งที่ต้องใช้มาพร้อมกับแอปแล้ว จึงไม่ต้องติดตั้งอะไรเพิ่ม',
     'builtinSkillDesc.mindmap':
       'สร้างแผนผังความคิดจากหัวข้อหรือเอกสาร โดยวางกิ่งหลัก 3 ถึง 7 กิ่งให้สมดุล ตั้งชื่อหัวข้อสั้น ๆ ใส่รายละเอียดไว้ในบันทึก แล้วตรวจโครงสร้างตอนท้าย',
+    'builtinSkillDesc.drawio-design':
+      'สร้างแผนภาพ .drawio แบบเนทีฟที่แก้ไขได้ในสไตล์งานบรรณาธิการ 52 ชนิด ด้วยกริด 4px เส้นตั้งฉาก สีเน้นแบบพอดี (1–2 จุดเด่น) พร้อมตัวตรวจโครงสร้างและการนำเข้าจากหลายรูปแบบ',
     'builtinSkillDesc.diagram':
       'วาดแผนภาพที่อ่านง่าย โดยเลือกชนิดให้เหมาะ ให้ทิศทางไหลไปทางเดียว ใช้ข้อความสั้นและสีน้อย แล้วตรวจการซ้อนทับและรูปร่างที่ไม่ได้เชื่อมต่อ',
     'builtinSkillDesc.whiteboard':
@@ -506,6 +523,8 @@ export const BUILTIN_SKILL_STRINGS = defineStrings({
       'Membuat dokumen Hangul (.hwpx) dengan tata letak yang rapi: laporan, rencana, surat resmi, pengumuman, buletin, dan lembar kerja. Juga mengisi formulir yang Anda terima serta memeriksa kalimat, angka, dan hasil cetak. Semua yang dibutuhkan sudah ada di aplikasi, jadi tidak perlu memasang apa pun lagi.',
     'builtinSkillDesc.mindmap':
       'Menyusun peta pikiran dari topik atau bahan: tiga sampai tujuh cabang utama yang seimbang, judul singkat dengan rincian di catatan, dan pemeriksaan struktur di akhir.',
+    'builtinSkillDesc.drawio-design':
+      'Membuat diagram .drawio asli yang dapat diedit bergaya editorial dalam 52 jenis, memakai kisi 4px, konektor ortogonal, aksen terbatas (1–2 simpul fokus), pemeriksa struktur, dan impor sumber.',
     'builtinSkillDesc.diagram':
       'Menggambar diagram yang jelas: memilih jenis yang sesuai, menjaga satu arah alur, label singkat dan sedikit warna, lalu memeriksa tumpang-tindih dan bentuk yang lepas.',
     'builtinSkillDesc.whiteboard':
@@ -560,6 +579,8 @@ export const BUILTIN_SKILL_STRINGS = defineStrings({
       'Создаёт документы Hangul (.hwpx) с продуманной вёрсткой: отчёты, планы, официальные письма, объявления, бюллетени и рабочие листы. Заполняет полученные бланки и проверяет формулировки, числа и печать. Всё нужное уже входит в приложение, ничего дополнительно устанавливать не надо.',
     'builtinSkillDesc.mindmap':
       'Строит интеллект-карту по теме или материалам: от трёх до семи уравновешенных главных ветвей, короткие заголовки с подробностями в заметках и проверка структуры в конце.',
+    'builtinSkillDesc.drawio-design':
+      'Создаёт редакционные редактируемые диаграммы .drawio (52 типа): сетка 4px, ортогональные связи, сдержанный акцент (1–2 ключевых узла), проверка структуры и разбор исходных форматов.',
     'builtinSkillDesc.diagram':
       'Рисует понятную диаграмму: выбирает подходящий тип, держит одно направление, короткие подписи и мало цветов, проверяет наложения и несвязанные фигуры.',
     'builtinSkillDesc.whiteboard':
@@ -613,6 +634,8 @@ export const BUILTIN_SKILL_STRINGS = defineStrings({
       'ينشئ مستندات هانغول (.hwpx) بتصميم متقن: تقارير وخطط ومراسلات رسمية وإعلانات ونشرات وأوراق عمل. ويملأ النماذج التي تصلك ويتحقق من الصياغة والأرقام والطباعة. كل ما يحتاجه مضمّن في التطبيق، فلا حاجة إلى تثبيت أي شيء آخر.',
     'builtinSkillDesc.mindmap':
       'ينشئ خريطة ذهنية من موضوع أو مواد: من ثلاثة إلى سبعة فروع رئيسية متوازنة، وعناوين قصيرة مع وضع التفاصيل في الملاحظات، ثم يراجع البنية في النهاية.',
+    'builtinSkillDesc.drawio-design':
+      'ينشئ مخططات .drawio أصلية قابلة للتحرير بأسلوب تحريري (52 نوعًا)، على شبكة 4px وتوصيلات متعامدة ولون إبراز محدود (عقدة أو اثنتان)، مع فحص البنية واستيراد الصيغ المصدرية.',
     'builtinSkillDesc.diagram':
       'يرسم مخططًا واضحًا: يختار النوع المناسب، ويحافظ على اتجاه واحد وتسميات قصيرة وألوان قليلة، ثم يتحقق من التداخل والأشكال غير الموصولة.',
     'builtinSkillDesc.whiteboard':
@@ -667,6 +690,8 @@ export const BUILTIN_SKILL_STRINGS = defineStrings({
       'Cria documentos Hangul (.hwpx) com um layout bem cuidado: relatórios, planos, ofícios, avisos, boletins e fichas de atividades. Também preenche os formulários recebidos e verifica o texto, os números e a impressão. Tudo o que precisa já vem com o aplicativo, então não há mais nada para instalar.',
     'builtinSkillDesc.mindmap':
       'Monta um mapa mental a partir de um tema ou de materiais: de três a sete ramos principais equilibrados, títulos curtos com o detalhe nas notas e uma conferência da estrutura no final.',
+    'builtinSkillDesc.drawio-design':
+      'Cria diagramas .drawio nativos e editáveis com visual editorial em 52 tipos, usando grade de 4 px, conectores ortogonais, cor de destaque contida (1–2 nós), verificação estrutural e importação de fontes.',
     'builtinSkillDesc.diagram':
       'Desenha um diagrama claro: escolhe o tipo adequado, mantém uma só direção, rótulos curtos e poucas cores, e confere sobreposições e formas soltas.',
     'builtinSkillDesc.whiteboard':
@@ -721,6 +746,8 @@ export const BUILTIN_SKILL_STRINGS = defineStrings({
       "Crea documenti Hangul (.hwpx) con un'impaginazione curata: relazioni, piani, lettere ufficiali, avvisi, notiziari e schede di attività. Compila anche i moduli ricevuti e controlla testo, numeri e stampa. Tutto ciò che serve è incluso nell'app, quindi non c'è altro da installare.",
     'builtinSkillDesc.mindmap':
       'Costruisce una mappa mentale da un argomento o da materiali: da tre a sette rami principali equilibrati, titoli brevi con i dettagli nelle note e un controllo della struttura alla fine.',
+    'builtinSkillDesc.drawio-design':
+      'Crea diagrammi .drawio nativi e modificabili in stile editoriale (52 tipi) con griglia da 4 px, connettori ortogonali, colore d’accento sobrio (1–2 nodi focali), controllo strutturale e importazione da sorgenti.',
     'builtinSkillDesc.diagram':
       'Disegna un diagramma chiaro: sceglie il tipo adatto, mantiene una sola direzione, etichette brevi e pochi colori, e controlla sovrapposizioni e forme isolate.',
     'builtinSkillDesc.whiteboard':
@@ -775,6 +802,8 @@ export const BUILTIN_SKILL_STRINGS = defineStrings({
       'Tworzy dokumenty Hangul (.hwpx) ze starannym układem: raporty, plany, pisma urzędowe, ogłoszenia, biuletyny i karty pracy. Wypełnia też otrzymane formularze i sprawdza treść, liczby oraz wydruk. Wszystko, czego potrzebuje, jest w aplikacji, więc nie trzeba niczego doinstalowywać.',
     'builtinSkillDesc.mindmap':
       'Buduje mapę myśli z tematu lub materiałów: od trzech do siedmiu zrównoważonych głównych gałęzi, krótkie tytuły ze szczegółami w notatkach i sprawdzenie struktury na końcu.',
+    'builtinSkillDesc.drawio-design':
+      'Tworzy edytowalne diagramy .drawio w stylu redakcyjnym (52 typy): siatka 4 px, połączenia ortogonalne, oszczędny kolor akcentu (1–2 węzły), kontrola struktury i import z formatów źródłowych.',
     'builtinSkillDesc.diagram':
       'Rysuje czytelny diagram: dobiera właściwy typ, trzyma jeden kierunek, krótkie etykiety i niewiele kolorów, a potem sprawdza nakładanie się i luźne kształty.',
     'builtinSkillDesc.whiteboard':
@@ -829,6 +858,8 @@ export const BUILTIN_SKILL_STRINGS = defineStrings({
       'Vytváří dokumenty Hangul (.hwpx) s promyšlenou úpravou: zprávy, plány, úřední dopisy, oznámení, zpravodaje a pracovní listy. Vyplňuje také obdržené formuláře a kontroluje formulace, čísla a tisk. Vše potřebné je součástí aplikace, takže není třeba nic dalšího instalovat.',
     'builtinSkillDesc.mindmap':
       'Sestaví myšlenkovou mapu z tématu nebo podkladů: tři až sedm vyvážených hlavních větví, krátké názvy s podrobnostmi v poznámkách a na konci kontrola struktury.',
+    'builtinSkillDesc.drawio-design':
+      'Vytváří nativní upravitelné diagramy .drawio v redakčním stylu (52 typů): mřížka 4 px, pravoúhlé spojnice, střídmá akcentová barva (1–2 hlavní uzly), kontrola struktury a import zdrojů.',
     'builtinSkillDesc.diagram':
       'Nakreslí přehledný diagram: zvolí vhodný typ, drží jeden směr, krátké popisky a málo barev a zkontroluje překryvy a nepřipojené tvary.',
     'builtinSkillDesc.whiteboard':
@@ -883,6 +914,8 @@ export const BUILTIN_SKILL_STRINGS = defineStrings({
       'Maakt Hangul-documenten (.hwpx) met een verzorgde opmaak: rapporten, plannen, officiële brieven, mededelingen, nieuwsbrieven en werkbladen. Vult ook ontvangen formulieren in en controleert formulering, cijfers en afdruk. Alles wat nodig is zit in de app, dus u hoeft niets anders te installeren.',
     'builtinSkillDesc.mindmap':
       'Bouwt een mindmap uit een onderwerp of materiaal: drie tot zeven evenwichtige hoofdtakken, korte titels met de details in notities en aan het eind een controle van de structuur.',
+    'builtinSkillDesc.drawio-design':
+      'Maakt bewerkbare .drawio-diagrammen in redactionele stijl (52 typen) met een 4px-raster, haakse verbindingen, sobere accentkleur (1–2 hoofdknooppunten), structuurcontrole en bronimport.',
     'builtinSkillDesc.diagram':
       'Tekent een duidelijk diagram: kiest het passende type, houdt één richting aan, korte labels en weinig kleuren, en controleert op overlappingen en losse vormen.',
     'builtinSkillDesc.whiteboard':
@@ -937,6 +970,8 @@ export const BUILTIN_SKILL_STRINGS = defineStrings({
       'Membuat dokumen Hangul (.hwpx) dengan susun atur yang kemas: laporan, rancangan, surat rasmi, notis, buletin dan lembaran kerja. Turut mengisi borang yang diterima serta menyemak ayat, angka dan cetakan. Semua yang diperlukan sudah ada dalam aplikasi, jadi tiada apa-apa lagi yang perlu dipasang.',
     'builtinSkillDesc.mindmap':
       'Membina peta minda daripada topik atau bahan: tiga hingga tujuh cabang utama yang seimbang, tajuk ringkas dengan butiran dalam nota, dan semakan struktur pada akhirnya.',
+    'builtinSkillDesc.drawio-design':
+      'Mencipta rajah .drawio asli boleh edit bergaya editorial dalam 52 jenis dengan grid 4px, penyambung ortogon, warna aksen terhad (1–2 nod tumpuan), semakan struktur dan import sumber.',
     'builtinSkillDesc.diagram':
       'Melukis rajah yang jelas: memilih jenis yang sesuai, mengekalkan satu arah aliran, label ringkas dan sedikit warna, kemudian menyemak pertindihan dan bentuk yang terlepas.',
     'builtinSkillDesc.whiteboard':
@@ -990,6 +1025,8 @@ export const BUILTIN_SKILL_STRINGS = defineStrings({
       'יוצר מסמכי האנגול (.hwpx) בעימוד מוקפד: דוחות, תוכניות, מכתבים רשמיים, הודעות, עלונים ודפי עבודה. ממלא גם טפסים שקיבלתם ובודק ניסוח, מספרים והדפסה. כל מה שנדרש כלול באפליקציה, כך שאין צורך להתקין דבר נוסף.',
     'builtinSkillDesc.mindmap':
       'בונה מפת חשיבה מנושא או מחומרים: שלושה עד שבעה ענפים ראשיים מאוזנים, כותרות קצרות עם הפירוט בהערות, ובדיקת המבנה בסוף.',
+    'builtinSkillDesc.drawio-design':
+      'יוצר תרשימי .drawio מקוריים הניתנים לעריכה בסגנון עריכתי (52 סוגים): רשת של 4px, קווים אורתוגונליים, צבע הדגשה מאופק (1–2 צמתים מרכזיים), בדיקת מבנה וייבוא ממקורות.',
     'builtinSkillDesc.diagram':
       'משרטט תרשים ברור: בוחר את הסוג המתאים, שומר על כיוון אחד, תוויות קצרות ומעט צבעים, ובודק חפיפות וצורות שאינן מחוברות.',
     'builtinSkillDesc.whiteboard':
@@ -1044,6 +1081,8 @@ export const BUILTIN_SKILL_STRINGS = defineStrings({
       'रिपोर्ट, योजना, आधिकारिक पत्र, सूचना, न्यूज़लेटर और वर्कशीट जैसे हांगुल (.hwpx) दस्तावेज़ सुघड़ लेआउट के साथ बनाता है। मिले हुए फ़ॉर्म भरता है और भाषा, संख्याओं और छपाई की जाँच करता है। ज़रूरी सब कुछ ऐप के साथ आता है, इसलिए अलग से कुछ इंस्टॉल नहीं करना पड़ता।',
     'builtinSkillDesc.mindmap':
       'किसी विषय या सामग्री से माइंड मैप बनाता है: तीन से सात संतुलित मुख्य शाखाएँ, छोटे शीर्षक और ब्योरा नोट में, और अंत में ढाँचे की जाँच।',
+    'builtinSkillDesc.drawio-design':
+      '52 प्रकारों में संपादकीय शैली के मूल और संपादन-योग्य .drawio आरेख बनाता है: 4px ग्रिड, समकोण संयोजक, सीमित एक्सेंट रंग (1–2 मुख्य नोड), संरचना जाँच और स्रोत आयात।',
     'builtinSkillDesc.diagram':
       'साफ़ आरेख बनाता है: सही प्रकार चुनता है, प्रवाह एक ही दिशा में, लेबल छोटे और रंग कम रखता है, और ओवरलैप व बिना जुड़ी आकृतियों की जाँच करता है।',
     'builtinSkillDesc.whiteboard':
@@ -1094,6 +1133,8 @@ export const BUILTIN_SKILL_STRINGS = defineStrings({
       '製作版面講究的韓文（.hwpx）文件：報告、計畫書、公文、通知、簡報刊物、學習單等；也能填寫收到的表格，並檢查文句、數字與列印效果。所需程式已隨本應用程式附帶，不必另外安裝。',
     'builtinSkillDesc.mindmap':
       '根據主題或資料製作心智圖：均衡地設 3 到 7 個主分支，標題簡短、說明放在備註裡，最後檢查架構。',
+    'builtinSkillDesc.drawio-design':
+      '繪製編輯級原生 .drawio 圖表（52 種類型）：採用 4px 網格、正交連線與克制配色（1~2 個重點節點），支援結構檢查和多種來源格式匯入。',
     'builtinSkillDesc.diagram':
       '繪製清楚易讀的圖表：選對圖表類型，流向保持同一方向，文字簡短、顏色少用，並檢查重疊和孤立的圖形。',
     'builtinSkillDesc.whiteboard':
@@ -1148,6 +1189,8 @@ export const BUILTIN_SKILL_STRINGS = defineStrings({
       'Tạo tài liệu Hangul (.hwpx) với bố cục chỉn chu: báo cáo, kế hoạch, công văn, thông báo, bản tin và phiếu học tập. Điền vào biểu mẫu bạn nhận được và kiểm tra câu chữ, số liệu, bản in. Mọi thứ cần thiết đã có sẵn trong ứng dụng nên không phải cài thêm gì.',
     'builtinSkillDesc.mindmap':
       'Dựng sơ đồ tư duy từ một chủ đề hoặc tài liệu: ba đến bảy nhánh chính cân đối, tiêu đề ngắn với chi tiết đặt trong ghi chú, và kiểm tra cấu trúc ở cuối.',
+    'builtinSkillDesc.drawio-design':
+      'Vẽ sơ đồ .drawio gốc có thể chỉnh sửa theo phong cách biên tập (52 loại): lưới 4px, đường nối vuông góc, màu nhấn tiết chế (1–2 nút trọng tâm), kiểm tra cấu trúc và nhập nguồn.',
     'builtinSkillDesc.diagram':
       'Vẽ sơ đồ rõ ràng: chọn loại phù hợp, giữ một hướng đi, nhãn ngắn và ít màu, rồi kiểm tra chồng lấn và hình rời rạc.',
     'builtinSkillDesc.whiteboard':
@@ -1202,6 +1245,8 @@ export const BUILTIN_SKILL_STRINGS = defineStrings({
       'Raporlar, planlar, resmî yazılar, duyurular, bültenler ve çalışma kâğıtları gibi Hangul (.hwpx) belgelerini özenli bir düzenle hazırlar. Aldığınız formları doldurur; ifadeleri, sayıları ve baskıyı denetler. Gereken her şey uygulamayla gelir, ayrıca bir şey kurmanız gerekmez.',
     'builtinSkillDesc.mindmap':
       'Bir konudan veya malzemeden zihin haritası kurar: üç ila yedi dengeli ana dal, ayrıntısı notlarda duran kısa başlıklar ve sonunda yapı denetimi.',
+    'builtinSkillDesc.drawio-design':
+      '52 türde editöryal, doğrudan düzenlenebilir .drawio diyagramları oluşturur: 4px ızgara, dik açılı bağlantılar, ölçülü vurgu rengi (1–2 odak düğümü), yapı denetimi ve kaynak içe aktarma.',
     'builtinSkillDesc.diagram':
       'Anlaşılır bir diyagram çizer: uygun türü seçer, tek yönü, kısa etiketleri ve az rengi korur, çakışmaları ve bağlantısız şekilleri denetler.',
     'builtinSkillDesc.whiteboard':

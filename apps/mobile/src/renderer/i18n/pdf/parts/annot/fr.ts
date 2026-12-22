@@ -11,6 +11,7 @@ export const fr = {
   pdfAnnotMarkupTitle: 'Couleur de l’annotation',
   pdfAnnotOpenNote: 'Ouvrir la note',
   pdfAnnotFailed: 'Impossible de modifier l’annotation.',
+  pdfAnnotLocked: 'Cette annotation est verrouillée et ne peut pas être modifiée.',
   pdfAnnotReplyPlaceholder: 'Écrire une réponse',
   pdfAnnotSlot: 'Stylo {n} : {kind}',
   pdfAnnotSlotSample: 'A',
@@ -21,7 +22,6 @@ export const fr = {
   pdfAnnotAreaKindNotice: 'Les zones sans texte sont surlignées.',
   pdfAnnotViewActionDropped:
     "Le mode édition ne s'est pas ouvert, rien n'a été marqué. Touchez à nouveau.",
-  pdfAnnotCloseBar: 'Fermer',
   pdfAnnotStripLabel: 'Modifier la marque',
   pdfAnnotStripAuthor: 'Marqué par {name}',
   pdfAnnotAddNote: 'Ajouter une note',

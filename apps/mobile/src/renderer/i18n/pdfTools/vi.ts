@@ -27,6 +27,8 @@ export const vi = {
   pdfToolsDescRotate: pc.descRotate,
   pdfToolsToolBlankPages: pc.toolBlankPages,
   pdfToolsDescBlankPages: pc.descBlankPages,
+  pdfToolsToolOcr: pc.toolOcr,
+  pdfToolsDescOcr: pc.descOcr,
   pdfToolsToolImagesToPdf: pc.toolImagesToPdf,
   pdfToolsDescImagesToPdf: pc.descImagesToPdf,
   pdfToolsToolToText: pc.toolToText,
@@ -148,6 +150,8 @@ export const vi = {
   pdfToolsOptCleanPages: pc.optCleanPages,
   pdfToolsNoteStripAnnots: pc.noteStripAnnots,
   pdfToolsErrNoAnnots: pc.errNoAnnots,
+  pdfToolsErrAnnotsLocked: pc.errAnnotsLocked,
+  pdfToolsAnnotsLockedKept: pc.annotsLockedKept,
   pdfToolsErrNoKinds: pc.errNoKinds,
   pdfToolsOptPaper: pc.optPaper,
   pdfToolsOptImageSize: pc.optImageSize,
@@ -172,6 +176,8 @@ export const vi = {
   pdfToolsOptBackgroundPage: pc.optBackgroundPage,
   pdfToolsOptApplyPages: pc.optApplyPages,
   pdfToolsNoteOverlay: pc.noteOverlay,
+  pdfToolsOptReocrExisting: pc.optReocrExisting,
+  pdfToolsErrNoOcrChanges: pc.errNoOcrChanges,
   // Blank-page review (PC text)
   pdfToolsFindBlank: pc.findBlank,
   pdfToolsFindingBlank: pc.findingBlank,
@@ -194,8 +200,13 @@ export const vi = {
   // Result sheet (PC text)
   pdfToolsDoneOne: pc.doneOne,
   pdfToolsDoneMany: pc.doneMany,
+  pdfToolsDoneOcr: pc.doneOcr,
   pdfToolsClose: pc.close,
   // Mobile-only text
+  pdfToolsOcrOffline: 'Cần kết nối internet lần đầu để tải mô hình nhận dạng chữ.',
+  pdfToolsOcrMlKitDeclined:
+    'Không thể dùng công cụ này nếu chưa đồng ý với thông báo Google ML Kit.',
+  pdfToolsOcrUnavailable: 'Nhận dạng chữ trên thiết bị không khả dụng trên thiết bị này.',
   pdfToolsDeviceNote: 'Các công cụ này chỉ xử lý trên thiết bị này và không dùng AI.',
   pdfToolsEditCard: 'Sửa, ký',
   pdfToolsEditCardDesc: 'Mở PDF trong trình chỉnh sửa PDF để sửa hoặc ký',

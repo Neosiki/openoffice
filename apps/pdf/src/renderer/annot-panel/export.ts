@@ -27,7 +27,8 @@ function entryOf(item: AnnotItem, t: TFunc): Entry {
   }
   const by = item.category ? `${item.kindLabel} · ${item.category}` : item.kindLabel
   return {
-    quote: { text: item.text, by },
+    // a text box quotes its whole text, not the list's two lines
+    quote: { text: item.memo ?? item.text, by },
     paragraphs: item.body ? [item.body] : [],
   }
 }

@@ -27,6 +27,8 @@ export const id = {
   pdfToolsDescRotate: pc.descRotate,
   pdfToolsToolBlankPages: pc.toolBlankPages,
   pdfToolsDescBlankPages: pc.descBlankPages,
+  pdfToolsToolOcr: pc.toolOcr,
+  pdfToolsDescOcr: pc.descOcr,
   pdfToolsToolImagesToPdf: pc.toolImagesToPdf,
   pdfToolsDescImagesToPdf: pc.descImagesToPdf,
   pdfToolsToolToText: pc.toolToText,
@@ -148,6 +150,8 @@ export const id = {
   pdfToolsOptCleanPages: pc.optCleanPages,
   pdfToolsNoteStripAnnots: pc.noteStripAnnots,
   pdfToolsErrNoAnnots: pc.errNoAnnots,
+  pdfToolsErrAnnotsLocked: pc.errAnnotsLocked,
+  pdfToolsAnnotsLockedKept: pc.annotsLockedKept,
   pdfToolsErrNoKinds: pc.errNoKinds,
   pdfToolsOptPaper: pc.optPaper,
   pdfToolsOptImageSize: pc.optImageSize,
@@ -172,6 +176,8 @@ export const id = {
   pdfToolsOptBackgroundPage: pc.optBackgroundPage,
   pdfToolsOptApplyPages: pc.optApplyPages,
   pdfToolsNoteOverlay: pc.noteOverlay,
+  pdfToolsOptReocrExisting: pc.optReocrExisting,
+  pdfToolsErrNoOcrChanges: pc.errNoOcrChanges,
   // Blank-page review (PC text)
   pdfToolsFindBlank: pc.findBlank,
   pdfToolsFindingBlank: pc.findingBlank,
@@ -194,8 +200,14 @@ export const id = {
   // Result sheet (PC text)
   pdfToolsDoneOne: pc.doneOne,
   pdfToolsDoneMany: pc.doneMany,
+  pdfToolsDoneOcr: pc.doneOcr,
   pdfToolsClose: pc.close,
   // Mobile-only text
+  pdfToolsOcrOffline:
+    'Koneksi internet diperlukan sekali saat pertama kali untuk mengunduh model pengenalan teks.',
+  pdfToolsOcrMlKitDeclined:
+    'Alat ini tidak dapat digunakan tanpa menyetujui pemberitahuan Google ML Kit.',
+  pdfToolsOcrUnavailable: 'Pengenalan teks di perangkat tidak tersedia di perangkat ini.',
   pdfToolsDeviceNote: 'Alat ini hanya bekerja di perangkat ini dan tidak memakai AI.',
   pdfToolsEditCard: 'Edit, tanda tangan',
   pdfToolsEditCardDesc: 'Buka PDF di editor PDF untuk mengubah atau menandatanganinya',

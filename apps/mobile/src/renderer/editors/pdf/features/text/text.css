@@ -64,6 +64,62 @@
   opacity: 0.72;
 }
 
+/* annotation text boxes (spec S9): drawn on paper like the save lays them out */
+.m-pdf-text-box {
+  position: absolute;
+  z-index: var(--m-z-page-4);
+  box-sizing: border-box;
+  overflow: visible;
+  white-space: pre;
+  color: var(--m-pdf-text-ink);
+}
+
+.m-pdf-text-layer[data-active='true'] .m-pdf-text-box {
+  pointer-events: auto;
+  /* a box is dragged to move it */
+  touch-action: none;
+  outline: 1px dashed var(--border-strong);
+  outline-offset: 1px;
+}
+
+.m-pdf-text-layer[data-active='true'] .m-pdf-text-box:focus-visible {
+  outline: var(--m-selected-ring-w) solid var(--m-selected-ring);
+}
+
+.m-pdf-text-box[data-moving] {
+  opacity: 0.72;
+}
+
+.m-pdf-text-box-line {
+  overflow: visible;
+}
+
+/* the width handle on the right edge of the box being typed in: a finger-sized hit area
+   around a small knob */
+.m-pdf-text-box-resize {
+  position: absolute;
+  z-index: var(--m-z-page-5);
+  width: var(--m-hit);
+  height: var(--m-hit);
+  margin: calc(var(--m-hit) / -2) 0 0 calc(var(--m-hit) / -2);
+  pointer-events: auto;
+  touch-action: none;
+  cursor: ew-resize;
+}
+
+.m-pdf-text-box-resize::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 12px;
+  height: 12px;
+  margin: -6px 0 0 -6px;
+  border-radius: var(--m-radius-full);
+  border: 2px solid var(--m-pdf-text-edge);
+  background: var(--m-pdf-paper);
+}
+
 .m-pdf-text-draft {
   position: absolute;
   z-index: var(--m-z-page-5);

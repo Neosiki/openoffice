@@ -44,6 +44,13 @@
   /* one finger scrolls natively; two-finger zoom is handled by the viewer */
   touch-action: pan-x pan-y;
   -webkit-overflow-scrolling: touch;
+  /* the viewer counts scrollLeft from the left edge of the pages in every screen language */
+  direction: ltr;
+}
+
+/* what stands on a page (text boxes, notes) keeps the screen's own direction */
+[dir='rtl'] .m-pdf-page {
+  direction: rtl;
 }
 
 .m-pdf-fast-scroll-track {
@@ -140,6 +147,10 @@
   overflow: hidden;
   background: var(--m-pdf-paper);
   box-shadow: var(--m-elev-1);
+}
+
+.m-pdf-page-file {
+  position: absolute;
 }
 
 .m-pdf-page-content {

@@ -63,6 +63,36 @@ export const de = {
   homeHelpAiBody3:
     'Inhalte gehen nur dann an den gewählten KI-Dienst, wenn Sie die KI um etwas bitten. Schalten Sie die KI wieder aus, verschwinden alle KI-Schaltflächen. In Word- und PPT-Dokumenten, EPUB-Büchern und Mindmaps liest die KI den Inhalt und antwortet, kann das Dokument aber noch nicht ändern.',
 
+  homeHelpInkTitle: 'Handschrift in PDFs',
+  homeHelpInkBody1:
+    'Tippen Sie in einem PDF auf [Bearbeiten], dann erscheint die Schreibleiste. Auf einem Tablet oder in Fenstern ab 600 px Breite ist sie eine Zeile oben, auf einem Smartphone die untere Leiste. Was dort nicht hineinpasst, finden Sie unter [Weitere Werkzeuge].',
+  homeHelpInkBody2:
+    'Es gibt zwei Stifte: [Füller] und [Kugelschreiber]. Der Füller schreibt dicker, je fester Sie drücken; der Kugelschreiber schreibt immer gleich breit. Die Leiste hat vier Stiftplätze mit je Stiftart, Farbe und Stärke. Tippen Sie den gewählten Platz noch einmal an, um sein Fenster zu öffnen; Änderungen dort bleiben in diesem Platz gespeichert.',
+  homeHelpInkBody3:
+    'Der [Freihand-Textmarker] zieht frei Hand einen durchscheinenden Strich, unabhängig vom Text. Tippen Sie ihn noch einmal an, um Farbe und Stärke zu wählen; die Wahl bleibt auf diesem Gerät. Der [Text-Textmarker] färbt den Text des Dokuments.',
+  homeHelpInkBody4:
+    'Tippen Sie [Radierer] noch einmal an, um zu wählen, wie und was er löscht. [Ganze Striche] (Standard) entfernt jeden berührten Strich ganz, [Teile] nur die berührte Stelle. Wählen Sie [Alles], [Nur Stifte] oder [Nur Textmarker].',
+  homeHelpInkBody5:
+    'Der Radierer löscht nie Notizen, Textfelder, Unterschriften, Links, Formularfelder oder den eigentlichen Seiteninhalt. Markierungen mit Notiz überspringt er ebenfalls; tippen Sie diese an, um sie zu entfernen. Hat Ihr Stift eine Seitentaste, radiert er, solange Sie sie gedrückt halten.',
+  homeHelpInkBody6:
+    'Umkreisen Sie Handschrift mit dem [Lasso], um sie auszuwählen. Ziehen Sie die Auswahl zum Verschieben; mit den Griffen ändern Sie die Größe oder drehen sie. Im Menü ändern Sie Farbe und Stärke und finden Kopieren, Ausschneiden, Einfügen und Löschen.',
+  homeHelpInkBody7:
+    'Ist [Textfeld] an, tippen Sie auf eine leere Stelle, um ein Anmerkungs-Textfeld einzufügen. Ziehen Sie es zum Verschieben, tippen Sie es zum Bearbeiten an. Tippen auf den Text des Dokuments bearbeitet diesen an Ort und Stelle. Ein Textfeld nimmt Koreanisch, gängige lateinische Buchstaben und Ziffern an; andere Zeichen werden beim Abschließen abgelehnt.',
+  homeHelpInkBody8:
+    '[Vergrößert schreiben] in der Leiste öffnet einen großen Schreibstreifen für einen Rahmen auf der Seite; ein weiteres Tippen schließt ihn. Was Sie dort schreiben, landet verkleinert im Rahmen, und [Nächste Stelle] rückt dorthin weiter, wo Sie fortfahren.',
+  homeHelpInkBody9:
+    '[Formen] zeichnet die zuletzt verwendete Form (anfangs ein Rechteck); tippen Sie erneut, um Rechteck, Kreis, Linie oder Pfeil zu wählen. Schalten Sie im [Stiftmenü] [Formen glätten] ein, wird eine gezeichnete Form begradigt, wenn Sie am Ende kurz innehalten. Mit [Mit Fingertippen rückgängig] machen Sie mit zwei Fingern rückgängig und stellen mit drei Fingern wieder her.',
+  homeHelpInkBody10:
+    'Auch in der Leseansicht können Sie schreiben: Setzen Sie den Stift auf eine Seite, schreibt er mit dem zuletzt benutzten Stift oder Textmarker. Finger blättern und zoomen weiter. Ein kurzer Stiftdruck öffnet einen Link oder beginnt das Ausfüllen eines Formularfelds, ein langer wählt Text aus. In mit Zertifikat signierte Dokumente schreibt der Stift nicht direkt; tippen Sie zuerst auf [Bearbeiten].',
+  homeHelpInkBody11:
+    '[⋯] > [Seiten organisieren] > [Rand hinzufügen] schafft rechts oder unten auf einer Seite Platz zum Schreiben, in drei Stufen ([Schmal], [Mittel], [Breit]), für [Diese Seite] oder [Alle Seiten]. [Rand entfernen] fragt zuerst nach, wenn im Rand etwas steht.',
+  homeHelpInkBody12:
+    '[Seiten organisieren] > [Notizseite danach einfügen] fügt nach der aktuellen Seite eine gleich große Seite ein, mit Papier [Leer], [Liniert] oder [Kariert]. Sie ist sofort zu sehen und lässt sich sofort beschreiben.',
+  homeHelpInkBody13:
+    'Handschrift wird in der Datei gespeichert, wenn Sie auf [Fertig] tippen. Handschrift aus anderen Apps lässt sich ebenfalls bearbeiten; nach einer Farb- oder Stärkeänderung oder teilweisem Radieren wird sie neu gezeichnet und kann leicht anders aussehen.',
+  homeHelpInkBody14:
+    'Um anhand kleiner Bilder der Seiten zu blättern, tippen Sie auf [Seitenvorschau]. In einem Fenster ab 840 px Breite ist das eine Taste oben, und die Bilder bleiben neben dem Dokument offen, während Sie lesen und schreiben. Auf einem schmaleren Bildschirm steht sie unter [⋯]. Auch noch nicht gespeicherte Handschrift ist auf den Bildern zu sehen.',
+
   homeHelpFeedbackTitle: 'Feedback senden',
   homeHelpFeedbackBody:
     'Die Umfrage öffnet sich im Browser. Die Angaben unten werden in die Zwischenablage kopiert, damit Sie sie in die Umfrage einfügen können. Die App selbst sendet nichts, und Dokumentinhalte sind nie enthalten.',

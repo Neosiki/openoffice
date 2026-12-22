@@ -32,12 +32,28 @@ import { setEngineAssetLoader } from '../src/renderer/editors/pdf/engine/assets'
 import { setSharedPdfEngine, type PdfEngine } from '../src/renderer/editors/pdf/engine'
 import { hasIntactSignature } from '../src/renderer/editors/pdf/edit/signatureRisk'
 import { createInThreadPdfEngine } from '../src/renderer/editors/pdf/engine/inThread'
+import type { PdfSaveResult } from '../src/renderer/editors/pdf/engine/core'
+import { recordInkTiming } from '../../pdf/src/renderer/ink/ink-group'
 import { createPdfEditorKind } from '../src/renderer/editors/pdf/kind'
 import type { PdfOpenedDocument } from '../src/renderer/editors/pdf/view/model'
 import { openPdfModel } from '../src/renderer/editors/pdf/view/openPdf'
 import { pcBlankPdfBytes, pcUnlockProbe } from '../src/renderer/editors/pdf/view/pcEngineHooks'
 import { MobileLocaleProvider } from '../src/renderer/i18n'
 import { translateMobile } from '../src/renderer/i18n/strings'
+
+// the PDF of a finished write that cannot be opened again (a phone out of memory)
+const reopening = vi.hoisted(() => ({ fails: false }))
+vi.mock('../src/renderer/editors/pdf/view/openPdf', async (original) => {
+  const real = await original<typeof import('../src/renderer/editors/pdf/view/openPdf')>()
+  return {
+    ...real,
+    openPdfModel: (input: Parameters<typeof real.openPdfModel>[0]) => {
+      if (!reopening.fails) return real.openPdfModel(input)
+      reopening.fails = false
+      return Promise.reject(new Error('out of memory'))
+    },
+  }
+})
 
 const mobileRequire = createRequire(join(resolve(__dirname, '..'), 'package.json'))
 
@@ -187,6 +203,7 @@ function fakeHost(client: MobileClient) {
     toasts: [] as string[],
     notices: [] as (string | null)[],
     sessions: [] as { session: MobileDocSession; dirty: boolean; isUntitled: boolean }[],
+    reopened: [] as MobileDocSession[],
     changed: 0,
   }
   const host: EditorHost = {
@@ -199,7 +216,7 @@ function fakeHost(client: MobileClient) {
       log.changed += 1
     },
     refreshHome: async () => {},
-    openSession: async () => {},
+    openSession: async (s) => void log.reopened.push(s),
     translate: (key, params) => translateMobile('ko', key, params),
     windowClass: () => 'compact',
   }
@@ -211,13 +228,18 @@ function recordingEngine() {
   const inner = createInThreadPdfEngine()
   const requests: SavePdfRequest[] = []
   const applied: SavePdfRequest[] = []
-  const control = { failSave: null as Error | null }
+  const control = {
+    failSave: null as Error | null,
+    /** Skips the save reports on top of what the engine wrote */
+    skips: null as Partial<PdfSaveResult> | null,
+  }
   const engine: PdfEngine = {
     ...inner,
     saveBytes: async (source, request) => {
       requests.push(request)
       if (control.failSave) throw control.failSave
-      return inner.saveBytes(source, request)
+      const result = await inner.saveBytes(source, request)
+      return control.skips ? { ...result, ...control.skips } : result
     },
     applyEdits: async (source, request) => {
       applied.push(request)
@@ -268,7 +290,7 @@ async function startDoc(
     features: options.features,
   })
   docs.push(doc)
-  return { doc, fake, log, s, model, edit: doc.editSession }
+  return { doc, fake, log, s, model, host, edit: doc.editSession }
 }
 
 const roots: { root: Root; host: HTMLElement }[] = []
@@ -461,6 +483,109 @@ describe('save', () => {
     expect(edit.store.hasEdits()).toBe(true)
     expect(edit.getModel()).toBe(model)
     expect(log.toasts.at(-1)).toBe(translateMobile('ko', 'pdfEditSaveFailed'))
+  })
+
+  it('says which pages lost ink-tool changes, as the last word of the save', async () => {
+    const { doc, edit, log, s } = await startDoc(await textPdf(['Hello', 'World', 'Again']))
+    edit.services.dispatch([rectOp()])
+    recorder.control.skips = {
+      skippedFreeTexts: [{ drawingIndex: 0, pageIndex: 2, reason: 'embed-failed' }],
+      skippedRewrites: [{ replaceKey: 'k', pageIndex: 0, objNum: 9, reason: 'not-found' }],
+      skippedAnnotMoves: [{ moveIndex: 0, pageIndex: 0, objNum: 7, reason: 'not-found' }],
+      skippedPageMargins: [{ marginIndex: 0, pageIndex: 1, reason: 'box-changed' }],
+    } as unknown as Partial<PdfSaveResult>
+    expect(await doc.save!(docState(s), false)).toBe(true)
+    // the notice is not covered by the "saved" toast right after it
+    expect(log.toasts.at(-1)).toBe(translateMobile('ko', 'pdfInkSaveSkipped', { pages: '1, 2, 3' }))
+  })
+
+  it('joins a skipped text edit and skipped ink-tool changes in one notice', async () => {
+    const { doc, edit, log, s } = await startDoc(await textPdf(['Hello', 'World']))
+    edit.services.dispatch([rectOp()])
+    recorder.control.skips = {
+      skippedTextEdits: [{ pageIndex: 1, oldText: 'World', reason: 'not-found' }],
+      skippedAnnotMoves: [{ moveIndex: 0, pageIndex: 0, objNum: 7, reason: 'not-found' }],
+    } as unknown as Partial<PdfSaveResult>
+    expect(await doc.save!(docState(s), false)).toBe(true)
+    const last = log.toasts.at(-1)!
+    expect(last).toContain(translateMobile('ko', 'pdfEditSaveSkipped', { pages: '2' }))
+    expect(last).toContain(translateMobile('ko', 'pdfInkSaveSkipped', { pages: '1' }))
+  })
+
+  it('names the skipped pages by their place in the file it wrote', async () => {
+    const { doc, edit, log, s } = await startDoc(await textPdf(['One', 'Two', 'Three']))
+    edit.services.dispatch([
+      rectOp(),
+      { op: 'insertBlankPage', after: 0, pageIndex: 3, width: 400, height: 500 },
+      { op: 'deletePage', pageIndex: 1 },
+    ])
+    recorder.control.skips = {
+      skippedFreeTexts: [{ drawingIndex: 0, pageIndex: 3, reason: 'embed-failed' }],
+      skippedAnnotMoves: [{ moveIndex: 0, pageIndex: 2, objNum: 7, reason: 'not-found' }],
+    } as unknown as Partial<PdfSaveResult>
+    expect(await doc.save!(docState(s), false)).toBe(true)
+    // One, the added page, Three
+    expect(log.toasts.at(-1)).toBe(translateMobile('ko', 'pdfInkSaveSkipped', { pages: '2, 3' }))
+  })
+
+  it('is never made from the old document once the written file could not be opened again', async () => {
+    const { doc, edit, fake, log, s } = await startDoc(await textPdf(['Hello']))
+    edit.services.dispatch([rectOp()])
+    reopening.fails = true
+    expect(await doc.save!(docState(s), false)).toBe(true)
+    expect(await annotSubtypes(fake.saved[0]!.bytes)).toEqual(['/Square'])
+    // "saved" does not cover what the person has to know
+    expect(log.toasts.at(-1)).toBe(translateMobile('ko', 'pdfEditReloadFailed'))
+    expect(log.toasts).not.toContain(translateMobile('ko', 'savedNotice'))
+    expect(doc.lost!()).toBe(true)
+
+    expect(edit.services.dispatch([highlightOp()]).failures).toHaveLength(1)
+    expect(await doc.save!(docState(s), false)).toBe(false)
+    expect(fake.saved).toHaveLength(1)
+    // the file is opened again in a new document
+    await vi.waitFor(() => expect(log.reopened).toEqual([s]))
+  })
+
+  it('leaves it to the host to open a lost document again, where the host can', async () => {
+    const { doc, edit, log, s, host } = await startDoc(await textPdf(['Hello']))
+    // App's reopen: nothing when the person has gone home or to another document meanwhile
+    let asked = 0
+    host.reopen = async () => void (asked += 1)
+    edit.services.dispatch([rectOp()])
+    reopening.fails = true
+    expect(await doc.save!(docState(s), false)).toBe(true)
+    await vi.waitFor(() => expect(asked).toBe(1))
+    await new Promise((r) => setTimeout(r, 20))
+    expect(log.reopened).toEqual([])
+  })
+
+  it('groups pen strokes on a note page by that page’s own size', () => {
+    // two strokes 60pt apart on a 200 x 200 note page: past 20% of its side, so two annotations
+    // (an A4-sized guess would have joined them)
+    const stroke = (x: number) => ({
+      kind: 'ink' as const,
+      pageIndex: 1,
+      color: [0, 0, 0] as [number, number, number],
+      width: 2,
+      tool: 'ballpoint' as const,
+      paths: [[x, 100, x + 10, 110]],
+    })
+    const a = stroke(20)
+    const b = stroke(90)
+    recordInkTiming(a, 0, 100)
+    recordInkTiming(b, 200, 300)
+    const request = buildSavePdfRequest(
+      {
+        ...emptyEditSnapshot(),
+        blankPages: [{ id: 'p', input: { pageIndex: 1, width: 200, height: 200, paper: 'blank' } }],
+        drawings: [
+          { id: 'a', input: a },
+          { id: 'b', input: b },
+        ],
+      } as never,
+      { pages: [{ width: 400, height: 500 }], encrypted: false, password: null } as never,
+    )
+    expect(request.drawings).toHaveLength(2)
   })
 
   it('blocks edits while a save is writing', async () => {
@@ -861,7 +986,7 @@ describe('recovery copies', () => {
 // ── the edit bar and the feature slots ──────────────────────────────────────
 
 const barButtons = (host: HTMLElement) =>
-  [...host.querySelectorAll('[data-testid="phone-quick-toolbar"] button')].map(
+  [...host.querySelectorAll('[data-testid="pdf-ink-bar"] button')].map(
     // an icon-only toggle is named by its hidden text, others by aria-label
     (button) => button.getAttribute('aria-label') ?? button.textContent ?? '',
   )
@@ -869,34 +994,38 @@ const barButtons = (host: HTMLElement) =>
 describe('edit bar', () => {
   const t = (key: Parameters<typeof translateMobile>[1]) => translateMobile('ko', key)
 
-  it('shows exactly Pen, Highlighter, Text box, Sign and no AI slot while AI is off', async () => {
+  it('shows the handwriting bar in place of the edit toolbar, with no AI slot while AI is off', async () => {
     const { doc } = await startDoc(await textPdf(['Hello']))
     const host = mountWorkspace(doc, { aiEnabled: false })
+    expect(host.querySelector('[data-testid="phone-quick-toolbar"]')).toBeNull()
     expect(barButtons(host)).toEqual([
-      t('pdfEditPen'),
-      t('pdfEditHighlighter'),
-      t('pdfEditTextBox'),
-      t('pdfEditSign'),
+      expect.stringContaining(t('pdfInkPreset').replace('{n}', '1')),
+      expect.stringContaining(t('pdfInkPreset').replace('{n}', '2')),
+      t('pdfInkToolHandHighlighter'),
+      t('pdfInkToolEraser'),
+      t('pdfInkToolLasso'),
+      // a 390px phone has no room for [Text box] beside [More tools]: it is in the fold-out rows
+      t('pdfInkMoreTools'),
     ])
     expect(host.querySelector('[data-testid="phone-ai-open-btn"]')).toBeNull()
   })
 
-  it('puts the round AI button at the right end when AI is on', async () => {
+  it('keeps AI off the handwriting bar even when AI is on (the approved layout)', async () => {
     const { doc } = await startDoc(await textPdf(['Hello']))
     const host = mountWorkspace(doc, { aiEnabled: true })
-    const buttons = [...host.querySelectorAll('[data-testid="phone-quick-toolbar"] button')]
-    expect(buttons).toHaveLength(5)
-    expect(buttons.at(-1)!.getAttribute('data-testid')).toBe('phone-ai-open-btn')
+    expect(host.querySelector('[data-testid="pdf-ink-bar"]')).not.toBeNull()
+    expect(host.querySelector('[data-testid="phone-ai-open-btn"]')).toBeNull()
+    expect(host.querySelector('[data-testid="phone-quick-toolbar"]')).toBeNull()
   })
 
   it('shows Edit and the edit tools for a received PDF', async () => {
     const { doc } = await startDoc(await textPdf(['Hello']), { sessionOver: { writable: false } })
     expect(doc.editSession.getModel().readOnlyReason).toBeNull()
     const view = mountWorkspace(doc, { mode: 'view', canEdit: true })
-    expect(view.querySelector('[data-testid="pdf-tool-pen"]')).toBeNull()
+    expect(view.querySelector('[data-testid="pdf-ink-bar"]')).toBeNull()
     expect(view.querySelector('[data-testid="editor-mode-toggle"]')).not.toBeNull()
     const edit = mountWorkspace(doc, { mode: 'edit', canEdit: true })
-    expect(edit.querySelector('[data-testid="pdf-tool-pen"]')).not.toBeNull()
+    expect(edit.querySelector('[data-testid="pdf-ink-bar"]')).not.toBeNull()
   })
 
   it('offers undo and redo in the app bar and the frame entries in the More sheet', async () => {
@@ -1008,12 +1137,14 @@ describe('feature slots', () => {
     expect(host.querySelector('[data-testid="probe-overlay-0"]')).not.toBeNull()
     expect(host.querySelector('[data-testid="probe-stage"]')?.textContent).toBe('0')
 
-    act(() => host.querySelector<HTMLElement>('[data-testid="pdf-tool-pen"]')!.click())
+    act(() => host.querySelector<HTMLElement>('[data-testid="pdf-ink-preset-0"]')!.click())
     expect(seen.at(-1)!.toolActive).toBe(true)
     expect(seen.at(-1)!.activeTool).toBe('pen')
-    expect(host.querySelector('[data-testid="pdf-tool-pen"]')?.getAttribute('aria-pressed')).toBe(
-      'true',
-    )
+    expect(
+      host.querySelector('[data-testid="pdf-ink-preset-0"]')?.getAttribute('aria-pressed'),
+    ).toBe('true')
+    // every feature sees the handwriting state
+    expect(seen.at(-1)!.ink.preset).toEqual(seen.at(-1)!.ink.presets[0])
     expect(host.querySelector('[data-testid="probe-stage"]')?.textContent).toBe('1')
     act(() => void edit.store.undo())
     expect(host.querySelector('[data-testid="probe-stage"]')?.textContent).toBe('0')
@@ -1044,6 +1175,16 @@ describe('feature slots', () => {
     expect(edit.getModel().pages).toHaveLength(2)
     expect(edit.store.hasEdits()).toBe(false)
     expect(log.dirty.at(-1)).toBe(false)
+  })
+
+  it('ends the document when those bytes cannot be opened', async () => {
+    const { doc, edit, fake, log, s } = await startDoc(await textPdf(['Hello']))
+    reopening.fails = true
+    await expect(edit.services.reopenFromBytes(await textPdf(['One', 'Two']))).rejects.toThrow()
+    expect(doc.lost!()).toBe(true)
+    expect(log.toasts.at(-1)).toBe(translateMobile('ko', 'pdfEditReloadFailed'))
+    expect(await doc.save!(docState(s), false)).toBe(false)
+    expect(fake.saved).toHaveLength(0)
   })
 
   it('writes bytes over the open file in place and reports a refused write', async () => {

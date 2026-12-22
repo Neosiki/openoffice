@@ -9,14 +9,15 @@ import {
   type AppPlatform,
 } from '@genoffice/mobile-bridge/home'
 import type { MobileClient } from '@genoffice/mobile-bridge/transport'
+import { hasVoiceNotes } from '../../editors/voice/released'
 import { useMobileLocale } from '../../i18n'
 import { useHomeRuntime } from '../homeRuntime'
 import type { PdfToolStart } from '../pdfToolsLink'
-import { HomeDeleteConfirm } from './HomeConfirmDialog'
+import { HomeConfirmDialog, HomeDeleteConfirm } from './HomeConfirmDialog'
 import { HomeGroupSheet } from './HomeGroupSheet'
 import { HomeRenameSheet } from './HomeRenameSheet'
 import { HomeRowMenu } from './HomeRowMenu'
-import { buildPdfToolStart, homeActErrorKey, homeActErrorKeyOf } from './items'
+import { buildPdfToolStart, homeActErrorKey, homeActErrorKeyOf, isVoiceNoteItem } from './items'
 import type {
   HomeActionChange,
   HomeActionsHost,
@@ -55,6 +56,8 @@ export interface UseHomeFileActionsOptions {
   readonly onOpenPdfTool?: (start: PdfToolStart) => void
   /** The row menu's "Select": enter selection with this row picked. */
   readonly onStartSelect?: (item: HomeFileItem) => void
+  /** Opens a file as a tap on its row does. */
+  readonly onOpenFile: (item: HomeFileItem) => void
   /** A bar action finished; the list leaves selection. */
   readonly onSelectionDone?: () => void
   /** Hides temporary receive rows for the current batch. */
@@ -71,7 +74,8 @@ export interface HomeFileActions {
   readonly element: ReactNode
 }
 
-interface PendingDelete {
+/** Files that wait for the person's word, with the platform the question is drawn for. */
+interface PendingFiles {
   readonly items: readonly HomeFileItem[]
   readonly platform: AppPlatform
   readonly bulk: boolean
@@ -93,7 +97,8 @@ export function useHomeFileActions(options: UseHomeFileActionsOptions): HomeFile
   const [menuItem, setMenuItem] = useState<HomeFileItem | null>(null)
   const [renaming, setRenaming] = useState<HomeFileItem | null>(null)
   const [grouping, setGrouping] = useState<PendingGroup | null>(null)
-  const [deleting, setDeleting] = useState<PendingDelete | null>(null)
+  const [deleting, setDeleting] = useState<PendingFiles | null>(null)
+  const [sharing, setSharing] = useState<PendingFiles | null>(null)
 
   // Handlers read the latest props and strings without re-creating callbacks.
   const live = useRef({ options, host, t })
@@ -123,7 +128,18 @@ export function useHomeFileActions(options: UseHomeFileActionsOptions): HomeFile
 
   const refsOf = (items: readonly HomeFileItem[]) => items.map((item) => item.fileRef)
 
+  /** The files go as they are. For a voice note the person is asked first, once for all of them. */
   const share = async (items: readonly HomeFileItem[], bulk: boolean) => {
+    const client = live.current.host?.client
+    if (!client) return
+    if (hasVoiceNotes && items.some(isVoiceNoteItem)) {
+      setSharing({ items, platform: await platformOf(client), bulk })
+      return
+    }
+    await send(items, bulk)
+  }
+
+  const send = async (items: readonly HomeFileItem[], bulk: boolean) => {
     const client = live.current.host?.client
     if (!client) return
     try {
@@ -194,7 +210,7 @@ export function useHomeFileActions(options: UseHomeFileActionsOptions): HomeFile
     setDeleting({ items, platform, bulk })
   }
 
-  const confirmDelete = async (pending: PendingDelete) => {
+  const confirmDelete = async (pending: PendingFiles) => {
     setDeleting(null)
     const client = live.current.host?.client
     if (!client) return
@@ -322,6 +338,19 @@ export function useHomeFileActions(options: UseHomeFileActionsOptions): HomeFile
     changed('rename')
   }
 
+  const sendAll = () => {
+    if (!sharing) return
+    setSharing(null)
+    void send(sharing.items, sharing.bulk)
+  }
+  const openToShare = (item: HomeFileItem) => {
+    done(sharing?.bulk ?? false)
+    setSharing(null)
+    options.onOpenFile(item)
+  }
+  // Several files cannot be opened at once: the question says what to do instead.
+  const only = sharing?.items.length === 1 ? sharing.items[0]! : null
+
   const element = (
     <>
       <HomeRowMenu
@@ -359,6 +388,21 @@ export function useHomeFileActions(options: UseHomeFileActionsOptions): HomeFile
           if (deleting) void confirmDelete(deleting)
         }}
         onCancel={() => setDeleting(null)}
+      />
+      <HomeConfirmDialog
+        open={sharing !== null}
+        title={t('voiceShareAll')}
+        message={t(only ? 'voiceShareAllText' : 'voiceShareAllMany')}
+        {...(only
+          ? {
+              confirmLabel: t('voiceShareAllOpen'),
+              onConfirm: () => openToShare(only),
+              other: { label: t('voiceShareAllSend'), onPress: sendAll },
+            }
+          : { confirmLabel: t('voiceShareAllSend'), onConfirm: sendAll })}
+        platform={sharing?.platform ?? 'other'}
+        onCancel={() => setSharing(null)}
+        testId="home-act-share-voice"
       />
     </>
   )

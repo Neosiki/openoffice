@@ -56,6 +56,7 @@ export type RendererHost =
   | 'diagram'
   | 'whiteboard'
   | 'image'
+  | 'voice'
   | 'video'
   | 'help'
 

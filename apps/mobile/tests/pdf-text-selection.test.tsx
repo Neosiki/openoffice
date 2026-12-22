@@ -3,7 +3,7 @@ import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { PdfTextSelection } from '../src/renderer/editors/pdf/view/PdfTextSelection'
 import { computePageLayout } from '../src/renderer/editors/pdf/view/layout'
-import type { PdfOpenedDocument } from '../src/renderer/editors/pdf/view/model'
+import { pdfPageGeom, type PdfOpenedDocument } from '../src/renderer/editors/pdf/view/model'
 import { textRunsOf } from '../src/renderer/editors/pdf/features/annot/textRuns'
 import {
   rangeText,
@@ -82,6 +82,7 @@ function mount(
           scrollRef={scroll}
           model={model}
           layout={layout}
+          geomOf={(i) => pdfPageGeom(model, i)}
           options={{
             lang: 'en',
             enabled,
@@ -137,6 +138,60 @@ describe('direct PDF text selection', () => {
     expect(find('pdf-selection-menu')!.textContent).toBe('CopySelect all')
     await act(async () => find('pdf-selection-copy')!.click())
     expect(invoke).toHaveBeenCalledWith('mobile_clipboard_text', { text: 'Hello' })
+  })
+
+  it('lets a pen select on a long press only when asked to, and tells whether it found a word', async () => {
+    const pen = (target: Element, type: string, x: number, y: number) => {
+      const event = new MouseEvent(type, {
+        bubbles: true,
+        cancelable: true,
+        clientX: x,
+        clientY: y,
+      })
+      Object.defineProperties(event, {
+        timeStamp: { value: performance.now() },
+        getCoalescedEvents: { value: () => [] },
+        pointerType: { value: 'pen' },
+        pointerId: { value: 5 },
+        isPrimary: { value: true },
+      })
+      act(() => target.dispatchEvent(event))
+    }
+    let page = mount(fixture())
+    pen(page, 'pointerdown', 65, 95)
+    await act(async () => vi.advanceTimersByTimeAsync(500))
+    pen(page, 'pointerup', 65, 95)
+    expect(find('pdf-selection-start')).toBeNull()
+
+    const onPenHold = vi.fn()
+    const scroll = createRef<HTMLDivElement>()
+    act(() =>
+      root.render(
+        <>
+          <div ref={scroll}>
+            <div className="m-pdf-page" data-page="0" data-rendered="true" />
+          </div>
+          <PdfTextSelection
+            scrollRef={scroll}
+            model={fixture()}
+            layout={layout}
+            geomOf={(i) => pdfPageGeom(fixture(), i)}
+            options={{ lang: 'en', enabled: true, modeKey: 'view', pen: true, onPenHold }}
+          />
+        </>,
+      ),
+    )
+    page = scroll.current!.querySelector<HTMLElement>('.m-pdf-page')!
+    page.getBoundingClientRect = () => new DOMRect(0, 0, 400, 500)
+    pen(page, 'pointerdown', 65, 95)
+    await act(async () => vi.advanceTimersByTimeAsync(500))
+    pen(page, 'pointerup', 65, 95)
+    expect(onPenHold).toHaveBeenCalledWith(5, true)
+    expect(find('pdf-selection-start')).toBeTruthy()
+    pen(page, 'pointerdown', 300, 300)
+    await act(async () => vi.advanceTimersByTimeAsync(500))
+    pen(page, 'pointerup', 300, 300)
+    expect(onPenHold).toHaveBeenLastCalledWith(5, false)
   })
 
   it('selects text when PDF.js cannot async-iterate a ReadableStream', async () => {

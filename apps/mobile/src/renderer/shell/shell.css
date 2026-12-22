@@ -136,6 +136,33 @@ html[data-short] .mobile-editor-stage {
   z-index: var(--m-z-modal);
 }
 
+/* The start side of the document (page previews): left, or right in right-to-left languages. */
+.mobile-start-panel {
+  --start-panel-safe: var(--m-safe-left);
+
+  order: -1;
+  flex-shrink: 0;
+  box-sizing: border-box;
+  width: calc(var(--m-start-panel-w) + var(--start-panel-safe));
+  min-height: 0;
+  padding-inline-start: var(--start-panel-safe);
+  border-inline-end: 1px solid var(--border);
+  background: var(--surface);
+}
+
+html[dir='rtl'] .mobile-start-panel {
+  --start-panel-safe: var(--m-safe-right);
+}
+
+/* beside the panel the document no longer reaches the screen's edge */
+html:not([dir='rtl']) .mobile-editor-stage[data-start-panel] {
+  --m-safe-left: 0px;
+}
+
+html[dir='rtl'] .mobile-editor-stage[data-start-panel] {
+  --m-safe-right: 0px;
+}
+
 .mobile-tablet-ai-dock {
   width: var(--m-panel-w);
   border-left: 1px solid var(--border);

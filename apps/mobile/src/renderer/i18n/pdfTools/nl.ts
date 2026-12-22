@@ -27,6 +27,8 @@ export const nl = {
   pdfToolsDescRotate: pc.descRotate,
   pdfToolsToolBlankPages: pc.toolBlankPages,
   pdfToolsDescBlankPages: pc.descBlankPages,
+  pdfToolsToolOcr: pc.toolOcr,
+  pdfToolsDescOcr: pc.descOcr,
   pdfToolsToolImagesToPdf: pc.toolImagesToPdf,
   pdfToolsDescImagesToPdf: pc.descImagesToPdf,
   pdfToolsToolToText: pc.toolToText,
@@ -148,6 +150,8 @@ export const nl = {
   pdfToolsOptCleanPages: pc.optCleanPages,
   pdfToolsNoteStripAnnots: pc.noteStripAnnots,
   pdfToolsErrNoAnnots: pc.errNoAnnots,
+  pdfToolsErrAnnotsLocked: pc.errAnnotsLocked,
+  pdfToolsAnnotsLockedKept: pc.annotsLockedKept,
   pdfToolsErrNoKinds: pc.errNoKinds,
   pdfToolsOptPaper: pc.optPaper,
   pdfToolsOptImageSize: pc.optImageSize,
@@ -172,6 +176,8 @@ export const nl = {
   pdfToolsOptBackgroundPage: pc.optBackgroundPage,
   pdfToolsOptApplyPages: pc.optApplyPages,
   pdfToolsNoteOverlay: pc.noteOverlay,
+  pdfToolsOptReocrExisting: pc.optReocrExisting,
+  pdfToolsErrNoOcrChanges: pc.errNoOcrChanges,
   // Blank-page review (PC text)
   pdfToolsFindBlank: pc.findBlank,
   pdfToolsFindingBlank: pc.findingBlank,
@@ -194,8 +200,14 @@ export const nl = {
   // Result sheet (PC text)
   pdfToolsDoneOne: pc.doneOne,
   pdfToolsDoneMany: pc.doneMany,
+  pdfToolsDoneOcr: pc.doneOcr,
   pdfToolsClose: pc.close,
   // Mobile-only text
+  pdfToolsOcrOffline:
+    'Voor het eerste downloaden van het tekstherkenningsmodel is een internetverbinding vereist.',
+  pdfToolsOcrMlKitDeclined:
+    'Deze tool kan niet worden gebruikt zonder de melding van Google ML Kit te accepteren.',
+  pdfToolsOcrUnavailable: 'Tekstherkenning op het apparaat is niet beschikbaar op dit apparaat.',
   pdfToolsDeviceNote: 'Deze hulpmiddelen werken alleen op dit apparaat en gebruiken geen AI.',
   pdfToolsEditCard: 'Bewerken, ondertekenen',
   pdfToolsEditCardDesc: 'Opent de pdf in de pdf-editor om te wijzigen of te ondertekenen',

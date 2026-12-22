@@ -1,5 +1,6 @@
-// The annotation feature (spec 3.2, 3.4) behind the [Highlighter] bar button. While the
-// tool is on, the highlighter bar takes the edit bar's place (HighlighterBar.tsx): a
+// The annotation feature (spec 3.2, 3.4, S6) behind the handwriting bar's [Text highlighter].
+// While the tool is on, pressing it again opens its window (HighlighterPanel.tsx, shown in the
+// bar's window) with the pen slots, [Memo] and the chosen slot's type and color: a
 // drag over text paints the chosen pen slot (paintPlan.ts: never removes, recolors a
 // touched mark of the same type whole, adds only what no mark of that type covers), a
 // drag on a page with almost no text paints a box (areaHighlight.ts), and [Memo] places
@@ -15,7 +16,8 @@
 // While viewing an editable document, [Highlight] [Underline] [Memo] switch to edit
 // mode first and then do their work once, if editing turns on soon enough
 // (PENDING_VIEW_ACTION_MS); when it does not, a short notice says so. Every change
-// goes through the PC op registry (`services.dispatch`) and only while editing.
+// goes through the PC op registry (`services.dispatch`) and only while editing. What is
+// locked in the file (isLockedAnnot) can be read and answered, never changed or deleted.
 //
 // The memo windows (spec 3.6) are small, undimmed sheets above the keyboard, so the
 // marked text stays in view. The author name is asked inside the window until one is
@@ -36,7 +38,6 @@ import {
 import type { MarkupInput, MarkupType } from '../../../../../../../pdf/src/shared/ipc'
 import { sameColor, type Rgb } from '../../../../../../../pdf/src/renderer/selection-colors'
 import { Sheet } from '../../../../components/Sheet'
-import { useViewportLayout } from '../../../../shell/useViewportLayout'
 import type { Op, PdfFeatureChrome, PdfFeatureContext } from '../../edit/types'
 import type { PdfSelectedText, PdfSelectionAction } from '../../view/textSelectionModel'
 import {
@@ -50,17 +51,19 @@ import { annotListDeleteOps, type AnnotListRow } from './annotList'
 import { areaHighlightInput, areaKindNotice } from './areaHighlight'
 import { shownAuthor } from './authorName'
 import { createAnnotCatalog, readSubjects } from './catalog'
-import { HighlighterBar } from './HighlighterBar'
+import { HighlighterPanel } from './HighlighterPanel'
 import { IconAnnotEdit, IconAnnotList } from './icons'
 import { MarkupStrip, type StripAnchor } from './MarkupStrip'
 import {
   deleteMarkupOps,
+  isLockedMarkup,
   liveSavedMarkups,
   markupAt,
   markupColorOf,
   markupPageOf,
   paintOps,
   savedOf,
+  touchesLocked,
   type MarkupMatch,
   type MarkupWorld,
 } from './markupOps'
@@ -68,6 +71,7 @@ import {
   findNoteLinks,
   lastLineQuad,
   linkedDeleteOps,
+  markupKey,
   linkedNoteOps,
   noteAnchorFor,
   NOTE_LINK_HIGHLIGHT,
@@ -108,6 +112,8 @@ interface NoteDraft {
   readonly pageIndex: number
   readonly at: [number, number]
   readonly quads?: number[][]
+  /** The markup it is written on (`markupKey`) */
+  readonly memoOf?: string
 }
 
 /** The paint being dragged: its page and stroke. */
@@ -152,12 +158,10 @@ export function useAnnotFeature(ctx: PdfFeatureContext): PdfFeatureChrome {
   const { model, editing, toolActive, activeTool, services, t, edits } = ctx
   const [version, bump] = useReducer((n: number) => n + 1, 0)
   const catalog = useMemo(() => createAnnotCatalog(model, bump), [model])
-  const { isTablet } = useViewportLayout()
   const [memoArmed, setMemoArmed] = useState(false)
   const [slots, setSlots] = useState<PenSlot[]>(loadPenSlots)
   const [selectedSlot, setSelectedSlot] = useState(loadSelectedPenSlot)
   const [lastByKind, setLastByKind] = useState(loadLastSlotByKind)
-  const [slotEditorOpen, setSlotEditorOpen] = useState(false)
   const [dragged, setDragged] = useState<Dragged | null>(null)
   const [strip, setStrip] = useState<StripTarget | null>(null)
   const [noteDraft, setNoteDraft] = useState<NoteDraft | null>(null)
@@ -220,7 +224,6 @@ export function useAnnotFeature(ctx: PdfFeatureContext): PdfFeatureChrome {
   useEffect(() => {
     if (toolActive) return
     setDragged(null)
-    setSlotEditorOpen(false)
     setMemoArmed(false)
     catalog.dropRuns()
   }, [toolActive, catalog])
@@ -260,6 +263,10 @@ export function useAnnotFeature(ctx: PdfFeatureContext): PdfFeatureChrome {
   const dispatch = useCallback(
     (ops: Op[]): boolean => {
       if (!editingRef.current || ops.length === 0) return false
+      if (touchesLocked(ops)) {
+        services.showToast(t('pdfAnnotLocked'))
+        return false
+      }
       const plan = services.dispatch(ops)
       if (plan.failures.length > 0) {
         services.showToast({ message: t('pdfAnnotFailed'), tone: 'error' })
@@ -558,6 +565,7 @@ export function useAnnotFeature(ctx: PdfFeatureContext): PdfFeatureChrome {
               contents,
               author: name,
               now: Date.now(),
+              ...(draft.memoOf ? { memoOf: draft.memoOf } : {}),
             }),
           ],
     )
@@ -607,17 +615,13 @@ export function useAnnotFeature(ctx: PdfFeatureContext): PdfFeatureChrome {
   }
 
   const deleteItem = (item: NoteThreadItem) => {
-    dispatch(noteDeleteOps(item))
-    if (threadRoot && item.key === threadRoot.key) setThread(null)
+    const deleted = dispatch(noteDeleteOps(item))
+    if (deleted && threadRoot && item.key === threadRoot.key) setThread(null)
   }
 
-  // ── the highlighter bar in the edit bar's place ──
+  // ── the text highlighter's window (the bar shows it when the tool is pressed again) ──
   const pressSlot = (index: number) => {
-    if (index === selectedSlot) {
-      setSlotEditorOpen((open) => !open)
-      return
-    }
-    setSlotEditorOpen(false)
+    if (index === selectedSlot) return
     setSelectedSlot(index)
     saveSelectedPenSlot(index)
     const last = rememberSlotChoice(lastByKind, slots, index)
@@ -635,25 +639,24 @@ export function useAnnotFeature(ctx: PdfFeatureContext): PdfFeatureChrome {
   }
 
   const barOn = editing && toolActive
-  const bar = barOn && (
-    <HighlighterBar
+  const panel = barOn ? (
+    <HighlighterPanel
       t={t}
       slots={slots}
       selected={selectedSlot}
-      editorOpen={slotEditorOpen}
       memoArmed={memoArmed}
       onSlotPress={pressSlot}
       onSlotChange={changeSlot}
-      onEditorClose={() => setSlotEditorOpen(false)}
-      onMemoPress={() => {
-        setSlotEditorOpen(false)
-        setMemoArmed((on) => !on)
-      }}
-      onClose={() => ctx.setActiveTool(null)}
+      onMemoPress={() => setMemoArmed((on) => !on)}
     />
-  )
+  ) : undefined
 
   const slot = slots[selectedSlot]
+  // the bar's [Text highlighter] picture shows the slot it writes with
+  const { showTextHighlighter } = ctx.ink
+  useEffect(() => {
+    if (slot) showTextHighlighter({ kind: slot.kind, color: slot.color })
+  }, [slot, showTextHighlighter])
   const previewOf = (pageIndex: number): AnnotPreview | null => {
     // the light highlight a new linked memo adds (only where nothing marks the text yet),
     // shown while its window is open so the chosen text stays marked
@@ -694,6 +697,7 @@ export function useAnnotFeature(ctx: PdfFeatureContext): PdfFeatureChrome {
       color={markupColorOf(strip.match)}
       author={stripAuthor}
       linked={stripLink !== null}
+      locked={isLockedMarkup(strip.match)}
       onClose={() => setStrip(null)}
       onPick={(color) => {
         const target = strip.match
@@ -714,7 +718,7 @@ export function useAnnotFeature(ctx: PdfFeatureContext): PdfFeatureChrome {
           const at = await linkedAnchor(pageIndex, quadsOf(target))
           if (!editingRef.current || services.getModel() !== model || !at) return
           resetComposer()
-          setNoteDraft({ pageIndex, at })
+          setNoteDraft({ pageIndex, at, memoOf: markupKey(target) })
         })()
       }}
       onDelete={() => {
@@ -834,6 +838,10 @@ export function useAnnotFeature(ctx: PdfFeatureContext): PdfFeatureChrome {
                       variant="ghost"
                       data-testid={`pdf-annot-edit-${item.key}`}
                       onClick={() => {
+                        if (item.saved?.locked) {
+                          services.showToast(t('pdfAnnotLocked'))
+                          return
+                        }
                         setEditingItem(item.key)
                         setText(item.contents)
                       }}
@@ -960,9 +968,7 @@ export function useAnnotFeature(ctx: PdfFeatureContext): PdfFeatureChrome {
       viewSelectionAction('underline', t('pdfAnnotUnderline'), 'underline'),
       viewSelectionAction('memo', t('pdfAnnotMemo'), 'memo'),
     ],
-    // the bar takes the edit bar's place (one bottom bar, DESIGN.md); a wide window
-    // keeps its toolbar under the header, so hiding it there would move the pages
-    ...(bar && !isTablet ? { hideDefaultEditToolbar: true } : {}),
+    toolPanel: panel,
     moreItems: [
       {
         id: 'pdfAnnotList',
@@ -973,7 +979,6 @@ export function useAnnotFeature(ctx: PdfFeatureContext): PdfFeatureChrome {
     ],
     stageExtras: (
       <>
-        {bar}
         {stripNode}
         {noteSheetNode}
         {threadSheetNode}
@@ -988,6 +993,7 @@ export function useAnnotFeature(ctx: PdfFeatureContext): PdfFeatureChrome {
           saved={catalog.saved(page.pageIndex)}
           runs={catalog.runs(page.pageIndex)}
           surface={surface}
+          router={ctx.ink.router}
           showPins={showPins}
           preview={previewOf(page.pageIndex)}
           ensureSaved={ensureSaved}

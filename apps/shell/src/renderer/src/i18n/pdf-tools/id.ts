@@ -129,6 +129,8 @@ export const id = {
   optCleanPages: 'Halaman yang dirapikan (kosong: semua halaman)',
   noteStripAnnots: 'Kolom formulir tetap ada. Isi anotasi yang dihapus tidak tersisa di file baru.',
   errNoAnnots: 'Tidak ada anotasi dengan jenis yang dipilih.',
+  errAnnotsLocked: 'Semua anotasi dengan jenis yang dipilih terkunci, jadi tidak ada yang dihapus.',
+  annotsLockedKept: 'Anotasi terkunci yang dibiarkan: {n}.',
   errNoKinds: 'Pilih setidaknya satu jenis untuk dihapus.',
   toolBlankPages: 'Hapus halaman kosong',
   descBlankPages: 'Tampilkan halaman yang tampak kosong dan hapus hanya yang dipilih',

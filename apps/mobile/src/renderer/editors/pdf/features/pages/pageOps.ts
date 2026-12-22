@@ -23,6 +23,24 @@ export function visiblePages(edits: EditSnapshot, documentPages: number): number
   return visiblePageList(edits, documentPages)
 }
 
+/**
+ * The page "this page" means when none is picked: the one in view (`current`). A page marked
+ * for deletion stays on screen until the save, so that one gives way to the nearest page
+ * before it in the shown `column`, else the first visible page.
+ */
+export function anchorVisiblePage(
+  current: number | null | undefined,
+  visible: readonly number[],
+  column: readonly number[],
+): number | null {
+  if (current !== null && current !== undefined) {
+    for (let slot = column.indexOf(current); slot >= 0; slot--) {
+      if (visible.includes(column[slot]!)) return column[slot]!
+    }
+  }
+  return visible[0] ?? null
+}
+
 /** `pages` in visible order (pages that are not visible are dropped). */
 export function inVisibleOrder(visible: readonly number[], pages: Iterable<number>): number[] {
   const wanted = new Set(pages)

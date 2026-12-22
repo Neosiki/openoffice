@@ -27,6 +27,8 @@ export const fr = {
   pdfToolsDescRotate: pc.descRotate,
   pdfToolsToolBlankPages: pc.toolBlankPages,
   pdfToolsDescBlankPages: pc.descBlankPages,
+  pdfToolsToolOcr: pc.toolOcr,
+  pdfToolsDescOcr: pc.descOcr,
   pdfToolsToolImagesToPdf: pc.toolImagesToPdf,
   pdfToolsDescImagesToPdf: pc.descImagesToPdf,
   pdfToolsToolToText: pc.toolToText,
@@ -148,6 +150,8 @@ export const fr = {
   pdfToolsOptCleanPages: pc.optCleanPages,
   pdfToolsNoteStripAnnots: pc.noteStripAnnots,
   pdfToolsErrNoAnnots: pc.errNoAnnots,
+  pdfToolsErrAnnotsLocked: pc.errAnnotsLocked,
+  pdfToolsAnnotsLockedKept: pc.annotsLockedKept,
   pdfToolsErrNoKinds: pc.errNoKinds,
   pdfToolsOptPaper: pc.optPaper,
   pdfToolsOptImageSize: pc.optImageSize,
@@ -172,6 +176,8 @@ export const fr = {
   pdfToolsOptBackgroundPage: pc.optBackgroundPage,
   pdfToolsOptApplyPages: pc.optApplyPages,
   pdfToolsNoteOverlay: pc.noteOverlay,
+  pdfToolsOptReocrExisting: pc.optReocrExisting,
+  pdfToolsErrNoOcrChanges: pc.errNoOcrChanges,
   // Blank-page review (PC text)
   pdfToolsFindBlank: pc.findBlank,
   pdfToolsFindingBlank: pc.findingBlank,
@@ -194,8 +200,15 @@ export const fr = {
   // Result sheet (PC text)
   pdfToolsDoneOne: pc.doneOne,
   pdfToolsDoneMany: pc.doneMany,
+  pdfToolsDoneOcr: pc.doneOcr,
   pdfToolsClose: pc.close,
   // Mobile-only text
+  pdfToolsOcrOffline:
+    'Une connexion Internet est nécessaire une première fois pour télécharger le modèle de reconnaissance de texte.',
+  pdfToolsOcrMlKitDeclined:
+    'Cet outil ne peut pas être utilisé sans accepter l’avis Google ML Kit.',
+  pdfToolsOcrUnavailable:
+    'La reconnaissance de texte sur l’appareil n’est pas disponible sur cet appareil.',
   pdfToolsDeviceNote: 'Ces outils travaillent uniquement sur cet appareil et n’utilisent pas l’IA.',
   pdfToolsEditCard: 'Modifier, signer',
   pdfToolsEditCardDesc: 'Ouvre le PDF dans l’éditeur PDF pour le modifier ou le signer',

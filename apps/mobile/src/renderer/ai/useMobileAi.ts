@@ -13,6 +13,7 @@ import {
 import {
   AgentLoop,
   composeSkills,
+  SENT_WITH_DOCUMENT_NOTE,
   type AgentImage,
   type AgentMessage,
   type AgentRunStop,
@@ -54,6 +55,7 @@ import type {
   EditorAiUndo,
   EditorDocument,
 } from '../editors/editorKind'
+import { findEditorKind } from '../editors/registry'
 import { translateMobile } from '../i18n'
 import type { SettingsScreenProps } from '../settings/SettingsScreen'
 import type { MobileAiSettingsSlot } from './settingsSlot'
@@ -80,7 +82,11 @@ import { inAppScript } from './liveText'
 import { stepName } from './stepNames'
 import { useAiTurns, type AiTurn } from './turns'
 import { pickPhotoFile, preparePhoto, type PendingPhoto } from './photos'
-import { publishMobileAiRunState, registerMobileAiStopAll } from './runState'
+import {
+  consumeMobileAiPanelRequest,
+  publishMobileAiRunState,
+  registerMobileAiStopAll,
+} from './runState'
 import {
   abortMobileAiToolCalls,
   addMobileAiAttachment,
@@ -112,7 +118,7 @@ const BLOCKED_TOOL_OUTPUT =
  * their bare words, without the document they were about; Solar Free, which answers
  * document work only, then refused the follow-up questions ("summarize this", 2026-12).
  */
-const SENT_WITH_DOCUMENT = '(Sent from the editor with the document open.)'
+const SENT_WITH_DOCUMENT = SENT_WITH_DOCUMENT_NOTE
 /**
  * Goes before the message that follows a run the person took back: the conversation still says
  * the run did its work, and the model did it again with the next request.
@@ -704,15 +710,55 @@ export function useMobileAi(options: UseMobileAiOptions): MobileAi {
     [setCardsBoth, setPending],
   )
 
+  const pendingPanelDocRef = useRef<string | null>(null)
+  const canOpenAiForCurrentDoc = useCallback((): boolean => {
+    if (!aiEnabledRef.current) return false
+    const doc = optionsRef.current.getOpenedDocument()
+    if (!doc || doc.aiAvailable === false) return false
+    const active = optionsRef.current.getActiveDoc()
+    if (!active) return false
+    const kind = findEditorKind(active.session.format)
+    return Boolean(kind?.hasAi)
+  }, [])
+
   const resetForDocument = useCallback(
     (nextDocKey: string | null) => {
       clearConversation(nextDocKey)
       // the next document's own conversation is read when the AI is used on it
       chatLoadRef.current = null
+      pendingPanelDocRef.current = null
+      if (nextDocKey !== null && consumeMobileAiPanelRequest()) {
+        if (!aiEnabledRef.current) {
+          setPanelOpen(false)
+          return
+        }
+        const curActive = optionsRef.current.getActiveDoc()
+        if (curActive?.session.docKey === nextDocKey) {
+          setPanelOpen(canOpenAiForCurrentDoc())
+          return
+        }
+        // In App.tsx, controller.switchTo calls resetForDocument right before
+        // openedDocRef.current and activeDoc state update on the next commit.
+        pendingPanelDocRef.current = nextDocKey
+        setPanelOpen(false)
+        return
+      }
       setPanelOpen(false)
     },
-    [clearConversation, setPanelOpen],
+    [canOpenAiForCurrentDoc, clearConversation, setPanelOpen],
   )
+
+  const currentDocKey = options.getActiveDoc()?.session.docKey ?? null
+  const currentOpenedDoc = options.getOpenedDocument()
+  useEffect(() => {
+    const target = pendingPanelDocRef.current
+    if (target === null) return
+    if (currentDocKey !== target || !currentOpenedDoc) return
+    pendingPanelDocRef.current = null
+    if (canOpenAiForCurrentDoc()) {
+      setPanelOpen(true)
+    }
+  }, [currentDocKey, currentOpenedDoc, canOpenAiForCurrentDoc, setPanelOpen])
 
   // deleted in the settings, with a document open behind them
   useEffect(() => {
@@ -1221,6 +1267,7 @@ export function useMobileAi(options: UseMobileAiOptions): MobileAi {
     canMutate,
     readOnlyKind: aiEditing === 'readOnly',
     canPolish: aiEditing === 'text' && canMutate,
+    start: options.getOpenedDocument()?.aiStart,
     spreadsheet: SPREADSHEETS.has(options.getActiveDoc()?.session.format ?? ''),
     autoSwitchedNotice: aiAutoSwitched && aiStreaming,
     recoveryNotice: notice?.kind ?? null,

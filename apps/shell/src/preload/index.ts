@@ -58,6 +58,7 @@ import { HOME_CHANNELS } from '../shared/home-api'
 import { createInbox } from './inbox'
 import { normalizeSlidesAiFonts } from '@genoffice/ui/slides-ai-fonts'
 import { RECOVERY_LIST_CHANNELS } from '../shared/recovery-list-api'
+import { VOICE_SHELL_CHANNELS, type VoiceShellApi } from '../shared/voice-api'
 import type {
   RecoveryListApi,
   RecoveryListItem,
@@ -329,6 +330,9 @@ const homeApi: HomeApi = {
   },
   async newWhiteboard(opts) {
     await ipcRenderer.invoke(HOME_CHANNELS.newWhiteboard, opts)
+  },
+  async newVoice(opts) {
+    await ipcRenderer.invoke(HOME_CHANNELS.newVoice, opts)
   },
   async newHwp(opts) {
     await ipcRenderer.invoke(HOME_CHANNELS.newHwp, opts)
@@ -783,6 +787,25 @@ const homeApi: HomeApi = {
 }
 
 contextBridge.exposeInMainWorld('aiOffice', homeApi)
+
+/** recordings: what runs, what is in no file yet, and the models that write them down */
+const listen = <T>(channel: string, handler: (value: T) => void): (() => void) => {
+  const listener = (_event: IpcRendererEvent, value: T): void => handler(value)
+  ipcRenderer.on(channel, listener)
+  return () => ipcRenderer.removeListener(channel, listener)
+}
+const voiceShellApi: VoiceShellApi = {
+  recording: () => ipcRenderer.invoke(VOICE_SHELL_CHANNELS.recording),
+  onRecording: (handler) => listen(VOICE_SHELL_CHANNELS.recordingChanged, handler),
+  showRecording: () => void ipcRenderer.invoke(VOICE_SHELL_CHANNELS.showRecording),
+  unsaved: () => ipcRenderer.invoke(VOICE_SHELL_CHANNELS.unsaved),
+  onUnsavedChanged: (handler) => listen(VOICE_SHELL_CHANNELS.unsavedChanged, handler),
+  openUnsaved: (session) => void ipcRenderer.invoke(VOICE_SHELL_CHANNELS.openUnsaved, session),
+  deleteUnsaved: (session) => ipcRenderer.invoke(VOICE_SHELL_CHANNELS.deleteUnsaved, session),
+  modelsSize: () => ipcRenderer.invoke(VOICE_SHELL_CHANNELS.modelsSize),
+  removeModels: () => ipcRenderer.invoke(VOICE_SHELL_CHANNELS.removeModels),
+}
+contextBridge.exposeInMainWorld('aiOfficeVoice', voiceShellApi)
 
 const integrationsApi: IntegrationsApi = {
   async status() {
@@ -1284,8 +1307,8 @@ const mobileStoreApi: MobileStoreApi = {
   async get() {
     return normalizeMobileStoreState(await ipcRenderer.invoke(MOBILE_STORE_CHANNELS.get))
   },
-  async open() {
-    await ipcRenderer.invoke(MOBILE_STORE_CHANNELS.open)
+  async open(store) {
+    await ipcRenderer.invoke(MOBILE_STORE_CHANNELS.open, store)
   },
   async dismiss() {
     await ipcRenderer.invoke(MOBILE_STORE_CHANNELS.dismiss)

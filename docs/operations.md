@@ -333,6 +333,61 @@ npm run test -w @genoffice/image-engine             # freshness(소스·WASM SHA
 
 - `pkg/manifest.json`의 `sourceSha256`과 `wasmSha256`이 맞지 않으면 `packages/image-engine/tests/freshness.test.ts`가 실패한다. 소스를 고친 뒤 재빌드 없이 커밋하지 않는다.
 
+## 필기 계산 WASM(`ink-engine`) 다시 빌드하기
+
+PDF 편집기(모바일·PC)의 떨림 보정, 윤곽, 점 줄이기, 도형 인식, 지우개, 올가미, 묶음 계획을 맡는 `packages/ink-engine/rust`는 미리 빌드해 `packages/ink-engine/pkg/`에 커밋해 둔다. 일반 앱 빌드와 CI는 `wasm-pack`을 돌리지 않는다. `packages/ink-engine/rust/src/**/*.rs`, `Cargo.toml`, `Cargo.lock`을 고쳤을 때만 다시 빌드한다.
+
+```bash
+cargo test --manifest-path packages/ink-engine/rust/Cargo.toml   # CI가 돌리지 않는다. 먼저 돌린다
+node tools/build-ink-engine.mjs                   # wasm-pack --target web --release(SIMD 끔) → 경로 치환·누출 검사 → pkg/manifest.json 갱신
+npm run test -w @genoffice/ink-engine             # freshness(소스·WASM SHA-256), 경로 누출, WASM 왕복, Vite 번들 시험
+```
+
+- `pkg/manifest.json`의 `sourceSha256`과 `wasmSha256`이 맞지 않으면 `packages/ink-engine/tests/freshness.test.ts`가 실패한다. 소스를 고친 뒤 재빌드 없이 커밋하지 않는다.
+- `cargo`가 만든 `packages/ink-engine/rust/target/`은 커밋하지 않는다(`packages/ink-engine/.gitignore`).
+
+## 녹음 노트의 프로그램과 엔진 (결정 0260, 0261)
+
+녹음 노트는 켜져 있다(`apps/voice/release.json`). 개발 실행에서는 프로그램과 엔진을 직접 만들어야 한다. Rust와 CMake가 필요하다. Windows에서는 Visual Studio Build Tools에 든 CMake와 Ninja를 빌드 스크립트가 찾아 쓰고, Linux에는 ALSA 헤더(`libasound2-dev`)도 있어야 한다.
+
+```bash
+export PATH="$HOME/.cargo/bin:$PATH"
+npm run native:build -w @genoffice/voice-recorder   # 녹음기와 소리 도구(native/target/release)
+node vendor/speech-kit/prepare.mjs                  # 받아쓰기 엔진을 받아 packages/speech/out/kit에 놓는다
+npm run test -w @genoffice/voice-recorder           # 6~10분. 소리 파일을 마이크처럼 튼다
+node apps/voice/scripts/check-sounds.mjs            # 실제 Electron에서 소리 파일 풀기. Linux는 xvfb-run으로
+```
+
+- **개발 실행은 녹음기를 스스로 찾지 않는다.** `target/release`의 녹음기는 실제 마이크를 연다. 녹음을 해 보려면 시험용 녹음기(`target/debug`)의 전체 경로를 `IEUM_VOICE_RECORDER`에, 마이크 대신 틀 소리 파일을 `IEUM_VOICE_TEST_INPUT`에 적는다. 시험용 녹음기는 `npm run native:test -w @genoffice/voice-recorder`가 만든다.
+- **모델로 재기.** `packages/speech/scripts/check-models.ts`가 무음에서 글이 나오지 않는지, 속도, 메모리, 끊었다 잇기를 본다. 쓰는 법은 파일 맨 위에 있다. 저장소에 사람의 음성을 넣지 않는다.
+- **설치 프로그램의 시험은 GitHub의 Windows 기계에서만 한다.** 설치·제거 프로그램은 다른 프로그램을 끝낸다. `installer.nsh`를 고쳤으면 `windows-build.yml`을 돌려 "Install over a running app…" 단계를 본다.
+- **휴대폰.** iPhone의 녹음기는 `ci/voice-ios` 가지에 올리면 `voice-ios.yml`이 시뮬레이터에서 시험한다. 라이브러리마다 일부러 패닉을 내 보는 검사(`unwind`)도 여기서 돈다. 나머지는 `apps/mobile/AGENTS.md`에 있다.
+
+켤 때의 순서(저장소 주인이 정한 뒤). 1~6은 한 가지에서 함께 하고, 시험이 모두 통과한 뒤 합친다. 2026-12-21에 이 순서로 켰다. 다시 끄려면 그 커밋들을 되돌린다.
+
+1. `apps/voice/release.json`과 `apps/mobile/voice-release.json`을 `true`로 바꾸고, `apps/shell/build/installer.nsh`의 `GENOFFICE_VOICE_RELEASED`를 켠다. 셋이 어긋나면 시험이 실패한다. 휴대폰만 켜면 "PC로 보내 옮기세요"가 없는 기능을 가리킨다.
+2. `packages/agent-core/src/skill-editors.ts`의 `SKILL_EDITORS`에 `'voice'`를 넣는다. 넣지 않으면 `packages/ui/tests/editors-skill-scope.test.ts`가 실패한다.
+3. 켜면 실패하는 시험을 켠 상태에 맞춘다.
+   - PC: `apps/shell/tests/voice-notes-on.test.ts`("are not released yet"), `apps/shell/tests/third-party-notices.test.ts`(크레이트 줄이 9에서 10으로 늘고, `beforePack`이 녹음기 프로그램을 찾는다), `apps/shell/tests/packaged-cli-version.test.ts`(같은 까닭). 뒤의 둘은 `voiceReleased`를 시험이 넣어 주게 고친다.
+   - 모바일: `home-help`, `track-build`, `native-config-slots`, `native-backup-and-name`, `voice-recorder-native`의 다섯 시험은 이제 `apps/mobile/voice-release.json`을 따라 켜도 꺼도 통과한다. 바꿀 것은 스위치 한 줄이다.
+4. 도움말을 옮긴다. `apps/shell/src/renderer/src/i18n/help/held/voice.*.md`(22개)와 `held/img/voice-*.png`를 `topics/`와 `topics/img/`로 옮긴다. 앱 안에서는 옮기지 않아도 보이지만, 소개 사이트의 질문 도우미는 `topics/`만 읽는다.
+5. "배포 전"과 "on trial" 표시를 지운다. `PRIVACY.md`, `docs/contracts.md`, `docs/architecture.md`, `docs/business-rules.md`, `docs/security.md`, `CLAUDE.md`와 `AGENTS.md`의 목록, `apps/voice/AGENTS.md`, `docs/plans/voice-note.md`, `docs/tracking/status.md`에서 녹음 노트 줄을 찾아 고친다. README의 기능 목록에 녹음 노트를 더한다.
+6. `npm run notices`로 고지를 다시 만들어 녹음 노트 절이 나오는지 본다.
+7. 세 운영체제의 설치 파일 빌드를 돌린다. `tools/prepare-voice.mjs`가 프로그램과 엔진을 만들고, `tools/check-voice-packaged.mjs`가 모두 들어갔는지 본다. 꺼져 있으면 하나도 없는지 본다.
+   - Codemagic `mac-desktop`에는 CMake를 설치하는 단계가 없다(iOS 워크플로에만 있다). opus를 빌드하려면 먼저 더한다.
+   - Mac: universal 프로그램(`lipo`)과 두 프로그램의 `audio-input` 권한을 본다. 서명된 앱 안의 utilityProcess에서 엔진 라이브러리가 라이브러리 검증을 통과하는지 본다(`check-voice-packaged`는 보통 Node로만 엔진을 돌린다).
+   - Linux: 녹음기를 앱 데이터 폴더로 옮겨 쓰는 것(`packages/voice-recorder/src/program.ts`)을 본다.
+   - Windows: VC 런타임 DLL이 들어갔는지 본다.
+   - Windows: 녹음 중에 손으로 설치하면 설치 프로그램이 기본 문구(`$(appRunning)`)만 보인다. 확인을 누르면 녹음이 저장되고 끝난다는 문구를 `installer.nsh`에 언어마다 넣는다. 설치 프로그램은 경고를 오류로 보므로 빠진 언어가 있으면 빌드가 멈춘다. `windows-build.yml`로 확인한다.
+   - Mac 녹음기 시험은 스위치와 상관없이 일회용 작업으로 돌린다. 마지막으로 초록이었던 것은 `3c1da0ec5`(실행 50682119767)이고, 그 뒤 녹음기가 바뀌었으니 켜기 전에 한 번 더 돌린다.
+8. Microsoft Store 판의 업데이트는 NSIS의 "녹음 먼저 마치기"를 거치지 않는다. 대신 꾸러미가 쓰이는 동안 업데이트를 미룬다(`AppxManifest.xml`의 `uap17:UpdateWhileInUse`, Windows 11 24H2부터). 실제 스토어 설치본에서 미뤄지는지, 녹음기가 앱의 작업(job)에서 떨어져 나가는지 확인한다(`findings.md`).
+9. 스토어와 사이트를 맞춘다.
+   - Google Play: 포그라운드 서비스 신고 둘과 시연 영상, Data safety. 신고는 `microphone`(`:recorder`, 녹음 중 알림과 [마치기])과 `dataSync`(`:hearing`, 기기 안 받아쓰기, 하루 6시간 제한)다. `dataSync`에는 모델 내려받기도 든다. 쓰임새, 설명, 영상에 보일 것, 데이터 보안 양식에서 볼 것은 `docs/plans/voice-note.md` 14절에 있다.
+   - App Store: 개인정보 라벨과 배경 오디오 설명. 마이크 문구(`NSMicrophoneUsageDescription`)는 `voice-fragment.plist`(영어)와 21개 `*.lproj/InfoPlist.voice.strings`에 있다. 배경 모드는 `audio` 하나이고 녹음을 이어 가는 데만 쓴다.
+   - Microsoft Store: 마이크 선언.
+   - 소개 사이트의 처리방침(마이크, Hugging Face와 사본 주소). 스토어에 내기 전에 먼저 게시한다. `/updates`와 지식베이스는 릴리스 뒤다.
+10. 새 버전 소식에 실제 기기에서 보지 못한 것(Mac, Linux, iPhone 전체, 갤럭시 S21의 남은 항목, Windows에서 손으로 하지 않은 것)을 그대로 적는다.
+
 ## draw.io 판 올리기
 
 다이어그램 편집기가 싣는 draw.io는 저장소에 없다. 빌드(`npm run build -w @genoffice/diagram`, 개발 실행 포함)가 `vendor/drawio/drawio.json`에 적힌 판의 `draw.war`를 받아 해시를 확인하고, 뺄 목록을 적용하고, `js/extensions.min.js`에서 ELK·libavoid 구간을 잘라낸 뒤 `apps/diagram/out/drawio/`에 놓는다(결정 0103). 판은 v32.6.9로 시작했다. draw.io는 거의 매주 새 판을 내지만 따라 올리지 않는다. 올릴 까닭(고친 결함, 필요한 기능)이 있을 때 따로 일을 잡아 올린다. 자세한 절차와 목록은 `vendor/drawio/README.md`에 있다.

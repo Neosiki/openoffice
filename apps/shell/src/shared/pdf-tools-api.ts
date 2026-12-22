@@ -123,6 +123,7 @@ export type PdfToolError =
   | 'need-background'
   | 'need-even'
   | 'no-annots'
+  | 'annots-locked'
   | 'no-kinds'
   | 'all-pages'
   | 'not-found'
@@ -164,6 +165,8 @@ export interface PdfBatchItemOutcome {
   reason?: PdfToolError | 'unlocked-missing'
   achievedBytes?: number
   targetBytes?: number
+  /** stripAnnots: annotations that stayed because they are locked */
+  lockedKept?: number
 }
 
 export interface PdfSpaceAudit {
@@ -193,6 +196,8 @@ export type PdfToolRunResult =
       batch?: PdfBatchItemOutcome[]
       /** 1-based pages that exceeded maxSize on their own */
       oversizedPages?: number[]
+      /** stripAnnots: annotations that stayed because they are locked */
+      lockedKept?: number
     }
   | {
       ok: false

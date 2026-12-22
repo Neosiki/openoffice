@@ -53,6 +53,9 @@
   --m-icon-btn: 40px;
   --m-control-s: 32px;
   --m-panel-w: 360px;
+  /* page previews beside the document: one column of cells, 160px wide and wider with larger
+     text, so the page number under a picture is not cut */
+  --m-start-panel-w: calc(96px + 4rem);
   /* reading measure on wide screens (DSN Q5: max 40rem, centered at >= 840px) */
   --m-measure: 40rem;
 

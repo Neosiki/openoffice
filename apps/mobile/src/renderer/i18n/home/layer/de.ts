@@ -23,9 +23,9 @@ export const de = {
   homeAccessFoldersBody: 'Unter „Ordner“ erscheinen nur Ordner, die du verknüpfst.',
   homeAccessCamera: 'Kamera',
   homeAccessCameraAndroid:
-    'Unter Android verwendet der Dokumentenscanner von Google die Kamera in seiner eigenen Ansicht. GenOffice fragt nicht nach Kamerazugriff.',
+    'Beim Scannen mit [Dokument] verwendet der Google-Scanner die Kamera in seiner eigenen Ansicht. Wenn du [Buch] zum ersten Mal nutzt, fragt GenOffice nach der Kameraberechtigung. Aufgenommene Fotos verlassen dein Gerät nicht.',
   homeAccessCameraIos:
-    'Unter iOS verwendet der Dokumentenscanner von Apple die Kamera. Beim ersten Scan kann iOS nach deiner Erlaubnis fragen.',
+    'Beim Scannen von Dokumenten wird die Kamera verwendet. Beim ersten Scan kann iOS nach deiner Erlaubnis für die Kamera fragen. Aufgenommene Fotos verlassen dein Gerät nicht.',
   homeAccessCameraBody: 'Beim Scannen eines Dokuments wird die Kamera verwendet.',
   homeAccessInternetBody:
     'Die App verbindet sich, wenn du KI nutzt oder HTML mit Onlineinhalten öffnest. Außerdem fragt sie den App-Store nach einer neuen Version; das kannst du in den Einstellungen ausschalten.',

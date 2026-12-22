@@ -14,6 +14,7 @@ export const nl = {
   item_hwp: 'Hangul-editor (HWP)',
   item_epub: 'EPUB-editor',
   item_image: 'Afbeeldingseditor',
+  item_voice: 'Spraaknotitie',
   offMessage: '{item} staat uit. Aanzetten en openen?',
   offDetailFiles: 'Er worden {count} bestanden mee geopend.',
   turnOnAndOpen: 'Aanzetten en openen',

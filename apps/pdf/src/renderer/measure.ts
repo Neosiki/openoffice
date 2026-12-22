@@ -12,6 +12,17 @@ export function formatLength(pts: number, scale: MeasureScale): string {
   return `${value.toFixed(2)} ${scale.unit}`
 }
 
+/**
+ * The scale a line `pts` long was labelled with: the file keeps only the label. It is as exact
+ * as the label's decimals. Null when the label is no number and unit, or shows 0.
+ */
+export function scaleOfLabel(label: string, pts: number): MeasureScale | null {
+  const m = /^(\d+(?:\.\d+)?) (\S.*)$/.exec(label)
+  const value = Number(m?.[1])
+  if (!m || !(value > 0) || !(pts > 0)) return null
+  return { unitsPerPt: pts / value, unit: m[2]! }
+}
+
 /** Validate a calibration entry: `value` is the real-world length the user
  *  says the drawn reference line (`drawnPts` PDF points) spans, so the line
  *  itself is the ruler — points per unit is its length over that entry. */

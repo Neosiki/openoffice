@@ -46,9 +46,17 @@ import {
   MARGIN_POINTS,
   PAPER_POINTS,
 } from '@genoffice/pdf-ops'
+import { scanPdfPagesForOcr } from './ocr'
 import type { PictureOps } from './picture'
 import { isOutOfMemory } from './protocol'
-import type { ToolFile, ToolResultFile, ToolRunOutcome } from './types'
+import type {
+  OcrPageRender,
+  OcrScanOptions,
+  OcrScanOutcome,
+  ToolFile,
+  ToolResultFile,
+  ToolRunOutcome,
+} from './types'
 
 /** The PDFium calls the tools use: text, blank pages, repair and the password check */
 export type EnginePdfium = BlankPagesPdfium & RepairPdfium & PdfTextPdfium & FlattenPdfium
@@ -98,6 +106,12 @@ export interface EngineCore {
     bytes: Uint8Array,
     onProgress?: (done: number, total: number) => void,
   ): Promise<CoreBlankOutcome>
+  scanForOcr(
+    bytes: Uint8Array,
+    options: OcrScanOptions,
+    onRenderedPage: (page: OcrPageRender) => Promise<void>,
+    onProgress?: (done: number, total: number) => void,
+  ): Promise<OcrScanOutcome>
   zip(files: readonly ToolResultFile[], zipName: string): Promise<ToolResultFile>
 }
 
@@ -296,8 +310,10 @@ export function createEngineCore(deps: CoreDeps): EngineCore {
         return repair(first())
       default: {
         const bytes = first()
+        let lockedKept = 0
         const made = await runPdfTool(tool, [bytes], options, {
           engine,
+          onLockedKept: (n) => (lockedKept = n),
           recode: deps.pictures.recode,
           ...(onProgress ? { onProgress } : {}),
         })
@@ -307,6 +323,7 @@ export function createEngineCore(deps: CoreDeps): EngineCore {
             tool === 'toText' ? { name: '', mime: 'text/plain', bytes: out } : pdf(out),
           ),
           ...(tool === 'compress' ? { sizeBefore: bytes.length } : {}),
+          ...(lockedKept > 0 ? { lockedKept } : {}),
         }
       }
     }
@@ -380,6 +397,22 @@ export function createEngineCore(deps: CoreDeps): EngineCore {
             thumb: c.thumb ? bgraToRgba(c.thumb) : null,
           })),
         }
+      } catch (err) {
+        return { ok: false, reason: isOutOfMemory(err) ? 'too-large' : 'failed' }
+      }
+    },
+
+    async scanForOcr(bytes, options, onRenderedPage, onProgress) {
+      try {
+        const m = await loadPdfium()
+        return await scanPdfPagesForOcr(
+          m,
+          bytes,
+          deps.pictures,
+          options,
+          onRenderedPage,
+          onProgress,
+        )
       } catch (err) {
         return { ok: false, reason: isOutOfMemory(err) ? 'too-large' : 'failed' }
       }

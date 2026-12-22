@@ -11,6 +11,7 @@ export const it = {
   pdfAnnotMarkupTitle: 'Colore del segno',
   pdfAnnotOpenNote: 'Apri nota',
   pdfAnnotFailed: 'Impossibile modificare l’annotazione.',
+  pdfAnnotLocked: 'Questa annotazione è bloccata e non si può modificare.',
   pdfAnnotReplyPlaceholder: 'Scrivi una risposta',
   pdfAnnotSlot: 'Penna {n}: {kind}',
   pdfAnnotSlotSample: 'A',
@@ -21,7 +22,6 @@ export const it = {
   pdfAnnotAreaKindNotice: 'Le aree senza testo vengono evidenziate.',
   pdfAnnotViewActionDropped:
     'La modifica non si è attivata, quindi non è stato segnato nulla. Tocca di nuovo.',
-  pdfAnnotCloseBar: 'Chiudi',
   pdfAnnotStripLabel: 'Modifica segno',
   pdfAnnotStripAuthor: 'Segnato da {name}',
   pdfAnnotAddNote: 'Aggiungi nota',

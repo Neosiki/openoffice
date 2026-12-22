@@ -7,13 +7,18 @@
  * (PDFium, harfbuzz, the bundled fonts), then calls the PC function.
  */
 import type {
+  AnnotMoveFailure,
+  AnnotRewriteFailure,
+  FreeTextFailure,
   ImageEditFailure,
+  PageMarginFailure,
   SavePdfRequest,
   TextEditFailure,
   TextEditInput,
   TextEditValidation,
   TextInsertFailure,
 } from '../../../../../../pdf/src/shared/ipc'
+import type { SavedPageAnnots } from '../../../../../../pdf/src/shared/saved-annots'
 import { ensureWasm } from './assets'
 import { ensureBundledFonts } from './fonts'
 import { SAVE_SINK_DIR, vfsDelete, vfsGet } from './node-shims/vfs'
@@ -27,25 +32,36 @@ export interface PdfSaveResult {
   skippedTextEdits: TextEditFailure[]
   skippedTextInserts: TextInsertFailure[]
   skippedImageEdits: ImageEditFailure[]
+  /** The ink-tool stages' skips, present only when something was skipped */
+  skippedAnnotMoves?: AnnotMoveFailure[]
+  skippedRewrites?: AnnotRewriteFailure[]
+  skippedFreeTexts?: FreeTextFailure[]
+  skippedPageMargins?: PageMarginFailure[]
 }
 
 const some = (list: readonly unknown[] | undefined) => (list?.length ?? 0) > 0
 
-/** Requests whose PC stages call PDFium (text, image and annotation-delete stages, flatten) */
+/** Requests whose PC stages call PDFium (text, image, annotation delete and move stages, flatten) */
 export function requestNeedsPdfium(request: SavePdfRequest): boolean {
   return (
     some(request.textEdits) ||
     some(request.textInserts) ||
     some(request.imageEdits) ||
     some(request.annotDeletes) ||
+    some(request.annotMoves) ||
     some(request.redactions) ||
     request.annotations === 'flatten'
   )
 }
 
-/** Requests whose PC stages draw text with a rebuilt font (fonts and harfbuzz) */
+/** Requests whose PC stages draw text with a rebuilt font (fonts and harfbuzz): text
+    edits and inserts, and annotation text boxes (their appearance is a font subset) */
 export function requestNeedsFonts(request: SavePdfRequest): boolean {
-  return some(request.textEdits) || some(request.textInserts)
+  return (
+    some(request.textEdits) ||
+    some(request.textInserts) ||
+    (request.drawings ?? []).some((d) => d.kind === 'freetext')
+  )
 }
 
 async function ensurePdfium(): Promise<void> {
@@ -167,6 +183,22 @@ export const pdfEngineCore = {
     const { stripCommentAnnotsBytes } = await import('../../../../../../pdf/src/main/annot-strip')
     const out = await stripCommentAnnotsBytes(bytes)
     return { bytes: ownBytes(out.bytes), removed: out.removed }
+  },
+
+  /**
+   * PC `readEditableAnnots` (the `pdf:saved-annots` channel): the editable saved pen,
+   * shape and text-box annotations and the margin record of the asked pages of the
+   * original bytes (spec S12). `password` is the session's user password of a
+   * protected file. Reading only (pdf-lib; no PDFium, no fonts).
+   */
+  async readSavedAnnots(
+    bytes: Uint8Array,
+    pages: number[],
+    password?: string,
+  ): Promise<SavedPageAnnots[]> {
+    const { readEditableAnnots } =
+      await import('../../../../../../pdf/src/main/read-editable-annots')
+    return readEditableAnnots(bytes, pages, password !== undefined ? { password } : {})
   },
 }
 

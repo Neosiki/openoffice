@@ -11,6 +11,7 @@ export const es = {
   pdfAnnotMarkupTitle: 'Color de la marca',
   pdfAnnotOpenNote: 'Abrir nota',
   pdfAnnotFailed: 'No se pudo cambiar la anotación.',
+  pdfAnnotLocked: 'Esta anotación está bloqueada y no se puede cambiar.',
   pdfAnnotReplyPlaceholder: 'Escribe una respuesta',
   pdfAnnotSlot: 'Lápiz {n}: {kind}',
   pdfAnnotSlotSample: 'A',
@@ -21,7 +22,6 @@ export const es = {
   pdfAnnotAreaKindNotice: 'Las zonas sin texto se resaltan.',
   pdfAnnotViewActionDropped:
     'No se abrió el modo de edición, así que no se marcó nada. Vuelve a tocar.',
-  pdfAnnotCloseBar: 'Cerrar',
   pdfAnnotStripLabel: 'Editar marca',
   pdfAnnotStripAuthor: 'Marcado por {name}',
   pdfAnnotAddNote: 'Añadir nota',

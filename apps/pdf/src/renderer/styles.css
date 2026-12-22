@@ -1164,6 +1164,13 @@ button {
   color: var(--pdf-error);
 }
 
+/* Said in place of the buttons: the mark is locked in the file */
+.pdf-del-popup-note {
+  padding: 4px 12px;
+  font-size: 12px;
+  color: var(--text);
+}
+
 .pdf-del-popup-sep {
   align-self: stretch;
   width: 1px;
@@ -1224,6 +1231,8 @@ button {
 .pdf-toast-notice {
   bottom: 64px;
   max-width: min(70vw, 560px);
+  /* several messages of one save come one per line */
+  white-space: pre-line;
 }
 
 /* ── AcroForm form overlay ── */

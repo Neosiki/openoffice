@@ -19,6 +19,8 @@ export const ko = {
   pdfTextCannotDraw: '이 글자는 넣을 수 없어요: {chars}',
   pdfTextFontSubstituted: '이 글자는 다른 글꼴로 바뀝니다: {chars}',
   pdfTextScannedPage: '글자가 없는 쪽이에요. 새 글자만 넣을 수 있어요.',
+  pdfTextFailed: '글자를 문서에 넣지 못했어요. 입력한 글은 그대로 있으니 다시 해 보세요.',
+  pdfTextDiscard: '입력한 내용 버리기',
   pdfTextNoMatch: '이 글은 고칠 수 없어요. 문서에서 글자를 찾지 못했어요.',
   pdfTextOverflow: '고친 글이 아래 글과 겹쳐요. 글을 줄여 주세요.',
   pdfTextSelectionEdit: '글자 고치기',

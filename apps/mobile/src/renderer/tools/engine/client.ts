@@ -23,6 +23,10 @@ import type {
   BlankCandidateView,
   BlankPagesOutcome,
   InspectResult,
+  OcrPageCallbackResult,
+  OcrPageRender,
+  OcrScanOptions,
+  OcrScanOutcome,
   PdfToolId,
   PdfToolOptions,
   PdfToolsEngine,
@@ -362,6 +366,51 @@ export function createPdfToolsEngine(options: PdfToolsEngineOptions = {}): PdfTo
           message(message, ctx) {
             if (message.type === 'progress') onProgress?.(message.done, message.total)
             else job.message(message, ctx)
+          },
+          end: job.end,
+        })
+      })
+    },
+
+    scanForOcr(
+      file: ToolFile,
+      ocrOptions: OcrScanOptions,
+      onPage: (page: OcrPageRender) => Promise<OcrPageCallbackResult>,
+      onProgress?: (done: number, total: number) => void,
+    ) {
+      return new Promise<OcrScanOutcome>((resolve) => {
+        const job = oneFileJob(
+          file,
+          (bytes, id) => ({ type: 'ocr-scan', job: id, bytes, options: ocrOptions }),
+          {
+            done(result, ctx) {
+              if (result.kind !== 'ocr-scan') return
+              const outcome = result.result
+              if (!outcome.ok && outcome.reason === 'too-large') ctx.recycle()
+              resolve(outcome)
+              ctx.finish()
+            },
+            end: (reason) => resolve({ ok: false, reason }),
+          },
+        )
+        enqueue({
+          begin: job.begin,
+          message(message, ctx) {
+            if (message.type === 'progress') {
+              onProgress?.(message.done, message.total)
+            } else if (message.type === 'ocr-page') {
+              const call = message.call
+              void onPage(message.page)
+                .then(
+                  (ans) => ans,
+                  () => ({ ok: false as const, reason: 'failed' as const }),
+                )
+                .then((ans) => {
+                  if (ctx.alive()) ctx.post({ type: 'ocr-page-done', call, result: ans })
+                })
+            } else {
+              job.message(message, ctx)
+            }
           },
           end: job.end,
         })

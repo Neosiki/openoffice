@@ -19,9 +19,9 @@ export const zh = {
   homeAccessFoldersBody: '“文件夹”标签页只显示你连接的文件夹。',
   homeAccessCamera: '相机',
   homeAccessCameraAndroid:
-    '在 Android 上，Google 文档扫描器在自己的界面中使用相机。GenOffice 不会请求相机权限。',
+    '使用[文档]拍摄时，Google 扫描器会在其自有界面中使用相机。首次使用[书籍]时，GenOffice 会请求相机权限。拍摄的照片不会传出设备。',
   homeAccessCameraIos:
-    '在 iOS 上，Apple 文档扫描器会使用相机。首次扫描时，iOS 可能会请求相机权限。',
+    '扫描文档时会使用相机。首次扫描时，iOS 可能会请求相机权限。拍摄的照片不会传出设备。',
   homeAccessCameraBody: '扫描文档时会使用相机。',
   homeAccessInternetBody:
     '使用 AI 或打开含有在线内容的 HTML 文件时，应用会联网。也会向应用商店查询是否有新版本，可在设置中关闭。',

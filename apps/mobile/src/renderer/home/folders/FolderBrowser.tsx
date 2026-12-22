@@ -152,6 +152,7 @@ export function FolderBrowser({ host, folder, path, onEnter, onUp, onLost }: Fol
     },
     onOpenPdfTool: setToolStart,
     onStartSelect: (item) => selection.start(item.key),
+    onOpenFile: (item) => void openDocument(item),
     onSelectionDone: selection.clear,
   })
 

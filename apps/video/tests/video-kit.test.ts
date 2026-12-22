@@ -161,6 +161,153 @@ describe("the app's own saves", () => {
   })
 })
 
+describe("the app's sounds in the kit's library", () => {
+  // the two places of studio/server/library.mjs, as the kit has them
+  const kitLibrary = `
+function located(/** @type {string} */ rel) {
+  for (const root of roots) if (root[rel]) return root[rel];
+  return null;
+}
+function libraryIndex() {
+  const own = /** @type {{ version: number, groups?: Record<string, unknown[]>, items: unknown[] }} */ (read('index.json', { version: 1, groups: {}, items: [] }));
+  return own;
+}
+export function fetchLibrary(/** @type {unknown} */ rel) {
+  if (typeof rel !== 'string' || !rel) return Promise.resolve(null);
+  if (isCommunity(rel)) return fetchCommunity(libraryCache(), rel);
+  return Promise.resolve(located(rel));
+}
+export function partsOf(item) {
+  const own = (isCommunity(item.id) && !SAID_ONLY.has(String(item.kind))) || PUBLISHED.some((part) => item.id.startsWith(part));
+  return [...(own ? [item.id] : []), ...(typeof item.music === 'string' ? [item.music] : [])];
+}
+return { located, libraryIndex, fetchLibrary, partsOf };`
+  const made = new Map<string, number>()
+  const changed = withChanges('studio/server/library.mjs', kitLibrary, made)
+  const kit = (roots: Record<string, string>[]) =>
+    new Function(
+      'roots',
+      'read',
+      'isCommunity',
+      'fetchCommunity',
+      'libraryCache',
+      'SAID_ONLY',
+      'PUBLISHED',
+      changed.replaceAll('export function', 'function'),
+    )(
+      roots,
+      () => ({ version: 1, groups: {}, items: [] }),
+      (rel: string) => rel.startsWith('community/'),
+      async (_cache: string, rel: string) => `/community/${rel}`,
+      () => '/cache',
+      new Set(['look']),
+      ['voices/', 'models/'],
+    )
+  /** runs `run` with the app's sounds as given, till what it returns is settled */
+  const withSounds = <T>(sounds: object | undefined, run: () => T): T => {
+    const was = (globalThis as { ieumSounds?: object }).ieumSounds
+    const back = () => void ((globalThis as { ieumSounds?: object }).ieumSounds = was)
+    ;(globalThis as { ieumSounds?: object }).ieumSounds = sounds
+    let ran: T
+    try {
+      ran = run()
+    } catch (error) {
+      back()
+      throw error
+    }
+    if (ran instanceof Promise) return ran.finally(back) as T
+    back()
+    return ran
+  }
+
+  it('has one place for each of its hooks', () => {
+    const names = [...made.keys()]
+    expect(names).toHaveLength(4)
+    for (const name of names) expect(made.get(name)).toBe(1)
+    // the build stops unless each is found once in the real file, too
+    expect(withChanges('studio/server/other.mjs', kitLibrary)).toBe(kitLibrary)
+  })
+
+  it('asks the app where a file is, and the kit only for what is not one of the sounds', () => {
+    const roots = [{ 'text/text': '/kit/text', 'ieum-sounds/pop.ogg': '/kit/pop' }]
+    const sounds = {
+      locate: (rel: string) =>
+        rel.startsWith('ieum-') ? (rel === 'ieum-sounds/pop.ogg' ? '/app/pop' : null) : undefined,
+      index: (own: object) => own,
+    }
+    withSounds(sounds, () => {
+      const { located } = kit(roots)
+      expect(located('ieum-sounds/pop.ogg')).toBe('/app/pop')
+      expect(located('ieum-music/tune.ogg')).toBeNull()
+      expect(located('text/text')).toBe('/kit/text')
+    })
+    // a kit loaded without the app (tests of its own) is as it was
+    withSounds(undefined, () => expect(kit(roots).located('ieum-sounds/pop.ogg')).toBe('/kit/pop'))
+  })
+
+  it('has the app fetch a piece of its music, and the kit any other place', async () => {
+    const asked: string[] = []
+    const sounds = {
+      locate: () => undefined,
+      index: (own: object) => own,
+      fetch: (rel: string) => {
+        if (!rel.startsWith('ieum-music/')) return undefined
+        asked.push(rel)
+        return Promise.resolve(`/app/${rel}`)
+      },
+    }
+    await withSounds(sounds, async () => {
+      const { fetchLibrary } = kit([{ 'text/text': '/kit/text' }])
+      expect(await fetchLibrary('ieum-music/tune.ogg')).toBe('/app/ieum-music/tune.ogg')
+      expect(await fetchLibrary('text/text')).toBe('/kit/text')
+      expect(await fetchLibrary('community/x')).toBe('/community/community/x')
+    })
+    expect(asked).toEqual(['ieum-music/tune.ogg'])
+    await withSounds(undefined, async () =>
+      expect(await kit([]).fetchLibrary('ieum-music/tune.ogg')).toBeNull(),
+    )
+  })
+
+  it("counts a piece of the app's music among what is fetched before it is put in", () => {
+    const sounds = {
+      locate: () => undefined,
+      index: (own: object) => own,
+      fetches: (id: string) => id.startsWith('ieum-music/'),
+    }
+    withSounds(sounds, () => {
+      const { partsOf } = kit([])
+      expect(partsOf({ id: 'ieum-music/tune.ogg' })).toEqual(['ieum-music/tune.ogg'])
+      expect(partsOf({ id: 'ieum-sounds/pop.ogg' })).toEqual([])
+      expect(partsOf({ id: 'voices/a/b.m4a' })).toEqual(['voices/a/b.m4a'])
+      expect(partsOf({ id: 'text/text', music: 'ieum-music/tune.ogg' })).toEqual([
+        'ieum-music/tune.ogg',
+      ])
+    })
+    withSounds(undefined, () => expect(kit([]).partsOf({ id: 'ieum-music/tune.ogg' })).toEqual([]))
+  })
+
+  it("has the page fetch a piece of the app's music before it is heard or put in", () => {
+    // the page's rule for what must be fetched first, as the kit's built page has it
+    const rule =
+      'const od=e=>e.id.startsWith("audio/")||e.id.startsWith("stickers/emoji/")||e.id.startsWith("community/")||!!e.music;return od'
+    const fetchedFirst = new Function(withPageChanges(rule))()
+    expect(fetchedFirst({ id: 'ieum-music/tune.ogg' })).toBe(true)
+    expect(fetchedFirst({ id: 'community/x' })).toBe(true)
+    expect(fetchedFirst({ id: 'ieum-sounds/pop.ogg' })).toBe(false)
+    expect(fetchedFirst({ id: 'text/text' })).toBe(false)
+    expect(withPageChanges(rule)).not.toBe(rule)
+  })
+
+  it("puts the app's sounds into the index it reads", () => {
+    const sounds = {
+      locate: () => undefined,
+      index: (own: { items: unknown[] }) => ({ ...own, items: [...own.items, { id: 'ieum' }] }),
+    }
+    withSounds(sounds, () => expect(kit([]).libraryIndex().items).toEqual([{ id: 'ieum' }]))
+    withSounds(undefined, () => expect(kit([]).libraryIndex().items).toEqual([]))
+  })
+})
+
 describe('what the page cannot do here', () => {
   it('is not where the captions panel starts, nor among its tabs', () => {
     const maker =

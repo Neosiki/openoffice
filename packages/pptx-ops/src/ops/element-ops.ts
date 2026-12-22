@@ -10,6 +10,7 @@ import {
   editPictureSrcRect,
   elementSpid,
   findGroupChild,
+  flipGroupChild,
   groupElements,
   reorderElement,
   resizeTable,
@@ -133,9 +134,10 @@ register({
       }
       if (!editGroupChildTransform(slide, groupId, id, box, rotDeg)) {
         throw new GuidedError(
-          `op "setTransform": the child slice for "${id}" could not be located inside group "${groupId}".`,
+          `op "setTransform": "${id}" was not changed: its XML could not be located inside group "${groupId}", or has no transform to write to.`,
         )
       }
+      updateConnectorsForMoved(slide, [id])
       return { op, after: { ...box, rotDeg } }
     }
     const box = emuRect(op)
@@ -264,6 +266,15 @@ register({
       )
     }
     for (const el of targets) {
+      if (groupId) {
+        // A child has no bytes of its own: the flip goes into the group's XML
+        if (!flipGroupChild(slide, groupId, el.id, op.axis as 'h' | 'v')) {
+          throw new GuidedError(
+            `op "flipElements": "${el.id}" was not flipped: its XML could not be located inside group "${groupId}", or has no transform to write to.`,
+          )
+        }
+        continue
+      }
       const t = el.transform
       if (op.axis === 'h') t.flipH = !t.flipH
       else t.flipV = !t.flipV

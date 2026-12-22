@@ -6,6 +6,7 @@
  * engine over a fake worker.
  */
 import type { EngineCore } from './core'
+import { OfflineOcrError } from './ocr'
 import type { PictureOps } from './picture'
 import {
   isOutOfMemory,
@@ -17,7 +18,7 @@ import {
   type PictureResult,
   type ToWorker,
 } from './protocol'
-import type { ToolFile, ToolResultFile } from './types'
+import type { OcrPageCallbackResult, OcrPageRender, ToolFile, ToolResultFile } from './types'
 
 /** The parts of a worker's global scope this uses */
 export interface HostScope {
@@ -46,6 +47,8 @@ function failureFor(message: ToWorker, outOfMemory: boolean): JobResult | null {
       return { kind: 'run', result: { ok: false, reason } }
     case 'blank':
       return { kind: 'blank', result: { ok: false, reason } }
+    case 'ocr-scan':
+      return { kind: 'ocr-scan', result: { ok: false, reason } }
     case 'zip':
       return { kind: 'zip', result: { ok: false, outOfMemory } }
     default:
@@ -60,6 +63,7 @@ export function serveEngine(
 ): void {
   const inputs = new Map<string, Waiter<Uint8Array>>()
   const pictureCalls = new Map<number, Waiter<PictureResult>>()
+  const ocrPageCalls = new Map<number, Waiter<OcrPageCallbackResult>>()
   let nextCall = 1
 
   const post = (message: FromWorker, transfer: Transferable[] = []) =>
@@ -151,6 +155,39 @@ export function serveEngine(
           kind: 'blank',
           result: await core.findBlankPages(message.bytes, progressOf(message.job)),
         }
+      case 'ocr-scan': {
+        const onRenderedPage = (page: OcrPageRender): Promise<void> =>
+          new Promise<void>((resolve, reject) => {
+            const call = nextCall++
+            const sent = transferable(page.imageBytes)
+            ocrPageCalls.set(call, {
+              resolve: (ans) => {
+                if (ans.ok) resolve()
+                else if (ans.reason === 'offline-ocr') reject(new OfflineOcrError())
+                else reject(new Error('ocr page callback failed'))
+              },
+              reject,
+            })
+            post(
+              {
+                type: 'ocr-page',
+                job: message.job,
+                call,
+                page: { ...page, imageBytes: sent.bytes },
+              },
+              sent.transfer,
+            )
+          })
+        return {
+          kind: 'ocr-scan',
+          result: await core.scanForOcr(
+            message.bytes,
+            message.options,
+            onRenderedPage,
+            progressOf(message.job),
+          ),
+        }
+      }
       case 'zip':
         return {
           kind: 'zip',
@@ -183,6 +220,11 @@ export function serveEngine(
       case 'picture-done': {
         pictureCalls.get(message.call)?.resolve(message.result)
         pictureCalls.delete(message.call)
+        return
+      }
+      case 'ocr-page-done': {
+        ocrPageCalls.get(message.call)?.resolve(message.result)
+        ocrPageCalls.delete(message.call)
         return
       }
       default: {

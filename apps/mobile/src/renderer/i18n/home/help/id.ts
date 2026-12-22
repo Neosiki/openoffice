@@ -60,6 +60,36 @@ export const id = {
   homeHelpAiBody3:
     'Konten dikirim ke layanan AI pilihan Anda hanya saat Anda meminta sesuatu kepada AI. Matikan AI lagi dan semua tombol AI menghilang. Di dokumen Word, PPT, buku EPUB, dan peta pikiran, AI membaca dan menjawab, tetapi belum bisa mengubah dokumennya.',
 
+  homeHelpInkTitle: 'Tulisan tangan di PDF',
+  homeHelpInkBody1:
+    'Ketuk [Edit] pada PDF dan bilah tulis muncul. Di tablet atau jendela selebar 600 px atau lebih, bilah ini berupa satu baris di atas; di ponsel, bilah ini ada di bawah. Alat yang tidak muat di bilah ponsel ada di [Alat lainnya].',
+  homeHelpInkBody2:
+    'Ada dua pena: [Pena tinta] dan [Pulpen]. Pena tinta makin tebal makin kuat Anda menekan; pulpen selalu menulis dengan ketebalan yang sama. Bilah punya empat slot pena, masing-masing berisi jenis, warna, dan ketebalan. Ketuk lagi slot yang dipilih untuk membuka jendelanya; perubahan di sana tersimpan di slot itu.',
+  homeHelpInkBody3:
+    '[Stabilo tangan] menarik garis tembus pandang di mana saja, tanpa mengikuti teks. Ketuk lagi untuk memilih warna dan ketebalan; pilihan tersimpan di perangkat ini. [Stabilo teks] mewarnai teks dokumen.',
+  homeHelpInkBody4:
+    'Ketuk lagi [Penghapus] untuk memilih cara dan apa yang dihapus. [Goresan utuh] (bawaan) menghapus setiap goresan yang tersentuh; [Sebagian] hanya menghapus bagian yang tersentuh. Pilih [Semua], [Pena saja], atau [Stabilo saja].',
+  homeHelpInkBody5:
+    'Penghapus tidak pernah menghapus catatan, kotak teks, tanda tangan, tautan, kolom formulir, atau isi asli halaman. Sorotan yang punya catatan juga dilewati; ketuk sorotan itu untuk menghapusnya. Jika pena Anda punya tombol samping, pena menjadi penghapus selama tombol ditahan.',
+  homeHelpInkBody6:
+    'Lingkari tulisan dengan [Laso] untuk memilihnya. Seret pilihan untuk memindahkan, dan pakai pegangannya untuk mengubah ukuran atau memutar. Menunya mengubah warna dan ketebalan, serta punya Salin, Potong, Tempel, dan Hapus.',
+  homeHelpInkBody7:
+    'Saat [Kotak teks] aktif, ketuk tempat kosong untuk menambahkan kotak teks anotasi. Seret kotak untuk memindahkannya dan ketuk untuk mengeditnya. Mengetuk teks dokumen akan mengedit teks itu di tempat. Kotak teks menerima aksara Korea, huruf Latin dasar, dan angka; karakter lain ditolak saat Anda selesai mengetik.',
+  homeHelpInkBody8:
+    '[Menulis diperbesar] di bilah membuka jalur tulis besar untuk sebuah kotak di halaman; ketuk lagi untuk menutupnya. Yang Anda tulis di sana masuk ke kotak dalam ukuran kecil, dan [Tempat berikutnya] berpindah ke tempat Anda melanjutkan.',
+  homeHelpInkBody9:
+    '[Bentuk] menggambar bentuk yang terakhir Anda pakai (awalnya persegi); ketuk lagi untuk memilih persegi, lingkaran, garis, atau panah. Di [Menu pena], aktifkan [Rapikan bentuk] agar bentuk yang digambar dirapikan saat Anda berhenti sejenak di akhir. Aktifkan [Urungkan dengan ketukan jari] untuk mengurungkan dengan ketukan dua jari dan mengulang dengan tiga jari.',
+  homeHelpInkBody10:
+    'Anda juga bisa menulis di mode baca: tempelkan pena ke halaman dan pena langsung menulis dengan pena atau stabilo terakhir. Jari tetap untuk menggulir dan memperbesar. Tekanan singkat pena membuka tautan atau mulai mengisi kolom formulir; tekanan lama memilih teks. Dokumen yang ditandatangani dengan sertifikat tidak bisa langsung ditulisi; ketuk [Edit] dulu.',
+  homeHelpInkBody11:
+    '[⋯] > [Atur halaman] > [Tambah margin] memberi ruang tulis di kanan atau bawah halaman, dalam tiga ukuran ([Sempit], [Sedang], [Lebar]), untuk [Halaman ini] atau [Semua halaman]. [Hapus margin] bertanya dulu jika ada sesuatu di margin.',
+  homeHelpInkBody12:
+    '[Atur halaman] > [Sisipkan halaman catatan sesudahnya] menambahkan halaman berukuran sama setelah halaman saat ini, dengan kertas [Kosong], [Bergaris], atau [Berpetak]. Halaman itu langsung terlihat dan langsung bisa ditulisi.',
+  homeHelpInkBody13:
+    'Tulisan tangan disimpan ke file saat Anda mengetuk [Selesai]. Tulisan dari aplikasi lain juga bisa diedit, tetapi setelah warna atau ketebalan diubah atau dihapus sebagian, tulisan digambar ulang dan bisa tampak sedikit berbeda.',
+  homeHelpInkBody14:
+    'Untuk berpindah dengan melihat gambar kecil halaman, ketuk [Pratinjau halaman]. Di jendela selebar 840 px atau lebih, ini berupa tombol di bagian atas, dan gambarnya tetap terbuka di samping dokumen selagi Anda membaca dan menulis. Di layar yang lebih sempit, letaknya di [⋯]. Tulisan tangan yang belum disimpan juga tampak di gambar.',
+
   homeHelpFeedbackTitle: 'Kirim masukan',
   homeHelpFeedbackBody:
     'Survei terbuka di peramban. Detail di bawah disalin ke papan klip agar Anda dapat menempelkannya ke survei. Aplikasi tidak mengirim apa pun sendiri, dan isi dokumen tidak pernah disertakan.',

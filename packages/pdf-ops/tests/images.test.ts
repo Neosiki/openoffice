@@ -14,6 +14,7 @@ import {
   readImageInfo,
   type ImagesToPdfOptions,
 } from '../src/images'
+import { PAPER_POINTS } from '../src/tool-rules'
 
 const FIXED_NOW = new Date('2026-01-02T03:04:05Z')
 
@@ -106,6 +107,7 @@ const OPTIONS: [string, ImagesToPdfOptions][] = [
   ['each page the size of its picture', { paper: null, marginPt: 0 }],
   ['A4 without a margin', { paper: A4, marginPt: 0 }],
   ['A4 with a margin', { paper: A4, marginPt: 36 }],
+  ['B5 without a margin', { paper: PAPER_POINTS.B5, marginPt: 0 }],
   ['Letter with a margin larger than a quarter page', { paper: LETTER, marginPt: 400 }],
   ['A4 with a negative margin', { paper: A4, marginPt: -10 }],
 ]
@@ -154,6 +156,19 @@ describe('imagesToPdfFrom', () => {
     const all = await imagesToPdfBytes([], options)
     const streamed = await imagesToPdfFrom(oneByOne([]), options)
     expect(Buffer.from(streamed).equals(Buffer.from(all))).toBe(true)
+  })
+
+  it('writes 516x729pt JIS B5 pages (portrait and landscape) identically across both APIs', async () => {
+    const pictures = [png(30, 90), png(90, 30)]
+    const options: ImagesToPdfOptions = { paper: PAPER_POINTS.B5, marginPt: 0 }
+    const all = await imagesToPdfBytes(pictures, options)
+    const streamed = await imagesToPdfFrom(oneByOne(pictures), options)
+    expect(Buffer.from(streamed).equals(Buffer.from(all))).toBe(true)
+    const doc = await PDFDocument.load(streamed)
+    expect(doc.getPages().map((p) => [p.getWidth(), p.getHeight()])).toEqual([
+      [516, 729],
+      [729, 516],
+    ])
   })
 
   it('asks for the next picture only after the one before is in, and stops at one it cannot read', async () => {

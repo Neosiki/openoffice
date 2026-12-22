@@ -5,6 +5,7 @@ import './pdfView.css'
 import {
   useCallback,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -20,8 +21,10 @@ import type { SearchMatch } from '../../../../../../pdf/src/renderer/search'
 import { translateMobile, type MobileStringKey } from '../../../i18n/strings'
 import { useKeepScreenOn } from '../../../home/keepScreenOn'
 import { Button, EmptyState, FloatingFreeze, PageIndicator, iconPx } from '../../../ds'
+import { HomePageGridIcon } from '../../../components/icons/home'
 import { useBackLayer } from '../../../shell/backStack'
 import { EditorShell, type EditorQuickActionItem } from '../../../shell/EditorShell'
+import { useViewportLayout } from '../../../shell/useViewportLayout'
 import type { EditorDocument, EditorHost, EditorWorkspaceProps } from '../../editorKind'
 import { IconPdfGoToPage, IconPdfLock, IconPdfOutline, IconPdfSearch } from './icons'
 import type { PdfOpenedDocument } from './model'
@@ -34,11 +37,21 @@ import {
   PdfViewer,
   type PdfPageHits,
   type PdfPageOverlayContext,
+  type PdfPenDirect,
   type PdfViewerHandle,
   type PdfViewState,
 } from './PdfViewer'
+import type { PageGrowth } from './pageGrowth'
+import { writingOnPages } from './pagePresses'
+import { AnnotationMode } from './pdfjs'
+import type { PdfPageSlots } from './pendingPages'
 import type { PdfReadOnlyReason } from './readOnly'
 import type { PdfSelectionOptions } from './PdfTextSelection'
+import { shownPageGeom } from './shownPage'
+import type { PdfPageMarks, PdfPageNote } from './thumbs/pageMarks'
+import { createPagePanelOpen } from './thumbs/pagePanelPref'
+import { PdfPageThumbPanel, PdfPageThumbSheet } from './thumbs/PdfPageThumbs'
+import type { ThumbSource } from './thumbs/thumbDrawer'
 
 /** What the Workspace hands an extension (edit mode, features) on every render. */
 export interface PdfWorkspaceContext {
@@ -66,12 +79,28 @@ export interface PdfWorkspaceChrome {
   readonly stageExtras?: ReactNode
   /** Drawn inside each page box, over the bitmap, links and search hits. */
   readonly renderPageOverlay?: (page: PdfPageOverlayContext) => ReactNode
+  /** A page whose overlay stays wherever the view goes, by 0-based page (see PdfViewer). */
+  readonly keepPage?: number
   /** Unsaved page rotations (clockwise degrees) by 0-based page. */
   readonly rotationDeltas?: ReadonlyMap<number, number>
+  /** Unsaved page margins by 0-based page (spec S11; see PdfViewer). */
+  readonly pageGrowth?: ReadonlyMap<number, PageGrowth>
+  /** Pages added while editing and where they show (spec S11 "note pages"; see PdfViewer). */
+  readonly pageSlots?: PdfPageSlots
   /** PDF.js annotation mode of the page bitmaps (see PdfPageCanvas). */
   readonly annotationMode?: number
+  /** Saved annotations to leave out of each page's bitmap, by 0-based page (see PdfPageCanvas). */
+  readonly hiddenAnnotIds?: ReadonlyMap<number, readonly string[]>
   readonly hideFastScrollbar?: boolean
   readonly textSelection?: Omit<PdfSelectionOptions, 'lang'>
+  /** View mode: a pen on a page writes at once (spec S4); left out, a pen scrolls like a finger. */
+  readonly penDirect?: PdfPenDirect
+  /** A pen is writing right now (palm rejection; see PdfViewer). */
+  readonly penDown?: () => boolean
+  /** The unsaved work over the page bitmaps, for the page previews. */
+  readonly pageMarks?: PdfPageMarks
+  /** What the previews say of pages about to go or to move, by original index. */
+  readonly pageNotes?: ReadonlyMap<number, PdfPageNote>
 }
 
 export interface PdfDocumentOptions {
@@ -230,6 +259,27 @@ export function startPdfDocument(
       enterEdit: frame.onEnterEdit,
     })
 
+    // the page previews: a docked panel on wide windows, a sheet on narrow ones
+    const { isTablet } = useViewportLayout()
+    const penDownRef = useRef(chrome.penDown)
+    penDownRef.current = chrome.penDown
+    // it moves the pages: not under a stroke (a hand resting on its button)
+    const [panelOpen] = useState(() =>
+      createPagePanelOpen(() => writingOnPages(penDownRef.current)),
+    )
+    const [thumbSheetOpen, setThumbSheetOpen] = useState(false)
+    const closeThumbSheet = useCallback(() => setThumbSheetOpen(false), [])
+    useLayoutEffect(() => {
+      if (!thumbSheetOpen || !isTablet) return
+      // turned or widened with the sheet open: the panel goes on from there
+      setThumbSheetOpen(false)
+      panelOpen.takeOver()
+    }, [isTablet, panelOpen, thumbSheetOpen])
+    const goToPage = useCallback(
+      (pageIndex: number) => viewerRef.current?.scrollToPage(pageIndex),
+      [],
+    )
+
     const goToDest = useCallback(
       async (dest: unknown) => {
         const index = await resolveDestPageIndex(model.proxy, dest)
@@ -306,6 +356,14 @@ export function startPdfDocument(
           icon: <IconPdfGoToPage size={iconPx('m')} />,
           onPress: () => setGoToOpen(true),
         },
+        {
+          id: 'pdfPageThumbs',
+          label: t('homePageThumbnails'),
+          icon: <HomePageGridIcon size={iconPx('m')} />,
+          // wide windows have the panel's button in the header
+          only: 'narrow',
+          onPress: () => setThumbSheetOpen(true),
+        },
         ...(chrome.moreItems ?? []),
       ],
       [t, chrome.moreItems],
@@ -324,7 +382,51 @@ export function startPdfDocument(
       [t, fitToWidth, fitted],
     )
 
-    const pageCount = model.pages.length
+    // the indicator and Go to page count the pages shown, added ones included
+    const shownOrder = chrome.pageSlots?.order
+    const pageCount = shownOrder?.length ?? model.pages.length
+    const shownPage = shownOrder ? Math.max(0, shownOrder.indexOf(currentPage)) : currentPage
+    const documentPages = model.pages.length
+    const thumbOrder = useMemo(
+      () => shownOrder ?? Array.from({ length: documentPages }, (_, i) => i),
+      [shownOrder, documentPages],
+    )
+    const { rotationDeltas, pageGrowth, pageSlots, hiddenAnnotIds, annotationMode, pageMarks } =
+      chrome
+    // pages were added, taken out or put in another order: the next file numbers them anew
+    const renumbers = pageSlots !== undefined || chrome.pageNotes !== undefined
+    const thumbSource = useMemo((): ThumbSource => {
+      const pending = pageSlots?.pending
+      return {
+        doc: model.proxy,
+        pageCount: model.pages.length,
+        geomOf: (i) => shownPageGeom(model, i, { rotationDeltas, pageGrowth, pending }),
+        paperOf: (i) => {
+          const added = pending?.get(i)
+          return added ? { paper: added.paper } : null
+        },
+        broken: (i) => model.failedPages.has(i + 1),
+        annotationMode: annotationMode ?? AnnotationMode.ENABLE,
+        hiddenAnnotIds,
+        renumbers,
+        marks: pageMarks,
+        penDown: () => penDownRef.current?.() ?? false,
+        onScreen: (i) => {
+          const shown = viewerRef.current?.getRenderWindow()
+          const at = pageSlots ? pageSlots.order.indexOf(i) : i
+          return shown ? at >= shown.first && at <= shown.last : false
+        },
+      }
+    }, [
+      model,
+      rotationDeltas,
+      pageGrowth,
+      pageSlots,
+      renumbers,
+      hiddenAnnotIds,
+      annotationMode,
+      pageMarks,
+    ])
     if (lost) {
       return (
         <EditorShell
@@ -364,6 +466,27 @@ export function startPdfDocument(
         moreItems={moreItems}
         viewTools={viewTools}
         onFitToWidth={fitToWidth}
+        startPanel={
+          pageCount > 0
+            ? {
+                label: t('homePageThumbnails'),
+                icon: <HomePageGridIcon size={iconPx('m')} />,
+                open: panelOpen,
+                testId: 'pdf-page-panel-toggle',
+                content: (
+                  <PdfPageThumbPanel
+                    source={thumbSource}
+                    order={thumbOrder}
+                    current={shownPage}
+                    notes={chrome.pageNotes}
+                    t={t}
+                    onPick={goToPage}
+                    penDown={chrome.penDown}
+                  />
+                ),
+              }
+            : undefined
+        }
       >
         <div className="m-pdf-stage" data-testid="pdf-stage">
           {model.readOnlyReason !== null && (
@@ -396,16 +519,30 @@ export function startPdfDocument(
             onOpenExternalUrl={handleOpenExternalUrl}
             hits={hits ?? undefined}
             rotationDeltas={chrome.rotationDeltas}
+            pageGrowth={chrome.pageGrowth}
+            pageSlots={chrome.pageSlots}
             annotationMode={chrome.annotationMode}
+            hiddenAnnotIds={chrome.hiddenAnnotIds}
             hideFastScrollbar={chrome.hideFastScrollbar}
             renderPageOverlay={chrome.renderPageOverlay}
-            textSelection={{ enabled: true, modeKey: mode, ...chrome.textSelection, lang }}
+            keepPage={chrome.keepPage}
+            penDirect={mode === 'view' ? chrome.penDirect : undefined}
+            penDown={chrome.penDown}
+            textSelection={{
+              enabled: true,
+              modeKey: mode,
+              // view mode: a pen held still on text picks it, as a finger does (spec S4)
+              pen: mode === 'view',
+              onPenHold: mode === 'view' ? chrome.penDirect?.holdResult : undefined,
+              ...chrome.textSelection,
+              lang,
+            }}
             labels={labels}
           />
           {pageCount > 0 && chrome.showDefaultEditToolbar !== false && (
             <PageIndicator
-              text={`${currentPage + 1} / ${pageCount}`}
-              label={t('pdfViewPageIndicator', { page: currentPage + 1, count: pageCount })}
+              text={`${shownPage + 1} / ${pageCount}`}
+              label={t('pdfViewPageIndicator', { page: shownPage + 1, count: pageCount })}
               onPress={() => setGoToOpen(true)}
               testId="pdf-page-chip"
             />
@@ -423,10 +560,20 @@ export function startPdfDocument(
         <PdfGoToPageSheet
           open={goToOpen}
           pageCount={pageCount}
-          currentPage={currentPage}
+          currentPage={shownPage}
           t={t}
-          onGo={(index) => viewerRef.current?.scrollToPage(index)}
+          onGo={(index) => viewerRef.current?.scrollToPage(shownOrder?.[index] ?? index)}
           onClose={() => setGoToOpen(false)}
+        />
+        <PdfPageThumbSheet
+          open={thumbSheetOpen && !isTablet}
+          source={thumbSource}
+          order={thumbOrder}
+          current={shownPage}
+          notes={chrome.pageNotes}
+          t={t}
+          onPick={goToPage}
+          onClose={closeThumbSheet}
         />
       </EditorShell>
     )

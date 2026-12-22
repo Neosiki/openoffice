@@ -1,6 +1,7 @@
-// The drawing layer of one page: shows the page's pending strokes and shapes, and
-// while the [Pen] tool is on it turns pointers into drawings (or erases them) by the
-// pen/finger rule of penInput.ts.
+// The shape layer of one page: shows the page's pending shapes (pen strokes are painted by the
+// ink layer's canvas, features/ink/layer), and while a tool module hands it the page
+// (`legacyDraw`: the shape of the bar's [Shapes]) it turns pointers into drawings (or
+// erases them) by the pen/finger rule of penInput.ts.
 import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react'
 import { pdfToView, viewToPdf } from '../../../../../../../pdf/src/renderer/annotations'
 import type { PageGeom } from '../../../../../../../pdf/src/renderer/annotations'
@@ -14,7 +15,7 @@ import {
   type StrokeBuilder,
   type StrokeStyle,
 } from './drawGeometry'
-import type { PenInputRouter } from '../../../shared/penInput'
+import { claimFinger, isPenEraserSignal, type PenInputRouter } from '../../../shared/penInput'
 
 /** How far (CSS px) from a stroke the eraser still catches it: a fingertip is wider than a pen tip. */
 const ERASE_TOLERANCE_TOUCH = 14
@@ -56,6 +57,8 @@ function view(geom: PageGeom, scale: number, x: number, y: number): [number, num
 /** The same picture the PC `DrawLayer` draws for a pending stroke or shape. */
 function DrawingShape({ d, geom, scale }: { d: DrawingInput; geom: PageGeom; scale: number }) {
   if (d.kind === 'note' || d.kind === 'link' || d.kind === 'image') return null
+  // annotation text boxes are drawn by the text-box tool (spec S9), not this layer
+  if (d.kind === 'freetext') return null
   const stroke = cssRgb(d.color)
   if (d.kind === 'caret') {
     const [vx, vy] = view(geom, scale, d.point[0], d.point[1])
@@ -181,7 +184,11 @@ export function DrawPageLayer({
   const gestureRef = useRef<Gesture | null>(null)
   const [live, setLive] = useState<DrawingInput | null>(null)
 
+  /** Ends the claim of the finger that draws, if one does. */
+  const releaseRef = useRef<(() => void) | null>(null)
   const cancelGesture = () => {
+    releaseRef.current?.()
+    releaseRef.current = null
     gestureRef.current = null
     setLive(null)
   }
@@ -231,14 +238,24 @@ export function DrawPageLayer({
 
   const onPointerDown = (e: ReactPointerEvent<SVGSVGElement>) => {
     if (!active) return
-    if (e.pointerType !== 'touch' && e.button !== 0) return
-    const decision = router.down(e.pointerId, e.pointerType)
+    // the main button only, except a pen's side button / eraser end (it erases, spec S4)
+    if (e.pointerType !== 'touch' && e.button !== 0 && !isPenEraserSignal(e)) return
+    const decision = router.down(e.pointerId, e.pointerType, {
+      button: e.button,
+      buttons: e.buttons,
+    })
     if (decision.abortLive) cancelGesture()
     if (decision.route === 'pass') return
     e.preventDefault()
     if (decision.route === 'block') return
+    if (e.pointerType === 'touch') {
+      // a second finger may land on another page, or between two: the shape goes all the same
+      const release = claimFinger(e.pointerId, cancelGesture)
+      if (!release) return
+      releaseRef.current = release
+    }
     e.currentTarget.setPointerCapture?.(e.pointerId)
-    if (tool === 'eraser') {
+    if (tool === 'eraser' || decision.eraser === true) {
       eraseSeq += 1
       const gesture: Gesture = {
         kind: 'erase',
@@ -303,7 +320,8 @@ export function DrawPageLayer({
     >
       {drawings.map((d) => (
         <g key={d.id} data-drawing-id={d.id}>
-          <DrawingShape d={d.input} geom={geom} scale={scale} />
+          {/* pen strokes are painted by the ink layer's page canvas (features/ink/layer) */}
+          {d.input.kind !== 'ink' && <DrawingShape d={d.input} geom={geom} scale={scale} />}
         </g>
       ))}
       {live && <DrawingShape d={live} geom={geom} scale={scale} />}

@@ -1,4 +1,5 @@
 import type { DrawingInput, MarkupType } from '../shared/ipc'
+import { isLockedAnnot } from '../shared/saved-annots'
 
 /** pdf.js AnnotationType.TEXT (sticky-note comments) */
 export const PDFJS_ANNOT_TEXT = 1
@@ -31,6 +32,8 @@ export interface SavedNoteAnnot {
   timeMs: number | null
   /** Parent note object number (/IRT); null = thread root */
   inReplyTo: number | null
+  /** isLockedAnnot (shared/saved-annots.ts): the edit ops refuse it; replies are allowed */
+  locked?: true
 }
 
 /** One comment in a thread: either saved in the file or pending in this session */
@@ -46,6 +49,8 @@ export interface NoteThreadItem {
   color: [number, number, number] | null
   at: [number, number]
   replies: NoteThreadItem[]
+  /** A pending memo's markup (NoteInput `memoOf`) */
+  memoOf?: string
 }
 
 export const savedNoteKey = (objNum: number): string => `S${objNum}`
@@ -111,6 +116,8 @@ export interface PdfJsAnnotData {
   inReplyTo?: string | null
   replyType?: string
   hidden?: boolean
+  /** /F */
+  annotationFlags?: number
 }
 
 /**
@@ -142,6 +149,7 @@ export function toSavedNote(a: PdfJsAnnotData, pageIndex: number): SavedNoteAnno
     contents,
     timeMs: parsePdfDate(a.creationDate) ?? parsePdfDate(a.modificationDate),
     inReplyTo: parent ? Number(parent[1]) : null,
+    ...(isLockedAnnot(a.annotationFlags) ? { locked: true } : {}),
   }
 }
 
@@ -224,6 +232,7 @@ export function buildNoteThreads(
       color: p.input.color,
       at: p.input.at,
       replies: [],
+      ...(p.input.memoOf ? { memoOf: p.input.memoOf } : {}),
     })
   }
   for (const p of pending) {
@@ -303,6 +312,10 @@ export function threadSubtree(item: NoteThreadItem): {
   }
   return { saved, pendingIds }
 }
+
+/** Something in the item's subtree is locked in the file, so its cascade delete is refused */
+export const threadHasLocked = (item: NoteThreadItem): boolean =>
+  threadSubtree(item).saved.some((a) => a.locked)
 
 /** Find the root whose subtree contains `key`; null when the key is gone */
 export function findThreadRoot(roots: NoteThreadItem[], key: string): NoteThreadItem | null {

@@ -57,6 +57,36 @@ export const en = {
   homeHelpAiBody3:
     'Content goes to the AI service you chose only when you ask the AI for something. Turn AI off again and every AI button disappears. In Word, PPT, EPUB books and mind maps, the AI reads and answers but cannot change the document yet.',
 
+  homeHelpInkTitle: 'Handwriting on PDFs',
+  homeHelpInkBody1:
+    'Tap [Edit] on a PDF and the handwriting bar appears. On a tablet or any window 600px wide or wider it is one row at the top; on a phone it is the bottom bar. Tools that do not fit in the phone bar are behind [More tools].',
+  homeHelpInkBody2:
+    'There are two pens: [Fountain pen] and [Ballpoint]. The fountain pen gets thicker the harder you press; the ballpoint always writes at the same width. The bar has four pen slots, each holding a pen type, color and width. Tap the chosen slot again to open its window; what you change there stays in that slot.',
+  homeHelpInkBody3:
+    "[Hand highlighter] draws a see-through line by hand, wherever you like. Tap it again to choose its color and width; your choice stays on this device. [Text highlighter] colors the document's text.",
+  homeHelpInkBody4:
+    'Tap [Eraser] again to choose how and what it erases. [Whole strokes] (the default) removes every stroke it touches; [Parts] removes only where it touches. Choose [Everything], [Pens only] or [Highlighters only].',
+  homeHelpInkBody5:
+    "The eraser never removes notes, text boxes, signatures, links, form fields or the page's own content. It also skips highlights that have a note; tap those to remove them. If your pen has a side button, it works as the eraser while you hold the button.",
+  homeHelpInkBody6:
+    'Draw around handwriting with [Lasso] to select it. Drag the selection to move it, and use its handles to resize or rotate it. Its menu changes the color and width, and has Copy, Cut, Paste and Delete.',
+  homeHelpInkBody7:
+    "With [Text box] on, tap an empty spot to add an annotation text box. Drag a box to move it and tap it to edit it. Tapping the document's own text edits that text in place. A text box takes Korean, basic Latin letters and digits; other characters are refused when you finish typing.",
+  homeHelpInkBody8:
+    '[Zoom writing] on the bar opens a large writing strip for a box on the page; tap it again to close it. What you write there goes into the box at a smaller size, and [Next spot] moves on to where you continue.',
+  homeHelpInkBody9:
+    '[Shapes] draws the shape you used last (a rectangle at first); tap it again to choose a rectangle, circle, line or arrow. In the [Pen menu], turn on [Shape snap] and a shape you draw is straightened when you pause at the end. Turn on [Undo with finger taps] to undo with a two-finger tap and redo with a three-finger tap.',
+  homeHelpInkBody10:
+    'You can write in reading mode too: put the pen on a page and it writes with your last pen or highlighter. Fingers still scroll and zoom. A short pen press on a link opens it, and on a form field starts filling it in; a long press selects text. Documents signed with a certificate are not written on directly; tap [Edit] first.',
+  homeHelpInkBody11:
+    '[⋯] > [Organize pages] > [Add margin] makes room to write on the right or at the bottom of a page, in three steps ([Narrow], [Medium], [Wide]), on [This page] or [All pages]. [Remove margin] asks first if something is written in the margin.',
+  homeHelpInkBody12:
+    '[Organize pages] > [Insert note page after] adds a page of the same size after the current one, on [Blank], [Lined] or [Grid] paper. The new page shows up and takes writing right away.',
+  homeHelpInkBody13:
+    'Handwriting is saved to the file when you tap [Done]. Handwriting from other apps can be edited too, but after a color or width change or a partial erase it is redrawn and may look slightly different.',
+  homeHelpInkBody14:
+    'To move around by small pictures of the pages, tap [Page thumbnails]. In a window 840px wide or wider it is a button at the top, and the pictures stay open beside the document while you read and write. On a narrower screen it is in [⋯]. Handwriting you have not saved yet shows in the pictures too.',
+
   homeHelpFeedbackTitle: 'Send feedback',
   homeHelpFeedbackBody:
     'The survey opens in your browser. The details below are copied to the clipboard so you can paste them into the survey. The app sends nothing itself, and document contents are never included.',

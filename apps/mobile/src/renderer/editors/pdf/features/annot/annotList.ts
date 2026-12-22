@@ -1,15 +1,21 @@
-// The annotation list (spec 3.7): highlights, underlines, squiggles, strikeouts and
-// notes, saved or pending, anyone's. Pen drawings, shapes, text boxes, signatures and
-// form fields are not listed; nothing on a page marked for deletion shows. Rows run in
-// page order, top to bottom within a page; a linked highlight + note is one row.
-import type { MarkupType } from '../../../../../../../pdf/src/shared/ipc'
+// The annotation list (spec 3.7, ink spec S15): highlights, underlines, squiggles,
+// strikeouts, notes and text boxes (FreeText), saved or pending, anyone's. Pen drawings
+// (hand highlighter strokes included), shapes, signatures and form fields are not
+// listed; nothing on a page marked for deletion shows. Rows run in page order, top to
+// bottom within a page; a linked highlight + note is one row.
+import type { DrawingInput, MarkupType } from '../../../../../../../pdf/src/shared/ipc'
 import {
   loadSavedAnnots,
   type PageSavedAnnots,
 } from '../../../../../../../pdf/src/renderer/annotation-catalog'
 import { quadToRect } from '../../../../../../../pdf/src/renderer/annotations'
 import type { NoteThreadItem } from '../../../../../../../pdf/src/renderer/note-threads'
+import {
+  savedAnnotKey,
+  type SavedDrawnAnnot,
+} from '../../../../../../../pdf/src/renderer/edit-state'
 import type { Rgb } from '../../../../../../../pdf/src/renderer/selection-colors'
+import { isLockedAnnot } from '../../../../../../../pdf/src/shared/saved-annots'
 import type { EditSnapshot, Op } from '../../edit/types'
 import type { PdfOpenedDocument } from '../../view'
 import {
@@ -32,15 +38,34 @@ export interface AnnotListPage {
   readonly runs: readonly TextRun[] | undefined
   /** /T of the saved annotations by object number (markups have none in PageSavedAnnots). */
   readonly authors: ReadonlyMap<number, string>
+  /** The saved text boxes (FreeText) of the page; undefined reads as none. */
+  readonly freeTexts?: readonly SavedFreeTextItem[]
 }
 
+/** A text box saved in the file, as the list reads it from PDF.js. */
+export interface SavedFreeTextItem {
+  /** What a delete needs to find it again at save time (contents = /Contents). */
+  readonly annot: SavedDrawnAnnot & { readonly type: 'freetext'; readonly contents: string }
+  /** The text color (/DA), when PDF.js reads one. */
+  readonly color?: Rgb
+}
+
+/** A text box not saved yet (a pending `freetext` drawing). */
+type PendingFreeText = Extract<DrawingInput, { kind: 'freetext' }>
+
 export interface AnnotListRow {
-  /** Stable key: 'm:S<objNum>' / 'm:P<id>' for markups, 'n:<thread key>' for notes. */
+  /**
+   * Stable key: 'm:S<objNum>' / 'm:P<id>' for markups, 'n:<thread key>' for notes,
+   * 'f:S<objNum>' / 'f:P<drawing id>' for text boxes.
+   */
   readonly id: string
   readonly pageIndex: number
-  readonly kind: MarkupType | 'note'
+  readonly kind: MarkupType | 'note' | 'freetext'
   readonly color: Rgb
-  /** The marked text; null for notes, area highlights and pages whose text is not read. */
+  /**
+   * The marked text, or a text box's first line; null for notes, area highlights,
+   * pages whose text is not read and empty text boxes.
+   */
   readonly text: string | null
   /** A one-quad highlight over no text: shown as a picture area. */
   readonly area: boolean
@@ -57,6 +82,10 @@ export interface AnnotListRow {
   readonly note?: NoteThreadItem
   /** Replies to a commented saved markup (the comment itself lives on the markup). */
   readonly commentReplies?: readonly NoteThreadItem[]
+  /** The text box of the row: saved in the file, or a pending drawing by its id. */
+  readonly freeText?:
+    | { readonly saved: SavedFreeTextItem['annot']; readonly moved: boolean }
+    | { readonly pendingId: string }
 }
 
 export interface AnnotListInput {
@@ -192,7 +221,76 @@ function pageRows(
       note,
     })
   }
+  rows.push(...freeTextRows(edits, pageIndex, page))
   return rows.sort((a, b) => b.rect[3] - a.rect[3] || a.rect[0] - b.rect[0])
+}
+
+/** The first line of a text box that has any text; null when it is blank. */
+export function firstTextLine(text: string): string | null {
+  for (const line of text.split(/\r\n|\r|\n/)) {
+    const shown = line.replace(/\s+/g, ' ').trim()
+    if (shown) return shown
+  }
+  return null
+}
+
+const normRect = (r: readonly number[]): [number, number, number, number] => [
+  Math.min(r[0]!, r[2]!),
+  Math.min(r[1]!, r[3]!),
+  Math.max(r[0]!, r[2]!),
+  Math.max(r[1]!, r[3]!),
+]
+
+/**
+ * The text-box rows of a page: the saved ones no pending delete or rewrite holds (a
+ * pending move shifts the place), then the pending ones (a rewrite's new box among
+ * them).
+ */
+function freeTextRows(
+  edits: EditSnapshot,
+  pageIndex: number,
+  page: AnnotListPage | undefined,
+): AnnotListRow[] {
+  const deleted = new Set(edits.annotDeletes.map((d) => savedAnnotKey(d.annot)))
+  const moves = new Map((edits.annotMoves ?? []).map((m) => [savedAnnotKey(m.annot), m]))
+  const rows: AnnotListRow[] = []
+  for (const item of page?.freeTexts ?? []) {
+    const key = savedAnnotKey(item.annot)
+    if (deleted.has(key)) continue
+    const move = moves.get(key)
+    const [x1, y1, x2, y2] = normRect(item.annot.rect)
+    const dx = move?.dx ?? 0
+    const dy = move?.dy ?? 0
+    const author = nonEmpty(page?.authors.get(item.annot.objNum))
+    rows.push({
+      id: `f:S${item.annot.objNum}`,
+      pageIndex,
+      kind: 'freetext',
+      color: [...(item.color ?? [0, 0, 0])] as Rgb,
+      text: firstTextLine(item.annot.contents),
+      area: false,
+      ...(author ? { author } : {}),
+      linked: false,
+      rect: [x1 + dx, y1 + dy, x2 + dx, y2 + dy],
+      freeText: { saved: item.annot, moved: move !== undefined },
+    })
+  }
+  for (const d of edits.drawings) {
+    if (d.input.kind !== 'freetext' || d.input.pageIndex !== pageIndex) continue
+    const box: PendingFreeText = d.input
+    rows.push({
+      id: `f:P${d.id}`,
+      pageIndex,
+      kind: 'freetext',
+      color: [...box.color] as Rgb,
+      text: firstTextLine(box.text),
+      area: false,
+      linked: false,
+      rect: normRect(box.rect),
+      freeText: { pendingId: d.id },
+    })
+  }
+  return rows
 }
 
 /** The rows of the list, in page order and top to bottom within a page. */
@@ -201,7 +299,9 @@ export function collectAnnotList(input: AnnotListInput): AnnotListRow[] {
   const deleted = input.deletedPages ?? edits.deleted
   const pageSet = new Set<number>(input.pages.keys())
   for (const m of edits.markups) pageSet.add(m.pageIndex)
-  for (const d of edits.drawings) if (d.input.kind === 'note') pageSet.add(d.input.pageIndex)
+  for (const d of edits.drawings) {
+    if (d.input.kind === 'note' || d.input.kind === 'freetext') pageSet.add(d.input.pageIndex)
+  }
   const order = input.pageOrder ?? edits.order
   const rank = new Map<number, number>()
   order?.forEach((p, i) => rank.set(p, i))
@@ -211,8 +311,21 @@ export function collectAnnotList(input: AnnotListInput): AnnotListRow[] {
   return pages.flatMap((p) => pageRows(edits, p, input.pages.get(p)))
 }
 
-/** The ops deleting what a row stands for (a pair or a thread goes whole). */
+/**
+ * The ops deleting what a row stands for (a pair or a thread goes whole). A saved text
+ * box with a pending move drops the move first (one pending change per saved
+ * annotation); a pending one, a rewrite's new box included, is taken out of the edits
+ * (the rewrite's delete then removes the old box alone).
+ */
 export function annotListDeleteOps(row: AnnotListRow): Op[] {
+  if (row.freeText) {
+    if ('pendingId' in row.freeText) return [{ op: 'removeDrawing', id: row.freeText.pendingId }]
+    const annot = row.freeText.saved
+    return [
+      ...(row.freeText.moved ? [{ op: 'clearSavedAnnotMove', annot } as Op] : []),
+      { op: 'deleteSavedAnnot', annot },
+    ]
+  }
   if (row.markup) {
     return [
       ...deleteMarkupOps(row.markup),
@@ -228,6 +341,47 @@ interface PdfJsAuthorData {
   readonly id?: string
   readonly titleObj?: { readonly str?: string } | null
   readonly title?: string
+}
+
+/** The PDF.js annotation fields the text-box reader needs. */
+interface PdfJsFreeTextData {
+  readonly id?: string
+  readonly subtype?: string
+  readonly rect?: readonly number[]
+  readonly hidden?: boolean
+  /** /F */
+  readonly annotationFlags?: number
+  readonly contentsObj?: { readonly str?: string } | null
+  readonly defaultAppearanceData?: { readonly fontColor?: ArrayLike<number> | null } | null
+}
+
+/**
+ * The saved text boxes (FreeText) of a page, from PDF.js `getAnnotations`. Only ones
+ * backed by an object are listed (a delete addresses them by object number); hidden
+ * ones are left out.
+ */
+export function freeTextsOf(annots: readonly unknown[], pageIndex: number): SavedFreeTextItem[] {
+  const out: SavedFreeTextItem[] = []
+  for (const raw of annots) {
+    const a = raw as PdfJsFreeTextData
+    if (a.subtype !== 'FreeText' || a.hidden) continue
+    const objNum = typeof a.id === 'string' ? /^(\d+)R$/.exec(a.id) : null
+    const r = a.rect
+    if (!objNum || !r || r.length !== 4 || !r.every((v) => Number.isFinite(v))) continue
+    const c = a.defaultAppearanceData?.fontColor
+    out.push({
+      annot: {
+        pageIndex,
+        objNum: Number(objNum[1]),
+        type: 'freetext',
+        rect: [r[0]!, r[1]!, r[2]!, r[3]!],
+        contents: a.contentsObj?.str ?? '',
+        ...(isLockedAnnot(a.annotationFlags) ? { locked: true as const } : {}),
+      },
+      ...(c && c.length >= 3 ? { color: [c[0]! / 255, c[1]! / 255, c[2]! / 255] as Rgb } : {}),
+    })
+  }
+  return out
 }
 
 /** /T of each saved annotation of a page by object number, from PDF.js `getAnnotations`. */
@@ -251,7 +405,7 @@ export interface AnnotListLoader {
 
 /**
  * Reads pages for the list lazily, one page at a time: the saved markups and notes
- * (PC `loadSavedAnnots`), the authors, and the text runs. Independent of the
+ * (PC `loadSavedAnnots`), the authors, the saved text boxes, and the text runs. Independent of the
  * highlighter tool's run cache, which drops its runs when the tool goes off.
  */
 export function createAnnotListLoader(proxy: PdfOpenedDocument['proxy']): AnnotListLoader {
@@ -268,6 +422,7 @@ export function createAnnotListLoader(proxy: PdfOpenedDocument['proxy']): AnnotL
           const savedLoad = loadSavedAnnots(proxy, pageIndex)
           let runs: readonly TextRun[] = []
           let authors = new Map<number, string>()
+          let freeTexts: SavedFreeTextItem[] = []
           try {
             const page = await proxy.getPage(pageIndex + 1)
             const [content, annots] = await Promise.all([
@@ -281,10 +436,11 @@ export function createAnnotListLoader(proxy: PdfOpenedDocument['proxy']): AnnotL
               )
             }
             authors = authorsOf(annots as unknown[])
+            freeTexts = freeTextsOf(annots as unknown[], pageIndex)
           } catch {
             // an unreadable page lists its annotations without text or authors
           }
-          const result: AnnotListPage = { saved: await savedLoad, runs, authors }
+          const result: AnnotListPage = { saved: await savedLoad, runs, authors, freeTexts }
           done.set(pageIndex, result)
           return result
         })()

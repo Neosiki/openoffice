@@ -137,7 +137,7 @@ const t = (key: Parameters<typeof translateMobile>[1]) => translateMobile('en', 
 function touch(el: Element, type: string, points: ReadonlyArray<readonly [number, number]>) {
   const event = new Event(type, { bubbles: true, cancelable: true })
   Object.defineProperty(event, 'touches', {
-    value: points.map(([clientX, clientY]) => ({ clientX, clientY })),
+    value: points.map(([clientX, clientY]) => ({ target: el, clientX, clientY })),
   })
   act(() => void el.dispatchEvent(event))
 }

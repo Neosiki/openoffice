@@ -11,6 +11,7 @@ export const ru = {
   pdfAnnotMarkupTitle: 'Цвет пометки',
   pdfAnnotOpenNote: 'Открыть заметку',
   pdfAnnotFailed: 'Не удалось изменить аннотацию.',
+  pdfAnnotLocked: 'Эта пометка заблокирована, изменить её нельзя.',
   pdfAnnotReplyPlaceholder: 'Напишите ответ',
   pdfAnnotSlot: 'Перо {n}: {kind}',
   pdfAnnotSlotSample: 'А',
@@ -21,7 +22,6 @@ export const ru = {
   pdfAnnotAreaKindNotice: 'Места без текста выделяются маркером.',
   pdfAnnotViewActionDropped:
     'Режим правки не включился, поэтому ничего не отмечено. Нажмите ещё раз.',
-  pdfAnnotCloseBar: 'Закрыть',
   pdfAnnotStripLabel: 'Изменить пометку',
   pdfAnnotStripAuthor: 'Пометку добавил(а) {name}',
   pdfAnnotAddNote: 'Добавить заметку',

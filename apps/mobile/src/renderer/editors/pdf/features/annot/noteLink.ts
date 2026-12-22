@@ -3,10 +3,18 @@
 // markup and a Text note; the pair is found again by geometry: a note whose middle
 // lies within the height of a markup's last line (any markup type), to the right of
 // that line. The note sits right of the text on that line, in the page margin, so it
-// never covers the body text.
+// never covers the body text. Finding the pairs again (`findNoteLinks`) lives in the PC
+// renderer (note-links.ts), shared with the PC eraser.
 import type { MarkupInput } from '../../../../../../../pdf/src/shared/ipc'
 import { quadToRect } from '../../../../../../../pdf/src/renderer/annotations'
-import type { NoteThreadItem } from '../../../../../../../pdf/src/renderer/note-threads'
+import {
+  lastLineQuad,
+  markupKey,
+  NOTE_HEIGHT,
+  NOTE_WIDTH,
+  quadsOfMatch,
+  type NoteLink,
+} from '../../../../../../../pdf/src/renderer/note-links'
 import type { Rgb } from '../../../../../../../pdf/src/renderer/selection-colors'
 import type { Op } from '../../edit/types'
 import { deleteMarkupOps, MARKUP_TYPES, type MarkupMatch, type MarkupWorld } from './markupOps'
@@ -14,41 +22,27 @@ import { newNoteOp, noteDeleteOps } from './noteOps'
 import { overlappingMarkups, uncoveredQuads } from './paintPlan'
 import { runPdfPoint, type TextRun } from './textRuns'
 
+export {
+  findNoteLinks,
+  lastLineQuad,
+  markupKey,
+  NOTE_HEIGHT,
+  NOTE_LINK_SLACK_PT,
+  NOTE_WIDTH,
+  type NoteLink,
+} from '../../../../../../../pdf/src/renderer/note-links'
+
 /** The light highlight under a linked note (tunable). */
 export const NOTE_LINK_HIGHLIGHT: Rgb = [1, 0.95, 0.6]
-
-/** A saved note's size (noteOps `noteRect`). */
-export const NOTE_WIDTH = 20
-export const NOTE_HEIGHT = 18
 
 /** Space between the line end and the note, and from the page edge (PDF units). Tunable. */
 export const NOTE_GAP_PT = 4
 export const NOTE_EDGE_INSET_PT = 2
 
-/** How far outside the last line a note may sit and still be linked (PDF units). Tunable. */
-export const NOTE_LINK_SLACK_PT = 6
-
 /** The part of the page geometry the anchor needs (PC PageGeom: width and crop origin). */
 export interface NotePageGeom {
   readonly pw: number
   readonly x0?: number
-}
-
-/** The last line of a markup: the lowest quad, the rightmost one on a tie. */
-export function lastLineQuad(quads: readonly number[][]): number[] | null {
-  let best: number[] | null = null
-  let bestMid = Infinity
-  let bestRight = -Infinity
-  for (const q of quads) {
-    const [, y1, x2, y2] = quadToRect([...q])
-    const mid = (y1 + y2) / 2
-    if (mid < bestMid - 0.5 || (Math.abs(mid - bestMid) <= 0.5 && x2 > bestRight)) {
-      best = q
-      bestMid = mid
-      bestRight = x2
-    }
-  }
-  return best
 }
 
 /**
@@ -115,9 +109,6 @@ export interface LinkedNoteInput {
   readonly noteColor?: Rgb
 }
 
-const quadsOfMatch = (m: MarkupMatch): number[][] =>
-  'pending' in m ? m.pending.quads : m.saved.quads
-
 /**
  * The covering markup a note joins when the selection adds no highlight of its own:
  * one that touches the selection's last line if any, then the one whose last line is
@@ -126,10 +117,10 @@ const quadsOfMatch = (m: MarkupMatch): number[][] =>
 function pairedCover(
   covering: readonly MarkupMatch[],
   selectionLast: readonly number[],
-): number[] | null {
+): { last: number[]; markup: MarkupMatch } | null {
   const [, sy1, , sy2] = quadToRect([...selectionLast])
   const selMid = (sy1 + sy2) / 2
-  let best: number[] | null = null
+  let best: { last: number[]; markup: MarkupMatch } | null = null
   let bestScore = Infinity
   for (const m of covering) {
     const quads = quadsOfMatch(m)
@@ -139,7 +130,7 @@ function pairedCover(
     const [, y1, , y2] = quadToRect([...last])
     const score = (onLastLine ? 0 : 1e6) + Math.abs((y1 + y2) / 2 - selMid)
     if (score < bestScore) {
-      best = last
+      best = { last, markup: m }
       bestScore = score
     }
   }
@@ -167,7 +158,10 @@ export function linkedNoteOps(input: LinkedNoteInput): Op[] {
     overlappingMarkups(input.world, input.pageIndex, type, input.quads),
   )
   const rest = uncoveredQuads(input.quads, covering.flatMap(quadsOfMatch))
-  const anchorLine = (rest.length > 0 ? lastLineQuad(rest) : pairedCover(covering, last)) ?? last
+  const cover = rest.length > 0 ? null : pairedCover(covering, last)
+  const anchorLine = (rest.length > 0 ? lastLineQuad(rest) : cover?.last) ?? last
+  const markupId = `${input.noteId}m`
+  const memoOf = rest.length > 0 ? `p:${markupId}` : cover && markupKey(cover.markup)
   const ops: Op[] = []
   if (rest.length > 0) {
     const markup: MarkupInput = {
@@ -176,7 +170,7 @@ export function linkedNoteOps(input: LinkedNoteInput): Op[] {
       color: [...(input.highlightColor ?? NOTE_LINK_HIGHLIGHT)],
       quads: rest,
     }
-    ops.push({ op: 'addMarkup', markup })
+    ops.push({ op: 'addMarkup', id: markupId, markup })
   }
   ops.push(
     newNoteOp({
@@ -187,59 +181,10 @@ export function linkedNoteOps(input: LinkedNoteInput): Op[] {
       author: input.author,
       now: input.now,
       ...(input.noteColor ? { color: input.noteColor } : {}),
+      ...(memoOf ? { memoOf } : {}),
     }),
   )
   return ops
-}
-
-export interface NoteLink {
-  readonly markup: MarkupMatch
-  /** The note thread's root (its replies belong to the pair too). */
-  readonly note: NoteThreadItem
-}
-
-/** How well a note sits beside a markup's last line; null when it does not. */
-function linkFit(markup: MarkupMatch, note: NoteThreadItem, slack: number): number | null {
-  const last = lastLineQuad(quadsOfMatch(markup))
-  if (!last) return null
-  const [x1, y1, x2, y2] = quadToRect([...last])
-  const [left, top] = note.at
-  const mid = top - NOTE_HEIGHT / 2
-  if (mid < y1 - slack || mid > y2 + slack) return null
-  if (left + NOTE_WIDTH < x2 - slack || left < x1) return null
-  return Math.abs(left - x2) + Math.abs(mid - (y1 + y2) / 2)
-}
-
-/**
- * Markup + note pairs of one page: each note root (a plain note, not a commented
- * markup) is paired with at most one markup of any type (highlight, underline,
- * squiggly, strikeout) and the other way round, closest first.
- */
-export function findNoteLinks(
-  markups: readonly MarkupMatch[],
-  roots: readonly NoteThreadItem[],
-  slack = NOTE_LINK_SLACK_PT,
-): NoteLink[] {
-  const marks = [...markups]
-  const notes = roots.filter((r) => !r.saved || r.saved.type === 'note')
-  const candidates: { m: number; n: number; fit: number }[] = []
-  marks.forEach((markup, m) =>
-    notes.forEach((note, n) => {
-      const fit = linkFit(markup, note, slack)
-      if (fit !== null) candidates.push({ m, n, fit })
-    }),
-  )
-  candidates.sort((a, b) => a.fit - b.fit)
-  const usedM = new Set<number>()
-  const usedN = new Set<number>()
-  const links: NoteLink[] = []
-  for (const c of candidates) {
-    if (usedM.has(c.m) || usedN.has(c.n)) continue
-    usedM.add(c.m)
-    usedN.add(c.n)
-    links.push({ markup: marks[c.m]!, note: notes[c.n]! })
-  }
-  return links
 }
 
 /**

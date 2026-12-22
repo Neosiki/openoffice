@@ -2,6 +2,7 @@ import {
   useCallback,
   useEffect,
   useId,
+  useLayoutEffect,
   useRef,
   useState,
   useSyncExternalStore,
@@ -85,7 +86,7 @@ export interface EditorQuickActionItem {
   readonly pressed?: boolean
   /** A tool that opens and closes a panel (edit bar and tiles). */
   readonly expanded?: boolean
-  /** Disables the action in the edit bar, app bar and format/insert tiles. */
+  /** Disables the action in the edit bar, app bar, format/insert tiles and the [⋯] rows. */
   readonly disabled?: boolean
   /** Replaces the shell's own test id of the place it is drawn in. */
   readonly testId?: string
@@ -152,6 +153,27 @@ function isEditableElement(el: unknown): el is HTMLElement {
   return ce === '' || ce === 'true'
 }
 
+/** Whether a panel is open, kept by its owner outside React. */
+export interface EditorPanelOpen {
+  get(): boolean
+  /** False when it stays as it is for now (a stroke is being written on the page). */
+  set(open: boolean): boolean
+  subscribe(listener: () => void): () => void
+}
+const NO_PANEL: EditorPanelOpen = { get: () => false, set: () => false, subscribe: () => () => {} }
+
+/** A panel at the start side of the document on windows from 840px, with a header button. */
+export interface EditorStartPanel {
+  /** Name of the button and of the panel. */
+  readonly label: string
+  readonly icon: ReactNode
+  /** Read by the shell alone: opening the panel does not draw a long document's pages again. */
+  readonly open: EditorPanelOpen
+  readonly content: ReactNode
+  /** Test id of the button. */
+  readonly testId?: string
+}
+
 /** What the app bar says about saving (design system 5.2). */
 export type EditorSaveState = 'saved' | 'dirty' | 'saving' | 'error'
 
@@ -195,6 +217,8 @@ export interface EditorShellProps {
   readonly morePairs?: readonly EditorMorePair[]
   /** View-mode tools of the document area (page/flow switch, text size, fit width). */
   readonly viewTools?: readonly EditorQuickActionItem[]
+  /** Docked beside the document; it steps aside while the AI panel needs its room. */
+  readonly startPanel?: EditorStartPanel
   /** Enables the edit-mode keyboard lock toggle; defaults to true for text-centric formats. */
   readonly keyboardLockable?: boolean
   readonly aiPanelContent: ReactNode
@@ -342,6 +366,7 @@ export function EditorShell({
   moreItems = [],
   morePairs = [],
   viewTools = [],
+  startPanel,
   keyboardLockable,
   aiPanelContent,
   aiPanelHeader,
@@ -365,7 +390,7 @@ export function EditorShell({
   children,
 }: EditorShellProps) {
   const { t } = useMobileLocale()
-  const { isTablet, keyboardInsetPx } = useViewportLayout()
+  const { isTablet, windowClass, keyboardInsetPx } = useViewportLayout()
   const inputAccess = useInputAccess(client)
   const aiRun = useSyncExternalStore(subscribeMobileAiRunState, mobileAiRunState, mobileAiRunState)
   const aiBusy = aiEnabled && aiRun.running
@@ -479,6 +504,37 @@ export function EditorShell({
   useBackLayer(true, onBack)
   useBackLayer(isEdit, onExitEdit)
 
+  // below 1200px the AI panel leaves no room for a second one beside the document
+  const startAside = aiEnabled && aiOpen && windowClass !== 'large'
+  const startOpen = startPanel?.open ?? NO_PANEL
+  const startWanted = useSyncExternalStore(startOpen.subscribe, startOpen.get)
+  const startShown = isTablet && startWanted && !startAside
+  const startPanelId = `${sheetId}-start`
+  const startButtonRef = useRef<HTMLButtonElement | null>(null)
+  const startPanelRef = useRef<HTMLElement | null>(null)
+  const enterStartPanel = useRef(false)
+  const startPanelFocused = useRef(false)
+  const toggleStartPanel = (byKeyboard: boolean) => {
+    if (!startOpen.set(!startShown)) return
+    // it comes after the document in reading order: whoever goes by that order is taken there
+    enterStartPanel.current = !startShown && (byKeyboard || inputAccess.screenReader === true)
+    if (startAside) setAiOpen(false)
+  }
+  // the focus goes into the panel with whoever needs that, and never gets lost with it
+  useLayoutEffect(() => {
+    const panel = startPanelRef.current
+    if (startShown && panel && enterStartPanel.current) {
+      const target =
+        panel.querySelector<HTMLElement>('[aria-current]') ??
+        panel.querySelector<HTMLElement>('button')
+      target?.focus({ preventScroll: true })
+    } else if (!startShown && startPanelFocused.current) {
+      startPanelFocused.current = false
+      startButtonRef.current?.focus()
+    }
+    enterStartPanel.current = false
+  }, [startShown])
+
   const barActions = quickActions.filter((item) => APP_BAR_ACTION_IDS.has(item.id))
   const toolActions = quickActions.filter((item) => !APP_BAR_ACTION_IDS.has(item.id))
 
@@ -551,6 +607,7 @@ export function EditorShell({
     id: item.id,
     icon: rowIcon(item),
     label: item.label,
+    disabled: item.disabled,
     testId: item.testId ?? `editor-more-${item.id}`,
     onSelect: fromMore(item.onPress),
   })
@@ -723,6 +780,17 @@ export function EditorShell({
           onClick={onBack}
           data-testid="editor-back-btn"
         />
+        {isTablet && startPanel && (
+          <IconButton
+            ref={startButtonRef}
+            label={startPanel.label}
+            icon={startPanel.icon}
+            pressed={startShown}
+            aria-controls={startShown ? startPanelId : undefined}
+            onClick={(e) => toggleStartPanel(e.detail === 0)}
+            data-testid={startPanel.testId}
+          />
+        )}
 
         <div className="mobile-header-title-wrap">
           {!isEdit && <DocTypeIcon format={docFormat} size={20} />}
@@ -854,6 +922,7 @@ export function EditorShell({
           ref={stageRef}
           className="mobile-editor-stage"
           data-keyboard-locked={isEdit && keyboardLocked ? 'true' : undefined}
+          data-start-panel={startPanel && startShown ? 'true' : undefined}
         >
           <FloatingVisibilityProvider
             wide={isTablet}
@@ -876,6 +945,25 @@ export function EditorShell({
             )}
           </FloatingVisibilityProvider>
         </section>
+
+        {/* after the document in reading order, before it on screen (shell.css) */}
+        {startPanel && startShown && (
+          <aside
+            ref={startPanelRef}
+            id={startPanelId}
+            className="mobile-start-panel"
+            aria-label={startPanel.label}
+            data-testid="start-panel"
+            onFocus={() => {
+              startPanelFocused.current = true
+            }}
+            onBlur={(e) => {
+              startPanelFocused.current = e.currentTarget.contains(e.relatedTarget)
+            }}
+          >
+            {startPanel.content}
+          </aside>
+        )}
 
         {isTablet && aiEnabled && aiOpen && (
           <aside className="mobile-tablet-ai-dock" data-testid="tablet-ai-dock">
