@@ -16,6 +16,7 @@ import type {
   HearNote,
   ImportState,
   RecorderNews,
+  RecorderNotice,
   RecorderRequest,
   RecorderState,
   RecorderStatus,
@@ -168,6 +169,15 @@ export class VoicePhone {
     this.session = this.status = null
     this.news.push({ type: 'finished', reason, complete: true })
     this.tell('recorder')
+  }
+
+  /** The recorder has something to tell. All but a change of microphone stand until they are over. */
+  notify(notice: RecorderNotice): void {
+    if (!this.status) throw new Error('nothing is recorded')
+    this.news.push(notice)
+    const others = this.status.notices.filter(({ type }) => type !== notice.type)
+    const notices = notice.type === 'switched' ? others : [...others, notice]
+    this.record(this.status.durationMs, { notices })
   }
 
   /** The recorder died and will not come back by itself. */

@@ -527,6 +527,30 @@ final class VoiceServiceTests: XCTestCase {
         _ = try finish("left")
     }
 
+    func testDoesNotTellOnLeavingWhatTheRecordingScreenHasShown() throws {
+        VoiceRecorder.callAfter = 6
+        try begin("seen")
+        record(1)
+        input.refusal = .system(561_017_449)
+        interruption(.began)
+        interruption(.ended)
+        wait("a notice") {
+            let notices = status()?["notices"] as? [[String: Any]] ?? []
+            return notices.contains { $0["type"] as? String == "no-microphone" }
+        }
+        try service.send(#"{"type":"notices-seen","notices":["no-microphone","open-app"]}"#)
+        service.front(false)
+        // Answers only after the one before it is done.
+        _ = service.state()
+        XCTAssertNil(board.notes["no-microphone"], "the person has seen it")
+        // Nothing is recorded in the background until the app is opened, so that is told all the same.
+        wait("called", 8) { board.notes["stopped"]?.after == 0 }
+        input.refusal = nil
+        service.front(true)
+        wait(state: "recording")
+        _ = try finish("seen")
+    }
+
     func testTheNotificationForASuddenEndIsAlwaysDue() throws {
         try begin("sudden")
         wait("armed") { board.notes["stopped"]?.after == VoiceRecorder.stoppedAfter }

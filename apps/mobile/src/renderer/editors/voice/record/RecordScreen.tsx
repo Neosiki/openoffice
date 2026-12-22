@@ -44,7 +44,10 @@ export function stateText(status: RecorderStatus | null): MobileStringKey {
   }
 }
 
-const NOTICES: Record<Exclude<RecorderNotice['type'], 'ask-after-break'>, MobileStringKey> = {
+export const NOTICES: Record<
+  Exclude<RecorderNotice['type'], 'ask-after-break'>,
+  MobileStringKey
+> = {
   switched: 'voiceNoticeSwitched',
   'not-recording': 'voiceNoticeNotRecording',
   'no-microphone': 'voiceNoticeNoMicrophone',
@@ -74,6 +77,7 @@ export function RecordScreen({
   const [failure, setFailure] = useState<MobileStringKey | null>(null)
   const [finishing, setFinishing] = useState(false)
   useEffect(() => desk.watch(), [desk])
+  useEffect(() => desk.showScreen(), [desk])
   const [marked, setMarked] = useState<string | null>(null)
   useEffect(() => {
     if (marked === null) return

@@ -166,9 +166,12 @@ describe('recording', () => {
     await until(() => byId('voice-ask'))
     expect(byId('voice-ask')!.textContent).toContain('12분 동안 끊겼다가 이어졌습니다.')
     await press('이어진 부분 버리고 마치기')
-    expect(command('mobile_voice_send')).toEqual([])
+    // No answer yet: the recorder knows only that the question was seen.
+    expect(command('mobile_voice_send').map(({ args }) => args.request)).toEqual([
+      { type: 'notices-seen', notices: ['ask-after-break'] },
+    ])
     await press('voice-discard-since-ok')
-    expect(command('mobile_voice_send')[0]!.args.request).toEqual({
+    expect(command('mobile_voice_send')[1]!.args.request).toEqual({
       type: 'discard-and-finish',
       confirmFromMs: 5_000,
     })

@@ -99,6 +99,30 @@ describe('voice notes in the Android project', () => {
     expect(begin.indexOf('settled(session)')).toBeLessThan(begin.indexOf('done(refusal)'))
   })
 
+  it('posts what still holds when the app is left, but not what was posted or seen', () => {
+    const service = kotlin('VoiceRecorderService')
+    expect(service).toMatch(
+      /private fun appLeft\(\) \{\s+inFront = false[\s\S]*?hands\.post \{ running\.tellStanding\(\) \}/,
+    )
+    // On every way out: the app goes to the back, is swiped away, or dies.
+    expect(service).toContain('if (!inFront) return appLeft()')
+    expect(service).toContain('override fun onTaskRemoved(rootIntent: Intent?) = appLeft()')
+    expect(service).toContain('override fun onCallbackDied(callback: IVoiceWatcher) = appLeft()')
+    expect(service).toContain(
+      'standing().filter { it.getString("type") !in known }.forEach(::alert)',
+    )
+    expect(service).toContain('known.retainAll(types)')
+  })
+
+  it('names what the recording screen has shown alike on both phones, and keeps it from the core', () => {
+    const swift = read(PLUGIN, 'ios/Voice/Sources/IeumVoice/VoiceRecorder.swift')
+    expect(read(PLUGIN, 'src/recorder.rs')).toContain('"type": "notices-seen", "notices": notices')
+    expect(kotlin('VoiceRecorderService')).toContain('const val NOTICES_SEEN = "notices-seen"')
+    expect(kotlin('VoiceRecorderService')).toMatch(/NOTICES_SEEN -> \{[^}]*\}\s+return\s+\}/)
+    expect(swift).toMatch(/case "notices-seen":[\s\S]*?known\.formUnion\([\s\S]*?return true/)
+    expect(swift).toContain('notices.filter { !known.contains(')
+  })
+
   it('opens sound files away from the app and the recorder', () => {
     const manifest = read(ANDROID, 'src/voice/AndroidManifest.xml')
     const service = manifest.match(/<service[^>]*VoiceSoundsService[^>]*>/)![0]

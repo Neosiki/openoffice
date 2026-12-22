@@ -291,6 +291,7 @@ EPUB(`.epub`)과 PowerPoint(`.pptx`)를 **읽기만** 한다(고치기는 2판).
 - **Android 11부터 마이크 서비스는 앱이 앞에 있을 때만 시작된다.** 그래서 멈춤과 기다림 동안에도 서비스를 끝내지 않는다. 녹음 프로세스가 죽으면 앞에 있는 앱(`RecorderLink`)이 바로 다시 띄우고, 앱이 뒤에 있으면 알림을 눌러(`ResumeActivity`) 앱을 열 때 잇는다. 알림 없이 앱을 새로 열었으면 저절로 잇지 않고 `interrupted`로 알린다. 앱이 없는 동안 알림의 [마치기]나 디스크 때문에 끝난 녹음은 끊긴 것이 아니다. 그래서 앱이 켜질 때 `session.json`의 `state`를 읽고, `finished`라고 적힌 것만 끝난 것으로 친다(`RecorderLink.lookForEnd`). 읽지 못한 것은 이어질 수 있으니 `interrupted`로 둔다. 서비스를 끝낼 때는 꼭 시작 번호를 준다(`stopSelf(lastStart)`). 죽은 뒤 시스템이 옛 시작 요청을 다시 넘기는데, 번호 없이 끝내면 새로 이은 녹음까지 끝난다.
 - 마이크는 `setPrivacySensitive(true)`로 연다. 빼면 다른 앱이 마이크를 켜는 순간 녹음이 0으로 바뀐다(Android 10의 마이크 나누기 규칙).
 - 알림은 소리를 내지 않는다. 녹음에 들어가기 때문이다. 문구는 `res/values*/ieum_voice.xml`이다. 언어마다 파일이 있고, 히브리어와 인도네시아어는 옛 이름(`iw`, `in`)이다.
+- **녹음기가 알리는 말은 사람이 어디에 있든 한 번은 닿아야 한다.** 앱이 앞에 있으면 알림을 띄우지 않고 앱이 말한다. 어느 화면에서든 토스트(`home/VoiceNotices.tsx`)로 하나씩 보이고, 아직 참인 것은 녹음 화면과 홈의 녹음 줄에 남는다. `news`는 물으면 비워지므로 `RecordingDesk.take` 한 곳에서만 꺼낸다. 앱이 뒤로 가면 녹음기가 아직 참인 것을 알림으로 띄우되, 이미 띄운 것과 녹음 화면에서 본 것(요청 `notices-seen`)은 뺀다. iPhone도 같고 `open-app`만 예외다. 앱을 열기 전에는 녹음되지 않으므로 늘 부른다. core는 `cannot-write`를 1분마다 다시 알리고, 앱도 그때마다 다시 보인다.
 - 화면은 명령 `mobile_voice_*`(`src-tauri/src/commands/voice.rs`)로 묻고, 바뀜은 창 이벤트 `ieum:voice-recorder`로 안다. 이벤트에는 내용이 없다. 세션은 id로만 말하고 경로를 주고받지 않는다.
 - **빠진 소리 재기**: 디버그 빌드는 앱 데이터에 `voice/test-sound` 파일이 있으면 마이크 소리 대신 시각을 알 수 있는 소리를 넣는다(`src/debug/…/TestSound.kt`). `scripts/voice-test-sound.mjs`가 녹음에서 빠진 길이를 ms로 찾아 `session.json`의 빈 자리와 자리마다 길이까지 맞대고, 재지 못한 구간(`unread`)을 따로 적는다. Android의 소리는 여는 순간의 시각부터 표본 수로 세므로, 에뮬레이터 마이크가 늦으면 그만큼(0.25초 안) 빈 자리와 어긋나 보인다.
 - 시험: `cargo test`(플러그인의 `voice/`에서), `cargo test --test recorder`(플러그인에서), `tests/voice-recorder-native.test.ts`. libopus를 빌드하므로 CMake가 있어야 한다. Windows에서는 CMake와 Ninja를 PATH에 넣고 `CMAKE_GENERATOR=Ninja`를 준다.
@@ -345,7 +346,7 @@ EPUB(`.epub`)과 PowerPoint(`.pptx`)를 **읽기만** 한다(고치기는 2판).
 - 오디오 파일 열기(`host/opening.ts`): 폴더를 `gone: true`로 먼저 만들고, 소리가 다 준비된 뒤에 `note.json`을 쓴다. 그 전에 멈추거나 앱이 꺼지면 아무 데도 보이지 않고 지워진다.
 - AI는 글만 받는다(`ai/voiceAi.ts`). 첫 화면의 세 부탁과 "글만 보냅니다" 줄은 `EditorDocument.aiStart`로 공용 AI 창에 준다.
 - 문구는 `src/renderer/i18n/voice/`(열쇠는 모두 `voice`로 시작)이고 22개 언어다. PC에 같은 문구가 있으면 그 번역과 같게 쓴다(`apps/voice/src/renderer/i18n`). 알림(`ieum_voice.xml`, `VoiceTexts.swift`)과 마이크 안내(`InfoPlist.voice.strings`)까지 한 언어도 빠지지 않았는지 `tests/voice-languages.test.ts`가 본다. 설정의 도움말 글은 `voiceHelp1`~`5`이고, 스위치가 켜진 빌드에만 보인다.
-- 시험: `tests/voice-app.test.tsx`(녹음과 저장), `tests/voice-note-screen.test.tsx`(보기, 고치기, 듣기, 내보내기, AI), `tests/voice-survives.test.tsx`(앱이나 엔진이 죽었을 때). 앱 전체를 `tests/helpers/voicePhone.ts`의 메모리 속 휴대폰으로 돌린다. Rust 명령의 답이 바뀌면 그 파일도 고친다.
+- 시험: `tests/voice-app.test.tsx`(녹음과 저장), `tests/voice-note-screen.test.tsx`(보기, 고치기, 듣기, 내보내기, AI), `tests/voice-survives.test.tsx`(앱이나 엔진이 죽었을 때), `tests/voice-notices.test.tsx`(녹음기가 알리는 말). 앱 전체를 `tests/helpers/voicePhone.ts`의 메모리 속 휴대폰으로 돌린다. Rust 명령의 답이 바뀌면 그 파일도 고친다.
 
 ### 녹음 노트를 글로 옮기기
 
