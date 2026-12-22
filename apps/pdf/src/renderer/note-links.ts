@@ -73,12 +73,16 @@ function linkFit(markup: MarkupMatch, note: NoteThreadItem, slack: number): numb
   return Math.abs(left - x2) + Math.abs(mid - (y1 + y2) / 2)
 }
 
+/** The key of a text markup where a set or a note names it: `p:<id>` pending, `s:<objNum>` saved. */
+export const markupKey = (m: MarkupMatch): string =>
+  'pending' in m ? `p:${m.pending.id}` : `s:${m.saved.objNum}`
+
 /**
  * Markup + note pairs of one page: each note root (a plain note, not a commented
  * markup) is paired with at most one markup of any type (highlight, underline,
  * squiggly, strikeout) and the other way round, closest first. A pair is deleted as one, so a
  * locked note is no memo of a markup that is not locked, and a markup painted over a locked one
- * does not take the memo that one had in the file.
+ * does not take that one's memo. A note made in this session knows its markup (`memoOf`).
  */
 export function findNoteLinks(
   markups: readonly MarkupMatch[],
@@ -87,6 +91,16 @@ export function findNoteLinks(
 ): NoteLink[] {
   const marks = [...markups]
   const notes = roots.filter((r) => !r.saved || r.saved.type === 'note')
+  const usedM = new Set<number>()
+  const usedN = new Set<number>()
+  const links: NoteLink[] = []
+  notes.forEach((note, n) => {
+    const m = note.memoOf ? marks.findIndex((x) => markupKey(x) === note.memoOf) : -1
+    if (m < 0 || usedM.has(m)) return
+    usedM.add(m)
+    usedN.add(n)
+    links.push({ markup: marks[m]!, note })
+  })
   const candidates: { m: number; n: number; fit: number }[] = []
   marks.forEach((markup, m) =>
     notes.forEach((note, n) => {
@@ -94,20 +108,15 @@ export function findNoteLinks(
       if (fit === null) return
       if (!isLocked(markup)) {
         if (threadHasLocked(note)) return
-        const under =
-          note.saved !== null &&
-          marks.some(
-            (o) => isLocked(o) && shareLastLine(o, markup) && linkFit(o, note, slack) !== null,
-          )
+        const under = marks.some(
+          (o) => isLocked(o) && shareLastLine(o, markup) && linkFit(o, note, slack) !== null,
+        )
         if (under) return
       }
       candidates.push({ m, n, fit })
     }),
   )
   candidates.sort((a, b) => a.fit - b.fit)
-  const usedM = new Set<number>()
-  const usedN = new Set<number>()
-  const links: NoteLink[] = []
   for (const c of candidates) {
     if (usedM.has(c.m) || usedN.has(c.n)) continue
     usedM.add(c.m)
@@ -116,10 +125,6 @@ export function findNoteLinks(
   }
   return links
 }
-
-/** The key of a text markup in a `markupsWithMemo` set: `p:<id>` pending, `s:<objNum>` saved. */
-export const markupKey = (m: MarkupMatch): string =>
-  'pending' in m ? `p:${m.pending.id}` : `s:${m.saved.objNum}`
 
 /**
  * The keys (`markupKey`) of one page's text markups that carry a memo: the markup + note

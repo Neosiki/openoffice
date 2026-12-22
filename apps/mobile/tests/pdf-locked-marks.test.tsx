@@ -526,6 +526,36 @@ describe('text markups', () => {
     }, 60_000)
   }
 
+  it('keeps a memo with the highlight it was written on, painted over a locked one', async () => {
+    const { edits } = await openEditor([markup(132)])
+    const surface = await highlighter()
+    await settle()
+    penDrag(surface, [
+      [42, 405],
+      [50, 405],
+      [58, 405],
+    ])
+    await until(() => edits().markups.length > 0, 'the new highlight')
+    // it ends left of the locked one, so by its place the memo would be the locked one's
+    expect(edits().markups[0]!.quads[0]![2]).toBeLessThan(118)
+    const tapNew = () =>
+      until(() => {
+        penDrag(surface, [[50, 405]])
+        return q('pdf-annot-strip-delete')
+      }, 'the strip of the new one')
+    await tapNew()
+    click('pdf-annot-strip-memo')
+    await until(() => q('pdf-annot-note-text'), 'the memo window')
+    typeInto('pdf-annot-note-text', 'Mine')
+    click('pdf-annot-note-add')
+    expect(edits().drawings).toHaveLength(1)
+    await tapNew()
+    click('pdf-annot-strip-delete')
+    expect(edits().markups).toEqual([])
+    expect(edits().drawings).toEqual([])
+    expect(edits().annotDeletes).toEqual([])
+  }, 60_000)
+
   it('recolors the control as before', async () => {
     const { edits } = await openEditor([markup(4)])
     await openStrip()

@@ -837,6 +837,9 @@ export type DrawingInput =
       replyToSaved?: NoteReplyTarget
       /** This note replies to another note in this request, by its localId */
       replyToLocalId?: string
+      /** The text markup this note was made for (note-links.ts `markupKey`); not written to
+          the file, where the two are found again by their places */
+      memoOf?: string
     }
 
 /**

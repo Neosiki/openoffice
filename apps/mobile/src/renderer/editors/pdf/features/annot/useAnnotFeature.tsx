@@ -71,6 +71,7 @@ import {
   findNoteLinks,
   lastLineQuad,
   linkedDeleteOps,
+  markupKey,
   linkedNoteOps,
   noteAnchorFor,
   NOTE_LINK_HIGHLIGHT,
@@ -111,6 +112,8 @@ interface NoteDraft {
   readonly pageIndex: number
   readonly at: [number, number]
   readonly quads?: number[][]
+  /** The markup it is written on (`markupKey`) */
+  readonly memoOf?: string
 }
 
 /** The paint being dragged: its page and stroke. */
@@ -562,6 +565,7 @@ export function useAnnotFeature(ctx: PdfFeatureContext): PdfFeatureChrome {
               contents,
               author: name,
               now: Date.now(),
+              ...(draft.memoOf ? { memoOf: draft.memoOf } : {}),
             }),
           ],
     )
@@ -714,7 +718,7 @@ export function useAnnotFeature(ctx: PdfFeatureContext): PdfFeatureChrome {
           const at = await linkedAnchor(pageIndex, quadsOf(target))
           if (!editingRef.current || services.getModel() !== model || !at) return
           resetComposer()
-          setNoteDraft({ pageIndex, at })
+          setNoteDraft({ pageIndex, at, memoOf: markupKey(target) })
         })()
       }}
       onDelete={() => {

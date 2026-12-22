@@ -154,6 +154,30 @@ describe('stripAnnotsBytes', () => {
     expect(text(bytes)).not.toMatch(/\/IRT|highlight-/)
   })
 
+  it('keeps a removed one’s appearance that a kept one draws from inside its own', async () => {
+    const doc = await PDFDocument.create()
+    const page = doc.addPage([300, 300])
+    const { context } = doc
+    const form = (content: string, extra = {}) =>
+      context.register(context.stream(content, { Subtype: 'Form', BBox: [0, 0, 40, 40], ...extra }))
+    const inner = form('0 0 1 rg 0 0 40 40 re f')
+    const outer = form('/X Do', { Resources: { XObject: { X: inner } } })
+    for (const [N, F] of [
+      [inner, 4],
+      [outer, 132],
+    ] as const) {
+      const stamp = { Type: 'Annot', Subtype: 'Stamp', Rect: [0, 0, 40, 40], F, AP: { N } }
+      page.node.addAnnot(context.register(context.obj(stamp)))
+    }
+    const { bytes, removed } = await stripAnnotsBytes(await doc.save(), {
+      kinds: ['stamps'],
+      pages: null,
+      keepLocked: true,
+    })
+    expect(removed).toBe(1)
+    expect(text(bytes)).toMatch(/0 0 1 rg/)
+  })
+
   it('takes locked ones too for a copy without annotations', async () => {
     const input = await lockedFile(132, ['note-secret-1', 'ink-2'])
     expect(await stripCommentAnnotsBytes(input)).toMatchObject({ removed: 8, lockedKept: 0 })

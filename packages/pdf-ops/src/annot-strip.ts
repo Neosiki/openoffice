@@ -80,6 +80,23 @@ function appearanceRefs(context: PDFContext, annot: PDFDict): PDFRef[] {
   return refs
 }
 
+/** Adds the refs of every object an annotation's appearances draw with, forms inside forms too */
+function appearanceTree(context: PDFContext, annot: PDFDict, seen: Set<string>): void {
+  const open: (PDFObject | undefined)[] = [annot.get(PDFName.of('AP'))]
+  while (open.length > 0) {
+    let value = open.pop()
+    if (value instanceof PDFRef) {
+      const key = value.toString()
+      if (seen.has(key)) continue
+      seen.add(key)
+      value = context.lookup(value)
+    }
+    if (value instanceof PDFStream) value = value.dict
+    if (value instanceof PDFDict) open.push(...value.values())
+    else if (value instanceof PDFArray) open.push(...value.asArray())
+  }
+}
+
 function isLocked(context: PDFContext, annot: PDFDict): boolean {
   const flags = context.lookup(annot.get(PDFName.of('F')))
   return flags instanceof PDFNumber && isLockedAnnot(flags.asNumber())
@@ -161,10 +178,7 @@ export async function stripAnnotsBytes(
 
   // appearance streams still drawn by a kept annotation stay
   const kept = new Set<string>()
-  for (const entry of entries) {
-    if (!gone.has(entry))
-      for (const ref of appearanceRefs(context, entry.dict)) kept.add(ref.toString())
-  }
+  for (const entry of entries) if (!gone.has(entry)) appearanceTree(context, entry.dict, kept)
   const doomed: PDFRef[] = []
   for (const entry of gone) {
     if (entry.ref) doomed.push(entry.ref)

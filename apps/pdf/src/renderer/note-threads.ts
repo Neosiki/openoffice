@@ -49,6 +49,8 @@ export interface NoteThreadItem {
   color: [number, number, number] | null
   at: [number, number]
   replies: NoteThreadItem[]
+  /** A pending memo's markup (NoteInput `memoOf`) */
+  memoOf?: string
 }
 
 export const savedNoteKey = (objNum: number): string => `S${objNum}`
@@ -230,6 +232,7 @@ export function buildNoteThreads(
       color: p.input.color,
       at: p.input.at,
       replies: [],
+      ...(p.input.memoOf ? { memoOf: p.input.memoOf } : {}),
     })
   }
   for (const p of pending) {

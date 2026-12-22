@@ -117,12 +117,21 @@ describe('note links', () => {
       { saved: { ...saved(40), quads: [wide] } },
     ])
       expect(findNoteLinks([over, under], [memo])).toEqual([{ markup: under, note: memo }])
-    // a memo just added to the one on top is its own
-    const top = { pending: { ...pending('hl'), quads: [wide] } }
-    expect(findNoteLinks([top, under], [beside])).toEqual([{ markup: top, note: beside }])
+    // a memo made in this session goes with the markup it was written on, wherever that ends
+    const word = [100, 110, 140, 110, 100, 95, 140, 95]
+    const top = { pending: { ...pending('hl'), quads: [word] } }
+    const onTop = { ...beside, memoOf: 'p:hl' }
+    expect(findNoteLinks([top, under], [onTop])).toEqual([{ markup: top, note: onTop }])
+    const same = { pending: pending('hl') }
+    const onLocked = { ...beside, memoOf: 's:41' }
+    expect(findNoteLinks([same, under], [onLocked])).toEqual([{ markup: under, note: onLocked }])
+    // gone meanwhile (a recolour makes a new one): by place again
+    const orphan = { ...beside, memoOf: 'p:gone' }
+    expect(findNoteLinks([same], [orphan])).toEqual([{ markup: same, note: orphan }])
     // a locked one on the line below whose box reaches a little into this line
     const below = { saved: { ...under.saved, quads: [[60, 98, 220, 98, 60, 80, 220, 80]] } }
-    expect(findNoteLinks([top, below], [memo])).toEqual([{ markup: top, note: memo }])
+    const over = { pending: { ...pending('hl'), quads: [wide] } }
+    expect(findNoteLinks([over, below], [memo])).toEqual([{ markup: over, note: memo }])
     // beside the locked one, not over it: its own memo
     const right = { pending: { ...pending('hl'), quads: [[221, 110, 223, 110, 221, 95, 223, 95]] } }
     expect(findNoteLinks([right, under], [memo])).toEqual([{ markup: right, note: memo }])
