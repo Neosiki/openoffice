@@ -57,6 +57,8 @@ workflows:
           fi
           . "$HOME/.cargo/env"
           rustup target add aarch64-apple-darwin x86_64-apple-darwin
+          # The Opus codec of the voice recorder is built with it.
+          command -v cmake >/dev/null 2>&1 || brew install cmake
           echo "PATH=$HOME/.cargo/bin:$PATH" >> "$CM_ENV"
           rustc --version
 
@@ -71,6 +73,8 @@ workflows:
           $clean npm run build:all
           $clean npm run native:build:universal -w @genoffice/sheets
           $clean npm run native:build:universal -w @genoffice/file-parse
+          # nothing until apps/voice/release.json says that voice notes are released
+          $clean node tools/prepare-voice.mjs
 
       - name: Package (Developer ID, notarized)
         script: |
@@ -120,6 +124,8 @@ workflows:
             test -f "$app/Contents/Resources/wasm/hwp5_bg.wasm" || { echo "missing: hwp5_bg.wasm"; exit 1; }
             test -f "$app/Contents/Resources/wasm/print_layout_bg.wasm" || { echo "missing: print_layout_bg.wasm"; exit 1; }
           done
+          node tools/check-voice-packaged.mjs apps/shell/release/mac-arm64/IeumOffice.app/Contents/Resources --arch arm64
+          node tools/check-voice-packaged.mjs apps/shell/release/mac/IeumOffice.app/Contents/Resources --arch x64
           ls apps/shell/release/IeumOffice-*-arm64.dmg apps/shell/release/IeumOffice-*-x64.dmg
           for dmg in apps/shell/release/IeumOffice-*.dmg; do
             xcrun stapler validate "$dmg"
@@ -247,6 +253,8 @@ workflows:
           rustup target add aarch64-apple-ios
           # swift-rs needs llvm-objcopy, or Xcode 27 hides the plugins' @_cdecl symbols at link time.
           rustup component add llvm-tools
+          # The speech engine and the Opus codec of the voice notes are built with it.
+          command -v cmake >/dev/null 2>&1 || brew install cmake
           echo "PATH=$HOME/.cargo/bin:$PATH" >> "$CM_ENV"
           rustc --version
 

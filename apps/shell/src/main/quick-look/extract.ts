@@ -8,10 +8,12 @@ import {
   getInteractiveParseSidecar,
   isParseSidecarEnabled,
   parseFileToText,
+  readVoiceNote,
   SidecarInfraError,
   type ParsedFile,
 } from '@genoffice/file-parse'
 import { readStream as wasmReadStream } from '@genoffice/hwp5-wasm'
+import { getUiLang } from '@genoffice/i18n'
 import {
   ENCRYPTED as HWP5_ENCRYPTED_FLAG,
   FILE_HEADER as HWP5_FILE_HEADER,
@@ -19,6 +21,8 @@ import {
   ensureHwp5Wasm,
   inspectHwp5WithWasm,
 } from '../../../../hwp/src/main/hwp5-file'
+import { noteAsText } from '../../../../voice/src/shared/labels'
+import { voiceNotesOn } from '../voice-notes-on'
 import {
   QUICK_LOOK_SUPPORTED_EXTS,
   isQuickLookSupportedPath,
@@ -196,6 +200,18 @@ const ALWAYS_ZIP_EXTS: ReadonlySet<string> = new Set([
   'xmind',
   'whiteboard',
 ])
+
+/** The text of a note, read past its sound: a file of hours is as quick as a short one. */
+async function voiceNotePreview(filePath: string): Promise<Partial<QuickLookPayload>> {
+  if (!voiceNotesOn()) return { error: 'unsupported' }
+  try {
+    const text = noteAsText(await readVoiceNote(filePath), getUiLang())
+    const truncated = text.length > MAX_PLAIN_CHARS
+    return { ok: true, plainText: truncated ? text.slice(0, MAX_PLAIN_CHARS) : text, truncated }
+  } catch {
+    return { error: 'unreadable' }
+  }
+}
 
 async function peekMagic4(filePath: string): Promise<Buffer> {
   const fh = await open(filePath, 'r')
@@ -737,6 +753,7 @@ export async function extractQuickLook(
   }
 
   const sized: QuickLookPayload = { ...base, sizeBytes, mtimeMs }
+  if (family === 'voice') return { ...sized, ...(await voiceNotePreview(filePath)) }
   const maxBytes = family === 'image' ? MAX_IMAGE_BYTES : MAX_DOCUMENT_BYTES
   if (sizeBytes > maxBytes) {
     let allowStreamingZip = false

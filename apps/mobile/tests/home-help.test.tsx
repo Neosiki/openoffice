@@ -10,10 +10,11 @@ import {
   FEEDBACK_STRINGS,
   FEEDBACK_SURVEY_URL as PC_SURVEY_URL,
 } from '../../shell/src/main/feedback'
-import { MobileLocaleProvider } from '../src/renderer/i18n'
+import { MobileLocaleProvider, translateMobile } from '../src/renderer/i18n'
 import { homeStrings } from '../src/renderer/i18n/home'
 import { ko as koHelp } from '../src/renderer/i18n/home/help/ko'
 import { HELP_ARTICLES } from '../src/renderer/home/help/articles'
+import { hasVoiceNotes } from '../src/renderer/editors/voice/released'
 import {
   FEEDBACK_SURVEY_URL,
   feedbackOsLabel,
@@ -184,12 +185,13 @@ describe('the help pages', () => {
     for (const id of ['home-help-access', 'home-help-replay']) {
       expect(byTestId(id)).not.toBeNull()
     }
-    expect(HELP_ARTICLES).toHaveLength(7)
+    // Voice notes add theirs in builds that have them (`voice-release.json`).
+    expect(HELP_ARTICLES).toHaveLength(hasVoiceNotes ? 8 : 7)
     for (const article of HELP_ARTICLES) {
       await click(byTestId(`home-help-article-${article.id}`))
       const sheet = byTestId('home-help-article-sheet')
       expect(sheet?.querySelector('[role="dialog"]')?.getAttribute('aria-label')).toBe(
-        koHelp[article.titleKey as keyof typeof koHelp],
+        translateMobile('ko', article.titleKey),
       )
       const paragraphs = byTestId(`home-help-article-${article.id}-body`)?.querySelectorAll('p')
       expect(paragraphs).toHaveLength(article.bodyKeys.length)

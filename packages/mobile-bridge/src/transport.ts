@@ -83,6 +83,7 @@ export type MobileDocFormat =
   | 'pptx'
   | 'docx'
   | 'xmind'
+  | 'voicenote'
 export type MobileShareMode = 'edited' | 'original'
 export type MobileRestoreTarget = 'in-place' | 'save-as'
 export type MobileTheme = 'light' | 'dark' | 'system'

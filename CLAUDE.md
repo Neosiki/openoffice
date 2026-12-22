@@ -51,7 +51,8 @@ openoffice/
 │   │   ├── project-folder.md      ← 프로젝트 폴더(AI 맥락을 폴더 단위로) 계획(확정)
 │   │   ├── skills-v2.md           ← 스킬 고도화(만들기·고치기·나누기·스킬 모음) 계획(방향 확정)
 │   │   ├── update-details.md      ← 업데이트 상세 내역 표시 계획(확정)
-│   │   └── video-editor.md        ← 영상 편집기 계획(들이기로 확정, 배포는 오래 시험한 뒤)
+│   │   ├── video-editor.md        ← 영상 편집기 계획(들이기로 확정, 배포는 오래 시험한 뒤)
+│   │   └── voice-note.md          ← 녹음 노트(녹음, 화자 나눈 받아쓰기) 계획(PC와 모바일 배포, 실기기 확인 남음)
 │   └── tracking/
 │       ├── status.md              ← 된 것과 남은 것
 │       ├── findings.md            ← 풀리지 않은 문제
@@ -74,6 +75,7 @@ openoffice/
 │   ├── whiteboard/AGENTS.md       ← 화이트보드 편집기(`.whiteboard`, Excalidraw 가져오기, PDF 배경)
 │   ├── image/AGENTS.md            ← 이미지 뷰어와 편집기(배포 전 시험 중, 설치본에서는 꺼짐)
 │   ├── video/AGENTS.md            ← 영상 편집기(배포 전 시험 중, 배포되면 설정에서 추가)
+│   ├── voice/AGENTS.md            ← 녹음 노트 편집기(`.voicenote`, 녹음기와 받아쓰기)
 │   └── mobile/AGENTS.md           ← 모바일 앱(Android·iOS, Tauri 2 Mobile, 한글·마크다운·AI 도우미)
 ├── packages/
 │   ├── mobile-bridge/AGENTS.md    ← 모바일 어댑터(Tauri 전송, 세션 상태, 보기/편집 게이트, HWP·마크다운·AI 브리지)
@@ -100,6 +102,9 @@ openoffice/
 │   ├── whiteboard-engine/AGENTS.md ← 화이트보드 핵심 엔진(Rust WASM: `.whiteboard` ZIP, 편집 계획, 템플릿, Excalidraw 가져오기)
 │   ├── ink-engine/AGENTS.md       ← PDF 필기 계산(Rust WASM: 떨림 보정, 필압 윤곽, 도형 인식, 지우개, 올가미, 모바일·PC가 함께 씀)
 │   ├── image-engine/AGENTS.md    ← 사진·그림 편집 엔진(Rust WASM: 레이어, 편집 명령, 되돌리기, 필터, 파일 읽기·쓰기)
+│   ├── voice-note/AGENTS.md       ← 녹음 노트 파일과 고치기(ZIP, 글·화자·메모, 저장 규칙, 문서·AI에 줄 글)
+│   ├── voice-recorder/AGENTS.md   ← 녹음 프로그램과 소리 파일 풀기(Rust, PC·Android·iPhone이 함께 씀)
+│   ├── speech/AGENTS.md           ← 기기 안 받아쓰기와 화자 나누기(모델 받기, 차례, 녹음 노트와 영상 편집기가 함께 씀)
 │   ├── doc-rules/AGENTS.md        ← 행정문서 형식 규칙(자료)과 순수 판정 함수
 │   ├── file-parse/AGENTS.md       ← 첨부·검색용 파일 읽기(`ieum-parse-sidecar` Rust), 다른 파일로 읽을 때의 가리기
 │   ├── hwp5-wasm/AGENTS.md        ← HWP 5 OLE2 컨테이너·레코드 처리(Rust WASM)
@@ -144,6 +149,7 @@ openoffice/
 | 마인드맵 파일의 열기·저장을 고친다                     | `packages/xmind-engine/AGENTS.md`. 바뀐 것이 없는 저장은 원본 바이트 그대로다                                                       |
 | 다이어그램 편집기·draw.io 묶음을 고친다                | `apps/diagram/AGENTS.md`, `vendor/drawio/README.md`, 결정 0103                                                                      |
 | 영상 편집기·편집 도구 묶음을 고친다                    | `apps/video/AGENTS.md`, `vendor/video-kit/README.md`, `vendor/speech-kit/README.md`, `vendor/ffmpeg/README.md`, 결정 0247·0250·0254 |
+| 녹음 노트·녹음기·받아쓰기를 고친다                     | `apps/voice/AGENTS.md`, 맡은 패키지의 `AGENTS.md`, `docs/security.md`의 "녹음 노트", 결정 0260·0261                                 |
 | 화이트보드 편집기·화이트보드 엔진(Rust WASM)을 고친다  | `apps/whiteboard/AGENTS.md`, `packages/whiteboard-engine/AGENTS.md`, `docs/operations.md`의 WASM 재빌드                             |
 | 이미지 편집기·이미지 엔진(Rust WASM)을 고친다          | `apps/image/AGENTS.md`, `packages/image-engine/AGENTS.md`, `docs/operations.md`의 WASM 재빌드                                       |
 | 설정 파일의 값을 더하거나 읽는 방식을 바꾼다           | `docs/engineering-notes.md`의 "설정 파일", `docs/contracts.md`의 "설정 파일"                                                        |

@@ -105,7 +105,7 @@ describe('appForPath', () => {
 })
 
 /**
- * The open route keys on TEXT_RE, and a mismatch between the two is exactly the
+ * The open route keys on TEXT_RE (`isTextFile`), and a mismatch between the two is exactly the
  * bug this file was written for: the open dialog listed .txt/.json and the route
  * still tested a markdown-only pattern, so a picked file fell through to the
  * unsupported-file notice. Pinning the regex the route uses keeps the offered

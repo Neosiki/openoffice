@@ -14,6 +14,7 @@ export const ms = {
   item_hwp: 'Editor Hangul (HWP)',
   item_epub: 'Editor EPUB',
   item_image: 'Editor imej',
+  item_voice: 'Nota suara',
   offMessage: '{item} dimatikan. Hidupkan dan buka?',
   offDetailFiles: '{count} fail akan dibuka dengannya.',
   turnOnAndOpen: 'Hidupkan dan buka',

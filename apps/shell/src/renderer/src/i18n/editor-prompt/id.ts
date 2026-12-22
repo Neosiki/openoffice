@@ -14,6 +14,7 @@ export const id = {
   item_hwp: 'Editor Hangul (HWP)',
   item_epub: 'Editor EPUB',
   item_image: 'Editor gambar',
+  item_voice: 'Catatan suara',
   offMessage: '{item} sedang nonaktif. Aktifkan lalu buka?',
   offDetailFiles: '{count} file akan dibuka dengannya.',
   turnOnAndOpen: 'Aktifkan dan buka',

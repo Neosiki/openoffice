@@ -145,10 +145,21 @@
             </uap:SupportedFileTypes>
           </uap:FileTypeAssociation>
         </uap:Extension>
+        <!--voice-->
+        <uap:Extension Category="windows.fileTypeAssociation">
+          <uap:FileTypeAssociation Name="ieumoffice-voicenote">
+            <uap:DisplayName>Voice Note</uap:DisplayName>
+            <uap:Logo>StoreAssets\FileTypes\voice.png</uap:Logo>
+            <uap:SupportedFileTypes>
+              <uap:FileType>.voicenote</uap:FileType>
+            </uap:SupportedFileTypes>
+          </uap:FileTypeAssociation>
+        </uap:Extension>
+        <!--/voice-->
       </Extensions>
     </Application>
   </Applications>
   <Capabilities>
-    <rescap:Capability Name="runFullTrust" />
+    <rescap:Capability Name="runFullTrust" />__DEVICE_CAPABILITIES__
   </Capabilities>
 </Package>

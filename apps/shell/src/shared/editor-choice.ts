@@ -57,6 +57,7 @@ export const EDITOR_ITEM_TAB_KIND: Readonly<Record<EditorItemId, TabKind | null>
   hwp: 'hwp',
   epub: 'epub',
   image: 'image',
+  voice: 'voice',
 }
 
 /** the item's entry on home's new-document lists; EPUB and images have none */
@@ -74,6 +75,7 @@ export const EDITOR_ITEM_HOME_KIND: Readonly<Record<EditorItemId, HomeKind | nul
   hwp: 'hwp',
   epub: null,
   image: null,
+  voice: 'voice',
 }
 
 function itemWhere(match: (id: EditorItemId) => boolean): EditorItemId | null {

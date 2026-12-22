@@ -14,6 +14,7 @@ export const ko = {
   item_hwp: '한글 편집기',
   item_epub: '전자책(EPUB) 편집기',
   item_image: '이미지 편집기',
+  item_voice: '녹음 노트',
   offMessage: '{item}가 꺼져 있습니다. 켜고 열까요?',
   offDetailFiles: '이 편집기로 열 파일이 {count}개 있습니다.',
   turnOnAndOpen: '켜고 열기',

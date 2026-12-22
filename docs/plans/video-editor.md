@@ -79,7 +79,7 @@ node tools/video-trial.mjs <폴더>          # 다시 빌드하려면 끝에 --b
 - [ ] 홈의 새 문서 목록, 파일 연결, 도움말(22개 언어), 창 나누기와 떼어내기.
 - [ ] `git`이 없는 PC의 버전 기록.
 - [ ] Mac과 Linux.
-- [ ] 자동 자막을 설치본에 실을 때: Visual C++ 재배포 패키지 14.40 이상(없으면 받아 적는 프로세스가 꺼진다), `PRIVACY.md`에 모델 내려받기(huggingface.co), transcribe.cpp·koffi·모델의 고지, 모델이 모르는 언어(14개 밖)의 안내.
+- [ ] 자동 자막을 설치본에 실을 때: 엔진은 녹음 노트와 함께 쓰고(`packages/speech`) 추가 묶음에는 없다. 지금은 녹음 노트가 켜진 설치본에만 실리므로(`apps/shell/voice-packaging.cjs`), 영상 편집기만 켜면 자막 만들기가 나오지 않는다. 그 밖에 볼 것: Visual C++ 재배포 패키지 14.40 이상(없으면 받아 적는 프로세스가 꺼진다), `PRIVACY.md`에 모델 내려받기(huggingface.co), transcribe.cpp·koffi·모델의 고지, 모델이 모르는 언어(14개 밖)의 안내.
 - [ ] 받아쓰기 모델의 사본을 우리 쪽(GitHub 릴리스 등)에 둔다. 지금은 다른 사람이 huggingface.co에 올린 파일이라, 지워지면 새 사용자가 받을 수 없다.
 - [ ] 내려받기가 막힌 학교와 회사를 위해 모델 파일을 직접 골라 넣는 방법.
 - [ ] 묶음 안의 부품 라이선스 목록과 고지, FFmpeg 소스 제공(`vendor/ffmpeg/README.md`).

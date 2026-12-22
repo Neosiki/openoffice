@@ -3,6 +3,11 @@ plugins {
     id("org.jetbrains.kotlin.android")
 }
 
+// Whether store builds have voice notes yet. Debug builds always do. The same file decides in
+// ../build.rs whether the two libraries are built.
+val voiceReleased = Regex("\"released\"\\s*:\\s*true")
+    .containsMatchIn(file("../../../../voice-release.json").readText())
+
 android {
     namespace = "com.ieumoffice.mobile.plugin"
     compileSdk = 36
@@ -10,6 +15,22 @@ android {
     defaultConfig {
         minSdk = 26
         consumerProguardFiles("consumer-rules.pro")
+    }
+
+    buildFeatures {
+        // The app and the recorder in its own process talk through it.
+        aidl = true
+    }
+
+    sourceSets {
+        // The recorder's library and the one that writes down, built by ../build.rs.
+        getByName("main").jniLibs.directories.add("../voice/jniLibs")
+        getByName("main").jniLibs.directories.add("../hear/jniLibs")
+        // The microphone permission and the two services exist only in builds with voice notes.
+        getByName("debug").manifest.srcFile("src/voice/AndroidManifest.xml")
+        if (voiceReleased) {
+            getByName("release").manifest.srcFile("src/voice/AndroidManifest.xml")
+        }
     }
 
     buildTypes {

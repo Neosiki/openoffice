@@ -14,6 +14,7 @@ export const vi = {
   item_hwp: 'Trình soạn thảo Hangul (HWP)',
   item_epub: 'Trình soạn thảo EPUB',
   item_image: 'Trình chỉnh sửa hình ảnh',
+  item_voice: 'Ghi chú giọng nói',
   offMessage: '{item} đang tắt. Bật lên và mở?',
   offDetailFiles: '{count} tệp sẽ mở bằng trình này.',
   turnOnAndOpen: 'Bật và mở',

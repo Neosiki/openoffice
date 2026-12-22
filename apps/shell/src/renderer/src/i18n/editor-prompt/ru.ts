@@ -14,6 +14,7 @@ export const ru = {
   item_hwp: 'Редактор хангыль (HWP)',
   item_epub: 'Редактор EPUB',
   item_image: 'Редактор изображений',
+  item_voice: 'Голосовая заметка',
   offMessage: '{item}: выключено. Включить и открыть?',
   offDetailFiles: 'С его помощью откроется файлов: {count}.',
   turnOnAndOpen: 'Включить и открыть',

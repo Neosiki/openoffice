@@ -26,6 +26,7 @@
 - 스캔한 PDF의 글자 인식은 하지 않는다. PDF를 문서로 되살리는 일은 `packages/pdf2docx`다.
 - 다이어그램의 해석(형식 판정, 원본 꺼내기, 압축 쪽 풀기)과 읽기 표 글은 `packages/drawio-model`이 한다. 여기는 `openDiagram`과 `formatDiagramText`를 부를 뿐이다(`diagram.ts`). `.vsdx`는 읽지 않는다(편집기의 가져오기만 있다).
 - 지도 파일의 해석과 개요 글은 `packages/xmind-engine`이 한다. 여기는 `openXmind`와 `sheetsToOutline`을 부를 뿐이다(`xmind.ts`).
+- 녹음 노트(`.voicenote`)의 해석과 AI에게 줄 글은 `packages/voice-note`가 한다(`voicenote.ts`). 소리는 읽지 않는다. 첨부 목록에는 껍데기 앱이 `allowVoiceNotes`를 부른 뒤에만 들어간다(배포 전이라 설치본에서는 부르지 않는다).
 - EPUB 책의 해석(zip 관문, DRM 판정, 장 글 뽑기)은 `packages/epub-engine`이 한다. 여기는 번역을 싣지 않는 진입점 `@genoffice/epub-engine/core`에서 `openEpub`과 `extractChapterText`를 가져와 부를 뿐이다(`epub.ts`). 패키지 루트를 가져오면 이 패키지를 쓰는 모든 편집기가 `pdf2docx` 소스까지 형 검사하게 된다. 출력 모양을 고치려면 엔진 쪽을 고친다.
 - 파일을 읽기 전에 "저장하지 않은 변경이 있는 파일인가"를 묻는 일은 호출자가 한다(`packages/electron-utils`의 `assertFileSaved`·`withoutUnsavedFiles`).
 - 터미널 명령어(`packages/cli`)의 읽기는 이 패키지를 지나지 않고, 가리기를 적용하지 않는다.

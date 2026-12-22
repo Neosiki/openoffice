@@ -280,3 +280,91 @@ EPUB(`.epub`)과 PowerPoint(`.pptx`)를 **읽기만** 한다(고치기는 2판).
 - **가린 노트 고치기 막기**: 연 때 가리기 표시가 있던 슬라이드의 발표자 노트는 휴대폰에서 고치지 못한다(`deck.ts`·`pptxDocument.ts`의 `notesLocked`, 노트 칸에 `readersPptxNotesLocked` 한 줄). 엔진의 `setSlideNotes`가 노트 런을 서식 하나로 다시 써서 표시를 떨어뜨리기 때문이다. 엔진에서 표시를 지키는 수정이 들어가면 푼다(결정 0198, findings).
 - **받은 파일의 AI 편집**: `useMobileAi`의 `canMutate`는 `App.tsx`의 `canEditActive`다. [편집]으로 고칠 수 있는 문서는 AI도 고칠 수 있고, 다른 앱에서 받은 파일(쓰기 권한 없음)은 저장이 새 파일로 간다. "받은 파일이라 저장하면 새 파일로 저장해요" 알림은 [편집]과 AI 중 먼저 온 쪽에서 문서를 열 때마다 한 번 뜬다(`noticeSaveAsReceived`). 배포용 한글 문서와 암호를 풀지 않은 암호 문서는 `canEditActive`가 거짓이라 그대로 막힌다(암호를 넣어 연 문서는 고칠 수 있다).
 - **PDF 내보내기**: 편집기 [더보기]의 "PDF로 내보내기"(범위가 있으면 "현재 장 PDF로 내보내기", "현재 시트 PDF로 내보내기")는 끝날 때까지 진행 덮개를 띄운다(한글은 n/N쪽, 그만두기 없음, 뒤로 가기는 무시). 끝나면 결과 시트의 [공유]·[저장]을 보인다. PDF 바이트는 웹뷰 메모리에 두고 누를 때마다 다시 보낸다. 결과 시트를 닫을 때 묻지 않는다. [저장]은 다리 `savePdfBytes`(`@genoffice/mobile-bridge/print`, 3MiB 조각) → Rust `PdfStageTarget::Save`(`storage/print.rs`)가 시스템 파일 만들기 창으로 고른 새 파일에 쓴다. 열린 문서·최근 목록·복구 사본은 건드리지 않고, 열린 원본을 고르면 거절한다. 인쇄도 같은 진행 덮개를 쓴다. PDF 문서와 워드에는 이 줄이 없다.
+
+### 녹음 노트의 녹음기
+
+공개 스위치는 `voice-release.json`이고 켜져 있다. 끄면 스토어용 빌드에 마이크 권한, 녹음 서비스, 녹음 라이브러리가 모두 들어가지 않는다(`android/build.gradle.kts`, 플러그인 `build.rs`, `apply-native-config.mjs`가 함께 읽는다). 디버그 빌드에는 늘 들어간다.
+
+- **녹음의 규칙은 `packages/voice-recorder/native/core`에 있다.** 끊김, 묻기, 마이크 바꾸기, 디스크를 Kotlin에서 다시 판단하지 않는다. Kotlin(`android/…/plugin/voice/`)은 마이크를 열고 닫고, 알림을 띄우고, 전화와 장치를 core에 알리기만 한다.
+- **녹음은 `:recorder` 프로세스의 `VoiceRecorderService`가 한다.** 그 프로세스는 작은 라이브러리 하나(`libieum_voice_mobile.so`, 플러그인의 `voice/`)만 올린다. 앱 라이브러리, 웹뷰, 받아쓰기 엔진을 거기 넣지 않는다. 같은 라이브러리에 든 소리 파일 열기(`voice/src/sounds.rs`)도 `:recorder`에서는 부르지 않는다.
+- `voice/src/driver.rs`가 core의 고리를 돈다. 마이크 스레드는 소리를 넘기기만 하고 디스크를 기다리지 않는다. core가 패닉하면 같은 폴더의 새 소리 파일로 이어 간다. 그래서 이 라이브러리만 `panic = "unwind"`다.
+- **Android 11부터 마이크 서비스는 앱이 앞에 있을 때만 시작된다.** 그래서 멈춤과 기다림 동안에도 서비스를 끝내지 않는다. 녹음 프로세스가 죽으면 앞에 있는 앱(`RecorderLink`)이 바로 다시 띄우고, 앱이 뒤에 있으면 알림을 눌러(`ResumeActivity`) 앱을 열 때 잇는다. 알림 없이 앱을 새로 열었으면 저절로 잇지 않고 `interrupted`로 알린다. 서비스를 끝낼 때는 꼭 시작 번호를 준다(`stopSelf(lastStart)`). 죽은 뒤 시스템이 옛 시작 요청을 다시 넘기는데, 번호 없이 끝내면 새로 이은 녹음까지 끝난다.
+- 마이크는 `setPrivacySensitive(true)`로 연다. 빼면 다른 앱이 마이크를 켜는 순간 녹음이 0으로 바뀐다(Android 10의 마이크 나누기 규칙).
+- 알림은 소리를 내지 않는다. 녹음에 들어가기 때문이다. 문구는 `res/values*/ieum_voice.xml`이다. 언어마다 파일이 있고, 히브리어와 인도네시아어는 옛 이름(`iw`, `in`)이다.
+- 화면은 명령 `mobile_voice_*`(`src-tauri/src/commands/voice.rs`)로 묻고, 바뀜은 창 이벤트 `ieum:voice-recorder`로 안다. 이벤트에는 내용이 없다. 세션은 id로만 말하고 경로를 주고받지 않는다.
+- **빠진 소리 재기**: 디버그 빌드는 앱 데이터에 `voice/test-sound` 파일이 있으면 마이크 소리 대신 시각을 알 수 있는 소리를 넣는다(`src/debug/…/TestSound.kt`). `scripts/voice-test-sound.mjs`가 녹음에서 빠진 길이를 ms로 찾아 `session.json`의 빈 자리와 자리마다 길이까지 맞대고, 재지 못한 구간(`unread`)을 따로 적는다. Android의 소리는 여는 순간의 시각부터 표본 수로 세므로, 에뮬레이터 마이크가 늦으면 그만큼(0.25초 안) 빈 자리와 어긋나 보인다.
+- 시험: `cargo test`(플러그인의 `voice/`에서), `cargo test --test recorder`(플러그인에서), `tests/voice-recorder-native.test.ts`. libopus를 빌드하므로 CMake가 있어야 한다. Windows에서는 CMake와 Ninja를 PATH에 넣고 `CMAKE_GENERATOR=Ninja`를 준다.
+
+#### iPhone
+
+녹음기가 앱 안에 있다(`ios/Voice`, 화면 쪽 문은 `ios/Sources/IeumVoicePlugin.swift`). 규칙과 고리는 Android와 같은 Rust 코드이고 C 함수(`voice/src/c_api.rs`)로 부른다.
+
+- **Rust 쪽은 따로 지어 개체 하나로 넣는다**(플러그인 `build.rs`의 `ios_library`, 엑셀 엔진과 같은 방법). 앱 본체는 `panic = "abort"`라서, 함께 지으면 녹음기의 패닉이 앱을 끝낸다. C 함수를 더하면 헤더와 `build.rs`의 `Library.functions`에도 더한다.
+- **iOS는 앱이 뒤에 있으면서 소리를 쓰지 않으면 곧 멈추고, 밀어 없애면 말없이 끝낸다.** 그때는 우리 코드가 돌지 않는다. 그래서 "녹음이 멈췄습니다" 알림을 50초 뒤로 걸어 두고 녹음하는 동안 20초마다 미룬다. 미루는 쪽이 사라지면 알림이 뜬다.
+- 앱이 끝날 때(`willTerminate`) 녹음을 마치지 않는다. 마치면 이어서 녹음할 수 없다.
+- 소리 세션은 다른 앱의 소리와 섞는다(`mixWithOthers`). 빼면 다른 앱이 영상을 트는 순간 녹음이 끊긴다. 예외는 하나다. **시스템이 마이크를 가져갔다 돌려준 뒤**(전화 등) 뒤에서 다시 열 때, 섞는 설정이 거절되고 다른 앱이 소리를 내고 있지 않으면 섞지 않는 설정(`alone`)으로 연다. 이어폰이나 소리 서비스 재시작은 늘 섞는 설정이다. 되돌리는 것은 앱이 앞에 올 때다. 뒤에서 되돌리다 끊기면 다시 열지 못할 수 있다.
+- **뒤에서 마이크를 열지 못하면 까닭을 가리지 않고 사람을 부른다**(`VoiceRecorder.refusal`). iOS는 같은 거절을 여러 번호로 준다(`!rec`, `!int`, `!pla`, `!pri`, 엔진 예외). 번호로 가리면 "곧 이어집니다"라고 알린 채 앱이 잠든다. 번호는 기록(os_log)에만 남긴다.
+- **소리가 끊기면 까닭과 상관없이 iOS에 시간을 얻는다**(`seek`). 약 30초다. 끝났다는 소식이 없어도 18초에 한 번 더 열어 본다. 끝 소식은 오지 않을 수 있다.
+- **"녹음이 멈췄습니다" 알림은 하나(`stopped`)이고, 소리가 끊긴 순간부터 진짜 소리가 들어올 때까지 화면에 떠 있거나 예약돼 있다.** 끊기면 22초 뒤로 예약하고, iOS가 거절하면 바로 띄우고, 0이 아닌 소리가 들어와야(`found`) 거둔다. core의 상태가 "녹음 중"이 된 것만으로는 거두지 않는다. 0만 들어오면 10초(이 마이크가 소리를 낸 적이 있으면 60초)까지 기다린다. 사람이 멈춰 둔 동안에는 부르지 않는다.
+- 알림은 녹음 중이면 소리가 없고, 녹음이 멈췄다는 것만 소리와 진동을 낸다(`VoiceNote.loud`).
+- iPhone은 마이크를 한 번에 하나만 듣는다. 고른 마이크를 시험하는 동안 들은 소리는 두 번호로 함께 넘긴다(`VoiceRecorder.numbers`). 아니면 그 0.2초가 기록 없이 빠진다.
+- `AVAudioEngine`은 마이크가 바뀌는 순간 Objective-C 예외를 던질 수 있다. Swift는 잡지 못하므로 엔진을 부르는 일은 `ieum_survives` 안에서 한다.
+- iOS는 끊긴 까닭이 전화인지 알려 주지 않는다. 까닭을 모르면 `call`로 적는다.
+- 녹음 폴더는 백업에서 뺀다. 소리가 기기를 떠나지 않아야 한다.
+- 마이크 문구와 배경 녹음 선언은 `native-config/ios/voice-fragment.plist`이고, 언어별 문구는 `native-config/ios/<언어>.lproj/InfoPlist.voice.strings`, 개인정보 선언에 더하는 까닭은 `voice-privacy-fragment.xcprivacy`다. 셋 다 스위치가 켜진 빌드에만 들어가고, 꺼진 빌드의 파일이 지금 앱과 같은지 `tests/voice-recorder-native.test.ts`가 본다. 폴더를 더하면 프로젝트에 저절로 이어진다. 스위치가 꺼진 동안 시험하려면 `IEUM_IOS_VOICE_TEST=1`을 주고 디버그로 짓는다. 문구가 없는 앱이 마이크를 물으면 iOS가 앱을 끝내므로, 그런 앱은 `available: false`다.
+- 시험은 Mac에서만 된다: `ios/Voice/test.sh <결과 폴더>`(녹음기, 그리고 모델을 받아 말 한마디를 글로 옮기기), `ios/Voice/app-test.sh <결과 폴더>`(앱 전체, 시뮬레이터). GitHub에서는 `ci/voice-ios` 가지에 올리면 `voice-ios.yml`이 둘 다 돌린다.
+
+### 녹음 노트의 소리 파일 열기와 재생
+
+- **규칙은 PC와 같아야 한다.** `voice/src/sounds.rs`가 `apps/voice/src/main/sound-files.ts`의 일을 한다: 압축된 소리는 바이트 그대로, 나머지(wav, flac, ALAC, 영상이 든 파일, 400MB가 넘는 것, 가운데가 망가진 mp3)는 Opus로 압축한다. 파일은 끝까지 한 번 읽는다. 그래야 길이가 정확하고, 읽지 못한 부분이 있는지 안다.
+- **PC와 달리 `sound16k.tmp`가 없다.** 엔진(`hear/`)이 노트의 소리를 바로 읽는다. AAC도 core가 시스템 해독기를 불러 푼다.
+- **Android에서는 `:hearing`의 `VoiceSoundsService`에서만 푼다.** 망가뜨린 파일이 프로세스를 끝내도 앱과 녹음기는 그대로다. 그때 답은 `damaged`다. 시스템이 메모리 때문에 그 프로세스를 끝냈으면 `memory`, 다른 까닭으로 바깥에서 끝냈으면 `failed`다. 까닭은 Android 11부터 시스템의 종료 기록(`ProcessEnds.kt`)으로 가린다. 그보다 낮은 Android는 까닭을 말하지 않아 `damaged`로 둔다. 같은 프로세스의 받아쓰기도 메모리 때문이면 `died` 대신 `memory`로 끝난다. 다만 같은 프로세스에서 글로 옮기던 다른 노트는 함께 끊긴다(`died`). 그때까지 들은 것은 남는다. 프로세스를 하나 더 두지 않은 것은 휴대폰의 메모리가 빠듯하기 때문이다. 서비스는 앱이 붙어 있는 동안만 있다.
+- **iPhone은 앱 안에서 푼다**(`src/sounds.rs`가 C 함수를 바로 부른다). 시스템 해독기가 오류로 답하면 그 소리만 끝나지만, 해독기가 죽으면 앱이 끝난다. 그래서 녹음하는 동안에는 들이기도 재생도 하지 않는다(`recording`). 앱에 묻지 않고 라이브러리가 스스로 안다: 녹음이 시작되면(`registry::start`) 읽던 것을 끝내고 파일을 놓은 뒤에 마이크를 연다. 녹음기의 `state()`로 확인하지 않는다. 물으면 화면이 받을 소식을 꺼내 간다.
+- **복사는 500MB를 남긴다.** 녹음은 남은 공간이 200MB 아래로 내려가면 스스로 끝난다. Android(`SoundCopy.kt`)도 iPhone(`IeumFilePlugin.swift`의 `keepFree`, `stopCopy`)도 조각마다 남은 공간과 멈춤을 본다. 미리 자리를 맡아 두지 않는다. 맡아 두면 취소한 느린 복사 때문에 다음 파일이 거절된다. 앱이 켜질 때 남은 복사본을 지운다(`tidy`).
+- **멈춤은 노트마다 기억한다.** 읽기가 시작되기 전에 온 멈춤도 듣는다.
+- **Android의 AAC는 여러 프레임을 묶어 넣는다**(core의 `system/android.rs`). 하나씩 넣으면 오가는 시간 때문에 스무 배쯤 느리다. 해독기는 망가진 프레임을 만나면 그 묶음의 나머지를, 나온 소리가 65,536표본을 넘으면 넘친 것을 말없이 버린다. 그래서 묶음마다 나온 양을 센다(`system/batch.rs`). 첫 묶음부터 맞지 않는 해독기에는 하나씩 넣는다.
+- 명령은 `src-tauri/src/commands/voice_sounds.rs`에 있다. 차례는 폴더 만들기(`gone: true`가 든 `note.json`) → `mobile_voice_import`(고르기와 복사) → `mobile_voice_import_prepare` → 답으로 `note.json`의 `audio` 쓰기다. 거절되면 폴더를 지우는 것은 화면 쪽이다. 진행은 `mobile_voice_import_state`를 물어서 안다.
+- 재생은 어떤 형식이든 `mobile_voice_sound`가 준 WAV 조각으로 한다. iOS 15의 웹뷰는 Ogg Opus를 틀지 못한다. 마지막에 튼 파일은 열어 둔 채라 첫 조각만 느리다. 1분 동안 아무도 묻지 않으면 놓는다. 열려 있는 동안에는 지워도 공간이 돌아오지 않는다.
+- 시험: `cargo test`(플러그인의 `voice/`에서), `cargo test --test sounds`(플러그인에서). AAC는 이 PC에서 풀 수 없어서, 시각 계산은 가짜 해독기로 시험하고(`packages/voice-recorder/native/core/tests/aac.rs`) 진짜 해독기는 core의 `formats` 시험을 기기에서 돌려 본다: `cargo test --target x86_64-linux-android --no-run`으로 만들어 `adb push`하고, 시험 파일의 자리를 `IEUM_FIXTURES`로 준다.
+
+### 녹음 노트의 화면
+
+`src/renderer/editors/voice/`다. 열린 노트 하나의 규칙은 `packages/voice-note`의 `NoteDoc`이고, 여기 있는 것은 휴대폰의 손발(`host/`)과 화면이다. 빌드에 들어갈지는 `released.ts` 하나가 정한다(`config/tracks/voice.ts`가 값을 넣는다). 시험은 이 파일만 바꿔 켠다.
+
+- `document.ts`(`VoiceDocument`)가 화면 하나(`start`, `recording`, `note` 등)와 노트의 되돌리기 하나를 맡는다. 화면은 그것을 보기만 하고, 고치는 일은 모두 `edit`를 지난다. 한 행동은 되돌리기 한 번이다.
+- **PC의 부품을 그대로 쓴다**: 글 칸(`editor/TurnText`), 재생기(`player/player`), 따라가기, 화자마다 말한 시간, AI 도구(`ai/note-skill`, `ai/run`). 모두 `apps/voice/src/renderer`에 있고, 노트는 `note/note-book.ts`의 꼴로만 안다. 그 파일들을 고치면 두 앱의 시험을 다 돌린다.
+- `host/files.ts`: 문서는 열쇠(`key`)로 부르고 읽기는 앱 안의 사본에서 한다. **엔진과 재생에는 사본의 자리(`fileOf`)를 준다.** 열쇠를 주면 읽지 못한다.
+- **문서를 쓰는 동안 앱이 죽어도 소리를 잃지 않는다**(`src-tauri/src/voice/notes.rs`). 다른 앱의 문서는 비우고 다시 쓰는 길뿐이고, 저장한 노트의 소리는 그 파일에만 있다. 그래서 새 노트 전체와 옛 문서의 사본을 `voice/open`에 두고 `voice/unwritten.json`에 적은 다음에 쓰고, 다시 읽어 바이트까지 같을 때만 지운다. 끝나지 않은 쓰기는 앱을 켤 때와 그 노트를 열 때 마저 쓴다. 문서가 우리가 쓰던 것의 앞부분이나 옛것이 아니면 남이 고친 것이므로 덮지 않는다. 마저 쓸 수 없거나 문서가 15초 안에 오지 않으면(받지 않은 클라우드 파일 등) 앱 안의 것으로 열고(`behind`) 다른 자리를 묻는다. 문서를 견주는 동안에는 그 노트의 자물쇠를 쥐지 않는다. 이때 노트는 앱 안에만 있으니 홈에도 보이고, 지우는 단추는 두지 않는다. `write_uri_from_file`은 쓰지 않는다. 그 사본은 시스템이 지울 수 있는 캐시에 있다.
+- 네이티브가 문서를 옮겨 적는 자리는 앱 캐시와 `voice/open/*.voicenote`뿐이다(`NoteCopies.kt`, `AppLocalPath.swift`, `fs.rs`의 `NOTE_COPIES`). 시험용 `HostFileBridge`도 `set_data_dir`를 주면 같은 자리만 받는다.
+- `host/folders.ts`의 `behind`: 노트를 닫아도 엔진은 계속 옮긴다. 그 폴더의 글은 앱이 아직 모르는 것이라 지우지 않고, 끝나면 `VoiceService.takeIn`이 파일에 넣는다.
+- 끊긴 녹음(`interrupted`)은 이어질 수 있으므로 목록을 보이려고 길이를 재지 않는다. 재면 녹음이 끝난다.
+- **엔진이 죽었거나(`died`) 사람이 알림에서 멈춘 노트는 열어도 저절로 잇지 않는다.** 노트가 열려 있으면 `NoteDoc`이(`Hearer.isFinal`), 닫혀 있으면 `VoiceService.keepStopped`가 `note.json`에 `stopped`를 남긴다. 앱이 스스로 멈춘 것(`PhoneFolders.stopHearing`)은 남기지 않는다.
+- 노트 위의 띠는 한 번에 하나다: 파일에 못 씀, 옮기기, 손상 안내, 같은 사람 물음 순서(`NoteScreen`의 `band`).
+- **소리는 두 분쯤씩 WAV로 받아 재생한다**(`player/pieces.ts`, 명령 `mobile_voice_sound`). iOS 15의 웹뷰는 Ogg Opus를 모른다. 조각은 말이 없는 곳에서 자른다. 이어지는 자리에서 짧게 끊기기 때문이다. m4a와 aac는 30초쯤씩이다. 2분을 푸는 데 1초가 넘게 걸리고, 누른 자리마다 그만큼 기다리기 때문이다. 셋만 쥐고, 사람이 재생을 누르기 전에는 하나도 받지 않는다. 녹음하는 동안에는 재생을 막는다. 마이크가 듣고, 아이폰에서는 마이크를 빼앗을 수 있다.
+- 화면의 자판은 낱말을 조합하던 채로 둘 때가 있다. 단추가 글을 바꾸기 전에 `note/letters.ts`의 `finishLetters`로 그 낱말을 끝낸다.
+- 오디오 파일 열기(`host/opening.ts`): 폴더를 `gone: true`로 먼저 만들고, 소리가 다 준비된 뒤에 `note.json`을 쓴다. 그 전에 멈추거나 앱이 꺼지면 아무 데도 보이지 않고 지워진다.
+- AI는 글만 받는다(`ai/voiceAi.ts`). 첫 화면의 세 부탁과 "글만 보냅니다" 줄은 `EditorDocument.aiStart`로 공용 AI 창에 준다.
+- 문구는 `src/renderer/i18n/voice/`(열쇠는 모두 `voice`로 시작)이고 22개 언어다. PC에 같은 문구가 있으면 그 번역과 같게 쓴다(`apps/voice/src/renderer/i18n`). 알림(`ieum_voice.xml`, `VoiceTexts.swift`)과 마이크 안내(`InfoPlist.voice.strings`)까지 한 언어도 빠지지 않았는지 `tests/voice-languages.test.ts`가 본다. 설정의 도움말 글은 `voiceHelp1`~`5`이고, 스위치가 켜진 빌드에만 보인다.
+- 시험: `tests/voice-app.test.tsx`(녹음과 저장), `tests/voice-note-screen.test.tsx`(보기, 고치기, 듣기, 내보내기, AI), `tests/voice-survives.test.tsx`(앱이나 엔진이 죽었을 때). 앱 전체를 `tests/helpers/voicePhone.ts`의 메모리 속 휴대폰으로 돌린다. Rust 명령의 답이 바뀌면 그 파일도 고친다.
+
+### 녹음 노트를 글로 옮기기
+
+휴대폰 안에서만 한다. 소리도 글도 밖으로 나가지 않고, 나가는 것은 모델을 받는 요청뿐이다. 같은 공개 스위치(`voice-release.json`)를 쓴다.
+
+- **옮기는 규칙은 PC와 같아야 한다.** 플러그인의 `hear/`(Rust)는 `packages/speech/host/*.mjs`를 옮긴 것이다: 소리 고르기, 말소리 찾기, 조각 나누기, 같은 말을 되풀이한 자리 다시 듣기. 한쪽을 고치면 다른 쪽도 고친다. 다른 것은 하나, 조각이 90초가 아니라 30초다. 멈출 때 잃는 것이 적어진다. 두 쪽을 맞대 보려면 `hear/examples/hear.rs`를 쓴다. 모델의 주소와 해시는 시험이 `packages/speech/src/models.ts`와 맞댄다.
+- **된 것은 바로 파일에 남는다**: `voice/sessions/<id>/heard.json`(다시 옮기기는 `redo.json`). 형식은 `packages/voice-note/src/merge/heard.ts`가 정한다. 파일이 있으면 거기서부터 잇는다. 소리가 늘었거나 처음부터 다시 하려면 먼저 멈추고, 끝났다는 소식을 받은 뒤 `mobile_voice_heard_drop`으로 지운다. 엔진이 그 노트를 쥐고 있는 동안은 `in-use`로 거절한다. Android는 잠근 파일(`hearing.lock`, `recorder.lock`)로 알고, 앱 안에서 도는 iPhone은 녹음기와 엔진에 물어본다(`src/held.rs`). **iPhone에서는 파일을 잠그지 않는다**: 잠근 채 잠든 앱은 시스템이 끝낼 수 있다(0xdead10cc). 지워진 파일에 계속 쓰고 끝났다고 하기 때문이다. 화면은 `mobile_voice_heard`로 늘어난 만큼만 읽는다.
+- 줄은 앱 전체에 하나다. 큰 모델은 한 번에 하나만 메모리에 올린다.
+- **한 사람인지 보는 일(`hear/src/alike.rs`)도 PC와 같은 규칙이다**(`packages/speech/src/alike.ts`, `host/alike.mjs`). 앱이 `alike`로 청할 때만 한다. `only`는 글이 다 된 뒤 그것만 하는 조용한 일이고(`quiet`), `first`는 다시 옮기기에서 받아쓰기보다 먼저다. 실패해도 노트는 `done`이고 기록이 없을 뿐이다. 녹음이 시작되면 하던 쌍을 버리고 바로 비킨다. 2분이 넘으면 그때까지 본 것으로 답한다(쉰 시간은 세지 않는다).
+- 조용한 일은 사람에게 알리지 않는다. 끝났다는 알림도, 죽었다는 소식도 없고, iPhone 화면을 켜 두지 않는다. Android의 켜져 있는 알림에는 "화자를 나누는 중"으로 나온다.
+- 목소리 구간은 주문에 싣지 않고 엔진이 `heard.json`이나 `note.json`의 `voices`에서 읽는다. 긴 노트의 구간은 Android가 프로세스 사이에 넘길 수 있는 크기(약 1MB)에 가깝다.
+- **Android는 `:hearing` 프로세스의 `VoiceHearService`가 한다.** 엔진은 안에서 잘못되면 오류를 주지 않고 프로세스를 끝낸다(`GGML_ABORT`). 그래서 앱과도 녹음기와도 다른 프로세스다. 죽으면 저절로 다시 시작하지 않고 `died`로 알린다. 서비스 종류는 `dataSync`이고 Android 15부터 하루 6시간이다. 다 쓰면 `time`으로 멈추고 된 데까지 남는다.
+- **iPhone은 앱 안에서 한다**(`ios/Voice/…/HearService.swift`). 뒤에 있는 동안은 쉬고 돌아오면 잇는다. 정말 옮기거나 받는 동안에만 화면이 저절로 꺼지지 않게 한다. 꺼지면 앱이 뒤로 가서 멈추기 때문이다. 녹음 때문에 쉬거나 네트워크를 기다리는 동안에는 켜 두지 않는다. 화면을 켜 두는 일은 모두 `ScreenOn`을 거친다(읽는 동안 켜 두기와 서로 끄지 않게).
+- **iPhone은 앱이 왜 죽었는지 알려 주지 않는다.** 엔진이 일하는 동안 `voice/hearing-now.json`에 노트 이름을 적어 두고, 시작할 때 그것이 남아 있으면 `died`로 알린다. `died`인 노트는 저절로 잇지 않는다. 이으면 열 때마다 앱이 꺼질 수 있다.
+- **녹음 중에는 쉰다.** 하던 조각은 버리고 나중에 다시 듣는다. iPhone은 모델의 메모리까지 돌려준다(녹음과 같은 프로세스라서 메모리가 모자라면 녹음이 끝난다). 마이크를 열기 전에 엔진이 손을 뗐는지(`working`) 먼저 보되 1초를 넘기면 그냥 연다.
+- 뜨겁거나 메모리가 모자라면 멈춘다(`hot`, `memory`). Android는 알려 주는 것이 없어 2초마다 본다.
+- **못 하는 기기**(`available: false`): 32비트, dotprod·fp16 명령이 없는 처리기(이 명령으로 지었으므로 부르면 앱이 죽는다. `can_hear`가 먼저 본다), 메모리 3.5GB 미만(4GB 휴대폰은 그보다 작게 나온다), iOS 15.
+- 엔진의 빌드 설정은 플러그인 `build.rs`가 준다(`TRANSCRIBE_CMAKE_ARGS`). 빠지면 오류 없이 거의 두 배 느려지므로 `mobile-build.yml`이 빌드 기록에서 확인한다. CMake가 있어야 한다. 한국어 Windows에서 PC용으로 시험할 때는 `CFLAGS=-utf-8 CXXFLAGS=-utf-8`이 있어야 한다.
+- 모델을 받는 일은 플랫폼 쪽이 하고(`ModelFetch`), 어떤 파일이 어디로 가는지와 해시 검사는 Rust가 한다(`hear/src/models.rs`). 받다 만 것은 `.part`로 남아 이어진다. "Wi‑Fi에서만"은 요금이 매겨지지 않는 연결만 쓴다는 뜻이다. 받는 중에 다시 부탁하면 새 값을 바로 따른다(`use`). 파일 하나에 둘이 쓰지 않게, 멈춘 뒤의 새 받기는 앞의 것이 손을 뗀 다음 시작한다. 받는 요청에는 앱 이름만 넣는다. 시스템 기본값은 휴대폰 모델을 알린다.
+- 화면은 `mobile_voice_hear*`, `mobile_voice_heard*`, `mobile_voice_models_remove`(`src-tauri/src/commands/voice_hear.rs`)로 묻고, 바뀜은 창 이벤트 `ieum:voice-hearing`으로 안다. 이벤트에는 내용이 없다. 무엇이 어떻게 끝났는지는 `state`의 `ended`가 한 번만 준다. 앱이 없을 때 끝난 것도 남아 있다.
+- 라이선스 원문은 빌드가 `dist/licenses/voice-notes.txt`로 만든다(`config/tracks/voice.ts`). 스위치가 꺼진 출시 빌드에는 넣지 않는다.
+- 시험: `cargo test`(플러그인의 `hear/`에서), `cargo test --test transcribe`(플러그인에서), `tests/voice-recorder-native.test.ts`.

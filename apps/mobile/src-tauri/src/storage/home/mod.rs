@@ -51,9 +51,9 @@ const KEY_NOT_OPENABLE: &str = "mobile.format.notOpenable";
 pub const PICTURE_EXTENSIONS: [&str; 8] =
     ["jpg", "jpeg", "png", "webp", "gif", "bmp", "heic", "heif"];
 /// Extensions that map to a document format (lower case); everything else is not a document.
-const DOCUMENT_EXTENSIONS: [&str; 16] = [
+const DOCUMENT_EXTENSIONS: [&str; 17] = [
     "hwp", "hwpx", "md", "markdown", "txt", "pdf", "html", "htm", "xlsx", "xlsm", "xls", "csv",
-    "epub", "pptx", "docx", "xmind",
+    "epub", "pptx", "docx", "xmind", "voicenote",
 ];
 
 /// Longest run of " 2", " 3", ... tried when a copy name is taken (guards a provider that

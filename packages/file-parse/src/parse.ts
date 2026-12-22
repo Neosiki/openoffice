@@ -13,6 +13,7 @@ import { pptToText } from './ppt'
 import { pptxToText } from './pptx'
 import { xlsxToText } from './xlsx'
 import { xmindToText } from './xmind'
+import { voiceNoteToText } from './voicenote'
 import { whiteboardToText } from './whiteboard'
 import { readZipTextParts } from './zip-text-parts'
 import { decodeCsvBuffer } from '@genoffice/xlsx-gateway/gateway/csv-import'
@@ -268,6 +269,14 @@ export async function parseFileToText(
           error: `Cannot read diagram (${read.reason}): ${read.message}`,
         }
       }
+    } catch (e) {
+      return { ok: false, kind: 'text', error: e instanceof Error ? e.message : String(e) }
+    }
+  }
+  // The sound in it may be hundreds of megabytes and is not read at all.
+  if (ext === 'voicenote') {
+    try {
+      return { ok: true, kind: 'text', text: await voiceNoteToText(filePath) }
     } catch (e) {
       return { ok: false, kind: 'text', error: e instanceof Error ? e.message : String(e) }
     }

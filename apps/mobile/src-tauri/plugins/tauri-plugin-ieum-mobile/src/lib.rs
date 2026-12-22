@@ -1,12 +1,19 @@
 pub mod app_update;
 pub mod auth;
 pub mod fs;
+pub mod held;
 pub mod input_access;
+pub mod recorder;
 pub mod scan;
+pub mod sounds;
+pub mod transcribe;
 
 use crate::auth::{HostAuthBridge, NativeAuthBridge};
 use crate::fs::{HostFileBridge, NativeFileBridge};
+use crate::recorder::{HostRecorderBridge, NativeRecorderBridge};
 use crate::scan::{HostScanBridge, NativeScanBridge};
+use crate::sounds::{HostSoundsBridge, NativeSoundsBridge};
+use crate::transcribe::{HostHearingBridge, NativeHearingBridge};
 use std::sync::Arc;
 use tauri::{
     AppHandle, Manager, Runtime,
@@ -29,9 +36,15 @@ mod mobile_bridge {
     #[cfg(target_os = "android")]
     use crate::app_update::PlayUpdateStatus;
     use crate::input_access::InputAccess;
+    use crate::recorder::{
+        BeginRecording, NativeRecorderBridge, RecorderRefusal, RecorderRequest, RecorderState,
+    };
     use crate::scan::{
         NativeOcrLine, NativeScanBridge, NativeScanError, NativeScanErrorKind, ScanCapability,
         ScannedPageFile,
+    };
+    use crate::transcribe::{
+        FetchModels, HearNote, HearRefusal, HearingState, NativeHearingBridge,
     };
     use base64::{Engine as _, engine::general_purpose::STANDARD as B64};
     use serde::{Deserialize, Serialize};
@@ -277,6 +290,61 @@ mod mobile_bridge {
 
     fn home_to_fs_error(e: NativeHomeError) -> NativeFsError {
         NativeFsError::new(NativeFsErrorKind::IoError, e.detail)
+    }
+
+    #[cfg(all(target_os = "ios", ieum_voice))]
+    #[derive(Serialize)]
+    #[serde(rename_all = "camelCase")]
+    struct SoundCopyArgs<'a> {
+        uri: &'a str,
+        path: &'a str,
+        max_bytes: u64,
+        keep_free: u64,
+    }
+
+    /// Copies a picked sound with the file plugin (`copyUriToFile` in `IeumFilePlugin.swift`), which
+    /// looks at what is left free for every piece. It is also told how much there is now: it stops at the
+    /// bytes it is told, so one more than that says that the file is longer.
+    #[cfg(all(target_os = "ios", ieum_voice))]
+    pub fn sound_copies<R: Runtime>(handle: PluginHandle<R>) -> crate::sounds::Copies {
+        use crate::sounds::{SoundRefusal, free_space};
+        std::sync::Arc::new(move |uri, to, spare| {
+            let path = path_arg(to).map_err(|_| SoundRefusal::Failed)?;
+            let free = to.parent().and_then(free_space).unwrap_or(0);
+            let most = free.saturating_sub(spare);
+            if most == 0 {
+                return Err(SoundRefusal::Disk);
+            }
+            let args = SoundCopyArgs {
+                uri,
+                path,
+                max_bytes: most.saturating_add(1),
+                keep_free: spare,
+            };
+            let copied = handle.run_mobile_plugin::<SizeResp>("copyUriToFile", args);
+            let size = copied.map_err(|e| {
+                let why = e.to_string();
+                if why.contains("NO_ROOM") {
+                    SoundRefusal::Disk
+                } else if why.contains("STOPPED") {
+                    SoundRefusal::Stopped
+                } else {
+                    SoundRefusal::Gone
+                }
+            })?;
+            if size.size > most { Err(SoundRefusal::Disk) } else { Ok(size.size) }
+        })
+    }
+
+    /// Ends such a copy at its next piece.
+    #[cfg(all(target_os = "ios", ieum_voice))]
+    pub fn sound_copies_end<R: Runtime>(
+        handle: PluginHandle<R>,
+    ) -> std::sync::Arc<dyn Fn(&Path) + Send + Sync> {
+        std::sync::Arc::new(move |to| {
+            let args = serde_json::json!({ "path": to });
+            let _ = handle.run_mobile_plugin::<serde_json::Value>("stopCopy", args);
+        })
     }
 
     fn path_arg(path: &Path) -> Result<&str, NativeFsError> {
@@ -867,6 +935,137 @@ mod mobile_bridge {
             Ok(resp.lines)
         }
     }
+
+    #[derive(Serialize)]
+    struct RecorderEventArgs {
+        event: String,
+    }
+
+    #[derive(Serialize)]
+    struct SessionArgs<'a> {
+        session: &'a str,
+    }
+
+    #[derive(Serialize)]
+    struct MeterArgs<'a> {
+        on: bool,
+        microphone: Option<&'a str>,
+    }
+
+    // An iPhone build without voice notes has the host stub instead.
+    #[cfg_attr(not(ieum_voice), allow(dead_code))]
+    pub struct MobilePluginRecorderBridge<R: Runtime> {
+        handle: PluginHandle<R>,
+    }
+
+    impl<R: Runtime> MobilePluginRecorderBridge<R> {
+        pub fn new(handle: PluginHandle<R>) -> Self {
+            Self { handle }
+        }
+
+        fn call<T: serde::de::DeserializeOwned>(
+            &self,
+            command: &str,
+            args: impl Serialize,
+        ) -> Result<T, RecorderRefusal> {
+            self.handle
+                .run_mobile_plugin(command, args)
+                .map_err(|e| RecorderRefusal::from_message(&e.to_string()))
+        }
+    }
+
+    impl<R: Runtime> NativeRecorderBridge for MobilePluginRecorderBridge<R> {
+        fn state(&self) -> Result<RecorderState, RecorderRefusal> {
+            self.call("state", ())
+        }
+
+        fn begin(&self, what: &BeginRecording) -> Result<(), RecorderRefusal> {
+            self.call("begin", what)
+        }
+
+        fn send(&self, request: RecorderRequest) -> Result<(), RecorderRefusal> {
+            let event = request.event().to_string();
+            self.call("send", RecorderEventArgs { event })
+        }
+
+        fn recover(&self, session: &str) -> Result<serde_json::Value, RecorderRefusal> {
+            self.call("recover", SessionArgs { session })
+        }
+
+        fn meter(&self, on: bool, microphone: Option<&str>) -> Result<(), RecorderRefusal> {
+            self.call("meter", MeterArgs { on, microphone })
+        }
+
+        fn open_settings(&self) -> Result<(), RecorderRefusal> {
+            self.call("openSettings", ())
+        }
+    }
+
+    #[derive(Serialize)]
+    #[serde(rename_all = "camelCase")]
+    struct HearArgs<'a> {
+        job: Option<String>,
+        wifi_only: Option<bool>,
+        language: Option<&'a str>,
+    }
+
+    #[derive(Serialize)]
+    struct StopHearingArgs<'a> {
+        session: Option<&'a str>,
+    }
+
+    #[cfg_attr(not(ieum_voice), allow(dead_code))]
+    pub struct MobilePluginHearingBridge<R: Runtime> {
+        handle: PluginHandle<R>,
+    }
+
+    impl<R: Runtime> MobilePluginHearingBridge<R> {
+        pub fn new(handle: PluginHandle<R>) -> Self {
+            Self { handle }
+        }
+
+        fn call<T: serde::de::DeserializeOwned>(
+            &self,
+            command: &str,
+            args: impl Serialize,
+        ) -> Result<T, HearRefusal> {
+            self.handle
+                .run_mobile_plugin(command, args)
+                .map_err(|e| HearRefusal::from_message(&e.to_string()))
+        }
+    }
+
+    impl<R: Runtime> NativeHearingBridge for MobilePluginHearingBridge<R> {
+        fn state(&self) -> Result<HearingState, HearRefusal> {
+            self.call("state", ())
+        }
+
+        fn hear(
+            &self,
+            note: Option<&HearNote>,
+            fetch: Option<FetchModels>,
+            app_language: Option<&str>,
+        ) -> Result<(), HearRefusal> {
+            let job = note
+                .map(serde_json::to_string)
+                .transpose()
+                .map_err(|_| HearRefusal::Damaged)?;
+            let args = HearArgs {
+                job,
+                wifi_only: fetch.map(|f| f.wifi_only),
+                language: app_language,
+            };
+            self.call("hear", args)
+        }
+
+        fn stop(&self, session: Option<&str>) -> Result<(), HearRefusal> {
+            self.call("stop", StopHearingArgs { session })
+        }
+
+        fn remove_models(&self) -> Result<(), HearRefusal> {
+            self.call("removeModels", ())
+        }
+    }
 }
 
 /// Managed wrapper holding the platform-selected native file bridge.
@@ -882,6 +1081,28 @@ pub struct MobileAuthBridgeHandle {
 /// Managed wrapper holding the platform-selected native document scan and OCR bridge.
 pub struct MobileScanBridgeHandle {
     pub scan_bridge: Arc<dyn NativeScanBridge>,
+}
+
+/// Managed wrapper holding the platform-selected native voice recorder bridge.
+pub struct MobileRecorderBridgeHandle {
+    pub recorder_bridge: Arc<dyn NativeRecorderBridge>,
+}
+
+/// Managed wrapper holding the platform-selected native bridge that writes voice notes down.
+pub struct MobileHearingBridgeHandle {
+    pub hearing_bridge: Arc<dyn NativeHearingBridge>,
+}
+
+/// Managed wrapper holding the platform-selected native bridge that opens sound files.
+pub struct MobileSoundsBridgeHandle {
+    pub sounds_bridge: Arc<dyn NativeSoundsBridge>,
+}
+
+/// What the iPhone copies picked sounds with: the file plugin, from `init_file()` for `init_sounds()`.
+#[cfg(all(target_os = "ios", ieum_voice))]
+struct SoundCopies {
+    copies: crate::sounds::Copies,
+    stop_copies: Arc<dyn Fn(&std::path::Path) + Send + Sync>,
 }
 
 /// Returns the active file/share bridge registered by `init_file()`, or a host stub in tests.
@@ -905,12 +1126,45 @@ pub fn resolve_scan_bridge<R: Runtime>(app: &AppHandle<R>) -> Arc<dyn NativeScan
         .unwrap_or_else(|| Arc::new(HostScanBridge::new()))
 }
 
+/// Returns the active voice recorder bridge registered by `init_voice()`, or a host stub in tests.
+pub fn resolve_recorder_bridge<R: Runtime>(app: &AppHandle<R>) -> Arc<dyn NativeRecorderBridge> {
+    app.try_state::<MobileRecorderBridgeHandle>()
+        .map(|s| s.recorder_bridge.clone())
+        .unwrap_or_else(|| Arc::new(HostRecorderBridge::default()))
+}
+
+/// Returns the active bridge registered by `init_hearing()`, or a host stub in tests.
+pub fn resolve_hearing_bridge<R: Runtime>(app: &AppHandle<R>) -> Arc<dyn NativeHearingBridge> {
+    app.try_state::<MobileHearingBridgeHandle>()
+        .map(|s| s.hearing_bridge.clone())
+        .unwrap_or_else(|| Arc::new(HostHearingBridge::default()))
+}
+
+/// Returns the active bridge registered by `init_sounds()`, or a host stub in tests.
+pub fn resolve_sounds_bridge<R: Runtime>(app: &AppHandle<R>) -> Arc<dyn NativeSoundsBridge> {
+    app.try_state::<MobileSoundsBridgeHandle>()
+        .map(|s| s.sounds_bridge.clone())
+        .unwrap_or_else(|| Arc::new(HostSoundsBridge::default()))
+}
+
 #[cfg(target_os = "ios")]
 tauri::ios_plugin_binding!(init_plugin_ieum_file);
 #[cfg(target_os = "ios")]
 tauri::ios_plugin_binding!(init_plugin_ieum_auth);
 #[cfg(target_os = "ios")]
 tauri::ios_plugin_binding!(init_plugin_ieum_scan);
+#[cfg(all(target_os = "ios", ieum_voice))]
+tauri::ios_plugin_binding!(init_plugin_ieum_voice);
+#[cfg(all(target_os = "ios", ieum_voice))]
+tauri::ios_plugin_binding!(init_plugin_ieum_hearing);
+// What the speech engine in `hear/` and the decoder in `voice/` need from the system. A Rust library
+// cannot tell Xcode that, so the request travels inside this object.
+#[cfg(all(target_os = "ios", ieum_voice))]
+core::arch::global_asm!(
+    ".linker_option \"-lc++\"",
+    ".linker_option \"-framework\", \"Accelerate\"",
+    ".linker_option \"-framework\", \"AudioToolbox\""
+);
 
 /// Initializes the native OS file/SAF/FileProvider bridge plugin (`ieum-file`).
 /// Must be registered under its own plugin name so Android/iOS `PluginManager`
@@ -927,6 +1181,11 @@ pub fn init_file<R: Runtime>() -> TauriPlugin<R> {
             #[cfg(target_os = "ios")]
             let file_bridge: Arc<dyn NativeFileBridge> = {
                 let file_handle = api.register_ios_plugin(init_plugin_ieum_file)?;
+                #[cfg(ieum_voice)]
+                app.manage(SoundCopies {
+                    copies: mobile_bridge::sound_copies(file_handle.clone()),
+                    stop_copies: mobile_bridge::sound_copies_end(file_handle.clone()),
+                });
                 Arc::new(mobile_bridge::MobilePluginFileBridge::new(file_handle))
             };
             #[cfg(not(mobile))]
@@ -990,4 +1249,181 @@ pub fn init_scan<R: Runtime>() -> TauriPlugin<R> {
             Ok(())
         })
         .build()
+}
+
+/// Initializes the voice note recorder plugin (`ieum-voice`). A build without voice notes
+/// (`voice-release.json`) answers that it is not available.
+pub fn init_voice<R: Runtime>() -> TauriPlugin<R> {
+    Builder::new("ieum-voice")
+        .setup(|app, api| {
+            #[cfg(target_os = "android")]
+            let recorder_bridge: Arc<dyn NativeRecorderBridge> = {
+                let handle = api.register_android_plugin(
+                    "com.ieumoffice.mobile.plugin.voice",
+                    "IeumVoicePlugin",
+                )?;
+                Arc::new(mobile_bridge::MobilePluginRecorderBridge::new(handle))
+            };
+            #[cfg(all(target_os = "ios", ieum_voice))]
+            let recorder_bridge: Arc<dyn NativeRecorderBridge> = {
+                let handle = api.register_ios_plugin(init_plugin_ieum_voice)?;
+                Arc::new(mobile_bridge::MobilePluginRecorderBridge::new(handle))
+            };
+            #[cfg(not(any(target_os = "android", all(target_os = "ios", ieum_voice))))]
+            let recorder_bridge: Arc<dyn NativeRecorderBridge> = {
+                let _ = api;
+                Arc::new(HostRecorderBridge::default())
+            };
+            app.manage(MobileRecorderBridgeHandle { recorder_bridge });
+            Ok(())
+        })
+        .build()
+}
+
+/// Initializes the plugin that writes voice notes down (`ieum-voice-hearing`). A build without voice
+/// notes, and a phone that cannot, answer that it is not available.
+pub fn init_hearing<R: Runtime>() -> TauriPlugin<R> {
+    Builder::new("ieum-voice-hearing")
+        .setup(|app, api| {
+            #[cfg(target_os = "android")]
+            let hearing_bridge: Arc<dyn NativeHearingBridge> = {
+                let handle = api.register_android_plugin(
+                    "com.ieumoffice.mobile.plugin.voice",
+                    "IeumHearingPlugin",
+                )?;
+                Arc::new(mobile_bridge::MobilePluginHearingBridge::new(handle))
+            };
+            #[cfg(all(target_os = "ios", ieum_voice))]
+            let hearing_bridge: Arc<dyn NativeHearingBridge> = {
+                let handle = api.register_ios_plugin(init_plugin_ieum_hearing)?;
+                Arc::new(mobile_bridge::MobilePluginHearingBridge::new(handle))
+            };
+            #[cfg(not(any(target_os = "android", all(target_os = "ios", ieum_voice))))]
+            let hearing_bridge: Arc<dyn NativeHearingBridge> = {
+                let _ = api;
+                Arc::new(HostHearingBridge::default())
+            };
+            app.manage(MobileHearingBridgeHandle { hearing_bridge });
+            Ok(())
+        })
+        .build()
+}
+
+/// Initializes the plugin that opens sound files (`ieum-voice-sounds`). A build without voice notes
+/// answers that it is not available.
+pub fn init_sounds<R: Runtime>() -> TauriPlugin<R> {
+    Builder::new("ieum-voice-sounds")
+        .setup(|app, api| {
+            #[cfg(target_os = "android")]
+            let sounds_bridge: Arc<dyn NativeSoundsBridge> = {
+                let handle = api.register_android_plugin(
+                    "com.ieumoffice.mobile.plugin.voice",
+                    "IeumSoundsPlugin",
+                )?;
+                Arc::new(android_sounds::AndroidSoundsBridge::new(handle))
+            };
+            #[cfg(all(target_os = "ios", ieum_voice))]
+            let sounds_bridge: Arc<dyn NativeSoundsBridge> = {
+                let _ = api;
+                let with = app.state::<SoundCopies>();
+                Arc::new(crate::sounds::LinkedSoundsBridge {
+                    copies: with.copies.clone(),
+                    stop_copies: with.stop_copies.clone(),
+                })
+            };
+            #[cfg(not(any(target_os = "android", all(target_os = "ios", ieum_voice))))]
+            let sounds_bridge: Arc<dyn NativeSoundsBridge> = {
+                let _ = api;
+                Arc::new(HostSoundsBridge::default())
+            };
+            app.manage(MobileSoundsBridgeHandle { sounds_bridge });
+            Ok(())
+        })
+        .build()
+}
+
+#[cfg(target_os = "android")]
+mod android_sounds {
+    use crate::sounds::{
+        Answer, NativeSoundsBridge, Prepared, Progress, SoundRefusal, SoundStretch, read_answer,
+        read_done,
+    };
+    use serde::{Deserialize, Serialize};
+    use std::path::Path;
+    use tauri::{Runtime, plugin::PluginHandle};
+
+    pub struct AndroidSoundsBridge<R: Runtime> {
+        handle: PluginHandle<R>,
+    }
+
+    #[derive(Deserialize)]
+    struct Said {
+        text: String,
+    }
+
+    #[derive(Serialize)]
+    struct CopyArgs<'a> {
+        uri: &'a str,
+        to: &'a Path,
+        spare: u64,
+    }
+
+    #[derive(Serialize)]
+    struct FolderArgs<'a> {
+        folder: &'a Path,
+    }
+
+    #[derive(Serialize)]
+    struct PlayArgs<'a> {
+        data: &'a Path,
+        what: String,
+        to: &'a Path,
+    }
+
+    impl<R: Runtime> AndroidSoundsBridge<R> {
+        pub fn new(handle: PluginHandle<R>) -> Self {
+            Self { handle }
+        }
+
+        fn ask(&self, command: &str, args: impl Serialize) -> Answer<String> {
+            let said = self.handle.run_mobile_plugin::<Said>(command, args);
+            said.map(|s| s.text).map_err(|_| SoundRefusal::Failed)
+        }
+    }
+
+    impl<R: Runtime> NativeSoundsBridge for AndroidSoundsBridge<R> {
+        fn ready(&self) -> Answer<()> {
+            let said = self.handle.run_mobile_plugin::<serde_json::Value>("ready", ());
+            said.map(drop).map_err(|_| SoundRefusal::NotAvailable)
+        }
+
+        fn copy(&self, uri: &str, to: &Path, spare: u64) -> Answer<u64> {
+            read_answer(&self.ask("copy", CopyArgs { uri, to, spare })?)
+        }
+
+        fn stop_copy(&self, to: &Path) {
+            let (uri, spare) = ("", 0);
+            let args = CopyArgs { uri, to, spare };
+            let _ = self.handle.run_mobile_plugin::<serde_json::Value>("stopCopy", args);
+        }
+
+        fn prepare(&self, folder: &Path) -> Answer<Prepared> {
+            read_answer(&self.ask("prepare", FolderArgs { folder })?)
+        }
+
+        fn progress(&self) -> Progress {
+            let said = self.ask("progress", ()).unwrap_or_default();
+            serde_json::from_str(&said).unwrap_or_default()
+        }
+
+        fn stop(&self, folder: &Path) {
+            let args = FolderArgs { folder };
+            let _ = self.handle.run_mobile_plugin::<serde_json::Value>("stop", args);
+        }
+
+        fn play(&self, data: &Path, what: &SoundStretch, to: &Path) -> Answer<()> {
+            let what = serde_json::to_string(what).map_err(|_| SoundRefusal::Failed)?;
+            read_done(&self.ask("play", PlayArgs { data, what, to })?)
+        }
+    }
 }

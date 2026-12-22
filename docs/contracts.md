@@ -333,6 +333,8 @@ draw.io 다이어그램(`.drawio`, `.dio`, `.drawio.svg`, `.drawio.png`)을 읽�
 - 에이전트 모드의 세션 서버에는 두 다이어그램 도구가 없다(도구 목록은 그대로다). 그 서버의 `open_documents`는 다이어그램 탭도 목록에 내고 `read`로 같은 글을 읽는다.
 - `open_documents`의 목록에 화이트보드 탭이 `kind: "whiteboard"`, `type: "whiteboard"`로 나온다(떼어 낸 창도 같다). 앱 안 MCP는 `read_whiteboard`(열린 화이트보드의 읽기 표)·`apply_whiteboard_ops`(연산 묶음 또는 선언형 템플릿 적용, 호출당 실행 취소 1단계)를 제공하고, `get_app_info`의 `families`에 `{ family: "whiteboard", label: "whiteboard", editor: { open: ["whiteboard", "excalidraw", "excalidraw.png", "excalidraw.svg"], save: ["whiteboard"], export: ["png", "svg", "pdf"] } }`가 있다.
 
+- **녹음 노트(결정 0261).** `open_documents`의 목록에 `kind: "voice"`, `type: "voice note"`로 나온다. `read`의 `content`는 글, 보이는 화자 이름, 시각, 표시와 메모, 끊긴 자리이고 소리는 없다. 저장은 사람이 편집기에서만 한다(`save`와 `close`의 저장은 거절한다). 녹음 중인 탭은 닫지 못한다. 노트를 만들거나 고치는 도구는 없다. `get_app_info`의 `families`에 `{ family: "voice", label: "voice note", editor: { open: ["voicenote"], save: ["voicenote"], export: [] } }`가 있다. 설치본에서는 이 항목과 탭이 모두 없다. 터미널 명령어는 노트를 다루지 않는다.
+
 ## 에이전트 스킬
 
 - 파일로 설치하는 스킬의 이름과 폴더는 `ieumoffice`다. 저장소의 `skills/ieumoffice/SKILL.md`가 원본이고, 앱의 설정 → 연동에서 고른 에이전트에 설치한다. 터미널에서는 `npx skills add pblsketch/ieumoffice`.
@@ -850,6 +852,69 @@ setCharFormat({ bold: true });
   - 키 매크로 기록 중 표 칸·글상자·각주·머리말·꼬리말 등 본문 문단 밖으로 커서가 옮겨간 상태에서 실행한 입력·키·명령은 스크립트에 넣지 않고 즉시 알림과 건너뛴 동작으로 남긴다.
   - **선형 시간 정규식 엔진**: `find`/`replaceAll`/`replaceNext`의 `{ regex: true }`와 `HFindReplace.FindRegExp`는 역추적이 없는 선형 시간 엔진(Thompson NFA / Pike VM)으로 돌며 걸음·시간 상한을 공유한다. 문자, 문자 클래스(`[...]`), 단축 클래스(`\d`/`\w`/`\s` 등), `.`, 앵커(`^`/`$`/`\b`/`\B`), 선택(`|`), 묶음(`(...)`/`(?:...)`), 반복(`*`/`+`/`?`/`{n,m}`, 최대 1,000)을 지원하고, 역참조(`\1`, `\k<...>`)와 전방·후방 탐색(`(?=...)`, `(?!...)`, `(?<=...)`, `(?<!...)`)은 거절한다.
   - **호환 객체(`HParameterSet`)**: `HParaShape`의 여백·들여쓰기·문단 간격은 ParameterSet Table `ParaShape` 및 HWP 5.0 표 43 기준(`HWPUNIT = 1/7200 in = 1/100 pt`, URC bit 0 = 0일 때 `2 × HWPUNIT = 200/pt`)의 짝수 URC 정수만 받으며, 홀수 URC 값과 `0`(백분율) 이외의 `LineSpacingType`은 거절한다. `HCharShape.TextColor`는 BGR 정수(`0x00BBGGRR`)와 `#RRGGBB` 문자열을 모두 받는다. `HFindReplace`의 정규식 검색은 `FindRegExp`를 쓰며, `UseWildCards`와 `RegExp`는 거절한다.
+
+## 녹음 노트 파일 (`.voicenote`, 결정 0261)
+
+형식은 정해졌고, 바꿀 때는 더하기만 한다. PC와 모바일이 같은 파일을 쓴다. 읽고 쓰는 코드는 `packages/voice-note` 하나다.
+
+ZIP이고, 안에 든 것은 아래와 같다.
+
+| 항목              | 내용                                                                                     |
+| ----------------- | ---------------------------------------------------------------------------------------- |
+| `manifest.json`   | 형식, 노트의 이름표, 소리 목록, 쓴 모델                                                  |
+| `transcript.json` | 화자와 문단, 낱말의 시각                                                                 |
+| `notes.json`      | 표시와 메모, 끊긴 자리                                                                   |
+| `audio/NNNN.*`    | 소리. 녹음은 `.opus`(Ogg Opus, 한 줄), 연 파일은 그 소리의 형식에 맞는 확장자(`.m4a` 등) |
+
+모든 시각은 밀리초 정수이고 **노트 시각**이다. 녹음된 소리만 센 시각이라 멈추거나 끊긴 시간은 들어가지 않는다.
+
+**`manifest.json`**
+
+| 열쇠           | 값                                                                                                                                                     |
+| -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `format`       | `"voicenote"`                                                                                                                                          |
+| `version`      | `1`                                                                                                                                                    |
+| `id`           | UUID. 노트가 생길 때 한 번 정한다                                                                                                                      |
+| `createdAt`    | ISO 8601                                                                                                                                               |
+| `durationMs`   | 노트 전체의 길이                                                                                                                                       |
+| `language`     | `"auto"` 또는 말하는 언어의 코드                                                                                                                       |
+| `audio[]`      | `{ file, startMs, durationMs, source, originalName? }`. `source`는 `"recorded"` 또는 `"imported"`. `startMs`는 노트 시각이고 앞 소리에 빈틈없이 잇는다 |
+| `soundRemoved` | 소리를 지운 노트면 `true`이고 `audio`는 빈 배열이다                                                                                                    |
+| `models`       | `{ transcribe, diarize }`. 각각 `{ file, sha256 }` 또는 `null`                                                                                         |
+
+**`transcript.json`**
+
+| 열쇠          | 값                                                                                                                                                                                      |
+| ------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `version`     | `1`                                                                                                                                                                                     |
+| `state`       | `"none"` 아직, `"partial"` 하는 중이거나 끊김(열면 저절로 잇는다), `"stopped"` 사람이 멈춤, `"done"` 끝                                                                                 |
+| `nextMs`      | 여기까지 글로 옮겼다. `done`이면 `durationMs`와 같다                                                                                                                                    |
+| `speakers[]`  | `{ id, name }`. 이름을 붙이지 않았으면 `name`은 `null`이다. 화면의 "화자 1"은 언어마다 달라 파일에 쓰지 않는다. `id`는 노트 안에서 다시 쓰지 않는다. 합쳐진 화자는 목록에서 빠진다      |
+| `turns[]`     | 문단. `{ id, speaker, startMs, endMs, text, words, edited, overlap }`, 시각 순서. `words`는 `[{ text, startMs, endMs }]`. `edited`는 사람이 고친 문단이고, `overlap`은 겹쳐 말한 곳이다 |
+| `lanes[]`     | 화자별로 말한 구간 `{ speaker, startMs, endMs }`. 재생 막대에 쓴다                                                                                                                      |
+| `alike[]`     | 없어도 된다. 한 사람으로 들린 화자의 묶음 `[id, id, …]`(많이 말한 쪽이 앞). 앱은 묻기만 하고, 사람이 답하면 그 묶음이 빠진다. 사라진 화자를 가리키면 무시한다                           |
+| `notAlike[]`  | 없어도 된다. 사람이 다른 사람이라고 답한 쌍 `[id, id]`. 이어서 녹음하거나 다시 글로 옮겨도 이 쌍은 다시 묻지 않는다                                                                     |
+| `alikeRuns[]` | 없어도 된다. 이미 물음에 쓴 확인 결과의 이름. 답한 물음이 다시 나오지 않게 한다                                                                                                         |
+
+**`notes.json`**
+
+| 열쇠      | 값                                                                                                                                                                                                                                                                           |
+| --------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `version` | `1`                                                                                                                                                                                                                                                                          |
+| `items[]` | `{ id, kind, atMs, text }`. `kind`는 `"mark"` 또는 `"memo"`                                                                                                                                                                                                                  |
+| `gaps[]`  | `{ atMs, lengthMs, reason }`. `reason`은 `"pause"`(사람이 멈춤), `"call"`(전화 등 다른 소리), `"microphone"`, `"sleep"`, `"recorder"`(녹음 프로그램이 꺼짐), `"system"`, `"append"`(이어서 녹음한 자리). 끊긴 채로 마친 녹음은 끝에도 하나가 있고, 그때 `atMs`는 길이와 같다 |
+
+**지키는 것**
+
+- 모르는 ZIP 항목과 JSON 열쇠, 모르는 `reason`은 버리지 않고 그대로 다시 쓴다.
+- 소리는 ZIP 안에서 다시 압축하지 않는다(STORE). 글만 고친 저장에서 소리 바이트는 그대로다. 재생기가 파일 안의 자리를 바로 읽는다.
+- 세 JSON 가운데 하나라도 `version`이 1보다 크면 읽기 전용으로 열고 쓰지 않는다.
+- JSON이 없거나 망가졌어도 소리는 연다. `manifest.json`을 읽을 수 없으면 `audio/`의 파일을 이름 순서로 잇는다. 소리도 글도 없으면 노트가 아닌 것으로 본다.
+- 저장은 새 파일을 다 쓴 뒤 바꿔치기한다.
+- 여는 한도는 `zip-gate`의 기본값(항목 하나 512MB, 모두 1.5GB)이다.
+- 목소리로 사람을 알아보는 정보는 이 파일에 들어가지 않는다. 앱이 넣지 않고, 다른 열쇠로도 더하지 않는다.
+
+저장하기 전의 작업 폴더(`<데이터 폴더>/voice/sessions/`)는 약속이 아니다. 앱의 판에 따라 바뀔 수 있다.
 
 ## 문서 호환
 

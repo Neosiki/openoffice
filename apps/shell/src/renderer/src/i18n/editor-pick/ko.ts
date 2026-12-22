@@ -30,4 +30,5 @@ export const ko = {
   itemHwp: '한글',
   itemEpub: '전자책(EPUB)',
   itemImage: '이미지',
+  itemVoice: '녹음 노트',
 } satisfies Record<keyof typeof zh, string>

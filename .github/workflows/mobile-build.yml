@@ -15,6 +15,9 @@ on:
       - 'packages/agent-core/**'
       - 'packages/i18n/**'
       - 'packages/ui/**'
+      - 'packages/voice-recorder/**'
+      - 'packages/speech/src/models.ts'
+      - 'vendor/speech-kit/**'
       - 'apps/hwp/scripts/rhwp-patches.mjs'
       - 'apps/hwp/scripts/build-studio.mjs'
       - '.github/workflows/mobile-build.yml'
@@ -28,6 +31,9 @@ on:
       - 'packages/agent-core/**'
       - 'packages/i18n/**'
       - 'packages/ui/**'
+      - 'packages/voice-recorder/**'
+      - 'packages/speech/src/models.ts'
+      - 'vendor/speech-kit/**'
       - 'apps/hwp/scripts/rhwp-patches.mjs'
       - 'apps/hwp/scripts/build-studio.mjs'
       - '.github/workflows/mobile-build.yml'
@@ -62,7 +68,7 @@ permissions:
 jobs:
   mobile-checks:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -86,6 +92,8 @@ jobs:
         with:
           workspaces: |
             apps/mobile/src-tauri
+            apps/mobile/src-tauri/plugins/tauri-plugin-ieum-mobile/voice
+            apps/mobile/src-tauri/plugins/tauri-plugin-ieum-mobile/hear
 
       - name: Install dependencies
         run: npm ci
@@ -95,6 +103,22 @@ jobs:
         with:
           command: check licenses
           manifest-path: apps/mobile/src-tauri/Cargo.toml
+
+      # The recorder and the transcriber of voice notes are built apart from the app, so the checks
+      # above and below do not see them.
+      - name: Check Rust dependency licenses (voice recorder)
+        uses: EmbarkStudios/cargo-deny-action@3c6349835b2b7b196a839186cb8b78e02f7b5f25 # v2.1.1
+        with:
+          command: check licenses
+          arguments: --all-features --config apps/mobile/src-tauri/deny.toml
+          manifest-path: apps/mobile/src-tauri/plugins/tauri-plugin-ieum-mobile/voice/Cargo.toml
+
+      - name: Check Rust dependency licenses (voice transcriber)
+        uses: EmbarkStudios/cargo-deny-action@3c6349835b2b7b196a839186cb8b78e02f7b5f25 # v2.1.1
+        with:
+          command: check licenses
+          arguments: --all-features --config apps/mobile/src-tauri/deny.toml
+          manifest-path: apps/mobile/src-tauri/plugins/tauri-plugin-ieum-mobile/hear/Cargo.toml
 
       - name: Install Tauri Linux system libraries
         run: |
@@ -108,6 +132,13 @@ jobs:
 
       - name: Run Rust mobile backend tests
         run: cargo test --manifest-path apps/mobile/src-tauri/Cargo.toml
+
+      - name: Run the tests of the mobile plugin, the voice recorder and the voice transcriber
+        working-directory: apps/mobile/src-tauri
+        run: |
+          cargo test --locked -p tauri-plugin-ieum-mobile
+          (cd plugins/tauri-plugin-ieum-mobile/voice && cargo test --locked)
+          (cd plugins/tauri-plugin-ieum-mobile/hear && cargo test --locked)
 
       - name: Typecheck and test mobile packages
         run: |
@@ -132,7 +163,7 @@ jobs:
   android-build:
     needs: mobile-checks
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 60
     env:
       # v2 branches, and pull requests from or into them, never get the release signing key or an AAB.
       IEUM_MOBILE_V2_REF: ${{ startsWith(github.ref_name, 'feat/mobile-v2') || startsWith(github.head_ref, 'feat/mobile-v2') || startsWith(github.base_ref, 'feat/mobile-v2') }}
@@ -175,6 +206,30 @@ jobs:
           export NDK_HOME="${NDK_HOME:-${ANDROID_NDK_LATEST_HOME:-${ANDROID_NDK_HOME:-}}}"
           npx --yes @tauri-apps/cli@2 android init --ci
           node scripts/apply-native-config.mjs android
+
+      # Store builds leave voice notes out until apps/mobile/voice-release.json lets them in, so their
+      # two libraries are built here on their own: the plugin's build.rs makes them in a debug build.
+      - name: Build the voice note libraries for phones
+        working-directory: apps/mobile/src-tauri
+        run: |
+          set -euo pipefail
+          export ANDROID_HOME="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          export NDK_HOME="${NDK_HOME:-${ANDROID_NDK_LATEST_HOME:-${ANDROID_NDK_HOME:-}}}"
+          tools="$NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin"
+          plugin=plugins/tauri-plugin-ieum-mobile
+          TARGET_CC="$tools/aarch64-linux-android26-clang" \
+            TARGET_CXX="$tools/aarch64-linux-android26-clang++" \
+            TARGET_AR="$tools/llvm-ar" \
+            CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER="$tools/aarch64-linux-android26-clang" \
+            cargo build --locked -p tauri-plugin-ieum-mobile --target aarch64-linux-android
+          for library in "$plugin"/{voice,hear}/jniLibs/arm64-v8a/*.so; do
+            ls -l "$library"
+            # Android 15 phones with 16 KB pages refuse anything less.
+            "$tools/llvm-readelf" -lW "$library" | awk '$1 == "LOAD" && $NF != "0x4000" { exit 1 }'
+          done
+          # Without these the engine is half as fast, and nothing says so.
+          grep -rqF --include=build.make --include=flags.make --include=build.ninja -- "-march=armv8.2-a+dotprod+fp16" target/aarch64-linux-android/debug/build
+          rm -rf "$plugin"/{voice,hear}/jniLibs
 
       - name: Build and sign Android APK and AAB (release features, no dev loopback)
         id: android_build

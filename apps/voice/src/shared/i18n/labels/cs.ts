@@ -1,0 +1,19 @@
+import type { zh } from './zh'
+
+export const cs = {
+  speaker: 'Mluvčí {n}',
+  minutes: '{minutes} min',
+  seconds: '{seconds} s',
+  items: 'Značky a zápisky',
+  mark: 'Značka',
+  missing: 'chybí {length}',
+  missingWhy: 'chybí {length} ({why})',
+  append: 'nahráno později',
+  pause: 'pozastaveno',
+  call: 'hovor',
+  microphone: 'žádný mikrofon',
+  sleep: 'počítač spal',
+  recorder: 'chyba nahrávání',
+  system: 'systém',
+  memo: 'Zápisek',
+} satisfies Record<keyof typeof zh, string>

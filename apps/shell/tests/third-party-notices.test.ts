@@ -99,7 +99,8 @@ describe('third-party license aggregation', () => {
     }
     const builder = readFileSync(join(root, 'apps/shell/electron-builder.cjs'), 'utf8')
     expect(builder).toContain('ensureThirdPartyNotices()')
-  })
+    // cargo reads every Rust workspace, the voice programs' too once they are released
+  }, 120_000)
 
   it('opens with the NOTICE of the work, then names the product in its own header', () => {
     const text = readFileSync(join(root, 'apps/shell/build/THIRD-PARTY-NOTICES.txt'), 'utf8')
@@ -207,6 +208,8 @@ const VALID_NOTICE = [
   '56 crates, all under permissive terms:',
   '48 crates, all under permissive terms:',
   '32 crates, all under permissive terms:',
+  '421 crates, all under permissive terms:',
+  '12 crates, all under permissive terms:',
   '',
 ].join('\n')
 
@@ -221,6 +224,8 @@ function packWithNotice(
     platform?: 'linux' | 'win32' | 'darwin'
     env?: Record<string, string>
     missingPaths?: string[]
+    /** Whether voice notes are released, whatever apps/voice/release.json says. */
+    voice?: boolean
   },
 ) {
   const generatorRuns: Array<{ script: string; release: string | undefined }> = []
@@ -269,6 +274,11 @@ function packWithNotice(
           },
         }
       }
+      if (id.replace(/\\/g, '/').endsWith('/voice-packaging.cjs')) {
+        // Their programs are built by tools/prepare-voice.mjs, which these tests do not run.
+        const voice = options?.voice ?? false
+        return { ...require(id), voiceReleased: () => voice, assertVoicePartsPresent: () => {} }
+      }
       return require(id)
     },
   })
@@ -302,8 +312,15 @@ describe('packaging gate on the third-party notice', () => {
       'crate list unavailable at generation time',
     )
     const { pack, generatorRuns } = packWithNotice(partial, partial)
-    await expect(pack()).rejects.toThrow(/6 of 7 Rust crate sections are listed/)
+    await expect(pack()).rejects.toThrow(/8 of 9 Rust crate sections are listed/)
     expect(generatorRuns).toHaveLength(1)
+  })
+
+  it('asks for the section of the voice programs once voice notes are released', async () => {
+    const withVoice = `${VALID_NOTICE}9 crates, all under permissive terms:\n`
+    await packWithNotice(withVoice, null, { voice: true }).pack()
+    const { pack } = packWithNotice(VALID_NOTICE, VALID_NOTICE, { voice: true })
+    await expect(pack()).rejects.toThrow(/9 of 10 Rust crate sections are listed/)
   })
 
   it('refuses a notice that does not open with the NOTICE of the work', async () => {

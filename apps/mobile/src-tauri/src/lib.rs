@@ -6,6 +6,7 @@ pub mod search;
 pub mod secrets;
 pub mod sheets;
 pub mod storage;
+pub mod voice;
 
 use crate::ai::MobileAiService;
 use crate::search::DocSearchService;
@@ -37,6 +38,9 @@ pub fn run() {
         .plugin(tauri_plugin_ieum_mobile::init_file())
         .plugin(tauri_plugin_ieum_mobile::init_auth())
         .plugin(tauri_plugin_ieum_mobile::init_scan())
+        .plugin(tauri_plugin_ieum_mobile::init_voice())
+        .plugin(tauri_plugin_ieum_mobile::init_hearing())
+        .plugin(tauri_plugin_ieum_mobile::init_sounds())
         .setup(|app| {
             let app_data_dir = app
                 .path()
@@ -49,6 +53,7 @@ pub fn run() {
                     .map_err(|e| std::io::Error::other(e.to_string()))?,
             );
             let ai_service = Arc::new(MobileAiService::new(app_data_dir.clone(), auth_bridge));
+            let (voice_data, voice_service) = (app_data_dir.clone(), file_service.clone());
             let search_service = Arc::new(DocSearchService::new(
                 app_data_dir,
                 file_service.clone(),
@@ -59,6 +64,14 @@ pub fn run() {
 
             // T1 sheets state
             app.manage(crate::sheets::SheetsState::for_app(app.handle())?);
+
+            commands::voice_sounds::tidy(app.handle());
+
+            // Voice notes state
+            app.manage(Arc::new(commands::voice_notes::VoiceFiles {
+                folders: crate::voice::folders::Folders::new(&voice_data.join("voice")),
+                notes: crate::voice::notes::Notes::new(&voice_data, voice_service),
+            }));
 
             // T2 pdf state
 
@@ -128,6 +141,46 @@ pub fn run() {
             commands::prefs::mobile_get_app_prefs,
             commands::prefs::mobile_set_app_prefs,
             commands::input_access::mobile_input_access,
+            commands::voice::mobile_voice_state,
+            commands::voice::mobile_voice_begin,
+            commands::voice::mobile_voice_send,
+            commands::voice::mobile_voice_recover,
+            commands::voice::mobile_voice_meter,
+            commands::voice::mobile_voice_open_settings,
+            commands::voice_hear::mobile_voice_hear_state,
+            commands::voice_hear::mobile_voice_hear,
+            commands::voice_hear::mobile_voice_hear_stop,
+            commands::voice_hear::mobile_voice_models_remove,
+            commands::voice_hear::mobile_voice_heard,
+            commands::voice_hear::mobile_voice_heard_drop,
+            commands::voice_hear::mobile_voice_heard_adopt,
+            commands::voice_notes::mobile_voice_folders,
+            commands::voice_notes::mobile_voice_folder_read,
+            commands::voice_notes::mobile_voice_folder_write,
+            commands::voice_notes::mobile_voice_folder_remove,
+            commands::voice_notes::mobile_voice_tidy,
+            commands::voice_notes::mobile_voice_note_names,
+            commands::voice_notes::mobile_voice_note_open,
+            commands::voice_notes::mobile_voice_note_copy,
+            commands::voice_notes::mobile_voice_note_exists,
+            commands::voice_notes::mobile_voice_note_compare,
+            commands::voice_notes::mobile_voice_bytes,
+            commands::voice_notes::mobile_voice_size,
+            commands::voice_notes::mobile_voice_checksum,
+            commands::voice_notes::mobile_voice_build,
+            commands::voice_notes::mobile_voice_build_add,
+            commands::voice_notes::mobile_voice_build_add_part,
+            commands::voice_notes::mobile_voice_build_share,
+            commands::voice_notes::mobile_voice_note_pick,
+            commands::voice_notes::mobile_voice_note_write,
+            commands::voice_notes::mobile_voice_note_finish,
+            commands::voice_notes::mobile_voice_note_let_go,
+            commands::voice_notes::mobile_voice_note_saved_as,
+            commands::voice_sounds::mobile_voice_import,
+            commands::voice_sounds::mobile_voice_import_prepare,
+            commands::voice_sounds::mobile_voice_import_state,
+            commands::voice_sounds::mobile_voice_import_stop,
+            commands::voice_sounds::mobile_voice_sound,
             commands::ai::mobile_get_ai_settings,
             commands::ai::mobile_set_ai_settings,
             commands::ai::mobile_ai_validate_key,

@@ -133,10 +133,14 @@ export interface EditorDocument {
    * document opened with a password: nothing of it is written outside the document.
    */
   readonly keepsAiChat?: boolean
+  /** Absent: the panel offers what suits any text. */
+  readonly aiStart?: EditorAiStart
   /** Links to places of this document in the AI's answers, when it can go to them. */
   readonly aiLinks?: EditorAiLinks
   /** Created once per document; renders EditorShell with `frame` plus its own bars and sheets. */
   readonly Workspace: ComponentType<EditorWorkspaceProps>
+  /** true: opens to be looked at also when it is new, as a recording is made before it is edited. */
+  readonly opensInView?: boolean
   /** false: this document is read-only even though its kind can edit. */
   readonly editable?: boolean
   /** false: the AI entry points stay hidden for this document (e.g. a file opened with a password). */
@@ -193,6 +197,18 @@ export interface EditorAiLinks {
   readonly scheme: string
   /** Shows the place; false when the document has no such place. */
   follow(href: string): boolean
+}
+
+/** What the AI panel offers before the first message, in place of the requests for any text. */
+export interface EditorAiStart {
+  /** An id, what the button says, and what is sent for it. */
+  readonly requests: readonly (readonly [
+    id: string,
+    label: MobileStringKey,
+    prompt: MobileStringKey,
+  ])[]
+  /** What the person should know about what is sent. */
+  lines(): readonly MobileStringKey[]
 }
 
 /** The part of the document a message is about. */
