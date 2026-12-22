@@ -51,6 +51,10 @@ export class VoiceService {
   /** Notes that were left and are still being written. Whoever opens one waits for them. */
   private readonly closing = new Set<Promise<unknown>>()
   private readonly hearers = new Set<PhoneHearer>()
+  /** Who reads from the copy of a note file: the notes that are open, and the keys being opened. */
+  readonly readers = new Set<NoteKey | OpenDoc['doc']>()
+  /** A recording may open the note file it was added to. Which one shows only when it is open. */
+  private readonly loading = new Set<Promise<void>>()
   private readonly listeners = new Set<() => void>()
   /**
    * The clean-up at the start is over: a copy that is made from here on stays. It always comes, also
@@ -169,8 +173,25 @@ export class VoiceService {
   private async load(key: NoteKey): Promise<OpenDoc> {
     const note = this.closedNote()
     this.hearers.add(note.hearer)
-    await note.doc.load(key)
+    const loading = note.doc.load(key).then(() => void this.readers.add(note.doc))
+    this.loading.add(loading)
+    try {
+      await loading
+    } finally {
+      this.loading.delete(loading)
+    }
     return note
+  }
+
+  /** The copy goes with the last who reads from it: the next one gets the file as it is then. */
+  async leaveCopy(reader: NoteKey | OpenDoc['doc']): Promise<void> {
+    while (this.loading.size > 0) await Promise.allSettled([...this.loading])
+    this.readers.delete(reader)
+    const pathOf = (one: typeof reader) => ('path' in one ? one.path : null)
+    const path = pathOf(reader)
+    if (path !== null && ![...this.readers].some((one) => pathOf(one) === path)) {
+      this.files.forget(path)
+    }
   }
 
   /** The engine goes on with the note behind the app. */
@@ -186,7 +207,7 @@ export class VoiceService {
     const left = work
       .catch(() => {})
       .then(() => {
-        if (doc?.path) this.files.forget(doc.path)
+        if (doc) void this.leaveCopy(doc)
         this.closing.delete(left)
         this.changed()
       })
@@ -197,8 +218,12 @@ export class VoiceService {
   private async takeIn(session: string): Promise<void> {
     if (!this.folders.behind.delete(session)) return
     const { doc } = await this.load({ session })
-    // What a person changed and did not save is theirs to decide about.
-    if (doc.path !== null && doc.edited === null) await doc.close()
+    try {
+      // What a person changed and did not save is theirs to decide about.
+      if (doc.path !== null && doc.edited === null) await doc.close()
+    } finally {
+      void this.leaveCopy(doc)
+    }
   }
 
   /** The recording that runs is this note, or is added to it. */

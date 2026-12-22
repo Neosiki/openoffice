@@ -1,6 +1,6 @@
 import { act } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { bytesSource, openNote, type FolderNote } from '@genoffice/voice-note'
+import { bytesSource, NoteDoc, openNote, type FolderNote } from '@genoffice/voice-note'
 import {
   beginAnew,
   byId,
@@ -583,6 +583,80 @@ describe('a note that is opened as the app begins', () => {
     await answer()
     await until(() => byId('editor-more-btn'))
     expect(phone.interrupted).toBe(session)
+  })
+
+  const soundsAskedFor = () => command('mobile_voice_sound').map(({ args }) => args.file)
+  const play = () => press(document.querySelector('button[aria-label="재생"]'))
+
+  it('plays when it was left while it waited for the recorder, and opened again', async () => {
+    await saved()
+    await openApp()
+    await openRecent()
+    await until(() => text().includes('시작합시다.'))
+    await addedAndBroken()
+    putAway()
+    phone.calls.length = 0
+    const answer = silentRecorder()
+    await openApp()
+    for (const time of ['first', 'second']) {
+      await openRecent()
+      await until(() => command('mobile_voice_note_open').length === (time === 'first' ? 1 : 2))
+      // Longer than an answer is waited for.
+      await settle(5_500)
+      if (time === 'first') await press('voice-back')
+      if (time === 'first') await until(() => byId('mobile-home-screen'))
+    }
+    const loads = vi.spyOn(NoteDoc.prototype, 'load')
+    await answer()
+    await until(() => text().includes('시작합시다.'))
+    await settle(300)
+    // The one that was left is not loaded, and leaves the copy to the other.
+    expect([loads.mock.calls.length, command('mobile_voice_note_copy')]).toEqual([1, []])
+    await play()
+    await until(() => soundsAskedFor().length > 0)
+    expect(soundsAskedFor()[0]).toMatch(/^voice\/open\//)
+    expect(text()).not.toContain('소리를 읽을 수 없습니다')
+  })
+
+  it('plays when it was left while it was loaded, and opened by what was added to it', async () => {
+    await saved()
+    await openApp()
+    await openRecent()
+    await until(() => text().includes('시작합시다.'))
+    await press('editor-more-btn')
+    await press('editor-more-voice-more')
+    await until(() => phone.session)
+    await act(async () => phone.record(4_000))
+    await press('voice-finish')
+    await until(() => byId('voice-settle'))
+    await press('voice-settle-later')
+    await act(async () => phone.endHearing('done'))
+    await settle(200)
+    putAway()
+    phone.hearing = null
+    phone.calls.length = 0
+    // Both load at the same time, and the first one ends first.
+    const held: (() => void)[] = []
+    between(async (name, go) => {
+      if (name === 'mobile_voice_recover') await new Promise<void>((done) => held.push(done))
+      return go()
+    })
+    await openApp()
+    await until(() => byId('voice-home-unsaved'))
+    await openRecent()
+    await until(() => held.length === 1)
+    await press('voice-back')
+    await until(() => byId('voice-home-unsaved'))
+    await press('열기')
+    await until(() => held.length === 2)
+    vi.restoreAllMocks()
+    held[0]!()
+    await settle(300)
+    held[1]!()
+    await until(() => text().includes('시작합시다.'))
+    await play()
+    await until(() => soundsAskedFor().length > 0)
+    expect(soundsAskedFor()[0]).toMatch(/^voice\/open\//)
   })
 
   for (const how of ['late', 'only when it is asked again'] as const) {
