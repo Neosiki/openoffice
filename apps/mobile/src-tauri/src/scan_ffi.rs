@@ -22,7 +22,9 @@
 //! boundaries relies on strict input validation and bounds-checked arithmetic inside
 //! this module and `scan-engine`.
 
-use scan_engine::{LiveFrameState, LiveLayoutHint, PageFingerprint};
+use scan_engine::{
+    LiveFrameState, LiveLayoutHint, PageFingerprint, PageTurnFrameInput, PageTurnState,
+};
 use serde::Serialize;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 
@@ -205,6 +207,47 @@ fn dispatch_check_possible_duplicate(image_a: &[u8], image_b: &[u8]) -> Result<S
     let cmp =
         scan_engine::check_possible_duplicate(image_a, image_b).map_err(|e| e.to_string())?;
     Ok(ok_json(cmp))
+}
+
+fn parse_optional_page_turn_state(state_json: Option<&str>) -> Result<PageTurnState, String> {
+    let Some(text) = state_json else {
+        return Ok(PageTurnState::default());
+    };
+    if text.trim().is_empty() {
+        return Ok(PageTurnState::default());
+    }
+    serde_json::from_str::<PageTurnState>(text).map_err(|e| format!("invalid pageTurnState: {e}"))
+}
+
+fn dispatch_evaluate_page_turn(
+    state_json: Option<&str>,
+    input_json: &str,
+) -> Result<String, String> {
+    let state = parse_optional_page_turn_state(state_json)?;
+    let input: PageTurnFrameInput =
+        serde_json::from_str(input_json).map_err(|e| format!("invalid pageTurnInput: {e}"))?;
+    let decision = scan_engine::evaluate_page_turn(&state, &input);
+    Ok(ok_json(decision))
+}
+
+fn dispatch_confirm_page_turn_capture(
+    state_json: Option<&str>,
+    last_fp_json: &str,
+    current_fp_json: &str,
+    now_ms: u64,
+) -> Result<String, String> {
+    let state = parse_optional_page_turn_state(state_json)?;
+    let last_fp: PageFingerprint = serde_json::from_str(last_fp_json)
+        .map_err(|e| format!("invalid last fingerprint: {e}"))?;
+    let current_fp: PageFingerprint = serde_json::from_str(current_fp_json)
+        .map_err(|e| format!("invalid current fingerprint: {e}"))?;
+    let result = scan_engine::confirm_page_turn_capture(&state, &last_fp, &current_fp, now_ms);
+    Ok(ok_json(result))
+}
+
+fn dispatch_page_turn_after_capture(now_ms: u64) -> Result<String, String> {
+    let state = scan_engine::page_turn_after_capture(now_ms);
+    Ok(ok_json(state))
 }
 
 /// Returns the Rust `scan-engine` settings/ABI version (`>= 1`).
@@ -398,12 +441,78 @@ pub unsafe extern "C" fn ieum_scan_check_possible_duplicate(
     alloc_buffer_from_string(json)
 }
 
+/// Advances the deterministic page-turn auto-capture state machine by one live preview frame.
+///
+/// # Ownership & Safety
+/// - `state_json_ptr` (optional, may be null when `state_json_len == 0`) and `input_json_ptr`
+///   are borrowed only during this call.
+/// - Returns a caller-owned [`IeumScanBuffer`] that MUST be freed with [`ieum_scan_free_buffer`].
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn ieum_scan_evaluate_page_turn(
+    state_json_ptr: *const u8,
+    state_json_len: usize,
+    input_json_ptr: *const u8,
+    input_json_len: usize,
+) -> IeumScanBuffer {
+    let json = run_json_ffi(|| {
+        let state = unsafe { borrow_optional_utf8(state_json_ptr, state_json_len, "state_json") }?;
+        let input_bytes =
+            unsafe { borrow_required_slice(input_json_ptr, input_json_len, "input_json") }?;
+        let input_str = std::str::from_utf8(input_bytes)
+            .map_err(|e| format!("input_json is not valid UTF-8: {e}"))?;
+        dispatch_evaluate_page_turn(state, input_str)
+    });
+    alloc_buffer_from_string(json)
+}
+
+/// Confirms a candidate page-turn auto-capture by comparing the current preview fingerprint
+/// against the last captured page fingerprint.
+///
+/// # Ownership & Safety
+/// - All input JSON buffers are borrowed only during this call.
+/// - Returns a caller-owned [`IeumScanBuffer`] that MUST be freed with [`ieum_scan_free_buffer`].
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn ieum_scan_confirm_page_turn_capture(
+    state_json_ptr: *const u8,
+    state_json_len: usize,
+    last_fp_json_ptr: *const u8,
+    last_fp_json_len: usize,
+    current_fp_json_ptr: *const u8,
+    current_fp_json_len: usize,
+    now_ms: u64,
+) -> IeumScanBuffer {
+    let json = run_json_ffi(|| {
+        let state = unsafe { borrow_optional_utf8(state_json_ptr, state_json_len, "state_json") }?;
+        let last_bytes =
+            unsafe { borrow_required_slice(last_fp_json_ptr, last_fp_json_len, "last_fp_json") }?;
+        let current_bytes = unsafe {
+            borrow_required_slice(current_fp_json_ptr, current_fp_json_len, "current_fp_json")
+        }?;
+        let last_str = std::str::from_utf8(last_bytes)
+            .map_err(|e| format!("last_fp_json is not valid UTF-8: {e}"))?;
+        let current_str = std::str::from_utf8(current_bytes)
+            .map_err(|e| format!("current_fp_json is not valid UTF-8: {e}"))?;
+        dispatch_confirm_page_turn_capture(state, last_str, current_str, now_ms)
+    });
+    alloc_buffer_from_string(json)
+}
+
+/// Returns the serialized post-capture `PageTurnState` (`waiting-for-turn` with cooldown).
+///
+/// # Ownership & Safety
+/// - Returns a caller-owned [`IeumScanBuffer`] that MUST be freed with [`ieum_scan_free_buffer`].
+#[unsafe(no_mangle)]
+pub extern "C" fn ieum_scan_page_turn_after_capture(now_ms: u64) -> IeumScanBuffer {
+    let json = run_json_ffi(|| dispatch_page_turn_after_capture(now_ms));
+    alloc_buffer_from_string(json)
+}
+
 #[cfg(target_os = "android")]
 mod android_jni {
     use super::*;
     use jni::JNIEnv;
     use jni::objects::{JByteArray, JClass, JString};
-    use jni::sys::{jint, jstring};
+    use jni::sys::{jint, jlong, jstring};
 
     fn to_jstring(env: &mut JNIEnv, json: &str) -> jstring {
         match env.new_string(json) {
@@ -629,6 +738,59 @@ mod android_jni {
             let b = read_byte_array(&env, &image_b, "imageB")?;
             dispatch_check_possible_duplicate(&a, &b)
         });
+        to_jstring(&mut env, &json)
+    }
+
+    /// JNI entry for `ScanEngineNative.nativeEvaluatePageTurn(...)`.
+    #[unsafe(no_mangle)]
+    pub extern "system" fn Java_com_ieumoffice_mobile_plugin_ScanEngineNative_nativeEvaluatePageTurn<
+        'local,
+    >(
+        mut env: JNIEnv<'local>,
+        _class: JClass<'local>,
+        state_json: JString<'local>,
+        input_json: JString<'local>,
+    ) -> jstring {
+        let json = run_json_ffi(|| {
+            let state = read_optional_string(&mut env, &state_json, "stateJson")?;
+            let input = read_required_string(&mut env, &input_json, "inputJson")?;
+            dispatch_evaluate_page_turn(state.as_deref(), &input)
+        });
+        to_jstring(&mut env, &json)
+    }
+
+    /// JNI entry for `ScanEngineNative.nativeConfirmPageTurnCapture(...)`.
+    #[unsafe(no_mangle)]
+    pub extern "system" fn Java_com_ieumoffice_mobile_plugin_ScanEngineNative_nativeConfirmPageTurnCapture<
+        'local,
+    >(
+        mut env: JNIEnv<'local>,
+        _class: JClass<'local>,
+        state_json: JString<'local>,
+        last_fp_json: JString<'local>,
+        current_fp_json: JString<'local>,
+        now_ms: jlong,
+    ) -> jstring {
+        let json = run_json_ffi(|| {
+            let state = read_optional_string(&mut env, &state_json, "stateJson")?;
+            let last_fp = read_required_string(&mut env, &last_fp_json, "lastFpJson")?;
+            let current_fp = read_required_string(&mut env, &current_fp_json, "currentFpJson")?;
+            let now = now_ms.max(0) as u64;
+            dispatch_confirm_page_turn_capture(state.as_deref(), &last_fp, &current_fp, now)
+        });
+        to_jstring(&mut env, &json)
+    }
+
+    /// JNI entry for `ScanEngineNative.nativePageTurnAfterCapture(...)`.
+    #[unsafe(no_mangle)]
+    pub extern "system" fn Java_com_ieumoffice_mobile_plugin_ScanEngineNative_nativePageTurnAfterCapture<
+        'local,
+    >(
+        mut env: JNIEnv<'local>,
+        _class: JClass<'local>,
+        now_ms: jlong,
+    ) -> jstring {
+        let json = run_json_ffi(|| dispatch_page_turn_after_capture(now_ms.max(0) as u64));
         to_jstring(&mut env, &json)
     }
 }

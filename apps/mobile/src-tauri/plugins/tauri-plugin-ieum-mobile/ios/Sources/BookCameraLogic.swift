@@ -83,6 +83,18 @@ internal struct BookCameraRgbFrame {
     let height: Int
 }
 
+internal struct BookCameraPageTurnDecisionResult {
+    let action: String
+    let nextStateJson: String
+    let nextPhase: String
+}
+
+internal struct BookCameraPageTurnConfirmResult {
+    let shouldCapture: Bool
+    let nextStateJson: String
+    let nextPhase: String
+}
+
 /// JSON envelope parsers for `ScanEngineBridge` responses.
 internal enum BookCameraEngineJson {
     private static func parseDouble(_ value: Any?) -> Double? {
@@ -214,98 +226,167 @@ internal enum BookCameraEngineJson {
         }
         return flag
     }
+
+    static func parsePageTurnDecision(_ envelopeJson: String) -> BookCameraPageTurnDecisionResult? {
+        guard let data = parseEnvelopeData(envelopeJson),
+              let nextStateObj = data["nextState"] as? [String: Any],
+              let nextStateJson = encodeJsonObject(nextStateObj)
+        else {
+            return nil
+        }
+        let action = (data["action"] as? String) ?? "none"
+        let phase = (nextStateObj["phase"] as? String) ?? "awaiting-first-stable"
+        return BookCameraPageTurnDecisionResult(
+            action: action,
+            nextStateJson: nextStateJson,
+            nextPhase: phase
+        )
+    }
+
+    static func parsePageTurnConfirm(_ envelopeJson: String) -> BookCameraPageTurnConfirmResult? {
+        guard let data = parseEnvelopeData(envelopeJson),
+              let nextStateObj = data["nextState"] as? [String: Any],
+              let nextStateJson = encodeJsonObject(nextStateObj)
+        else {
+            return nil
+        }
+        let shouldCapture = (data["shouldCapture"] as? NSNumber)?.boolValue ?? false
+        let phase = (nextStateObj["phase"] as? String) ?? "waiting-for-turn"
+        return BookCameraPageTurnConfirmResult(
+            shouldCapture: shouldCapture,
+            nextStateJson: nextStateJson,
+            nextPhase: phase
+        )
+    }
+
+    static func parsePageTurnStateEnvelope(_ envelopeJson: String) -> (String, String)? {
+        guard let data = parseEnvelopeData(envelopeJson),
+              let stateJson = encodeJsonObject(data)
+        else {
+            return nil
+        }
+        let phase = (data["phase"] as? String) ?? "waiting-for-turn"
+        return (stateJson, phase)
+    }
 }
 
 /// State machine for page-turn auto-capture (spec section 5.3).
 ///
-/// - First capture fires as soon as page boundaries are detected and held steady.
-/// - Subsequent captures wait for a noticeable scene change (turning the page)
-///   followed by renewed boundary detection and stability.
+/// Delegates all threshold, sustained-motion, and pre-capture duplicate decisions
+/// to the shared on-device Rust `scan-engine` via `ScanEngineBridge` so iOS and
+/// Android enforce identical rules.
 internal final class BookCameraPageTurnTrigger {
-    private enum State {
-        case awaitingFirstStable
-        case waitingForTurn
-        case turnDetected
+    enum Action {
+        case none
+        case checkDuplicateThenCapture
+        case capture
     }
 
-    private static let requiredStableFrames = 3
-    private static let minStability = 0.78
-    private static let turnSceneChangeThreshold = 0.12
-    private static let captureCooldownMs: Int64 = 1200
+    private static let phaseAwaitingFirstStable = "awaiting-first-stable"
+    private static let phaseWaitingForTurn = "waiting-for-turn"
 
     private let lock = NSLock()
-    private var state: State = .awaitingFirstStable
-    private var stableFrames: Int = 0
-    private var cooldownUntilMs: Int64 = 0
+    private var stateJson: String?
+    private var phase: String = phaseAwaitingFirstStable
 
     var isWaitingForTurn: Bool {
         lock.lock()
         defer { lock.unlock() }
-        return state == .waitingForTurn
+        return phase == Self.phaseWaitingForTurn
     }
 
     func reset() {
         lock.lock()
-        state = .awaitingFirstStable
-        stableFrames = 0
-        cooldownUntilMs = 0
+        stateJson = nil
+        phase = Self.phaseAwaitingFirstStable
         lock.unlock()
     }
 
     func onManualCapture(nowMs: Int64) {
         lock.lock()
-        state = .waitingForTurn
-        stableFrames = 0
-        cooldownUntilMs = nowMs + Self.captureCooldownMs
+        applyAfterCaptureLocked(nowMs: nowMs)
         lock.unlock()
     }
 
-    func onFrame(result: BookCameraLivePreviewResult, nowMs: Int64) -> Bool {
+    func onCaptureCommitted(nowMs: Int64) {
+        lock.lock()
+        applyAfterCaptureLocked(nowMs: nowMs)
+        lock.unlock()
+    }
+
+    private func applyAfterCaptureLocked(nowMs: Int64) {
+        let clampedNow = UInt64(max(0, nowMs))
+        if let parsed = BookCameraEngineJson.parsePageTurnStateEnvelope(
+            ScanEngineBridge.pageTurnAfterCapture(nowMs: clampedNow)
+        ) {
+            stateJson = parsed.0
+            phase = parsed.1
+        } else {
+            phase = Self.phaseWaitingForTurn
+        }
+    }
+
+    func onFrame(
+        result: BookCameraLivePreviewResult,
+        nowMs: Int64,
+        hasPreviousCapture: Bool
+    ) -> Action {
+        let inputObj: [String: Any] = [
+            "hasPage": !result.pages.isEmpty,
+            "guidance": result.guidance,
+            "stability": result.stability.isFinite ? result.stability : 0.0,
+            "sceneChange": result.sceneChange.isFinite ? result.sceneChange : 0.0,
+            "nowMs": UInt64(max(0, nowMs)),
+            "hasPreviousCapture": hasPreviousCapture,
+        ]
+        guard let inputData = try? JSONSerialization.data(withJSONObject: inputObj, options: []),
+              let inputJson = String(data: inputData, encoding: .utf8)
+        else {
+            return .none
+        }
+
         lock.lock()
         defer { lock.unlock() }
 
-        if nowMs < cooldownUntilMs {
-            stableFrames = 0
+        guard let parsed = BookCameraEngineJson.parsePageTurnDecision(
+            ScanEngineBridge.evaluatePageTurn(stateJson: stateJson, inputJson: inputJson)
+        ) else {
+            return .none
+        }
+        stateJson = parsed.nextStateJson
+        phase = parsed.nextPhase
+
+        switch parsed.action {
+        case "capture":
+            return .capture
+        case "check-duplicate-then-capture":
+            return .checkDuplicateThenCapture
+        default:
+            return .none
+        }
+    }
+
+    func confirmAfterDuplicateCheck(
+        lastCapturedFpJson: String,
+        currentPreviewFpJson: String,
+        nowMs: Int64
+    ) -> Bool {
+        lock.lock()
+        defer { lock.unlock() }
+
+        guard let parsed = BookCameraEngineJson.parsePageTurnConfirm(
+            ScanEngineBridge.confirmPageTurnCapture(
+                stateJson: stateJson,
+                lastFpJson: lastCapturedFpJson,
+                currentFpJson: currentPreviewFpJson,
+                nowMs: UInt64(max(0, nowMs))
+            )
+        ) else {
             return false
         }
-
-        let hasPage = !result.pages.isEmpty
-        let isSteady = hasPage && result.guidance == "ready" && result.stability >= Self.minStability
-
-        switch state {
-        case .awaitingFirstStable:
-            if isSteady {
-                stableFrames += 1
-                if stableFrames >= Self.requiredStableFrames {
-                    state = .waitingForTurn
-                    stableFrames = 0
-                    cooldownUntilMs = nowMs + Self.captureCooldownMs
-                    return true
-                }
-            } else {
-                stableFrames = 0
-            }
-
-        case .waitingForTurn:
-            if !hasPage || result.sceneChange >= Self.turnSceneChangeThreshold {
-                state = .turnDetected
-                stableFrames = 0
-            }
-
-        case .turnDetected:
-            if isSteady {
-                stableFrames += 1
-                if stableFrames >= Self.requiredStableFrames {
-                    state = .waitingForTurn
-                    stableFrames = 0
-                    cooldownUntilMs = nowMs + Self.captureCooldownMs
-                    return true
-                }
-            } else {
-                stableFrames = 0
-            }
-        }
-        return false
+        stateJson = parsed.nextStateJson
+        phase = parsed.nextPhase
+        return parsed.shouldCapture
     }
 }
 

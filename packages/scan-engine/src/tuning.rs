@@ -169,3 +169,32 @@ pub const DUPLICATE_MAX_SHIFT: i32 = 2;
 /// Tunable parameter (spec §14): similarity threshold (`0..=1000` milli) at or
 /// above which two consecutive pages are flagged as possible duplicates.
 pub const DUPLICATE_SIMILARITY_THRESHOLD_MILLI: u32 = 720; // 0.720
+
+// ---------------------------------------------------------------------------
+// Page-turn auto-capture state machine (spec §5.3, §14)
+// ---------------------------------------------------------------------------
+
+/// Tunable parameter (spec §14): consecutive steady preview frames required
+/// before firing an automatic page-turn capture.
+pub const PAGE_TURN_REQUIRED_STABLE_FRAMES: u32 = 3;
+
+/// Tunable parameter (spec §14): minimum frame stability (`0.0..=1.0`) to count
+/// a preview frame as steady for page-turn auto-capture.
+pub const PAGE_TURN_MIN_STABILITY: f64 = 0.78;
+
+/// Tunable parameter (spec §14): minimum frame-to-frame scene change
+/// (`0.0..=1.0`) treated as active page-turn motion rather than minor exposure,
+/// focus, or sensor noise variation.
+pub const PAGE_TURN_SCENE_CHANGE_THRESHOLD: f64 = 0.22;
+
+/// Tunable parameter (spec §14): minimum continuous duration (ms) that large
+/// scene change or page occlusion must persist before confirming a page turn.
+pub const PAGE_TURN_MIN_MOTION_MS: u64 = 300;
+
+/// Tunable parameter (spec §14): minimum consecutive motion frames required
+/// alongside `PAGE_TURN_MIN_MOTION_MS` to confirm a page turn.
+pub const PAGE_TURN_MIN_MOTION_FRAMES: u32 = 3;
+
+/// Tunable parameter (spec §14): cooldown duration (ms) after a capture settles
+/// before watching for the next page turn.
+pub const PAGE_TURN_CAPTURE_COOLDOWN_MS: u64 = 1500;

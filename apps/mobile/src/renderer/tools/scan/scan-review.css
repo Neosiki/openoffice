@@ -6,6 +6,7 @@
 
 .scan-thumb-item {
   position: relative;
+  isolation: isolate;
 }
 
 .scan-thumb-item.is-dragging {
@@ -174,6 +175,10 @@
   display: flex;
   justify-content: flex-start;
   padding-top: var(--m-space-2);
+}
+
+.scan-review .ds-sticky-actions {
+  z-index: var(--m-z-floating);
 }
 
 /* ── Draft error state (unsupported version / corrupt) ─────────────────── */

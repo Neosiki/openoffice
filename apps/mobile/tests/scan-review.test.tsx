@@ -1,3 +1,6 @@
+import { readFileSync } from 'node:fs'
+import { dirname, join, resolve } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -1160,5 +1163,58 @@ describe('scan review screen: draft persistence, discard, and edge cases', () =>
     // Third call reuses the succeeded promise without calling adoptFn again.
     await expect(ensureScanDraftSessionAdopted(adoptFn)).resolves.toBeUndefined()
     expect(adoptFn).toHaveBeenCalledTimes(2)
+  })
+
+  it('keeps thumbnail badges and overlays stacked strictly below StickyActions and header bar using z-index tokens', () => {
+    const mobileRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..')
+    const tokensCss = readFileSync(
+      join(mobileRoot, 'src', 'renderer', 'styles', 'm-tokens.css'),
+      'utf8',
+    )
+    const layoutCss = readFileSync(
+      join(mobileRoot, 'src', 'renderer', 'styles', 'm-layout.css'),
+      'utf8',
+    )
+    const reviewCss = readFileSync(
+      join(mobileRoot, 'src', 'renderer', 'tools', 'scan', 'scan-review.css'),
+      'utf8',
+    )
+
+    const tokenNums = new Map<string, number>()
+    for (const m of tokensCss.matchAll(/(--m-z-[a-z0-9-]+)\s*:\s*(\d+)\s*;/gi)) {
+      tokenNums.set(m[1], Number(m[2]))
+    }
+
+    const extractProp = (css: string, selector: string, prop: string): string | null => {
+      const escaped = selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+      const re = new RegExp(`(?:^|\\})\\s*${escaped}\\s*\\{([^}]*)\\}`, 'm')
+      const m = re.exec(css.replace(/\/\*[\s\S]*?\*\//g, ''))
+      if (!m) return null
+      const propRe = new RegExp(`(?:^|;)\\s*${prop}\\s*:\\s*([^;]+)`, 'i')
+      return propRe.exec(m[1])?.[1]?.trim() ?? null
+    }
+
+    const resolveZ = (raw: string | null): number => {
+      if (!raw) return 0
+      const varMatch = /^var\((--m-z-[a-z0-9-]+)\)$/i.exec(raw)
+      if (!varMatch) return Number.NaN
+      return tokenNums.get(varMatch[1]) ?? Number.NaN
+    }
+
+    // Thumbnail cards isolate their own stacking context so overlays cannot leak above bars.
+    expect(extractProp(reviewCss, '.scan-thumb-item', 'isolation')).toBe('isolate')
+
+    const stickyZ = resolveZ(extractProp(reviewCss, '.scan-review .ds-sticky-actions', 'z-index'))
+    const headerZ = resolveZ(extractProp(layoutCss, '.mobile-appbar', 'z-index'))
+    const badgeZ = resolveZ(extractProp(reviewCss, '.scan-flag-badge-btn', 'z-index'))
+    const dragHandleZ = resolveZ(extractProp(reviewCss, '.scan-thumb-drag-handle', 'z-index'))
+    const checkZ = resolveZ(extractProp(reviewCss, '.scan-thumb-check', 'z-index'))
+
+    expect(stickyZ).toBeGreaterThan(0)
+    expect(badgeZ).toBeGreaterThan(0)
+    expect(badgeZ).toBeLessThan(stickyZ)
+    expect(dragHandleZ).toBeLessThan(stickyZ)
+    expect(checkZ).toBeLessThan(stickyZ)
+    expect(stickyZ).toBeLessThan(headerZ)
   })
 })

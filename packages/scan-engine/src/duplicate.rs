@@ -10,6 +10,118 @@ use crate::tuning::{
 };
 use crate::{DuplicateCheck, PageFingerprint};
 
+/// Finds the page interior bounds `[x0..x1, y0..y1]` by trimming any uniform dark
+/// desk border surrounding bright paper so stationary desk edges do not dominate
+/// page-to-page similarity. Falls back to a 4% margin when no dark border is present.
+fn find_fingerprint_bounds(gray: &crate::bitmap::LumaBitmap) -> (usize, usize, usize, usize) {
+    let sw = gray.width as usize;
+    let sh = gray.height as usize;
+    let default_bx = if sw >= 64 { sw * 4 / 100 } else { 0 };
+    let default_by = if sh >= 64 { sh * 4 / 100 } else { 0 };
+    if sw < 64 || sh < 64 {
+        return (
+            default_bx,
+            sw.saturating_sub(default_bx).max(default_bx + 1).min(sw),
+            default_by,
+            sh.saturating_sub(default_by).max(default_by + 1).min(sh),
+        );
+    }
+
+    // Estimate bright paper luma from the 75th percentile of the central 50% region.
+    let mut hist = [0u32; 256];
+    let mut total = 0u32;
+    for y in (sh / 4)..(sh * 3 / 4) {
+        let row = y * sw;
+        for x in (sw / 4)..(sw * 3 / 4) {
+            hist[usize::from(gray.data[row + x])] += 1;
+            total += 1;
+        }
+    }
+    let target = (total * 3) / 4;
+    let mut acc = 0u32;
+    let mut paper_luma = 0u32;
+    for (v, &c) in hist.iter().enumerate() {
+        acc += c;
+        if acc >= target {
+            paper_luma = v as u32;
+            break;
+        }
+    }
+
+    if paper_luma < 120 {
+        return (default_bx, sw - default_bx, default_by, sh - default_by);
+    }
+    let desk_thresh = paper_luma.saturating_sub(60);
+    let max_trim_x = sw / 4;
+    let max_trim_y = sh / 4;
+    let extra_x = (sw * 3 / 100).max(2);
+    let extra_y = (sh * 3 / 100).max(2);
+
+    let row_center_mean = |y: usize| -> u32 {
+        let row = y * sw;
+        let x_start = sw / 4;
+        let x_end = (sw * 3 / 4).max(x_start + 1);
+        let mut sum = 0u64;
+        for x in x_start..x_end {
+            sum += u64::from(gray.data[row + x]);
+        }
+        (sum / ((x_end - x_start) as u64)) as u32
+    };
+
+    let col_center_mean = |x: usize| -> u32 {
+        let y_start = sh / 4;
+        let y_end = (sh * 3 / 4).max(y_start + 1);
+        let mut sum = 0u64;
+        for y in y_start..y_end {
+            sum += u64::from(gray.data[y * sw + x]);
+        }
+        (sum / ((y_end - y_start) as u64)) as u32
+    };
+
+    let mut top_desk = 0usize;
+    while top_desk < max_trim_y && row_center_mean(top_desk) < desk_thresh {
+        top_desk += 1;
+    }
+    let mut bottom_desk = 0usize;
+    while bottom_desk < max_trim_y && row_center_mean(sh - 1 - bottom_desk) < desk_thresh {
+        bottom_desk += 1;
+    }
+    let mut left_desk = 0usize;
+    while left_desk < max_trim_x && col_center_mean(left_desk) < desk_thresh {
+        left_desk += 1;
+    }
+    let mut right_desk = 0usize;
+    while right_desk < max_trim_x && col_center_mean(sw - 1 - right_desk) < desk_thresh {
+        right_desk += 1;
+    }
+
+    let x0 = if left_desk > 0 {
+        (left_desk + extra_x).min(sw * 3 / 10)
+    } else {
+        default_bx
+    };
+    let x1 = sw.saturating_sub(if right_desk > 0 {
+        (right_desk + extra_x).min(sw * 3 / 10)
+    } else {
+        default_bx
+    });
+    let y0 = if top_desk > 0 {
+        (top_desk + extra_y).min(sh * 3 / 10)
+    } else {
+        default_by
+    };
+    let y1 = sh.saturating_sub(if bottom_desk > 0 {
+        (bottom_desk + extra_y).min(sh * 3 / 10)
+    } else {
+        default_by
+    });
+
+    if x1 <= x0 + sw / 3 || y1 <= y0 + sh / 3 {
+        return (default_bx, sw - default_bx, default_by, sh - default_by);
+    }
+    (x0, x1, y0, y1)
+}
+
 /// Computes a compact, deterministic [`PageFingerprint`] from an upright RGB image.
 pub(crate) fn compute_fingerprint_from_rgb(src: &RgbBitmap) -> PageFingerprint {
     let g = DUPLICATE_GRID_SIZE as usize;
@@ -17,19 +129,17 @@ pub(crate) fn compute_fingerprint_from_rgb(src: &RgbBitmap) -> PageFingerprint {
     let sw = gray.width as usize;
     let sh = gray.height as usize;
 
-    // Trim outer 4% border when image is large enough so desk edges don't dominate.
-    let bx = if sw >= 64 { sw * 4 / 100 } else { 0 };
-    let by = if sh >= 64 { sh * 4 / 100 } else { 0 };
-    let cw = sw.saturating_sub(2 * bx).max(1);
-    let ch = sh.saturating_sub(2 * by).max(1);
+    let (x_start, x_end, y_start, y_end) = find_fingerprint_bounds(&gray);
+    let cw = x_end.saturating_sub(x_start).max(1);
+    let ch = y_end.saturating_sub(y_start).max(1);
 
     let mut grid = vec![0u8; g * g];
     for gy in 0..g {
-        let y0 = by + (gy * ch) / g;
-        let y1 = (by + ((gy + 1) * ch) / g).max(y0 + 1).min(sh);
+        let y0 = y_start + (gy * ch) / g;
+        let y1 = (y_start + ((gy + 1) * ch) / g).max(y0 + 1).min(sh);
         for gx in 0..g {
-            let x0 = bx + (gx * cw) / g;
-            let x1 = (bx + ((gx + 1) * cw) / g).max(x0 + 1).min(sw);
+            let x0 = x_start + (gx * cw) / g;
+            let x1 = (x_start + ((gx + 1) * cw) / g).max(x0 + 1).min(sw);
             let mut sum = 0u64;
             let mut cnt = 0u64;
             for y in y0..y1 {

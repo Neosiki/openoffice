@@ -134,6 +134,38 @@ IeumScanBuffer ieum_scan_check_possible_duplicate(
     size_t image_b_len
 );
 
+/**
+ * Advances the deterministic page-turn auto-capture state machine by one frame.
+ * `state_json_ptr` may be NULL (with `state_json_len == 0`) to start from default state.
+ * Returns a caller-owned UTF-8 JSON envelope buffer.
+ */
+IeumScanBuffer ieum_scan_evaluate_page_turn(
+    const uint8_t *state_json_ptr,
+    size_t state_json_len,
+    const uint8_t *input_json_ptr,
+    size_t input_json_len
+);
+
+/**
+ * Confirms a candidate page-turn auto-capture against the last captured fingerprint.
+ * Returns a caller-owned UTF-8 JSON envelope buffer.
+ */
+IeumScanBuffer ieum_scan_confirm_page_turn_capture(
+    const uint8_t *state_json_ptr,
+    size_t state_json_len,
+    const uint8_t *last_fp_json_ptr,
+    size_t last_fp_json_len,
+    const uint8_t *current_fp_json_ptr,
+    size_t current_fp_json_len,
+    uint64_t now_ms
+);
+
+/**
+ * Returns the post-capture `PageTurnState` (`waiting-for-turn` with cooldown).
+ * Returns a caller-owned UTF-8 JSON envelope buffer.
+ */
+IeumScanBuffer ieum_scan_page_turn_after_capture(uint64_t now_ms);
+
 #ifdef __cplusplus
 }
 #endif

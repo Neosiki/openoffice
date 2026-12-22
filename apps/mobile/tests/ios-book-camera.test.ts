@@ -351,6 +351,9 @@ describe('iOS book camera Swift implementation contract', () => {
     expect(logicSwift).toContain('captureAnalysisMaxLongSide')
     expect(logicSwift).toContain('func countCompletedShots()')
     expect(logicSwift).toContain('CGImageSourceCreateThumbnailAtIndex')
+    expect(logicSwift).toContain('ScanEngineBridge.evaluatePageTurn')
+    expect(logicSwift).toContain('ScanEngineBridge.confirmPageTurnCapture')
+    expect(logicSwift).toContain('ScanEngineBridge.pageTurnAfterCapture')
 
     const overlaySwift = readFileSync(join(PLUGIN_SWIFT_DIR, 'BookCameraOverlayView.swift'), 'utf8')
     expect(overlaySwift).toContain('BookCameraTokens')
@@ -373,6 +376,8 @@ describe('iOS book camera Swift implementation contract', () => {
     expect(vcSwift).toContain('ScanEngineBridge.classifyPageLayoutRgb')
     expect(vcSwift).toContain('ScanEngineBridge.pageFingerprintRgb')
     expect(vcSwift).toContain('ScanEngineBridge.comparePageFingerprints')
+    expect(vcSwift).toContain('confirmAfterDuplicateCheck')
+    expect(vcSwift).toContain('onCaptureCommitted')
     expect(vcSwift).not.toContain('ScanEngineBridge.classifyPageLayoutEncoded')
     expect(vcSwift).not.toContain('ScanEngineBridge.pageFingerprintEncoded')
     expect(vcSwift).toContain('pendingCompletionOutcome')

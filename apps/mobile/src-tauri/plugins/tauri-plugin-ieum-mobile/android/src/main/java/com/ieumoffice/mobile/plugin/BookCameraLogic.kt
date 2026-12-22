@@ -91,6 +91,18 @@ internal data class RgbFrame(
     val height: Int,
 )
 
+internal data class PageTurnDecisionResult(
+    val action: String,
+    val nextStateJson: String,
+    val nextPhase: String,
+)
+
+internal data class PageTurnConfirmResult(
+    val shouldCapture: Boolean,
+    val nextStateJson: String,
+    val nextPhase: String,
+)
+
 /**
  * JSON envelope parsers for [ScanEngineNative] responses.
  */
@@ -195,94 +207,150 @@ internal object ScanEngineJson {
             false
         }
     }
+
+    fun parsePageTurnDecision(envelopeJson: String): PageTurnDecisionResult? {
+        return try {
+            val env = JSONObject(envelopeJson)
+            if (!env.optBoolean("ok", false)) return null
+            val data = env.optJSONObject("data") ?: return null
+            val nextState = data.optJSONObject("nextState") ?: return null
+            val action = data.optString("action", "none")
+            val phase = nextState.optString("phase", "awaiting-first-stable")
+            PageTurnDecisionResult(
+                action = action,
+                nextStateJson = nextState.toString(),
+                nextPhase = phase,
+            )
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    fun parsePageTurnConfirm(envelopeJson: String): PageTurnConfirmResult? {
+        return try {
+            val env = JSONObject(envelopeJson)
+            if (!env.optBoolean("ok", false)) return null
+            val data = env.optJSONObject("data") ?: return null
+            val nextState = data.optJSONObject("nextState") ?: return null
+            val shouldCapture = data.optBoolean("shouldCapture", false)
+            val phase = nextState.optString("phase", "waiting-for-turn")
+            PageTurnConfirmResult(
+                shouldCapture = shouldCapture,
+                nextStateJson = nextState.toString(),
+                nextPhase = phase,
+            )
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    fun parsePageTurnStateEnvelope(envelopeJson: String): Pair<String, String>? {
+        return try {
+            val env = JSONObject(envelopeJson)
+            if (!env.optBoolean("ok", false)) return null
+            val data = env.optJSONObject("data") ?: return null
+            val phase = data.optString("phase", "waiting-for-turn")
+            data.toString() to phase
+        } catch (_: Exception) {
+            null
+        }
+    }
 }
 
 /**
  * State machine for page-turn auto-capture (spec section 5.3).
  *
- * - First capture fires as soon as page boundaries are detected and held steady.
- * - Subsequent captures wait for a noticeable scene change (turning the page)
- *   followed by renewed boundary detection and stability.
+ * Delegates all threshold, sustained-motion, and pre-capture duplicate decisions
+ * to the shared on-device Rust `scan-engine` via [ScanEngineNative] so Android and
+ * iOS enforce identical rules.
  */
 internal class PageTurnTrigger {
-    private enum class State {
-        AWAITING_FIRST_STABLE,
-        WAITING_FOR_TURN,
-        TURN_DETECTED,
+    enum class Action {
+        NONE,
+        CHECK_DUPLICATE_THEN_CAPTURE,
+        CAPTURE,
     }
 
     companion object {
-        private const val REQUIRED_STABLE_FRAMES = 3
-        private const val MIN_STABILITY = 0.78
-        private const val TURN_SCENE_CHANGE_THRESHOLD = 0.12
-        private const val CAPTURE_COOLDOWN_MS = 1200L
+        private const val PHASE_AWAITING_FIRST_STABLE = "awaiting-first-stable"
+        private const val PHASE_WAITING_FOR_TURN = "waiting-for-turn"
     }
 
-    private var state: State = State.AWAITING_FIRST_STABLE
-    private var stableFrames: Int = 0
-    private var cooldownUntilMs: Long = 0L
+    private var stateJson: String? = null
+    private var phase: String = PHASE_AWAITING_FIRST_STABLE
 
-    fun isWaitingForTurn(): Boolean = state == State.WAITING_FOR_TURN
+    @Synchronized
+    fun isWaitingForTurn(): Boolean = phase == PHASE_WAITING_FOR_TURN
 
+    @Synchronized
     fun reset() {
-        state = State.AWAITING_FIRST_STABLE
-        stableFrames = 0
-        cooldownUntilMs = 0L
+        stateJson = null
+        phase = PHASE_AWAITING_FIRST_STABLE
     }
 
+    @Synchronized
     fun onManualCapture(nowMs: Long) {
-        state = State.WAITING_FOR_TURN
-        stableFrames = 0
-        cooldownUntilMs = nowMs + CAPTURE_COOLDOWN_MS
+        applyAfterCapture(nowMs)
     }
 
-    fun onFrame(result: LivePreviewResult, nowMs: Long): Boolean {
-        if (nowMs < cooldownUntilMs) {
-            stableFrames = 0
-            return false
+    @Synchronized
+    fun onCaptureCommitted(nowMs: Long) {
+        applyAfterCapture(nowMs)
+    }
+
+    private fun applyAfterCapture(nowMs: Long) {
+        val parsed = ScanEngineJson.parsePageTurnStateEnvelope(
+            ScanEngineNative.pageTurnAfterCapture(nowMs.coerceAtLeast(0L)),
+        )
+        if (parsed != null) {
+            stateJson = parsed.first
+            phase = parsed.second
+        } else {
+            phase = PHASE_WAITING_FOR_TURN
         }
-        val hasPage = result.pages.isNotEmpty()
-        val isSteady = hasPage && result.guidance == "ready" && result.stability >= MIN_STABILITY
+    }
 
-        when (state) {
-            State.AWAITING_FIRST_STABLE -> {
-                if (isSteady) {
-                    stableFrames += 1
-                    if (stableFrames >= REQUIRED_STABLE_FRAMES) {
-                        state = State.WAITING_FOR_TURN
-                        stableFrames = 0
-                        cooldownUntilMs = nowMs + CAPTURE_COOLDOWN_MS
-                        return true
-                    }
-                } else {
-                    stableFrames = 0
-                }
-            }
+    @Synchronized
+    fun onFrame(result: LivePreviewResult, nowMs: Long, hasPreviousCapture: Boolean): Action {
+        val inputJson = JSONObject().apply {
+            put("hasPage", result.pages.isNotEmpty())
+            put("guidance", result.guidance)
+            put("stability", if (result.stability.isFinite()) result.stability else 0.0)
+            put("sceneChange", if (result.sceneChange.isFinite()) result.sceneChange else 0.0)
+            put("nowMs", nowMs.coerceAtLeast(0L))
+            put("hasPreviousCapture", hasPreviousCapture)
+        }.toString()
 
-            State.WAITING_FOR_TURN -> {
-                if (!hasPage || result.sceneChange >= TURN_SCENE_CHANGE_THRESHOLD) {
-                    state = State.TURN_DETECTED
-                    stableFrames = 0
-                }
-            }
+        val parsed = ScanEngineJson.parsePageTurnDecision(
+            ScanEngineNative.evaluatePageTurn(stateJson, inputJson),
+        ) ?: return Action.NONE
 
-            State.TURN_DETECTED -> {
-                if (isSteady) {
-                    stableFrames += 1
-                    if (stableFrames >= REQUIRED_STABLE_FRAMES) {
-                        state = State.WAITING_FOR_TURN
-                        stableFrames = 0
-                        cooldownUntilMs = nowMs + CAPTURE_COOLDOWN_MS
-                        return true
-                    }
-                } else if (!hasPage || result.sceneChange >= TURN_SCENE_CHANGE_THRESHOLD) {
-                    stableFrames = 0
-                } else {
-                    stableFrames = 0
-                }
-            }
+        stateJson = parsed.nextStateJson
+        phase = parsed.nextPhase
+        return when (parsed.action) {
+            "capture" -> Action.CAPTURE
+            "check-duplicate-then-capture" -> Action.CHECK_DUPLICATE_THEN_CAPTURE
+            else -> Action.NONE
         }
-        return false
+    }
+
+    @Synchronized
+    fun confirmAfterDuplicateCheck(
+        lastCapturedFpJson: String,
+        currentPreviewFpJson: String,
+        nowMs: Long,
+    ): Boolean {
+        val parsed = ScanEngineJson.parsePageTurnConfirm(
+            ScanEngineNative.confirmPageTurnCapture(
+                stateJson = stateJson,
+                lastFpJson = lastCapturedFpJson,
+                currentFpJson = currentPreviewFpJson,
+                nowMs = nowMs.coerceAtLeast(0L),
+            ),
+        ) ?: return false
+        stateJson = parsed.nextStateJson
+        phase = parsed.nextPhase
+        return parsed.shouldCapture
     }
 }
 
