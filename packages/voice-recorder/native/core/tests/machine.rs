@@ -1946,3 +1946,152 @@ fn every_microphone_is_asked_for_once_before_a_rest() {
     s.silent(200);
     assert_eq!(s.opens, [Some("usb".into())]);
 }
+
+// ---- microphones that keep dying ---------------------------------------------
+
+/// The stream gives `ms` of sound and ends, or just stands still.
+fn dies_after(s: &mut Sim, ms: i64, says_so: bool) {
+    let before = s.opens.len();
+    s.record(ms);
+    if says_so {
+        s.lost();
+    } else {
+        s.silent(2_100);
+    }
+    assert!(s.opens.len() > before, "it is opened again");
+}
+
+#[test]
+fn a_microphone_that_keeps_dying_young_gives_way() {
+    for says_so in [false, true] {
+        let mut s = with_usb();
+        s.record(MINUTE);
+        dies_after(&mut s, 100, says_so);
+        assert_eq!(s.opens, [Some("usb".into())], "it had lived long");
+        dies_after(&mut s, 100, says_so);
+        assert_eq!(
+            s.opens.last(),
+            Some(&Some("usb".into())),
+            "once is a hiccup"
+        );
+        s.clear();
+        dies_after(&mut s, 100, says_so);
+        assert_eq!(s.opens, [Some("built-in".into())]);
+        s.opened("built-in");
+        s.record(1_000);
+        let device = device("built-in");
+        assert_eq!(s.notices, [Notice::Switched { device }]);
+        // It comes back only beside the one that works, as after any other failure.
+        s.record(58_000);
+        assert_eq!(s.opens.len(), 1);
+        s.record(2_000);
+        assert_eq!((s.opens.len(), s.beside.last()), (2, Some(&true)));
+    }
+}
+
+#[test]
+fn the_only_microphone_is_opened_again_however_often_it_dies() {
+    for others in [&["usb"][..], &["built-in", "usb"]] {
+        let mut s = with_usb();
+        s.event(devices(others));
+        for _ in 0..20 {
+            s.clear();
+            s.record(100);
+            s.lost();
+            // Another one that does not open is asked for now and then, and costs no rest.
+            if s.opens.last() == Some(&Some("built-in".into())) {
+                s.fails(OpenError::Failed);
+            }
+            assert_eq!(s.opens.last(), Some(&Some("usb".into())));
+            assert_eq!(s.m.state(), State::Recording);
+            assert!(s.notices.is_empty(), "{:?}", s.notices);
+        }
+        assert_eq!(s.gaps().len(), 0);
+    }
+}
+
+#[test]
+fn what_did_not_work_in_its_place_is_not_asked_for_again_at_once() {
+    let mut s = with_usb();
+    let mut asked = vec![];
+    while s.t < 5 * MINUTE {
+        let before = s.opens.len();
+        s.record(500);
+        s.silent(2_100);
+        assert!(s.opens.len() > before);
+        if s.opens.last() == Some(&Some("built-in".into())) {
+            asked.push(s.t);
+            s.fails(OpenError::Failed);
+        }
+    }
+    assert!((4..=5).contains(&asked.len()), "{asked:?}");
+    assert!(asked.is_sorted_by(|a, b| b - a >= MINUTE), "{asked:?}");
+}
+
+#[test]
+fn of_three_the_one_that_works_is_found() {
+    let mut s = with_usb();
+    s.event(devices(&["bad", "good", "usb"]));
+    // The first stream had lived for long. Then usb dies young twice, and "bad" twice.
+    for _ in 0..5 {
+        dies_after(&mut s, 300, false);
+    }
+    assert_eq!(s.opens.last(), Some(&Some("good".into())));
+    s.record(MINUTE);
+    assert_eq!(s.m.state(), State::Recording);
+}
+
+#[test]
+fn a_default_microphone_that_keeps_dying_is_not_followed_by_itself() {
+    let mut s = Sim::new(Platform::Computer, None);
+    s.event(devices(&["a", "b"]));
+    for _ in 0..2 {
+        s.opened("a");
+        dies_after(&mut s, 300, false);
+    }
+    assert_eq!(
+        s.opens.last(),
+        Some(&Some("b".into())),
+        "\"a\" is the default"
+    );
+}
+
+#[test]
+fn what_the_system_opened_again_did_not_die() {
+    // An iPhone starts the stream again for every change of its sound, and sometimes that fails.
+    let mut s = with_usb();
+    for _ in 0..10 {
+        for _ in 0..3 {
+            s.event(Event::Opened {
+                number: s.number,
+                device: device("usb"),
+                restarted: true,
+            });
+            s.record(300);
+        }
+        s.event(Event::Opened {
+            number: s.number,
+            device: device("usb"),
+            restarted: true,
+        });
+        s.silent(2_100);
+        s.opened("usb");
+        assert!(s.opens.iter().all(|o| *o == Some("usb".into())));
+    }
+}
+
+#[test]
+fn a_stream_that_a_call_or_a_pause_ends_did_not_die() {
+    let mut s = with_usb();
+    for _ in 0..5 {
+        s.event(call());
+        s.silent(1_000);
+        s.event(Event::InterruptionEnded);
+        s.record(300);
+        s.event(Event::Pause);
+        s.event(Event::Resume);
+        s.record(300);
+    }
+    s.lost();
+    assert!(s.opens.iter().all(|o| *o == Some("usb".into())));
+}

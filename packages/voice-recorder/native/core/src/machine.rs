@@ -46,6 +46,9 @@ pub struct Limits {
     pub skip_ms: i64,
     /// A microphone that gives nothing for this long is opened anew.
     pub stall_ms: i64,
+    /// A stream that ends before it has brought sound for this long died young. A
+    /// microphone whose streams do so twice in a row gives way to another one.
+    pub short_life_ms: i64,
     /// How long opening a microphone may take. Bluetooth takes seconds.
     pub open_ms: i64,
     /// Time between tries while no microphone works.
@@ -75,6 +78,7 @@ impl Default for Limits {
             hold_zero_ms: 1_000,
             skip_ms: 250,
             stall_ms: 2_000,
+            short_life_ms: 5_000,
             open_ms: 8_000,
             retry_ms: 3_000,
             hole_ms: 10_000,
@@ -416,6 +420,13 @@ pub struct Machine {
     heard_from: Option<Device>,
     /// The microphones that did not work in this round. By name: the list may change meanwhile.
     tried: Vec<Option<String>>,
+    /// When the stream in use gave its first sound.
+    first_sound: Option<i64>,
+    /// The microphone whose last stream died young.
+    died_young: Option<Option<String>>,
+    /// Asked for only after the others until this time: those that keep dying young, and what did
+    /// not work in their place.
+    aside: Vec<(Option<String>, i64)>,
     told_no_microphone: bool,
     told_not_allowed: bool,
     told_open_app: bool,
@@ -428,7 +439,7 @@ pub struct Machine {
     /// No sound of the stream in use has been taken yet.
     fresh: bool,
     trial: Option<Trial>,
-    /// When the stream being opened was opened again by the system's side, before it gave sound.
+    /// When the stream in use was opened again by the system's side, if it has given no sound since.
     opened_again: Option<i64>,
     /// Every listed microphone failed once and the rest began: a chosen one the system no longer lists
     /// is asked for too from then on, until sound comes.
@@ -532,6 +543,9 @@ impl Machine {
             device: None,
             heard_from: None,
             tried: Vec::new(),
+            first_sound: None,
+            died_young: None,
+            aside: Vec::new(),
             told_no_microphone: false,
             told_not_allowed: false,
             told_open_app: false,
@@ -755,6 +769,13 @@ impl Machine {
         self.end_break(start);
         self.mic = Mic::Live;
         self.tried.clear();
+        self.opened_again = None;
+        let first = *self.first_sound.get_or_insert(start.boot_ms);
+        if at.boot_ms - first >= self.limits.short_life_ms {
+            self.died_young = None;
+            let used = self.in_use();
+            self.aside.retain(|a| !used.contains(&a.0));
+        }
         self.rested = false;
         self.told_no_microphone = false;
         self.told_not_allowed = false;
@@ -810,6 +831,8 @@ impl Machine {
         self.previous = 0;
         self.current = trial.number;
         self.asked.clone_from(&self.chosen);
+        self.first_sound = None;
+        self.opened_again = None;
         self.fresh = true;
         self.on_chosen = true;
         self.worked = None;
@@ -1108,11 +1131,44 @@ impl Machine {
         list
     }
 
-    /// The best one that has not failed in this round.
+    /// The best one that has not failed in this round. One that was put aside comes last.
     fn untried(&self) -> Option<Option<String>> {
         let mut list = self.candidates();
         list.retain(|d| !self.tried.contains(d));
-        list.into_iter().next()
+        let aside = |d: &Option<String>| {
+            (self.aside.iter()).any(|(id, until)| id == d && self.seen.boot_ms < *until)
+        };
+        let best = list.iter().position(|d| !aside(d)).unwrap_or(0);
+        list.into_iter().nth(best)
+    }
+
+    /// The microphone of the stream in use: as it was asked for, and by its own name.
+    fn in_use(&self) -> [Option<String>; 2] {
+        let named = self.device.as_ref().map(|d| d.id.clone());
+        [self.asked.clone(), named.or_else(|| self.asked.clone())]
+    }
+
+    fn put_aside(&mut self, now: Now) {
+        let until = now.boot_ms + self.limits.chosen_retry_ms;
+        let used = self.in_use();
+        self.aside.retain(|a| !used.contains(&a.0));
+        self.aside.extend(used.map(|id| (id, until)));
+    }
+
+    /// The stream in use has ended by itself. The second one in a row that dies young lets the
+    /// others go first. One that the system had just opened again did not die by itself.
+    fn notice_early_death(&mut self, now: Now) {
+        let (Some(first), Some(last)) = (self.first_sound, self.last_sound) else {
+            return;
+        };
+        let young = last.boot_ms - first < self.limits.short_life_ms;
+        if !young || self.hold.is_some() || self.opened_again.is_some() {
+            return;
+        }
+        if self.died_young.as_ref() == Some(&self.asked) {
+            self.put_aside(now);
+        }
+        self.died_young = Some(self.asked.clone());
     }
 
     fn open_microphone(&mut self, now: Now) {
@@ -1138,6 +1194,7 @@ impl Machine {
         if !keep_current {
             self.previous = self.current;
             self.current = self.number;
+            self.first_sound = None;
             self.fresh = true;
         }
         self.commands.push(Command::Open {
@@ -1207,6 +1264,10 @@ impl Machine {
     /// This microphone did not work: the next one, or a rest after the last.
     fn try_next(&mut self, now: Now) {
         self.tried.push(self.asked.clone());
+        self.aside.retain(|a| now.boot_ms < a.1);
+        if !self.aside.is_empty() {
+            self.put_aside(now);
+        }
         if self.untried().is_none() {
             if self.mic != Mic::Closed {
                 self.commands.push(Command::Close { number: None });
@@ -1368,9 +1429,7 @@ impl Machine {
         }
         // Opened again before it gave sound (the system had stopped it): it gets the whole time anew.
         // Not the first time it says so: that only names it, and the time counts from the asking.
-        if self.named
-            && let Mic::Opening(_) = self.mic
-        {
+        if self.named || (restarted && self.mic == Mic::Live) {
             self.opened_again = Some(now.boot_ms);
         }
         // What the stream lost while it was stopped is a break like any other, from its last sound
@@ -1436,6 +1495,7 @@ impl Machine {
 
     /// The running stream gives nothing any more.
     fn stopped(&mut self, now: Now) {
+        self.notice_early_death(now);
         self.hold_again(now, now.boot_ms);
         self.begin_break(Reason::Microphone, now);
         self.reopen(now);
