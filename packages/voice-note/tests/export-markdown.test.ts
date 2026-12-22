@@ -13,6 +13,16 @@ const SAID = [
   '12) 열두 번째',
   '2026. 3. 2.(월) 회의',
   '3.',
+  'Q. 언제 시작했나요?',
+  'A. 작년 봄입니다.',
+  'No. 아니요, 그건 아닙니다.',
+  'OK. 다음으로 넘어가죠.',
+  'Mr. Kim이 말했습니다.',
+  'Mild. 순한 맛이요.',
+  'IV. 네 번째',
+  'a) 첫째',
+  'xii) 열둘째',
+  'So.',
   '# 제목 #',
   '###### 여섯',
   '- 항목',
@@ -203,6 +213,21 @@ describe('noteToMarkdown', () => {
       const ours = ['heading', 'paragraph', 'text', 'bold', 'italic', 'hardBreak', 'bulletList']
       expect([...found].filter((type) => ![...ours, 'listItem'].includes(type))).toEqual([])
     }
+  })
+
+  // Only at its very start can a paragraph lose a word: into the number of a list.
+  it('keeps the first word of every paragraph, whatever letters it has', () => {
+    const letters = [...'abcdefghijklmnopqrstuvwxyz']
+    const starts = [
+      ...letters,
+      ...letters.flatMap((a) => letters.map((b) => a + b)),
+      ...['iii', 'mix', 'did', 'civic', 'vivid', 'mmxxvi', 'the', 'yes'],
+    ].flatMap((word) => [word, word.toUpperCase(), word[0]!.toUpperCase() + word.slice(1)])
+    const said = starts.flatMap((word) => [`${word}. 말`, `${word}) 말`])
+    const turns = said.map((text, i) => spoken(`t${i}`, 'x', i, i, text))
+    const blocks = parse(noteToMarkdown(noteOf({ turns }), { ...LABELS, title: '' }, TEXT_ONLY))
+    expect(blocks.map(plain)).toEqual(said)
+    expect(new Set(blocks.map((block) => block.type))).toEqual(new Set(['paragraph']))
   })
 
   it('keeps any mixture of signs as characters', () => {
