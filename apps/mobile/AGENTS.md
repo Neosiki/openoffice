@@ -337,6 +337,7 @@ EPUB(`.epub`)과 PowerPoint(`.pptx`)를 **읽기만** 한다(고치기는 2판).
 - **문서를 쓰는 동안 앱이 죽어도 소리를 잃지 않는다**(`src-tauri/src/voice/notes.rs`). 다른 앱의 문서는 비우고 다시 쓰는 길뿐이고, 저장한 노트의 소리는 그 파일에만 있다. 그래서 새 노트 전체와 옛 문서의 사본을 `voice/open`에 두고 `voice/unwritten.json`에 적은 다음에 쓰고, 다시 읽어 바이트까지 같을 때만 지운다. 끝나지 않은 쓰기는 앱을 켤 때와 그 노트를 열 때 마저 쓴다. 문서가 우리가 쓰던 것의 앞부분이나 옛것이 아니면 남이 고친 것이므로 덮지 않는다. 마저 쓸 수 없거나 문서가 15초 안에 오지 않으면(받지 않은 클라우드 파일 등) 앱 안의 것으로 열고(`behind`) 다른 자리를 묻는다. 문서를 견주는 동안에는 그 노트의 자물쇠를 쥐지 않는다. 이때 노트는 앱 안에만 있으니 홈에도 보이고, 지우는 단추는 두지 않는다. `write_uri_from_file`은 쓰지 않는다. 그 사본은 시스템이 지울 수 있는 캐시에 있다.
 - 네이티브가 문서를 옮겨 적는 자리는 앱 캐시와 `voice/open/*.voicenote`뿐이다(`NoteCopies.kt`, `AppLocalPath.swift`, `fs.rs`의 `NOTE_COPIES`). 시험용 `HostFileBridge`도 `set_data_dir`를 주면 같은 자리만 받는다.
 - `host/folders.ts`의 `behind`: 노트를 닫아도 엔진은 계속 옮긴다. 그 폴더의 글은 앱이 아직 모르는 것이라 지우지 않고, 끝나면 `VoiceService.takeIn`이 파일에 넣는다.
+- **앱을 켤 때의 청소(`mobile_voice_tidy`)가 끝난 뒤에 노트를 연다**(`service.ready`). 먼저 만든 사본은 청소가 지운다. 녹음기나 엔진이 5초 안에 답하지 않으면 그 실행에서는 청소를 하지 않고 연다.
 - 끊긴 녹음(`interrupted`)은 이어질 수 있으므로 목록을 보이려고 길이를 재지 않는다. 재면 녹음이 끝난다.
 - **엔진이 죽었거나(`died`) 사람이 알림에서 멈춘 노트는 열어도 저절로 잇지 않는다.** 노트가 열려 있으면 `NoteDoc`이(`Hearer.isFinal`), 닫혀 있으면 `VoiceService.keepStopped`가 `note.json`에 `stopped`를 남긴다. 앱이 스스로 멈춘 것(`PhoneFolders.stopHearing`)은 남기지 않는다.
 - 노트 위의 띠는 한 번에 하나다: 파일에 못 씀, 옮기기, 손상 안내, 같은 사람 물음 순서(`NoteScreen`의 `band`).

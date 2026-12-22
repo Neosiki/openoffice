@@ -382,3 +382,66 @@ describe('an opening the person calls off', () => {
     expect(byId('voice-start')).toBeTruthy()
   })
 })
+
+describe('a note that is opened as the app begins', () => {
+  afterEach(() => vi.restoreAllMocks())
+  /** A saved note, and an app that is not running. */
+  async function saved(): Promise<void> {
+    await openApp()
+    await recorded()
+    await press('voice-settle-save')
+    await until(() => phone.hearing)
+    await act(async () => phone.hear(SAID))
+    await until(() => command('mobile_voice_note_write').length === 2)
+    await settle(200)
+    putAway()
+    phone.hearing = null
+    phone.calls.length = 0
+  }
+  type Invoke = typeof phone.transport.invoke
+  const between = (how: (name: string, go: () => Promise<unknown>) => Promise<unknown>) => {
+    const { invoke } = phone.transport
+    const answer = (name: string, args?: Record<string, unknown>) =>
+      how(name, () => invoke(name, args))
+    vi.spyOn(phone.transport, 'invoke').mockImplementation(answer as Invoke)
+  }
+  const wait = (ms: number) => new Promise((done) => setTimeout(done, ms))
+
+  it('is not cleaned up with the copies of the last app', async () => {
+    await saved()
+    let given = false
+    between(async (name, go) => {
+      await wait(5)
+      if (name === 'mobile_consume_pending_open_intent' && !given) {
+        given = true
+        return phone.sessionOf('saved')
+      }
+      const answer = await go()
+      // A large note, or a slow place.
+      if (name === 'mobile_voice_note_open') await wait(400)
+      return answer
+    })
+    await openApp()
+    await until(() => text().includes('시작합시다.') || byId('voice-failed'))
+    expect(byId('voice-failed')).toBeNull()
+    const order = phone.calls.map(({ command }) => command)
+    expect(order.indexOf('mobile_voice_tidy')).toBeGreaterThan(-1)
+    expect(order.indexOf('mobile_voice_tidy')).toBeLessThan(order.indexOf('mobile_voice_note_open'))
+  })
+
+  it('opens when the recorder and the engine do not answer, and is not cleaned up later', async () => {
+    await saved()
+    let answer = () => {}
+    const silence = new Promise<void>((done) => (answer = done))
+    between(async (name, go) => {
+      if (/^mobile_voice_(hear_)?state$/.test(name)) await silence
+      return go()
+    })
+    await openApp()
+    await openRecent()
+    await until(() => text().includes('시작합시다.'))
+    await act(async () => answer())
+    await settle(300)
+    expect(command('mobile_voice_tidy')).toEqual([])
+  })
+})

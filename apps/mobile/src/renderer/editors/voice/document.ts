@@ -29,7 +29,7 @@ import type { EditorHost } from '../editorKind'
 import { isFull, VOICE_NOTE_EXT, withoutExtension } from './host/files'
 import type { HearingFailure } from './host/hearer'
 import { SoundOpening } from './host/opening'
-import type { OpenDoc, VoiceService } from './host/service'
+import { inTime, type OpenDoc, type VoiceService } from './host/service'
 import type { NoteHearing } from '@genoffice/voice-note'
 import { finishLetters } from './note/letters'
 import type { MobileStringKey } from '../../i18n/strings'
@@ -180,8 +180,10 @@ export class VoiceDocument implements NoteBookForAi {
   async begin(find: () => Promise<NoteKey | null>): Promise<void> {
     const { desk } = this.service
     try {
+      // What `find` copies would be cleaned up with what the last app left.
+      await this.service.ready
       const key = await find()
-      await desk.look()
+      await inTime(desk.look())
       const live = desk.view.live?.session ?? null
       if (live !== null && (key === null || (await this.service.isRecorded(key)))) {
         return this.showRecording(live)

@@ -453,6 +453,10 @@ export class VoicePhone {
         return null
       }
       case 'mobile_voice_tidy':
+        for (const path of [...this.files.keys()]) {
+          const isCopy = path.startsWith('voice/open/')
+          if (isCopy && !(args.keep as string[]).includes(path)) this.files.delete(path)
+        }
         return null
 
       case 'mobile_voice_note_names':
