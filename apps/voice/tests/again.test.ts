@@ -1,5 +1,5 @@
 /** "Transcribe again" with the note of the main process and the note of the page, joined as the bridge joins them. */
-import { afterEach, beforeEach, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { alikeGroups, draftOf, replaceTurnText } from '@genoffice/voice-note'
 import type { NoteDoc } from '../src/main/note-doc'
 import { readNoteFile } from '../src/main/note-file'
@@ -35,7 +35,7 @@ function shownBy(doc: NoteDoc): OpenNote {
       filePath: doc.path,
       note: doc.now,
       restored: doc.edited !== null,
-      heard: doc.heard,
+      heard: doc.heardNow,
       redo: doc.redo,
       unsavedSound: null,
       justRecorded: false,
@@ -112,4 +112,83 @@ it('asks which voices are one person on the page as soon as the new text is take
   await open.writeDraft()
   await until('the question', () => alikeGroups(open.note).length > 0)
   expect(alikeGroups(open.note)[0]).toHaveLength(2)
+})
+
+describe('new text that is undone', () => {
+  /** The whole of it is on the page. */
+  async function whole(saved: boolean) {
+    const session = await place.recorded({ seconds: 4 })
+    const key = saved ? { path: place.file('c.voicenote') } : { session }
+    const doc = await place.open({ session })
+    if (saved) await doc.save(draftOf(doc.saved), place.file('c.voicenote'))
+    place.speech.allow(4)
+    doc.goOn()
+    await until('the text', () => doc.saved.transcript.state === 'done')
+    await until('some rest', () => place.speech.running === 0)
+    const open = shownBy(doc)
+    place.speech.word = 'again'
+    await doc.hearAgain('en')
+    place.speech.allow(4)
+    await until('the new text', () => textOf(open.note) === 'again0 again1 again2 again3')
+    await until('some rest', () => place.speech.running === 0)
+    return { doc, open, key }
+  }
+
+  it.each([
+    ['at once, in a note with a file', true, false],
+    ['at once, in a recording that is not saved', false, false],
+    ['after it was kept, in a note with a file', true, true],
+    ['after it was kept, in a recording that is not saved', false, true],
+  ])('does not come back: %s', async (_, saved, kept) => {
+    const { doc, open, key } = await whole(saved)
+    if (kept) await open.writeDraft()
+    open.undoStep()
+    expect([textOf(open.note), open.getView().dirty]).toEqual(['w0 w1 w2 w3', false])
+    await doc.close()
+
+    const next = await place.open(key)
+    const page = shownBy(next)
+    expect([textOf(page.note), page.getView().dirty]).toEqual(['w0 w1 w2 w3', false])
+    // AutoSave writes whatever the page has.
+    if (!saved) return
+    await page.save('save', true)
+    expect(await inFile(place.file('c.voicenote'))).toBe('w0 w1 w2 w3')
+  })
+
+  it('does not come back when the note has other changes, which are kept', async () => {
+    const { doc, open, key } = await whole(false)
+    open.undoStep()
+    correct(open, 'corrected')
+    await open.writeDraft()
+    await doc.close({ keepDrafts: true })
+    const next = await place.open(key)
+    expect([textOf(next.now), textOf(next.saved), next.redo]).toEqual([
+      'corrected',
+      'w0 w1 w2 w3',
+      null,
+    ])
+  })
+
+  it('leaves a text that was stopped halfway, which goes on where it was', async () => {
+    const doc = await place.open({ session: await place.recorded({ seconds: 4 }) })
+    place.speech.allow(2)
+    doc.goOn()
+    await until('half of it', () => doc.saved.transcript.nextMs === 2_000)
+    await doc.stopHearing()
+    const open = shownBy(doc)
+    place.speech.word = 'again'
+    await doc.hearAgain('en')
+    place.speech.allow(4)
+    await until('the new text', () => textOf(open.note) === 'again0 again1 again2 again3')
+    await open.writeDraft()
+    open.undoStep()
+    await until('the stop', () => open.getView().hearing.kind === 'stopped')
+    expect(textOf(open.note)).toBe('w0 w1')
+    place.speech.word = 'w'
+    await doc.goOnHearing()
+    place.speech.allow(2)
+    await until('the rest', () => open.note.transcript.state === 'done')
+    expect(textOf(open.note)).toBe('w0 w1 w2 w3')
+    expect(textOf(doc.saved)).toBe('w0 w1 w2 w3')
+  })
 })

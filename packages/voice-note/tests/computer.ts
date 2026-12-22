@@ -135,7 +135,8 @@ export class Computer {
         removeText: (name: string) => later(void folders.delete(name)),
         soundIsSaved: (name: string, path: string, keepText: boolean) => {
           if (!keepText) return later(void folders.delete(name))
-          const note: FolderNote = { ...of(name).note, kind: 'transcribe', savedPath: path }
+          const { base: _base, ...rest } = of(name).note
+          const note: FolderNote = { ...rest, kind: 'transcribe', savedPath: path }
           return later(void (of(name).note = note))
         },
       }),
@@ -155,6 +156,9 @@ export class Computer {
           return later({ ...source(bytes), path })
         },
         holdsSound: () => later(true),
+        // Every folder has the same sound: that of an added recording is any but the first.
+        findSounds: ({ sounds }: { sounds: ReadonlyMap<string, unknown> }) =>
+          later(sounds.size > 1 ? [...sounds.keys()].slice(1) : null),
       }),
       tool: counted({
         recover: () => later({ startedAt: '2026-12-21T05:00:00.000Z', audio, gaps: [] }),

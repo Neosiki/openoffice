@@ -442,6 +442,31 @@ describe('the rest of what can be done', () => {
     expect(said()).toContain('예산부터 보겠습니다.')
   })
 
+  it.each([
+    ['undone', false],
+    ['not saved', true],
+  ])('forgets the new text at once when it is %s, before anything was kept', async (_, leaves) => {
+    phone.documents.set('pc', { name: '회의.voicenote', bytes: await bytesOf(fromComputer()) })
+    const service = voiceService(phone.transport)
+    const host = { translate: (key: string) => key, markDirty: () => {}, showToast: () => {} }
+    const session = phone.sessionOf('pc') as MobileDocSession
+    const doc = new VoiceDocument(service, host as unknown as EditorHost, session)
+    const path = await service.files.open('of-pc')
+    await doc.begin(() => Promise.resolve({ path }))
+    await doc.hearAgain('en')
+    await until(() => phone.hearing)
+    phone.hear([SAID[0]!, { ...SAID[1]!, endMs: 40_000 } as HeardRecord])
+    await until(() => doc.note.transcript.turns.some(({ text }) => text.includes('시작합시다.')))
+    if (leaves) doc.dropChanges()
+    else doc.undo()
+    doc.dispose()
+
+    const next = await service.open({ path })
+    expect([next.doc.redo, next.doc.edited]).toEqual([null, null])
+    expect(next.doc.now.transcript.turns[0]!.text).toBe('예산부터 보겠습니다.')
+    expect([...phone.files.keys()].filter((name) => name.endsWith('redo.json'))).toEqual([])
+  })
+
   it('deletes the sound only after a question, and never of a note that is not saved', async () => {
     await openFromComputer()
     await press('editor-mode-toggle')

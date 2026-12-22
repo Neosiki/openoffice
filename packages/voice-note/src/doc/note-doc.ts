@@ -11,7 +11,7 @@
  */
 import { bytesSource } from '../file/bytes'
 import type { OpenedNote } from '../file/read-note'
-import { withHeard } from '../merge/absorb'
+import { hasTextOf, withHeard } from '../merge/absorb'
 import { addRecord, type Heard, type HeardRecord } from '../merge/heard'
 import { createNote, withSoundLengths, type NewSegment } from '../model/create'
 import { newNoteId } from '../model/ids'
@@ -107,8 +107,9 @@ export class NoteDoc<Code extends string = string> extends Listeners<DocEvents<C
   heard: Heard | null = null
   redo: Heard | null = null
   /**
-   * A redo whose text the note has, while its file could not become `heard.json`
-   * yet. It is tried again, and until then its folder is kept.
+   * A redo whose text the person sees, while `redo.json` has not become `heard.json`
+   * yet: the file does not hold it, or it was not possible. Until then its folder is
+   * kept, with what an undo or [Don't save] goes back to.
    */
   private unadopted: Heard | null = null
   /** The person has changed something that is not saved. */
@@ -303,8 +304,7 @@ export class NoteDoc<Code extends string = string> extends Listeners<DocEvents<C
     const goesOn = heard && heard.fromMs <= nextMs && heard.nextMs >= nextMs
     const found = work && (await folders.readHeard(work.name, 'redo.json'))
     // Taken into the text before, and not yet the note's result: never taken again.
-    const inText =
-      found && (edited ?? saved).transcript.turns.some(({ id }) => id.startsWith(`${found.run}-`))
+    const inText = found && hasTextOf(edited ?? saved, found)
     const redo = inText ? null : found
     return {
       path: 'path' in from ? from.path : null,
@@ -503,6 +503,11 @@ export class NoteDoc<Code extends string = string> extends Listeners<DocEvents<C
     return this.edited ?? this.saved
   }
 
+  /** What was heard for the text in `now`. */
+  get heardNow(): Heard | null {
+    return this.unadopted ?? this.heard
+  }
+
   get issues(): OpenedNote['issues'] | null {
     return this.opened?.issues ?? null
   }
@@ -600,11 +605,11 @@ export class NoteDoc<Code extends string = string> extends Listeners<DocEvents<C
     if (!heard?.stretches || heard.alike || this.host.hearer.cannotCompare) return false
     if (this.gaveUp(heard.run)) return false
     if (manifest.audio.length === 0 || transcript.state !== 'done') return false
-    const { speakers, turns, alikeRuns } = transcript
+    const { speakers, alikeRuns } = transcript
     const voices = new Set(heard.stretches.map(({ voice }) => voice))
     if (voices.size < 2 || speakers.length < 2 || alikeRuns?.includes(heard.run)) return false
     // "Transcribe again" may have put another text in the place of this one.
-    return turns.some(({ id }) => id.startsWith(`${heard.run}-`))
+    return hasTextOf(this.now, heard)
   }
 
   /** It was tried often enough, unless this is the last time and not over yet. */
@@ -748,20 +753,25 @@ export class NoteDoc<Code extends string = string> extends Listeners<DocEvents<C
   }
 
   /** The text heard again is the note's: its voices are compared as those of any result. */
-  private async takeRedo(): Promise<void> {
+  private async takeRedo(file?: OpenedNote): Promise<void> {
     const { redo, work } = this
     if (!redo || !work || !this.host.folders.adoptRedo) return this.forgetRedo()
     this.again = false
     this.redo = null
     this.unadopted = redo
-    await this.adopt()
+    await this.adopt(file)
   }
 
-  /** Never fails: what is not done now is tried at the next save or opening. */
-  private async adopt(): Promise<void> {
+  /**
+   * What `heard.json` said is gone after this. So it waits until the note file has a whole
+   * text: before that, no other copy may be left of what the person can still go back to.
+   *
+   * Never fails: what is not done now is tried at the next save or opening.
+   */
+  private async adopt(file = this.unsavedSound ? null : this.opened): Promise<void> {
     const { unadopted: redo, work } = this
     const { folders } = this.host
-    if (!redo || !work || !folders.adoptRedo) return
+    if (!redo || !work || !folders.adoptRedo || file?.note.transcript.state !== 'done') return
     try {
       await folders.adoptRedo(work.name)
     } catch {
@@ -775,8 +785,27 @@ export class NoteDoc<Code extends string = string> extends Listeners<DocEvents<C
 
   private async forgetRedo(): Promise<void> {
     this.again = false
-    this.redo = null
+    this.redo = this.unadopted = null
     if (this.work) await this.host.folders.removeHeard(this.work.name, 'redo.json')
+  }
+
+  /**
+   * The person had the redo (`tookRedo`) and undid it, if `text` is without it. It goes
+   * before that text is kept: left behind, it would be taken again at the next opening.
+   */
+  private async forgetUndone(text: VoiceNote, tookRedo: boolean): Promise<boolean> {
+    const redo = this.unadopted ?? (tookRedo && this.redoIsComplete ? this.redo : null)
+    if (!redo || hasTextOf(text, redo)) return false
+    // What the person has is kept in any case.
+    await this.forgetRedo().catch(() => {})
+    return true
+  }
+
+  /** The old text is back, as it was before "transcribe again": if it was not whole, it waits. */
+  private async backToOldText(): Promise<void> {
+    if (!this.needsText()) return this.compare()
+    await this.setStopped(true)
+    if (this.shown) this.hearing.show({ kind: 'stopped' })
   }
 
   private async setStopped(stopped: boolean): Promise<void> {
@@ -796,6 +825,7 @@ export class NoteDoc<Code extends string = string> extends Listeners<DocEvents<C
     await this.turn(async () => {
       if (!this.edited) this.madeOn = this.opened && this.files.contentsOf(this.opened)
       this.edited = this.withNews(withDraft(this.saved, draft))
+      const undone = await this.forgetUndone(this.edited, tookRedo)
       const folder = await this.workFolder()
       const own = folder === this.root && folder.note.base !== undefined
       await this.host.folders.writeDraft(folder.name, {
@@ -803,6 +833,7 @@ export class NoteDoc<Code extends string = string> extends Listeners<DocEvents<C
         madeOn: this.madeOn,
         ...(own && { own }),
       })
+      if (undone) await this.backToOldText()
       if (tookRedo && this.redoIsComplete) {
         await this.takeRedo()
         this.compare()
@@ -814,15 +845,38 @@ export class NoteDoc<Code extends string = string> extends Listeners<DocEvents<C
   dropDraft(): Promise<void> {
     // At once: what the person changes from here on is something new.
     this.dirty = false
+    const redo = this.shownRedo
     return this.turn(async () => {
-      await this.removeDrafts()
+      const compared = this.toCompare
+      await this.removeDrafts(redo)
+      // Nobody has the text any more whose voices are being compared.
+      if (compared && !this.toCompare) await this.hearing.pause()
       await this.keepText()
     })
   }
 
-  private async removeDrafts(): Promise<void> {
-    for (const { name } of this.folders()) await this.host.folders.removeDraft(name)
+  /** The page takes a whole redo as soon as it has it, which may be before it sends any draft. */
+  private get shownRedo(): Heard | null {
+    return this.shown && this.redoIsComplete ? this.redo : null
+  }
+
+  /** `redo`: one that was among what the person does not want. */
+  private async removeDrafts(redo: Heard | null): Promise<void> {
+    const { folders } = this.host
+    const { edited, unadopted, work } = this
+    // The redo first. Without its draft it would look like one that nobody has seen.
+    const undone =
+      (redo !== null && redo === this.redo) ||
+      (unadopted !== null && !hasTextOf(this.saved, unadopted))
+    if (undone) await this.forgetRedo()
+    for (const { name } of this.folders()) {
+      // One that was taken before a recording was added lies in an older folder.
+      const older = edited && name !== work?.name && (await folders.readHeard(name, 'redo.json'))
+      if (older && hasTextOf(edited, older)) await folders.removeHeard(name, 'redo.json')
+      await folders.removeDraft(name)
+    }
     this.edited = this.madeOn = null
+    if (undone) await this.backToOldText()
   }
 
   /** The changes were kept through a crash, and the file was changed by somebody else since. */
@@ -885,8 +939,10 @@ export class NoteDoc<Code extends string = string> extends Listeners<DocEvents<C
         expected = conflict ? null : this.stamp
       }
       const goOn = await this.hearing.pause()
+      let undone = false
       try {
         const next = this.withNews(withDraft(this.saved, draft))
+        undone = await this.forgetUndone(next, tookRedo)
         const before = this.sounds().filter(({ place }) => place !== null)
         await this.write(next, {
           path,
@@ -900,7 +956,8 @@ export class NoteDoc<Code extends string = string> extends Listeners<DocEvents<C
       } finally {
         goOn()
         // A redo that was taken with this save is compared now.
-        this.compare()
+        if (undone) await this.backToOldText().catch(() => {})
+        else this.compare()
       }
     })
   }
@@ -1053,12 +1110,13 @@ export class NoteDoc<Code extends string = string> extends Listeners<DocEvents<C
    * text that was heard goes into the file.
    */
   close({ keepDrafts = false } = {}): Promise<void> {
+    const redo = this.dirty ? this.shownRedo : null
     this.shown = false
     return this.turn(async () => {
       await this.hearing.pause()
       if (keepDrafts) return
       this.dirty = false
-      await this.removeDrafts()
+      await this.removeDrafts(redo)
       await this.keepText()
       const { work } = this
       if (work?.note.kind === 'transcribe' && !this.heard && !this.again && !this.unadopted) {
@@ -1133,8 +1191,8 @@ export class NoteDoc<Code extends string = string> extends Listeners<DocEvents<C
     await this.pointAdded(path, () => ({ fileStamp: disk.stamp, contents }))
     const all = this.folders()
     const unfinished = disk.opened.note.transcript.state !== 'done'
-    if (tookRedo) await this.takeRedo().catch(() => {})
-    else await this.adopt().catch(() => {})
+    if (tookRedo) await this.takeRedo(disk.opened).catch(() => {})
+    else await this.adopt(disk.opened).catch(() => {})
     this.path = path
     this.opened = disk.opened
     this.stamp = disk.stamp
