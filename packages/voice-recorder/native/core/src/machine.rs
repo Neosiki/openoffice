@@ -1352,8 +1352,20 @@ impl Machine {
 
     /// Asks for a microphone the system holds. It stays held until real sound
     /// comes, because some systems open it and give zeros.
+    ///
+    /// One that has given nothing but zeros may go on with them after the call, and then nobody
+    /// could tell that it is over. So it takes turns with the best of the others.
     fn try_held(&mut self, now: Now) {
         self.tried.clear();
+        if let Some(id) = &self.worked
+            && self.asked == self.worked
+            && !self.gave_sound.contains(id)
+        {
+            self.tried.push(self.asked.clone());
+            if self.untried().is_none() {
+                self.tried.clear();
+            }
+        }
         self.open_microphone(now);
         self.mic = Mic::Held(now.boot_ms + self.limits.held_retry_ms);
     }

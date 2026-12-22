@@ -2730,6 +2730,56 @@ fn a_call_whose_end_was_not_told_does_not_hold_back_the_next_microphone() {
     }
 }
 
+/// The chosen "b" was away for a moment, and "a" stood in for it. Then comes a call whose end nobody
+/// tells, and after it one of the two has a voice.
+#[test]
+fn after_a_call_a_stand_in_of_zeros_does_not_hold_back_the_one_with_a_voice() {
+    for voice in ["b", "a"] {
+        let mut s = Sim::new(Platform::Phone, Some("b"));
+        s.event(devices(&["a", "b"]));
+        s.opened("b");
+        s.record(MINUTE);
+        s.lost();
+        s.fails(OpenError::Failed);
+        s.opened("a");
+        s.zero = true;
+        s.record(5_000);
+        assert_eq!(s.ms, 65_000);
+        s.event(call());
+        s.record(20_000);
+        s.clear();
+        while s.t < 5 * MINUTE {
+            if s.answered != s.number {
+                s.opened(&s.opens.last().unwrap().clone().unwrap());
+            }
+            // Nobody speaks before "b" has had its turn.
+            s.zero = s.t < MINUTE + 50_000 || s.m.device() != Some(&device(voice));
+            s.record(100);
+        }
+        assert_eq!(s.m.device(), Some(&device(voice)));
+        let turns = s.beside.iter().filter(|beside| !*beside).count();
+        assert_eq!(turns, if voice == "b" { 1 } else { 2 });
+        let missed = s.t - s.ms as i64;
+        assert!(missed <= 61_000, "{missed}");
+        assert_eq!(s.gaps().last().unwrap().2, Reason::Call);
+    }
+}
+
+/// With no other one it is asked for every time.
+#[test]
+fn after_a_call_the_only_one_is_asked_for_also_if_it_gave_zeros() {
+    let mut s = Sim::new(Platform::Phone, Some("b"));
+    s.event(devices(&["a"]));
+    s.fails(OpenError::Failed);
+    s.opened("a");
+    s.zero = true;
+    s.record(5_000);
+    s.event(call());
+    s.clear();
+    s.silent(2 * MINUTE);
+    assert_eq!(s.opens, vec![Some("a".to_owned()); 4]);
+}
+
 #[test]
 fn a_stream_that_a_call_or_a_pause_ends_did_not_die() {
     let mut s = with_usb();
