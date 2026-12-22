@@ -34,7 +34,6 @@ export const tr = {
   pdfInkSmoothingMedium: 'Orta',
   pdfInkSmoothingHigh: 'Yüksek',
   pdfInkToolZoomWriting: 'Büyüterek yaz',
-  pdfInkToolZoomWritingHint: 'Sayfadaki büyütülmüş bir kutuya yazın',
   pdfInkToolHandHighlighter: 'El vurgulayıcısı',
   pdfInkToolTextHighlighter: 'Metin vurgulayıcısı',
   pdfInkToolEraser: 'Silgi',
@@ -53,4 +52,6 @@ export const tr = {
   pdfInkHandHighlighterHint: 'Bu cihazda saklanır',
   pdfInkSaveSkipped:
     'Sayfa {pages} üzerindeki el yazısı, metin kutusu veya kenar boşluğu değişikliklerinin bir kısmı kaydedilemedi.',
+  pdfInkEngineFailed:
+    'El yazısı motoru yüklenemedi, bu yüzden bu çizgi kalmadı. Yeniden yazmayı deneyin.',
 } as const satisfies Record<keyof typeof zh, string>

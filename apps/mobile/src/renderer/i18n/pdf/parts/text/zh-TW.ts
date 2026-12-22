@@ -19,6 +19,8 @@ export const zhTW = {
   pdfTextCannotDraw: '無法新增這些字元：{chars}',
   pdfTextFontSubstituted: '這些字元將改用其他字型：{chars}',
   pdfTextScannedPage: '此頁沒有文字。只能新增文字。',
+  pdfTextFailed: '無法將文字放入文件。您輸入的內容仍在，請再試一次。',
+  pdfTextDiscard: '捨棄變更',
   pdfTextNoMatch: '無法修改此文字：在文件中找不到它。',
   pdfTextOverflow: '修改後的文字會與下方內容重疊，請縮短文字。',
   pdfTextSelectionEdit: '修改文字',

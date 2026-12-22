@@ -21,7 +21,6 @@ export const ru = {
   pdfAnnotAreaKindNotice: 'Места без текста выделяются маркером.',
   pdfAnnotViewActionDropped:
     'Режим правки не включился, поэтому ничего не отмечено. Нажмите ещё раз.',
-  pdfAnnotCloseBar: 'Закрыть',
   pdfAnnotStripLabel: 'Изменить пометку',
   pdfAnnotStripAuthor: 'Пометку добавил(а) {name}',
   pdfAnnotAddNote: 'Добавить заметку',

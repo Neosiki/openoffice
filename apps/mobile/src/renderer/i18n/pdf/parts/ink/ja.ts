@@ -34,7 +34,6 @@ export const ja = {
   pdfInkSmoothingMedium: '中',
   pdfInkSmoothingHigh: '強',
   pdfInkToolZoomWriting: '拡大して書く',
-  pdfInkToolZoomWritingHint: 'ページ上の枠を拡大して書きます',
   pdfInkToolHandHighlighter: '手書き蛍光ペン',
   pdfInkToolTextHighlighter: '文字蛍光ペン',
   pdfInkToolEraser: '消しゴム',
@@ -52,4 +51,6 @@ export const ja = {
   pdfInkHandHighlighterHint: 'この端末に記憶されます',
   pdfInkSaveSkipped:
     '{pages} ページの手書き・テキストボックス・余白の変更の一部を保存できませんでした。',
+  pdfInkEngineFailed:
+    '手書きエンジンを読み込めなかったため、今の線は残りませんでした。もう一度書いてみてください。',
 } as const satisfies Record<keyof typeof zh, string>

@@ -305,6 +305,30 @@ describe('what one stretch of the eraser takes', () => {
     const plan = planInkErase(world([], { saved: [replied] }), across(90, 110), PART)
     expect(opNames(plan.ops)).toEqual(['deleteSavedAnnot'])
     expect(plan.redrawsOthers).toBe(false)
+    // one of its two strokes was touched: the plan says the rest went with it
+    expect(plan.deletedWhole).toBe(true)
+    expect(
+      planInkErase(world([], { saved: [replied] }), across(90, 110), STROKE).deletedWhole,
+    ).toBe(true)
+    // both touched: nothing went that was not erased
+    const all = planInkErase(world([], { saved: [replied] }), across(60, 240), STROKE)
+    expect(opNames(all.ops)).toEqual(['deleteSavedAnnot'])
+    expect(all.deletedWhole).toBe(false)
+  })
+
+  it('keeps what is left of another app’s see-through strokes see-through', () => {
+    // a freehand highlight of an app that writes /CA but no /IT
+    const marks = savedInk({ ours: false, width: 14, color: [1, 1, 0], opacity: 0.4 })
+    for (const options of [STROKE, PART]) {
+      const plan = planInkErase(world([], { saved: [marks] }), across(90, 110), options)
+      expect(drawingsOf(plan.ops[0])[0]!.tool).toBe('highlighter')
+    }
+    // it counts as a highlighter for the filter too
+    const pens = { mode: 'stroke', filter: 'pen' } as const
+    expect(planInkErase(world([], { saved: [marks] }), across(90, 110), pens).ops).toEqual([])
+    const solid = savedInk({ ours: false, width: 14, color: [1, 1, 0] })
+    const plan = planInkErase(world([], { saved: [solid] }), across(90, 110), STROKE)
+    expect(drawingsOf(plan.ops[0])[0]!.tool).toBe('ballpoint')
   })
 
   it('leaves saved signatures, and drops a pending move before erasing a moved one', () => {
@@ -589,9 +613,10 @@ describe('the eraser tool', () => {
     const { doc, edit, fake } = await startDoc()
     mountWorkspace(doc)
     writeTwo(edit)
+    const told = fake.toasts.length
     press('pdf-tool-eraser')
     // no "unsaved strokes only" notice any more
-    expect(fake.toasts).not.toContain(tr('pdfDrawEraserHint'))
+    expect(fake.toasts.slice(told)).toEqual([])
     const el = eraseLayer()
     drag(el, 3, path(client(el, 180, 350), client(el, 180, 150), 30))
     expect(snapshot(edit).drawings).toEqual([])
@@ -719,6 +744,258 @@ describe('the eraser tool', () => {
   }, 90_000)
 })
 
+describe('the eraser and two fingers (fingers draw: no pen was seen)', () => {
+  const ys = (edit: PdfEditDocument['editSession']) =>
+    snapshot(edit).drawings.map((d) => (d.input as Ink).paths[0]![1])
+
+  /** Three strokes (PDF y = 300, 200, 100, in this order), the eraser on. */
+  async function start() {
+    const { doc, edit } = await startDoc()
+    for (const y of [300, 200, 100])
+      edit.services.dispatch([{ op: 'addDrawing', drawing: line(y, { paths: [[60, y, 300, y]] }) }])
+    mountWorkspace(doc)
+    press('pdf-tool-eraser')
+    await settle()
+    expect(eraseLayer().style.touchAction).toBe('none')
+    return { edit, el: eraseLayer() }
+  }
+
+  it('erase nothing, however the page is moved', async () => {
+    const { edit, el } = await start()
+    pointer(el, 'pointerdown', 21, 'touch', client(el, 180, 200))
+    expect(ys(edit)).toEqual([300, 200, 100])
+    pointer(el, 'pointerdown', 22, 'touch', client(el, 300, 250))
+    for (const p of path(client(el, 180, 200), client(el, 180, 90), 10))
+      pointer(el, 'pointermove', 21, 'touch', p)
+    pointer(el, 'pointerup', 21, 'touch', client(el, 180, 90))
+    pointer(el, 'pointerup', 22, 'touch', client(el, 300, 250))
+    expect(ys(edit)).toEqual([300, 200, 100])
+    expect(edit.services.canRedo()).toBe(false)
+  }, 60_000)
+
+  it.each(['the same page', 'the ground beside the page'])(
+    'undo the last step with a tap on a stroke, the second finger on %s',
+    async (where) => {
+      const { edit, el } = await start()
+      const second =
+        where === 'the same page' ? el : document.querySelector<HTMLElement>('.m-pdf-scroll')!
+      const [x, y] = client(el, 180, 200)
+      pointer(el, 'pointerdown', 21, 'touch', [x, y])
+      pointer(second, 'pointerdown', 22, 'touch', [x + 100, y])
+      pointer(el, 'pointermove', 21, 'touch', [x + 2, y + 3])
+      pointer(el, 'pointerup', 21, 'touch', [x + 2, y + 3])
+      pointer(second, 'pointerup', 22, 'touch', [x + 100, y])
+      expect(ys(edit)).toEqual([300, 200])
+      act(() => void edit.services.redo())
+      expect(ys(edit)).toEqual([300, 200, 100])
+    },
+    60_000,
+  )
+
+  it('bring back what the first one had erased, with what could be redone', async () => {
+    const { edit, el } = await start()
+    act(() => void edit.services.undo())
+    const before = snapshot(edit)
+    pointer(el, 'pointerdown', 21, 'touch', client(el, 180, 330))
+    for (const p of path(client(el, 180, 330), client(el, 180, 180), 10))
+      pointer(el, 'pointermove', 21, 'touch', p)
+    expect(ys(edit)).toEqual([])
+    pointer(document.querySelector('.m-pdf-scroll')!, 'pointerdown', 22, 'touch', [5, 5])
+    expect(snapshot(edit)).toBe(before)
+    // the finger still on the page erases no more
+    pointer(el, 'pointermove', 21, 'touch', client(el, 180, 300))
+    pointer(el, 'pointerup', 21, 'touch', client(el, 180, 300))
+    pointer(el, 'pointerup', 22, 'touch', [5, 5])
+    expect(ys(edit)).toEqual([300, 200])
+    act(() => void edit.services.redo())
+    expect(ys(edit)).toEqual([300, 200, 100])
+    act(() => void edit.services.undo())
+    act(() => void edit.services.undo())
+    expect(ys(edit)).toEqual([300])
+  }, 60_000)
+
+  it('leave a lone finger to erase: a tap when it lifts, a drag from where it landed', async () => {
+    const { edit, el } = await start()
+    pointer(el, 'pointerdown', 21, 'touch', client(el, 180, 300))
+    expect(ys(edit)).toEqual([300, 200, 100])
+    pointer(el, 'pointerup', 21, 'touch', client(el, 180, 300))
+    expect(ys(edit)).toEqual([200, 100])
+    pointer(el, 'pointerdown', 23, 'touch', client(el, 180, 200))
+    pointer(el, 'pointermove', 23, 'touch', client(el, 180, 160))
+    expect(ys(edit)).toEqual([100])
+    pointer(el, 'pointerup', 23, 'touch', client(el, 180, 160))
+    act(() => void edit.services.undo())
+    act(() => void edit.services.undo())
+    expect(ys(edit)).toEqual([300, 200, 100])
+  }, 60_000)
+
+  it('never hold a pen back: it erases as it lands', async () => {
+    const { edit, el } = await start()
+    pointer(el, 'pointerdown', 30, 'pen', client(el, 180, 300))
+    expect(ys(edit)).toEqual([200, 100])
+    pointer(el, 'pointerup', 30, 'pen', client(el, 180, 300))
+  }, 60_000)
+
+  it('give way to a pen: what a palm erased before it landed comes back', async () => {
+    const { edit, el } = await start()
+    pointer(el, 'pointerdown', 21, 'touch', client(el, 180, 120))
+    pointer(el, 'pointermove', 21, 'touch', client(el, 180, 80))
+    expect(ys(edit)).toEqual([300, 200])
+    pointer(el, 'pointerdown', 30, 'pen', client(el, 180, 300))
+    expect(ys(edit)).toEqual([200, 100])
+    pointer(el, 'pointermove', 21, 'touch', client(el, 180, 100))
+    pointer(el, 'pointerup', 21, 'touch', client(el, 180, 100))
+    pointer(el, 'pointerup', 30, 'pen', client(el, 180, 300))
+    expect(ys(edit)).toEqual([200, 100])
+  }, 60_000)
+
+  it('drop a stroke being written, also when the second one lands on another page', async () => {
+    const { doc, edit } = await startDoc()
+    mountWorkspace(doc)
+    press('pdf-ink-preset-2')
+    const el = writeLayer()
+    pointer(el, 'pointerdown', 21, 'touch', client(el, 60, 300))
+    for (const p of path(client(el, 60, 300), client(el, 200, 300), 10))
+      pointer(el, 'pointermove', 21, 'touch', p)
+    pointer(document.querySelector('.m-pdf-scroll')!, 'pointerdown', 22, 'touch', [5, 5])
+    pointer(el, 'pointerup', 21, 'touch', client(el, 200, 300))
+    pointer(el, 'pointerup', 22, 'touch', [5, 5])
+    expect(snapshot(edit).drawings).toEqual([])
+    // a finger alone writes again
+    drag(el, 24, path(client(el, 60, 300), client(el, 200, 300), 10), 'touch')
+    expect(snapshot(edit).drawings).toHaveLength(1)
+  }, 60_000)
+})
+
+/** The shared engine with its read of the saved annotations held back until `release()`. */
+function holdSavedRead() {
+  const engine = createInThreadPdfEngine()
+  let release = () => {}
+  const gate = new Promise<void>((resolve) => (release = resolve))
+  setSharedPdfEngine({
+    ...engine,
+    readSavedAnnots: async (...args) => {
+      await gate
+      return engine.readSavedAnnots(...args)
+    },
+  })
+  return () => release()
+}
+
+describe('a press before the file’s saved strokes were read', () => {
+  /** A pending stroke at y = 350 over the saved ones; one press down x = 180 through them all. */
+  async function pressEarly() {
+    const bytes = await pdfWithSaved()
+    const release = holdSavedRead()
+    const { doc, edit, fake } = await startDoc(bytes)
+    edit.services.dispatch([
+      { op: 'addDrawing', drawing: line(350, { paths: [[60, 350, 300, 350]] }) },
+    ])
+    mountWorkspace(doc)
+    press('pdf-tool-eraser')
+    const el = eraseLayer()
+    drag(el, 3, path(client(el, 180, 420), client(el, 180, 120), 40))
+    return { edit, fake, release, el }
+  }
+
+  it('erases the saved ones it went over when the read arrives, in the same undo step', async () => {
+    const { edit, release } = await pressEarly()
+    expect(snapshot(edit).drawings).toEqual([])
+    await settle()
+    // the text highlight is read by another way and may be gone already; the strokes are not
+    const inkDeletes = () => snapshot(edit).annotDeletes.filter((d) => d.annot.type === 'ink')
+    expect(inkDeletes()).toEqual([])
+    release()
+    await settle()
+    expect(inkDeletes()).toHaveLength(2)
+    expect(snapshot(edit).annotDeletes).toHaveLength(3)
+    act(() => void edit.store.undo())
+    expect(snapshot(edit).annotDeletes).toEqual([])
+    expect(snapshot(edit).drawings).toHaveLength(1)
+  }, 90_000)
+
+  it('leaves alone what was written since', async () => {
+    const { edit, release } = await pressEarly()
+    // written over the erased place while the read is still out
+    act(() => {
+      edit.services.dispatch([
+        { op: 'addDrawing', drawing: line(250, { paths: [[60, 250, 300, 250]] }) },
+      ])
+    })
+    release()
+    await settle()
+    expect(snapshot(edit).annotDeletes).toHaveLength(3)
+    expect(snapshot(edit).drawings.map((d) => (d.input as Ink).paths[0]![1])).toEqual([250])
+  }, 90_000)
+
+  it('drops a press that was undone', async () => {
+    const { edit, release } = await pressEarly()
+    await settle()
+    act(() => void edit.store.undo())
+    expect(snapshot(edit).drawings).toHaveLength(1)
+    release()
+    await settle()
+    expect(snapshot(edit).annotDeletes).toEqual([])
+  }, 90_000)
+
+  /** One written stroke, then a press over saved strokes only, before their read came. */
+  async function pressOverSavedOnly(kind: Kind = 'pen') {
+    const bytes = await pdfWithSaved()
+    const release = holdSavedRead()
+    const { doc, edit } = await startDoc(bytes)
+    edit.services.dispatch([
+      { op: 'addDrawing', drawing: line(350, { paths: [[60, 350, 300, 350]] }) },
+    ])
+    mountWorkspace(doc)
+    press('pdf-tool-eraser')
+    await settle()
+    const el = eraseLayer()
+    drag(el, 3, path(client(el, 180, 320), client(el, 180, 280), 20), kind)
+    expect(snapshot(edit).annotDeletes).toEqual([])
+    return { edit, release, el }
+  }
+
+  it('drops it when the person undid something since, and leaves the redo', async () => {
+    const { edit, release } = await pressOverSavedOnly()
+    act(() => void edit.services.undo())
+    expect(snapshot(edit).drawings).toEqual([])
+    release()
+    await settle()
+    expect(snapshot(edit).annotDeletes).toEqual([])
+    expect(edit.services.canRedo()).toBe(true)
+    act(() => void edit.services.redo())
+    expect(snapshot(edit).drawings).toHaveLength(1)
+  }, 90_000)
+
+  it('erases when a finger’s press was alone, and not when a second finger took it back', async () => {
+    const { edit, release, el } = await pressOverSavedOnly('touch')
+    // the second press goes over the other saved stroke (y = 150) and is taken back
+    pointer(el, 'pointerdown', 41, 'touch', client(el, 180, 170))
+    pointer(el, 'pointermove', 41, 'touch', client(el, 180, 130))
+    pointer(el, 'pointerdown', 42, 'touch', client(el, 300, 130))
+    pointer(el, 'pointerup', 41, 'touch', client(el, 180, 130))
+    pointer(el, 'pointerup', 42, 'touch', client(el, 300, 130))
+    release()
+    await settle()
+    expect(snapshot(edit).annotDeletes).toHaveLength(1)
+  }, 90_000)
+})
+
+describe('a drawing with replies', () => {
+  it('goes whole, and the eraser says so once a press', async () => {
+    const { doc, edit, fake } = await startDoc(await pdfWithReply())
+    mountWorkspace(doc)
+    press('pdf-tool-eraser')
+    await settle()
+    const el = eraseLayer()
+    drag(el, 3, path(client(el, 180, 320), client(el, 180, 280), 10))
+    expect(snapshot(edit).annotDeletes).toHaveLength(1)
+    expect(snapshot(edit).annotDeletes[0]!.replaceKey).toBeUndefined()
+    expect(snapshot(edit).drawings).toEqual([])
+    expect(fake.toasts.filter((m) => m === tr('pdfInkEraserRepliedWhole'))).toHaveLength(1)
+  }, 90_000)
+})
+
 describe('the pen’s side button under the other tools', () => {
   afterEach(() => {
     window.dispatchEvent(new CustomEvent(NATIVE_PEN_ERASER_EVENT, { detail: { active: false } }))
@@ -757,6 +1034,32 @@ describe('the pen’s side button under the other tools', () => {
     )
     expect(q('pdf-ink-lasso-frame-0')).not.toBeNull()
     expect(snapshot(edit).drawings).toHaveLength(2)
+  }, 60_000)
+
+  it('leaves the next tap on a button alone: an erase brings no click of its own', async () => {
+    const { doc, edit } = await startDoc()
+    mountWorkspace(doc)
+    writeTwo(edit)
+    press('pdf-tool-lasso')
+    const lasso = q('pdf-ink-lasso-layer-0')!
+    const pts = path(client(lasso, 180, 350), client(lasso, 180, 250), 20)
+    pointer(lasso, 'pointerdown', 7, 'pen', pts[0]!, { button: 2, buttons: 2 })
+    for (const p of pts.slice(1))
+      pointer(lasso, 'pointermove', 7, 'pen', p, { button: -1, buttons: 2 })
+    pointer(lasso, 'pointerup', 7, 'pen', pts.at(-1)!, { button: 2, buttons: 0 })
+    expect(snapshot(edit).drawings).toHaveLength(1)
+    // a finger taps a button of the app: its click goes through the first time
+    const button = document.createElement('button')
+    const taps = vi.fn()
+    button.addEventListener('click', taps)
+    document.body.appendChild(button)
+    pointer(button, 'pointerdown', 20, 'touch', [5, 5])
+    pointer(button, 'pointerup', 20, 'touch', [5, 5])
+    act(() => {
+      button.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, detail: 1 }))
+    })
+    expect(taps).toHaveBeenCalledTimes(1)
+    button.remove()
   }, 60_000)
 
   it('erases under the text highlighter while the app reports the button held', async () => {
@@ -809,4 +1112,29 @@ async function pdfWithSaved(): Promise<Uint8Array> {
     expect(await edit.services.saveNow()).toBe(true)
   })
   return fake.saved.at(-1)!
+}
+
+/** A PDF whose page 0 holds another app's two-stroke ink (y = 300 and 200) with a reply to it. */
+async function pdfWithReply(): Promise<Uint8Array> {
+  const pdf = await PDFDocument.load(await textPdf())
+  const page = pdf.getPage(0)
+  const ink = pdf.context.register(
+    pdf.context.obj({
+      Type: 'Annot',
+      Subtype: 'Ink',
+      Rect: [58, 198, 302, 302],
+      C: [1, 0, 0],
+      BS: { W: 2 },
+      F: 4,
+      InkList: [
+        [60, 300, 300, 300],
+        [60, 200, 300, 200],
+      ],
+    }),
+  )
+  const reply = pdf.context.register(
+    pdf.context.obj({ Type: 'Annot', Subtype: 'Text', Rect: [310, 300, 330, 320], IRT: ink }),
+  )
+  page.node.set(PDFName.of('Annots'), pdf.context.obj([ink, reply]))
+  return pdf.save({ useObjectStreams: false })
 }

@@ -41,6 +41,20 @@ import { pcBlankPdfBytes, pcUnlockProbe } from '../src/renderer/editors/pdf/view
 import { MobileLocaleProvider } from '../src/renderer/i18n'
 import { translateMobile } from '../src/renderer/i18n/strings'
 
+// the PDF of a finished write that cannot be opened again (a phone out of memory)
+const reopening = vi.hoisted(() => ({ fails: false }))
+vi.mock('../src/renderer/editors/pdf/view/openPdf', async (original) => {
+  const real = await original<typeof import('../src/renderer/editors/pdf/view/openPdf')>()
+  return {
+    ...real,
+    openPdfModel: (input: Parameters<typeof real.openPdfModel>[0]) => {
+      if (!reopening.fails) return real.openPdfModel(input)
+      reopening.fails = false
+      return Promise.reject(new Error('out of memory'))
+    },
+  }
+})
+
 const mobileRequire = createRequire(join(resolve(__dirname, '..'), 'package.json'))
 
 // ── fixtures ────────────────────────────────────────────────────────────────
@@ -189,6 +203,7 @@ function fakeHost(client: MobileClient) {
     toasts: [] as string[],
     notices: [] as (string | null)[],
     sessions: [] as { session: MobileDocSession; dirty: boolean; isUntitled: boolean }[],
+    reopened: [] as MobileDocSession[],
     changed: 0,
   }
   const host: EditorHost = {
@@ -201,7 +216,7 @@ function fakeHost(client: MobileClient) {
       log.changed += 1
     },
     refreshHome: async () => {},
-    openSession: async () => {},
+    openSession: async (s) => void log.reopened.push(s),
     translate: (key, params) => translateMobile('ko', key, params),
     windowClass: () => 'compact',
   }
@@ -275,7 +290,7 @@ async function startDoc(
     features: options.features,
   })
   docs.push(doc)
-  return { doc, fake, log, s, model, edit: doc.editSession }
+  return { doc, fake, log, s, model, host, edit: doc.editSession }
 }
 
 const roots: { root: Root; host: HTMLElement }[] = []
@@ -495,6 +510,53 @@ describe('save', () => {
     const last = log.toasts.at(-1)!
     expect(last).toContain(translateMobile('ko', 'pdfEditSaveSkipped', { pages: '2' }))
     expect(last).toContain(translateMobile('ko', 'pdfInkSaveSkipped', { pages: '1' }))
+  })
+
+  it('names the skipped pages by their place in the file it wrote', async () => {
+    const { doc, edit, log, s } = await startDoc(await textPdf(['One', 'Two', 'Three']))
+    edit.services.dispatch([
+      rectOp(),
+      { op: 'insertBlankPage', after: 0, pageIndex: 3, width: 400, height: 500 },
+      { op: 'deletePage', pageIndex: 1 },
+    ])
+    recorder.control.skips = {
+      skippedFreeTexts: [{ drawingIndex: 0, pageIndex: 3, reason: 'embed-failed' }],
+      skippedAnnotMoves: [{ moveIndex: 0, pageIndex: 2, objNum: 7, reason: 'not-found' }],
+    } as unknown as Partial<PdfSaveResult>
+    expect(await doc.save!(docState(s), false)).toBe(true)
+    // One, the added page, Three
+    expect(log.toasts.at(-1)).toBe(translateMobile('ko', 'pdfInkSaveSkipped', { pages: '2, 3' }))
+  })
+
+  it('is never made from the old document once the written file could not be opened again', async () => {
+    const { doc, edit, fake, log, s } = await startDoc(await textPdf(['Hello']))
+    edit.services.dispatch([rectOp()])
+    reopening.fails = true
+    expect(await doc.save!(docState(s), false)).toBe(true)
+    expect(await annotSubtypes(fake.saved[0]!.bytes)).toEqual(['/Square'])
+    // "saved" does not cover what the person has to know
+    expect(log.toasts.at(-1)).toBe(translateMobile('ko', 'pdfEditReloadFailed'))
+    expect(log.toasts).not.toContain(translateMobile('ko', 'savedNotice'))
+    expect(doc.lost!()).toBe(true)
+
+    expect(edit.services.dispatch([highlightOp()]).failures).toHaveLength(1)
+    expect(await doc.save!(docState(s), false)).toBe(false)
+    expect(fake.saved).toHaveLength(1)
+    // the file is opened again in a new document
+    await vi.waitFor(() => expect(log.reopened).toEqual([s]))
+  })
+
+  it('leaves it to the host to open a lost document again, where the host can', async () => {
+    const { doc, edit, log, s, host } = await startDoc(await textPdf(['Hello']))
+    // App's reopen: nothing when the person has gone home or to another document meanwhile
+    let asked = 0
+    host.reopen = async () => void (asked += 1)
+    edit.services.dispatch([rectOp()])
+    reopening.fails = true
+    expect(await doc.save!(docState(s), false)).toBe(true)
+    await vi.waitFor(() => expect(asked).toBe(1))
+    await new Promise((r) => setTimeout(r, 20))
+    expect(log.reopened).toEqual([])
   })
 
   it('groups pen strokes on a note page by that page’s own size', () => {
@@ -1113,6 +1175,16 @@ describe('feature slots', () => {
     expect(edit.getModel().pages).toHaveLength(2)
     expect(edit.store.hasEdits()).toBe(false)
     expect(log.dirty.at(-1)).toBe(false)
+  })
+
+  it('ends the document when those bytes cannot be opened', async () => {
+    const { doc, edit, fake, log, s } = await startDoc(await textPdf(['Hello']))
+    reopening.fails = true
+    await expect(edit.services.reopenFromBytes(await textPdf(['One', 'Two']))).rejects.toThrow()
+    expect(doc.lost!()).toBe(true)
+    expect(log.toasts.at(-1)).toBe(translateMobile('ko', 'pdfEditReloadFailed'))
+    expect(await doc.save!(docState(s), false)).toBe(false)
+    expect(fake.saved).toHaveLength(0)
   })
 
   it('writes bytes over the open file in place and reports a refused write', async () => {

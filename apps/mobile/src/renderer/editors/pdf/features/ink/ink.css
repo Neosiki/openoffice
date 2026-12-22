@@ -234,9 +234,16 @@
   bottom: calc(100% + var(--m-space-2));
 }
 
-/* a small window by the bar: under it on a tablet, over it on a phone */
+/* a small window by the bar: under it on a tablet, over it on a phone. It scrolls when the screen
+   is lower than it (a phone held sideways): 100% is the height of the bar it hangs on. */
 .m-pdf-ink-window {
   position: absolute;
+  box-sizing: border-box;
+  max-block-size: calc(
+    100dvh - var(--m-safe-top) - var(--m-appbar-h) - 100% - var(--m-space-2) - var(--m-space-2)
+  );
+  overflow-y: auto;
+  overscroll-behavior: contain;
   inset-inline-start: calc(var(--m-space-2) + var(--m-safe-left));
   inset-inline-end: calc(var(--m-space-2) + var(--m-safe-right));
   max-inline-size: calc(var(--m-measure) * 0.65);
@@ -252,6 +259,16 @@
 
 .m-pdf-ink-dock[data-layout='top'] .m-pdf-ink-window {
   top: calc(100% + var(--m-space-2));
+  /* the bottom inset is inside the phone bar's own height, but not in this row's */
+  max-block-size: calc(
+    100dvh - var(--m-safe-top) - var(--m-appbar-h) - 100% - var(--m-space-2) - var(--m-space-2) -
+      var(--m-safe-bottom)
+  );
+}
+
+/* its parts keep their height and scroll, they are not squeezed */
+.m-pdf-ink-window > * {
+  flex-shrink: 0;
 }
 
 .m-pdf-ink-dock[data-layout='bottom'] .m-pdf-ink-window {

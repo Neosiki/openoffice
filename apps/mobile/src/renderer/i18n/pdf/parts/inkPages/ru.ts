@@ -15,6 +15,9 @@ export const ru = {
   pdfInkPagesMarginRemove: 'Убрать поле',
   pdfInkPagesRemoveAsk: 'На поле: {list}. Удалить их и уменьшить страницу?',
   pdfInkPagesRemoveConfirm: 'Удалить и уменьшить',
+  pdfInkPagesReplaceAsk:
+    'С новым полем за пределами страницы окажутся: {list}. Удалить их и изменить поле?',
+  pdfInkPagesReplaceConfirm: 'Удалить и изменить',
   pdfInkPagesRemoveBlocked:
     'На поле есть элементы, которые здесь нельзя удалить ({list}), поэтому поле остаётся.',
   pdfInkPagesListJoin: ', ',
@@ -27,7 +30,6 @@ export const ru = {
   pdfInkPagesCountLink: 'ссылки: {n}',
   pdfInkPagesCountOther: 'другие примечания: {n}',
   pdfInkPagesCountFormField: 'поля формы: {n}',
-  pdfInkPagesRemovePending: 'Это поле исчезнет при сохранении',
   pdfInkPagesReadFailed: 'Не удалось прочитать содержимое поля.',
   pdfInkPagesReading: 'Проверка поля',
   pdfInkPagesNoteAdd: 'Вставить страницу для заметок после',

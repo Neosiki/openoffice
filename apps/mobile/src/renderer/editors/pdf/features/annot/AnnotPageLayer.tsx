@@ -35,7 +35,7 @@ import type { PageSavedAnnots } from '../../../../../../../pdf/src/renderer/anno
 import type { MarkupType } from '../../../../../../../pdf/src/shared/ipc'
 import { NOTE_FALLBACK_COLOR } from '../../../../../../../pdf/src/renderer/DrawLayer'
 import type { EditSnapshot, PdfFeaturePage } from '../../edit/types'
-import type { PenInputRouter } from '../../../shared/penInput'
+import { claimFinger, type PenInputRouter } from '../../../shared/penInput'
 import { isSparseTextPage, startsAreaHighlight } from './areaHighlight'
 import { noteRect, pageThreads } from './noteOps'
 import { swallowPressClick } from './pressClickGuard'
@@ -116,12 +116,13 @@ const SQUIGGLE_POINTS = Array.from({ length: 21 }, (_, k) => {
   return `${k * 5},${y}`
 }).join(' ')
 
-function PendingMarkups({
+/** Unsaved text highlights and lines (also shown in the zoom writing strip). */
+export function PendingMarkups({
   markups,
   page,
   testId = 'pdf-annot-pending-markup',
 }: {
-  markups: LocalMarkup[]
+  markups: readonly LocalMarkup[]
   page: PdfFeaturePage
   testId?: string
 }) {
@@ -182,6 +183,8 @@ interface Gesture {
   /** The press in PDF user space. */
   at: [number, number]
   stroke: PaintStroke | null
+  /** Ends a finger's claim (`claimFinger`). */
+  release: (() => void) | null
 }
 
 export function AnnotPageLayer(props: AnnotPageLayerProps) {
@@ -204,11 +207,20 @@ export function AnnotPageLayer(props: AnnotPageLayerProps) {
   useEffect(() => {
     const el = surfaceRef.current
     if (!el) return
+    // a pen that starts on text paints in any direction; from a blank place it scrolls the page
+    const onTouchStart = (e: TouchEvent) => {
+      const g = gestureRef.current
+      if (g && !g.touch && (g.press || g.area) && e.cancelable) e.preventDefault()
+    }
     const onTouchMove = (e: TouchEvent) => {
       if (gestureRef.current?.painting && e.cancelable) e.preventDefault()
     }
+    el.addEventListener('touchstart', onTouchStart, { passive: false })
     el.addEventListener('touchmove', onTouchMove, { passive: false })
-    return () => el.removeEventListener('touchmove', onTouchMove)
+    return () => {
+      el.removeEventListener('touchstart', onTouchStart)
+      el.removeEventListener('touchmove', onTouchMove)
+    }
   }, [surface])
 
   const pageSize = { width: geom.pw, height: geom.ph }
@@ -256,8 +268,11 @@ export function AnnotPageLayer(props: AnnotPageLayerProps) {
       if (e.target instanceof Element && e.target.closest('button, a, [role="button"]')) return
       const box = page.getBoundingClientRect()
       const at = viewToPdf(geom, (e.clientX - box.left) / scale, (e.clientY - box.top) / scale)
-      if (latest.current.onQuietTap(pageIndex, at, START_REACH_PX / scale, placeRef.current))
+      if (latest.current.onQuietTap(pageIndex, at, START_REACH_PX / scale, placeRef.current)) {
         swallowPressClick()
+        // answered: a pen in view mode leaves no dot here (penDirectWrite.ts)
+        e.preventDefault()
+      }
     }
     const onCancel = () => {
       press = null
@@ -293,6 +308,7 @@ export function AnnotPageLayer(props: AnnotPageLayerProps) {
   const dropGesture = () => {
     const g = gestureRef.current
     gestureRef.current = null
+    g?.release?.()
     if (g?.painting) latest.current.onPaintMove(pageIndex, null)
   }
 
@@ -311,6 +327,9 @@ export function AnnotPageLayer(props: AnnotPageLayerProps) {
     }
     if (gestureRef.current) dropGesture()
     const touch = e.pointerType === 'touch'
+    // a second finger may land on another page, or between two: the paint goes all the same
+    const release = touch ? claimFinger(e.pointerId, dropGesture) : null
+    if (touch && !release) return
     const at = toPdf(e)
     const list = latest.current.runs
     const reach = START_REACH_PX / scale
@@ -330,6 +349,7 @@ export function AnnotPageLayer(props: AnnotPageLayerProps) {
       area,
       at,
       stroke: null,
+      release,
     }
     if ((press || area) && !touch) {
       // a mouse or pen keeps the drag even when it leaves the page
@@ -362,6 +382,7 @@ export function AnnotPageLayer(props: AnnotPageLayerProps) {
     const g = gestureRef.current
     if (!g || g.pointerId !== e.pointerId) return
     gestureRef.current = null
+    g.release?.()
     const current = latest.current
     if (g.painting) {
       const stroke = cancelled || e.defaultPrevented ? null : strokeTo(g, e)

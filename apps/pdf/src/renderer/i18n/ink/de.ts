@@ -30,6 +30,7 @@ export const de = {
     'Diese Schriftart enthält einige Zeichen nicht. Wählen Sie eine andere Schriftart oder entfernen Sie die Zeichen.',
   inkRedrawOthers: 'Handschrift aus anderen Apps sieht danach etwas anders aus.',
   inkMemoSkip: 'Eine Markierung mit Notiz zum Löschen anklicken.',
+  inkRepliedWhole: 'Handschrift mit Antworten wird immer ganz gelöscht.',
   inkRewriteSkipped:
     'Handschriftänderungen auf Seite {pages} konnten nicht gespeichert werden und bleiben unverändert',
   inkTextBoxSkipped: 'Anmerkungs-Textfelder auf Seite {pages} konnten nicht gespeichert werden',

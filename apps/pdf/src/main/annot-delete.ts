@@ -1,11 +1,13 @@
 import { chainPdfium, loadPdfium, saveDoc, withDocument } from './text-edit'
 import type { Pdfium } from './text-edit'
+import { drawsMeasureLabel } from './annot-write'
 import type { AnnotDeleteInput, AnnotRewriteFailure } from '../shared/ipc'
 
 /** Exports of the embedpdf build this module needs beyond the shared `Pdfium` surface */
 export interface AnnotPdfium extends Pdfium {
   _FPDFAnnot_HasKey(annot: number, key: number): number
   _FPDFAnnot_GetLinkedAnnot(annot: number, key: number): number
+  _FPDFAnnot_GetAP(annot: number, mode: number, buffer: number, length: number): number
 }
 
 /** Identity fields of a saved annotation (shared by deletes and in-place moves) */
@@ -110,19 +112,53 @@ function annotContents(m: Pdfium, annot: number): string {
   return annotString(m, annot, 'Contents')
 }
 
-/** The old annotation's /T and /CreationDate text a rewrite copies unchanged (spec
-    S13). A key the old annotation does not have stays absent. */
+/** The old annotation's text a rewrite copies unchanged (spec S13): /T and
+    /CreationDate, and the comment, subject and name written on it. A key the old
+    annotation does not have stays absent. */
 export interface RewriteOrigin {
   authorRaw?: string
   creationDateRaw?: string
+  /** /Contents, unless empty */
+  contentsRaw?: string
+  /** /Subj, unless empty */
+  subjectRaw?: string
+  /** /NM, unless empty */
+  nameRaw?: string
+  /** A measuring line of this app: its appearance draws /Contents as the label */
+  measure?: true
 }
 
-/** Read the /T and /CreationDate of an annotation, leaving out keys it does not have */
+/** The normal appearance's content stream as text ('' when there is none) */
+function annotAppearance(m: AnnotPdfium, annot: number): string {
+  const len = m._FPDFAnnot_GetAP(annot, 0, 0, 0)
+  if (len <= 2) return ''
+  const buf = m._malloc(len)
+  try {
+    m._FPDFAnnot_GetAP(annot, 0, buf, len)
+    return Buffer.from(m.HEAPU8.buffer, buf, len - 2).toString('utf16le')
+  } finally {
+    m._free(buf)
+  }
+}
+
+/** Read what a rewrite copies from an annotation, leaving out keys it does not have */
 export function readRewriteOrigin(m: AnnotPdfium, annot: number): RewriteOrigin {
   const out: RewriteOrigin = {}
   const has = (key: string) => withCString(m, key, (ptr) => !!m._FPDFAnnot_HasKey(annot, ptr))
   if (has('T')) out.authorRaw = annotString(m, annot, 'T')
   if (has('CreationDate')) out.creationDateRaw = annotString(m, annot, 'CreationDate')
+  const contents = annotContents(m, annot)
+  if (contents) out.contentsRaw = contents
+  const subject = annotString(m, annot, 'Subj')
+  if (subject) out.subjectRaw = subject
+  const name = annotString(m, annot, 'NM')
+  if (name) out.nameRaw = name
+  if (
+    contents &&
+    m._FPDFAnnot_GetSubtype(annot) === SUBTYPE_CODE.line &&
+    drawsMeasureLabel(annotAppearance(m, annot), contents)
+  )
+    out.measure = true
   return out
 }
 
@@ -193,27 +229,44 @@ function annotMatches(m: Pdfium, annot: number, d: AnnotIdentity): boolean {
   return d.contents === undefined || annotContents(m, annot) === d.contents
 }
 
+/** Object numbers of an annotation taken off its page and of its popup (0: none) */
+interface RemovedNumbers {
+  objNum: number
+  popupNum: number
+}
+
+function removedNumbers(m: Pdfium, annot: number): RemovedNumbers {
+  const objNum = Math.max(0, m._EPDFAnnot_GetObjectNumber(annot))
+  const popup = withCString(m, 'Popup', (key) =>
+    (m as AnnotPdfium)._FPDFAnnot_GetLinkedAnnot(annot, key),
+  )
+  if (!popup) return { objNum, popupNum: 0 }
+  const popupNum = Math.max(0, m._EPDFAnnot_GetObjectNumber(popup))
+  m._FPDFPage_CloseAnnot(popup)
+  return { objNum, popupNum }
+}
+
 /** Remove by object number only when all stable identity fields still match. A full
     rewrite may reassign the number to another annotation, including one of the same subtype. */
-function removeByObjNum(m: Pdfium, page: number, d: AnnotDeleteInput): boolean {
+function removeByObjNum(m: Pdfium, page: number, d: AnnotDeleteInput): RemovedNumbers | null {
   const annot = m._EPDFPage_GetAnnotByObjectNumber(page, d.objNum)
-  if (!annot) return false
-  const ok = annotMatches(m, annot, d)
+  if (!annot) return null
+  const numbers = annotMatches(m, annot, d) ? removedNumbers(m, annot) : null
   m._FPDFPage_CloseAnnot(annot)
-  return ok && !!m._EPDFPage_RemoveAnnotByObjectNumber(page, d.objNum)
+  return numbers && m._EPDFPage_RemoveAnnotByObjectNumber(page, d.objNum) ? numbers : null
 }
 
 /** Fallback: scan the page for an annotation with the same identity fields */
-function removeByMatch(m: Pdfium, page: number, d: AnnotDeleteInput): boolean {
+function removeByMatch(m: Pdfium, page: number, d: AnnotDeleteInput): RemovedNumbers | null {
   const count = m._FPDFPage_GetAnnotCount(page)
   for (let i = 0; i < count; i++) {
     const annot = m._FPDFPage_GetAnnot(page, i)
     if (!annot) continue
-    const ok = annotMatches(m, annot, d)
+    const numbers = annotMatches(m, annot, d) ? removedNumbers(m, annot) : null
     m._FPDFPage_CloseAnnot(annot)
-    if (ok) return !!m._FPDFPage_RemoveAnnot(page, i)
+    if (numbers) return m._FPDFPage_RemoveAnnot(page, i) ? numbers : null
   }
-  return false
+  return null
 }
 
 /**
@@ -277,8 +330,16 @@ export interface AnnotDeletesOutcome {
   succeededReplaceKeys: Set<string>
   /** Rewrite keys refused or not found; nothing of theirs was removed */
   rewriteFailures: AnnotRewriteFailure[]
-  /** /T and /CreationDate of each succeeded key's old annotation */
+  /** What each succeeded key's old annotation leaves to the new one */
   rewriteOrigins: Map<string, RewriteOrigin>
+  /** Every annotation taken off its page, in the order they went */
+  removed: RemovedAnnot[]
+}
+
+/** An annotation the delete stage took off its page */
+export interface RemovedAnnot extends RemovedNumbers {
+  subtype: AnnotDeleteInput['subtype']
+  replaceKey?: string
 }
 
 /** Why the delete half of a rewrite cannot go ahead, or the old annotation's origin */
@@ -364,7 +425,7 @@ export function applyAnnotDeletesWithRewrites(
         if (d.replaceKey !== undefined && refused.has(d.replaceKey)) continue
         byPage.set(d.pageIndex, [...(byPage.get(d.pageIndex) ?? []), d])
       }
-      let removed = 0
+      const removed: RemovedAnnot[] = []
       const lost: AnnotDeleteInput[] = []
       for (const [pageIndex, list] of byPage) {
         const page = m._FPDF_LoadPage(doc, pageIndex)
@@ -374,8 +435,14 @@ export function applyAnnotDeletesWithRewrites(
         }
         try {
           for (const d of list) {
-            if (removeByObjNum(m, page, d) || removeByMatch(m, page, d)) removed++
-            else if (d.replaceKey !== undefined) lost.push(d)
+            const numbers = removeByObjNum(m, page, d) ?? removeByMatch(m, page, d)
+            if (numbers) {
+              removed.push({
+                ...numbers,
+                subtype: d.subtype,
+                ...(d.replaceKey !== undefined ? { replaceKey: d.replaceKey } : {}),
+              })
+            } else if (d.replaceKey !== undefined) lost.push(d)
           }
         } finally {
           m._FPDF_ClosePage(page)
@@ -397,10 +464,11 @@ export function applyAnnotDeletesWithRewrites(
       }
       const succeededReplaceKeys = new Set([...keyed.keys()].filter((k) => !refused.has(k)))
       return {
-        bytes: removed > 0 ? saveDoc(m, doc) : bytes,
+        bytes: removed.length > 0 ? saveDoc(m, doc) : bytes,
         succeededReplaceKeys,
         rewriteFailures,
         rewriteOrigins,
+        removed,
       }
     })
   })

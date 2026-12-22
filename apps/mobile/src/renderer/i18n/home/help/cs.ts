@@ -74,13 +74,13 @@ export const cs = {
   homeHelpInkBody6:
     'Obtáhněte písmo nástrojem [Laso] a vyberete ho. Výběr přetažením posunete, úchyty změníte velikost nebo ho otočíte. Jeho nabídka mění barvu a tloušťku a nabízí Kopírovat, Vyjmout, Vložit a Smazat.',
   homeHelpInkBody7:
-    'Se zapnutým [Textové pole] klepněte na prázdné místo a přidáte textové pole poznámky. Pole přetažením posunete a klepnutím upravíte. Klepnutím na text dokumentu ho upravíte přímo na místě. Když jiná aplikace pole upraví a překreslí vlastním písmem, mohou se písmena s diakritikou, například č nebo ř, i nelatinková písma zobrazit chybně.',
+    'Se zapnutým [Textové pole] klepněte na prázdné místo a přidáte textové pole poznámky. Pole přetažením posunete a klepnutím upravíte. Klepnutím na text dokumentu ho upravíte přímo na místě. Textové pole přijímá korejštinu, základní latinská písmena a číslice; česká písmena s háčkem, například č nebo ř, a další znaky se při dokončení odmítnou.',
   homeHelpInkBody8:
     '[Psaní ve zvětšení] na liště otevře velký pruh pro psaní k rámečku na stránce a dalším klepnutím ho zavře. Co do něj napíšete, se zmenšené vloží do rámečku, a [Další místo] posune psaní dál.',
   homeHelpInkBody9:
     '[Tvary] kreslí naposledy použitý tvar (nejdřív obdélník); dalším klepnutím vyberete obdélník, kruh, čáru nebo šipku. V [Nabídka pera] zapněte [Zarovnání tvarů] a nakreslený tvar se srovná, když se na konci zastavíte. Zapněte [Zpět klepnutím prstů] a krok vrátíte klepnutím dvěma prsty, třemi prsty ho zopakujete.',
   homeHelpInkBody10:
-    'Psát můžete i v režimu čtení: přiložte pero ke stránce a začne psát naposledy použitým nástrojem. Prsty dál posouvají a zvětšují. Krátký stisk perem otevře odkaz nebo začne vyplňovat pole formuláře, dlouhý stisk vybere text. Do dokumentů podepsaných certifikátem se přímo nepíše; nejprve klepněte na [Upravit].',
+    'Psát můžete i v režimu čtení: přiložte pero ke stránce a začne psát naposledy použitým perem nebo zvýrazňovačem. Prsty dál posouvají a zvětšují. Krátký stisk perem otevře odkaz nebo začne vyplňovat pole formuláře, dlouhý stisk vybere text. Do dokumentů podepsaných certifikátem se přímo nepíše; nejprve klepněte na [Upravit].',
   homeHelpInkBody11:
     '[⋯] > [Uspořádat stránky] > [Přidat okraj] udělá místo pro psaní vpravo nebo dole na stránce, ve třech šířkách ([Úzký], [Střední], [Široký]), pro [Tato stránka] nebo [Všechny stránky]. [Odebrat okraj] se nejdřív zeptá, je-li v okraji něco napsáno.',
   homeHelpInkBody12:

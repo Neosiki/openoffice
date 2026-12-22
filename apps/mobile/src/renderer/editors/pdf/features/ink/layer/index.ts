@@ -30,6 +30,7 @@ export {
 } from './inkStroke'
 export {
   createSavedInkStore,
+  readSavedPages,
   savedInkStoreFor,
   takeRedrawNotice,
   type SavedInkStore,

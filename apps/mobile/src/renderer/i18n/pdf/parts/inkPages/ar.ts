@@ -15,6 +15,9 @@ export const ar = {
   pdfInkPagesMarginRemove: 'إزالة الهامش',
   pdfInkPagesRemoveAsk: 'في الهامش: {list}. هل تريد حذفها وتصغير الصفحة؟',
   pdfInkPagesRemoveConfirm: 'حذف وتصغير',
+  pdfInkPagesReplaceAsk:
+    'مع الهامش الجديد يصبح ما يلي خارج الصفحة: {list}. هل تريد حذفه وتغيير الهامش؟',
+  pdfInkPagesReplaceConfirm: 'حذف وتغيير',
   pdfInkPagesRemoveBlocked: 'في الهامش عناصر لا يمكن حذفها هنا ({list})، لذلك يبقى الهامش.',
   pdfInkPagesListJoin: '، ',
   pdfInkPagesCountPen: 'الكتابة اليدوية: {n}',
@@ -26,7 +29,6 @@ export const ar = {
   pdfInkPagesCountLink: 'الروابط: {n}',
   pdfInkPagesCountOther: 'تعليقات توضيحية أخرى: {n}',
   pdfInkPagesCountFormField: 'حقول النماذج: {n}',
-  pdfInkPagesRemovePending: 'سيُزال هذا الهامش عند الحفظ',
   pdfInkPagesReadFailed: 'تعذرت قراءة ما في الهامش.',
   pdfInkPagesReading: 'جارٍ فحص الهامش',
   pdfInkPagesNoteAdd: 'إدراج صفحة ملاحظات بعدها',

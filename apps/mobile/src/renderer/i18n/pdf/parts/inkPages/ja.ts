@@ -15,6 +15,9 @@ export const ja = {
   pdfInkPagesMarginRemove: '余白をなくす',
   pdfInkPagesRemoveAsk: '余白に次のものがあります：{list}。一緒に削除して縮めますか？',
   pdfInkPagesRemoveConfirm: '削除して縮める',
+  pdfInkPagesReplaceAsk:
+    '新しい余白に変えると、次のものがページの外に出ます：{list}。削除して余白を変えますか？',
+  pdfInkPagesReplaceConfirm: '削除して変える',
   pdfInkPagesRemoveBlocked:
     'ここでは削除できないもの（{list}）が余白にあるため、余白はそのままです。',
   pdfInkPagesListJoin: '、',
@@ -27,7 +30,6 @@ export const ja = {
   pdfInkPagesCountLink: 'リンク {n} 件',
   pdfInkPagesCountOther: 'その他の注釈 {n} 件',
   pdfInkPagesCountFormField: 'フォーム欄 {n} 件',
-  pdfInkPagesRemovePending: '保存するとこの余白はなくなります',
   pdfInkPagesReadFailed: '余白の内容を読み取れませんでした。',
   pdfInkPagesReading: '余白を確認中',
   pdfInkPagesNoteAdd: '後ろにノートページを挿入',

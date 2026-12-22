@@ -3,29 +3,46 @@
 //
 // "Add margin" grows a page on the side it is shown on (right or bottom) by a share of its
 // shown size; "remove margin" puts the original size back and first deletes, in the same
-// batch (one undo step), everything that would be left outside the page: saved annotations
-// the file lists in the margin (picture signatures, links and other apps' annotations too)
-// and pending drawings there. Form fields are not deleted: a margin with one stays.
+// batch (one undo step), everything that lies in the margin: saved annotations (picture
+// signatures, links and other apps' annotations too) and what this session put there
+// (drawings, highlights, moved saved marks, texts, check marks). Form fields are not deleted:
+// a margin with one stays. Replacing an unsaved margin by another one deletes the same way what
+// the new page would not hold.
+//
+// In the margin means: the page shows it now and would show nothing of it afterwards. Anything
+// that stays visible in part is on the page and is kept. Handwriting is judged stroke by stroke,
+// because the save joins strokes written in one go into one annotation: what is left of it is
+// written again. A signature and an annotation with replies stay or go as one.
 import type { PageGeom } from '../../../../../../../../pdf/src/shared/page-geom'
-import { geomDispSize } from '../../../../../../../../pdf/src/shared/page-geom'
+import { geomDispSize, geomUserBox } from '../../../../../../../../pdf/src/shared/page-geom'
 import {
   savedOtherSubtypeOf,
   type DrawingInput,
   type NotePaper,
+  type PageMarginInput,
   type SavedDrawnSubtype,
 } from '../../../../../../../../pdf/src/shared/ipc'
 import type {
   PdfRect,
   SavedEditableAnnot,
+  SavedOriginalBox,
   SavedPageAnnots,
 } from '../../../../../../../../pdf/src/shared/saved-annots'
 import {
   savedAnnotKey,
-  type SavedDrawnAnnot,
+  type LocalAnnotMove,
   type SavedMarkupAnnot,
 } from '../../../../../../../../pdf/src/renderer/edit-state'
+import {
+  inkRewriteOf,
+  restOf,
+  savedDrawnOf,
+} from '../../../../../../../../pdf/src/renderer/ink/ink-erase'
+import { copyInkTiming } from '../../../../../../../../pdf/src/renderer/ink/ink-group'
 import type { SavedNoteAnnot } from '../../../../../../../../pdf/src/renderer/note-threads'
 import type { EditSnapshot, Op } from '../../../edit/types'
+import { grownPageGeom, growthOf, shownEdge } from '../../../view/pageGrowth'
+import { pendingInkItems, savedInkItems, type InkStrokeItem } from '../layer/inkItems'
 
 export type MarginSide = 'right' | 'bottom'
 export type MarginScope = 'current' | 'all'
@@ -41,8 +58,8 @@ export type MarginStep = (typeof MARGIN_STEPS)[number]
 /** Largest margin the save contract accepts (setPageMargin) */
 const MAX_MARGIN = 14400
 
-/** Rect-in-box slack, so float noise on an edge does not count as "in the margin" */
-const RECT_EPSILON = 0.01
+/** Box slack, so float noise on an edge does not count as visible */
+const BOX_EPSILON = 0.01
 
 const round2 = (v: number): number => Math.round(v * 100) / 100
 
@@ -64,11 +81,33 @@ export function shownPageSize(geom: PageGeom): { width: number; height: number }
 }
 
 /** The visible box of a page in PDF user space (its current CropBox, as `geom` says). */
-export function pageBoxOf(geom: PageGeom): PdfRect {
-  const unit = geom.userUnit ?? 1
-  const x0 = geom.x0 ?? 0
-  const y0 = geom.y0 ?? 0
-  return [x0, y0, x0 + geom.pw / unit, y0 + geom.ph / unit]
+export const pageBoxOf = (geom: PageGeom): PdfRect => geomUserBox(geom)
+
+/**
+ * The visible box the page goes back to when its saved margin is removed: the CropBox inside
+ * the MediaBox, as PDF.js shows it.
+ */
+export function originalVisibleBox(original: SavedOriginalBox): PdfRect {
+  const media = normalized(original.mediaBox)
+  if (!original.cropBox) return media
+  const crop = normalized(original.cropBox)
+  const box: PdfRect = [
+    Math.max(media[0], crop[0]),
+    Math.max(media[1], crop[1]),
+    Math.min(media[2], crop[2]),
+    Math.min(media[3], crop[3]),
+  ]
+  return box[2] > box[0] && box[3] > box[1] ? box : media
+}
+
+/**
+ * A page without its unsaved margin: the file's page, or the page its pending removal goes
+ * back to. `file` is the page as the file has it (its pending rotation included). A new
+ * margin is measured from this.
+ */
+export function marginBaseGeom(file: PageGeom, pending: PageMarginInput | undefined): PageGeom {
+  const box = growthOf(pending)?.box
+  return grownPageGeom(file, box ? { side: 'right', amount: 0, box } : undefined)
 }
 
 /**
@@ -88,22 +127,43 @@ export function marginTargetPages(
 
 /**
  * One `setPageMargin` per page. `geomOf` gives the page as shown without any pending margin
- * (its pending rotation included): the save grows the side shown after that rotation.
+ * (its pending rotation included, `marginBaseGeom`): the page-box edge shown on `side` then
+ * is the one that grows, whatever turn comes later. Where the saved margin is pending removal
+ * in `margins` it still goes, and the page gets only the new one.
  */
 export function growMarginOps(
   pages: readonly number[],
   side: MarginSide,
   step: MarginStep,
   geomOf: (pageIndex: number) => PageGeom,
+  margins?: ReadonlyMap<number, PageMarginInput>,
 ): Op[] {
   return pages.map((pageIndex): Op => ({
     op: 'setPageMargin',
-    margin: {
-      pageIndex,
-      side,
-      amount: marginAmountForStep(step, side, shownPageSize(geomOf(pageIndex))),
-    },
+    margin: newMargin(pageIndex, side, step, geomOf(pageIndex), margins?.get(pageIndex)),
   }))
+}
+
+function newMargin(
+  pageIndex: number,
+  side: MarginSide,
+  step: MarginStep,
+  base: PageGeom,
+  pending: PageMarginInput | undefined,
+): PageMarginInput {
+  const removing = pending && ('remove' in pending || pending.removeSaved) ? pending : null
+  return {
+    pageIndex,
+    side,
+    amount: marginAmountForStep(step, side, shownPageSize(base)),
+    edge: shownEdge(base.rot, side),
+    ...(removing
+      ? {
+          removeSaved: true as const,
+          ...(removing.originalBox ? { originalBox: removing.originalBox } : {}),
+        }
+      : {}),
+  }
 }
 
 // ── removing a margin ──────────────────────────────────────────────────────
@@ -147,16 +207,55 @@ export function marginRemovalKind(
   return pending ? 'pending' : null
 }
 
-/** True when `rect` reaches outside `box` (either corner order). */
-export function rectOutside(rect: readonly number[], box: PdfRect): boolean {
-  const [rx1, ry1, rx2, ry2] = normalized(rect)
-  const [bx1, by1, bx2, by2] = normalized(box)
+/** True when the page box `box` shows a part of `rect` (either corner order; a point too). */
+function rectShown(rect: readonly number[], box: PdfRect): boolean {
+  const [x1, y1, x2, y2] = normalized(rect)
   return (
-    rx1 < bx1 - RECT_EPSILON ||
-    ry1 < by1 - RECT_EPSILON ||
-    rx2 > bx2 + RECT_EPSILON ||
-    ry2 > by2 + RECT_EPSILON
+    x1 < box[2] - BOX_EPSILON &&
+    x2 > box[0] + BOX_EPSILON &&
+    y1 < box[3] - BOX_EPSILON &&
+    y2 > box[1] + BOX_EPSILON
   )
+}
+
+/** True when the line from (ax, ay) to (bx, by), `pad` wide on each side, reaches into `box`. */
+function segmentShown(
+  [ax, ay, bx, by]: readonly [number, number, number, number],
+  pad: number,
+  box: PdfRect,
+): boolean {
+  let from = 0
+  let to = 1
+  const reach = pad - BOX_EPSILON
+  for (const [a, b, low, high] of [
+    [ax, bx, box[0] - reach, box[2] + reach],
+    [ay, by, box[1] - reach, box[3] + reach],
+  ] as const) {
+    if (a === b) {
+      if (a <= low || a >= high) return false
+      continue
+    }
+    const [p, q] = [(low - a) / (b - a), (high - a) / (b - a)]
+    from = Math.max(from, Math.min(p, q))
+    to = Math.min(to, Math.max(p, q))
+  }
+  return from < to
+}
+
+/** True when the page box `box` shows a part of the stroke, its width included. */
+function strokeShown(item: InkStrokeItem, box: PdfRect): boolean {
+  const lineShown = (flat: readonly number[], widths?: readonly number[]): boolean => {
+    const last = flat.length / 2 - 1
+    if (last < 0) return false
+    for (let i = 0; i === 0 || i < last; i++) {
+      const j = Math.min(i + 1, last)
+      const width = widths ? Math.max(widths[i] ?? 0, widths[j] ?? 0) : item.width
+      const line = [flat[2 * i]!, flat[2 * i + 1]!, flat[2 * j]!, flat[2 * j + 1]!] as const
+      if (segmentShown(line, width / 2, box)) return true
+    }
+    return false
+  }
+  return lineShown(item.points, item.widths) || (item.heads ?? []).some((head) => lineShown(head))
 }
 
 function normalized(r: readonly number[]): PdfRect {
@@ -168,49 +267,18 @@ function normalized(r: readonly number[]): PdfRect {
   ]
 }
 
-function boundsOfPoints(xs: number[], ys: number[], pad = 0): PdfRect | null {
-  if (xs.length === 0) return null
-  return [
-    Math.min(...xs) - pad,
-    Math.min(...ys) - pad,
-    Math.max(...xs) + pad,
-    Math.max(...ys) + pad,
-  ]
-}
-
-/** The area a pending drawing covers in PDF user space; null when it has no geometry. */
-export function drawingBounds(input: DrawingInput): PdfRect | null {
+/** The page area of a pending drawing that is not a stroke (note, link, picture, text box). */
+function drawingArea(input: DrawingInput): PdfRect | null {
   switch (input.kind) {
-    case 'ink': {
-      const xs: number[] = []
-      const ys: number[] = []
-      for (const path of input.paths) {
-        for (let i = 0; i + 1 < path.length; i += 2) {
-          xs.push(path[i]!)
-          ys.push(path[i + 1]!)
-        }
-      }
-      return boundsOfPoints(xs, ys, input.width / 2)
-    }
-    case 'rect':
-    case 'ellipse':
     case 'link':
     case 'image':
     case 'freetext':
       return normalized(input.rect)
-    case 'line':
-    case 'arrow':
-    case 'measure':
-      return boundsOfPoints([input.from[0], input.to[0]], [input.from[1], input.to[1]])
-    case 'polygon':
-      return boundsOfPoints(
-        input.vertices.map((v) => v[0]),
-        input.vertices.map((v) => v[1]),
-      )
     case 'caret':
       return [input.point[0], input.point[1], input.point[0], input.point[1]]
     case 'note':
-      return [input.at[0], input.at[1], input.at[0], input.at[1]]
+      // the icon as the save places it
+      return [input.at[0], input.at[1] - 18, input.at[0] + 20, input.at[1]]
     default:
       return null
   }
@@ -290,22 +358,197 @@ const DRAWN_BY_NAME: ReadonlyMap<string, SavedDrawnSubtype> = new Map([
   ['FreeText', 'freetext'],
 ])
 
-/** The request identity of a saved drawn annotation (contents only for text boxes). */
-const savedDrawnOf = (a: SavedEditableAnnot): SavedDrawnAnnot => ({
-  pageIndex: a.pageIndex,
-  objNum: a.objNum,
-  type: a.type,
-  rect: a.rect,
-  ...(a.type === 'freetext' ? { contents: a.text } : {}),
+/** Kind of a saved pen, shape or text box the page read did not give (its type only). */
+const drawnTypeKind = (type: SavedDrawnSubtype): MarginItemKind =>
+  type === 'ink' ? 'pen' : type === 'freetext' ? 'textBox' : 'shape'
+
+/** What a margin change takes from the pages, as deletes. */
+interface MarginItems {
+  readonly ops: Op[]
+  readonly counts: Map<MarginItemKind, number>
+  readonly blocked: Map<MarginItemKind, number>
+  redrawsOthers: boolean
+}
+
+const noItems = (): MarginItems => ({
+  ops: [],
+  counts: new Map(),
+  blocked: new Map(),
+  redrawsOthers: false,
 })
+
+const bump = (m: Map<MarginItemKind, number>, k: MarginItemKind, n = 1) =>
+  m.set(k, (m.get(k) ?? 0) + n)
+
+/**
+ * Adds to `out` what leaves `page` when its box changes from `now` to `next`: what this session
+ * put there and, when the file's own margin goes (`savedMargin`), what the file has there. A
+ * saved mark nobody moved stays as it is otherwise: the file's page keeps its box.
+ */
+function takeLeaving(
+  out: MarginItems,
+  page: number,
+  edits: EditSnapshot,
+  fact: PageMarginFacts | null,
+  savedMargin: boolean,
+  now: PdfRect,
+  next: PdfRect,
+): void {
+  const leaves = (shown: (box: PdfRect) => boolean) => shown(now) && !shown(next)
+  const rectLeaves = (rect: readonly number[]) => leaves((box) => rectShown(rect, box))
+
+  /** Which strokes of one drawing or annotation leave; `whole`: all of them or none. */
+  const strokesLeaving = (items: readonly InkStrokeItem[], whole: boolean): number[] => {
+    const all = items.map((_, i) => i)
+    return whole
+      ? leaves((box) => items.some((item) => strokeShown(item, box)))
+        ? all
+        : []
+      : all.filter((i) => leaves((box) => strokeShown(items[i]!, box)))
+  }
+  const others = (items: readonly InkStrokeItem[], gone: readonly number[]): number[] => {
+    const off = new Set(gone)
+    return items.map((_, i) => i).filter((i) => !off.has(i))
+  }
+  const countStrokes = (kind: MarginItemKind, n: number) =>
+    bump(out.counts, kind, kind === 'signature' ? 1 : n)
+
+  // ── saved pens, shapes and text boxes, where this session moved them ──
+  const deleting = new Set(
+    edits.annotDeletes.filter((d) => d.annot.pageIndex === page).map((d) => d.annot.objNum),
+  )
+  const moves = new Map<string, LocalAnnotMove>()
+  for (const m of edits.annotMoves ?? [])
+    if (m.annot.pageIndex === page) moves.set(savedAnnotKey(m.annot), m)
+  const editable = new Set<number>()
+  for (const own of fact?.saved?.annots ?? []) {
+    editable.add(own.objNum)
+    if (deleting.has(own.objNum)) continue
+    const annot = savedDrawnOf(own)
+    const move = moves.get(savedAnnotKey(annot))
+    moves.delete(savedAnnotKey(annot))
+    if (!savedMargin && !move) continue
+    const [dx, dy] = [move?.dx ?? 0, move?.dy ?? 0]
+    const clear: Op[] = move ? [{ op: 'clearSavedAnnotMove', annot }] : []
+    const items = savedInkItems(own, dx, dy)
+    if (items.length === 0) {
+      if (!rectLeaves(shiftedRect(own.rect, dx, dy))) continue
+      out.ops.push(...clear, { op: 'deleteSavedAnnot', annot })
+      bump(out.counts, savedKind(own))
+      continue
+    }
+    const gone = strokesLeaving(items, own.signature || own.hasReplies)
+    if (gone.length === 0) continue
+    countStrokes(savedKind(own), gone.length)
+    if (own.type !== 'ink' || gone.length === items.length) {
+      out.ops.push(...clear, { op: 'deleteSavedAnnot', annot })
+      continue
+    }
+    const placed = { ...own, paths: items.map((item) => [...item.points]) }
+    out.ops.push(...clear, {
+      op: 'rewriteSavedAnnot',
+      annot,
+      drawings: [inkRewriteOf(placed, others(items, gone))],
+    })
+    if (!own.ours) out.redrawsOthers = true
+  }
+  // moved ones the page read did not give
+  for (const { annot, dx, dy } of moves.values()) {
+    if (!rectLeaves(shiftedRect(annot.rect, dx, dy))) continue
+    out.ops.push({ op: 'clearSavedAnnotMove', annot }, { op: 'deleteSavedAnnot', annot })
+    bump(out.counts, drawnTypeKind(annot.type))
+  }
+
+  // ── everything else the file has in the margin ──
+  if (savedMargin) {
+    const markups = new Map((fact?.markups ?? []).map((a) => [a.objNum, a]))
+    const notes = new Map((fact?.notes ?? []).map((a) => [a.objNum, a]))
+    for (const { objNum, subtype, rect } of fact?.saved?.marginAnnots ?? []) {
+      if (objNum !== null && (deleting.has(objNum) || editable.has(objNum))) continue
+      if (!rectLeaves(rect)) continue
+      const markup = objNum !== null ? markups.get(objNum) : undefined
+      const note = objNum !== null ? notes.get(objNum) : undefined
+      if (markup || note) {
+        out.ops.push({ op: 'deleteSavedAnnot', annot: markup ?? note })
+        bump(out.counts, markup ? 'highlighter' : 'note')
+        continue
+      }
+      // a picture signature, a link, another app's annotation (spec S11), or a pen, shape
+      // or text box the edit read did not list: addressed by number, subtype and /Rect
+      const type = savedOtherSubtypeOf(subtype) ?? DRAWN_BY_NAME.get(subtype)
+      if (objNum !== null && type) {
+        out.ops.push({
+          op: 'deleteSavedAnnot',
+          annot: { pageIndex: page, objNum, type, rect: [...rect] },
+        })
+        bump(out.counts, subtypeKind(subtype))
+        continue
+      }
+      bump(out.blocked, subtypeKind(subtype))
+    }
+  }
+
+  // ── what this session made ──
+  for (const m of edits.markups) {
+    if (m.pageIndex !== page || m.quads.length === 0) continue
+    const xs = m.quads.flatMap((q) => q.filter((_, i) => i % 2 === 0))
+    const ys = m.quads.flatMap((q) => q.filter((_, i) => i % 2 === 1))
+    if (!rectLeaves([Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)])) continue
+    out.ops.push({ op: 'removeMarkup', id: m.id })
+    bump(out.counts, 'highlighter')
+  }
+  for (const d of edits.drawings) {
+    const { input } = d
+    if (input.pageIndex !== page) continue
+    const kind = drawingKind(input)
+    const items = pendingInkItems(d)
+    if (items.length === 0) {
+      const area = drawingArea(input)
+      if (!area || !rectLeaves(area)) continue
+      out.ops.push({ op: 'removeDrawing', id: d.id })
+      bump(out.counts, kind)
+      continue
+    }
+    const gone = strokesLeaving(items, kind === 'signature')
+    if (gone.length === 0) continue
+    countStrokes(kind, gone.length)
+    out.ops.push({ op: 'removeDrawing', id: d.id })
+    if (input.kind !== 'ink' || gone.length === items.length) continue
+    const rest = restOf(input, others(items, gone))
+    copyInkTiming(input, rest)
+    out.ops.push({ op: 'addDrawing', drawing: rest })
+  }
+  for (const { id, input } of edits.textInserts) {
+    // a text goes by where it starts: how far it runs is known only to the save
+    const [x, y] = input.origin
+    if (input.pageIndex !== page || !rectLeaves([x, y, x, y])) continue
+    out.ops.push({ op: 'removeTextInsert', id })
+    bump(out.counts, 'textBox')
+  }
+  for (const { id, input } of edits.imageEdits) {
+    if (input.kind !== 'insertImage' || input.pageIndex !== page || !rectLeaves(input.rect))
+      continue
+    out.ops.push({ op: 'removeImageEdit', id })
+    bump(out.counts, 'other')
+  }
+}
+
+const shiftedRect = (r: readonly number[], dx: number, dy: number): PdfRect => [
+  r[0]! + dx,
+  r[1]! + dy,
+  r[2]! + dx,
+  r[3]! + dy,
+]
 
 export interface MarginRemovalPlan {
   /** The pages whose margin goes */
   readonly pages: readonly number[]
   /** Deletes first, then the margin ops: one batch, one undo step */
   readonly ops: readonly Op[]
-  /** What the deletes remove, by kind */
+  /** What the deletes remove, by kind; handwriting by the stroke */
   readonly counts: ReadonlyMap<MarginItemKind, number>
+  /** Another app's handwriting stays in part and is redrawn (the once-per-document notice) */
+  readonly redrawsOthers: boolean
   /**
    * Saved annotations in the margin this app cannot delete (form fields, annotations without
    * an object number, markups and notes the pdf.js read did not list, kinds the save does not
@@ -314,94 +557,75 @@ export interface MarginRemovalPlan {
   readonly blocked: ReadonlyMap<MarginItemKind, number>
 }
 
-const bump = (m: Map<MarginItemKind, number>, k: MarginItemKind) => m.set(k, (m.get(k) ?? 0) + 1)
-
 /**
- * The batch that removes the margin of `pages` and deletes what would be left outside them.
- * `facts(p)` is the file's read of page p; `pageBox(p)` its current visible box (used for a
- * page whose only margin is still pending). Pages with nothing to remove are left out.
+ * The batch that removes the margin of `pages` and deletes what lies in it. `facts(p)` is the
+ * file's read of page p, `fileGeom(p)` the page as the file has it (its pending rotation
+ * included). Pages with nothing to remove are left out.
  */
 export function planMarginRemoval(
   pages: readonly number[],
   edits: EditSnapshot,
   facts: (pageIndex: number) => PageMarginFacts | null,
-  pageBox: (pageIndex: number) => PdfRect,
+  fileGeom: (pageIndex: number) => PageGeom,
 ): MarginRemovalPlan {
-  const deletes: Op[] = []
+  const items = noItems()
   const marginOps: Op[] = []
-  const counts = new Map<MarginItemKind, number>()
-  const blocked = new Map<MarginItemKind, number>()
   const done: number[] = []
-  const deleting = new Set(edits.annotDeletes.map((d) => d.annot.objNum))
-  const moves = new Map((edits.annotMoves ?? []).map((m) => [savedAnnotKey(m.annot), m]))
-
   for (const page of pages) {
     const fact = facts(page)
-    const saved = fact?.saved ?? null
-    const kind = marginRemovalKind(page, edits, saved)
+    const kind = marginRemovalKind(page, edits, fact?.saved)
     if (kind === null) continue
     done.push(page)
-    const original = kind === 'saved' ? saved!.originalBox! : null
-    const box: PdfRect = original ? (original.cropBox ?? original.mediaBox) : pageBox(page)
-
-    if (original && saved) {
-      const editable = new Map(saved.annots.map((a) => [a.objNum, a]))
-      const markups = new Map((fact?.markups ?? []).map((a) => [a.objNum, a]))
-      const notes = new Map((fact?.notes ?? []).map((a) => [a.objNum, a]))
-      for (const m of saved.marginAnnots) {
-        if (m.objNum !== null && deleting.has(m.objNum)) continue
-        const own = m.objNum !== null ? editable.get(m.objNum) : undefined
-        if (own) {
-          const drawn = savedDrawnOf(own)
-          const move = moves.get(savedAnnotKey(drawn))
-          if (move) {
-            // moved back onto the page: it stays
-            const r = drawn.rect
-            const moved = [r[0] + move.dx, r[1] + move.dy, r[2] + move.dx, r[3] + move.dy]
-            if (!rectOutside(moved, box)) continue
-            deletes.push({ op: 'clearSavedAnnotMove', annot: drawn })
-          }
-          deletes.push({ op: 'deleteSavedAnnot', annot: drawn })
-          bump(counts, savedKind(own))
-          continue
-        }
-        const markup = m.objNum !== null ? markups.get(m.objNum) : undefined
-        const note = m.objNum !== null ? notes.get(m.objNum) : undefined
-        if (markup || note) {
-          deletes.push({ op: 'deleteSavedAnnot', annot: markup ?? note })
-          bump(counts, markup ? 'highlighter' : 'note')
-          continue
-        }
-        // a picture signature, a link, another app's annotation (spec S11), or a pen, shape
-        // or text box the edit read did not list: addressed by number, subtype and /Rect
-        const type = savedOtherSubtypeOf(m.subtype) ?? DRAWN_BY_NAME.get(m.subtype)
-        if (m.objNum !== null && type) {
-          deletes.push({
-            op: 'deleteSavedAnnot',
-            annot: { pageIndex: page, objNum: m.objNum, type, rect: [...m.rect] },
-          })
-          bump(counts, subtypeKind(m.subtype))
-          continue
-        }
-        bump(blocked, subtypeKind(m.subtype))
-      }
-    }
-
-    for (const d of edits.drawings) {
-      if (d.input.pageIndex !== page) continue
-      const bounds = drawingBounds(d.input)
-      if (!bounds || !rectOutside(bounds, box)) continue
-      deletes.push({ op: 'removeDrawing', id: d.id })
-      bump(counts, drawingKind(d.input))
-    }
-
-    marginOps.push(
+    const file = fileGeom(page)
+    const pending = edits.margins?.get(page)
+    // an unsaved margin in place of the saved one: that one stays removed
+    const removing = pending && 'removeSaved' in pending && pending.removeSaved === true
+    const now = pageBoxOf(grownPageGeom(file, growthOf(pending)))
+    const next =
       kind === 'saved'
-        ? { op: 'setPageMargin', margin: { pageIndex: page, remove: true } }
+        ? originalVisibleBox(fact!.saved!.originalBox!)
+        : pageBoxOf(marginBaseGeom(file, pending))
+    takeLeaving(items, page, edits, fact, kind === 'saved', now, next)
+    marginOps.push(
+      kind === 'saved' || removing
+        ? { op: 'setPageMargin', margin: { pageIndex: page, remove: true, originalBox: next } }
         : { op: 'clearPageMargin', pageIndex: page },
     )
   }
-  return { pages: done, ops: [...deletes, ...marginOps], counts, blocked }
+  return { ...items, pages: done, ops: [...items.ops, ...marginOps] }
+}
+
+/**
+ * The batch that adds a margin to `pages`. A page keeps one unsaved margin, so a new one takes
+ * the place of the old: what was written in the old one and is off the page then is deleted
+ * with it, and counted for the question. `fileGeom(p)` as for the removal; `saved(p)` is the
+ * file's read when there is one (without it a moved saved ink goes or stays as a whole).
+ */
+export function planMarginGrow(
+  pages: readonly number[],
+  side: MarginSide,
+  step: MarginStep,
+  edits: EditSnapshot,
+  fileGeom: (pageIndex: number) => PageGeom,
+  saved: (pageIndex: number) => SavedPageAnnots | null | undefined = () => null,
+): Pick<MarginRemovalPlan, 'ops' | 'counts' | 'redrawsOthers'> {
+  const items = noItems()
+  const marginOps: Op[] = []
+  for (const pageIndex of pages) {
+    const file = fileGeom(pageIndex)
+    const pending = edits.margins?.get(pageIndex)
+    const margin = newMargin(pageIndex, side, step, marginBaseGeom(file, pending), pending)
+    const now = pageBoxOf(grownPageGeom(file, growthOf(pending)))
+    const next = pageBoxOf(grownPageGeom(file, growthOf(margin)))
+    const fact = { saved: saved(pageIndex) ?? null, markups: [], notes: [] }
+    takeLeaving(items, pageIndex, edits, fact, false, now, next)
+    marginOps.push({ op: 'setPageMargin', margin })
+  }
+  return {
+    ops: [...items.ops, ...marginOps],
+    counts: items.counts,
+    redrawsOthers: items.redrawsOthers,
+  }
 }
 
 /** The counted kinds in list order, for the question text. */

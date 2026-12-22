@@ -7,7 +7,8 @@ import type { Params } from '@genoffice/i18n'
 import { Sheet } from '../../../../components/Sheet'
 import type { MobileStringKey } from '../../../../i18n/strings'
 import type { EditSnapshot } from '../../edit/types'
-import type { PageGeom, PdfOpenedDocument } from '../../view'
+import { pdfPageGeom, type PageGeom, type PdfOpenedDocument } from '../../view'
+import { filePageCss } from '../../view/pageGrowth'
 import {
   IconPagesBlankAfter,
   IconPagesBlankBefore,
@@ -171,6 +172,11 @@ export function PagesSheet(props: PagesSheetProps) {
             const isBlank = page >= documentPages
             const size = pageDisplaySize(edits, documentPages, pageGeom, page)
             const wide = size.width / size.height >= 0.75
+            const rotation = edits.rotations.get(page) ?? 0
+            // the bitmap is the file's page: an unsaved margin is paper beside it
+            const file = isBlank
+              ? null
+              : filePageCss(pageGeom(page), pdfPageGeom(model, page, rotation), 1)
             const on = picked.has(page)
             const dragging = drag?.moving.has(page) ?? false
             const label = isBlank
@@ -216,11 +222,25 @@ export function PagesSheet(props: PagesSheetProps) {
                         ...(wide ? { width: '100%' } : { height: '100%' }),
                       }}
                     >
-                      <PageThumb
-                        doc={model.proxy}
-                        pageNo={isBlank || model.failedPages.has(page + 1) ? null : page + 1}
-                        rotationDelta={isBlank ? 0 : (edits.rotations.get(page) ?? 0)}
-                      />
+                      <span
+                        className="m-pdf-pages-file"
+                        style={
+                          file
+                            ? {
+                                left: `${(file.left / size.width) * 100}%`,
+                                top: `${(file.top / size.height) * 100}%`,
+                                width: `${(file.width / size.width) * 100}%`,
+                                height: `${(file.height / size.height) * 100}%`,
+                              }
+                            : undefined
+                        }
+                      >
+                        <PageThumb
+                          doc={model.proxy}
+                          pageNo={isBlank || model.failedPages.has(page + 1) ? null : page + 1}
+                          rotationDelta={isBlank ? 0 : rotation}
+                        />
+                      </span>
                     </span>
                     {on ? (
                       <span className="m-pdf-pages-check" aria-hidden="true">

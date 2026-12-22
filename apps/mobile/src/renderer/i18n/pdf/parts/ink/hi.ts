@@ -34,7 +34,6 @@ export const hi = {
   pdfInkSmoothingMedium: 'मध्यम',
   pdfInkSmoothingHigh: 'अधिक',
   pdfInkToolZoomWriting: 'बड़ा करके लिखें',
-  pdfInkToolZoomWritingHint: 'पेज के बड़े किए गए खाने में लिखें',
   pdfInkToolHandHighlighter: 'हाथ का हाइलाइटर',
   pdfInkToolTextHighlighter: 'टेक्स्ट हाइलाइटर',
   pdfInkToolEraser: 'इरेज़र',
@@ -52,4 +51,6 @@ export const hi = {
   pdfInkHandHighlighterHint: 'इस डिवाइस पर याद रखा जाता है',
   pdfInkSaveSkipped:
     'पृष्ठ {pages} पर लिखावट, टेक्स्ट बॉक्स या हाशिये के कुछ बदलाव सहेजे नहीं जा सके।',
+  pdfInkEngineFailed:
+    'हस्तलेखन इंजन लोड नहीं हो सका, इसलिए यह रेखा नहीं रखी गई। इसे फिर से लिखकर देखें।',
 } as const satisfies Record<keyof typeof zh, string>

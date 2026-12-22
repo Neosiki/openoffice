@@ -20,7 +20,6 @@ export const en = {
   pdfAnnotAreaNotice: 'This page has no text, so a drag paints a box.',
   pdfAnnotAreaKindNotice: 'Areas without text are painted as a highlight.',
   pdfAnnotViewActionDropped: "Editing didn't turn on, so nothing was marked. Tap again.",
-  pdfAnnotCloseBar: 'Close',
   pdfAnnotStripLabel: 'Edit markup',
   pdfAnnotStripAuthor: 'Marked by {name}',
   pdfAnnotAddNote: 'Add memo',

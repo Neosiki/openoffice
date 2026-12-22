@@ -6,7 +6,8 @@ export const es = {
   pdfInkEraserModePart: 'Partes',
   pdfInkEraserFilter: 'Qué borrar',
   pdfInkEraserFilterAll: 'Todo',
-  pdfInkEraserFilterPen: 'Solo bolígrafos',
+  pdfInkEraserFilterPen: 'Solo lápices',
   pdfInkEraserFilterHighlighter: 'Solo resaltadores',
   pdfInkEraserMemoSkipped: 'Toca un resaltado con nota para eliminarlo',
+  pdfInkEraserRepliedWhole: 'La escritura con respuestas siempre se elimina entera',
 } as const satisfies Record<keyof typeof zh, string>

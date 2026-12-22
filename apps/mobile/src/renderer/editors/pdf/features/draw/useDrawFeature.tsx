@@ -8,9 +8,8 @@
 // [Hand highlighter] put their writing surface over it. The shape layer (DrawPageLayer.tsx) shows
 // pending shapes. A module that still uses that layer says so with `legacyDraw`: [Pen] draws the
 // shape of the bar's [Shapes] there (once, then back to strokes); [Eraser] has its own surface
-// (features/ink/eraser). The saved annotations of a page are read
-// (visible pages and their neighbours) while the eraser or the lasso is on, or when a saved one
-// was moved and this layer draws it.
+// (features/ink/eraser). The saved annotations of the file are read (once, all pages)
+// while the eraser or the lasso is on, or when a saved one was moved and this layer draws it.
 import './draw.css'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef } from 'react'
 import type { LocalDrawing } from '../../../../../../../pdf/src/renderer/DrawLayer'
@@ -26,7 +25,7 @@ export { PEN_FIRST_HINT_KEY } from '../ink/tools/penWriting'
 
 const NO_DRAWINGS: readonly LocalDrawing[] = []
 
-/** Asks for the saved annotations of its page (and the neighbours) once it is in the render window. */
+/** Asks for the saved annotations of its page once it is in the render window. */
 function SavedInkReader({
   pageIndex,
   read,

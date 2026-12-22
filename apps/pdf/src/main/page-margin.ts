@@ -4,7 +4,8 @@
  *
  * Works on pdf-lib pages only, so it runs in the PC main process and in the
  * phone's engine worker alike. The save (save-pdf.ts) applies a request's page
- * rotation before calling in here: the side follows the final /Rotate.
+ * rotation before calling in here: a margin that names no page-box edge goes on
+ * the side shown after the final /Rotate.
  */
 import {
   PDFArray,
@@ -16,7 +17,12 @@ import {
   type PDFPage,
   type PDFPageLeaf,
 } from 'pdf-lib'
-import { GENOFFICE_INK_KEYS, type PageMarginInput, type PageMarginSide } from '../shared/ipc'
+import {
+  GENOFFICE_INK_KEYS,
+  type PageBoxEdge,
+  type PageMarginInput,
+  type PageMarginSide,
+} from '../shared/ipc'
 
 /** A page box as written: [x1 y1 x2 y2], not necessarily normalized */
 export type PdfBox = [number, number, number, number]
@@ -134,16 +140,60 @@ function grownEdge(rotation: 0 | 90 | 180 | 270, side: PageMarginSide): [number,
   return (side === 'right' ? right : bottom)[rotation]
 }
 
+/** The same for an edge named in the request */
+const NAMED_EDGE: Readonly<Record<PageBoxEdge, [number, 1 | -1]>> = {
+  x1: [0, -1],
+  y1: [1, -1],
+  x2: [2, 1],
+  y2: [3, 1],
+}
+
 function grow(box: PdfBox, edge: [number, 1 | -1], amount: number): PdfBox {
   const out = normalized(box)
   out[edge[0]] = round2(out[edge[0]]! + edge[1] * amount)
   return out
 }
 
+/** The part of a page viewers show: its CropBox, as far as the MediaBox reaches */
+function visiblePart(media: PdfBox, crop: PdfBox | null): PdfBox {
+  const m = normalized(media)
+  if (!crop) return m
+  const c = normalized(crop)
+  const both: PdfBox = [
+    Math.max(m[0], c[0]),
+    Math.max(m[1], c[1]),
+    Math.min(m[2], c[2]),
+    Math.min(m[3], c[3]),
+  ]
+  return both[0] < both[2] && both[1] < both[3] ? both : m
+}
+
+/** The box of the page viewers show now, normalized; null without a readable MediaBox */
+export function visibleBoxOf(page: PDFPage): PdfBox | null {
+  const media = readBoxValue(page, page.node.getInheritableAttribute(MEDIA_BOX))
+  const crop = readBoxValue(page, page.node.getInheritableAttribute(CROP_BOX))
+  return media && visiblePart(media, crop)
+}
+
+/**
+ * What a margin added to the page, as a test for a rectangle that reaches into it. Only the
+ * edges that moved count: what sticks out over another edge of the paper was cut off before
+ * the margin came, and removing the margin takes nothing from it.
+ */
+export function marginTest(page: PDFPage, original: OriginalPageBox): (rect: PdfBox) => boolean {
+  const before = visiblePart(original.mediaBox, original.cropBox)
+  const now = visibleBoxOf(page) ?? before
+  const open = before.map((v, i) => {
+    const out = i < 2 ? -1 : 1
+    return (now[i]! - v) * out > BOX_EPSILON ? v : out * Infinity
+  }) as PdfBox
+  return (rect) => rectOutsideBox(rect, open)
+}
+
 /** The /GenOfficeOriginalBox record of a page; null when there is none or it is malformed */
 export function readOriginalBox(page: PDFPage): OriginalPageBox | null {
-  const record = page.node.lookupMaybe(ORIGINAL_BOX, PDFDict)
-  if (!record) return null
+  const record = page.node.lookup(ORIGINAL_BOX)
+  if (!(record instanceof PDFDict)) return null
   const mediaBox = readBoxValue(page, record.get(MEDIA_BOX))
   const expanded = readBoxValue(page, record.get(EXPANDED))
   if (!mediaBox || !expanded) return null
@@ -166,16 +216,24 @@ export function canRemoveMargin(page: PDFPage): boolean {
 }
 
 /**
- * Grow the page by `amount` points on the side shown as `side` (after /Rotate).
+ * Grow the page by `amount` points on the side shown as `side` (after /Rotate), or
+ * on `named`, the page-box edge the margin was added at, whatever the rotation is now.
  * The MediaBox grows, and the CropBox too when the page has one (its own or
  * inherited; either way the grown one is written on the page). An inherited
  * MediaBox is written on the page first, so other pages stay as they are.
  * Growing an already grown page keeps the first original; if another app
  * changed the box since, the current boxes become the new original.
  */
-export function growPageMargin(page: PDFPage, side: PageMarginSide, amount: number): void {
+export function growPageMargin(
+  page: PDFPage,
+  side: PageMarginSide,
+  amount: number,
+  named?: PageBoxEdge,
+): void {
   if (!(Number.isFinite(amount) && amount > 0)) throw new Error('Margin needs a positive amount')
   if (side !== 'right' && side !== 'bottom') throw new Error(`Unknown margin side ${String(side)}`)
+  if (named !== undefined && !Object.hasOwn(NAMED_EDGE, named))
+    throw new Error(`Unknown page edge ${String(named)}`)
   const leaf = page.node
   const context = page.doc.context
   const media = readBoxValue(page, leaf.MediaBox())
@@ -183,7 +241,7 @@ export function growPageMargin(page: PDFPage, side: PageMarginSide, amount: numb
   const crop = readBoxValue(page, leaf.getInheritableAttribute(CROP_BOX))
 
   const kept = canRemoveMargin(page) ? readOriginalBox(page) : null
-  const edge = grownEdge(shownRotation(page), side)
+  const edge = named ? NAMED_EDGE[named] : grownEdge(shownRotation(page), side)
   const grownMedia = grow(media, edge, amount)
   leaf.set(MEDIA_BOX, context.obj(grownMedia))
   if (crop) leaf.set(CROP_BOX, context.obj(grow(crop, edge, amount)))
@@ -227,10 +285,17 @@ export function removePageMargin(page: PDFPage): RemoveMarginResult {
   return { ok: true }
 }
 
-/** Apply one PageMarginInput to its page: grow, or remove (with its refusal) */
+/**
+ * Apply one PageMarginInput to its page: grow, or remove (with its refusal). A grow with
+ * `removeSaved` takes the saved margin away first; when that is refused nothing changes.
+ */
 export function applyPageMargin(page: PDFPage, input: PageMarginInput): RemoveMarginResult {
   if ('remove' in input) return removePageMargin(page)
-  growPageMargin(page, input.side, input.amount)
+  if (input.removeSaved) {
+    const removed = removePageMargin(page)
+    if (!removed.ok) return removed
+  }
+  growPageMargin(page, input.side, input.amount, input.edge)
   return { ok: true }
 }
 

@@ -34,7 +34,6 @@ export const pt = {
   pdfInkSmoothingMedium: 'Média',
   pdfInkSmoothingHigh: 'Alta',
   pdfInkToolZoomWriting: 'Escrever ampliado',
-  pdfInkToolZoomWritingHint: 'Escreva numa caixa ampliada da página',
   pdfInkToolHandHighlighter: 'Marca-texto à mão',
   pdfInkToolTextHighlighter: 'Marca-texto de texto',
   pdfInkToolEraser: 'Borracha',
@@ -52,4 +51,6 @@ export const pt = {
   pdfInkHandHighlighterHint: 'Fica salvo neste dispositivo',
   pdfInkSaveSkipped:
     'Não foi possível salvar algumas alterações de escrita, caixas de texto ou margens na página {pages}.',
+  pdfInkEngineFailed:
+    'Não foi possível carregar o mecanismo de escrita à mão, então esse traço não foi mantido. Tente escrever de novo.',
 } as const satisfies Record<keyof typeof zh, string>

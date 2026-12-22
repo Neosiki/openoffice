@@ -9,4 +9,5 @@ export const he = {
   pdfInkEraserFilterPen: 'עטים בלבד',
   pdfInkEraserFilterHighlighter: 'מרקרים בלבד',
   pdfInkEraserMemoSkipped: 'כדי למחוק סימון עם הערה, הקישו עליו',
+  pdfInkEraserRepliedWhole: 'כתב יד עם תגובות נמחק תמיד כולו',
 } as const satisfies Record<keyof typeof zh, string>

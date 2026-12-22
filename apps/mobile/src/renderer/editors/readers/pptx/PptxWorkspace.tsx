@@ -143,6 +143,7 @@ function SlideStage({
     tapZones: 'edges',
     singlePointer,
     rtl,
+    penDown: router.penDown,
     onNext: () => controller.goTo(controller.current() + 1),
     onPrev: () => controller.goTo(controller.current() - 1),
     onZooming,
@@ -208,6 +209,7 @@ function SlideStage({
             onStrokeStart={onStrokeStart}
             onCommit={onCommitInk}
             onErase={onEraseInk}
+            onEraseTakenBack={(coalesceKey) => controller.takeBackErase(coalesceKey)}
           />
         </div>
       </div>

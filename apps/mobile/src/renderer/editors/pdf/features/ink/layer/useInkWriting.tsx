@@ -83,6 +83,11 @@ export function useInkWriting(ctx: PdfFeatureContext, spec: InkWritingSpec): Ink
     commitWrittenStroke(current, pageIndex, stroke)
   }, [])
 
+  const onEngineFailed = useCallback(() => {
+    const { services, t } = ctxRef.current
+    services.showToast({ message: t('pdfInkEngineFailed'), tone: 'error' })
+  }, [])
+
   // the pen's side button erases with the eraser tool's eraser (spec S4)
   const eraser = useInkEraser(ctx)
 
@@ -105,6 +110,7 @@ export function useInkWriting(ctx: PdfFeatureContext, spec: InkWritingSpec): Ink
           fingerDraws={fingerDraws}
           router={ink.router}
           onStroke={onStroke}
+          onEngineFailed={onEngineFailed}
           eraser={eraser}
         />
       ),

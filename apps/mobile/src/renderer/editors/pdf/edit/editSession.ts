@@ -17,10 +17,11 @@ import type { MobileStringKey } from '../../../i18n/strings'
 import type { EditorHost, EditorPdfExportResult } from '../../editorKind'
 import { getPdfEngine, type PdfEngine, type PdfSaveResult } from '../engine'
 import type { PdfUnlockProbe } from '../openTypes'
-import { setPendingPageGeometry, type PdfOpenedDocument } from '../view/model'
+import { pdfPageGeom, setPendingPageGeometry, type PdfOpenedDocument } from '../view/model'
+import { grownPageGeom, growthOf } from '../view/pageGrowth'
 import { openPdfModel } from '../view/openPdf'
 import { sharePdfOriginal } from '../view/startPdfDocument'
-import { createPdfEditStore, newEditId, type PdfEditStore } from './editStore'
+import { createPdfEditStore, newEditId, snapshotHasEdits, type PdfEditStore } from './editStore'
 import { pickPdfFile } from './pickPdfFile'
 import { createRecoveryGate } from './recoveryGate'
 import { pendingPageGeometry } from './shownPages'
@@ -31,12 +32,14 @@ import {
   buildSavePdfRequest,
   pdfFileName,
   redactedPdfFileName,
+  visiblePageList,
 } from './saveRequest'
 import type {
   Op,
   PdfAnnotationChoice,
   PdfEditServices,
   PdfOpContextProvider,
+  PdfOpenDraft,
   PdfRedactionApplyOptions,
   PdfRedactionApplyResult,
   PdfRequestExtras,
@@ -190,6 +193,11 @@ export function createPdfEditSession(options: PdfEditSessionOptions): PdfEditSes
       fieldNames,
       radioGroups,
       savedAnnotsInUse: savedAnnotsInUse(s),
+      pageGeom: (index) =>
+        grownPageGeom(
+          pdfPageGeom(model, index, s.rotations.get(index) ?? 0),
+          growthOf(s.margins?.get(index)),
+        ),
     }
   }
 
@@ -199,11 +207,31 @@ export function createPdfEditSession(options: PdfEditSessionOptions): PdfEditSes
   const blankGeometry = (index: number) => pendingPageGeometry(store.getSnapshot(), index)
   setPendingPageGeometry(model, blankGeometry)
   /** Open inputs a feature has not committed yet (a text box being typed in). */
-  const drafts = new Set<() => Promise<void>>()
+  const drafts = new Set<PdfOpenDraft>()
+  const openDraft = (): PdfOpenDraft | undefined => [...drafts].at(-1)
+  /** The draft Redo opens again, and where in the history it closed. Undo and redo lead back to
+      that place; a step made since has another redo in front of it, even once it is undone. */
+  let closedDraft: {
+    readonly over: EditSnapshot
+    readonly nextRedo: EditSnapshot | undefined
+    readonly reopen: () => boolean
+  } | null = null
+  const canReopen = () =>
+    closedDraft !== null &&
+    closedDraft.over === store.getSnapshot() &&
+    closedDraft.nextRedo === store.nextRedo()
+  const reopenDraft = (): boolean => {
+    if (!closedDraft || !canReopen() || services.isSaving()) return false
+    const { reopen } = closedDraft
+    closedDraft = null
+    return reopen()
+  }
   // a restored recovery copy is unsaved until it is written somewhere; an open draft is unsaved too
   const unsaved = () => store.hasEdits() || model.fromRecovery || drafts.size > 0
-  const flushDrafts = async () => {
-    for (const flush of [...drafts]) await flush().catch(() => {})
+  /** False when one was refused: it is still open, and leaving it out would lose what was typed */
+  const flushDrafts = async (): Promise<boolean> => {
+    for (const draft of [...drafts]) if (!(await draft.flush())) return false
+    return true
   }
   store.subscribe(() => {
     gate.bump()
@@ -248,10 +276,12 @@ export function createPdfEditSession(options: PdfEditSessionOptions): PdfEditSes
     })
 
   /** What a save had to leave out, by page (null when nothing): the text and image edits, then
-      the ink tools' changes (rewrites, text boxes, margins, moves: skipped and said, decision 0259) */
-  const skippedNotice = (result: PdfSaveResult): string | null => {
+      the ink tools' changes (rewrites, text boxes, margins, moves: skipped and said, decision 0259).
+      `shown` is the page order the save wrote: the person sees the pages by it from here on */
+  const skippedNotice = (result: PdfSaveResult, shown: readonly number[]): string | null => {
+    const pageNumber = (pageIndex: number) => shown.indexOf(pageIndex) + 1 || pageIndex + 1
     const pagesOf = (skipped: readonly { pageIndex: number }[]) =>
-      [...new Set(skipped.map((s) => s.pageIndex + 1))].sort((a, b) => a - b).join(', ')
+      [...new Set(skipped.map((s) => pageNumber(s.pageIndex)))].sort((a, b) => a - b).join(', ')
     const edits = [
       ...result.skippedTextEdits,
       ...result.skippedTextInserts,
@@ -323,21 +353,45 @@ export function createPdfEditSession(options: PdfEditSessionOptions): PdfEditSes
     return doc.session
   }
 
-  /** The file now holds `bytes`: show what it holds, with no pending edits and a fresh undo history. */
+  /** Opens a lost document again. The host's own way first: it stops when the person has left the
+      document meanwhile, and `openSession` would put it over what they went to. */
+  const openAgain = (session: MobileDocSession): Promise<void> =>
+    host.reopen ? host.reopen() : host.openSession(session)
+
+  /**
+   * The file holds new bytes this session cannot show: its model is the file before the write, and
+   * a save made from it would undo what was just written. The session ends for good (as after a
+   * redaction) and the file is opened again. Not awaited: the save this ends is still running.
+   */
+  const loseModel = (session: MobileDocSession) => {
+    modelLost = true
+    store.setLocked(true)
+    store.reset()
+    gate.invalidate()
+    host.markDirty(false)
+    notifyModelListeners()
+    toastError(t('pdfEditReloadFailed'))
+    setTimeout(() => void openAgain(session).catch(() => {}), 0)
+  }
+
+  /** The file now holds `bytes`: show what it holds, with no pending edits and a fresh undo
+      history. False when it could not be opened again. */
   const reloadAfterWrite = async (
     bytes: Uint8Array,
     session: MobileDocSession,
     isUntitled: boolean,
-  ) => {
+  ): Promise<boolean> => {
     const previous = model
     try {
       replaceModel(await openFromBytes(bytes, session, isUntitled, previous))
     } catch {
-      toastError(t('pdfEditReloadFailed'))
+      loseModel(session)
+      return false
     }
     store.reset()
     gate.invalidate()
     host.markDirty(drafts.size > 0)
+    return true
   }
 
   const saveOnce = async (doc: ActiveDocState, forceSaveAs: boolean): Promise<boolean> => {
@@ -380,7 +434,7 @@ export function createPdfEditSession(options: PdfEditSessionOptions): PdfEditSes
             annotations === 'keep' ? request : { ...request, annotations },
           )
           bytes = result.bytes
-          skipped = skippedNotice(result)
+          skipped = skippedNotice(result, visiblePageList(edits, current.pages.length))
         }
       } catch (err) {
         reportSaveError(err)
@@ -388,23 +442,29 @@ export function createPdfEditSession(options: PdfEditSessionOptions): PdfEditSes
       }
       const session = await writeBytes(doc, bytes, saveAs)
       if (!session) return false
-      await reloadAfterWrite(bytes, session, false)
-      // one toast at a time: what the save left out says more than "saved", so it comes last
-      host.showToast(skipped ?? t('savedNotice'))
+      // one toast at a time: what the save left out says more than "saved", so it comes last;
+      // a file that could not be opened again has said so, and "saved" would cover it
+      if (await reloadAfterWrite(bytes, session, false)) host.showToast(skipped ?? t('savedNotice'))
       await host.refreshHome().catch(() => {})
       return true
     } finally {
-      store.setLocked(false)
+      if (!modelLost) store.setLocked(false)
     }
   }
 
   const save = async (doc: ActiveDocState, forceSaveAs: boolean): Promise<boolean> => {
     if (modelLost) return false
-    // what is still being typed belongs to this save (only awaited when a box is open, so a
-    // save without drafts still marks itself as writing at once)
-    if (drafts.size > 0) await flushDrafts()
-    // one save at a time: a second one starts from what the first left
-    while (saving) await saving.catch(() => false)
+    const running = () => saving
+    for (;;) {
+      // one save at a time: a second one starts from what the first left
+      for (let other = running(); other; other = running()) await other.catch(() => false)
+      // what is still being typed belongs to this save; text the document refuses stops it, and
+      // its message stays on screen (only awaited when a box is open, so a save without drafts
+      // still marks itself as writing at once)
+      if (drafts.size === 0) break
+      if (!(await flushDrafts())) return false
+      if (!running()) break
+    }
     if (modelLost || applyingRedaction) return false
     const run = saveOnce(doc, forceSaveAs)
     saving = run
@@ -584,7 +644,7 @@ export function createPdfEditSession(options: PdfEditSessionOptions): PdfEditSes
         notifyModelListeners()
         toastError(t('pdfEditReloadFailed'))
         await host.refreshHome().catch(() => {})
-        await host.openSession(nextSession).catch(() => {})
+        await openAgain(nextSession).catch(() => {})
         return { ok: false, reason: 'reload-failed' }
       }
       store.reset()
@@ -617,16 +677,24 @@ export function createPdfEditSession(options: PdfEditSessionOptions): PdfEditSes
       return store.dispatch(ops, dispatchOptions)
     },
     getEdits: () => store.getSnapshot(),
-    undo: () => store.undo(),
-    redo: () => store.redo(),
-    canUndo: () => store.canUndo(),
-    canRedo: () => store.canRedo(),
+    undo: () => openDraft()?.undo() || store.undo(),
+    redo: () => openDraft()?.redo() || reopenDraft() || store.redo(),
+    takeBack: (coalesceKey) => store.takeBack(coalesceKey),
+    historyMoves: () => store.historyMoves(),
+    canUndo: () => drafts.size > 0 || store.canUndo(),
+    canRedo: () => drafts.size > 0 || canReopen() || store.canRedo(),
     getModel: () => model,
     getSession: () => docSession,
     saveNow: () => save(docState(), false),
     async reopenFromBytes(bytes) {
       const previous = model
-      const next = await openFromBytes(bytes, docSession, previous.isUntitled, previous)
+      let next: PdfOpenedDocument
+      try {
+        next = await openFromBytes(bytes, docSession, previous.isUntitled, previous)
+      } catch (err) {
+        loseModel(docSession)
+        throw err
+      }
       replaceModel(next)
       store.reset()
       gate.invalidate()
@@ -671,14 +739,24 @@ export function createPdfEditSession(options: PdfEditSessionOptions): PdfEditSes
       contextProviders.add(provider)
       return () => contextProviders.delete(provider)
     },
-    registerDraft(flush) {
-      drafts.add(flush)
+    registerDraft(draft) {
+      drafts.add(draft)
+      closedDraft = null
       host.markDirty(true)
       return () => {
-        if (!drafts.delete(flush)) return
+        if (!drafts.delete(draft)) return
         host.markDirty(unsaved())
       }
     },
+    keepClosedDraft(reopen) {
+      closedDraft = { over: store.getSnapshot(), nextRedo: store.nextRedo(), reopen }
+    },
+    settleDrafts: () => (drafts.size > 0 ? flushDrafts() : null),
+    draftChanged() {
+      gate.bump()
+      host.contentChanged()
+    },
+    isSaving: () => saving !== null || applyingRedaction,
     newId: newEditId,
     hasPendingEdits: () => unsaved(),
     isRedactedCopy,
@@ -688,6 +766,7 @@ export function createPdfEditSession(options: PdfEditSessionOptions): PdfEditSes
     hasPendingRedactions: () => pendingRedactions > 0,
     applyRedactions,
     showToast: (input) => host.showToast(input),
+    dismissToast: (id) => host.dismissToast?.(id),
     translate: (key, params) => host.translate(key, params),
   }
 
@@ -714,7 +793,7 @@ export function createPdfEditSession(options: PdfEditSessionOptions): PdfEditSes
 
     async share(doc) {
       if (modelLost) return
-      if (drafts.size > 0) await flushDrafts()
+      if (drafts.size > 0 && !(await flushDrafts())) return
       docSession = doc.session
       const current = model
       if (!store.hasEdits()) {
@@ -740,7 +819,7 @@ export function createPdfEditSession(options: PdfEditSessionOptions): PdfEditSes
 
     async exportPdf(doc, target) {
       if (modelLost) return null
-      if (drafts.size > 0) await flushDrafts()
+      if (drafts.size > 0 && !(await flushDrafts())) return null
       docSession = doc.session
       const current = model
       // Encrypted PDFs never write decrypted plain copies to disk (spec 3.11).
@@ -766,10 +845,19 @@ export function createPdfEditSession(options: PdfEditSessionOptions): PdfEditSes
       docSession = doc.session
       const current = model
       // an encrypted document never leaves a plain or protected copy behind (spec 3.11)
-      if (current.encrypted || !store.hasEdits()) return
+      if (current.encrypted || !(store.hasEdits() || drafts.size > 0)) return
       const flush = typeof document !== 'undefined' && document.visibilityState === 'hidden'
-      if (!gate.due({ busy: saving !== null, flush })) return
-      const edits = store.getSnapshot()
+      const due = () => gate.due({ busy: saving !== null, flush })
+      if (!due()) return
+      // a box still being typed in is in the copy as it would be added, and stays open
+      let edits = store.getSnapshot()
+      if (drafts.size > 0) {
+        const typed: Op[] = []
+        for (const draft of [...drafts]) typed.push(...(await draft.peek().catch(() => [])))
+        if (model !== current || !due()) return
+        edits = store.preview(typed)
+      }
+      if (!snapshotHasEdits(edits)) return
       await gate.run(async () => {
         const bytes = await engine().applyEdits(
           current.originalBytes,

@@ -20,7 +20,6 @@ export const zh = {
   pdfAnnotAreaNotice: '此页没有文字，拖动会涂出方框。',
   pdfAnnotAreaKindNotice: '没有文字的地方以高亮涂色。',
   pdfAnnotViewActionDropped: '未能切换到编辑界面，所以没有标记。请再点一次。',
-  pdfAnnotCloseBar: '关闭',
   pdfAnnotStripLabel: '标注编辑',
   pdfAnnotStripAuthor: '{name} 添加的标注',
   pdfAnnotAddNote: '添加便笺',

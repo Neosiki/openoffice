@@ -4,11 +4,17 @@
 // step (`coalesceKey`). What a stretch removes is erasePlan.ts; this part reads the page's
 // strokes and text markups as they are right now (not as of the last render: a fast pen moves
 // many times between renders), dispatches, and says the notices once per press (a memo kept a
-// highlight, an op was refused) or once per document (another app's handwriting is redrawn).
+// highlight, a drawing with replies went whole, an op was refused) or once per document (another
+// app's handwriting is redrawn).
+//
+// What the file holds is read when the eraser is turned on, which takes a moment in a large file.
+// A press that comes sooner erases the pending strokes at once and remembers its trail; the saved
+// ones it went over are erased when their read arrives, as part of the same press.
 import { isInkEngineReady } from '@genoffice/ink-engine'
-import { useCallback, useLayoutEffect, useMemo, useRef } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef } from 'react'
 import { copyInkTiming } from '../../../../../../../../pdf/src/renderer/ink/ink-group'
 import type { PdfFeatureContext } from '../../../edit/types'
+import type { PdfOpenedDocument } from '../../../view'
 import { pageInkStrokes } from '../layer/inkItems'
 import { useInkLayer } from '../layer/useInkLayer'
 import { markupsWithMemo, planInkErase, type EraserOptions } from './erasePlan'
@@ -17,12 +23,26 @@ import { loadSavedMarkups, savedMarkupsOf } from './savedMarkups'
 /** One press of the eraser on a page. */
 export interface InkEraseGesture {
   readonly key: string
+  readonly model: PdfOpenedDocument
   readonly pageIndex: number
   readonly options: EraserOptions
   /** The last trail point, PDF user space. */
   last: [number, number] | null
+  /** The trail over saved strokes, and over saved text markups, that were not read yet. */
+  lateInk: number[]
+  lateMarkups: number[]
+  /** The undo history the remembered trail belongs to (`historyMoves`). */
+  history: number
   toldMemo: boolean
+  toldReplied: boolean
   toldRefused: boolean
+}
+
+/** What a stretch of the trail is held against. */
+interface EraseReach {
+  readonly pending: boolean
+  readonly savedInk: boolean
+  readonly savedMarkups: boolean
 }
 
 export interface InkEraser {
@@ -33,6 +53,8 @@ export interface InkEraser {
    * a pen move brings several); `radius` in PDF units.
    */
   eraseTo(gesture: InkEraseGesture, xy: readonly number[], radius: number): void
+  /** The press was not meant (a second finger landed): what it erased comes back. */
+  takeBack(gesture: InkEraseGesture): void
   /** Reads the saved strokes and text markups of pages the eraser may touch. */
   prepare(pages: readonly number[]): void
 }
@@ -55,38 +77,19 @@ export function useInkEraser(ctx: PdfFeatureContext): InkEraser {
     for (const page of pages) void loadSavedMarkups(model, page)
   }, [])
 
-  const begin = useCallback(
-    (pageIndex: number, options: EraserOptions): InkEraseGesture => {
-      prepare([pageIndex])
-      gestureSeq += 1
-      return {
-        key: `pdf-ink-erase-${gestureSeq}`,
-        pageIndex,
-        options,
-        last: null,
-        toldMemo: false,
-        toldRefused: false,
-      }
-    },
-    [prepare],
-  )
-
-  const eraseTo = useCallback((g: InkEraseGesture, xy: readonly number[], radius: number) => {
+  /** Erases what one stretch of the press takes. */
+  const erase = useCallback((g: InkEraseGesture, trail: readonly number[], reach: EraseReach) => {
     const current = ctxRef.current
-    if (!current.editing || !isInkEngineReady() || xy.length < 2) return
-    const trail = g.last ? [g.last[0], g.last[1], radius] : []
-    for (let i = 0; i + 1 < xy.length; i += 2) trail.push(xy[i]!, xy[i + 1]!, radius)
-    g.last = [xy[xy.length - 2]!, xy[xy.length - 1]!]
     const { services, model } = current
     const edits = services.getEdits()
     const items = pageInkStrokes({
       pageIndex: g.pageIndex,
-      drawings: edits.drawings,
-      saved: layerRef.current.savedOn(g.pageIndex),
+      drawings: reach.pending ? edits.drawings : [],
+      saved: reach.savedInk ? layerRef.current.savedOn(g.pageIndex) : undefined,
       annotDeletes: edits.annotDeletes,
       annotMoves: edits.annotMoves,
     })
-    const read = savedMarkupsOf(model, g.pageIndex)
+    const read = reach.savedMarkups ? savedMarkupsOf(model, g.pageIndex) : undefined
     const deleted = new Set(edits.annotDeletes.map((d) => d.annot.objNum))
     const savedMarkups = (read?.markups ?? []).filter((m) => !deleted.has(m.objNum))
     const plan = planInkErase(
@@ -94,7 +97,7 @@ export function useInkEraser(ctx: PdfFeatureContext): InkEraser {
         pageIndex: g.pageIndex,
         items,
         drawings: edits.drawings,
-        markups: edits.markups,
+        markups: reach.pending ? edits.markups : [],
         savedMarkups,
         annotMoves: edits.annotMoves ?? [],
         memo: markupsWithMemo(edits, g.pageIndex, savedMarkups, read?.notes ?? []),
@@ -116,8 +119,105 @@ export function useInkEraser(ctx: PdfFeatureContext): InkEraser {
       return
     }
     for (const { from, to } of plan.replacedDrawings) copyInkTiming(from, to)
+    if (plan.deletedWhole && !g.toldReplied) {
+      g.toldReplied = true
+      services.showToast({ message: current.t('pdfInkEraserRepliedWhole'), tone: 'info' })
+    }
     if (plan.redrawsOthers) layerRef.current.noticeRedrawOthers()
   }, [])
 
-  return useMemo(() => ({ begin, eraseTo, prepare }), [begin, eraseTo, prepare])
+  /** Presses that went over a page before all of it was read. */
+  const late = useRef(new Set<InkEraseGesture>())
+
+  /** Erases the saved things late presses went over, as far as they are read now. */
+  const catchUp = useCallback(() => {
+    for (const g of [...late.current]) {
+      const { editing, model, services } = ctxRef.current
+      // The person undid or redid something since: an erase now would come out of nowhere and
+      // clear what can be redone. Or the press's page or document is gone. The rest of it is void.
+      if (
+        !editing ||
+        g.model !== model ||
+        services.getEdits().deleted.has(g.pageIndex) ||
+        g.history !== services.historyMoves()
+      ) {
+        late.current.delete(g)
+        continue
+      }
+      const ink = layerRef.current.savedOn(g.pageIndex) !== undefined
+      const markups = savedMarkupsOf(model, g.pageIndex) !== undefined
+      if (ink && g.lateInk.length > 0) {
+        const trail = g.lateInk
+        g.lateInk = []
+        erase(g, trail, { pending: false, savedInk: true, savedMarkups: false })
+      }
+      if (markups && g.lateMarkups.length > 0) {
+        const trail = g.lateMarkups
+        g.lateMarkups = []
+        erase(g, trail, { pending: false, savedInk: false, savedMarkups: true })
+      }
+      if (ink && markups) late.current.delete(g)
+    }
+  }, [erase])
+
+  // the layer is a new one whenever saved strokes arrive
+  useEffect(catchUp, [catchUp, layer])
+  useEffect(() => {
+    const presses = late.current
+    return () => presses.clear()
+  }, [])
+
+  const begin = useCallback(
+    (pageIndex: number, options: EraserOptions): InkEraseGesture => {
+      prepare([pageIndex])
+      gestureSeq += 1
+      return {
+        key: `pdf-ink-erase-${gestureSeq}`,
+        model: ctxRef.current.model,
+        pageIndex,
+        options,
+        last: null,
+        lateInk: [],
+        lateMarkups: [],
+        history: ctxRef.current.services.historyMoves(),
+        toldMemo: false,
+        toldReplied: false,
+        toldRefused: false,
+      }
+    },
+    [prepare],
+  )
+
+  const eraseTo = useCallback(
+    (g: InkEraseGesture, xy: readonly number[], radius: number) => {
+      const { editing, model, services } = ctxRef.current
+      if (!editing || !isInkEngineReady() || xy.length < 2) return
+      if (g.history !== services.historyMoves()) {
+        // undone with the pen still down: what it went over so far is void, the rest counts
+        g.history = services.historyMoves()
+        g.lateInk = []
+        g.lateMarkups = []
+      }
+      const trail = g.last ? [g.last[0], g.last[1], radius] : []
+      for (let i = 0; i + 1 < xy.length; i += 2) trail.push(xy[i]!, xy[i + 1]!, radius)
+      g.last = [xy[xy.length - 2]!, xy[xy.length - 1]!]
+      const savedInk = layerRef.current.savedOn(g.pageIndex) !== undefined
+      const savedMarkups = savedMarkupsOf(model, g.pageIndex) !== undefined
+      if (!savedInk) g.lateInk.push(...trail)
+      if (!savedMarkups) g.lateMarkups.push(...trail)
+      if (!(savedInk && savedMarkups) && !late.current.has(g)) {
+        late.current.add(g)
+        if (!savedMarkups) void loadSavedMarkups(model, g.pageIndex).then(catchUp)
+      }
+      erase(g, trail, { pending: true, savedInk, savedMarkups })
+    },
+    [catchUp, erase],
+  )
+
+  const takeBack = useCallback((g: InkEraseGesture) => {
+    late.current.delete(g)
+    ctxRef.current.services.takeBack(g.key)
+  }, [])
+
+  return useMemo(() => ({ begin, eraseTo, takeBack, prepare }), [begin, eraseTo, takeBack, prepare])
 }

@@ -11,12 +11,11 @@ import {
   PDFArray,
   PDFDict,
   PDFDocument,
-  PDFHexString,
   PDFName,
   PDFNumber,
   PDFRawStream,
   PDFRef,
-  PDFString,
+  PDFStream,
   decodePDFRawStream,
   type PDFObject,
   type PDFPage,
@@ -25,14 +24,17 @@ import type {
   PdfRect,
   Rgb,
   SavedEditableAnnot,
+  SavedFreeTextRead,
+  SavedInkRead,
   SavedMarginAnnot,
   SavedPageAnnots,
   SavedShapeRead,
   SavedShapeSubtype,
 } from '../shared/saved-annots'
+import { annotsOf, drawsMeasureLabel, pdfTextOf } from './annot-write'
 import { readFreeTextAnnots } from './freetext-annot'
 import { readInkAnnots } from './ink-annot'
-import { marginBoxChanged, readOriginalBox, rectOutsideBox } from './page-margin'
+import { marginBoxChanged, marginTest, readOriginalBox } from './page-margin'
 import { decryptDocument } from './pdf-crypt'
 import { hasSignatureMark } from './signature-mark'
 
@@ -60,22 +62,55 @@ export async function readEditableAnnots(
   pages: readonly number[],
   options: ReadEditableAnnotsOptions = {},
 ): Promise<SavedPageAnnots[]> {
+  const doc = await openForReading(bytes, options)
+  return doc ? readEditableAnnotsOf(doc, pages) : []
+}
+
+/** The document in its plain form; null when it cannot be read (see readEditableAnnots) */
+async function openForReading(
+  bytes: Uint8Array,
+  options: ReadEditableAnnotsOptions,
+): Promise<PDFDocument | null> {
   let doc: PDFDocument
   try {
     doc = await PDFDocument.load(bytes, { ignoreEncryption: true, updateMetadata: false })
   } catch {
-    return []
+    return null
   }
   if (doc.isEncrypted) {
-    if (options.password === undefined) return []
+    if (options.password === undefined) return null
     const opened = await decryptDocument(bytes, options.password)
     try {
       doc = await PDFDocument.load(opened.bytes, { updateMetadata: false })
     } catch {
-      return []
+      return null
     }
   }
-  return readEditableAnnotsOf(doc, pages)
+  return doc
+}
+
+/** How long reading every page may hold the process before it lets others run */
+const READ_ALL_SLICE_MS = 12
+
+/**
+ * readEditableAnnots for every page of the file, keyed by page index: one parse answers
+ * all later questions about it (saved-annots-cache.ts).
+ */
+export async function readAllEditableAnnots(
+  bytes: Uint8Array,
+  options: ReadEditableAnnotsOptions = {},
+): Promise<Map<number, SavedPageAnnots>> {
+  const out = new Map<number, SavedPageAnnots>()
+  const doc = await openForReading(bytes, options)
+  if (!doc) return out
+  let since = Date.now()
+  for (let pageIndex = 0; pageIndex < doc.getPageCount(); pageIndex++) {
+    out.set(pageIndex, readPage(doc, pageIndex))
+    if (Date.now() - since < READ_ALL_SLICE_MS) continue
+    await new Promise((resolve) => setTimeout(resolve))
+    since = Date.now()
+  }
+  return out
 }
 
 /** readEditableAnnots on an already loaded (plain) document */
@@ -101,18 +136,33 @@ interface AnnotEntry {
 }
 
 function pageEntries(doc: PDFDocument, page: PDFPage): AnnotEntry[] {
-  const annots = page.node.lookupMaybe(PDFName.of('Annots'), PDFArray)
+  const annots = annotsOf(page)
   if (!annots) return []
   const out: AnnotEntry[] = []
   for (let i = 0; i < annots.size(); i++) {
     const raw = annots.get(i)
-    const dict = doc.context.lookupMaybe(raw, PDFDict)
-    if (dict) out.push({ ref: raw instanceof PDFRef ? raw : null, dict })
+    const dict = doc.context.lookup(raw)
+    if (dict instanceof PDFDict) out.push({ ref: raw instanceof PDFRef ? raw : null, dict })
   }
   return out
 }
 
+/** A page too malformed to read answers nothing of its own and leaves the others readable */
 function readPage(doc: PDFDocument, pageIndex: number): SavedPageAnnots {
+  try {
+    return readWholePage(doc, pageIndex)
+  } catch (err) {
+    console.warn(`[pdf] saved annotations of page ${pageIndex + 1} could not be read:`, err)
+    return { pageIndex, annots: [], originalBox: null, marginBoxChanged: false, marginAnnots: [] }
+  }
+}
+
+function subtypeOf(dict: PDFDict): string | undefined {
+  const subtype = dict.lookup(PDFName.of('Subtype'))
+  return subtype instanceof PDFName ? subtype.decodeText() : undefined
+}
+
+function readWholePage(doc: PDFDocument, pageIndex: number): SavedPageAnnots {
   const page = doc.getPage(pageIndex)
   const entries = pageEntries(doc, page)
   const repliedTo = new Set<number>()
@@ -126,7 +176,7 @@ function readPage(doc: PDFDocument, pageIndex: number): SavedPageAnnots {
 
   const annots: SavedEditableAnnot[] = []
   for (const { ref, dict } of entries) {
-    if (!ref) continue
+    if (!ref || isInvisible(doc, dict)) continue
     const objNum = ref.objectNumber
     const ink = inks.get(objNum)
     if (ink) {
@@ -137,13 +187,18 @@ function readPage(doc: PDFDocument, pageIndex: number): SavedPageAnnots {
         type: 'ink',
         pageIndex,
         inkHighlight,
-        ...(opacity !== undefined ? { opacity } : {}),
+        ...(opacity !== undefined ? { opacity } : appearanceSeeThrough(doc, dict)),
       })
       continue
     }
     const text = texts.get(objNum)
     if (text) {
-      annots.push({ ...text, type: 'freetext', signature: signatureOf(dict) })
+      annots.push({
+        ...text,
+        type: 'freetext',
+        signature: signatureOf(dict),
+        ...textRotationOf(doc, dict),
+      })
       continue
     }
     const shape = readShape(doc, dict, pageIndex, objNum, repliedTo.has(objNum))
@@ -153,14 +208,14 @@ function readPage(doc: PDFDocument, pageIndex: number): SavedPageAnnots {
   const original = readOriginalBox(page)
   const marginAnnots: SavedMarginAnnot[] = []
   if (original) {
-    const visible = original.cropBox ?? original.mediaBox
+    const inMargin = marginTest(page, original)
     for (const { ref, dict } of entries) {
-      const subtype = dict.lookupMaybe(PDFName.of('Subtype'), PDFName)?.decodeText()
+      const subtype = subtypeOf(dict)
       if (!subtype || subtype === 'Popup') continue
       const rect = numbersOf(doc, dict.get(PDFName.of('Rect')))
       if (!rect || rect.length !== 4) continue
       const box = normalized(rect as PdfRect)
-      if (!rectOutsideBox(box, visible)) continue
+      if (!inMargin(box)) continue
       marginAnnots.push({ objNum: ref ? ref.objectNumber : null, subtype, rect: box })
     }
   }
@@ -183,7 +238,7 @@ function readShape(
   objNum: number,
   hasReplies: boolean,
 ): SavedShapeRead | null {
-  const subtypeName = dict.lookupMaybe(PDFName.of('Subtype'), PDFName)?.decodeText()
+  const subtypeName = subtypeOf(dict)
   const type = subtypeName ? SHAPE_SUBTYPES[subtypeName] : undefined
   if (!type) return null
   const rawRect = numbersOf(doc, dict.get(PDFName.of('Rect')))
@@ -196,9 +251,12 @@ function readShape(
     // /RD says where the shape sits; without it the appearance does (this app's
     // writer pads /Rect by width + 2 and writes no /RD), and failing both the
     // border is taken to lie inside /Rect
-    const rd = numbersOf(doc, dict.get(PDFName.of('RD')))
-    const drawn = rd && rd.length === 4 ? null : appearanceShapeBox(doc, dict, rect)
-    const [l, b, r, t] = rd && rd.length === 4 ? rd : [width / 2, width / 2, width / 2, width / 2]
+    const read = numbersOf(doc, dict.get(PDFName.of('RD')))
+    const rd = read?.length === 4 ? read : undefined
+    // /RD runs left, top, right, bottom, but some writers put the bottom second: when the
+    // two differ, what the appearance draws settles it
+    const drawn = rd && rd[1] === rd[3] ? null : appearanceShapeBox(doc, dict, rect)
+    const [l, t, r, b] = rd ?? [width / 2, width / 2, width / 2, width / 2]
     const inset: PdfRect = [rect[0] + l!, rect[1] + b!, rect[2] - r!, rect[3] - t!]
     // an inset wider than the rect leaves the rect itself
     points = drawn ?? (inset[0] <= inset[2] && inset[1] <= inset[3] ? inset : [...rect])
@@ -224,14 +282,23 @@ function readShape(
     points,
   }
   if (type === 'line' || type === 'polyline') {
-    const le = doc.context.lookupMaybe(dict.get(PDFName.of('LE')), PDFArray)
+    const value = dict.lookup(PDFName.of('LE'))
+    const le = value instanceof PDFArray ? value : undefined
     const names = le?.asArray().map((n) => (n instanceof PDFName ? n.decodeText() : null))
     if (names && names.length === 2 && names[0] && names[1]) out.lineEndings = [names[0], names[1]]
+    else if (type === 'line' && !le && drawsOwnArrow(doc, dict))
+      out.lineEndings = ['None', 'OpenArrow']
   }
   const opacity = opacityOf(doc, dict)
   if (opacity !== undefined) out.opacity = opacity
   const contents = textOf(doc, dict.get(PDFName.of('Contents')))
   if (contents) out.contents = contents
+  if (
+    type === 'line' &&
+    contents &&
+    drawsMeasureLabel(normalAppearance(doc, dict)?.content ?? '', contents)
+  )
+    out.measure = true
   const author = textOf(doc, dict.get(PDFName.of('T')))
   if (author !== undefined) out.authorRaw = author
   const created = textOf(doc, dict.get(PDFName.of('CreationDate')))
@@ -327,6 +394,54 @@ function pathBounds(content: string): PdfRect | null {
   return box
 }
 
+/** The normal appearance stream and its content; null when there is no readable one */
+function normalAppearance(
+  doc: PDFDocument,
+  dict: PDFDict,
+): { stream: PDFRawStream; content: string } | null {
+  const ap = dictOf(doc, dict.get(PDFName.of('AP')))
+  const stream = resolved(doc, ap?.get(PDFName.of('N')))
+  if (!(stream instanceof PDFRawStream)) return null
+  const content = decoded(stream)
+  return content === undefined ? null : { stream, content }
+}
+
+/** The stream's data as text; undefined when its filters cannot be undone */
+function decoded(stream: PDFRawStream): string | undefined {
+  try {
+    return new TextDecoder('latin1').decode(decodePDFRawStream(stream).decode())
+  } catch {
+    return undefined
+  }
+}
+
+/**
+ * The line's appearance is the arrow this app's writer draws (save-pdf.ts addDrawing): a
+ * shaft and two equal head strokes going back from its end, and nothing else. That writer
+ * names no /LE, so the drawing is all that tells its arrows from plain lines. Only the
+ * stream is looked at: an in-place move shifts /L and leaves the stream where it was.
+ */
+function drawsOwnArrow(doc: PDFDocument, dict: PDFDict): boolean {
+  const content = normalAppearance(doc, dict)?.content
+  if (!content) return false
+  const N = String.raw`(-?[\d.]+)`
+  const segment = new RegExp(`^${N} ${N} m ${N} ${N} l S$`)
+  const [style, ...rows] = content.trim().split(/\s*[\r\n]+\s*/)
+  if (!/ RG$/.test(style!) || rows.length !== 3) return false
+  const segments = rows.map((row) => segment.exec(row)?.slice(1).map(Number))
+  const [shaft, left, right] = segments
+  if (!shaft || !left || !right) return false
+  const [fx, fy, tx, ty] = shaft as [number, number, number, number]
+  const heads = [left, right].map(([ax, ay, bx, by]) => ({
+    atTip: ax === tx && ay === ty,
+    length: Math.hypot(bx! - tx, by! - ty),
+    back: (bx! - tx) * (fx - tx) + (by! - ty) * (fy - ty) > 0,
+  }))
+  return (
+    heads.every((h) => h.atTip && h.back) && Math.abs(heads[0]!.length - heads[1]!.length) < 0.1
+  )
+}
+
 const round2 = (v: number): number => Math.round(v * 100) / 100
 
 /**
@@ -336,16 +451,9 @@ const round2 = (v: number): number => Math.round(v * 100) / 100
  * usable appearance stream.
  */
 function appearanceShapeBox(doc: PDFDocument, dict: PDFDict, rect: PdfRect): PdfRect | null {
-  const ap = resolved(doc, dict.get(PDFName.of('AP')))
-  if (!(ap instanceof PDFDict)) return null
-  const stream = resolved(doc, ap.get(PDFName.of('N')))
-  if (!(stream instanceof PDFRawStream)) return null
-  let content: string
-  try {
-    content = new TextDecoder('latin1').decode(decodePDFRawStream(stream).decode())
-  } catch {
-    return null
-  }
+  const appearance = normalAppearance(doc, dict)
+  if (!appearance) return null
+  const { stream, content } = appearance
   const bounds = pathBounds(content)
   if (!bounds) return null
   const bbox = numbersOf(doc, stream.dict.get(PDFName.of('BBox')))
@@ -379,12 +487,38 @@ function appearanceShapeBox(doc: PDFDocument, dict: PDFDict, rect: PdfRect): Pdf
   return box[0] < box[2] && box[1] < box[3] ? box : null
 }
 
+/**
+ * /F has Hidden or NoView: nothing of it shows on the page, so the eraser and the lasso
+ * must not reach it. (Remove margin still lists it: it lies in the margin all the same.)
+ */
+function isInvisible(doc: PDFDocument, dict: PDFDict): boolean {
+  return ((numberOf(doc, dict.get(PDFName.of('F'))) ?? 0) & (2 | 32)) !== 0
+}
+
+/** SavedFreeTextRead.textRotation; a slanted text counts as the nearest quarter turn */
+function textRotationOf(doc: PDFDocument, dict: PDFDict): Pick<SavedFreeTextRead, 'textRotation'> {
+  const stream = resolved(doc, dictOf(doc, dict.get(PDFName.of('AP')))?.get(PDFName.of('N')))
+  const m =
+    stream instanceof PDFStream ? numbersOf(doc, stream.dict.get(PDFName.of('Matrix'))) : undefined
+  const quarter = (degrees: number) => (((Math.round(degrees / 90) * 90) % 360) + 360) % 360
+  // pdf.js turns the text inside the stream: its /Matrix only shifts, and /Rotate has the turn
+  const turn =
+    (m?.length === 6 ? quarter((Math.atan2(m[1]!, m[0]!) * 180) / Math.PI) : 0) ||
+    quarter(numberOf(doc, dict.get(PDFName.of('Rotate'))) ?? 0)
+  return turn === 90 || turn === 180 || turn === 270 ? { textRotation: turn } : {}
+}
+
 function signatureOf(dict: PDFDict): boolean {
   return hasSignatureMark(dict) || dict.get(PDFName.of('GenOfficeFormField')) !== undefined
 }
 
 function resolved(doc: PDFDocument, value: PDFObject | undefined): PDFObject | undefined {
   return value instanceof PDFRef ? doc.context.lookup(value) : value
+}
+
+function dictOf(doc: PDFDocument, value: PDFObject | undefined): PDFDict | undefined {
+  const dict = resolved(doc, value)
+  return dict instanceof PDFDict ? dict : undefined
 }
 
 function numberOf(doc: PDFDocument, value: PDFObject | undefined): number | undefined {
@@ -406,8 +540,7 @@ function numbersOf(doc: PDFDocument, value: PDFObject | undefined): number[] | u
 }
 
 function textOf(doc: PDFDocument, value: PDFObject | undefined): string | undefined {
-  const v = resolved(doc, value)
-  return v instanceof PDFString || v instanceof PDFHexString ? v.decodeText() : undefined
+  return pdfTextOf(resolved(doc, value))
 }
 
 /** /C or /IC as RGB (gray and CMYK converted); null when absent or empty */
@@ -434,6 +567,46 @@ function widthOf(doc: PDFDocument, dict: PDFDict): number {
 function opacityOf(doc: PDFDocument, dict: PDFDict): number | undefined {
   const ca = numberOf(doc, dict.get(PDFName.of('CA')))
   return ca !== undefined && ca >= 0 && ca < 1 ? ca : undefined
+}
+
+/**
+ * What the graphics states the ink's appearance uses say about the text below it. Not every
+ * app repeats in /CA how it drew the stroke, and viewers go by the appearance.
+ */
+function appearanceSeeThrough(
+  doc: PDFDocument,
+  dict: PDFDict,
+): Pick<SavedInkRead, 'opacity' | 'blended'> {
+  let opacity = 1
+  let blended = false
+  const seen = new Set<PDFRawStream>()
+  // some writers put the strokes in a form of their own
+  const look = (stream: PDFRawStream): void => {
+    seen.add(stream)
+    const resources = dictOf(doc, stream.dict.get(PDFName.of('Resources')))
+    const states = dictOf(doc, resources?.get(PDFName.of('ExtGState')))
+    const forms = dictOf(doc, resources?.get(PDFName.of('XObject')))
+    if (!states && !forms) return
+    for (const [, name, op] of (decoded(stream) ?? '').matchAll(
+      /\/([^\s/[\]()<>{}%]+)\s+(gs|Do)\b/g,
+    )) {
+      const used = resolved(doc, (op === 'gs' ? states : forms)?.get(PDFName.of(name!)))
+      if (used instanceof PDFRawStream) {
+        if (!seen.has(used)) look(used)
+      } else if (used instanceof PDFDict) {
+        for (const key of ['ca', 'CA']) {
+          const alpha = numberOf(doc, used.get(PDFName.of(key)))
+          if (alpha !== undefined && alpha >= 0) opacity = Math.min(opacity, alpha)
+        }
+        const mode = resolved(doc, used.get(PDFName.of('BM')))
+        const modes = mode instanceof PDFArray ? mode.asArray() : [mode]
+        blended ||= modes.some((m) => m === PDFName.of('Multiply') || m === PDFName.of('Darken'))
+      }
+    }
+  }
+  const stream = resolved(doc, dictOf(doc, dict.get(PDFName.of('AP')))?.get(PDFName.of('N')))
+  if (stream instanceof PDFRawStream) look(stream)
+  return { ...(opacity < 1 ? { opacity } : {}), ...(blended ? { blended: true } : {}) }
 }
 
 function normalized([x1, y1, x2, y2]: PdfRect): PdfRect {

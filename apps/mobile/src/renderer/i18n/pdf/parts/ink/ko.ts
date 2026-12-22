@@ -34,7 +34,6 @@ export const ko = {
   pdfInkSmoothingMedium: '중간',
   pdfInkSmoothingHigh: '높음',
   pdfInkToolZoomWriting: '확대해서 쓰기',
-  pdfInkToolZoomWritingHint: '쪽 위 네모를 크게 보며 씁니다',
   pdfInkToolHandHighlighter: '손 형광펜',
   pdfInkToolTextHighlighter: '글자 형광펜',
   pdfInkToolEraser: '지우개',
@@ -50,4 +49,5 @@ export const ko = {
   pdfInkDirectSigned: '인증서로 서명된 문서라 펜으로 바로 쓰지 않습니다. 쓰려면 [편집]을 누르세요.',
   pdfInkHandHighlighterHint: '이 기기에 기억됩니다',
   pdfInkSaveSkipped: '{pages}쪽에서 바꾼 필기·글상자·여백 일부를 저장하지 못했습니다.',
+  pdfInkEngineFailed: '필기 엔진을 불러오지 못해 방금 쓴 획이 남지 않았습니다. 다시 써 보세요.',
 } as const satisfies Record<keyof typeof zh, string>

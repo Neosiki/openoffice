@@ -10,6 +10,7 @@
 import { useEffect, useLayoutEffect, useRef, type ReactNode } from 'react'
 import type { PdfFeatureContext, PdfFeaturePage, PdfToolId } from '../../../edit/types'
 import { isPenEraserSignal, nativePenEraserActive } from '../../../../shared/penInput'
+import { swallowPressClick } from '../../annot/pressClickGuard'
 import { loadEraserOptions } from './eraserPrefs'
 import { erasePoint, eraseRadius, eraserRadiusPx } from './InkEraseLayer'
 import type { InkEraseGesture, InkEraser } from './useInkEraser'
@@ -70,7 +71,6 @@ export function usePenButtonEraser(
   useEffect(() => {
     if (!on) return
     let press: Press | null = null
-    let swallowClick = false
 
     const eraseAt = (p: Press, points: readonly { clientX: number; clientY: number }[]) => {
       const { el, page } = p.anchor
@@ -118,12 +118,9 @@ export function usePenButtonEraser(
       hold(e)
       ctxRef.current.ink.router.up(e.pointerId)
       press = null
-      swallowClick = e.type === 'pointerup'
-    }
-    const onClick = (e: MouseEvent) => {
-      if (!swallowClick) return
-      swallowClick = false
-      hold(e)
+      // mostly no click follows (the touch was held, and an erase is a drag): the guard lets go
+      // by itself, so the next tap on a button is never the one it eats
+      if (e.type === 'pointerup') swallowPressClick()
     }
     // the pen's own touch sequence must not scroll the page while it erases
     const onTouch = (e: TouchEvent) => {
@@ -134,7 +131,6 @@ export function usePenButtonEraser(
     window.addEventListener('pointermove', onMove, true)
     window.addEventListener('pointerup', onUp, true)
     window.addEventListener('pointercancel', onUp, true)
-    window.addEventListener('click', onClick, true)
     window.addEventListener('touchstart', onTouch, { capture: true, passive: false })
     window.addEventListener('touchmove', onTouch, { capture: true, passive: false })
     return () => {
@@ -142,7 +138,6 @@ export function usePenButtonEraser(
       window.removeEventListener('pointermove', onMove, true)
       window.removeEventListener('pointerup', onUp, true)
       window.removeEventListener('pointercancel', onUp, true)
-      window.removeEventListener('click', onClick, true)
       window.removeEventListener('touchstart', onTouch, { capture: true })
       window.removeEventListener('touchmove', onTouch, { capture: true })
       if (press) ctxRef.current.ink.router.up(press.pointerId)

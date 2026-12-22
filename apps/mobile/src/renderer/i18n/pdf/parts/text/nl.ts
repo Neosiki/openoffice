@@ -19,6 +19,9 @@ export const nl = {
   pdfTextCannotDraw: 'Deze tekens kunnen niet worden toegevoegd: {chars}',
   pdfTextFontSubstituted: 'Deze tekens krijgen een ander lettertype: {chars}',
   pdfTextScannedPage: 'Deze pagina bevat geen tekst. Je kunt alleen nieuwe tekst toevoegen.',
+  pdfTextFailed:
+    'De tekst kon niet in het document worden gezet. Wat je hebt getypt staat er nog; probeer het opnieuw.',
+  pdfTextDiscard: 'Wijzigingen weggooien',
   pdfTextNoMatch: 'Deze tekst kan niet worden bewerkt: hij is niet gevonden in het document.',
   pdfTextOverflow: 'De bewerkte tekst zou over de tekst eronder vallen. Maak hem korter.',
   pdfTextSelectionEdit: 'Tekst bewerken',

@@ -21,7 +21,6 @@ export const fr = {
   pdfAnnotAreaKindNotice: 'Les zones sans texte sont surlignées.',
   pdfAnnotViewActionDropped:
     "Le mode édition ne s'est pas ouvert, rien n'a été marqué. Touchez à nouveau.",
-  pdfAnnotCloseBar: 'Fermer',
   pdfAnnotStripLabel: 'Modifier la marque',
   pdfAnnotStripAuthor: 'Marqué par {name}',
   pdfAnnotAddNote: 'Ajouter une note',

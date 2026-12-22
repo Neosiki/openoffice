@@ -7,6 +7,7 @@ export const vi = {
   pdfInkEraserFilter: 'Thứ cần tẩy',
   pdfInkEraserFilterAll: 'Tất cả',
   pdfInkEraserFilterPen: 'Chỉ bút',
-  pdfInkEraserFilterHighlighter: 'Chỉ bút đánh dấu',
+  pdfInkEraserFilterHighlighter: 'Chỉ bút dạ quang',
   pdfInkEraserMemoSkipped: 'Chạm vào đánh dấu có ghi chú để xóa',
+  pdfInkEraserRepliedWhole: 'Nét viết tay có phản hồi luôn bị xóa toàn bộ',
 } as const satisfies Record<keyof typeof zh, string>

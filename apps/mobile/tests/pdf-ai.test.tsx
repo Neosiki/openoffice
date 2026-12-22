@@ -28,6 +28,8 @@ import {
   startPdfEditDocument,
   type PdfEditDocument,
 } from '../src/renderer/editors/pdf/edit'
+import { createMobilePdfAiDeps, pendingSummaryOf } from '../src/renderer/editors/pdf/ai/deps'
+import type { PdfAiEnv } from '../src/renderer/editors/pdf/ai/createAiRun'
 import type { PdfOpenedDocument } from '../src/renderer/editors/pdf/view/model'
 import { openPdfModel } from '../src/renderer/editors/pdf/view/openPdf'
 import { pcUnlockProbe } from '../src/renderer/editors/pdf/view/pcEngineHooks'
@@ -488,6 +490,35 @@ describe('a scripted run', () => {
 })
 
 // ── the ink tools' annotation kinds (ink spec S15) ──────────────────────────
+
+describe('what the page tools and the lasso changed', () => {
+  it('is in the unsaved list the AI reads, and an added page is scrolled to', async () => {
+    const { doc, store } = await startDoc()
+    expect(pendingSummaryOf(store.getSnapshot())).toBe('')
+    const plan = store.dispatch([
+      { op: 'setPageMargin', margin: { pageIndex: 0, side: 'right', amount: 100 } },
+      {
+        op: 'moveSavedAnnot',
+        annot: { pageIndex: 0, objNum: 7, type: 'ink', rect: [0, 0, 1, 1] },
+        dx: 5,
+        dy: 0,
+      },
+      { op: 'insertBlankPage', after: 0, pageIndex: 2, width: 400, height: 500 },
+    ])
+    expect(plan.failures).toEqual([])
+    const summary = pendingSummaryOf(store.getSnapshot())
+    expect(summary).toContain('page margin changes: 1')
+    expect(summary).toContain('moved handwriting and text boxes: 1')
+
+    const shown: number[] = []
+    const viewer = { scrollToPage: (i: number) => shown.push(i) }
+    const env = { editSession: doc.editSession, viewer: () => viewer } as unknown as PdfAiEnv
+    const deps = createMobilePdfAiDeps(env, { dispatch: (ops) => store.dispatch(ops) })
+    expect(deps.gotoPage(3)).toBe(true)
+    expect(deps.gotoPage(1)).toBe(true)
+    expect(shown).toEqual([2, 0])
+  })
+})
 
 describe('a file with pens, hand highlighters, text boxes and margins', () => {
   /** Object numbers of a page's saved annotations by /Subtype. */

@@ -49,8 +49,15 @@ import type {
 } from '../shared/ipc'
 import { writePdfAtomically } from './atomic-write'
 import { redactPdf } from './redaction'
-import { appendAnnot, pdfDateString, setVisualSignatureMetadata, stringAsRead } from './annot-write'
-import type { AnnotDeletesOutcome } from './annot-delete'
+import {
+  appendAnnot,
+  pdfDateString,
+  setRewriteText,
+  setVisualSignatureMetadata,
+  stringAsRead,
+} from './annot-write'
+import type { AnnotDeletesOutcome, RemovedAnnot } from './annot-delete'
+import { removedAnnotsLeftIn, settleRemovedAnnots } from './annot-leftovers'
 import type { FreeTextDrawing } from './freetext-annot'
 import { addInkAnnot, inkDrawingWritable } from './ink-annot'
 import { drawNotePaper } from './note-paper'
@@ -641,7 +648,8 @@ const CARET_DEPTH = 6
  * /T and dates of a drawn annotation. A new drawing gets /T `author` and no dates.
  * A rewrite of a saved annotation (`replaces`, spec S13) copies the old /T and
  * /CreationDate text as the delete stage read them, writes neither when the old
- * one had none, and stamps /M with the save time (as ink-annot.ts does).
+ * one had none, and stamps /M with the save time (as ink-annot.ts does). The first
+ * drawing of a rewrite also keeps the comment, subject and name.
  */
 function setDrawingAuthor(annot: PDFDict, d: DrawingInput, author: string): void {
   const rewrite = 'replaces' in d && d.replaces !== undefined ? d : null
@@ -656,13 +664,15 @@ function setDrawingAuthor(annot: PDFDict, d: DrawingInput, author: string): void
     annot.set(PDFName.of('CreationDate'), stringAsRead(rewrite.creationDateRaw))
   }
   annot.set(PDFName.of('M'), PDFString.of(pdfDateString(Date.now())))
+  setRewriteText(annot, rewrite)
 }
 
 /** Drawing annots: hand-written AP for every shape (Ink/Square/Circle/Line, Caret,
  *  Polygon); notes get an AP icon so Preview (Quartz) draws them instead of nothing.
  *  The AP is what makes a saved shape visible: pdf.js has no default appearance for
  *  a Caret and pdfium's generator covers neither Caret nor Polygon, so both would
- *  come back blank in GenOffice, Preview, Chrome or Edge. */
+ *  come back blank in GenOffice, Preview, Chrome or Edge.
+ *  Returns the annotation, or null for the kinds written elsewhere. */
 function addDrawing(
   pdfDoc: PDFDocument,
   page: PDFPage,
@@ -672,10 +682,10 @@ function addDrawing(
   /** the label font's ref for measure drawings (their appearance names /F1) */
   measureFontRef?: PDFRef,
   author = DEFAULT_ANNOT_AUTHOR,
-): void {
-  if (d.kind === 'image') return // handled by addImageStamp (needs async embed)
-  if (d.kind === 'link') return // handled by addLinkAnnot (needs the page list)
-  if (d.kind === 'freetext') return // handled by writeFreeTextAnnots (needs async font embed)
+): PDFRef | null {
+  if (d.kind === 'image') return null // handled by addImageStamp (needs async embed)
+  if (d.kind === 'link') return null // handled by addLinkAnnot (needs the page list)
+  if (d.kind === 'freetext') return null // handled by writeFreeTextAnnots (needs async font embed)
   const [r, g, b] = d.color
 
   if (d.kind === 'note') {
@@ -710,7 +720,7 @@ function addDrawing(
     const ref = pdfDoc.context.register(annot)
     if (d.localId) noteRefs?.set(d.localId, ref)
     appendAnnot(pdfDoc, page, ref)
-    return
+    return ref
   }
 
   if (d.kind === 'caret') {
@@ -738,8 +748,9 @@ function addDrawing(
       AP: { N: pdfDoc.context.register(ap) },
     })
     annot.set(PDFName.of('T'), PDFHexString.fromText(author))
-    appendAnnot(pdfDoc, page, pdfDoc.context.register(annot))
-    return
+    const ref = pdfDoc.context.register(annot)
+    appendAnnot(pdfDoc, page, ref)
+    return ref
   }
 
   if (d.kind === 'polygon') {
@@ -770,8 +781,9 @@ function addDrawing(
       AP: { N: pdfDoc.context.register(ap) },
     })
     setDrawingAuthor(annot, d, author)
-    appendAnnot(pdfDoc, page, pdfDoc.context.register(annot))
-    return
+    const ref = pdfDoc.context.register(annot)
+    appendAnnot(pdfDoc, page, ref)
+    return ref
   }
 
   const ops: string[] = [`${num(d.width)} w 1 J 1 j ${r} ${g} ${b} RG`]
@@ -881,7 +893,9 @@ function addDrawing(
     // a hand-drawn signature saved as plain ink (spec S13 "signature mark")
     if (d.signature) markSignature(annot)
   }
-  appendAnnot(pdfDoc, page, pdfDoc.context.register(annot))
+  const ref = pdfDoc.context.register(annot)
+  appendAnnot(pdfDoc, page, ref)
+  return ref
 }
 
 function applyFormValues(pdfDoc: PDFDocument, values: FormValueInput[]): void {
@@ -1760,6 +1774,10 @@ async function appendBlankPages(bytes: Uint8Array, blanks: BlankPageInput[]): Pr
     if (!(blank.width > 0) || !(blank.height > 0))
       throw new Error('Blank page needs a positive size')
     const page = doc.addPage([blank.width, blank.height])
+    // The screen shows a new page upright and whole, so the rotation or crop a document
+    // sets for all its pages at the top must not reach it
+    if (page.getRotation().angle % 360 !== 0) page.setRotation(degrees(0))
+    if (page.node.CropBox()) page.setCropBox(0, 0, blank.width, blank.height)
     // note paper (spec S13 "note pages"): blank paper or none leaves the page as before
     drawNotePaper(page, blank.paper)
   }
@@ -1828,9 +1846,42 @@ async function drawingsToWrite(
     succeededReplaceKeys: new Set<string>(),
     rewriteOrigins: new Map(),
   }
+  const carried = new Set<string>()
   return drawings.flatMap((d, index) =>
-    selectRewriteDrawings([d], selection).map((drawing) => ({ drawing, index })),
+    selectRewriteDrawings([d], selection, carried).map((drawing) => ({ drawing, index })),
   )
+}
+
+/** Page attributes a page takes from the page-tree nodes above it */
+const INHERITED = ['MediaBox', 'CropBox', 'Rotate', 'Resources'] as const
+
+/**
+ * Write what the page inherits from a node between it and the root onto the page itself.
+ * Re-adding pages in a new order hangs them all under the root, and without this they
+ * would lose the box, the rotation and the pictures and fonts of their old branch. What
+ * the root supplies stays inherited.
+ */
+function keepBranchAttributes(pdfDoc: PDFDocument, page: PDFPage): void {
+  const root = pdfDoc.catalog.Pages() as PDFDict
+  for (const name of INHERITED) {
+    const key = PDFName.of(name)
+    if (page.node.has(key)) continue
+    const seen = new Set<PDFDict>([page.node])
+    let node = page.node.lookup(PDFName.of('Parent'))
+    while (node instanceof PDFDict && node !== root && !seen.has(node)) {
+      const value = node.get(key)
+      if (value !== undefined) {
+        if (value instanceof PDFDict) {
+          // One shared object: the resources are not repeated on every page
+          node.set(key, pdfDoc.context.register(value))
+          page.node.set(key, node.get(key)!)
+        } else page.node.set(key, value instanceof PDFArray ? value.clone() : value)
+        break
+      }
+      seen.add(node)
+      node = node.lookup(PDFName.of('Parent'))
+    }
+  }
 }
 
 /** Apply markups + form values + page ops, returning new bytes. Original objects are not reordered (pdf-lib keeps untouched objects). */
@@ -1870,6 +1921,8 @@ export async function applySaveRequest(
   const skippedPageMargins: PageMarginFailure[] = []
   let rewriteOutcome: Pick<AnnotDeletesOutcome, 'succeededReplaceKeys' | 'rewriteOrigins'> | null =
     null
+  /** Removed annotations something in the file still points at: finished after the drawings */
+  let leftovers: RemovedAnnot[] = []
   // A rewrite whose replacement cannot be written must not delete the old
   // annotation either: such keys are refused before the delete stage
   const unwritable = await unwritableRewriteKeys(request.drawings ?? [])
@@ -1898,6 +1951,7 @@ export async function applySaveRequest(
     bytes = outcome.bytes
     rewriteOutcome = outcome
     skippedRewrites.push(...outcome.rewriteFailures)
+    leftovers = removedAnnotsLeftIn(bytes, outcome.removed)
   }
   if (request.annotMoves && request.annotMoves.length > 0) {
     // Same addressing as the deletes (object numbers of the bytes on disk), so it
@@ -1988,6 +2042,12 @@ export async function applySaveRequest(
     ? (await pdfDoc.embedFont(StandardFonts.Helvetica)).ref
     : undefined
   const freeTexts: { index: number; page: PDFPage; drawing: FreeTextDrawing }[] = []
+  /** Rewrite key → the first annotation written for it */
+  const replacements = new Map<string, PDFRef>()
+  const wrote = (d: DrawingInput, ref: PDFRef | null) => {
+    const key = 'replaces' in d ? d.replaces : undefined
+    if (ref && key !== undefined && !replacements.has(key)) replacements.set(key, ref)
+  }
   for (const { drawing: d, index } of drawings) {
     const page = pages[d.pageIndex]
     if (!page) continue
@@ -1995,13 +2055,15 @@ export async function applySaveRequest(
     else if (d.kind === 'link') addLinkAnnot(pdfDoc, pages, page, d)
     else if (d.kind === 'freetext') freeTexts.push({ index, page, drawing: d })
     // new-format ink of the ink tools; tool-less ink keeps the old writer's bytes
-    else if (d.kind === 'ink' && d.tool !== undefined) addInkAnnot(pdfDoc, page, d, { author })
-    else addDrawing(pdfDoc, page, d, noteRefs, measureFontRef, author)
+    else if (d.kind === 'ink' && d.tool !== undefined)
+      wrote(d, addInkAnnot(pdfDoc, page, d, { author }))
+    else wrote(d, addDrawing(pdfDoc, page, d, noteRefs, measureFontRef, author))
   }
   if (freeTexts.length > 0) {
     // Text boxes go after the other drawings: each face is embedded once for all of them
     const { writeFreeTextAnnots } = await import('./freetext-annot')
     const written = await writeFreeTextAnnots(pdfDoc, freeTexts, { author })
+    for (const { index, ref } of written.written) wrote(freeTexts[index]!.drawing, ref)
     skippedFreeTexts = written.skipped.map((s) => ({
       drawingIndex: freeTexts[s.index]!.index,
       pageIndex: s.pageIndex,
@@ -2010,6 +2072,9 @@ export async function applySaveRequest(
     for (const f of skippedFreeTexts) {
       console.warn(`[pdf] text box skipped on page ${f.pageIndex + 1}: ${f.reason}`)
     }
+  }
+  if (leftovers.length > 0) {
+    settleRemovedAnnots(pdfDoc, leftovers, replacements)
   }
   // Note content edits go after the drawings: replies added above locate their /IRT
   // parent by its old contents, which an earlier in-place rewrite would break. An
@@ -2083,6 +2148,7 @@ export async function applySaveRequest(
         )
       }
       const target = surviving.map((o) => pages[o]!)
+      for (const p of target) keepBranchAttributes(pdfDoc, p)
       while (pdfDoc.getPageCount() > 0) pdfDoc.removePage(0)
       for (const p of target) pdfDoc.addPage(p)
     }

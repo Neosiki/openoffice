@@ -8,6 +8,8 @@
 //   them. Fingers may drag the frame and its handles too (they never draw the loop unless "draw
 //   with finger" is on). While dragging, a thin copy of the picked things follows the pointer;
 //   on lift the change is written as one undo step and the frame settles on the result.
+// - A finger may be the first of two (a scroll, a zoom, an undo tap): a finger's drag counts only
+//   once it moved further than such a tap allows, and a second finger ends whatever it began.
 // - The loop is drawn by updating one SVG path in place, never a React render per pointer move.
 import {
   useEffect,
@@ -21,11 +23,12 @@ import {
 import { pdfToView } from '../../../../../../../../pdf/src/renderer/annotations'
 import { cssRgb } from '../../../../../../../../pdf/src/renderer/DrawLayer'
 import type { PdfFeaturePage } from '../../../edit/types'
-import type { PenInputRouter } from '../../../../shared/penInput'
+import { claimFinger, FINGER_SLOP_PX, type PenInputRouter } from '../../../../shared/penInput'
 import type { LassoMenuAnchor } from './LassoMenu'
 import {
   IDENTITY,
   applyAffine,
+  keepOnPage,
   rotationAbout,
   scalingAbout,
   translation,
@@ -157,16 +160,18 @@ function ghostPaths(sel: LassoSelection, page: PdfFeaturePage): GhostPath[] {
   const unit = page.geom.userUnit ?? 1
   const out: GhostPath[] = []
   for (const s of sel.strokes) {
-    const pts: number[] = []
-    for (let i = 0; i + 1 < s.points.length; i += 2)
-      pts.push(...pdfToView(page.geom, s.points[i]!, s.points[i + 1]!))
-    out.push({
-      points: pts,
-      closed: false,
-      color: cssRgb(s.color),
-      width: s.width * unit,
-      box: false,
-    })
+    for (const line of [s.points, ...(s.heads ?? [])]) {
+      const pts: number[] = []
+      for (let i = 0; i + 1 < line.length; i += 2)
+        pts.push(...pdfToView(page.geom, line[i]!, line[i + 1]!))
+      out.push({
+        points: pts,
+        closed: false,
+        color: cssRgb((s.unstroked && s.fill) || s.color),
+        width: s.width * unit,
+        box: false,
+      })
+    }
   }
   for (const b of sel.boxes) {
     const [x0, y0] = pdfToView(page.geom, b.rect[0], b.rect[1])
@@ -182,12 +187,23 @@ function ghostPaths(sel: LassoSelection, page: PdfFeaturePage): GhostPath[] {
   return out
 }
 
+/** A drag of the frame, or a loop, with what a finger's press needs besides. */
+interface Press {
+  readonly gesture: Gesture
+  readonly clientX: number
+  readonly clientY: number
+  /** It counts as a drag: a pen's at once, a finger's once it moved past the slop. */
+  dragged: boolean
+  /** Ends a finger's claim (`claimFinger`). */
+  readonly release: (() => void) | null
+}
+
 export function LassoLayer(props: LassoLayerProps) {
   const { page, router, fingerDraws, selection, bounds, canRotate } = props
   const { pageIndex, width, height, scale } = page
   const svgRef = useRef<SVGSVGElement | null>(null)
   const loopRef = useRef<SVGPathElement | null>(null)
-  const gestureRef = useRef<Gesture | null>(null)
+  const pressRef = useRef<Press | null>(null)
   const [preview, setPreview] = useState<Affine | null>(null)
   // the latest props for pointer handlers that outlive a render
   const propsRef = useRef(props)
@@ -245,9 +261,26 @@ export function LassoLayer(props: LassoLayerProps) {
   }
 
   const end = () => {
-    gestureRef.current = null
+    pressRef.current?.release?.()
+    pressRef.current = null
     paintLoop(null)
     setPreview(null)
+  }
+  useEffect(() => () => pressRef.current?.release?.(), [])
+
+  /** Starts a press; false when the finger is not alone on the pages. */
+  const begin = (e: ReactPointerEvent<SVGSVGElement>, gesture: Gesture): boolean => {
+    const finger = e.pointerType === 'touch'
+    const release = finger ? claimFinger(e.pointerId, end) : null
+    if (finger && !release) return false
+    try {
+      e.currentTarget.setPointerCapture?.(e.pointerId)
+    } catch {
+      // a pointer the browser no longer tracks: the drag still works without capture
+    }
+    const { clientX, clientY } = e
+    pressRef.current = { gesture, clientX, clientY, dragged: !finger, release }
+    return true
   }
 
   const onPointerDown = (e: ReactPointerEvent<SVGSVGElement>) => {
@@ -257,47 +290,36 @@ export function LassoLayer(props: LassoLayerProps) {
       button: e.button,
       buttons: e.buttons,
     })
-    if (decision.abortLive && gestureRef.current) end()
+    if (decision.abortLive && pressRef.current) end()
     const box = frame
     if (role && box) {
       // the frame and its handles answer pen and finger alike (not a palm under a pen)
-      if (decision.route === 'block' || gestureRef.current) return
+      if (decision.route === 'block' || pressRef.current) return
       e.preventDefault()
       e.stopPropagation()
-      try {
-        e.currentTarget.setPointerCapture?.(e.pointerId)
-      } catch {
-        // a pointer the browser no longer tracks: the drag still works without capture
-      }
-      const start = viewPoint(e)
-      if (role === 'move') {
-        gestureRef.current = { kind: 'move', pointerId: e.pointerId, start, box }
-      } else if (role === 'rotate') {
-        gestureRef.current = { kind: 'rotate', pointerId: e.pointerId, start, box }
+      const from = { pointerId: e.pointerId, start: viewPoint(e), box }
+      let gesture: Gesture
+      if (role === 'move' || role === 'rotate') {
+        gesture = { kind: role, ...from }
       } else {
         const [, hx, hy] = role.split(':').map(Number) as [number, -1 | 0 | 1, -1 | 0 | 1]
-        gestureRef.current = { kind: 'scale', pointerId: e.pointerId, start, box, handle: [hx, hy] }
+        gesture = { kind: 'scale', ...from, handle: [hx, hy] }
       }
-      setPreview(IDENTITY)
+      if (begin(e, gesture)) setPreview(IDENTITY)
       return
     }
     if (decision.route === 'pass') return
     e.preventDefault()
     // a palm under the pen, or the pen's side button: the lasso does nothing with them
     if (decision.route === 'block' || decision.eraser === true) return
-    try {
-      e.currentTarget.setPointerCapture?.(e.pointerId)
-    } catch {
-      // see above
-    }
-    const at = viewPoint(e)
-    gestureRef.current = { kind: 'loop', pointerId: e.pointerId, points: [at[0], at[1]] }
-    paintLoop(gestureRef.current.points)
+    const loop: Gesture = { kind: 'loop', pointerId: e.pointerId, points: viewPoint(e) }
+    if (begin(e, loop)) paintLoop(loop.points)
   }
 
   const onPointerMove = (e: ReactPointerEvent<SVGSVGElement>) => {
-    const g = gestureRef.current
-    if (!g || g.pointerId !== e.pointerId) return
+    const press = pressRef.current
+    const g = press?.gesture
+    if (!press || !g || g.pointerId !== e.pointerId) return
     if (g.kind === 'loop') {
       const coalesced = e.nativeEvent.getCoalescedEvents?.() ?? []
       for (const ev of coalesced.length > 0 ? coalesced : [e.nativeEvent])
@@ -305,13 +327,18 @@ export function LassoLayer(props: LassoLayerProps) {
       paintLoop(g.points)
       return
     }
-    setPreview(gestureTransform(g, viewPoint(e)))
+    if (Math.hypot(e.clientX - press.clientX, e.clientY - press.clientY) > FINGER_SLOP_PX)
+      press.dragged = true
+    if (!press.dragged) return
+    const { bounds: picked, page: on } = propsRef.current
+    setPreview(keepOnPage(gestureTransform(g, viewPoint(e)), picked, on.geom))
   }
 
   const onPointerUp = (e: ReactPointerEvent<SVGSVGElement>) => {
     router.up(e.pointerId)
-    const g = gestureRef.current
-    if (!g || g.pointerId !== e.pointerId) return
+    const press = pressRef.current
+    const g = press?.gesture
+    if (!press || !g || g.pointerId !== e.pointerId) return
     const p = propsRef.current
     if (g.kind === 'loop') {
       const pts = g.points
@@ -330,13 +357,13 @@ export function LassoLayer(props: LassoLayerProps) {
     }
     const m = gestureTransform(g, viewPoint(e))
     end()
-    p.onTransform(pageIndex, m)
+    if (press.dragged) p.onTransform(pageIndex, m)
   }
 
   const onPointerCancel = (e: ReactPointerEvent<SVGSVGElement>) => {
     router.up(e.pointerId)
     // the browser took the pointer over (a scroll or a zoom): nothing is kept
-    if (gestureRef.current?.pointerId === e.pointerId) end()
+    if (pressRef.current?.gesture.pointerId === e.pointerId) end()
   }
 
   // ── drawing ───────────────────────────────────────────────────────────────

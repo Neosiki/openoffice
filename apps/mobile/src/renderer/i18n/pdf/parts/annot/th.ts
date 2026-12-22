@@ -20,7 +20,6 @@ export const th = {
   pdfAnnotAreaNotice: 'หน้านี้ไม่มีข้อความ การลากจึงระบายเป็นกรอบสี่เหลี่ยม',
   pdfAnnotAreaKindNotice: 'ส่วนที่ไม่มีข้อความจะระบายด้วยไฮไลต์',
   pdfAnnotViewActionDropped: 'ไม่ได้เปลี่ยนเป็นหน้าแก้ไข จึงยังไม่ได้ระบาย แตะอีกครั้ง',
-  pdfAnnotCloseBar: 'ปิด',
   pdfAnnotStripLabel: 'แก้ไขเครื่องหมาย',
   pdfAnnotStripAuthor: 'ทำเครื่องหมายโดย {name}',
   pdfAnnotAddNote: 'เพิ่มบันทึก',

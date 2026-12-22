@@ -213,8 +213,8 @@ export function createPdfEditExtension(
     // the tools live in the handwriting bar; only undo and redo go to the app bar
     const quickActions: EditorQuickActionItem[] = editing
       ? [
-          { id: 'undo', label: t('undo'), onPress: () => void session.store.undo() },
-          { id: 'redo', label: t('redo'), onPress: () => void session.store.redo() },
+          { id: 'undo', label: t('undo'), onPress: () => void session.services.undo() },
+          { id: 'redo', label: t('redo'), onPress: () => void session.services.redo() },
         ]
       : []
 
@@ -352,6 +352,7 @@ export function createPdfEditExtension(
       annotationMode,
       hiddenAnnotIds,
       penDirect: penDirect.writer,
+      penDown: inkHandle.state.router.penDown,
       hideFastScrollbar: editing && (activeTool !== null || hideDefaultEditToolbar),
       textSelection: {
         modeKey: `${mode}:${activeTool ?? ''}:${hideDefaultEditToolbar ? 'custom' : ''}:${replacingFeature ?? ''}`,

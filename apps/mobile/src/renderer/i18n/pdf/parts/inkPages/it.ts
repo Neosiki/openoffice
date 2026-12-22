@@ -15,6 +15,9 @@ export const it = {
   pdfInkPagesMarginRemove: 'Rimuovi margine',
   pdfInkPagesRemoveAsk: 'Nel margine: {list}. Eliminarli e ridurre la pagina?',
   pdfInkPagesRemoveConfirm: 'Elimina e riduci',
+  pdfInkPagesReplaceAsk:
+    'Con il nuovo margine, questi elementi restano fuori dalla pagina: {list}. Eliminarli e cambiare il margine?',
+  pdfInkPagesReplaceConfirm: 'Elimina e cambia',
   pdfInkPagesRemoveBlocked:
     'Il margine contiene elementi che qui non si possono eliminare ({list}), quindi resta.',
   pdfInkPagesListJoin: ', ',
@@ -27,7 +30,6 @@ export const it = {
   pdfInkPagesCountLink: 'link: {n}',
   pdfInkPagesCountOther: 'altre annotazioni: {n}',
   pdfInkPagesCountFormField: 'campi modulo: {n}',
-  pdfInkPagesRemovePending: 'Questo margine sparirà al salvataggio',
   pdfInkPagesReadFailed: 'Impossibile leggere il contenuto del margine.',
   pdfInkPagesReading: 'Controllo del margine',
   pdfInkPagesNoteAdd: 'Inserisci pagina di note dopo',

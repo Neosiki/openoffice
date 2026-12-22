@@ -15,6 +15,9 @@ export const id = {
   pdfInkPagesMarginRemove: 'Hapus margin',
   pdfInkPagesRemoveAsk: 'Di margin: {list}. Hapus juga dan kecilkan halaman?',
   pdfInkPagesRemoveConfirm: 'Hapus dan kecilkan',
+  pdfInkPagesReplaceAsk:
+    'Dengan margin baru, ini berada di luar halaman: {list}. Hapus dan ubah margin?',
+  pdfInkPagesReplaceConfirm: 'Hapus dan ubah',
   pdfInkPagesRemoveBlocked:
     'Margin berisi item yang tidak bisa dihapus di sini ({list}), jadi margin tetap ada.',
   pdfInkPagesListJoin: ', ',
@@ -27,7 +30,6 @@ export const id = {
   pdfInkPagesCountLink: 'tautan: {n}',
   pdfInkPagesCountOther: 'anotasi lain: {n}',
   pdfInkPagesCountFormField: 'kolom formulir: {n}',
-  pdfInkPagesRemovePending: 'Margin ini hilang saat disimpan',
   pdfInkPagesReadFailed: 'Tidak dapat membaca isi margin.',
   pdfInkPagesReading: 'Memeriksa margin',
   pdfInkPagesNoteAdd: 'Sisipkan halaman catatan sesudahnya',

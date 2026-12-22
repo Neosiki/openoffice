@@ -76,13 +76,13 @@ export const pt = {
   homeHelpInkBody6:
     'Contorne a escrita com o [Laço] para selecioná-la. Arraste a seleção para movê-la e use as alças para redimensionar ou girar. O menu muda cor e espessura e tem Copiar, Recortar, Colar e Excluir.',
   homeHelpInkBody7:
-    'Com [Caixa de texto] ligada, toque num espaço vazio para adicionar uma caixa de texto de anotação. Arraste a caixa para movê-la e toque nela para editar. Tocar no texto do documento edita esse texto no lugar. Se outro app editar uma caixa e a redesenhar com a própria fonte, textos em alfabetos não latinos, como coreano ou chinês, podem ficar ilegíveis.',
+    'Com [Caixa de texto] ligada, toque num espaço vazio para adicionar uma caixa de texto de anotação. Arraste a caixa para movê-la e toque nela para editar. Tocar no texto do documento edita esse texto no lugar. Uma caixa de texto aceita coreano, letras latinas básicas e números; os outros caracteres são recusados ao concluir.',
   homeHelpInkBody8:
     '[Escrever ampliado], na barra, abre uma faixa grande de escrita para um quadro da página; toque de novo para fechar. O que você escreve ali entra no quadro em tamanho menor, e [Próximo espaço] avança para onde você continua.',
   homeHelpInkBody9:
     '[Formas] desenha a última forma usada (no começo, um retângulo); toque de novo para escolher retângulo, círculo, linha ou seta. No [Menu da caneta], ligue [Ajustar formas] e uma forma desenhada fica certinha quando você pausa no fim. Ligue [Desfazer tocando com os dedos] para desfazer com dois dedos e refazer com três.',
   homeHelpInkBody10:
-    'Também dá para escrever no modo de leitura: encoste a caneta na página e ela escreve com sua última ferramenta. Os dedos continuam rolando e ampliando. Um toque curto da caneta abre um link ou começa a preencher um campo de formulário; um toque longo seleciona texto. Documentos assinados com certificado não recebem escrita direta; toque antes em [Editar].',
+    'Também dá para escrever no modo de leitura: encoste a caneta na página e ela escreve com a última caneta ou marca-texto que você usou. Os dedos continuam rolando e ampliando. Um toque curto da caneta abre um link ou começa a preencher um campo de formulário; um toque longo seleciona texto. Documentos assinados com certificado não recebem escrita direta; toque antes em [Editar].',
   homeHelpInkBody11:
     '[⋯] > [Organizar páginas] > [Adicionar margem] abre espaço para escrever à direita ou embaixo da página, em três tamanhos ([Estreita], [Média], [Larga]), em [Esta página] ou [Todas as páginas]. [Remover margem] pergunta antes se houver algo escrito na margem.',
   homeHelpInkBody12:

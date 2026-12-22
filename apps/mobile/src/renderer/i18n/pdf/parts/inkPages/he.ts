@@ -15,6 +15,9 @@ export const he = {
   pdfInkPagesMarginRemove: 'הסרת שוליים',
   pdfInkPagesRemoveAsk: 'בשוליים: {list}. למחוק אותם ולהקטין את העמוד?',
   pdfInkPagesRemoveConfirm: 'מחיקה והקטנה',
+  pdfInkPagesReplaceAsk:
+    'עם השוליים החדשים, הפריטים האלה יישארו מחוץ לעמוד: {list}. למחוק אותם ולשנות את השוליים?',
+  pdfInkPagesReplaceConfirm: 'מחיקה ושינוי',
   pdfInkPagesRemoveBlocked: 'בשוליים יש פריטים שאי אפשר למחוק כאן ({list}), ולכן השוליים נשארים.',
   pdfInkPagesListJoin: ', ',
   pdfInkPagesCountPen: 'כתב יד: {n}',
@@ -26,7 +29,6 @@ export const he = {
   pdfInkPagesCountLink: 'קישורים: {n}',
   pdfInkPagesCountOther: 'הערות אחרות: {n}',
   pdfInkPagesCountFormField: 'שדות טופס: {n}',
-  pdfInkPagesRemovePending: 'השוליים האלה יוסרו בשמירה',
   pdfInkPagesReadFailed: 'לא ניתן לקרוא את מה שבשוליים.',
   pdfInkPagesReading: 'בודקים את השוליים',
   pdfInkPagesNoteAdd: 'הוספת עמוד פתקים אחרי',

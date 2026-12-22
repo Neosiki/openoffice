@@ -21,7 +21,7 @@ export const vi = {
   pdfInkShapeEllipse: 'Hình tròn',
   pdfInkShapeLine: 'Đường thẳng',
   pdfInkShapeArrow: 'Mũi tên',
-  pdfInkFingerDraws: 'Vẽ bằng ngón tay',
+  pdfInkFingerDraws: 'Vẽ bằng cả ngón tay',
   pdfInkFingerDrawsHint: 'Khi tắt, ngón tay chỉ cuộn và phóng to',
   pdfInkShapeSnap: 'Nắn hình',
   pdfInkShapeSnapHint: 'Dừng lại một chút ở cuối nét để thành hình gọn gàng',
@@ -34,7 +34,6 @@ export const vi = {
   pdfInkSmoothingMedium: 'Vừa',
   pdfInkSmoothingHigh: 'Cao',
   pdfInkToolZoomWriting: 'Viết phóng to',
-  pdfInkToolZoomWritingHint: 'Viết trong khung phóng to trên trang',
   pdfInkToolHandHighlighter: 'Bút dạ quang tay',
   pdfInkToolTextHighlighter: 'Bút dạ quang chữ',
   pdfInkToolEraser: 'Tẩy',
@@ -51,4 +50,6 @@ export const vi = {
     'Tài liệu này có chữ ký chứng thư số nên bút không viết ngay. Để viết, hãy chạm [Chỉnh sửa].',
   pdfInkHandHighlighterHint: 'Được ghi nhớ trên thiết bị này',
   pdfInkSaveSkipped: 'Không thể lưu một số thay đổi nét viết, hộp văn bản hoặc lề ở trang {pages}.',
+  pdfInkEngineFailed:
+    'Không tải được bộ máy viết tay nên nét vừa viết không được giữ lại. Hãy thử viết lại.',
 } as const satisfies Record<keyof typeof zh, string>

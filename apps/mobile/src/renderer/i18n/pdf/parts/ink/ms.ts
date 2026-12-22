@@ -34,7 +34,6 @@ export const ms = {
   pdfInkSmoothingMedium: 'Sederhana',
   pdfInkSmoothingHigh: 'Tinggi',
   pdfInkToolZoomWriting: 'Tulis dengan zum',
-  pdfInkToolZoomWritingHint: 'Tulis dalam kotak yang dibesarkan pada halaman',
   pdfInkToolHandHighlighter: 'Penyerlah tangan',
   pdfInkToolTextHighlighter: 'Penyerlah teks',
   pdfInkToolEraser: 'Pemadam',
@@ -52,4 +51,6 @@ export const ms = {
   pdfInkHandHighlighterHint: 'Disimpan pada peranti ini',
   pdfInkSaveSkipped:
     'Sebahagian perubahan tulisan tangan, kotak teks atau jidar pada halaman {pages} tidak dapat disimpan.',
+  pdfInkEngineFailed:
+    'Enjin tulisan tangan tidak dapat dimuatkan, jadi goresan itu tidak disimpan. Cuba tulis semula.',
 } as const satisfies Record<keyof typeof zh, string>

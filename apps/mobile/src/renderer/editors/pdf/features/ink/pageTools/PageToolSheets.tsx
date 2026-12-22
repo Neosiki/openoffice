@@ -218,29 +218,54 @@ export function NotePageSheet(props: NotePageSheetProps) {
   )
 }
 
+/** What the question is about: a margin that goes, or one that a new margin replaces. */
+export type MarginQuestion = 'remove' | 'replace'
+
+const QUESTION_KEYS = {
+  remove: {
+    title: 'pdfInkPagesMarginRemove',
+    ask: 'pdfInkPagesRemoveAsk',
+    confirm: 'pdfInkPagesRemoveConfirm',
+  },
+  replace: {
+    title: 'pdfInkPagesMarginAdd',
+    ask: 'pdfInkPagesReplaceAsk',
+    confirm: 'pdfInkPagesReplaceConfirm',
+  },
+} as const
+
 export interface MarginRemoveDialogProps {
-  /** The question text; null = closed. */
-  readonly message: string | null
+  readonly question: MarginQuestion
+  /** What is deleted, as text; null = closed. */
+  readonly list: string | null
   readonly t: T
   readonly onConfirm: () => void
   readonly onCancel: () => void
 }
 
-/** "Pen writing 4, note 1 are in the margin. Delete them and shrink?" — one filled button. */
-export function MarginRemoveDialog({ message, t, onConfirm, onCancel }: MarginRemoveDialogProps) {
-  useBackLayer(message !== null, onCancel)
-  if (message === null) return null
+/** "Pen writing 4, note 1 are in the margin. Delete them and shrink?", or what does not fit
+    beside a new margin — one filled button. */
+export function MarginRemoveDialog({
+  question,
+  list,
+  t,
+  onConfirm,
+  onCancel,
+}: MarginRemoveDialogProps) {
+  useBackLayer(list !== null, onCancel)
+  if (list === null) return null
+  const keys = QUESTION_KEYS[question]
   return (
     <div className="mobile-modal-backdrop" data-testid="pdf-ink-margin-remove-dialog">
       <section
         className="mobile-modal-dialog"
         role="alertdialog"
         aria-modal="true"
-        aria-label={t('pdfInkPagesMarginRemove')}
+        aria-label={t(keys.title)}
       >
-        <h2 className="mobile-section-title">{t('pdfInkPagesMarginRemove')}</h2>
+        <h2 className="mobile-section-title">{t(keys.title)}</h2>
         <p className="mobile-muted" data-testid="pdf-ink-margin-remove-message">
-          {message}
+          {t(keys.ask, { list })}
         </p>
         <div className="mobile-row-actions m-pdf-ink-pages-dialog-actions">
           <Button
@@ -257,7 +282,7 @@ export function MarginRemoveDialog({ message, t, onConfirm, onCancel }: MarginRe
             onClick={onConfirm}
             data-testid="pdf-ink-margin-remove-confirm"
           >
-            {t('pdfInkPagesRemoveConfirm')}
+            {t(keys.confirm)}
           </Button>
         </div>
       </section>

@@ -6,6 +6,7 @@
  * Async display metadata (validated text bounds, ghost PNGs) is not an edit.
  */
 import type { EditSnapshot } from '../edit-state'
+import type { PageGeom } from '../../shared/page-geom'
 import { opUsage } from '../../shared/op-docs'
 
 export class GuidedError extends Error {}
@@ -33,6 +34,8 @@ export interface OpContext {
   /** savedAnnotKey → what holds that saved drawn annotation: a pending delete (or
       rewrite) or an in-place move (edit-state.ts savedAnnotsInUse); absent = none */
   savedAnnotsInUse?: ReadonlyMap<string, 'delete' | 'move'>
+  /** A page as shown now (pending rotation and margin included); absent or null = not known */
+  pageGeom?: (pageIndex: number) => PageGeom | null
 }
 
 export interface OpRecord {
@@ -46,6 +49,8 @@ export interface OpDef {
   additive?: boolean
   /** Throws GuidedError: what is wrong and what to do */
   validate(op: Op, ctx: OpContext): void
+  /** Adds to the planned op what apply needs from the context (apply sees only the state) */
+  stamp?(op: Op, ctx: OpContext): Op
   /** Context the ops after this one in the batch plan against (a page it deletes, an image it claims) */
   advance?(op: Op, ctx: OpContext): Partial<OpContext>
   apply(op: Op, state: EditSnapshot): Partial<EditSnapshot>
@@ -117,9 +122,10 @@ export function planEditOps(ops: Op[], ctx: OpContext, newId: () => string): Pla
       const def = lookup(raw.op)
       if (cur.readOnly) throw new GuidedError('The document is read-only; no edit can be applied')
       def.validate(raw, cur)
+      const known = def.stamp ? def.stamp(raw, cur) : raw
       const adv = def.advance?.(raw, cur)
       if (adv) cur = { ...cur, ...adv }
-      const op = def.additive && !raw.id ? { ...raw, id: newId() } : raw
+      const op = def.additive && !known.id ? { ...known, id: newId() } : known
       stamped.push(op)
       records.push(def.additive ? { op, created: [op.id as string] } : { op })
       for (const b of def.touches) touched.add(b)

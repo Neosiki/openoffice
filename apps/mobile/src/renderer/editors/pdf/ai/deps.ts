@@ -127,12 +127,14 @@ export function pendingSummaryOf(s: EditSnapshot): string {
   add(s.annotDeletes.length, 'annotation deletions')
   add(s.noteEdits.length, 'note edits')
   add(s.drawings.length, 'drawings')
+  add(s.annotMoves?.length ?? 0, 'moved handwriting and text boxes')
   add(s.formEdits.size, 'form field changes')
   add(s.formFields.length, 'new form fields (Form Design)')
   add(s.blankPages.length, 'blank pages added')
   add(s.formWidgetEdits.size, 'existing form field changes (Form Design)')
   add(s.rotations.size, 'page rotations')
   add(s.deleted.size, 'page deletions')
+  add(s.margins?.size ?? 0, 'page margin changes')
   if (s.order) parts.push('page order changed')
   if (s.metadata) parts.push('document properties changed')
   return parts.length > 0
@@ -248,8 +250,9 @@ export function createMobilePdfAiDeps(env: PdfAiEnv, options: MobilePdfDepsOptio
     gotoPage: (page) => {
       const index = page - 1
       if (edits().deleted.has(index)) return false
-      // pending blank pages are not drawn by the viewer yet; they are still valid targets
-      if (index < model().pages.length) env.viewer()?.scrollToPage(index)
+      // pages added while editing are on screen too, in their place
+      if (index < model().pages.length + edits().blankPages.length)
+        env.viewer()?.scrollToPage(index)
       return true
     },
     addMarkup: (type, pageIndex, rects, color) => {

@@ -148,6 +148,70 @@ describe('growPageMargin on the displayed side', () => {
   }
 })
 
+describe('the page-box edge named when the margin was added', () => {
+  const EDGES: Array<['x1' | 'y1' | 'x2' | 'y2', PdfBox]> = [
+    ['x1', [-100, 0, 600, 800]],
+    ['y1', [0, -100, 600, 800]],
+    ['x2', [0, 0, 700, 800]],
+    ['y2', [0, 0, 600, 900]],
+  ]
+  for (const rotation of [0, 90, 180, 270]) {
+    it(`grows that edge whatever the rotation is now (${rotation})`, async () => {
+      for (const [edge, expected] of EDGES) {
+        const doc = await load(await fixture({ rotation }))
+        const page = doc.getPage(0)
+        expect(applyPageMargin(page, { pageIndex: 0, side: 'right', amount: 100, edge })).toEqual({
+          ok: true,
+        })
+        expect(boxOf(page.node, 'MediaBox'), edge).toEqual(expected)
+        expect(removePageMargin(page)).toEqual({ ok: true })
+        expect(boxOf(page.node, 'MediaBox')).toEqual([0, 0, 600, 800])
+      }
+    })
+  }
+
+  it('refuses an unknown edge and leaves the page as it is', async () => {
+    const doc = await load(await fixture())
+    const page = doc.getPage(0)
+    for (const edge of ['left', 'toString'])
+      expect(() => growPageMargin(page, 'right', 10, edge as never)).toThrow()
+    expect(boxOf(page.node, 'MediaBox')).toEqual([0, 0, 600, 800])
+    expect(readOriginalBox(page)).toBeNull()
+  })
+})
+
+describe('a new margin in place of the saved one', () => {
+  it('takes the saved margin away first and records the first original box', async () => {
+    const doc = await load(await grownBytes(await fixture({ inherited: true }), 'right', 200))
+    const page = doc.getPage(0)
+    expect(
+      applyPageMargin(page, {
+        pageIndex: 0,
+        side: 'bottom',
+        amount: 400,
+        edge: 'y1',
+        removeSaved: true,
+      }),
+    ).toEqual({ ok: true })
+    expect(boxOf(page.node, 'MediaBox')).toEqual([0, -400, 600, 800])
+    expect(readOriginalBox(page)).toEqual({
+      mediaBox: [0, 0, 600, 800],
+      cropBox: null,
+      expanded: [0, -400, 600, 800],
+    })
+  })
+
+  it('changes nothing when the saved margin cannot be removed', async () => {
+    const doc = await load(await grownBytes(await fixture(), 'right', 200))
+    const page = doc.getPage(0)
+    page.setMediaBox(0, 0, 900, 800)
+    expect(
+      applyPageMargin(page, { pageIndex: 0, side: 'bottom', amount: 400, removeSaved: true }),
+    ).toEqual({ ok: false, reason: 'box-changed' })
+    expect(boxOf(page.node, 'MediaBox')).toEqual([0, 0, 900, 800])
+  })
+})
+
 describe('rotation sources', () => {
   it('follows a /Rotate inherited from /Pages', async () => {
     const doc = await load(await fixture({ inherited: true }))

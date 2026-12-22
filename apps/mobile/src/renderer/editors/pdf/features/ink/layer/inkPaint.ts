@@ -3,6 +3,8 @@
 // is a round dot, and the hand highlighter strokes once per stroke at its opacity, so a stroke
 // that crosses itself does not get darker (the canvas holding highlighters multiplies with the
 // page, see InkPageCanvas). The same picture the saved appearance draws (apps/pdf ink-annot.ts).
+// A saved shape moved in place keeps its look in the file, so its fill and arrow heads are painted
+// too, and a shape without a line gets none.
 import { isInkEngineReady } from '@genoffice/ink-engine'
 import { pdfToView, type PageGeom } from '../../../../../../../../pdf/src/renderer/annotations'
 import { cssRgb } from '../../../../../../../../pdf/src/renderer/DrawLayer'
@@ -30,6 +32,9 @@ export type InkPaintContext = Pick<
   | 'lineJoin'
   | 'globalAlpha'
   | 'globalCompositeOperation'
+  | 'fillText'
+  | 'font'
+  | 'textAlign'
 >
 
 /** Page view: PDF point → canvas CSS pixel. */
@@ -66,6 +71,16 @@ export function paintInkItem(ctx: InkPaintContext, view: InkPaintView, item: Ink
   ctx.save()
   if (item.opacity !== undefined && item.opacity < 1) ctx.globalAlpha = item.opacity
   if (item.tool === 'highlighter') ctx.globalCompositeOperation = 'multiply'
+  if (item.fill) {
+    ctx.beginPath()
+    trace(ctx, view, item.points, true)
+    ctx.fillStyle = cssRgb(item.fill)
+    ctx.fill()
+  }
+  if (item.unstroked) {
+    ctx.restore()
+    return
+  }
   ctx.beginPath()
   const dot = dotAt(item.points)
   let outline = item.outline
@@ -83,11 +98,25 @@ export function paintInkItem(ctx: InkPaintContext, view: InkPaintView, item: Ink
     ctx.fill()
   } else {
     trace(ctx, view, item.points, false)
+    for (const head of item.heads ?? []) trace(ctx, view, head, false)
     ctx.strokeStyle = color
     ctx.lineWidth = px
     ctx.lineCap = 'round'
     ctx.lineJoin = 'round'
     ctx.stroke()
+  }
+  if (item.label && item.points.length >= 4) {
+    // as the shape layer shows a measuring line (DrawPageLayer.tsx)
+    const [ax, ay] = pdfToView(view.geom, item.points[0]!, item.points[1]!)
+    const [bx, by] = pdfToView(view.geom, item.points[2]!, item.points[3]!)
+    ctx.font = `${Math.max(9, 9 * view.scale)}px sans-serif`
+    ctx.textAlign = 'center'
+    ctx.fillStyle = color
+    ctx.fillText(
+      item.label,
+      ((ax + bx) / 2) * view.scale,
+      ((ay + by) / 2) * view.scale - 6 * view.scale,
+    )
   }
   ctx.restore()
 }

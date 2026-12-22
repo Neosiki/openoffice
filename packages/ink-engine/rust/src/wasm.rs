@@ -7,7 +7,7 @@ use crate::group::{GroupOptions, GroupStroke, plan_groups};
 use crate::lasso::lasso_select;
 use crate::outline::{Tool, stroke_outline};
 use crate::shape::{ShapeOptions, recognize_shape, straight_line};
-use crate::simplify::simplify_indices;
+use crate::simplify::{simplify_indices, simplify_stroke};
 use crate::smooth::{SmoothedPoint, Smoother, Strength, smooth_stroke};
 use serde::de::DeserializeOwned;
 use wasm_bindgen::prelude::*;
@@ -24,6 +24,10 @@ fn parse<T: DeserializeOwned>(what: &str, json: &str) -> Result<T, JsValue> {
 
 fn strength(name: &str) -> Result<Strength, JsValue> {
     Strength::parse(name).ok_or_else(|| error("bad_input", format!("unknown strength {name:?}")))
+}
+
+fn tool(name: &str) -> Result<Tool, JsValue> {
+    Tool::parse(name).ok_or_else(|| error("bad_input", format!("unknown tool {name:?}")))
 }
 
 fn flat(points: Vec<SmoothedPoint>) -> Vec<f64> {
@@ -49,6 +53,7 @@ fn points(flat: &[f64]) -> Vec<Point> {
 #[wasm_bindgen]
 pub struct WasmSmoother {
     inner: Smoother,
+    replaced: usize,
 }
 
 #[wasm_bindgen]
@@ -57,6 +62,7 @@ impl WasmSmoother {
     pub fn new(strength_name: &str, units_per_px: f64) -> Result<WasmSmoother, JsValue> {
         Ok(Self {
             inner: Smoother::new(strength(strength_name)?, units_per_px),
+            replaced: 0,
         })
     }
 
@@ -69,7 +75,14 @@ impl WasmSmoother {
     }
 
     pub fn finish(&mut self, x: f64, y: f64, t: f64, pressure: f64) -> Vec<f64> {
-        flat(self.inner.finish(x, y, t, pressure))
+        let end = self.inner.finish(x, y, t, pressure);
+        self.replaced = end.replaced;
+        flat(end.points)
+    }
+
+    /// How many samples given out before the last `finish` replaced.
+    pub fn replaced(&self) -> usize {
+        self.replaced
     }
 
     pub fn predict(&mut self) -> Vec<f64> {
@@ -114,9 +127,7 @@ pub fn wasm_stroke_outline(
     tool_name: &str,
     use_pressure: bool,
 ) -> Result<WasmOutline, JsValue> {
-    let tool = Tool::parse(tool_name)
-        .ok_or_else(|| error("bad_input", format!("unknown tool {tool_name:?}")))?;
-    let outline = stroke_outline(&tuples::<3>(points), width, tool, use_pressure);
+    let outline = stroke_outline(&tuples::<3>(points), width, tool(tool_name)?, use_pressure);
     Ok(WasmOutline {
         polygon: outline.polygon.iter().flat_map(|p| [p.x, p.y]).collect(),
         widths: outline.widths,
@@ -134,6 +145,24 @@ pub fn wasm_simplify_indices(points: &[f64], stride: usize, epsilon: f64) -> Vec
         .into_iter()
         .map(|i| i as u32)
         .collect()
+}
+
+#[wasm_bindgen]
+pub fn wasm_simplify_stroke(
+    points: &[f64],
+    width: f64,
+    tool_name: &str,
+    use_pressure: bool,
+    epsilon: f64,
+) -> Result<Vec<u32>, JsValue> {
+    let kept = simplify_stroke(
+        &tuples::<3>(points),
+        width,
+        tool(tool_name)?,
+        use_pressure,
+        epsilon,
+    );
+    Ok(kept.into_iter().map(|i| i as u32).collect())
 }
 
 /// The recognised shape as JSON, or `null`.

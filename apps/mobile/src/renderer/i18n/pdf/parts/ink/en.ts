@@ -34,7 +34,6 @@ export const en = {
   pdfInkSmoothingMedium: 'Medium',
   pdfInkSmoothingHigh: 'High',
   pdfInkToolZoomWriting: 'Zoom writing',
-  pdfInkToolZoomWritingHint: 'Write in a magnified box on the page',
   pdfInkToolHandHighlighter: 'Hand highlighter',
   pdfInkToolTextHighlighter: 'Text highlighter',
   pdfInkToolEraser: 'Eraser',
@@ -52,4 +51,6 @@ export const en = {
   pdfInkHandHighlighterHint: 'Kept on this device',
   pdfInkSaveSkipped:
     'Some handwriting, text box or margin changes on page {pages} could not be saved.',
+  pdfInkEngineFailed:
+    'The handwriting engine could not be loaded, so that stroke was not kept. Try writing it again.',
 } as const satisfies Record<keyof typeof zh, string>
