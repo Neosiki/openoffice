@@ -59,6 +59,7 @@ export const zh = {
   voiceStaysIos: '关闭屏幕后录音仍会继续。划掉应用会结束录音。',
   voiceBrokeOffTitle: '录音中断了',
   voiceBrokeOffText: '到目前为止的声音已保留。',
+  voiceEndedDisk: '存储空间已满，录音已结束',
   voiceNoticeSwitched: '现在用另一个麦克风录音：{name}',
   voiceNoticeNoMicrophone: '没有可用的麦克风。连接麦克风后会继续录音。',
   voiceNoticeNotAllowed: 'GenOffice 不能使用麦克风。在手机设置中允许后会继续录音。',

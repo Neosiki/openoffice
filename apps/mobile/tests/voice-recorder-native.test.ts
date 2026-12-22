@@ -101,7 +101,38 @@ describe('voice notes in the Android project', () => {
     expect(begin.indexOf('settled(session)')).toBeLessThan(begin.indexOf('done(refusal)'))
   })
 
-  it('posts what still holds when the app is left, but not what was posted or seen', () => {
+  it('leaves the word of how a recording ended until the next one begins', () => {
+    const notices = kotlin('RecorderNotices')
+    const body = (of: string, name: string) =>
+      of.slice(of.indexOf(`fun ${name}(`)).match(/^[\s\S]*?\n {4,8}\}/)![0]
+    expect(body(notices, 'clearAlerts')).not.toContain('ENDED')
+    expect(body(notices, 'clearEnded')).toContain('cancel(ENDED, ID)')
+    // The app settles a recording that ended without it, and that takes only the others away.
+    expect(body(kotlin('RecorderLink'), 'settled')).toContain('.clearAlerts()')
+    const callers = readdirSync(join(ANDROID, 'src/main/java/com/ieumoffice/mobile/plugin/voice'))
+      .map((file) => file.replace('.kt', ''))
+      .flatMap(
+        (name) =>
+          kotlin(name)
+            .match(/\.clearEnded\(\)/g)
+            ?.map(() => name) ?? [],
+      )
+    expect(callers).toEqual(['VoiceRecorderService'])
+    expect(kotlin('VoiceRecorderService')).toMatch(
+      /fun run\(\) \{\s+\/\/ As long[\s\S]{0,500}?notices\.clearAlerts\(\)\s+notices\.clearEnded\(\)/,
+    )
+    // A person's own finish needs no reason. That word goes with the others, once the app has the
+    // recording: it would ask to save a note that is saved, or gone.
+    expect(body(notices, 'clearAlerts')).toContain('STOPPED, FINISHED)')
+    const ended = body(notices, 'ended')
+    expect(notices).toContain('post(if (reason == "person") FINISHED else ENDED, ')
+    // One that nobody finished is not said to be finished.
+    expect(ended).toMatch(/"disk" -> said\(R\.string\.ieum_voice_ended_disk,/)
+    expect(ended).toMatch(/"person" -> said\(R\.string\.ieum_voice_ended,/)
+    expect(ended).toMatch(/else -> said\(R\.string\.ieum_voice_open_app,/)
+  })
+
+  it('posts what still holds when the app is left, but not what was posted before', () => {
     const service = kotlin('VoiceRecorderService')
     expect(service).toMatch(
       /private fun appLeft\(\) \{\s+inFront = false[\s\S]*?hands\.post \{ running\.tellStanding\(\) \}/,
@@ -111,18 +142,21 @@ describe('voice notes in the Android project', () => {
     expect(service).toContain('override fun onTaskRemoved(rootIntent: Intent?) = appLeft()')
     expect(service).toContain('override fun onCallbackDied(callback: IVoiceWatcher) = appLeft()')
     expect(service).toContain(
-      'standing().filter { it.getString("type") !in known }.forEach(::alert)',
+      'standing().filter { it.getString("type") !in posted }.forEach(::alert)',
     )
-    expect(service).toContain('known.retainAll(types)')
+    expect(service).toContain('posted.retainAll(types)')
   })
 
-  it('names what the recording screen has shown alike on both phones, and keeps it from the core', () => {
+  it('takes a notice for posted on both phones only when it was, not when a screen showed it', () => {
     const swift = read(PLUGIN, 'ios/Voice/Sources/IeumVoice/VoiceRecorder.swift')
-    expect(read(PLUGIN, 'src/recorder.rs')).toContain('"type": "notices-seen", "notices": notices')
-    expect(kotlin('VoiceRecorderService')).toContain('const val NOTICES_SEEN = "notices-seen"')
-    expect(kotlin('VoiceRecorderService')).toMatch(/NOTICES_SEEN -> \{[^}]*\}\s+return\s+\}/)
-    expect(swift).toMatch(/case "notices-seen":[\s\S]*?known\.formUnion\([\s\S]*?return true/)
-    expect(swift).toContain('notices.filter { !known.contains(')
+    expect(swift).toContain('notices.filter { !posted.contains(')
+    expect(swift).toContain('posted.formIntersection(standing)')
+    // The one place that adds to it is the one that posts.
+    expect(swift.match(/posted\.(insert|formUnion)|posted = /g)).toEqual(['posted.insert'])
+    expect(swift).toMatch(/posted\.insert\(type\)\s+put\(type, type,/)
+    const service = kotlin('VoiceRecorderService')
+    expect(service.match(/posted(\.add| \+=)/g)).toEqual(['posted +='])
+    expect(service).toMatch(/posted \+= notice\.getString\("type"\)\s+notices\.alert\(notice\)/)
   })
 
   it('opens sound files away from the app and the recorder', () => {
@@ -276,6 +310,33 @@ describe('voice notes in the iPhone project', () => {
     infoPlist().write()
     applyIosConfig(made)
     expect(without()).toEqual(TODAY)
+  })
+
+  it('says that a recording is finished only when a person finished it', () => {
+    const swift = read(VOICE, 'Sources/IeumVoice/VoiceRecorder.swift')
+    const over = swift.slice(
+      swift.indexOf('private func over('),
+      swift.indexOf('private func listen('),
+    )
+    expect(over).toMatch(/case "disk": put\("ended", "ended-disk"\)/)
+    expect(over).toMatch(/case "person": put\("ended", "ended"\)/)
+    // The words of Android: the title says that it stopped, the text that nothing is lost.
+    expect(over).toMatch(
+      /default:[\s\S]*?VoiceNote\(\s*title: texts\("open-app"\), text: texts\("ended-disk-text"\)/,
+    )
+    expect(over.match(/"ended"\)/g)).toHaveLength(1)
+  })
+
+  it('keeps in front only the notification that a recording ended by itself, and only in the list', () => {
+    const plugin = read(PLUGIN, 'ios/Sources/IeumVoicePlugin.swift')
+    const present = plugin.slice(plugin.indexOf('willPresent notification'))
+    expect(present).toMatch(
+      /let ended = notification\.request\.identifier == SystemBoard\.prefix \+ "ended"\s+completionHandler\(ended \? \[\.list\] : \[\]\)/,
+    )
+    // The name it is put up under.
+    expect(read(VOICE, 'Sources/IeumVoice/VoiceBoard.swift')).toContain(
+      'let id = Self.prefix + key',
+    )
   })
 
   it('compiles them into no other build', () => {

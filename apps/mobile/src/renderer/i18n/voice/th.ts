@@ -60,6 +60,7 @@ export const th = {
   voiceStaysIos: 'ปิดหน้าจอแล้วก็ยังอัดเสียงต่อ หากปัดแอปทิ้ง การอัดเสียงจะจบลง',
   voiceBrokeOffTitle: 'การอัดเสียงขาดช่วง',
   voiceBrokeOffText: 'เสียงจนถึงตอนนี้ยังอยู่',
+  voiceEndedDisk: 'การอัดเสียงจบแล้ว: พื้นที่หมด',
   voiceNoticeSwitched: 'กำลังอัดเสียงด้วยไมโครโฟนอื่น: {name}',
   voiceNoticeNoMicrophone: 'ไม่มีไมโครโฟนที่ใช้งานได้ การอัดเสียงจะทำต่อเมื่อคุณต่อไมโครโฟน',
   voiceNoticeNotAllowed:

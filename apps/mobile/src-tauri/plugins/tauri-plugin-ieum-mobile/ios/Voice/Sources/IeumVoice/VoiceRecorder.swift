@@ -60,9 +60,8 @@ final class VoiceRecorder {
     private var alone = false
     /// The notices that hold now, as the core lists them.
     private var notices: [Json] = []
-    /// Those of them that need no notification any more: one was posted, or the person saw them on the
-    /// recording screen. Forgotten once they are no longer true.
-    private var known: Set<String> = []
+    /// Those of them that were posted. Forgotten once they are no longer true.
+    private var posted: Set<String> = []
 
     /// The screen ended it, so no notification has to say so.
     var endedByScreen = false
@@ -141,17 +140,10 @@ final class VoiceRecorder {
     }
 
     func send(_ event: String) -> Bool {
-        let told = VoiceJson.read(event)
-        switch told?["type"] as? String {
-        case "notices-seen":
-            // For this class only: the core knows nothing of screens.
-            let seen = told?["notices"] as? [String] ?? []
-            known.formUnion(seen.filter { $0 != "open-app" })
-            return true
-        case "finish", "discard-and-finish":
+        if let type = VoiceJson.read(event)?["type"] as? String,
+            type == "finish" || type == "discard-and-finish"
+        {
             endedByScreen = true
-        default:
-            break
         }
         return core.pass(event)
     }
@@ -162,9 +154,10 @@ final class VoiceRecorder {
         self.inFront = inFront
         guard inFront else {
             if seeking.value { seek(anew: true) }
-            // What still holds goes on being true when nobody looks at it any more. Said once, and not
-            // each time the app is left.
-            return notices.filter { !known.contains($0["type"] as? String ?? "") }.forEach(alert)
+            // What still holds goes on being true when nobody looks at it any more, also what the
+            // recording screen showed: it may have been lit with nobody there. Said once, and not each
+            // time the app is left.
+            return notices.filter { !posted.contains($0["type"] as? String ?? "") }.forEach(alert)
         }
         if alone {
             // Not while the app is in the background: if the sound broke off over it, it could not be
@@ -205,7 +198,7 @@ final class VoiceRecorder {
             if changed { push() }
             notices = status["notices"] as? [Json] ?? []
             let standing = Set(notices.compactMap { $0["type"] as? String })
-            known.formIntersection(standing)
+            posted.formIntersection(standing)
             board.take(Self.standing.filter { !standing.contains($0) })
             told(line)
         case "notify":
@@ -349,7 +342,15 @@ final class VoiceRecorder {
         settle()
         board.take(Self.alerts + ["stopped"])
         if !endedByScreen {
-            put("ended", line["reason"] as? String == "disk" ? "ended-disk" : "ended")
+            switch line["reason"] as? String {
+            case "disk": put("ended", "ended-disk")
+            case "person": put("ended", "ended")
+            default:
+                // The recorder gave up: nobody finished it. The words Android has for it.
+                let note = VoiceNote(
+                    title: texts("open-app"), text: texts("ended-disk-text"), loud: true)
+                board.put("ended", note, after: 0, session: session)
+            }
         }
         told(line)
     }
@@ -530,11 +531,11 @@ final class VoiceRecorder {
         guard let type = notice["type"] as? String, Self.alerts.contains(type) else { return }
         let length = (notice["lengthMs"] as? NSNumber)?.int64Value ?? 0
         let name = (notice["device"] as? Json)?["name"] as? String
-        // There is one notification for this, whoever finds out. It is never taken for known: with the
+        // There is one notification for this, whoever finds out. It is never taken for posted: with the
         // app in the background nothing is recorded until the person opens it again.
         if type == "open-app" { return call() }
         if type == "no-sound", seeking.value { return }
-        known.insert(type)
+        posted.insert(type)
         put(type, type, name ?? texts.length(length))
     }
 

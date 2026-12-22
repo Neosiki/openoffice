@@ -59,6 +59,7 @@ export const zhTW = {
   voiceStaysIos: '關閉螢幕後錄音仍會繼續。滑掉 App 會結束錄音。',
   voiceBrokeOffTitle: '錄音中斷了',
   voiceBrokeOffText: '到目前為止的聲音已保留。',
+  voiceEndedDisk: '儲存空間已滿，錄音已結束',
   voiceNoticeSwitched: '現在用另一個麥克風錄音：{name}',
   voiceNoticeNoMicrophone: '沒有可用的麥克風。接上麥克風後會繼續錄音。',
   voiceNoticeNotAllowed: 'GenOffice 無法使用麥克風。在手機設定中允許後會繼續錄音。',

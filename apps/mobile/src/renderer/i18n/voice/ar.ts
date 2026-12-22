@@ -62,6 +62,7 @@ export const ar = {
   voiceStaysIos: 'يستمر التسجيل والشاشة مطفأة. إغلاق التطبيق بالسحب ينهيه.',
   voiceBrokeOffTitle: 'انقطع التسجيل',
   voiceBrokeOffText: 'الصوت حتى الآن محفوظ.',
+  voiceEndedDisk: 'انتهى التسجيل: نفدت المساحة',
   voiceNoticeSwitched: 'يجري التسجيل الآن بميكروفون آخر: {name}',
   voiceNoticeNoMicrophone: 'لا يعمل أي ميكروفون. يتابع التسجيل عندما توصل ميكروفونًا.',
   voiceNoticeNotAllowed:

@@ -31,7 +31,7 @@ export default function VoiceNotices({
       clearTimeout(timer)
       if (document.visibilityState === 'hidden') return
       // The settings cover it without closing it.
-      if (desk.hasScreen && screen === 'editor') desk.sawStanding()
+      if (desk.hasScreen && screen === 'editor') desk.shownStanding()
       const wait = until.current - performance.now()
       if (wait > 0) {
         timer = setTimeout(look, wait)

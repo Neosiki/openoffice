@@ -59,6 +59,7 @@ export const he = {
   voiceStaysIos: 'ההקלטה נמשכת גם כשהמסך כבוי. סגירת האפליקציה בהחלקה מסיימת אותה.',
   voiceBrokeOffTitle: 'ההקלטה נקטעה',
   voiceBrokeOffText: 'הקול עד כה נשמר.',
+  voiceEndedDisk: 'ההקלטה הסתיימה: נגמר המקום',
   voiceNoticeSwitched: 'ההקלטה ממשיכה במיקרופון אחר: {name}',
   voiceNoticeNoMicrophone: 'אין מיקרופון פעיל. ההקלטה תימשך כשתחברו מיקרופון.',
   voiceNoticeNotAllowed:

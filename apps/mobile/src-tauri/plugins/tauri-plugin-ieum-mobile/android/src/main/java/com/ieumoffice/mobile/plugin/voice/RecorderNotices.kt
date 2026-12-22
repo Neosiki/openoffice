@@ -124,7 +124,16 @@ internal class RecorderNotices(private val context: Context, language: String?) 
     }
 
     fun clearAlerts() {
-        for (type in STANDING + listOf("switched", STOPPED, ENDED)) manager?.cancel(type, ID)
+        for (type in STANDING + listOf("switched", STOPPED, FINISHED)) manager?.cancel(type, ID)
+    }
+
+    /**
+     * For the next recording only. Until then the word that a recording ended by itself stays, also
+     * when the app opens or takes the recording in, because the app says why for a few seconds
+     * only, and not at all when it was not there.
+     */
+    fun clearEnded() {
+        manager?.cancel(ENDED, ID)
     }
 
     /** The recorder is gone and may not start again by itself. Tapping opens the app, which does. */
@@ -139,10 +148,13 @@ internal class RecorderNotices(private val context: Context, language: String?) 
 
     /** The recording ended and no screen saw it. */
     fun ended(reason: String) {
-        val disk = reason == "disk"
-        val title = if (disk) R.string.ieum_voice_ended_disk else R.string.ieum_voice_ended
-        val text = if (disk) R.string.ieum_voice_ended_disk_text else R.string.ieum_voice_ended_text
-        post(ENDED, alerting(title, texts.getString(text), null))
+        val (title, text) = when (reason) {
+            "disk" -> said(R.string.ieum_voice_ended_disk, R.string.ieum_voice_ended_disk_text)
+            "person" -> said(R.string.ieum_voice_ended, R.string.ieum_voice_ended_text)
+            // The system ended it, or the recorder gave up: nobody finished it.
+            else -> said(R.string.ieum_voice_open_app, R.string.ieum_voice_ended_disk_text)
+        }
+        post(if (reason == "person") FINISHED else ENDED, alerting(title, text, null))
     }
 
     private fun said(title: Int, text: Int) = title to texts.getString(text)
@@ -226,6 +238,11 @@ internal class RecorderNotices(private val context: Context, language: String?) 
         private const val RECORDING = "voice-recording"
         private const val ALERTS = "voice-alerts"
         private const val STOPPED = "stopped"
+
+        /** A person finished it, and the app has only to take it in. */
+        private const val FINISHED = "finished"
+
+        /** It ended by itself. */
         private const val ENDED = "ended"
 
         /** Notices the core lists in its status for as long as they are true. */

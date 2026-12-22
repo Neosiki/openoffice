@@ -67,9 +67,9 @@ pub struct BeginRecording {
     pub resume: bool,
 }
 
-/// What a person can ask of a running recording, and what the recorder has to know of the screens.
-/// The core knows more events; those are for the system's side only.
-#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+/// What a person can ask of a running recording. The core knows more events; those are for the
+/// system's side only.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
 #[serde(
     tag = "type",
     rename_all = "kebab-case",
@@ -86,15 +86,10 @@ pub enum RecorderRequest {
     DiscardAndFinish {
         confirm_from_ms: u64,
     },
-    /// The recording screen has shown notices of these types, so leaving the app need not post them.
-    /// The recorder keeps it to itself: it is no event of the core.
-    NoticesSeen {
-        notices: Vec<String>,
-    },
 }
 
 impl RecorderRequest {
-    /// As the recorder takes it.
+    /// The core's event.
     pub fn event(self) -> Value {
         match self {
             Self::Pause => json!({ "type": "pause" }),
@@ -105,9 +100,6 @@ impl RecorderRequest {
             }
             Self::DiscardAndFinish { confirm_from_ms } => {
                 json!({ "type": "discard-and-finish", "confirmFromMs": confirm_from_ms })
-            }
-            Self::NoticesSeen { notices } => {
-                json!({ "type": "notices-seen", "notices": notices })
             }
         }
     }

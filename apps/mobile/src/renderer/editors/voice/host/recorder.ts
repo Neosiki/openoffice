@@ -6,6 +6,7 @@
 import { newId, type FolderNote, type NoteItem } from '@genoffice/voice-note'
 import {
   VoiceRefusal,
+  type RecorderNews,
   type RecorderNotice,
   type RecorderRequest,
   type RecorderState,
@@ -53,9 +54,7 @@ export class RecordingDesk {
   /** [Discard what followed]: marks and memos after this time go as well. */
   private cutAtMs: number | null = null
   /** What the recorder has told and nobody has shown yet, the latest of each kind. */
-  private readonly untold = new Map<RecorderNotice['type'], RecorderNotice>()
-  /** What the recorder knows to have been seen. */
-  private seen: readonly RecorderNotice['type'][] = []
+  private readonly untold = new Map<RecorderNews['type'], RecorderNews>()
   private screens = 0
 
   constructor(
@@ -138,9 +137,17 @@ export class RecordingDesk {
     this.hasAnswered()
     // Taken by asking, so this is the one place that sees them (`nextNotice`).
     for (const news of recorder.available ? recorder.news : []) {
-      if (news.type === 'finished') continue
+      if (news.type === 'finished') {
+        // What came before it was about the recording that is over.
+        this.untold.clear()
+        if (news.reason === 'person') continue
+      }
       this.untold.delete(news.type)
       this.untold.set(news.type, news)
+    }
+    // One that broke off tells no end.
+    if (live === null) {
+      for (const type of this.untold.keys()) if (type !== 'finished') this.untold.delete(type)
     }
     const left = before !== null && before !== session
     if (left) await this.keepAfterEnd(before)
@@ -164,24 +171,26 @@ export class RecordingDesk {
     return this.screens > 0
   }
 
-  /** The oldest notice that nobody has shown and that still holds. Whoever asks shows it. */
-  nextNotice(): RecorderNotice | null {
+  /**
+   * The oldest notice that nobody has shown and that still holds, or that a recording ended without
+   * anybody asking for it. Whoever asks shows it.
+   */
+  nextNotice(): RecorderNews | null {
     for (const [type, notice] of this.untold) {
       this.untold.delete(type)
-      // A change of microphone is told, and does not stand.
-      if (type === 'switched' || this.standing.includes(type)) return notice
+      // A change of microphone and an end are told, and do not stand.
+      if (type === 'switched' || type === 'finished') return notice
+      if (this.standing.includes(type)) return notice
     }
     return null
   }
 
-  /** The person sees the recording screen, and with it all that stands now. */
-  sawStanding(): void {
-    const { standing } = this
-    for (const type of standing) this.untold.delete(type)
-    const isNews = standing.some((type) => !this.seen.includes(type))
-    this.seen = standing
-    if (!isNews) return
-    this.bridge.send({ type: 'notices-seen', notices: standing }).catch(() => (this.seen = []))
+  /**
+   * The recording screen is lit, and with it all that stands now: no toast says it again. Whether
+   * somebody looks at it nobody knows, so the recorder still posts it when the app is left.
+   */
+  shownStanding(): void {
+    for (const type of this.standing) this.untold.delete(type)
   }
 
   private get standing(): readonly RecorderNotice['type'][] {

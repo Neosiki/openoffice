@@ -61,6 +61,7 @@ export const tr = {
   voiceStaysIos: 'Ekran kapalıyken kayıt sürer. Uygulamayı kaydırıp kapatmak kaydı bitirir.',
   voiceBrokeOffTitle: 'Kayıt kesildi',
   voiceBrokeOffText: 'Şimdiye kadarki ses duruyor.',
+  voiceEndedDisk: 'Kayıt bitti: yer kalmadı',
   voiceNoticeSwitched: 'Artık başka bir mikrofonla kaydediliyor: {name}',
   voiceNoticeNoMicrophone: 'Çalışan mikrofon yok. Bir mikrofon bağladığınızda kayıt sürer.',
   voiceNoticeNotAllowed:

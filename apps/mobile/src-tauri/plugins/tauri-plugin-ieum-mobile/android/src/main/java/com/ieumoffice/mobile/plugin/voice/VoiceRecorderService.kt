@@ -181,16 +181,7 @@ class VoiceRecorderService : Service() {
 
         override fun send(event: String) {
             val running = recording ?: return
-            val told = JSONObject(event)
-            when (told.optString("type")) {
-                // For this class only: the core knows nothing of screens.
-                NOTICES_SEEN -> {
-                    val types = told.getJSONArray("notices")
-                    hands.post { running.seen((0 until types.length()).map(types::getString)) }
-                    return
-                }
-                in ENDS -> running.endedByScreen = true
-            }
+            if (JSONObject(event).optString("type") in ENDS) running.endedByScreen = true
             running.send(event)
         }
 
@@ -229,11 +220,8 @@ class VoiceRecorderService : Service() {
         @Volatile private var status: JSONObject? = null
         @Volatile private var statusAt = System.currentTimeMillis()
 
-        /**
-         * The standing notices that need no notification any more: one was posted, or the person saw
-         * them on the recording screen. Forgotten once they are no longer true.
-         */
-        private val known = mutableSetOf<String>()
+        /** The standing notices that were posted. Forgotten once they are no longer true. */
+        private val posted = mutableSetOf<String>()
         private val microphones = LinkedHashMap<Long, Microphone>()
 
         /** Why the system has the microphone, as it was last told to the core. */
@@ -272,6 +260,7 @@ class VoiceRecorderService : Service() {
             hands.post {
                 // Also the one that said the recording had stopped.
                 notices.clearAlerts()
+                notices.clearEnded()
                 tellDevices()
                 audio.registerAudioDeviceCallback(devices, hands)
                 look.run()
@@ -300,7 +289,7 @@ class VoiceRecorderService : Service() {
                     statusAt = System.currentTimeMillis()
                     show()
                     val types = standing().map { it.getString("type") }.toSet()
-                    known.retainAll(types)
+                    posted.retainAll(types)
                     notices.keepAlerts(types)
                     tellWatchers(line)
                 }
@@ -323,19 +312,17 @@ class VoiceRecorderService : Service() {
         }
 
         private fun alert(notice: JSONObject) {
-            known += notice.getString("type")
+            posted += notice.getString("type")
             notices.alert(notice)
         }
 
-        /** The app was left: what still holds goes on being true when nobody looks at it any more. */
+        /**
+         * The app was left: what still holds goes on being true when nobody looks at it any more. Also
+         * what the recording screen showed: it may have been lit with nobody there.
+         */
         fun tellStanding() {
             if (inFront || recording !== this) return
-            standing().filter { it.getString("type") !in known }.forEach(::alert)
-        }
-
-        /** The recording screen has shown these. */
-        fun seen(types: List<String>) {
-            known += types
+            standing().filter { it.getString("type") !in posted }.forEach(::alert)
         }
 
         private fun open(told: JSONObject) {
@@ -430,7 +417,6 @@ class VoiceRecorderService : Service() {
         private const val SYSTEM_ENDING = """{"type":"system-ending"}"""
         private const val INTERRUPTION_ENDED = """{"type":"interruption-ended"}"""
         private const val APP_CAME = """{"type":"app-came"}"""
-        private const val NOTICES_SEEN = "notices-seen"
         private val ENDS = setOf("finish", "discard-and-finish")
         private val CALLS = setOf(
             AudioManager.MODE_RINGTONE,

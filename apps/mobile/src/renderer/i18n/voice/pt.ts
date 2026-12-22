@@ -64,6 +64,7 @@ export const pt = {
     'A gravação continua com a tela apagada. Fechar o app deslizando encerra a gravação.',
   voiceBrokeOffTitle: 'A gravação foi interrompida',
   voiceBrokeOffText: 'O som até aqui foi mantido.',
+  voiceEndedDisk: 'Gravação encerrada: sem espaço',
   voiceNoticeSwitched: 'Gravando agora com outro microfone: {name}',
   voiceNoticeNoMicrophone:
     'Nenhum microfone funciona. A gravação continua quando você conectar um.',

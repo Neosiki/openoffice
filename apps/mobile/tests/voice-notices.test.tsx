@@ -28,13 +28,10 @@ afterEach(() => {
 
 const NO_SOUND = '마이크에서 소리가 들어오지 않습니다.'
 const DISK_LOW = '저장 공간이 거의 찼습니다.'
+const DISK_FULL = '저장 공간이 다 차서 녹음을 마쳤습니다'
+const BROKE_OFF = '녹음이 끊겼습니다'
 const toast = () => byId('mobile-toast')?.textContent ?? ''
 const tell = (notice: RecorderNotice) => act(async () => phone.notify(notice))
-const seen = () =>
-  command('mobile_voice_send')
-    .map(({ args }) => args.request as { type: string; notices?: string[] })
-    .filter(({ type }) => type === 'notices-seen')
-    .map(({ notices }) => notices)
 const systemBack = () =>
   act(async () => void (window as unknown as Record<string, () => boolean>)[SYSTEM_BACK]!())
 const turn = async (visibility: 'visible' | 'hidden') => {
@@ -76,8 +73,6 @@ describe('a notice of the recorder', () => {
     await act(async () => phone.record(9_000))
     await settle(300)
     expect(toast()).toBe('')
-    // Whoever leaves the app now has not seen them on the recording screen.
-    expect(seen()).toEqual([])
   })
 
   it('stands on the home as long as it is true', async () => {
@@ -90,7 +85,7 @@ describe('a notice of the recorder', () => {
     await until(() => !line().includes(NO_SOUND))
   })
 
-  it('is no toast on the recording screen, which tells the recorder that it was seen', async () => {
+  it('is no toast on the recording screen, but the recorder is not told that anybody saw it', async () => {
     await openApp()
     await record(5_000)
     await tell({ type: 'no-sound' })
@@ -98,10 +93,10 @@ describe('a notice of the recorder', () => {
     await act(async () => phone.record(6_000))
     await settle(300)
     expect(toast()).toBe('')
-    expect(seen()).toEqual([['no-sound']])
+    // The phone may lie on a table with this screen lit. The recorder posts it when the app is left.
+    expect(command('mobile_voice_send')).toEqual([])
     await tell({ type: 'disk-low' })
-    await until(() => seen().length === 2)
-    expect(seen()[1]).toEqual(['no-sound', 'disk-low'])
+    await until(() => text().includes(DISK_LOW))
     // Nor does it come after the person has gone on to another screen.
     await systemBack()
     await until(() => byId('voice-home-recording'))
@@ -116,6 +111,80 @@ describe('a notice of the recorder', () => {
     await until(() => toast().includes('다른 마이크로 녹음합니다: 이어폰'))
   })
 
+  it('is not told any more once its recording is over', async () => {
+    const switched = { type: 'switched', device: { id: 'headset', name: '이어폰' } } as const
+    await recordAndLeave()
+    for (const end of ['finish', 'breakOff'] as const) {
+      // The earphones run out while the app is behind, and [Finish] in the notification ends it.
+      await turn('hidden')
+      await tell(switched)
+      await settle(100)
+      await act(async () => phone[end]())
+      await until(() => !byId('voice-home-recording'))
+      await turn('visible')
+      await settle(300)
+      expect(toast(), end).toBe('')
+      if (end === 'finish') {
+        await record(5_000)
+        await systemBack()
+        await until(() => byId('voice-home-recording'))
+        expect(toast()).toBe('')
+      }
+    }
+  })
+
+  it('is told of the recording that runs, not of one that ended before it', async () => {
+    await recordAndLeave()
+    await turn('hidden')
+    await act(async () => {
+      // Both come with one answer: the end of the last one, and what this one has to tell.
+      phone.news.push({ type: 'switched', device: { id: 'headset', name: '이어폰' } })
+      phone.news.push({ type: 'finished', reason: 'person', complete: true })
+      phone.notify({ type: 'no-sound' })
+    })
+    await settle(100)
+    await turn('visible')
+    await until(() => toast() !== '')
+    expect(toast()).toContain(NO_SOUND)
+  })
+
+  it.each(['android', 'ios'] as const)('says once why a recording ended (%s)', async (platform) => {
+    phone.platform = platform
+    await recordAndLeave()
+    // The warning is about a recording that is over now.
+    await turn('hidden')
+    await tell({ type: 'disk-low' })
+    await act(async () => phone.finish('disk'))
+    await until(() => !byId('voice-home-recording'))
+    await settle(300)
+    expect(toast()).toBe('')
+    await turn('visible')
+    await until(() => toast() === DISK_FULL)
+    await until(() => toast() === '')
+    await turn('hidden')
+    await turn('visible')
+    await settle(1_300)
+    expect(toast()).toBe('')
+  })
+
+  it('says it on the recording screen too, where the question to save it is', async () => {
+    await openApp()
+    for (const [reason, said] of [
+      ['disk', DISK_FULL],
+      ['other', BROKE_OFF],
+      ['system', BROKE_OFF],
+    ] as const) {
+      await record(5_000)
+      await act(async () => phone.finish(reason))
+      await until(() => byId('voice-settle'))
+      await until(() => toast() === said)
+      await press('voice-settle-later')
+      await press('editor-back-btn')
+      await until(() => byId('mobile-home-screen'))
+      await until(() => toast() === '')
+    }
+  })
+
   it('waits while nobody sees the app, and then comes only if it still holds', async () => {
     await recordAndLeave()
     await turn('hidden')
@@ -127,17 +196,5 @@ describe('a notice of the recorder', () => {
     await settle()
     await turn('visible')
     await until(() => toast().includes(DISK_LOW))
-    expect(seen()).toEqual([])
-  })
-
-  it('does not count as seen while the app is not in front', async () => {
-    await openApp()
-    await record(5_000)
-    await turn('hidden')
-    await tell({ type: 'no-sound' })
-    await settle(300)
-    expect(seen()).toEqual([])
-    await turn('visible')
-    await until(() => seen().length === 1)
   })
 })
