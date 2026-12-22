@@ -44,6 +44,7 @@ import {
   readSlideTransitionXml,
   removeSlideBackgroundXml,
   topLevelChildren,
+  tryPatchElementXfrm,
   type FillPatch,
   type GradientFillPatch,
   type SlideTransitionKind,
@@ -75,6 +76,7 @@ import type {
   TextElement,
   ChartElement,
   GroupElement,
+  Transform,
   Stroke,
   ShadowEffect,
   GlowEffect,
@@ -2463,15 +2465,12 @@ function connectionSiteLocal(el: SlideElement, idx: number): { u: number; v: num
   return { u: 0.5, v: 0.5 }
 }
 
-/** Connection point in slide space: site mirrored by the shape flips, then rotated about the box centre. */
-function connectionPoint(el: SlideElement, idx: number): { x: number; y: number } {
-  const t = el.transform
-  const o = t.offset
-  const site = connectionSiteLocal(el, idx)
-  const dx = ((t.flipH ? 1 - site.u : site.u) - 0.5) * o.cx
-  const dy = ((t.flipV ? 1 - site.v : site.v) - 0.5) * o.cy
-  const cxx = o.x + o.cx / 2
-  const cyy = o.y + o.cy / 2
+/** A point of a box's own frame after the box's flips, then its rotation, both about its centre. */
+function turnWithBox(t: Transform, p: { x: number; y: number }): { x: number; y: number } {
+  const cxx = t.offset.x + t.offset.cx / 2
+  const cyy = t.offset.y + t.offset.cy / 2
+  const dx = t.flipH ? cxx - p.x : p.x - cxx
+  const dy = t.flipV ? cyy - p.y : p.y - cyy
   const rad = ((t.rot ?? 0) / 60000) * (Math.PI / 180)
   if (rad === 0) return { x: cxx + dx, y: cyy + dy }
   const cos = Math.cos(rad)
@@ -2479,40 +2478,109 @@ function connectionPoint(el: SlideElement, idx: number): { x: number; y: number 
   return { x: cxx + dx * cos - dy * sin, y: cyy + dx * sin + dy * cos }
 }
 
+/** An element a connector can attach to, with its frame mapped out of any enclosing groups. */
+interface ConnectionTarget {
+  el: SlideElement
+  /** Frame scaled into the enclosing groups' extents, before those groups' own flip/rotation */
+  frame: Transform
+  /** Enclosing group frames, innermost first */
+  groups: Transform[]
+  /** The element itself or an enclosing group is in the moved set */
+  moved: boolean
+}
+
+/**
+ * Child frame → the group's parent space (chOff/chExt mapping only). The connector has to
+ * end where the shape is drawn, so this mirrors the renderer (pptx-render buildGroup and
+ * placeTransform) rule for rule, per axis:
+ * - A missing or zero chExt falls back to the group's own ext, hence `||` and not `??`.
+ *   That is 1:1 for a slide-level group, and the outer scale for a group nested in a
+ *   scaled one, where `??` would give 1:1 and leave the drawn shape.
+ * - A negative chExt (broken file) is 1:1; a zero group ext with a real chExt collapses
+ *   the child onto the group's origin.
+ * - A child on a quarter turn in a non-uniformly scaled group swaps the two factors. Any
+ *   other angle scales the unrotated box and then turns it. That is the renderer's
+ *   approximation, not an exact affine map (which would shear the shape).
+ */
+function groupChildFrame(grp: GroupElement, grpFrame: Transform, child: Transform): Transform {
+  const g = grpFrame.offset
+  const own = grp.transform.offset
+  const ch = grp.childOffset
+  const chCx = ch?.cx || own.cx
+  const chCy = ch?.cy || own.cy
+  const sx = chCx > 0 ? g.cx / chCx : 1
+  const sy = chCy > 0 ? g.cy / chCy : 1
+  const o = child.offset
+  const deg = ((((child.rot ?? 0) / 60000) % 180) + 180) % 180
+  const quarter = sx !== sy && Math.abs(deg - 90) < 0.5
+  const cx = o.cx * (quarter ? sy : sx)
+  const cy = o.cy * (quarter ? sx : sy)
+  return {
+    ...child,
+    offset: {
+      x: g.x + (o.x + o.cx / 2 - (ch?.x ?? own.x)) * sx - cx / 2,
+      y: g.y + (o.y + o.cy / 2 - (ch?.y ?? own.y)) * sy - cy / 2,
+      cx,
+      cy,
+    },
+  }
+}
+
+/** cNvPr id → attachable element, group descendants included (a top-level element wins a duplicate id). */
+function connectionTargets(slide: Slide, movedIds: string[]): Map<number, ConnectionTarget> {
+  const movedSet = new Set(movedIds)
+  const out = new Map<number, ConnectionTarget>()
+  const visit = (el: SlideElement, frame: Transform, groups: Transform[], inMoved: boolean) => {
+    const moved = inMoved || movedSet.has(el.id)
+    // Group children carry no bytes of their own; their id is on nvId
+    const spid = groups.length ? (el.nvId != null ? Number(el.nvId) : null) : elementSpid(el)
+    if (spid != null && (!groups.length || !out.has(spid)))
+      out.set(spid, { el, frame, groups, moved })
+    if (el.type !== 'group') return
+    for (const child of el.children)
+      visit(child, groupChildFrame(el, frame, child.transform), [frame, ...groups], moved)
+  }
+  for (const el of slide.elements) visit(el, el.transform, [], false)
+  return out
+}
+
+/** Connection point in slide space: the site turned with its shape, then with each enclosing group. */
+function connectionPoint(target: ConnectionTarget, idx: number): { x: number; y: number } {
+  const o = target.frame.offset
+  const site = connectionSiteLocal(target.el, idx)
+  const p = { x: o.x + site.u * o.cx, y: o.y + site.v * o.cy }
+  return [target.frame, ...target.groups].reduce((q, t) => turnWithBox(t, q), p)
+}
+
 /**
  * Re-lay connectors after connected shapes move: the geometry box = the bounding
  * box of the two endpoints, direction expressed via flip (exact for straight
  * connectors; elbow connectors approximated by the same bounding box). An
- * unattached end keeps its current endpoint. Returns the number of connectors
- * updated (>0 means each is flagged dirtyTransform).
+ * unattached end keeps its current endpoint. Connectors may attach to shapes inside
+ * groups: moving a group moves its descendants, and movedIds may name a group child.
+ * Only slide-level connectors are re-laid, not ones that sit inside a group.
+ * Returns the number of connectors updated (>0 means each is flagged dirtyTransform).
  */
 export function updateConnectorsForMoved(slide: Slide, movedIds: string[]): number {
-  const movedSpids = new Set<number>()
-  for (const id of movedIds) {
-    const el = slide.elements.find((e) => e.id === id)
-    const spid = el ? elementSpid(el) : null
-    if (spid != null) movedSpids.add(spid)
-  }
-  if (!movedSpids.size) return 0
-  const bySpid = new Map<number, SlideElement>()
-  for (const e of slide.elements) {
-    const spid = elementSpid(e)
-    if (spid != null) bySpid.set(spid, e)
-  }
+  if (!slide.elements.some((e) => e.connection)) return 0
+  const targets = connectionTargets(slide, movedIds)
   let n = 0
   for (const el of slide.elements) {
     const cxn = el.connection
     if (!cxn) continue
-    if (!((cxn.start && movedSpids.has(cxn.start.id)) || (cxn.end && movedSpids.has(cxn.end.id))))
-      continue
+    const stTarget = cxn.start ? targets.get(cxn.start.id) : undefined
+    const endTarget = cxn.end ? targets.get(cxn.end.id) : undefined
+    if (!stTarget?.moved && !endTarget?.moved) continue
     const t = el.transform
     const o = t.offset
     const curStart = { x: t.flipH ? o.x + o.cx : o.x, y: t.flipV ? o.y + o.cy : o.y }
     const curEnd = { x: t.flipH ? o.x : o.x + o.cx, y: t.flipV ? o.y : o.y + o.cy }
-    const stTarget = cxn.start ? bySpid.get(cxn.start.id) : undefined
-    const endTarget = cxn.end ? bySpid.get(cxn.end.id) : undefined
-    const p1 = stTarget ? connectionPoint(stTarget, cxn.start!.idx) : curStart
-    const p2 = endTarget ? connectionPoint(endTarget, cxn.end!.idx) : curEnd
+    // An end on a group child that did not move stays where the file put it: sites are
+    // approximated for most presets, so recomputing it could only shift it
+    const follows = (t: ConnectionTarget | undefined): t is ConnectionTarget =>
+      !!t && (t.moved || !t.groups.length)
+    const p1 = follows(stTarget) ? connectionPoint(stTarget, cxn.start!.idx) : curStart
+    const p2 = follows(endTarget) ? connectionPoint(endTarget, cxn.end!.idx) : curEnd
     t.offset = {
       x: Math.round(Math.min(p1.x, p2.x)),
       y: Math.round(Math.min(p1.y, p2.y)),
@@ -4660,17 +4728,19 @@ export function groupChildSlices(grpXml: string): GroupChildSlice[] {
   return slices
 }
 
-/** Patch the in-group slice matching child.nvId in place; returns true on success. */
+/** Patch the in-group slice matching child.nvId in place; false (group untouched) when the slice is missing or patch returns null. */
 export function patchGroupChildXml(
   grp: GroupElement,
   child: SlideElement,
-  patch: (xml: string) => string,
+  patch: (xml: string) => string | null,
 ): boolean {
   if (!child.nvId) return false
   const grpXml = grp.anchor.originalXml
   const slice = groupChildSlices(grpXml).find((s) => s.nvId === child.nvId)
   if (!slice) return false
-  grp.anchor.originalXml = grpXml.slice(0, slice.start) + patch(slice.xml) + grpXml.slice(slice.end)
+  const patched = patch(slice.xml)
+  if (patched == null) return false
+  grp.anchor.originalXml = grpXml.slice(0, slice.start) + patched + grpXml.slice(slice.end)
   return true
 }
 
@@ -4696,14 +4766,50 @@ export function editGroupChildTransform(
 ): boolean {
   const found = findGroupChild(slide, groupId, childId)
   if (!found) return false
-  const { grp, child } = found
-  const prev = child.transform
-  child.transform = { ...child.transform, offset, rot: Math.round(rotationDeg * 60000) }
-  // patchElementXfrm reads the model transform; injects spPr when a placeholder child has no xfrm
-  if (!patchGroupChildXml(grp, child, (xml) => patchElementXfrm(child, xml))) {
-    child.transform = prev
-    return false
+  return writeGroupChildTransform(slide, found, {
+    ...found.child.transform,
+    offset,
+    rot: Math.round(rotationDeg * 60000),
+  })
+}
+
+/** Mirror a group child across its own axis (toggles flipH/flipV in the child's xfrm). */
+export function flipGroupChild(
+  slide: Slide,
+  groupId: string,
+  childId: string,
+  axis: 'h' | 'v',
+): boolean {
+  const found = findGroupChild(slide, groupId, childId)
+  if (!found) return false
+  const t = found.child.transform
+  return writeGroupChildTransform(
+    slide,
+    found,
+    axis === 'h' ? { ...t, flipH: !t.flipH } : { ...t, flipV: !t.flipV },
+  )
+}
+
+/**
+ * Set a group child's transform on the model and in the group bytes. The bytes go first, so a
+ * failure (no slice, nowhere to write the xfrm, a throw) leaves model, bytes and flag as they were.
+ */
+function writeGroupChildTransform(
+  slide: Slide,
+  { grp, child }: { grp: GroupElement; child: SlideElement },
+  next: Transform,
+): boolean {
+  // Injects an xfrm when a placeholder child has none
+  const moved = { ...child, transform: next }
+  const patch = (xml: string): string | null => {
+    // The patcher takes the first a:xfrm it meets: in a nested group without one of its own
+    // that is a grandchild's
+    const grpSpPr = /<p:grpSpPr\b[^>]*?(?:\/>|>[\s\S]*?<\/p:grpSpPr>)/.exec(xml)?.[0]
+    if (child.type === 'group' && !grpSpPr?.includes('<a:xfrm')) return null
+    return tryPatchElementXfrm(moved, xml)
   }
+  if (!patchGroupChildXml(grp, child, patch)) return false
+  child.transform = next
   slide.structureDirty = true
   return true
 }
