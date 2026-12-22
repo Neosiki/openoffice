@@ -210,6 +210,9 @@ impl World {
                 self.t
             );
         }
+        // Nobody closes a stream the machine has forgotten.
+        let open = self.streams.iter().filter(|s| !s.dead).count();
+        assert!(!keep_current || open <= 1, "a third stream is opened");
         // One tried beside another, which has its own waits, may have to take over at once.
         if !keep_current {
             self.asked.insert(wanted, self.t);

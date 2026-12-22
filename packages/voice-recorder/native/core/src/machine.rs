@@ -1757,7 +1757,7 @@ impl Machine {
                 }
                 if silent > self.limits.stall_ms {
                     self.stopped(now);
-                } else if self.chosen_at.is_some_and(|t| now_ms >= t) {
+                } else if self.trial.is_none() && self.chosen_at.is_some_and(|t| now_ms >= t) {
                     self.chosen_at = None;
                     if !self.on_chosen {
                         // Not ever later while the one in use gives nothing.

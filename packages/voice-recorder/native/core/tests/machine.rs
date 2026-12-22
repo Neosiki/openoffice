@@ -2577,6 +2577,40 @@ fn while_nothing_is_heard_the_wait_is_a_minute_again() {
     }
 }
 
+/// The platforms close only what they are told to close.
+#[test]
+fn a_trial_that_takes_its_time_is_not_replaced_by_another_one() {
+    // The one in use was heard for `heard`, so the notice about its zeros comes that much after
+    // the trial began.
+    let on_trial = |heard| {
+        let mut s = default_put_aside();
+        s.record(heard);
+        s.zero = true;
+        s.record(MINUTE - heard + 100);
+        assert_eq!((&s.opens[..], &s.beside[..]), (&[None][..], &[true][..]));
+        s.record(heard + 100);
+        assert!(s.notices.contains(&Notice::NoSound));
+        assert!((s.opens.len(), s.closed.len()) == (1, 0), "{:?}", s.opens);
+        s
+    };
+    // It still wins.
+    let mut s = on_trial(3_000);
+    let (old, trial) = (s.stream.unwrap(), s.number);
+    s.opened("a");
+    for _ in 0..5 {
+        s.t += 100;
+        s.piece_of(old, 100, true);
+        s.piece_of(trial, 100, false);
+    }
+    assert_eq!((&s.closed[..], s.opens.len()), (&[old][..], 1));
+    assert_eq!(s.m.device(), Some(&device("a")));
+    // Or it is given up like any other, and the next one follows.
+    let mut s = on_trial(3_000);
+    let trial = s.number;
+    s.record(8_000);
+    assert_eq!((&s.closed[..], s.opens.len()), (&[trial][..], 2));
+}
+
 #[test]
 fn the_default_microphone_by_its_own_name_is_not_opened_twice() {
     // It did not open as the default, and did by its name.
