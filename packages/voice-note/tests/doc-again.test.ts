@@ -730,6 +730,20 @@ describe('a text that waits where it was stopped', () => {
     await vi.waitFor(() => expect(said(next.now)).toBe(OLD))
   })
 
+  it('waits after [Stop] also when the disk does not take that', async () => {
+    const computer = new Computer()
+    computer.words = async ({ durationMs }, told) => {
+      await tell(told, [start('run'), voices(`1@0-${durationMs}`), piece(0, 5000, '하나.@0-4900')])
+      await forever(told)
+    }
+    const doc = await computer.open()
+    doc.goOn()
+    await rest()
+    vi.spyOn(doc['host'].folders, 'writeNote').mockRejectedValueOnce(new Error('no space'))
+    await expect(doc.stopHearing()).rejects.toThrow('no space')
+    expect([said(doc.now), doc.hearing.state]).toEqual(['하나.', { kind: 'stopped' }])
+  })
+
   it.each<[string, ('writeDraft' | 'writeNote')[]]>([
     ['the draft', ['writeDraft']],
     ['anything', ['writeDraft', 'writeNote']],

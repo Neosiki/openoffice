@@ -84,7 +84,11 @@ async function writtenApart({
     await rest()
     return note
   }
-  return { computer, alone, back }
+  /** From now on no more than this is heard at once. */
+  const hearUntil = (ms: number) => {
+    untilMs = ms
+  }
+  return { computer, alone, back, hearUntil }
 }
 
 /** A person corrects the first turn. */
@@ -186,4 +190,80 @@ it('keeps what it heard of a recording before that was left alone', async () => 
     ['note0.', 'more0.'],
   ])
   expect(computer.orders).toHaveLength(orders)
+})
+
+it('hears a recording anew that was heard inside the note before it stood alone', async () => {
+  const computer = new Computer()
+  computer.cannotCompare = true
+  let canHear = false
+  let isAlone = false
+  computer.words = async ({ fromMs, durationMs, known }, told) => {
+    if (!canHear) return forever(told)
+    if (known === 'nothing') await tell(told, [start('run', fromMs), voices(`1@0-${durationMs}`)])
+    for (let at = fromMs; at < durationMs; at += 5000) {
+      await tell(told, [piece(at, at + 5000, `${wordAt(at, isAlone)}@${at}-${at + 4900}`)])
+    }
+  }
+  const doc = await computer.open()
+  doc.goOn()
+  await rest()
+  await doc.save(draftOf(doc.saved), PATH)
+  await doc.recordMore((onto) => {
+    const createdAt = '2026-12-21T06:00:00.000Z'
+    computer.folders.set('more', { note: { ...onto, kind: 'append', createdAt, savedPath: null } })
+    return Promise.resolve('more')
+  })
+  canHear = true
+  await doc.reload()
+  doc.goOn()
+  await rest()
+  expect(said(doc.now).join(' ')).toBe('note0. note5000. more0. more5000.')
+  await doc.close()
+
+  computer.files.delete(PATH)
+  isAlone = true
+  const alone = await new NoteDoc(computer.host()).load({ session: 'more' })
+  alone.goOn()
+  await rest()
+  expect(said(alone.now).join(' ')).toBe('more0. more5000.')
+})
+
+it('leaves the text of the note when a recording alone was half written down again', async () => {
+  const { computer, alone, back, hearUntil } = await writtenApart({
+    addedMs: 10_000,
+    isStopped: false,
+  })
+  hearUntil(HALF_MS)
+  await alone.hearAgain('en')
+  await rest()
+  hearUntil(Infinity)
+  const doc = await back()
+  expect(doc.now.transcript.state).toBe('done')
+  await doc.save(draftOf(doc.now), PATH)
+  expect(saidInNote(await computer.inFile())).toEqual([
+    [0, 'note0.'],
+    [HALF_MS, 'note5000.'],
+  ])
+})
+
+it('has no word of the recording in the note after it was half written down again', async () => {
+  const { computer, alone, back, hearUntil } = await writtenApart({
+    addedMs: 10_000,
+    isStopped: true,
+  })
+  await corrected(alone)
+  hearUntil(HALF_MS)
+  const doc = await back()
+  await doc.hearAgain('en')
+  await rest()
+  await doc.save(draftOf(doc.now), PATH)
+  doc.dirty = false
+  await doc.close()
+  const next = await computer.open()
+  next.goOn()
+  await rest()
+  await next.stopHearing()
+  await rest()
+  expect(saidInNote(await computer.inFile())).toEqual([[0, 'note0.']])
+  expect(next.hearing.state).toEqual({ kind: 'stopped' })
 })

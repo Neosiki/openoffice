@@ -298,9 +298,7 @@ export class NoteDoc<Code extends string = string> extends Listeners<DocEvents<C
         leftOut ||= inFile === 'unread'
         if (inFile) continue
         const sound = await this.partOf(folder, { taken, outside, before: base })
-        const { heard, draft } = await this.textOf(folder)
-        // Heard while it stood alone: put into the note, its words would stand where other sound is.
-        sounds.push({ added: sound, heard: folder.note.heardAlone ? null : heard, draft })
+        sounds.push({ added: sound, ...(await this.textOf(folder, false)) })
         added.push(folder)
         leftOut ||= this.unread.has(folder.name)
       } catch {
@@ -316,7 +314,7 @@ export class NoteDoc<Code extends string = string> extends Listeners<DocEvents<C
     }
     for (const text of texts) {
       if (opened) await this.forgetWritten(text, opened)
-      layers.push({ added: null, ...(await this.textOf(text)) })
+      layers.push({ added: null, ...(await this.textOf(text, text === root)) })
     }
     layers.push(...sounds)
 
@@ -331,7 +329,10 @@ export class NoteDoc<Code extends string = string> extends Listeners<DocEvents<C
       [saved, edited].some(
         (text) => text && isResultOf(text, heard) && heard.nextMs >= text.transcript.nextMs,
       )
-    const found = work && (await folders.readHeard(work.name, 'redo.json'))
+    const found =
+      work && !countsOtherwise(work, work === root)
+        ? await folders.readHeard(work.name, 'redo.json')
+        : null
     // Taken into the text before, and not yet the note's result: never taken again.
     const inText = found && hasTextOf(edited ?? saved, found)
     const redo = inText ? null : found
@@ -354,10 +355,14 @@ export class NoteDoc<Code extends string = string> extends Listeners<DocEvents<C
     if (this.edited) await this.follow(this.edited).catch(() => {})
   }
 
-  private async textOf({ name }: WorkFolder): Promise<Pick<Layer, 'heard' | 'draft'>> {
+  private async textOf(
+    folder: WorkFolder,
+    isAlone: boolean,
+  ): Promise<Pick<Layer, 'heard' | 'draft'>> {
     const { folders } = this.host
+    const { name } = folder
     return {
-      heard: await folders.readHeard(name, 'heard.json'),
+      heard: countsOtherwise(folder, isAlone) ? null : await folders.readHeard(name, 'heard.json'),
       draft: await folders.readDraft(name),
     }
   }
@@ -694,7 +699,7 @@ export class NoteDoc<Code extends string = string> extends Listeners<DocEvents<C
     if (compares && heard) await this.countOpening(work, heard.run)
     // What lies there belongs to an older state of the note, or was torn at its first line.
     if (heard === null) await folders.removeHeard(work.name, file)
-    if (heard === null && !again) await this.noteTimesOf(work)
+    if (heard === null) await this.noteTimesOf(work)
     const sounds: SoundToHear[] = []
     for (const { segment, place } of this.sounds()) {
       if (!place) throw new DocError('not-possible')
@@ -721,11 +726,15 @@ export class NoteDoc<Code extends string = string> extends Listeners<DocEvents<C
 
   /** Before anything is heard: whether its times count from the note or from this recording. */
   private async noteTimesOf(work: WorkFolder): Promise<void> {
-    const { heardAlone = false, ...note } = work.note
     const isAlone = this.isAlone(work)
-    if (heardAlone === isAlone) return
-    work.note = isAlone ? { ...note, heardAlone: true } : note
-    await this.host.folders.writeNote(work.name, work.note)
+    if (!countsOtherwise(work, isAlone)) return
+    const { folders } = this.host
+    await folders.removeHeard(work.name, 'heard.json')
+    await folders.removeHeard(work.name, 'redo.json')
+    const { heardAlone: _, ...note } = work.note
+    const next = isAlone ? { ...note, heardAlone: true as const } : note
+    await folders.writeNote(work.name, next)
+    work.note = next
   }
 
   /** A recording that was added to a note which is not there now. */
@@ -774,8 +783,7 @@ export class NoteDoc<Code extends string = string> extends Listeners<DocEvents<C
         return this.finished()
       }
       if (again) await this.follow(this.now)
-      await this.setStopped(true)
-      this.hearing.show({ kind: 'stopped' })
+      await this.setStopped(true).finally(() => this.hearing.show({ kind: 'stopped' }))
       await this.keepText()
     })
   }
@@ -1418,6 +1426,11 @@ export class NoteDoc<Code extends string = string> extends Listeners<DocEvents<C
 /** The note file a folder belongs to, if it belongs to one. */
 const pathOf = ({ base, savedPath }: FolderNote): string | null =>
   base ? ('path' in base ? base.path : null) : savedPath
+
+/** What was heard into this folder counts its times from the note, and the folder is opened alone; or the
+ * other way round. Its words would stand where other sound is. */
+const countsOtherwise = ({ note }: WorkFolder, isAlone: boolean): boolean =>
+  note.base !== undefined && (note.heardAlone ?? false) !== isAlone
 
 const fromMs = ({ note }: WorkFolder): number => note.base?.appendFromMs ?? 0
 
