@@ -251,6 +251,11 @@ describe('the licenses of what writes notes down', () => {
       'Cohere Labs',
       'OpenMDW',
       'Nemotron',
+      'Xiph.Org, Skype Limited',
+      'Mozilla Foundation',
+      'claxon',
+      'lewton',
+      'TERMS AND CONDITIONS FOR USE, REPRODUCTION, AND DISTRIBUTION',
     ]
     for (const name of named) expect(texts, name).toContain(name)
     expect(VOICE_NOTICES).toMatch(/\.txt$/)
@@ -259,6 +264,26 @@ describe('the licenses of what writes notes down', () => {
       /transcribe-cpp = \{ version = "=([\d.]+)"/,
     )![1]
     expect(texts).toContain(`transcribe.cpp-${version}`)
+  })
+
+  it('name every crate that is linked, in the version that is built', () => {
+    // Build scripts, macros, tests and Windows: nothing of them is in the app.
+    const elsewhere =
+      /^(cc|cmake|find-msvc-tools|pkg-config|shlex|version_check|proc-macro2|quote|syn|unicode-ident|jni-sys-macros|serde_derive|thiserror-impl|tempfile|bitflags|errno|fastrand|getrandom|linux-raw-sys|once_cell|r-efi|rustix|same-file|walkdir|winapi-util|windows.*)$/
+    const listed = [
+      ...read(__dirname, '../licenses/voice-crates.txt').matchAll(/^ {2}(\S+ \S+) {2}—/gm),
+    ].map(([, crate]) => crate!)
+    const locked = ['voice', 'hear'].flatMap((folder) =>
+      [
+        ...read(PLUGIN, folder, 'Cargo.lock').matchAll(
+          /name = "(.+)"\r?\nversion = "(.+)"\r?\nsource/g,
+        ),
+      ]
+        .filter(([, name]) => !elsewhere.test(name!))
+        .map(([, name, version]) => `${name} ${version}`),
+    )
+    // Out of date? node apps/mobile/scripts/gen-voice-licenses.mjs
+    expect(listed.sort()).toEqual([...new Set(locked)].sort())
   })
 })
 
