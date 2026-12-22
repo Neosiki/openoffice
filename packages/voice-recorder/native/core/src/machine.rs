@@ -361,6 +361,8 @@ pub struct Saved {
     /// the wall clock lived through the crash, and why there is none since.
     pub last_sound: Now,
     pub why: Reason,
+    /// The last moment that recorder is known to have been alive.
+    pub alive: Now,
     pub confirm_from: Option<u64>,
 }
 
@@ -556,6 +558,11 @@ impl Machine {
             State::Asking => m.mode = Mode::Asking,
             // The recorder died in a sleep: the same question as if it had not.
             _ if platform == Platform::Computer && m.slept_long(slept, now) => {
+                // What was missing before is not a part of the sleep, however little is known of it.
+                if let Some(open) = m.open.as_ref().filter(|b| !is_rest(&b.reason)) {
+                    let known = (saved.alive.boot_ms - open.since.boot_ms).max(1);
+                    m.turn_break(Reason::Sleep, open.since.earlier(-known));
+                }
                 m.ask_after_sleep(now);
             }
             _ => m.open_microphone(now),

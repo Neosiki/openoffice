@@ -311,6 +311,18 @@ impl Recorder {
     /// while another recorder is alive in it, [`Error::Locked`] while another
     /// program holds one of its files: then try again.
     pub fn resume(dir: &Path, options: &Options, why: Reason, now: Now) -> Result<Self> {
+        Self::resume_seen(dir, options, why, None, now)
+    }
+
+    /// The same for one that somebody heard of: `seen` is the wall clock then.
+    /// Without it only its last write to `session.json` says that it was alive.
+    pub fn resume_seen(
+        dir: &Path,
+        options: &Options,
+        why: Reason,
+        seen: Option<i64>,
+        now: Now,
+    ) -> Result<Self> {
         let lock = Lock::take(dir)?;
         let opened = session::open(dir)?;
         let sounds: Vec<Sound> = opened
@@ -347,6 +359,7 @@ impl Recorder {
             .or_else(|| session::last_written(dir, &sounds))
             .map_or(now.wall_ms, |t| t.min(now.wall_ms));
         let at_wall = |wall_ms: i64| now.earlier((now.wall_ms - wall_ms).max(0));
+        let alive = seen.or_else(|| session::written(dir, session::FILE));
         let saved = Saved {
             samples,
             state: session.state,
@@ -365,6 +378,7 @@ impl Recorder {
                 .and_then(|g| Some((g.reason.clone(), at_wall(from_iso(&g.since)?)))),
             last_sound: at_wall(last_wall),
             why,
+            alive: at_wall(alive.unwrap_or(last_wall)),
             confirm_from: session.confirm_from_ms.map(|ms| (ms * PER_MS).min(samples)),
         };
         let machine = Machine::resume(

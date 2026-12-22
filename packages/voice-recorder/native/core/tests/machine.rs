@@ -1785,6 +1785,7 @@ fn saved(state: State, gone: i64) -> Saved {
         open: None,
         last_sound: at(0).earlier(gone),
         why: Reason::Recorder,
+        alive: at(0).earlier(gone),
         confirm_from: None,
     }
 }
@@ -1932,6 +1933,35 @@ fn a_recorder_that_died_in_a_long_sleep_asks_before_it_goes_on() {
         s.record(100);
         assert_eq!(s.gaps()[0].2, Reason::Sleep);
         assert_eq!(s.m.confirm_from_ms(), None);
+    }
+}
+
+#[test]
+fn what_was_missing_before_a_long_sleep_lives_through_a_crash_in_it() {
+    // No microphone for 40 minutes, then the lid is closed for 8 hours and the recorder dies.
+    let (missing, gone) = (40 * MINUTE, 48 * LONG);
+    // Without the last word of it only the break itself is certain.
+    for (known, written) in [(missing, missing), (0, 1)] {
+        for goes_on in [false, true] {
+            let mut s = resumed(Saved {
+                open: Some((Reason::Microphone, at(0).earlier(missing + gone))),
+                why: Reason::Sleep,
+                alive: at(0).earlier(missing + gone - known),
+                ..saved(State::WaitingMicrophone, missing + gone)
+            });
+            let length_ms = (missing + gone - written) as u64;
+            assert_eq!(s.notices, [Notice::AskAfterSleep { length_ms }]);
+            let before = (5_000, written as u64, Reason::Microphone);
+            if goes_on {
+                s.event(Event::Resume);
+                s.record(100);
+                let slept = (5_000, length_ms, Reason::Sleep);
+                assert_eq!(s.gaps(), [before, slept]);
+            } else {
+                s.event(finish());
+                assert_eq!(s.gaps(), [before]);
+            }
+        }
     }
 }
 

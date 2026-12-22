@@ -603,6 +603,45 @@ fn a_night_is_asked_about_also_when_the_recorder_died_in_it() {
 }
 
 #[test]
+fn what_was_missing_before_that_night_stays_in_the_note() {
+    for seen in [true, false] {
+        let dir = tempdir().unwrap();
+        let mut r = Rig::start(dir.path());
+        r.record(5_000);
+        r.event(Event::OpenFailed {
+            number: r.number,
+            why: OpenError::Failed,
+        });
+        r.silent(60_000);
+        let (last, t) = (r.t, r.t + 8 * 3_600_000);
+        drop(r);
+        // Whoever heard of it knows that it lived for a minute; else its own account does.
+        let json = fs::File::options()
+            .write(true)
+            .open(dir.path().join("session.json"));
+        let written = now(last - 20_000).wall_ms as u64;
+        let written = std::time::UNIX_EPOCH + std::time::Duration::from_millis(written);
+        json.unwrap().set_modified(written).unwrap();
+        let (seen, known) = if seen {
+            (Some(now(last).wall_ms), 60_000)
+        } else {
+            (None, 40_000)
+        };
+        let rec =
+            Recorder::resume_seen(dir.path(), &options(), Reason::Sleep, seen, now(t)).unwrap();
+        let mut r = Rig::with(rec, dir.path(), t);
+        assert_eq!(session(dir.path()).state, State::Asking);
+        let s = r.finish();
+        let gap = Gap {
+            at_ms: s.duration_ms,
+            length_ms: known,
+            reason: Reason::Microphone,
+        };
+        assert_eq!(s.gaps, [gap]);
+    }
+}
+
+#[test]
 fn a_loop_that_stood_still_loses_nothing() {
     let dir = tempdir().unwrap();
     let mut r = Rig::start(dir.path());

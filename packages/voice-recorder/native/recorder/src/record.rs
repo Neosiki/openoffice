@@ -229,7 +229,7 @@ fn begin(order: &Order, dir: &Path) -> Result<Option<Recorder>, Failure> {
     let now = now();
     let made = if order.resume {
         let why = why_it_stopped(dir, &options.limits, order.seen, now);
-        match Recorder::resume(dir, &options, why, now) {
+        match Recorder::resume_seen(dir, &options, why, order.seen, now) {
             Err(Error::Closed) if session::recover(dir).is_ok() => return Ok(None),
             made => made,
         }

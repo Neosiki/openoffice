@@ -582,21 +582,21 @@ pub fn recover(dir: &Path) -> Result<Session> {
     Ok(s)
 }
 
-/// When a sound file was last written to, in milliseconds since 1970.
-fn written(dir: &Path, sound: &Sound) -> Option<i64> {
-    let changed = fs::metadata(dir.join(sound.name())).ok()?.modified().ok()?;
+/// When a file of the folder was last written to, in milliseconds since 1970.
+pub(crate) fn written(dir: &Path, name: &str) -> Option<i64> {
+    let changed = fs::metadata(dir.join(name)).ok()?.modified().ok()?;
     i64::try_from(changed.duration_since(UNIX_EPOCH).ok()?.as_millis()).ok()
 }
 
 /// When the first sound file was begun, from its age and length.
 fn first_written(dir: &Path, sounds: &[Sound]) -> Option<i64> {
     let first = sounds.first()?;
-    Some(written(dir, first)? - (first.samples / PER_MS) as i64)
+    Some(written(dir, &first.name())? - (first.samples / PER_MS) as i64)
 }
 
 /// About when the last sound was recorded, for a folder that lost its account.
 pub(crate) fn last_written(dir: &Path, sounds: &[Sound]) -> Option<i64> {
-    written(dir, sounds.last()?)
+    written(dir, &sounds.last()?.name())
 }
 
 #[cfg(test)]
