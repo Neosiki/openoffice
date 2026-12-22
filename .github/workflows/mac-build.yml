@@ -30,6 +30,10 @@ on:
       - .github/workflows/mac-build.yml
       - apps/shell/electron-builder.cjs
       - apps/shell/build/**
+      - apps/shell/voice-packaging.cjs
+      - tools/prepare-voice.mjs
+      - tools/check-voice-packaged.mjs
+      - vendor/speech-kit/**
 
 concurrency:
   # per runner, so an Intel run does not cancel an arm64 run still waiting for a Mac
@@ -83,6 +87,7 @@ jobs:
           workspaces: |
             apps/sheets/native/xlsx-engine
             packages/file-parse/native/parse-sidecar
+            packages/voice-recorder/native
 
       - name: Cache electron binaries
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -115,6 +120,10 @@ jobs:
 
       - name: Build the parse sidecar for both CPUs
         run: npm run native:build:universal -w @genoffice/file-parse
+
+      # nothing until apps/voice/release.json says that voice notes are released
+      - name: Prepare voice notes
+        run: node tools/prepare-voice.mjs
 
       # Developer ID signing and notarization (decision 0196) when the
       # certificate secret is there; a fork's pull request has no secrets and
@@ -217,6 +226,11 @@ jobs:
               spctl --assess --type open --context context:primary-signature -vv "$dmg"
             done
           fi
+
+      - name: Voice notes are in the packages if and only if they are released
+        run: |
+          node tools/check-voice-packaged.mjs apps/shell/release/mac-arm64/IeumOffice.app/Contents/Resources --arch arm64
+          node tools/check-voice-packaged.mjs apps/shell/release/mac/IeumOffice.app/Contents/Resources --arch x64
 
       # The Mac app installs its updates from these zips itself (decision
       # 0097, apps/shell/src/main/mac-update.ts). Each zip in the feed must

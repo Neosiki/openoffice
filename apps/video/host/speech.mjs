@@ -1,6 +1,6 @@
 /**
  * What is said in a project's media, heard on this computer (decision 0250):
- * by `speech-run.mjs` in a process of its own, with a model the shell fetches
+ * by packages/speech in a process of its own, with a model the shell fetches
  * once (src/main/speech.ts). No sound and no word leaves this computer, and
  * nothing of it is given to an AI.
  *

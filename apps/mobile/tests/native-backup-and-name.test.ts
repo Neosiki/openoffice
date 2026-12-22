@@ -1,5 +1,13 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { existsSync, mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import {
+  existsSync,
+  mkdtempSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -7,6 +15,7 @@ import {
   applyAndroidConfig,
   applyApplicationAttributes,
   applyIosConfig,
+  hasIosVoice,
 } from '../scripts/apply-native-config.mjs'
 import { productName } from '../../../packages/i18n/src/product'
 
@@ -316,18 +325,27 @@ describe('iOS localized name wiring', () => {
     const pbx = readFileSync(pbxPath, 'utf8')
     expect(pbx).toBe(first)
 
+    // Builds with voice notes also say why the microphone is asked for.
+    const strings = ['InfoPlist.strings', ...(hasIosVoice() ? ['InfoPlist.voice.strings'] : [])]
     expect(readFileSync(join(iosApp, 'ko.lproj', 'InfoPlist.strings'), 'utf8')).toBe(
-      readNative('ios', 'ko.lproj', 'InfoPlist.strings'),
+      strings.map((name) => readNative('ios', 'ko.lproj', name)).join('\n'),
     )
+    // Every language that has something to say in this build, before the ones the project had.
+    const withStrings = readdirSync(join(NATIVE_CONFIG, 'ios'))
+      .filter((name) => name.endsWith('.lproj'))
+      .map((name) => name.slice(0, -'.lproj'.length))
+      .filter((language) =>
+        strings.some((name) => existsSync(join(NATIVE_CONFIG, 'ios', `${language}.lproj`, name))),
+      )
+      .sort()
     const regions = /knownRegions = \(([^)]*)\);/.exec(pbx)?.[1] ?? ''
-    const parsedRegions = regions
-      .split(',')
-      .map((r) => r.trim().replace(/^"|"$/g, ''))
-      .filter(Boolean)
-    expect(parsedRegions).toContain('ko')
-    expect(parsedRegions).toContain('en')
-    expect(parsedRegions).toContain('Base')
-    expect(new Set(parsedRegions).size).toBe(parsedRegions.length)
+    expect(
+      regions
+        .split(',')
+        // Names like zh-Hans stand in quotes.
+        .map((r) => r.trim().replace(/^"(.*)"$/, '$1'))
+        .filter(Boolean),
+    ).toEqual([...withStrings.filter((language) => language !== 'en'), 'en', 'Base'])
 
     const variant =
       /\/\* Begin PBXVariantGroup section \*\/([\s\S]*?)\/\* End PBXVariantGroup section \*\//.exec(
@@ -353,6 +371,33 @@ describe('iOS localized name wiring', () => {
       /isa = PBXResourcesBuildPhase;[\s\S]*?files = \(([\s\S]*?)\);/.exec(pbx)?.[1] ?? ''
     expect(resources.match(/InfoPlist\.strings in Resources/g)?.length).toBe(1)
     expect(resources).toContain('PrivacyInfo.xcprivacy in Resources')
+  })
+
+  it('takes every language in with voice notes, and the others out again without them', () => {
+    setUp(true)
+    const languages = () => {
+      const pbx = readFileSync(pbxPath, 'utf8')
+      const group = /\/\* InfoPlist\.strings \*\/ = \{[^}]*?children = \(([^)]*)/.exec(pbx)![1]
+      const inGroup = [...group.matchAll(/\/\* ([\w-]+) \*\//g)].map((m) => m[1]).sort()
+      const files = [...pbx.matchAll(/path = "[^"]*\/([\w-]+)\.lproj\/InfoPlist\.strings"/g)]
+      expect(files.map((m) => m[1]).sort()).toEqual(inGroup)
+      for (const name of inGroup) {
+        expect(existsSync(join(iosApp, `${name}.lproj`, 'InfoPlist.strings')), name).toBe(true)
+      }
+      return inGroup
+    }
+    applyIosConfig(tmp)
+    const without = languages()
+    vi.stubEnv('IEUM_IOS_VOICE_TEST', '1')
+    applyIosConfig(tmp)
+    // English has the scan strings; its microphone reason stands in the Info.plist itself.
+    expect(languages()).toHaveLength(22)
+    const pbx = readFileSync(pbxPath, 'utf8')
+    applyIosConfig(tmp)
+    expect(readFileSync(pbxPath, 'utf8')).toBe(pbx)
+    vi.unstubAllEnvs()
+    applyIosConfig(tmp)
+    expect(languages()).toEqual(without)
   })
 
   it('does not fail without a knownRegions list and reports it', () => {

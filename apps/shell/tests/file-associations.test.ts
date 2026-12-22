@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs'
 import imageRelease from '../../image/release.json'
+import voiceRelease from '../../voice/release.json'
 import { isPlainPicture } from '../src/main/image-editor-on'
 import { createRequire } from 'node:module'
 import { resolve } from 'node:path'
@@ -48,6 +49,7 @@ describe('packaged file associations', () => {
       // their default opener on Windows
       if (INSTALLER_OPEN_WITH_EXTS.has(ext)) continue
       if (!imageRelease.released && isPlainPicture(`x.${ext}`)) continue
+      if (!voiceRelease.released && ext === 'voicenote') continue
       const association = fileAssociations.find((entry) => entry.ext === ext)
       expect(association, `no file association declared for .${ext}`).toBeTruthy()
     }

@@ -22,6 +22,10 @@ on:
       - .github/workflows/linux-build.yml
       - apps/shell/electron-builder.cjs
       - apps/shell/build/**
+      - apps/shell/voice-packaging.cjs
+      - tools/prepare-voice.mjs
+      - tools/check-voice-packaged.mjs
+      - vendor/speech-kit/**
 
 concurrency:
   group: linux-build-${{ github.ref }}
@@ -68,6 +72,13 @@ jobs:
           workspaces: |
             apps/sheets/native/xlsx-engine
             packages/file-parse/native/parse-sidecar
+            packages/voice-recorder/native
+
+      # Voice notes are on trial until apps/voice/release.json says otherwise;
+      # until then nothing of them is built for a package
+      - name: Are voice notes released?
+        id: voice
+        run: echo "released=$(node -p "require('./apps/voice/release.json').released")" >> "$GITHUB_OUTPUT"
 
       # cargo-zigbuild links with zig against the glibc version named in the
       # target, not the runner's. Pinned by version and wheel hash.
@@ -138,6 +149,15 @@ jobs:
           install -m 755 native/parse-sidecar/target/x86_64-unknown-linux-gnu/release/ieum-parse-sidecar \
             native/parse-sidecar/target/release/ieum-parse-sidecar
 
+      # libopus is compiled in, so zig compiles it too; ALSA is only linked to
+      - name: Install the ALSA headers
+        if: steps.voice.outputs.released == 'true'
+        run: sudo apt-get install -y --no-install-recommends libasound2-dev pkg-config
+
+      # for the glibc floor, by LINUX_GLIBC_FLOOR
+      - name: Prepare voice notes
+        run: node tools/prepare-voice.mjs
+
       - name: Package
         run: npm run dist:linux -w @genoffice/shell -- --publish never
         env:
@@ -157,6 +177,9 @@ jobs:
             echo "::error::the Google Drive client did not reach the shell build"
             exit 1
           }
+
+      - name: Voice notes are in the package if and only if they are released
+        run: node tools/check-voice-packaged.mjs apps/shell/release/linux-unpacked/resources
 
       - name: Check the bundled programs and packages
         run: |
@@ -274,6 +297,8 @@ jobs:
       # systems. Reads the highest GLIBC_, GLIBCXX_ and CXXABI_ symbol version
       # each one asks for ("-" when it asks for none).
       - name: No bundled program needs a glibc above the floor
+        env:
+          VOICE_RELEASED: ${{ steps.voice.outputs.released }}
         run: |
           set -euo pipefail
           dir="apps/shell/release/linux-unpacked"
@@ -284,6 +309,7 @@ jobs:
           failed=0
           sidecar_seen=0
           parse_sidecar_seen=0
+          voice_seen=0
           while IFS= read -r -d '' file; do
             [ "$(head -c 4 "$file" | od -An -tx1 | tr -d ' \n')" = "7f454c46" ] || continue
             glibc="$(highest GLIBC "$file")"
@@ -294,6 +320,7 @@ jobs:
             echo "$name: GLIBC_${glibc:--} GLIBCXX_${glibcxx:--} CXXABI_${cxxabi:--}"
             [ "$name" != "resources/native/xlsx-sidecar" ] || sidecar_seen=1
             [ "$name" != "resources/native/ieum-parse-sidecar" ] || parse_sidecar_seen=1
+            case "$name" in resources/native/ieum-voice-*) voice_seen=$((voice_seen + 1)) ;; esac
             for check in "GLIBC $LINUX_GLIBC_FLOOR $glibc" "GLIBCXX $LINUX_GLIBCXX_FLOOR $glibcxx" "CXXABI $LINUX_CXXABI_FLOOR $cxxabi"; do
               read -r kind floor need <<<"$check"
               if above "$floor" "${need:-}"; then
@@ -304,6 +331,9 @@ jobs:
           done < <(find "$dir" -type f -print0)
           [ "$sidecar_seen" -eq 1 ] || { echo "::error::the xlsx sidecar was not among the checked programs"; exit 1; }
           [ "$parse_sidecar_seen" -eq 1 ] || { echo "::error::the parse sidecar was not among the checked programs"; exit 1; }
+          voice_wanted=0
+          [ "$VOICE_RELEASED" != "true" ] || voice_wanted=2
+          [ "$voice_seen" -eq "$voice_wanted" ] || { echo "::error::$voice_seen voice programs are in the package, not $voice_wanted"; exit 1; }
           [ "$failed" -eq 0 ]
 
       # Ubuntu 20.04 (glibc 2.31) is the oldest desktop the floor is meant for.

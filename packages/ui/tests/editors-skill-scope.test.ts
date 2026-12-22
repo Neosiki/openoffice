@@ -62,6 +62,10 @@ const PANELS: Record<SkillEditorId, { list: string; tools: string }> = {
     list: 'apps/image/src/renderer/ai/AiPanel.tsx',
     tools: 'apps/image/src/renderer/ai/AiPanel.tsx',
   },
+  voice: {
+    list: 'apps/voice/src/renderer/ai/AiPanel.tsx',
+    tools: 'apps/voice/src/renderer/ai/AiPanel.tsx',
+  },
 }
 
 const callOptions = (text: string, call: string): string => {
@@ -71,7 +75,10 @@ const callOptions = (text: string, call: string): string => {
 
 describe('every editor names itself to its skills', () => {
   it('covers every editor a skill can be set for', () => {
-    expect(Object.keys(PANELS).sort()).toEqual([...SKILL_EDITORS].sort())
+    // Voice notes are on the list exactly when an installed app has them.
+    const { released } = JSON.parse(source('apps/voice/release.json')) as { released: boolean }
+    const offered = Object.keys(PANELS).filter((editor) => editor !== 'voice' || released)
+    expect(offered.sort()).toEqual([...SKILL_EDITORS].sort())
   })
 
   it.each(Object.entries(PANELS))('%s', (editor, panel) => {

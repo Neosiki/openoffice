@@ -49,6 +49,7 @@
     "@genoffice/pptx-engine": "*",
     "@genoffice/pptx-render": "*",
     "@genoffice/xmind-engine": "*",
+    "@genoffice/voice-note": "*",
     "@genoffice/zip-gate": "*",
     "mind-elixir": "5.15.1",
     "konva": "^9.3.20",

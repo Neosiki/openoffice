@@ -137,6 +137,13 @@ vi.mock('../../diagram/src/main/diagram-main', () => ({
   requestDiagramClose: vi.fn(() => Promise.resolve(true)),
 }))
 
+const voiceIsRecordingIn = vi.fn(() => false)
+vi.mock('../../voice/src/main/voice-main', () => ({
+  voiceIsDirty: vi.fn(() => false),
+  voiceIsRecordingIn: (...args: unknown[]) => voiceIsRecordingIn(...(args as [])),
+  requestVoiceClose: vi.fn(() => Promise.resolve(true)),
+}))
+
 vi.mock('../../image/src/main/image-main', () => ({
   imageIsDirty: vi.fn(() => false),
   requestImageClose: vi.fn(() => Promise.resolve(true)),

@@ -191,6 +191,102 @@
   DeleteRegKey SHELL_CONTEXT "Software\Classes\${GENOFFICE_IMAGE_PROGID}"
 !macroend
 
+; Voice notes are released (apps/voice/release.json).
+!define GENOFFICE_VOICE_RELEASED
+
+; The stock check for a running app (electron-builder's
+; allowOnlyOneInstallerInstance.nsh) ends every program whose path begins with
+; $INSTDIR. With an empty value that is every program of the person, with C:\
+; every one on the drive: "/S /D=C:\" or a silent run of an uninstaller that was
+; moved there is enough. So it runs only for a folder that holds the app and is
+; not one that others share. What the stock file leaves out when there is a
+; customCheckAppRunning comes first.
+!include "getProcessInfo.nsh"
+Var pid
+
+; $R5 is 1 when the programs of $INSTDIR may be ended, else 0
+!macro GenOfficeMayEndPrograms
+  StrCpy $R5 1
+  StrCpy $R2 $INSTDIR
+  StrCpy $R3 $R2 1 -1
+  ${If} $R3 == "\"
+    StrCpy $R2 $R2 -1
+  ${EndIf}
+  StrLen $R3 $R2
+  ${If} $R3 < 4
+  ${OrIf} $R2 == $WINDIR
+  ${OrIf} $R2 == $SYSDIR
+  ${OrIf} $R2 == $PROGRAMFILES
+  ${OrIf} $R2 == $PROGRAMFILES32
+  ${OrIf} $R2 == $PROGRAMFILES64
+  ${OrIf} $R2 == $LOCALAPPDATA
+  ${OrIf} $R2 == "$LOCALAPPDATA\Programs"
+  ${OrIf} $R2 == $APPDATA
+  ${OrIf} $R2 == $PROFILE
+  ${OrIf} $R2 == $DESKTOP
+  ${OrIf} $R2 == $DOCUMENTS
+  ${OrIf} $R2 == $TEMP
+    StrCpy $R5 0
+  ${EndIf}
+  ; an app that runs from here is here
+  ${IfNot} ${FileExists} "$R2\${APP_EXECUTABLE_FILENAME}"
+    StrCpy $R5 0
+  ${EndIf}
+!macroend
+
+; A recording goes on while the app is closed. The stock check would end the
+; recorder at once, with the last seconds not yet on the disk; and a recorder
+; that outlives the app brings it back. So the recorder is asked first: closing
+; its hidden window makes it finish the recording. A recorder of another install
+; (the Store's) is left alone.
+!include "installer-voice-strings.nsh"
+!macro GenOfficeFinishRecording
+  StrCpy $R0 0
+  ${Do}
+    FindWindow $R0 "IeumVoiceRecorder" "" 0 $R0
+    ${If} $R0 == 0
+      ${ExitDo}
+    ${EndIf}
+    System::Call 'user32::GetWindowThreadProcessId(p R0, *i .R2)'
+    ; SYNCHRONIZE | PROCESS_QUERY_LIMITED_INFORMATION
+    System::Call 'kernel32::OpenProcess(i 0x101000, i 0, i R2) p .R3'
+    StrCpy $R4 ""
+    System::Call 'kernel32::QueryFullProcessImageNameW(p R3, i 0, w .R4, *i ${NSIS_MAX_STRLEN})'
+    StrLen $R5 "$INSTDIR\"
+    StrCpy $R4 $R4 $R5
+    ${If} $R4 == "$INSTDIR\"
+      ${IfNot} ${isUpdated}
+        ; the question, before anything is ended: it says what becomes of the recording
+        !insertmacro GenOfficeRecordingWarning $R6
+        MessageBox MB_OKCANCEL|MB_ICONEXCLAMATION "$R6" /SD IDOK IDOK +2
+        Quit
+      ${EndIf}
+      DetailPrint "$(appClosing)"
+      ; WM_CLOSE
+      System::Call 'user32::PostMessageW(p R0, i 0x10, p 0, p 0)'
+      System::Call 'kernel32::WaitForSingleObject(p R3, i 10000)'
+      System::Call 'kernel32::CloseHandle(p R3)'
+      ; the app was agreed to as well; it has a moment to hear of the end
+      Sleep 1000
+      !insertmacro KILL_PROCESS "${APP_EXECUTABLE_FILENAME}" 1
+      ${ExitDo}
+    ${EndIf}
+    System::Call 'kernel32::CloseHandle(p R3)'
+  ${Loop}
+!macroend
+
+!macro customCheckAppRunning
+  !include "installer-processes.nsh"
+  !insertmacro GenOfficeMayEndPrograms
+  ${If} $R5 == 1
+    !insertmacro IS_POWERSHELL_AVAILABLE
+    !ifdef GENOFFICE_VOICE_RELEASED
+      !insertmacro GenOfficeFinishRecording
+    !endif
+    !insertmacro _CHECK_APP_RUNNING
+  ${EndIf}
+!macroend
+
 ; Windows' "Default apps" page picks an app by its registered capabilities and
 ; records the ProgId the app declared for the type. Without this entry Windows
 ; only knows the bare IeumOffice.exe application and records
@@ -229,6 +325,9 @@
   WriteRegStr SHELL_CONTEXT "${GENOFFICE_CAPABILITIES_KEY}\FileAssociations" ".whiteboard" "IeumOffice.Whiteboard"
   WriteRegStr SHELL_CONTEXT "${GENOFFICE_CAPABILITIES_KEY}\FileAssociations" ".excalidraw" "${GENOFFICE_EXCALIDRAW_PROGID}"
   WriteRegStr SHELL_CONTEXT "${GENOFFICE_CAPABILITIES_KEY}\FileAssociations" ".odt" "${GENOFFICE_ODT_PROGID}"
+  !ifdef GENOFFICE_VOICE_RELEASED
+    WriteRegStr SHELL_CONTEXT "${GENOFFICE_CAPABILITIES_KEY}\FileAssociations" ".voicenote" "IeumOffice.VoiceNote"
+  !endif
 !macroend
 
 !macro GenOfficeUnregisterApplicationCapabilities

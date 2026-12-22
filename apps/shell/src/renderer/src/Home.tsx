@@ -26,6 +26,7 @@ import iconHwp from './assets/file-hwp.svg'
 import iconEpub from './assets/file-epub.svg'
 import iconDiagram from './assets/file-diagram.svg'
 import iconWhiteboard from './assets/file-whiteboard.svg'
+import iconVoice from './assets/file-voice.svg'
 import iconImage from './assets/file-image.svg'
 import { placeFolderMenu } from './folder-menu-position'
 import {
@@ -92,6 +93,8 @@ import { subscribeProjectScreen, type ProjectScreenRequest } from './project-scr
 import { projectsText } from './i18n/strings-projects'
 import { isPastedPicture } from '@genoffice/electron-utils/pasted-picture'
 import { imageEditorOffered } from '../../shared/image-editor-query'
+import { voiceNotesOffered } from '../../shared/voice-notes-query'
+import { UnsavedRecordings } from './UnsavedRecordings'
 import { skillsText } from './i18n/strings-skills'
 
 const SettingsModal = lazy(() =>
@@ -164,6 +167,9 @@ const FILE_ICONS: Record<string, string> = {
   webp: iconImage,
   gif: iconImage,
   bmp: iconImage,
+  voicenote: iconVoice,
+  // the tile that starts one
+  voice: iconVoice,
 }
 
 /* Formats the open-local card advertises. Too long for the card at any window
@@ -171,7 +177,8 @@ const FILE_ICONS: Record<string, string> = {
    sync with the main-process open-dialog filter (OPEN_DIALOG_EXTENSIONS). */
 const OPEN_LOCAL_EXTENSIONS =
   '.docx / .doc / .odt / .xlsx / .xlsm / .xls / .csv / .tsv / .ods / .pptx / .ppt / .pdf / .md / .html / .xmind / .mm / .hwp / .hwpx / .epub / .drawio / .dio / .drawio.svg / .drawio.png / .vsdx / .whiteboard / .excalidraw' +
-  (imageEditorOffered() ? ' / .png / .jpg / .webp / .gif / .bmp' : '')
+  (imageEditorOffered() ? ' / .png / .jpg / .webp / .gif / .bmp' : '') +
+  (voiceNotesOffered() ? ' / .voicenote' : '')
 
 /** drag payload of home file/folder rows (JSON array of absolute paths) */
 const DRAG_PATHS_MIME = 'application/x-genoffice-paths'
@@ -390,8 +397,12 @@ const FILTERS: { key: string; label: StringKey }[] = [
   { key: 'drawio', label: 'filterDiagram' },
   { key: 'whiteboard', label: 'filterWhiteboard' },
   { key: 'image', label: 'filterImage' },
+  { key: 'voice', label: 'filterVoice' },
 ]
-const OFFERED_FILTERS = FILTERS.filter(({ key }) => key !== 'image' || imageEditorOffered())
+const OFFERED_FILTERS = FILTERS.filter(
+  ({ key }) =>
+    (key !== 'image' || imageEditorOffered()) && (key !== 'voice' || voiceNotesOffered()),
+)
 
 /** sidebar filter keys that stand for a family of extensions (mirrors recent-files.ts) */
 const FILTER_FAMILY: Record<string, readonly string[]> = {
@@ -405,6 +416,7 @@ const FILTER_FAMILY: Record<string, readonly string[]> = {
   drawio: ['drawio', 'dio', 'drawio.svg', 'drawio.png', 'vsdx'],
   whiteboard: ['whiteboard', 'excalidraw', 'excalidraw.png', 'excalidraw.svg'],
   image: ['png', 'jpg', 'jpeg', 'jfif', 'webp', 'gif', 'bmp'],
+  voice: ['voicenote'],
 }
 
 function matchesFilter(entry: RecentEntry, filter: string): boolean {
@@ -2106,6 +2118,7 @@ export function Home({
     xmind: () => window.aiOffice.newMindmap(newFileOpts),
     drawio: () => window.aiOffice.newDiagram(newFileOpts),
     whiteboard: () => window.aiOffice.newWhiteboard(newFileOpts),
+    voice: () => window.aiOffice.newVoice(newFileOpts),
     hwp: () => window.aiOffice.newHwp(newFileOpts),
     pdf: () => window.aiOffice.newPdf(newFileOpts),
   }
@@ -3378,6 +3391,8 @@ export function Home({
           {renderQuickCards()}
           <MobileStoreHomeCard />
         </section>
+
+        {view === 'recent' && voiceNotesOffered() && <UnsavedRecordings />}
 
         <section
           className="recents"

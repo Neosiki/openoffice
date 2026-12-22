@@ -14,6 +14,7 @@ export type TabKind =
   | 'diagram'
   | 'whiteboard'
   | 'image'
+  | 'voice'
   | 'video'
   | 'help'
 
@@ -32,6 +33,8 @@ export interface TabSummary {
   active: boolean
   /** absolute path behind the tab; absent while the document is untitled */
   filePath?: string
+  /** sound is being recorded in it right now, or the recording is paused */
+  recording?: boolean
 }
 
 /**

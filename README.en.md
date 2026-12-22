@@ -84,6 +84,14 @@ The author's own account, in Korean, is at
   on this PC only and sends nothing to the internet.
   Visio files (`.vsdx`) are imported as new diagrams. Export to PNG, SVG or
   PDF, printing, and drawing from Mermaid in the AI panel.
+- **Voice notes**: record a meeting or an interview, or open a sound file, and
+  the app writes down who said what and when, on this PC. Recording is done by a
+  small program of its own, so it goes on when the window is closed or the app
+  stops. Correct the text and the speakers' names, check them by listening, and
+  make a Hangul, Word, Markdown or subtitle file of it. Speakers who sound like
+  one person are asked about, never merged by themselves. The models that write
+  it down (about 500 MB) are downloaded when you agree, the first time. Voice
+  note files (`.voicenote`) are the same as in the mobile app.
 - **New documents from your documents**: start "Make a new document" from a
   starred group on the home screen, from files you picked, or from an
   editor's File menu, and the material is turned into a PowerPoint deck, an

@@ -8,8 +8,13 @@ import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
 
 const read = (path) => readFileSync(new URL(path, import.meta.url), 'utf8')
-const manifest = read('../apps/shell/build/msstore/AppxManifest.xml')
 const nsis = read('../apps/shell/build/installer.nsh')
+// package-msstore.ps1 takes the voice block out where voice notes are not released
+const voiceReleased = JSON.parse(read('../apps/voice/release.json')).released
+const template = read('../apps/shell/build/msstore/AppxManifest.xml')
+const manifest = voiceReleased
+  ? template
+  : template.replace(/\s*<!--voice-->[\s\S]*?<!--\/voice-->/, '')
 
 const PICTURES = new Set(['png', 'jpg', 'jpeg', 'webp', 'gif', 'bmp'])
 
@@ -23,6 +28,7 @@ function installerExtensions() {
   const picturesReleased = lines.some((line) =>
     /^\s*!define\s+GENOFFICE_IMAGE_RELEASED\b/.test(line),
   )
+  const voiceInstalled = lines.some((line) => /^\s*!define\s+GENOFFICE_VOICE_RELEASED\b/.test(line))
   const found = new Set()
   for (const line of lines) {
     // the extensions "Default apps" lists, which the installer also offers
@@ -33,6 +39,7 @@ function installerExtensions() {
     if (openWith && /^\s*WriteReg/.test(line)) found.add(openWith[1])
   }
   if (!picturesReleased) for (const ext of PICTURES) found.delete(ext)
+  if (!voiceInstalled) found.delete('voicenote')
   return found
 }
 
@@ -59,10 +66,12 @@ test('the associations belong to the app the package starts', () => {
 })
 
 // The icon the installer shows for an extension: the `icon` of its entry in
-// electron-builder.cjs, or the DefaultIcon of the ProgId installer.nsh writes
-// for it (.odt has no electron-builder entry).
+// electron-builder.cjs (or voice-packaging.cjs, which adds .voicenote), or the
+// DefaultIcon of the ProgId installer.nsh writes for it (.odt has no
+// electron-builder entry).
 function installerIcons() {
-  const builder = read('../apps/shell/electron-builder.cjs')
+  const builder =
+    read('../apps/shell/electron-builder.cjs') + read('../apps/shell/voice-packaging.cjs')
   const icons = new Map()
   for (const chunk of builder.split(/\bext: '/).slice(1)) {
     const ext = /^([a-z0-9]+)'/.exec(chunk)?.[1]

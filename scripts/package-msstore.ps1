@@ -19,6 +19,9 @@ $tool = Get-ChildItem "$([Environment]::GetFolderPath('ProgramFilesX86'))/Window
 if (!$tool) { throw 'Windows SDK MakeAppx.exe not found' }
 $null = New-Item -ItemType Directory -Force -Path $Output
 $package = Join-Path $Output "IeumOffice-$msixVersion-x64.msix"
+$voice = (Get-Content "$PSScriptRoot/../apps/voice/release.json" -Raw | ConvertFrom-Json).released
+# the recorder opens the microphone; nothing else of the app needs it
+$devices = if ($voice) { '<DeviceCapability Name="microphone" />' } else { '' }
 # python-docx reads default.docx. Its expanded duplicate contains OPC relationship
 # paths (_rels/*.rels) that MakeAppx rejects as package metadata (0x8007007b).
 $templates = 'resources\python\Lib\site-packages\docx\templates'
@@ -58,7 +61,9 @@ function Export-IcoFrames([string]$Ico, [string]$Folder, [string]$Name) {
 }
 
 try {
-    $xml = [IO.File]::ReadAllText("$assets/AppxManifest.xml").Replace('__VERSION__', $msixVersion.ToString())
+    $xml = [IO.File]::ReadAllText("$assets/AppxManifest.xml").Replace('__VERSION__', $msixVersion.ToString()).Replace('__DEVICE_CAPABILITIES__', $devices)
+    # .voicenote opens only where voice notes are released (as in installer.nsh)
+    if (!$voice) { $xml = [regex]::Replace($xml, '(?s)\s*<!--voice-->.*?<!--/voice-->', '') }
     [IO.File]::WriteAllText($manifest, $xml, [Text.UTF8Encoding]::new($false))
     # The package's images, laid out as they sit in the package: the Store logos
     # as they are, and each file type's logo cut from the icon the installer
@@ -121,6 +126,9 @@ try {
     try {
         foreach ($path in 'IeumOffice.exe','resources/app.asar','AppxManifest.xml','AppxBlockMap.xml','StoreAssets/Logo50.png','resources.pri','StoreAssets/FileTypes/hwp.targetsize-16_altform-unplated.png','resources/python/Lib/site-packages/docx/templates/default.docx') {
             if (!$zip.GetEntry($path)) { throw "Missing MSIX file: $path" }
+        }
+        foreach ($path in 'resources/native/ieum-voice-recorder.exe','resources/native/ieum-voice-tool.exe','resources/speech/host/run.mjs') {
+            if ([bool]$zip.GetEntry($path) -ne $voice) { throw "Voice notes are released: $voice, but $path is not packed accordingly" }
         }
         if ($zip.GetEntry('resources/app-update.yml')) { throw 'Unexpected updater feed in MSIX' }
     } finally { $zip.Dispose() }

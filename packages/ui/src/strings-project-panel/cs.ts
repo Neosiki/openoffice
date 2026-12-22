@@ -47,6 +47,7 @@ export const cs = {
   editorMindmap: 'Myšlenková mapa',
   editorWhiteboard: 'Tabule',
   editorImage: 'Obrázek',
+  editorVoice: 'Hlasové poznámky',
   editorHwp: 'HWP',
   editorEpub: 'EPUB',
   editorHome: 'Domů',

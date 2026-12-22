@@ -27,4 +27,5 @@ export const zh = {
   itemHwp: 'HWP',
   itemEpub: '电子书（EPUB）',
   itemImage: '图片',
+  itemVoice: '录音笔记',
 }

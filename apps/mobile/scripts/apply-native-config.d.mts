@@ -9,9 +9,13 @@ export function applyApplicationAttributes(manifest: string): string
 
 export function isV2TestAppEnabled(env?: Record<string, string | undefined>): boolean
 
+/** Whether the iPhone app may ask for the microphone and record in the background. */
+export function hasIosVoice(env?: Record<string, string | undefined>): boolean
+
 export function applyIosConfig(genRoot?: string): {
   applied: boolean
   plistPath?: string
+  voice?: boolean
   entitlementsOut?: string
   pbxprojPatched?: boolean
   localizedStringsOut?: string

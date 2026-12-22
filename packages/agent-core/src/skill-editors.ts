@@ -24,6 +24,7 @@ export const SKILL_EDITORS = [
   'diagram',
   'whiteboard',
   'image',
+  'voice',
 ] as const
 
 export type SkillEditorId = (typeof SKILL_EDITORS)[number]

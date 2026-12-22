@@ -11,6 +11,9 @@
  *     again without the value to restore the normal project byte for byte. tauri.conf.json,
  *     the Kotlin namespace, plugin registrations, and key aliases never change. The value is
  *     read here, not by Gradle, so run the script right before each build.
+ *   IEUM_IOS_VOICE_TEST=1  (or `true`)
+ *     iOS only. Declares the microphone and recording in the background before
+ *     voice-release.json does. Only for debug builds: those have the recorder anyway.
  */
 import {
   copyFileSync,
@@ -115,12 +118,22 @@ const V2_TEST_STRINGS = `<?xml version="1.0" encoding="utf-8"?>
 </resources>
 `
 
-/** Whether the build asks for the side-by-side test app. Unknown values stop the build. */
-export function isV2TestAppEnabled(env = process.env) {
-  const value = env.IEUM_ANDROID_V2_TEST ?? ''
+function isSwitchedOn(name, env) {
+  const value = env[name] ?? ''
   if (value === '1' || value === 'true') return true
   if (value === '' || value === '0' || value === 'false') return false
-  throw new Error(`IEUM_ANDROID_V2_TEST must be 1, true, 0, or false (got "${value}").`)
+  throw new Error(`${name} must be 1, true, 0, or false (got "${value}").`)
+}
+
+/** Whether the build asks for the side-by-side test app. Unknown values stop the build. */
+export function isV2TestAppEnabled(env = process.env) {
+  return isSwitchedOn('IEUM_ANDROID_V2_TEST', env)
+}
+
+/** Whether the iPhone app may ask for the microphone and record in the background. */
+export function hasIosVoice(env = process.env) {
+  if (isSwitchedOn('IEUM_IOS_VOICE_TEST', env)) return true
+  return JSON.parse(readFileSync(join(APP_DIR, 'voice-release.json'), 'utf8')).released === true
 }
 
 function removeV2TestBlock(gradle) {
@@ -435,37 +448,42 @@ function wireIosPrivacyManifestInPbxproj(iosRoot, targetDir, targetDirName) {
   return { pbxprojPatched: true, pbxPath }
 }
 
+/** What Info.plist gets in every build, and the files the app opens. */
+function iosInfo(voice) {
+  const fragment = readFileSync(join(NATIVE_CONFIG, 'ios', 'Info-fragment.plist'), 'utf8')
+  if (!voice) return fragment
+  const type = readFileSync(join(NATIVE_CONFIG, 'ios', 'voice-document-type.plist'), 'utf8')
+  const list = /<key>CFBundleDocumentTypes<\/key>\s*<array>\r?\n/
+  if (!list.test(fragment))
+    throw new Error('CFBundleDocumentTypes not found in Info-fragment.plist')
+  return fragment.replace(list, (found) => found + type)
+}
+
+const VOICE_PLIST_START = '<!-- IEUM_MOBILE_IOS_VOICE_START -->'
+const VOICE_PLIST_END = '<!-- IEUM_MOBILE_IOS_VOICE_END -->'
+
+/** Puts the recorder's declarations into Info.plist, or takes them out again. */
+function applyIosVoice(plist, enabled) {
+  const start = plist.indexOf(VOICE_PLIST_START)
+  const end = plist.indexOf(VOICE_PLIST_END)
+  const clean =
+    start === -1
+      ? plist
+      : plist.slice(0, start) + plist.slice(end + VOICE_PLIST_END.length).replace(/^\r?\n/, '')
+  if (!enabled) return clean
+  const fragment = readFileSync(join(NATIVE_CONFIG, 'ios', 'voice-fragment.plist'), 'utf8')
+  return replaceOrInsertBlock(
+    clean,
+    VOICE_PLIST_START,
+    VOICE_PLIST_END,
+    fragment,
+    /<\/dict>\s*<\/plist>/,
+  )
+}
+
 const KO_VARIANT_GROUP_ID = 'A1E011000000000000000003'
 const KO_FILE_REF_ID = 'A1E011000000000000000004'
 const KO_BUILD_FILE_ID = 'A1E011000000000000000005'
-
-function iosLocaleFileRefId(locale) {
-  if (locale === 'ko') return KO_FILE_REF_ID
-  const hex = Buffer.from(locale, 'ascii')
-    .toString('hex')
-    .toUpperCase()
-    .padEnd(16, '0')
-    .slice(0, 16)
-  return `A1E01100${hex}`
-}
-
-function pbxToken(value) {
-  return /^[A-Za-z0-9_]+$/.test(value) ? value : `"${value}"`
-}
-
-function discoverIosInfoPlistLocales() {
-  const iosConfigDir = join(NATIVE_CONFIG, 'ios')
-  if (!existsSync(iosConfigDir)) return ['ko']
-  const locales = []
-  for (const entry of readdirSync(iosConfigDir, { withFileTypes: true })) {
-    if (!entry.isDirectory() || !entry.name.endsWith('.lproj')) continue
-    if (existsSync(join(iosConfigDir, entry.name, 'InfoPlist.strings'))) {
-      locales.push(entry.name.slice(0, -'.lproj'.length))
-    }
-  }
-  locales.sort((a, b) => (a === 'ko' ? -1 : b === 'ko' ? 1 : a.localeCompare(b)))
-  return locales.length > 0 ? locales : ['ko']
-}
 
 /** Adds a child to the PBXGroup of the target folder (or, failing that, the Info.plist group). */
 function addToTargetGroup(pbx, targetDirName, child) {
@@ -483,12 +501,52 @@ function addToTargetGroup(pbx, targetDirName, child) {
   return pbx
 }
 
+/** Every language that native-config/ios has something for, in this build or in another. */
+const iosLanguages = () =>
+  readdirSync(join(NATIVE_CONFIG, 'ios'))
+    .filter((name) => name.endsWith('.lproj'))
+    .map((name) => name.slice(0, -'.lproj'.length))
+    .sort()
+
 /**
- * Idempotently wires every `<locale>.lproj/InfoPlist.strings` into the generated Xcode project as
- * localized resources: each locale in knownRegions, an InfoPlist.strings variant group holding all
- * locale file references, and that group in the target folder group and Resources build phase.
+ * What native-config/ios/<language>.lproj says, by language: the home screen name, and in builds with
+ * voice notes also why the app asks for the microphone (InfoPlist.voice.strings).
  */
-function wireIosLocalizedNameInPbxproj(iosRoot, targetDir, targetDirName, locales) {
+function iosStrings(voice) {
+  const strings = new Map()
+  for (const language of iosLanguages()) {
+    const text = ['InfoPlist.strings', ...(voice ? ['InfoPlist.voice.strings'] : [])]
+      .map((name) => join(NATIVE_CONFIG, 'ios', `${language}.lproj`, name))
+      .filter((path) => existsSync(path))
+      .map((path) => readFileSync(path, 'utf8'))
+      .join('\n')
+    if (text !== '') strings.set(language, text)
+  }
+  return strings
+}
+
+/** The privacy manifest; builds with voice notes use more of the system and say why. */
+function iosPrivacyManifest(voice) {
+  const manifest = readFileSync(join(NATIVE_CONFIG, 'ios', 'PrivacyInfo.xcprivacy'), 'utf8')
+  if (!voice) return manifest
+  const more = readFileSync(join(NATIVE_CONFIG, 'ios', 'voice-privacy-fragment.xcprivacy'), 'utf8')
+  const list = /(<key>NSPrivacyAccessedAPITypes<\/key>\s*<array>\r?\n)/
+  if (!list.test(manifest)) throw new Error('PrivacyInfo.xcprivacy lists no accessed API types')
+  return manifest.replace(list, (start) => start + more)
+}
+
+function stringsFileRefId(language) {
+  if (language === 'ko') return KO_FILE_REF_ID
+  return `A1E012${Buffer.from(language).toString('hex').toUpperCase().padStart(18, '0')}`
+}
+
+/**
+ * Idempotently wires every <language>.lproj/InfoPlist.strings into the generated Xcode project
+ * as a localized resource: the language in knownRegions, an InfoPlist.strings variant group
+ * holding the file references, that group in the target folder group and in the Resources build
+ * phase. Each piece is added only when its fixed ID (or the region) is missing.
+ */
+function wireIosLocalizedNameInPbxproj(iosRoot, targetDir, targetDirName, languages) {
   const pbxPath = findXcodeprojPbxproj(iosRoot)
   if (!pbxPath) return { pbxprojPatched: false, knownRegions: false }
 
@@ -500,27 +558,25 @@ function wireIosLocalizedNameInPbxproj(iosRoot, targetDir, targetDirName, locale
     throw new Error(`Unexpected project.pbxproj layout at ${pbxPath}`)
   }
 
-  for (const locale of locales) {
-    const refId = iosLocaleFileRefId(locale)
-    const relativeStringsPath =
-      resolve(targetDir) === resolve(iosRoot)
-        ? `${locale}.lproj/InfoPlist.strings`
-        : `${targetDirName}/${locale}.lproj/InfoPlist.strings`
-    if (!pbx.includes(`${refId} /* ${locale} */ = {`)) {
-      const fileRefEntry = `\t\t${refId} /* ${locale} */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = ${pbxToken(locale)}; path = "${relativeStringsPath}"; sourceTree = SOURCE_ROOT; };`
-      pbx = pbx.replace(fileRefMarker, `${fileRefMarker}\n${fileRefEntry}`)
-    }
+  const folder = resolve(targetDir) === resolve(iosRoot) ? '' : `${targetDirName}/`
+  const child = (language) => `${stringsFileRefId(language)} /* ${language} */`
+  // A project that was made with voice notes and is now built without them.
+  for (const language of iosLanguages().filter((one) => !languages.includes(one))) {
+    const id = stringsFileRefId(language)
+    pbx = pbx.replace(new RegExp(`^.*${id}.*\\r?\\n`, 'gm'), '')
+  }
+  for (const language of languages) {
+    if (pbx.includes(`${child(language)} = {`)) continue
+    const fileRefEntry = `\t\t${child(language)} = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = ${JSON.stringify(language).replace(/^"(\w+)"$/, '$1')}; path = "${folder}${language}.lproj/InfoPlist.strings"; sourceTree = SOURCE_ROOT; };`
+    pbx = pbx.replace(fileRefMarker, `${fileRefMarker}\n${fileRefEntry}`)
   }
 
   if (!pbx.includes(`${KO_VARIANT_GROUP_ID} /* InfoPlist.strings */ = {`)) {
-    const childrenLines = locales.map(
-      (locale) => `\t\t\t\t${iosLocaleFileRefId(locale)} /* ${locale} */,`,
-    )
     const groupEntry = [
       `\t\t${KO_VARIANT_GROUP_ID} /* InfoPlist.strings */ = {`,
       '\t\t\tisa = PBXVariantGroup;',
       '\t\t\tchildren = (',
-      ...childrenLines,
+      ...languages.map((language) => `\t\t\t\t${child(language)},`),
       '\t\t\t);',
       '\t\t\tname = InfoPlist.strings;',
       '\t\t\tsourceTree = "<group>";',
@@ -544,20 +600,13 @@ function wireIosLocalizedNameInPbxproj(iosRoot, targetDir, targetDirName, locale
     }
     pbx = addToTargetGroup(pbx, targetDirName, `${KO_VARIANT_GROUP_ID} /* InfoPlist.strings */`)
   } else {
-    const variantPattern = new RegExp(
-      `(${KO_VARIANT_GROUP_ID} /\\* InfoPlist\\.strings \\*/ = \\{[\\s\\S]*?children = \\()([^)]*)(\\);)`,
+    const group = new RegExp(
+      `(${KO_VARIANT_GROUP_ID} /\\* InfoPlist\\.strings \\*/ = \\{[^}]*?children = \\()([^)]*)`,
     )
-    const variantMatch = variantPattern.exec(pbx)
-    if (variantMatch) {
-      let body = variantMatch[2]
-      for (const locale of locales) {
-        const refId = iosLocaleFileRefId(locale)
-        if (!body.includes(refId)) {
-          body = `${body}\t\t\t\t${refId} /* ${locale} */,\n`
-        }
-      }
-      pbx = pbx.replace(variantPattern, `$1${body}$3`)
-    }
+    pbx = pbx.replace(group, (_, start, children) => {
+      const missing = languages.filter((language) => !children.includes(child(language)))
+      return `${start}${missing.map((language) => `\n\t\t\t\t${child(language)},`).join('')}${children}`
+    })
   }
 
   if (!pbx.includes(`${KO_BUILD_FILE_ID} /* InfoPlist.strings in Resources */ = {`)) {
@@ -573,23 +622,16 @@ function wireIosLocalizedNameInPbxproj(iosRoot, targetDir, targetDirName, locale
     )
   }
 
-  // knownRegions is optional here: add each localized region when the list exists.
+  // knownRegions is optional here: add to the list when it exists, and report when it does not.
   let knownRegions = false
   const regions = /(knownRegions = \()([^)]*)(\);)/.exec(pbx)
   if (regions) {
     knownRegions = true
-    let regionBody = regions[2]
-    const additions = []
-    for (const locale of locales) {
-      const escaped = locale.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-      if (!new RegExp(`(^|[\\s,(])"?${escaped}"?\\s*,`).test(regionBody)) {
-        additions.push(`\t\t\t\t${pbxToken(locale)},`)
-      }
-    }
-    if (additions.length > 0) {
-      regionBody = `\n${additions.join('\n')}${regionBody}`
-      pbx = pbx.replace(regions[0], `${regions[1]}${regionBody}${regions[3]}`)
-    }
+    const missing = languages
+      .filter((language) => !new RegExp(`(^|[\\s,(])"?${language}"?\\s*,`).test(regions[2]))
+      .map((language) => `\n\t\t\t\t${/^\w+$/.test(language) ? language : `"${language}"`},`)
+      .join('')
+    pbx = pbx.replace(regions[0], () => `${regions[1]}${missing}${regions[2]}${regions[3]}`)
   }
 
   if (pbx === original) return { pbxprojPatched: false, knownRegions, pbxPath }
@@ -615,7 +657,8 @@ export function applyIosConfig(genRoot = GEN_DIR) {
     return { applied: false, reason: `Info.plist not found under ${iosRoot}` }
   }
 
-  const fragment = readFileSync(join(NATIVE_CONFIG, 'ios', 'Info-fragment.plist'), 'utf8')
+  const voice = hasIosVoice()
+  const fragment = iosInfo(voice)
   let plist = readFileSync(plistPath, 'utf8')
   if (plist.includes('NSLocalNetworkUsageDescription')) {
     throw new Error('NSLocalNetworkUsageDescription must not be present in Cycle 1 iOS Info.plist')
@@ -627,6 +670,7 @@ export function applyIosConfig(genRoot = GEN_DIR) {
     fragment,
     /<\/dict>\s*<\/plist>/,
   )
+  plist = applyIosVoice(plist, voice)
   writeFileSync(plistPath, plist, 'utf8')
 
   const targetDir = dirname(plistPath)
@@ -634,19 +678,25 @@ export function applyIosConfig(genRoot = GEN_DIR) {
   copyFileSync(join(NATIVE_CONFIG, 'ios', 'Entitlements.plist'), entitlementsOut)
 
   const privacyManifestOut = join(targetDir, 'PrivacyInfo.xcprivacy')
-  copyFileSync(join(NATIVE_CONFIG, 'ios', 'PrivacyInfo.xcprivacy'), privacyManifestOut)
+  writeFileSync(privacyManifestOut, iosPrivacyManifest(voice), 'utf8')
   const targetDirName = targetDir.split(/[\\/]/).pop() ?? ''
   const { pbxprojPatched } = wireIosPrivacyManifestInPbxproj(iosRoot, targetDir, targetDirName)
 
-  // Localized home screen name & quick actions: copy every `<locale>.lproj/InfoPlist.strings`.
-  const locales = discoverIosInfoPlistLocales()
-  for (const locale of locales) {
-    const outPath = join(targetDir, `${locale}.lproj`, 'InfoPlist.strings')
-    mkdirSync(dirname(outPath), { recursive: true })
-    copyFileSync(join(NATIVE_CONFIG, 'ios', `${locale}.lproj`, 'InfoPlist.strings'), outPath)
-  }
+  // The home screen name and the microphone's reason: <language>.lproj/InfoPlist.strings as
+  // localized resources. Korean is always there.
   const localizedStringsOut = join(targetDir, 'ko.lproj', 'InfoPlist.strings')
-  const localized = wireIosLocalizedNameInPbxproj(iosRoot, targetDir, targetDirName, locales)
+  const strings = iosStrings(voice)
+  for (const language of iosLanguages().filter((one) => !strings.has(one))) {
+    rmSync(join(targetDir, `${language}.lproj`), { recursive: true, force: true })
+  }
+  for (const [language, text] of strings) {
+    const to = join(targetDir, `${language}.lproj`, 'InfoPlist.strings')
+    mkdirSync(dirname(to), { recursive: true })
+    writeFileSync(to, text, 'utf8')
+  }
+  const localized = wireIosLocalizedNameInPbxproj(iosRoot, targetDir, targetDirName, [
+    ...strings.keys(),
+  ])
 
   // Replace Tauri's default AppIcon.appiconset with IeumOffice's opaque 1024x1024 RGB icon.
   const brandAppIconSrc = join(NATIVE_CONFIG, 'ios', 'AppIcon.appiconset')
@@ -668,6 +718,7 @@ export function applyIosConfig(genRoot = GEN_DIR) {
   return {
     applied: true,
     plistPath,
+    voice,
     entitlementsOut,
     privacyManifestOut,
     pbxprojPatched,

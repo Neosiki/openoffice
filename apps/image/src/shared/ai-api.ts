@@ -98,6 +98,15 @@ export type ReadUrlResult =
     }
   | { ok: false; error: string; errorCode: string }
 
+export type AttachmentChannels = Pick<
+  typeof AI_CHANNELS,
+  | 'addAttachments'
+  | 'addAttachmentPaths'
+  | 'readAttachment'
+  | 'readAttachmentImage'
+  | 'addPastedImage'
+>
+
 export interface ImageAiApi {
   getSettings(): Promise<unknown>
   setSettings(settings: unknown): Promise<void>

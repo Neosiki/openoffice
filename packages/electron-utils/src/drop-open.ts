@@ -43,7 +43,7 @@ export function seenFilePaths(raw: unknown): string[] {
  *  draw.io picture is known by its double extension (`.drawio.svg`,
  *  `.drawio.png`); a plain picture is not a document. */
 export const OPENABLE_DOC_RE =
-  /\.(docx|doc|dot|odt|xlsx|xlsm|xls|csv|tsv|ods|pptx|ppt|pdf|md|markdown|html|htm|xmind|mm|hwp|hwpx|epub|drawio|dio|vsdx|drawio\.svg|drawio\.png|whiteboard|excalidraw|excalidraw\.svg|excalidraw\.png)$/i
+  /\.(docx|doc|dot|odt|xlsx|xlsm|xls|csv|tsv|ods|pptx|ppt|pdf|md|markdown|html|htm|xmind|mm|hwp|hwpx|epub|drawio|dio|vsdx|drawio\.svg|drawio\.png|whiteboard|voicenote|excalidraw|excalidraw\.svg|excalidraw\.png)$/i
 
 /** Plain pictures. Only where nothing else could be meant by the drop (home and the image editor):
  *  in a document they are inserted, and one dropped beside its drop zone must not open a tab. */

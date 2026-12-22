@@ -163,6 +163,7 @@ describe('the home-kinds rows in Settings → General', () => {
       'xmind',
       'drawio',
       'whiteboard',
+      'voice',
       'hwp',
       'pdfTools',
     ],
@@ -180,6 +181,7 @@ describe('the home-kinds rows in Settings → General', () => {
       'xmind',
       'drawio',
       'whiteboard',
+      'voice',
       'hwp',
     ])
   })
@@ -198,6 +200,7 @@ describe('the home-kinds rows in Settings → General', () => {
       'xmind',
       'drawio',
       'whiteboard',
+      'voice',
       'hwp',
       'pdfTools',
     ])

@@ -28,6 +28,7 @@ import { fileURLToPath } from 'node:url'
 import { execFileSync } from 'node:child_process'
 import { builtinModules, createRequire } from 'node:module'
 import { licenseText } from './license-text.mjs'
+import { voiceSection } from './voice-notices.mjs'
 import { loadDrawio, loadInventory, VENDOR_DIR as DRAWIO_VENDOR } from '../vendor/drawio/bundle.mjs'
 
 const require = createRequire(import.meta.url)
@@ -642,6 +643,21 @@ function imageEngineWasmCrates() {
   ])
 }
 
+/** Rust crates statically linked into the two voice programs, or null */
+function voiceCrates() {
+  const manifest = join(ROOT, 'packages/voice-recorder/native/Cargo.toml')
+  const both = new Map()
+  for (const program of ['ieum-voice-recorder', 'ieum-voice-tool']) {
+    const crates = linkedRustCrates(manifest, program)
+    if (crates === null) return null
+    for (const crate of crates) both.set(`${crate.name} ${crate.version}`, crate)
+  }
+  return [...both.entries()]
+    .filter(([, { name }]) => !name.startsWith('ieum-'))
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([, crate]) => crate)
+}
+
 /** Rust crates compiled into ink_engine_bg.wasm (bundled with the PDF editor's page) */
 function inkEngineWasmCrates() {
   return linkedRustCrates(join(ROOT, 'packages/ink-engine/rust/Cargo.toml'), 'ink-engine', [
@@ -833,6 +849,12 @@ if (inkEngineCrates === null) {
   out += ' packages/ink-engine/rust/Cargo.lock for the full crate list.\n'
 } else {
   out += crateSection(inkEngineCrates)
+}
+
+if (JSON.parse(readFileSync(join(ROOT, 'apps/voice/release.json'), 'utf8')).released) {
+  out += hr('7e. Voice notes (ieum-voice-recorder, ieum-voice-tool and the speech engine)')
+  const hasEngine = process.env.GENOFFICE_WIN_ARM64 !== '1'
+  out += voiceSection({ root: ROOT, crates: voiceCrates(), crateSection, sub, gap, hasEngine })
 }
 
 const GOTHIC_KR_COPYRIGHT = [

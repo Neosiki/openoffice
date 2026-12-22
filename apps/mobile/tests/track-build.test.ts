@@ -9,6 +9,7 @@ import { readersBuild } from '../config/tracks/readers'
 import { scanBuild } from '../config/tracks/scan'
 import { sheetsBuild } from '../config/tracks/sheets'
 import { webBuild } from '../config/tracks/web'
+import { voiceBuild } from '../config/tracks/voice'
 
 // The merged build settings carry every track's own file; tracks fill their file, never this list.
 const TRACKS = [
@@ -21,6 +22,7 @@ const TRACKS = [
   aiBuild,
   mindmapBuild,
   scanBuild,
+  voiceBuild,
 ]
 
 describe('per-track build settings', () => {

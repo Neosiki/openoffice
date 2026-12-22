@@ -47,6 +47,7 @@ export const hi = {
   editorMindmap: 'माइंड मैप',
   editorWhiteboard: 'व्हाइटबोर्ड',
   editorImage: 'चित्र',
+  editorVoice: 'वॉइस नोट',
   editorHwp: 'HWP',
   editorEpub: 'EPUB',
   editorHome: 'होम',

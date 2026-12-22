@@ -47,6 +47,7 @@ const ITEM_LABEL: Readonly<Record<EditorItemId, string>> = {
   hwp: 'Hangul (.hwp/.hwpx)',
   epub: 'EPUB',
   image: 'image',
+  voice: 'voice note (.voicenote)',
 }
 
 const SETTINGS_PLACE = 'Settings → Editors and AI'

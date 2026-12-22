@@ -14,6 +14,7 @@ export const tr = {
   item_hwp: 'Hangul (HWP) düzenleyicisi',
   item_epub: 'EPUB düzenleyicisi',
   item_image: 'Görüntü düzenleyicisi',
+  item_voice: 'Sesli not',
   offMessage: '{item} kapalı. Etkinleştirilip açılsın mı?',
   offDetailFiles: 'Bununla {count} dosya açılacak.',
   turnOnAndOpen: 'Etkinleştir ve aç',

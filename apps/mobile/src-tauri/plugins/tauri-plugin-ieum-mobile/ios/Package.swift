@@ -1,6 +1,10 @@
 // swift-tools-version:5.9
 import PackageDescription
 
+// The plugin's build.rs says whether this build has voice notes. Without them nothing here touches
+// the microphone: Apple asks every app that could for a reason in its Info.plist.
+let voice = Context.environment["IEUM_VOICE"] == "1"
+
 let package = Package(
     name: "tauri-plugin-ieum-mobile",
     platforms: [
@@ -27,8 +31,12 @@ let package = Package(
             dependencies: [
                 .byName(name: "Tauri"),
                 "CIeumScanEngine",
-            ],
-            path: "Sources"
+            ] + (voice ? [.byName(name: "IeumVoice")] : []),
+            path: "Sources",
+            swiftSettings: voice ? [.define("IEUM_VOICE")] : []
         ),
-    ]
+    ] + (voice ? [
+        .target(name: "CIeumVoice", path: "Voice/Sources/CIeumVoice"),
+        .target(name: "IeumVoice", dependencies: ["CIeumVoice"], path: "Voice/Sources/IeumVoice"),
+    ] : [])
 )

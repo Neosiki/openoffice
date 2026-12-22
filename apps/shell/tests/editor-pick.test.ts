@@ -187,6 +187,7 @@ describe('EditorChoiceList', () => {
           'diagram',
           'whiteboard',
           'image',
+          'voice',
         ],
       }),
     )
@@ -292,7 +293,7 @@ describe('OneTimeEditorPick', () => {
     await settle()
     expect(dialog()).not.toBeNull()
     const switches = Array.from(host.querySelectorAll<HTMLButtonElement>('[role="switch"]'))
-    expect(switches).toHaveLength(14)
+    expect(switches).toHaveLength(15)
     expect(switches.every((el) => el.getAttribute('aria-checked') === 'true')).toBe(true)
     expect(dialog()!.textContent).toContain(editorPickText('en', 'pickOneTimeTitle'))
   })
