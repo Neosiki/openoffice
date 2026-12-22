@@ -18,6 +18,7 @@ import { firstFrom, Voices } from './voices'
 
 /** Brings new results into the open note. It is no step of the person's and cannot be undone. */
 export function absorbHeard(history: NoteHistory, heard: Heard): void {
+  if (!isResultOf(history.note, heard)) return
   // "Redo" puts back the text a turn had then. A turn that had grown since would lose what is new.
   const growLast = !history.canRedo
   const next = withHeard(history.note, heard, { growLast, apart: history.mayUnmerge })
@@ -27,7 +28,8 @@ export function absorbHeard(history: NoteHistory, heard: Heard): void {
 /**
  * The note with everything in `heard` that it does not have yet. Nothing
  * happens while the voices are unknown, or when `heard` begins after the place
- * the note has got to: text would be missing in between.
+ * the note has got to: text would be missing in between. Nor when the note has the
+ * text of another result there: half of one and half of the other is nobody's text.
  *
  * `apart`: speakers were merged and may be two again (`givenBack`), so what is
  * new keeps the voices of one speaker apart, each in turns and lanes of its own.
@@ -37,6 +39,7 @@ export function withHeard(
   heard: Heard,
   { growLast = true, apart = false } = {},
 ): VoiceNote {
+  if (!isResultOf(note, heard)) return note
   const old = oldTurns(note.transcript, heard)
   return withSuggestion(bringIn(note, heard, old, { growLast, apart }), heard, old)
 }
@@ -137,6 +140,26 @@ export function withRedo(note: VoiceNote, redo: Heard): VoiceNote {
 /** The note has the text of this result: its turns carry the `run` of what they were made from. */
 export const hasTextOf = ({ transcript }: VoiceNote, { run }: Heard): boolean =>
   transcript.turns.some(({ id }) => id.startsWith(`${run}-`))
+
+/** As `bringIn` makes them: with the `run` in front, and unlike the random id of a turn that was split. */
+const OF_A_RESULT = /-\d+$/
+
+/**
+ * What was heard goes with the text that is shown: it wrote that text, or goes on from its end.
+ * Another result that wrote any of it since `fromMs` says that it does not.
+ */
+export const isResultOf = (note: VoiceNote, heard: Heard): boolean =>
+  hasTextOf(note, heard) ||
+  (!heard.isRedo &&
+    heard.fromMs <= note.transcript.nextMs &&
+    !note.transcript.turns.some(
+      ({ id, startMs, endMs }) =>
+        startMs >= heard.fromMs && endMs > heard.fromMs && OF_A_RESULT.test(id),
+    ))
+
+/** The one of these results, oldest first, that goes with the text that is shown. */
+export const resultOf = (note: VoiceNote, results: Iterable<Heard>): Heard | null =>
+  [...results].reverse().find((heard) => isResultOf(note, heard)) ?? null
 
 /** Who a voice of a new result spoke for, where the old text had several people. */
 type Together = Map<number, Set<string>>

@@ -49,9 +49,12 @@ const SIDE_KEY = 'voice.side'
 const SPEED_KEY = 'voice.speed'
 const SKIP_KEY = 'voice.skipQuiet'
 
-/** Here the keys belong to what is typed: these fields are no part of the note. */
+/** What is typed here is no part of the note and has an undo of its own. A button there has none. */
+const TYPED = 'input:not([type="checkbox"]):not([type="radio"]), textarea, [contenteditable]'
 const hasOwnKeys = (target: EventTarget | null): boolean =>
-  target instanceof Element && target.closest('.find-panel, .vn-dialog, .ai-dock') !== null
+  target instanceof Element &&
+  target.matches(TYPED) &&
+  target.closest('.find-panel, .vn-dialog, .ai-dock') !== null
 
 /** How long the recording is that just ended: all of the note, or what was added to it. */
 function newLength({ manifest, notes }: VoiceNote, added: boolean): number {

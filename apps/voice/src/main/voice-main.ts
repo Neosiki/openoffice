@@ -388,8 +388,8 @@ async function openDoc(view: View, key: NoteKey, askFirst = true): Promise<View 
     if (isGone(view)) return null
   }
   doc.on('hearing', (state) => send(view, VOICE_CHANNELS.hearing, state))
-  doc.on('record', (file, record) =>
-    send(view, VOICE_CHANNELS.heard, { again: file === 'redo.json', record }),
+  doc.on('record', (file, record, run) =>
+    send(view, VOICE_CHANNELS.heard, { again: file === 'redo.json', record, run }),
   )
   doc.on('reloaded', () => send(view, VOICE_CHANNELS.reload))
   return view

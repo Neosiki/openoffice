@@ -445,10 +445,8 @@ describe('the rest of what can be done', () => {
     expect(said()).toContain('예산부터 보겠습니다.')
   })
 
-  it.each([
-    ['undone', false],
-    ['not saved', true],
-  ])('forgets the new text at once when it is %s, before anything was kept', async (_, leaves) => {
+  /** The note of the computer without the screens, and a way to open it once more. */
+  async function openedAlone() {
     phone.documents.set('pc', { name: '회의.voicenote', bytes: await bytesOf(fromComputer()) })
     const service = voiceService(phone.transport)
     const host = { translate: (key: string) => key, markDirty: () => {}, showToast: () => {} }
@@ -457,6 +455,15 @@ describe('the rest of what can be done', () => {
     let path = ''
     // Only once begin asks for it: the clean-up at the start would take an earlier copy away.
     await doc.begin(async () => ({ path: (path = await service.files.open('of-pc')) }))
+    return { doc, openedNext: () => service.open({ path }) }
+  }
+  const redos = () => [...phone.files.keys()].filter((name) => name.endsWith('redo.json'))
+
+  it.each([
+    ['undone', false],
+    ['not saved', true],
+  ])('forgets the new text at once when it is %s, before anything was kept', async (_, leaves) => {
+    const { doc, openedNext } = await openedAlone()
     await doc.hearAgain('en')
     await until(() => phone.hearing)
     phone.hear([SAID[0]!, { ...SAID[1]!, endMs: 40_000 } as HeardRecord])
@@ -465,10 +472,37 @@ describe('the rest of what can be done', () => {
     else doc.undo()
     doc.dispose()
 
-    const next = await service.open({ path })
+    const next = await openedNext()
     expect([next.doc.redo, next.doc.edited]).toEqual([null, null])
     expect(next.doc.now.transcript.turns[0]!.text).toBe('예산부터 보겠습니다.')
-    expect([...phone.files.keys()].filter((name) => name.endsWith('redo.json'))).toEqual([])
+    expect(redos()).toEqual([])
+  })
+
+  it('takes the new text also when the note was saved while it was made', async () => {
+    const { doc, openedNext } = await openedAlone()
+    const texts = () => doc.note.transcript.turns.map((turn) => turn.text)
+    const correct = (value: string) =>
+      doc.edit(replaceTurnText(doc.note, doc.note.transcript.turns[0]!.id, value))
+    await doc.hearAgain('en')
+    await until(() => phone.hearing)
+    phone.hear([SAID[0]!, piece(0, 10, 'first half')], null)
+    await until(() => doc.screen.screen === 'note' && doc.screen.view.hearing.kind === 'hearing')
+    correct('예산을 보겠습니다.')
+    // The engine rests for the save, and goes on where it was.
+    expect(await doc.save(false)).toBe(true)
+    await until(() => phone.hearing)
+    expect(phone.hearing).toMatchObject({ redo: true, fromMs: 10_000 })
+    phone.hear([piece(10, 40, 'second half')])
+    await until(() => texts().join(' ') === 'first half second half')
+
+    // What becomes of another change is nothing to it.
+    correct('x')
+    doc.undo()
+    await settle()
+    expect(texts().join(' ')).toBe('first half second half')
+    doc.dispose()
+    const next = await openedNext()
+    expect(next.doc.now.transcript.turns.map((turn) => turn.text)).toEqual(texts())
   })
 
   it('deletes the sound only after a question, and never of a note that is not saved', async () => {

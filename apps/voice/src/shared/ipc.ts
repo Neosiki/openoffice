@@ -141,7 +141,8 @@ export interface NoteScreen {
   heard: Heard | null
   /**
    * "Transcribe again", complete or not. When it is complete, take it in with
-   * `withRedo` as one edit and send the draft with `tookRedo`.
+   * `withRedo` as one edit and send the draft with `tookRedo` at once: until then the
+   * app keeps it as one that nobody has seen, whatever is undone or not saved.
    */
   redo: Heard | null
   hearing: HearingState
@@ -351,7 +352,8 @@ export interface VoiceApi {
   stopHearing(): Promise<void>
   hearAgain(language: string): Promise<void>
   onHearing(handler: (state: HearingState) => void): Stop
-  onHeard(handler: (heard: { again: boolean; record: HeardRecord }) => void): Stop
+  /** `run`: the result the record is a part of, which may not be the one that is shown. */
+  onHeard(handler: (heard: { again: boolean; record: HeardRecord; run: string }) => void): Stop
 
   models(): Promise<ModelsState>
   getModels(): Promise<ModelsResult>

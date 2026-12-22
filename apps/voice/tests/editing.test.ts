@@ -586,6 +586,29 @@ describe('undo and redo in the menu, where the keys go first on a Mac', () => {
     expect(asked).toHaveLength(2)
   })
 
+  it('take back what a button beside such a field did to the note', async () => {
+    await show()
+    await key(window, { code: 'KeyH', key: 'h', ctrlKey: true })
+    const [find, by] = host.querySelectorAll<HTMLInputElement>('.find-input')
+    await field(find!, '사진')
+    await settle(200)
+    await field(by!, '그림')
+    const replaces = async () => {
+      // A click leaves the keyboard on the button.
+      await act(async () => button('바꾸기').focus())
+      await click('바꾸기')
+      expect(texts().join(' ')).toContain('그림')
+      expect(document.activeElement).toBe(button('바꾸기'))
+    }
+    await replaces()
+    await fromMenu('undo')
+    expect([texts().join(' ').includes('그림'), asked]).toEqual([false, []])
+    await fromMenu('redo')
+    expect([texts().join(' ').includes('그림'), asked]).toEqual([true, []])
+    await undo(document.activeElement!)
+    expect(texts().join(' ')).not.toContain('그림')
+  })
+
   it('change nothing behind a question that is open', async () => {
     await show()
     await typeIn(textOf('t0'), '고친 글')

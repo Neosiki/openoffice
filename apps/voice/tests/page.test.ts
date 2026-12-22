@@ -536,6 +536,11 @@ describe('saving', () => {
       page.heard(voicesOf([0, 0, 10]), true)
       page.heard(pieceOf(0, 10, 'words'), true)
     })
+    // The app was told at once that the new text was taken. What comes now is not sent yet.
+    expect(page.api.writeDraft.mock.calls.map(([{ tookRedo }]) => tookRedo)).toEqual([true])
+    page.api.writeDraft.mockClear()
+    await key(window, { code: 'KeyZ', key: 'z', ctrlKey: true })
+    await key(window, { code: 'KeyY', key: 'y', ctrlKey: true })
   }
 
   it('tells the app when it was asked to save, and writes no copy after that', async () => {
