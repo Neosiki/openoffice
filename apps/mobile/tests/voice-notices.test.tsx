@@ -177,6 +177,32 @@ describe('a notice of the recorder', () => {
     expect(toast()).toBe('')
   })
 
+  it('says at once why a recording ended, and not while the next one runs', async () => {
+    await recordAndLeave()
+    await tell({ type: 'switched', device: { id: 'headset', name: '이어폰' } })
+    await until(() => toast().includes('이어폰'))
+    await act(async () => phone.finish('other'))
+    await until(() => !byId('voice-home-recording'))
+    // It does not wait for the toast before it: that one is about a recording that is over.
+    await settle(100)
+    expect(toast()).toBe(BROKE_OFF)
+    await record(1_000)
+    const seen = watchToasts()
+    expect(toast()).toBe('')
+    await settle(6_000)
+    expect(seen()).toEqual([])
+  })
+
+  it('leaves no toast about the recording on the question to save it', async () => {
+    await openApp()
+    await record(5_000)
+    await tell({ type: 'switched', device: { id: 'headset', name: '이어폰' } })
+    await until(() => toast().includes('이어폰'))
+    await act(async () => phone.finish('disk'))
+    await until(() => byId('voice-settle-why'))
+    expect(toast()).toBe('')
+  })
+
   it('says it in the question to save it, and no toast lies on the buttons there', async () => {
     await openApp()
     const seen = watchToasts()

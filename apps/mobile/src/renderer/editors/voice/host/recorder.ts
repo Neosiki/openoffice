@@ -208,6 +208,11 @@ export class RecordingDesk {
     for (const type of this.standing) this.untold.delete(type)
   }
 
+  /** It is the first that `nextNotice` gives: what was told before it is dropped with it. */
+  get hasEnd(): boolean {
+    return this.untold.has('finished')
+  }
+
   /** The question said why the recording ended. */
   endShown(): void {
     this.untold.delete('finished')
