@@ -131,10 +131,16 @@ export class RecordingDesk {
     this.view = { known: true, recorder, live }
     // Taken by asking, so this is the one place that sees them (`nextNotice`).
     for (const news of recorder.available ? recorder.news : []) {
-      if (news.type === 'finished') continue
+      if (news.type === 'finished') {
+        // What came before it was about the recording that is over.
+        this.untold.clear()
+        continue
+      }
       this.untold.delete(news.type)
       this.untold.set(news.type, news)
     }
+    // One that broke off tells no end.
+    if (live === null) this.untold.clear()
     const left = before !== null && before !== session
     if (left) await this.keepAfterEnd(before)
     this.tell()

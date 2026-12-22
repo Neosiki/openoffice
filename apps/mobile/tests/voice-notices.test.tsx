@@ -109,6 +109,43 @@ describe('a notice of the recorder', () => {
     await until(() => toast().includes('다른 마이크로 녹음합니다: 이어폰'))
   })
 
+  it('is not told any more once its recording is over', async () => {
+    const switched = { type: 'switched', device: { id: 'headset', name: '이어폰' } } as const
+    await recordAndLeave()
+    for (const end of ['finish', 'breakOff'] as const) {
+      // The earphones run out while the app is behind, and [Finish] in the notification ends it.
+      await turn('hidden')
+      await tell(switched)
+      await settle(100)
+      await act(async () => phone[end]())
+      await until(() => !byId('voice-home-recording'))
+      await turn('visible')
+      await settle(300)
+      expect(toast(), end).toBe('')
+      if (end === 'finish') {
+        await record(5_000)
+        await systemBack()
+        await until(() => byId('voice-home-recording'))
+        expect(toast()).toBe('')
+      }
+    }
+  })
+
+  it('is told of the recording that runs, not of one that ended before it', async () => {
+    await recordAndLeave()
+    await turn('hidden')
+    await act(async () => {
+      // Both come with one answer: the end of the last one, and what this one has to tell.
+      phone.news.push({ type: 'switched', device: { id: 'headset', name: '이어폰' } })
+      phone.news.push({ type: 'finished', reason: 'person', complete: true })
+      phone.notify({ type: 'no-sound' })
+    })
+    await settle(100)
+    await turn('visible')
+    await until(() => toast() !== '')
+    expect(toast()).toContain(NO_SOUND)
+  })
+
   it('waits while nobody sees the app, and then comes only if it still holds', async () => {
     await recordAndLeave()
     await turn('hidden')
