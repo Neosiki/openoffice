@@ -29,6 +29,7 @@ import type { EditorHost } from '../editorKind'
 import { isFull, VOICE_NOTE_EXT, withoutExtension } from './host/files'
 import type { HearingFailure } from './host/hearer'
 import { SoundOpening } from './host/opening'
+import type { RecorderEnd } from './host/recorder'
 import { inTime, type OpenDoc, type VoiceService } from './host/service'
 import type { NoteHearing } from '@genoffice/voice-note'
 import { finishLetters } from './note/letters'
@@ -46,6 +47,8 @@ export interface NoteView {
   readonly heard: Heard | null
   readonly unsavedSound: 'recording' | 'append' | null
   readonly justRecorded: boolean
+  /** Why that recording is over, when nobody finished it. */
+  readonly endedBy: RecorderEnd | null
   /** The note was just made of an audio file. */
   readonly justOpened: boolean
   readonly readOnly: boolean
@@ -106,6 +109,9 @@ export class VoiceDocument implements NoteBookForAi {
   /** The file holds another state than the history was told: the person went on during a save. */
   private apart = false
   private justRecorded: string | null = null
+  private endedBy: RecorderEnd | null = null
+  /** From the recording screen until the question after it is answered (`RecordingDesk.showScreen`). */
+  private leaveDesk: (() => void) | null = null
   private opening: SoundOpening | null = null
   private justOpened = false
   /** it shows this recording while it runs */
@@ -138,8 +144,8 @@ export class VoiceDocument implements NoteBookForAi {
       service.subscribe(() => {
         if (this.view && this.view.behind !== this.isBehind) this.showNote()
       }),
-      service.desk.onEnded((session) => {
-        if (session === this.session) void this.recordingEnded(session)
+      service.desk.onEnded((session, why) => {
+        if (session === this.session) void this.recordingEnded(session, why)
       }),
     )
   }
@@ -217,6 +223,7 @@ export class VoiceDocument implements NoteBookForAi {
     this.session = session
     // What was changed is kept beside the recording, so leaving this screen asks nothing.
     this.host.markDirty(false)
+    if (!this.gone) this.leaveDesk ??= this.service.desk.showScreen()
     this.show({ screen: 'recording' })
   }
 
@@ -305,6 +312,7 @@ export class VoiceDocument implements NoteBookForAi {
         heard: this.heard,
         unsavedSound: doc.unsavedSound,
         justRecorded: this.justRecorded !== null,
+        endedBy: this.endedBy,
         justOpened: this.justOpened,
         readOnly: doc.readOnly,
         damaged: Object.values(doc.issues ?? {}).some((issue) => issue !== null),
@@ -379,8 +387,9 @@ export class VoiceDocument implements NoteBookForAi {
     this.opening?.stop()
   }
 
-  private async recordingEnded(session: string): Promise<void> {
+  private async recordingEnded(session: string, why: RecorderEnd | null): Promise<void> {
     this.session = null
+    this.endedBy = why
     this.show({ screen: 'opening' })
     try {
       if (this.open) await this.open.doc.reload()
@@ -399,12 +408,29 @@ export class VoiceDocument implements NoteBookForAi {
     } catch (error) {
       // It stays in its folder and in the list of unsaved recordings.
       this.show({ screen: 'failed', why: whyNotOpen(error) })
+    } finally {
+      // No question comes, so a toast says why it ended.
+      if (this.justRecorded === null) this.offDesk()
     }
+  }
+
+  private offDesk(): void {
+    const leave = this.leaveDesk
+    this.leaveDesk = null
+    leave?.()
+  }
+
+  /** The question after a recording is answered. It said why the recording ended. */
+  private answered(): void {
+    this.justRecorded = null
+    if (this.endedBy) this.service.desk.endShown()
+    this.endedBy = null
+    this.offDesk()
   }
 
   /** [Later], or the question was closed. */
   async keepForLater(): Promise<void> {
-    this.justRecorded = null
+    this.answered()
     this.showNote()
     this.service.changed()
     await this.open?.doc.decided()
@@ -416,7 +442,7 @@ export class VoiceDocument implements NoteBookForAi {
     if (justRecorded === null || !open) return false
     try {
       const isLeft = await open.doc.discardRecording(justRecorded)
-      this.justRecorded = null
+      this.answered()
       if (isLeft) this.showNote()
       else {
         this.open = this.history = null
@@ -633,7 +659,7 @@ export class VoiceDocument implements NoteBookForAi {
     if (!this.apart) history.markSaved()
     else this.draftLater()
     if (this.justRecorded !== null) {
-      this.justRecorded = null
+      this.answered()
       void doc.decided()
     }
     this.tellDirty()
@@ -673,6 +699,7 @@ export class VoiceDocument implements NoteBookForAi {
     const unkept = this.draftTimer !== null && !this.mayDrop
     this.dropTimer()
     this.gone = true
+    this.offDesk()
     this.stopOpening()
     this.stops.forEach((stop) => stop())
     if (!open) return

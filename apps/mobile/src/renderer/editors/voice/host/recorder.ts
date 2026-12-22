@@ -29,6 +29,9 @@ export interface DeskView {
   readonly live: LiveRecording | null
 }
 
+/** Why a recording is over. */
+export type RecorderEnd = Extract<RecorderNews, { type: 'finished' }>
+
 /** Often enough for the time and the wave while somebody looks. */
 const SHOWN_MS = 200
 const HIDDEN_MS = 2_000
@@ -40,7 +43,7 @@ export class RecordingDesk {
   readonly answered: Promise<void>
   private hasAnswered = () => {}
   private readonly listeners = new Set<() => void>()
-  private readonly endings = new Set<(session: string) => void>()
+  private readonly endings = new Set<(session: string, why: RecorderEnd | null) => void>()
   private readonly unlisten: () => void
   private timer: ReturnType<typeof setTimeout> | null = null
   private asking: Promise<void> | null = null
@@ -55,6 +58,8 @@ export class RecordingDesk {
   private cutAtMs: number | null = null
   /** What the recorder has told and nobody has shown yet, the latest of each kind. */
   private readonly untold = new Map<RecorderNews['type'], RecorderNews>()
+  /** The recording ended by itself. The recorder may tell so a moment before it is gone. */
+  private why: RecorderEnd | null = null
   private screens = 0
 
   constructor(
@@ -78,8 +83,11 @@ export class RecordingDesk {
   }
   readonly getView = (): DeskView => this.view
 
-  /** Told with the session when a recording has ended, also one that ended without this app. */
-  onEnded(listener: (session: string) => void): () => void {
+  /**
+   * Told with the session when a recording has ended, also one that ended without this app, and why
+   * when nobody finished it.
+   */
+  onEnded(listener: (session: string, why: RecorderEnd | null) => void): () => void {
     this.endings.add(listener)
     return () => this.endings.delete(listener)
   }
@@ -130,6 +138,7 @@ export class RecordingDesk {
       const note = await this.folders.readNote(session).catch(() => null)
       this.items = await this.folders.readItems(session).catch(() => [])
       this.appendFromMs = note?.base?.appendFromMs ?? 0
+      this.why = null
     }
     const { items, appendFromMs } = this
     const live = session === null ? null : { session, status: recorder.status, appendFromMs, items }
@@ -140,7 +149,8 @@ export class RecordingDesk {
       if (news.type === 'finished') {
         // What came before it was about the recording that is over.
         this.untold.clear()
-        if (news.reason === 'person') continue
+        this.why = news.reason === 'person' ? null : news
+        if (this.why === null) continue
       }
       this.untold.delete(news.type)
       this.untold.set(news.type, news)
@@ -153,12 +163,15 @@ export class RecordingDesk {
     if (left) await this.keepAfterEnd(before)
     this.tell()
     // One that broke off may go on: the person is asked, and `finishBroken` ends it.
-    if (left && recorder.interrupted !== before) this.tellEnded(before)
+    if (left && recorder.interrupted !== before) this.tellEnded(before, this.why)
   }
 
   // ---- what the recorder has to tell --------------------------------------------------
 
-  /** The recording screen, which shows what stands, is there until the returned function is called. */
+  /**
+   * The recording screen is there until the returned function is called, or the question that
+   * follows it. The one shows what stands, and the other why the recording ended.
+   */
   showScreen(): () => void {
     this.screens++
     this.tell()
@@ -173,10 +186,12 @@ export class RecordingDesk {
 
   /**
    * The oldest notice that nobody has shown and that still holds, or that a recording ended without
-   * anybody asking for it. Whoever asks shows it.
+   * anybody asking for it. Whoever asks shows it. `onScreen`: the person looks at `showScreen`, so
+   * an end waits for the question, which says it (`endShown`) or does not come.
    */
-  nextNotice(): RecorderNews | null {
+  nextNotice(onScreen: boolean): RecorderNews | null {
     for (const [type, notice] of this.untold) {
+      if (type === 'finished' && onScreen) continue
       this.untold.delete(type)
       // A change of microphone and an end are told, and do not stand.
       if (type === 'switched' || type === 'finished') return notice
@@ -193,19 +208,24 @@ export class RecordingDesk {
     for (const type of this.standing) this.untold.delete(type)
   }
 
+  /** The question said why the recording ended. */
+  endShown(): void {
+    this.untold.delete('finished')
+  }
+
   private get standing(): readonly RecorderNotice['type'][] {
     return this.view.live?.status?.notices.map(({ type }) => type) ?? []
   }
 
-  private tellEnded(session: string): void {
-    for (const listener of [...this.endings]) listener(session)
+  private tellEnded(session: string, why: RecorderEnd | null): void {
+    for (const listener of [...this.endings]) listener(session, why)
   }
 
   /** Ends a recording that broke off where it did. All of its sound stays. */
   async finishBroken(session: string): Promise<void> {
     await this.bridge.recover(session)
     await this.look()
-    this.tellEnded(session)
+    this.tellEnded(session, null)
   }
 
   private tell(): void {

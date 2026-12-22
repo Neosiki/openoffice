@@ -77,7 +77,6 @@ export function RecordScreen({
   const [failure, setFailure] = useState<MobileStringKey | null>(null)
   const [finishing, setFinishing] = useState(false)
   useEffect(() => desk.watch(), [desk])
-  useEffect(() => desk.showScreen(), [desk])
   const [marked, setMarked] = useState<string | null>(null)
   useEffect(() => {
     if (marked === null) return

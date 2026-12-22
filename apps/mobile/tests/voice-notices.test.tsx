@@ -39,6 +39,16 @@ const turn = async (visibility: 'visible' | 'hidden') => {
   await act(async () => void document.dispatchEvent(new Event('visibilitychange')))
 }
 
+/** Every toast that is shown from now on. */
+function watchToasts(): () => string[] {
+  const seen = new Set<string>()
+  const watch = new MutationObserver(() => {
+    if (toast()) seen.add(toast())
+  })
+  watch.observe(document.body, { childList: true, subtree: true, characterData: true })
+  return () => [...seen]
+}
+
 /** It records, and the person is on another screen. */
 async function recordAndLeave(): Promise<void> {
   await openApp()
@@ -167,8 +177,9 @@ describe('a notice of the recorder', () => {
     expect(toast()).toBe('')
   })
 
-  it('says it on the recording screen too, where the question to save it is', async () => {
+  it('says it in the question to save it, and no toast lies on the buttons there', async () => {
     await openApp()
+    const seen = watchToasts()
     for (const [reason, said] of [
       ['disk', DISK_FULL],
       ['other', BROKE_OFF],
@@ -177,12 +188,57 @@ describe('a notice of the recorder', () => {
       await record(5_000)
       await act(async () => phone.finish(reason))
       await until(() => byId('voice-settle'))
-      await until(() => toast() === said)
+      expect(byId('voice-settle-why')?.textContent).toBe(said)
+      await settle(300)
       await press('voice-settle-later')
       await press('editor-back-btn')
       await until(() => byId('mobile-home-screen'))
-      await until(() => toast() === '')
+      await settle(300)
     }
+    // The person has read it there.
+    expect(seen()).toEqual([])
+  })
+
+  it('says nothing in the question when the person finished it', async () => {
+    await openApp()
+    await record(5_000)
+    await act(async () => phone.finish('disk'))
+    await until(() => byId('voice-settle-why'))
+    await press('voice-settle-later')
+    await press('editor-back-btn')
+    await until(() => byId('mobile-home-screen'))
+    await recorded()
+    expect(byId('voice-settle-why')).toBeNull()
+    expect(text()).not.toContain(DISK_FULL)
+  })
+
+  it.each(['nothing was recorded', 'the note cannot be opened', 'the person has left'])(
+    'says it in a toast when the question does not come: %s',
+    async (why) => {
+      await openApp()
+      await record(why === 'nothing was recorded' ? 0 : 5_000)
+      if (why === 'the note cannot be opened') phone.refuse.set('mobile_voice_recover', 'failed')
+      await act(async () => {
+        phone.finish('disk')
+        if (why === 'the person has left') {
+          ;(window as unknown as Record<string, () => boolean>)[SYSTEM_BACK]!()
+        }
+      })
+      await until(() => toast() === DISK_FULL)
+      expect(byId('voice-settle')).toBeNull()
+    },
+  )
+
+  it('has it in the question when the recording ended while nobody looked', async () => {
+    await openApp()
+    await record(5_000)
+    await turn('hidden')
+    await act(async () => phone.finish('disk'))
+    await until(() => byId('voice-settle-why'))
+    await turn('visible')
+    await settle(300)
+    expect(byId('voice-settle-why')?.textContent).toBe(DISK_FULL)
+    expect(toast()).toBe('')
   })
 
   it('waits while nobody sees the app, and then comes only if it still holds', async () => {

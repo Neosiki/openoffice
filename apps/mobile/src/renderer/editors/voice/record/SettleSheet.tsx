@@ -7,6 +7,7 @@ import { HomeConfirmDialog } from '../../../home/actions/HomeConfirmDialog'
 import { useMobileLocale } from '../../../i18n'
 import type { NoteView, VoiceDocument } from '../document'
 import { lengthText } from '../format'
+import { noticeText } from './noticeText'
 
 export function SettleSheet({
   doc,
@@ -45,6 +46,11 @@ export function SettleSheet({
         testId="voice-settle"
       >
         <div className="voice-sheet">
+          {view.endedBy && (
+            <p className="voice-say" role="alert" data-testid="voice-settle-why">
+              {noticeText(view.endedBy, 0, t)}
+            </p>
+          )}
           <div className="mobile-set-card">
             <ListRow variant="settings" title={t('voiceSettleName')} trailing={view.title} />
             <ListRow
