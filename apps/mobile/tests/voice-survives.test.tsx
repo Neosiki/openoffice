@@ -460,6 +460,100 @@ describe('a note that is opened as the app begins', () => {
     await settle(300)
     expect(command('mobile_voice_tidy')).toEqual([])
   })
+
+  /** The recorder says nothing until the returned function is called. */
+  function silentRecorder(): () => Promise<void> {
+    let answer = () => {}
+    const silence = new Promise<void>((done) => (answer = done))
+    between(async (name, go) => {
+      if (name === 'mobile_voice_state') await silence
+      return go()
+    })
+    return () => act(async () => answer())
+  }
+  const unsavedRow = () => byId('voice-home-unsaved')?.textContent ?? ''
+
+  it('does not end a recording that broke off, before the recorder has told of it', async () => {
+    await openApp()
+    await record(4_000)
+    const session = phone.session!
+    await act(async () => phone.breakOff())
+    const answer = silentRecorder()
+    await openApp()
+    await until(() => unsavedRow().includes('확인하는 중'))
+    await press('열기')
+    // Longer than an answer is waited for.
+    await settle(5_500)
+    expect(command('mobile_voice_recover')).toEqual([])
+    await answer()
+    await until(() => byId('voice-failed'))
+    expect(text()).toContain('녹음이 끊겼습니다')
+    expect(phone.interrupted).toBe(session)
+    await press('voice-back')
+    await press('이어서 녹음')
+    await until(() => byId('voice-finish'))
+    expect([phone.session, command('mobile_voice_recover')]).toEqual([session, []])
+  })
+
+  it('opens a recording without an end once the recorder says that it is over', async () => {
+    await openApp()
+    await record(4_000)
+    await act(async () => phone.breakOff())
+    phone.interrupted = null
+    const answer = silentRecorder()
+    await openApp()
+    await until(() => unsavedRow().includes('확인하는 중'))
+    await press('열기')
+    await settle(5_500)
+    await answer()
+    await until(() => phone.hearing)
+    expect(byId('voice-failed')).toBeNull()
+  })
+
+  it('keeps a recording apart that was added to a saved note and broke off', async () => {
+    await openApp()
+    await recorded()
+    await press('voice-settle-save')
+    await until(() => phone.hearing)
+    await act(async () => phone.hear(SAID))
+    await until(() => command('mobile_voice_note_write').length === 2)
+    await settle(200)
+    await press('editor-more-btn')
+    await press('editor-more-voice-more')
+    await until(() => phone.session)
+    await act(async () => phone.record(4_000))
+    const session = phone.session!
+    await act(async () => phone.breakOff())
+    putAway()
+    phone.calls.length = 0
+    const answer = silentRecorder()
+    await openApp()
+    await openRecent()
+    // Once for the clean-up at the start, and once for the note.
+    await settle(10_500)
+    expect(command('mobile_voice_recover')).toEqual([])
+    await answer()
+    await until(() => text().includes('시작합시다.'))
+    expect([phone.interrupted, command('mobile_voice_recover')]).toEqual([session, []])
+  })
+
+  for (const how of ['late', 'only when it is asked again'] as const) {
+    it(`lists what is not saved as it is when the recorder answers ${how}`, async () => {
+      await openApp()
+      await record(4_000)
+      await act(async () => phone.breakOff())
+      phone.interrupted = null
+      if (how !== 'late') phone.refuse.set('mobile_voice_state', 'failed')
+      const answer = how === 'late' ? silentRecorder() : null
+      await openApp()
+      await until(() => unsavedRow().includes('확인하는 중'))
+      expect((named('지우기') as HTMLButtonElement).disabled).toBe(true)
+      phone.refuse.clear()
+      await answer?.()
+      await until(() => !unsavedRow().includes('확인하는 중'), 5_000)
+      expect((named('지우기') as HTMLButtonElement).disabled).toBe(false)
+    })
+  }
 })
 
 describe('a recording that ended without the app', () => {

@@ -99,6 +99,8 @@ export class VoiceService {
     const isIdle = this.board.known && !current && waiting.length === 0
     // Once begun it is waited for to its end: it would delete what is copied meanwhile.
     if (isAnswered && isIdle) await this.bridge.tidy(this.files.files).catch(() => {})
+    // The list has shown recordings that nobody could say anything about.
+    if (!this.desk.view.known) void this.desk.answered.then(() => this.changed())
     // Nobody waits for it: a cloud may take its time. Whoever opens such a note does.
     void this.files.finish().catch(() => {})
   }
@@ -203,6 +205,34 @@ export class VoiceService {
     return 'path' in key
       ? 'path' in base && base.path === key.path
       : 'sessionId' in base && base.sessionId === key.session
+  }
+
+  /**
+   * Part of the note is a recording without an end. Reading the note would end it, so the recorder
+   * has to say first that it neither runs nor may go on.
+   */
+  async hasOpenEnd(key: NoteKey): Promise<boolean> {
+    const id =
+      'path' in key
+        ? (await this.files.read(key.path)).opened.note.manifest.id
+        : (await this.folders.readNote(key.session))?.id
+    for (const { name, note } of await this.folders.list()) {
+      if (note.id === id && (await this.isUnended(name, note))) return true
+    }
+    return false
+  }
+
+  /** It is this recording that broke off, and the person has not said yet what becomes of it. */
+  async brokeOff(key: NoteKey): Promise<boolean> {
+    const broken = this.desk.view.recorder?.interrupted
+    if (!('session' in key) || key.session !== broken) return false
+    const note = await this.folders.readNote(broken)
+    return note !== null && this.isUnended(broken, note)
+  }
+
+  private async isUnended(name: string, { kind }: FolderNote): Promise<boolean> {
+    if (kind !== 'recording' && kind !== 'append') return false
+    return (await this.folders.finishedLength(name)) === null
   }
 
   newRecording(language: string): FolderNote {

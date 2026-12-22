@@ -35,6 +35,9 @@ const WRITE_AGAIN_MS = 2_000
 
 export class RecordingDesk {
   view: DeskView = { known: false, recorder: null, live: null }
+  /** Ends when the recorder has answered once, however long that takes. */
+  readonly answered: Promise<void>
+  private hasAnswered = () => {}
   private readonly listeners = new Set<() => void>()
   private readonly endings = new Set<(session: string) => void>()
   private readonly unlisten: () => void
@@ -61,6 +64,7 @@ export class RecordingDesk {
     /** The app's language, which the recorder's notifications speak; not the note's. */
     private readonly appLanguage: () => string,
   ) {
+    this.answered = new Promise((done) => (this.hasAnswered = done))
     this.unlisten = bridge.onRecorder(() => void this.look())
   }
 
@@ -115,7 +119,7 @@ export class RecordingDesk {
   private lookLater(): void {
     if (this.timer) clearTimeout(this.timer)
     this.timer = null
-    if (!this.view.live && this.watchers === 0) return
+    if (this.view.known && !this.view.live && this.watchers === 0) return
     const ms = this.watchers > 0 ? SHOWN_MS : HIDDEN_MS
     this.timer = setTimeout(() => void this.look(), ms)
   }
@@ -131,6 +135,7 @@ export class RecordingDesk {
     const { items, appendFromMs } = this
     const live = session === null ? null : { session, status: recorder.status, appendFromMs, items }
     this.view = { known: true, recorder, live }
+    this.hasAnswered()
     // Taken by asking, so this is the one place that sees them (`nextNotice`).
     for (const news of recorder.available ? recorder.news : []) {
       if (news.type === 'finished') continue

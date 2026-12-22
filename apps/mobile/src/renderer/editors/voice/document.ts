@@ -188,11 +188,18 @@ export class VoiceDocument implements NoteBookForAi {
       await this.service.ready
       const key = await find()
       await inTime(desk.look())
+      if (!desk.view.known && key !== null && (await this.service.hasOpenEnd(key))) {
+        await desk.answered
+      }
       const live = desk.view.live?.session ?? null
       if (live !== null && (key === null || (await this.service.isRecorded(key)))) {
         return this.showRecording(live)
       }
       if (key === null) return this.show({ screen: 'start', nothingRecorded: false })
+      // The home asks whether it goes on.
+      if (await this.service.brokeOff(key)) {
+        return this.show({ screen: 'failed', why: 'voiceBrokeOffTitle' })
+      }
       await this.take(key)
       this.showNote()
       this.open?.doc.goOn()
