@@ -64,6 +64,7 @@ export const pl = {
   voiceStaysIos: 'Nagrywanie trwa przy wyłączonym ekranie. Usunięcie aplikacji gestem je kończy.',
   voiceBrokeOffTitle: 'Nagrywanie zostało przerwane',
   voiceBrokeOffText: 'Dotychczasowy dźwięk pozostał.',
+  voiceEndedDisk: 'Nagrywanie zakończone: brak miejsca',
   voiceNoticeSwitched: 'Teraz nagrywa inny mikrofon: {name}',
   voiceNoticeNoMicrophone:
     'Żaden mikrofon nie działa. Nagrywanie ruszy dalej, gdy podłączysz mikrofon.',

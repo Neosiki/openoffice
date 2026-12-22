@@ -65,6 +65,7 @@ export const fr = {
     'L’enregistrement continue écran éteint. Fermer l’application d’un balayage l’arrête.',
   voiceBrokeOffTitle: 'L’enregistrement s’est interrompu',
   voiceBrokeOffText: 'Le son obtenu jusqu’ici est conservé.',
+  voiceEndedDisk: 'Enregistrement terminé : plus d’espace',
   voiceNoticeSwitched: 'Enregistrement avec un autre microphone : {name}',
   voiceNoticeNoMicrophone:
     'Aucun microphone ne fonctionne. L’enregistrement reprend dès que vous en branchez un.',

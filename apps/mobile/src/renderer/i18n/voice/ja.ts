@@ -62,6 +62,7 @@ export const ja = {
   voiceStaysIos: '画面を消しても録音は続きます。アプリをスワイプして消すと録音が終わります。',
   voiceBrokeOffTitle: '録音が途切れました',
   voiceBrokeOffText: 'ここまでの音声は残っています。',
+  voiceEndedDisk: '空き容量がなくなり、録音を終了しました',
   voiceNoticeSwitched: '別のマイクで録音しています: {name}',
   voiceNoticeNoMicrophone: '使えるマイクがありません。マイクをつなぐと録音を続けます。',
   voiceNoticeNotAllowed:

@@ -327,6 +327,18 @@ describe('voice notes in the iPhone project', () => {
     expect(over.match(/"ended"\)/g)).toHaveLength(1)
   })
 
+  it('keeps in front only the notification that a recording ended by itself, and only in the list', () => {
+    const plugin = read(PLUGIN, 'ios/Sources/IeumVoicePlugin.swift')
+    const present = plugin.slice(plugin.indexOf('willPresent notification'))
+    expect(present).toMatch(
+      /let ended = notification\.request\.identifier == SystemBoard\.prefix \+ "ended"\s+completionHandler\(ended \? \[\.list\] : \[\]\)/,
+    )
+    // The name it is put up under.
+    expect(read(VOICE, 'Sources/IeumVoice/VoiceBoard.swift')).toContain(
+      'let id = Self.prefix + key',
+    )
+  })
+
   it('compiles them into no other build', () => {
     const own = ['IeumVoicePlugin.swift', 'IeumHearingPlugin.swift']
     for (const file of own) {

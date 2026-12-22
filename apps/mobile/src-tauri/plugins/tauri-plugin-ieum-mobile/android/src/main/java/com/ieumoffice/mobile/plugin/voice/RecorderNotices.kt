@@ -129,7 +129,8 @@ internal class RecorderNotices(private val context: Context, language: String?) 
 
     /**
      * For the next recording only. Until then the word that a recording ended by itself stays, also
-     * when the app opens or takes the recording in, because no screen says why it ended.
+     * when the app opens or takes the recording in, because the app says why for a few seconds
+     * only, and not at all when it was not there.
      */
     fun clearEnded() {
         manager?.cancel(ENDED, ID)

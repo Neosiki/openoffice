@@ -66,6 +66,7 @@ export const de = {
     'Die Aufnahme läuft bei ausgeschaltetem Bildschirm weiter. Wird die App weggewischt, endet sie.',
   voiceBrokeOffTitle: 'Die Aufnahme wurde unterbrochen',
   voiceBrokeOffText: 'Der Ton bis hierher ist erhalten.',
+  voiceEndedDisk: 'Aufnahme beendet: kein Speicherplatz mehr',
   voiceNoticeSwitched: 'Jetzt wird mit einem anderen Mikrofon aufgenommen: {name}',
   voiceNoticeNoMicrophone:
     'Kein Mikrofon funktioniert. Die Aufnahme geht weiter, sobald du eines anschließt.',

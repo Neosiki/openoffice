@@ -63,6 +63,7 @@ export const id = {
     'Perekaman berlanjut saat layar mati. Menggeser aplikasi hingga tertutup akan mengakhirinya.',
   voiceBrokeOffTitle: 'Perekaman terputus',
   voiceBrokeOffText: 'Suara sejauh ini tetap ada.',
+  voiceEndedDisk: 'Perekaman berakhir: ruang habis',
   voiceNoticeSwitched: 'Sekarang merekam dengan mikrofon lain: {name}',
   voiceNoticeNoMicrophone:
     'Tidak ada mikrofon yang berfungsi. Perekaman berlanjut saat Anda menyambungkannya.',

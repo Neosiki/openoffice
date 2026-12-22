@@ -63,6 +63,7 @@ export const cs = {
     'Nahrávání pokračuje i s vypnutou obrazovkou. Zavřením aplikace přejetím se ukončí.',
   voiceBrokeOffTitle: 'Nahrávání se přerušilo',
   voiceBrokeOffText: 'Dosavadní zvuk zůstal zachován.',
+  voiceEndedDisk: 'Nahrávání ukončeno: došlo místo',
   voiceNoticeSwitched: 'Nyní se nahrává jiným mikrofonem: {name}',
   voiceNoticeNoMicrophone:
     'Žádný mikrofon nefunguje. Nahrávání bude pokračovat, až nějaký připojíte.',

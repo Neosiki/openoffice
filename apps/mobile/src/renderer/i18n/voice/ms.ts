@@ -64,6 +64,7 @@ export const ms = {
     'Rakaman diteruskan apabila skrin dimatikan. Meleret aplikasi hingga tertutup akan menamatkannya.',
   voiceBrokeOffTitle: 'Rakaman terputus',
   voiceBrokeOffText: 'Bunyi setakat ini masih ada.',
+  voiceEndedDisk: 'Rakaman tamat: ruang habis',
   voiceNoticeSwitched: 'Kini merakam dengan mikrofon lain: {name}',
   voiceNoticeNoMicrophone:
     'Tiada mikrofon yang berfungsi. Rakaman diteruskan apabila anda menyambungkannya.',

@@ -62,6 +62,7 @@ export const en = {
   voiceStaysIos: 'Recording goes on with the screen off. Swiping the app away ends it.',
   voiceBrokeOffTitle: 'The recording broke off',
   voiceBrokeOffText: 'The sound so far is kept.',
+  voiceEndedDisk: 'Recording ended: no space left',
   voiceNoticeSwitched: 'Recording with another microphone now: {name}',
   voiceNoticeNoMicrophone: 'No microphone works. Recording goes on when you connect one.',
   voiceNoticeNotAllowed:

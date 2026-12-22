@@ -63,6 +63,7 @@ export const nl = {
   voiceStaysIos: 'De opname gaat door met het scherm uit. Als je de app wegveegt, stopt ze.',
   voiceBrokeOffTitle: 'De opname is onderbroken',
   voiceBrokeOffText: 'Het geluid tot nu toe is bewaard.',
+  voiceEndedDisk: 'Opname beëindigd: geen ruimte meer',
   voiceNoticeSwitched: 'Er wordt nu met een andere microfoon opgenomen: {name}',
   voiceNoticeNoMicrophone:
     'Geen enkele microfoon werkt. De opname gaat verder zodra je er een aansluit.',

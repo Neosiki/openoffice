@@ -48,7 +48,7 @@
 - **보이는 것: 녹음이 빠지거나 끝났는데 까닭을 알기 어렵다.**
   - 끊긴 채 녹음기가 꺼진 녹음을 거기서 마치면, 노트 끝에 "끊김"이 적히지 않는다(core-4, `packages/voice-recorder/native/core/src/session.rs`의 `recover`). 소리는 모두 남는다.
   - PC에서 앱 없이 10분이 지났거나 시스템이 끝낸 녹음이 목록에 보통 녹음처럼 보인다. 왜 끝났는지는 `session.json`에만 있다(pc-recorder-16, `apps/voice/src/main/unsaved.ts`).
-  - 휴대폰에서 저장 공간이 다 차서 녹음이 저절로 끝나면 그 까닭은 시스템 알림에만 적힌다. 홈과 녹음 화면은 보통 녹음처럼 보인다. 그래서 알림을 거절한 사람은 까닭을 알 수 없고, iPhone은 앱이 앞에 있는 동안 알림도 띄우지 않는다. 앱이 말하려면 22개 언어의 새 문구가 필요하다(iphone-full-disk, `editors/voice/host/recorder.ts`의 `take`).
+  - 휴대폰에서 녹음이 저절로 끝난 까닭(저장 공간 부족 등)을 앱은 토스트로 한 번, 몇 초만 말한다. 저장을 묻는 창과 홈의 목록에는 까닭이 없다. 그래서 알림을 거절한 사람이 그 몇 초를 놓치면 알 수 없다. Android에서 앱이 꺼진 동안 녹음기가 혼자 끝냈으면 토스트도 없다. 그때 까닭은 알림과 `session.json`의 `finishReason`에만 있다(iphone-full-disk, `editors/voice/host/recorder.ts`의 `take`, `RecorderLink.kt`의 `lookForEnd`).
   - Android에서 녹음하는 동안에도 앱이 Google Play 업데이트를 권하고 시작한다. 설치되면 녹음이 끊길 것이다. 실제로 해 보지는 않았다(android-35, `apps/mobile/src/renderer/home/appUpdate.ts`).
   - 디스크가 거의 찼을 때 받아쓰기 모델을 받거나 연 소리 파일을 다시 풀면 남은 공간을 보지 않아, 돌고 있던 녹음이 공간 부족으로 끝날 수 있다(pc-main-22, `packages/speech/src/store.ts`).
   - iPhone에서 전화 등이 끝났다는 소식이 오지 않은 뒤 이어폰을 뽑으면, 앱이 앞에 있을 때 다른 마이크로 넘어가기까지 30초쯤 걸린다. 빈 자리는 적힌다(core-5, `machine.rs`).

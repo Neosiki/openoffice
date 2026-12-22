@@ -66,6 +66,7 @@ export const it = {
     'La registrazione continua a schermo spento. Se chiudi l’app scorrendola via, termina.',
   voiceBrokeOffTitle: 'La registrazione si è interrotta',
   voiceBrokeOffText: 'Il suono fin qui è conservato.',
+  voiceEndedDisk: 'Registrazione terminata: spazio esaurito',
   voiceNoticeSwitched: 'Ora si registra con un altro microfono: {name}',
   voiceNoticeNoMicrophone:
     'Nessun microfono funziona. La registrazione riprende quando ne colleghi uno.',

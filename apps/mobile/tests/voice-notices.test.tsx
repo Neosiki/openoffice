@@ -28,6 +28,8 @@ afterEach(() => {
 
 const NO_SOUND = '마이크에서 소리가 들어오지 않습니다.'
 const DISK_LOW = '저장 공간이 거의 찼습니다.'
+const DISK_FULL = '저장 공간이 다 차서 녹음을 마쳤습니다'
+const BROKE_OFF = '녹음이 끊겼습니다'
 const toast = () => byId('mobile-toast')?.textContent ?? ''
 const tell = (notice: RecorderNotice) => act(async () => phone.notify(notice))
 const systemBack = () =>
@@ -144,6 +146,43 @@ describe('a notice of the recorder', () => {
     await turn('visible')
     await until(() => toast() !== '')
     expect(toast()).toContain(NO_SOUND)
+  })
+
+  it.each(['android', 'ios'] as const)('says once why a recording ended (%s)', async (platform) => {
+    phone.platform = platform
+    await recordAndLeave()
+    // The warning is about a recording that is over now.
+    await turn('hidden')
+    await tell({ type: 'disk-low' })
+    await act(async () => phone.finish('disk'))
+    await until(() => !byId('voice-home-recording'))
+    await settle(300)
+    expect(toast()).toBe('')
+    await turn('visible')
+    await until(() => toast() === DISK_FULL)
+    await until(() => toast() === '')
+    await turn('hidden')
+    await turn('visible')
+    await settle(1_300)
+    expect(toast()).toBe('')
+  })
+
+  it('says it on the recording screen too, where the question to save it is', async () => {
+    await openApp()
+    for (const [reason, said] of [
+      ['disk', DISK_FULL],
+      ['other', BROKE_OFF],
+      ['system', BROKE_OFF],
+    ] as const) {
+      await record(5_000)
+      await act(async () => phone.finish(reason))
+      await until(() => byId('voice-settle'))
+      await until(() => toast() === said)
+      await press('voice-settle-later')
+      await press('editor-back-btn')
+      await until(() => byId('mobile-home-screen'))
+      await until(() => toast() === '')
+    }
   })
 
   it('waits while nobody sees the app, and then comes only if it still holds', async () => {

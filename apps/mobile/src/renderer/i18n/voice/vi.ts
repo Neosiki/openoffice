@@ -62,6 +62,7 @@ export const vi = {
   voiceStaysIos: 'Ghi âm vẫn tiếp tục khi tắt màn hình. Vuốt bỏ ứng dụng sẽ kết thúc ghi âm.',
   voiceBrokeOffTitle: 'Ghi âm đã bị gián đoạn',
   voiceBrokeOffText: 'Âm thanh đến lúc này vẫn còn.',
+  voiceEndedDisk: 'Đã kết thúc ghi âm: hết chỗ trống',
   voiceNoticeSwitched: 'Đang ghi âm bằng micrô khác: {name}',
   voiceNoticeNoMicrophone:
     'Không có micrô nào hoạt động. Ghi âm sẽ tiếp tục khi bạn kết nối micrô.',

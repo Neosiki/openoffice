@@ -60,6 +60,7 @@ export const ko = {
   voiceStaysIos: '화면을 꺼도 녹음은 계속됩니다. 앱을 밀어 없애면 녹음이 끝납니다.',
   voiceBrokeOffTitle: '녹음이 끊겼습니다',
   voiceBrokeOffText: '지금까지의 소리는 남아 있습니다.',
+  voiceEndedDisk: '저장 공간이 다 차서 녹음을 마쳤습니다',
   voiceNoticeSwitched: '다른 마이크로 녹음합니다: {name}',
   voiceNoticeNoMicrophone: '쓸 수 있는 마이크가 없습니다. 마이크를 연결하면 녹음을 이어 갑니다.',
   voiceNoticeNotAllowed:

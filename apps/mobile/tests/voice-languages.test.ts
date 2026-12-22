@@ -77,6 +77,9 @@ describe.each(LANGS)('in %s', (lang) => {
     for (const text of Object.values(said)) expect(text).not.toMatch(/(^|[^\\])['"]/)
     // The screen says what the notification will show.
     expect(t.voiceStaysAndroid).toContain(said.ieum_voice_recording)
+    // The app and the notification may both say it.
+    expect(t.voiceEndedDisk).toBe(said.ieum_voice_ended_disk)
+    expect(t.voiceEndedDisk).toBe(onIphone(lang)['ended-disk'])
 
     saysTheSame(onIphone(lang), onIphone('en'), lang)
   })
