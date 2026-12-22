@@ -454,8 +454,9 @@ describe('the rest of what can be done', () => {
     const host = { translate: (key: string) => key, markDirty: () => {}, showToast: () => {} }
     const session = phone.sessionOf('pc') as MobileDocSession
     const doc = new VoiceDocument(service, host as unknown as EditorHost, session)
-    const path = await service.files.open('of-pc')
-    await doc.begin(() => Promise.resolve({ path }))
+    let path = ''
+    // Only once begin asks for it: the clean-up at the start would take an earlier copy away.
+    await doc.begin(async () => ({ path: (path = await service.files.open('of-pc')) }))
     await doc.hearAgain('en')
     await until(() => phone.hearing)
     phone.hear([SAID[0]!, { ...SAID[1]!, endMs: 40_000 } as HeardRecord])
