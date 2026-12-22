@@ -11,6 +11,7 @@ import type {
   RecordingScreen,
   SaveResult,
   VoiceApi,
+  VoiceMenuCommand,
   VoiceScreen,
 } from '../src/shared/ipc'
 
@@ -189,6 +190,7 @@ export class FakePage {
   models = (done: number) => this.say('models', done)
   askToSave = () => this.say('save-request', 'save')
   draftNow = () => this.say('draft-now')
+  menu = (command: VoiceMenuCommand) => this.say('menu', command)
 }
 
 export const statusOf = (change: Partial<RecordingStatus> = {}): RecordingStatus => ({

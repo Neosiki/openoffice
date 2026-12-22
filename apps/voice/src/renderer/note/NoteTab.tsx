@@ -301,9 +301,10 @@ export function NoteTab({
   }, [busy])
   const fromMenu = useRef<(command: 'undo' | 'redo' | 'find') => void>(() => {})
   fromMenu.current = (command) => {
-    if (command === 'undo') afterComposing(() => open.undoStep())
-    if (command === 'redo') afterComposing(() => open.redoStep())
-    if (command === 'find') openFind('find')
+    if (command === 'find') return openFind('find')
+    // On a Mac these keys go to the menu first, also while somebody types in a field of its own.
+    if (hasOwnKeys(document.activeElement)) return void document.execCommand(command)
+    if (!busy) afterComposing(() => (command === 'undo' ? open.undoStep() : open.redoStep()))
   }
   useEffect(() => window.voiceApi.onMenuCommand((command) => fromMenu.current(command)), [])
 
