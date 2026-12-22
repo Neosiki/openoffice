@@ -288,8 +288,9 @@ jobs:
         run: |
           $ErrorActionPreference = 'Stop'
           $setup = (Get-Item apps/shell/release/IeumOffice-Setup-*.exe | Select-Object -First 1).FullName
-          # a folder somebody named by mistake, and one whose name only begins the same
-          $folder = Join-Path $env:RUNNER_TEMP 'shared folder'
+          # a folder that names the app (any other gets \IeumOffice behind it, installer.nsh
+          # customInit), and one whose name only begins the same
+          $folder = Join-Path $env:RUNNER_TEMP 'shared folder\IeumOffice'
           function Start-Stranger($where) {
             New-Item -ItemType Directory -Force $where | Out-Null
             Copy-Item "$env:WINDIR\System32\ping.exe" "$where\stranger.exe"
