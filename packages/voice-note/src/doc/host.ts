@@ -54,6 +54,11 @@ export interface FolderNote {
    * (`NoteDoc.lookForUnread`).
    */
   unread?: true
+  /**
+   * Only for `append`: `heard.json` was heard while this recording stood alone, so its
+   * times count from the beginning of this recording and not of the note.
+   */
+  heardAlone?: true
   /** In how many openings of the note that was begun. */
   comparedIn?: number
   /** The folder is being deleted. What a crash left of it is deleted at the next start. */

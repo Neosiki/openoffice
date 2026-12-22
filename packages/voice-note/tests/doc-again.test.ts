@@ -9,6 +9,7 @@ import {
   draftOf,
   mergeSpeakers,
   NoteDoc,
+  renameSpeaker,
   replaceTurnText,
   withRedo,
   type HearingOrder,
@@ -643,8 +644,8 @@ describe('a text that waits where it was stopped', () => {
     expect([next.hearing.state, computer.orders.length]).toEqual([{ kind: 'stopped' }, orders])
   })
 
-  /** The old text was stopped halfway, heard again, and the new one is in the file. */
-  async function halfBefore(speaking: string) {
+  /** The old text was stopped halfway, heard again, and the new one is taken; `isSaved`: into the file. */
+  async function halfBefore(speaking: string, { isSaved = true } = {}) {
     const computer = new Ended()
     computer.compare = forever
     const heard = (order: HearingOrder, told: HearingTold) => {
@@ -670,6 +671,7 @@ describe('a text that waits where it was stopped', () => {
     await vi.waitFor(() => expect(doc.redo?.nextMs).toBe(10_000))
     const taken = withRedo(old, doc.redo!)
     await doc.keepDraft(draftOf(taken), true)
+    if (!isSaved) return { computer, doc, old }
     await doc.save(draftOf(taken), PATH, true)
     doc.dirty = false
     await rest()
@@ -707,5 +709,46 @@ describe('a text that waits where it was stopped', () => {
     await next.goOnHearing()
     await vi.waitFor(() => expect(said(next.now)).toBe(OLD))
     expect(said(next.saved)).toBe(NEW)
+  })
+
+  it('opens and waits also while the disk takes no writes', async () => {
+    const { computer, doc, old } = await halfBefore('1@0-5000 2@5000-10000')
+    await doc.keepDraft(draftOf(old), false)
+    await doc.close({ keepDrafts: true })
+    // The app ended before the stop was noted down.
+    for (const { note } of computer.folders.values()) delete note.stopped
+    const host = computer.host()
+    const full = vi.spyOn(host.folders, 'writeNote').mockRejectedValue(new Error('no space'))
+    const next = await new NoteDoc(host).load({ path: PATH })
+    next.goOn()
+    await rest()
+    expect(full).toHaveBeenCalled()
+    expect([said(next.now), said(next.saved)]).toEqual(['하나.', NEW])
+    expect(next.hearing.state).toEqual({ kind: 'stopped' })
+    full.mockRestore()
+    await next.goOnHearing()
+    await vi.waitFor(() => expect(said(next.now)).toBe(OLD))
+  })
+
+  it.each<[string, ('writeDraft' | 'writeNote')[]]>([
+    ['the draft', ['writeDraft']],
+    ['anything', ['writeDraft', 'writeNote']],
+  ])('waits after an undo also when the disk did not take %s at first', async (_, failing) => {
+    const { doc, old } = await halfBefore('1@0-10000', { isSaved: false })
+    const { folders } = doc['host']
+    // A name was changed before, so the undo does not go back to what is saved.
+    const { id } = old.transcript.speakers[0]!
+    const undone = draftOf(renameSpeaker(old, id, '김'))
+    for (const name of failing) {
+      vi.spyOn(folders, name).mockRejectedValueOnce(new Error('no space'))
+    }
+    await expect(doc.keepDraft(undone, false)).rejects.toThrow('no space')
+    expect([said(doc.now), doc.hearing.state]).toEqual(['하나.', { kind: 'stopped' }])
+    // As the page does until it is taken.
+    await doc.keepDraft(undone, false)
+    await rest()
+    expect([said(doc.now), doc.hearing.state]).toEqual(['하나.', { kind: 'stopped' }])
+    await doc.goOnHearing()
+    await vi.waitFor(() => expect(said(doc.now)).toBe(OLD))
   })
 })

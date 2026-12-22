@@ -298,7 +298,9 @@ export class NoteDoc<Code extends string = string> extends Listeners<DocEvents<C
         leftOut ||= inFile === 'unread'
         if (inFile) continue
         const sound = await this.partOf(folder, { taken, outside, before: base })
-        sounds.push({ added: sound, ...(await this.textOf(folder)) })
+        const { heard, draft } = await this.textOf(folder)
+        // Heard while it stood alone: put into the note, its words would stand where other sound is.
+        sounds.push({ added: sound, heard: folder.note.heardAlone ? null : heard, draft })
         added.push(folder)
         leftOut ||= this.unread.has(folder.name)
       } catch {
@@ -348,7 +350,8 @@ export class NoteDoc<Code extends string = string> extends Listeners<DocEvents<C
   private async become(built: Built): Promise<void> {
     Object.assign(this, built)
     this.dirty = this.edited !== null
-    if (this.edited) await this.follow(this.edited)
+    // What it notes down is known here all the same: a disk that takes nothing now closes no note.
+    if (this.edited) await this.follow(this.edited).catch(() => {})
   }
 
   private async textOf({ name }: WorkFolder): Promise<Pick<Layer, 'heard' | 'draft'>> {
@@ -691,6 +694,7 @@ export class NoteDoc<Code extends string = string> extends Listeners<DocEvents<C
     if (compares && heard) await this.countOpening(work, heard.run)
     // What lies there belongs to an older state of the note, or was torn at its first line.
     if (heard === null) await folders.removeHeard(work.name, file)
+    if (heard === null && !again) await this.noteTimesOf(work)
     const sounds: SoundToHear[] = []
     for (const { segment, place } of this.sounds()) {
       if (!place) throw new DocError('not-possible')
@@ -713,6 +717,20 @@ export class NoteDoc<Code extends string = string> extends Listeners<DocEvents<C
       known: heard === null ? 'nothing' : heard.stretches === null ? 'start' : 'voices',
       ...this.comparing(heard, compares),
     }
+  }
+
+  /** Before anything is heard: whether its times count from the note or from this recording. */
+  private async noteTimesOf(work: WorkFolder): Promise<void> {
+    const { heardAlone = false, ...note } = work.note
+    const isAlone = this.isAlone(work)
+    if (heardAlone === isAlone) return
+    work.note = isAlone ? { ...note, heardAlone: true } : note
+    await this.host.folders.writeNote(work.name, work.note)
+  }
+
+  /** A recording that was added to a note which is not there now. */
+  private isAlone(folder: WorkFolder): boolean {
+    return folder === this.root && folder.note.base !== undefined
   }
 
   private comparing(heard: Heard | null, only: boolean): Pick<HearingOrder, 'alike' | 'stretches'> {
@@ -882,8 +900,10 @@ export class NoteDoc<Code extends string = string> extends Listeners<DocEvents<C
       // What was heard of this one is not on the disk any more. It is gone on with from its end.
       this.heard = null
     }
-    await this.setStopped(true)
-    if (this.shown) this.hearing.show({ kind: 'stopped' })
+    await this.setStopped(true).finally(() => {
+      // Also when it cannot be noted down now: it does not go on by itself.
+      if (this.shown) this.hearing.show({ kind: 'stopped' })
+    })
   }
 
   private async setStopped(stopped: boolean): Promise<void> {
@@ -908,14 +928,18 @@ export class NoteDoc<Code extends string = string> extends Listeners<DocEvents<C
       // Also when the draft cannot be written: the person has it all the same.
       if (tookRedo && this.redoIsComplete) this.takeRedo()
       const undone = await this.forgetUndone(this.edited, tookRedo)
-      const folder = await this.workFolder()
-      const own = folder === this.root && folder.note.base !== undefined
-      await this.host.folders.writeDraft(folder.name, {
-        ...draft,
-        madeOn: this.madeOn,
-        ...(own && { own }),
-      })
-      await this.follow(this.now, undone || wasWhole)
+      try {
+        const folder = await this.workFolder()
+        const own = this.isAlone(folder)
+        await this.host.folders.writeDraft(folder.name, {
+          ...draft,
+          madeOn: this.madeOn,
+          ...(own && { own }),
+        })
+      } finally {
+        // The page sends a draft that was not written again, but what it undid is known only now.
+        await this.follow(this.now, undone || wasWhole)
+      }
       await this.adopt()
       this.compare()
     })

@@ -146,7 +146,8 @@ const OF_A_RESULT = /-\d+$/
 
 /**
  * What was heard goes with the text that is shown: it wrote that text, or goes on from its end.
- * Another result that wrote any of it since `fromMs` says that it does not.
+ * Another result that wrote any of it since `fromMs` says that it does not. Behind that end
+ * only a recording can have text that was written down alone, which says nothing about this one.
  */
 export const isResultOf = (note: VoiceNote, heard: Heard): boolean =>
   hasTextOf(note, heard) ||
@@ -154,7 +155,10 @@ export const isResultOf = (note: VoiceNote, heard: Heard): boolean =>
     heard.fromMs <= note.transcript.nextMs &&
     !note.transcript.turns.some(
       ({ id, startMs, endMs }) =>
-        startMs >= heard.fromMs && endMs > heard.fromMs && OF_A_RESULT.test(id),
+        startMs < note.transcript.nextMs &&
+        startMs >= heard.fromMs &&
+        endMs > heard.fromMs &&
+        OF_A_RESULT.test(id),
     ))
 
 /** The one of these results, oldest first, that goes with the text that is shown. */
