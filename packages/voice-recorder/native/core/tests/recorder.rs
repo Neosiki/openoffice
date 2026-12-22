@@ -603,6 +603,45 @@ fn a_night_is_asked_about_also_when_the_recorder_died_in_it() {
 }
 
 #[test]
+fn what_was_missing_before_that_night_stays_in_the_note() {
+    for seen in [true, false] {
+        let dir = tempdir().unwrap();
+        let mut r = Rig::start(dir.path());
+        r.record(5_000);
+        r.event(Event::OpenFailed {
+            number: r.number,
+            why: OpenError::Failed,
+        });
+        r.silent(60_000);
+        let (last, t) = (r.t, r.t + 8 * 3_600_000);
+        drop(r);
+        // Whoever heard of it knows that it lived for a minute; else its own account does.
+        let json = fs::File::options()
+            .write(true)
+            .open(dir.path().join("session.json"));
+        let written = now(last - 20_000).wall_ms as u64;
+        let written = std::time::UNIX_EPOCH + std::time::Duration::from_millis(written);
+        json.unwrap().set_modified(written).unwrap();
+        let (seen, known) = if seen {
+            (Some(now(last).wall_ms), 60_000)
+        } else {
+            (None, 40_000)
+        };
+        let rec =
+            Recorder::resume_seen(dir.path(), &options(), Reason::Sleep, seen, now(t)).unwrap();
+        let mut r = Rig::with(rec, dir.path(), t);
+        assert_eq!(session(dir.path()).state, State::Asking);
+        let s = r.finish();
+        let gap = Gap {
+            at_ms: s.duration_ms,
+            length_ms: known,
+            reason: Reason::Microphone,
+        };
+        assert_eq!(s.gaps, [gap]);
+    }
+}
+
+#[test]
 fn a_loop_that_stood_still_loses_nothing() {
     let dir = tempdir().unwrap();
     let mut r = Rig::start(dir.path());
@@ -784,4 +823,152 @@ fn a_pause_that_was_over_does_not_come_back_with_a_crash() {
     let s = r.finish();
     assert_eq!(s.gaps.len(), 1);
     assert_eq!(s.duration_ms + s.gaps[0].length_ms, 13_500);
+}
+
+#[test]
+fn what_was_missing_after_a_pause_lives_through_a_crash() {
+    for sound_behind_it in [false, true] {
+        let dir = tempdir().unwrap();
+        let mut r = Rig::start(dir.path());
+        r.record(5_000);
+        r.event(Event::Pause);
+        r.silent(60_000);
+        r.event(Event::Resume);
+        r.event(Event::OpenFailed {
+            number: r.number,
+            why: OpenError::Failed,
+        });
+        r.silent(240_000);
+        let s = session(dir.path());
+        let pause = Gap {
+            at_ms: 5_000,
+            length_ms: 60_000,
+            reason: Reason::Pause,
+        };
+        assert_eq!(s.gaps, [pause]);
+        let open = s.open_gap.unwrap();
+        assert_eq!((open.at_ms, open.reason), (5_000, Reason::Microphone));
+        let mut clock = 305_000;
+        // Ended there, what is missing is as long as the recorder is known to have lived.
+        let mut known = 240_000 - 60_000..=240_000;
+        if sound_behind_it {
+            // The disk was too slow for the account, not for the sound.
+            let old = fs::read(dir.path().join("session.json")).unwrap();
+            r.record(4_000);
+            clock += 4_000;
+            known = 240_000..=240_600;
+            r.dies();
+            fs::write(dir.path().join("session.json"), old).unwrap();
+        } else {
+            r.dies();
+        }
+        let copy = tempdir().unwrap();
+        copy_dir(dir.path(), copy.path());
+        // Another recorder that died before it could do anything changes nothing.
+        let later = now(clock + 200);
+        drop(Recorder::resume(copy.path(), &options(), Reason::Recorder, later).unwrap());
+        // The last milliseconds of a file that was not finished are lost.
+        let at_the_break = |g: &Gap| (4_990..=5_000).contains(&g.at_ms);
+        let is_pause =
+            |g: &Gap| at_the_break(g) && (g.length_ms, &g.reason) == (60_000, &Reason::Pause);
+        let is_missed = |g: &Gap| {
+            at_the_break(g) && known.contains(&g.length_ms) && g.reason == Reason::Microphone
+        };
+        let recovered = recover(copy.path()).unwrap();
+        assert!(
+            matches!(&recovered.gaps[..], [a, b] if is_pause(a) && is_missed(b)),
+            "{:?}",
+            recovered.gaps
+        );
+        assert_eq!(recover(copy.path()).unwrap(), recovered, "only once");
+
+        let t = clock + 500;
+        let rec = Recorder::resume(dir.path(), &options(), Reason::Recorder, now(t)).unwrap();
+        let mut r = Rig::with(rec, dir.path(), t);
+        r.record(1_000);
+        let s = r.finish();
+        assert!(is_pause(&s.gaps[0]), "{:?}", s.gaps);
+        if sound_behind_it {
+            let recorder = (s.gaps[2].at_ms, &s.gaps[2].reason);
+            assert_eq!(recorder, (recovered.duration_ms, &Reason::Recorder));
+            assert!(s.gaps.len() == 3 && is_missed(&s.gaps[1]), "{:?}", s.gaps);
+        } else {
+            assert_eq!(s.gaps.len(), 2);
+        }
+        // Nothing is counted twice.
+        let away: u64 = s.gaps.iter().map(|g| g.length_ms).sum();
+        let clock = t as u64 + 1_000;
+        assert!((clock - 10..=clock).contains(&(s.duration_ms + away)));
+    }
+}
+
+/// An iPhone ends an app that has had no sound for half a minute, and the person may want no more
+/// of that recording.
+#[test]
+fn a_recording_that_ends_with_its_recorder_in_a_call_says_so() {
+    let dir = tempdir().unwrap();
+    let mut r = Rig::start(dir.path());
+    r.record(5_000);
+    r.event(call());
+    let jobs = r.jobs;
+    r.silent(15 * 60_000 + 30_000);
+    assert_eq!(r.jobs - jobs, 15, "a sign of life every minute");
+    r.dies();
+    let s = recover(dir.path()).unwrap();
+    let gap = &s.gaps[..];
+    assert!(
+        matches!(gap, [g] if g.at_ms == s.duration_ms && g.reason == Reason::Call),
+        "{gap:?}"
+    );
+    assert!(
+        (14 * 60_000..=15 * 60_000 + 100).contains(&gap[0].length_ms),
+        "{gap:?}"
+    );
+    assert_eq!(recover(dir.path()).unwrap(), s);
+
+    // Paused, nothing is missed, and nothing is written again and again.
+    let dir = tempdir().unwrap();
+    let mut r = Rig::start(dir.path());
+    r.record(5_000);
+    r.event(Event::Pause);
+    let jobs = r.jobs;
+    r.silent(15 * 60_000);
+    assert_eq!(r.jobs, jobs);
+    r.dies();
+    assert!(recover(dir.path()).unwrap().gaps.is_empty());
+
+    // Files whose age makes no sense: that it broke off is certain all the same.
+    let dir = tempdir().unwrap();
+    let mut r = Rig::start(dir.path());
+    r.record(5_000);
+    r.event(call());
+    r.silent(90_000);
+    r.said_at = -600_000;
+    r.dies();
+    assert_eq!(recover(dir.path()).unwrap().gaps[0].length_ms, 1);
+}
+
+/// The half page a crash leaves is cut off, and the file goes on saying when the last sound came.
+#[test]
+fn opening_a_folder_does_not_make_its_sound_younger() {
+    let dir = tempdir().unwrap();
+    let mut r = Rig::start(dir.path());
+    r.record(5_000);
+    r.dies();
+    let path = sound_files(dir.path()).pop().unwrap();
+    let changed = fs::metadata(&path).unwrap().modified().unwrap();
+    let len = fs::metadata(&path).unwrap().len();
+    let mut file = fs::File::options().append(true).open(&path).unwrap();
+    file.write_all(&[7; 500]).unwrap();
+    file.set_modified(changed).unwrap();
+    drop(file);
+    recover(dir.path()).unwrap();
+    let now = fs::metadata(&path).unwrap();
+    assert_eq!((now.len(), now.modified().unwrap()), (len, changed));
+}
+
+fn call() -> Event {
+    Event::Interrupted {
+        reason: Reason::Call,
+    }
 }

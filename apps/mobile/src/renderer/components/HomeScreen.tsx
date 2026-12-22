@@ -251,6 +251,7 @@ export function HomeScreen({
     onChanged: refreshLists,
     onOpenPdfTool: setFlowStart,
     onStartSelect: (item) => selection.start(item.key),
+    onOpenFile: (item) => openItem(items.findIndex(({ key }) => key === item.key)),
     onSelectionDone: selection.clear,
   }
   const recentActions = useHomeFileActions({ ...actionOptions, listKind: 'recent' })

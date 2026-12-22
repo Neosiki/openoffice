@@ -89,11 +89,15 @@ const escaped = (text: string): string =>
     )
     .replace(/(www)\./gi, '$1\\.')
 
-/** Also covers what only means something at the start of a line. */
+/**
+ * Also covers what only means something at the start of a line. The app's parser
+ * numbers a list with letters too: "Q." and "No." begin one, and so does "Mild.",
+ * whose letters are all Roman numerals.
+ */
 const escapedLine = (text: string): string =>
   escaped(text)
     .replace(/^[-+=#>:]/, '\\$&')
-    .replace(/^(\d+)([.)])(?=\s|$)/, '$1\\$2')
+    .replace(/^(\d+|[ivxlcdm]+|[a-z]{1,2})([.)])(?=\s|$)/i, '$1\\$2')
 
 /** A `#` at the end of a heading would close it. */
 const escapedHeading = (text: string): string => escaped(text).replace(/#$/, '\\#')

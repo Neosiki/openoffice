@@ -1,6 +1,6 @@
 import { act } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { FolderNote } from '@genoffice/voice-note'
+import { bytesSource, NoteDoc, openNote, writeNote, type FolderNote } from '@genoffice/voice-note'
 import {
   beginAnew,
   byId,
@@ -207,6 +207,68 @@ describe('leaving the app', () => {
   })
 })
 
+describe('a document that cannot be read now', () => {
+  /** Saved and corrected; then its cloud is out of reach, or another app has moved it. */
+  async function correctedOutOfReach(): Promise<void> {
+    await openApp()
+    await recorded()
+    await press('voice-settle-save')
+    await until(() => phone.hearing)
+    await act(async () => phone.hear(SAID))
+    await until(() => command('mobile_voice_note_write').length === 2)
+    await settle(200)
+    await press('editor-mode-toggle')
+    const turn = document.querySelector<HTMLElement>('[data-text]')!
+    await act(async () => {
+      turn.focus()
+      turn.textContent = '고친 글입니다.'
+      turn.dispatchEvent(new InputEvent('input', { bubbles: true, inputType: 'insertText' }))
+    })
+    for (const name of ['compare', 'copy']) phone.refuse.set(`mobile_voice_note_${name}`, 'away')
+  }
+  const written = () => command('mobile_voice_note_write').map(({ args }) => args.key)
+
+  for (const way of ['save', 'save as'] as const) {
+    it(`is left alone by [${way}], and the note goes to another place whole`, async () => {
+      await correctedOutOfReach()
+      const before = phone.documents.get('saved')!.bytes
+      const save = async () => {
+        if (way === 'save') return press('editor-mode-toggle')
+        await press('editor-more-btn')
+        await press('editor-save-as-btn')
+      }
+      // Backing out loses nothing.
+      phone.place = null
+      await save()
+      await until(() => command('mobile_voice_note_pick').length === 2)
+      await settle(200)
+      expect(text().includes('원래 파일을 지금 읽을 수 없습니다.')).toBe(way === 'save')
+      expect(text()).toContain('고친 글입니다.')
+
+      phone.place = 'elsewhere'
+      if (way === 'save') await press('editor-save-btn')
+      else await save()
+      await until(() => phone.documents.get('elsewhere')?.bytes)
+      const { note, sounds } = await fileOf('elsewhere')
+      expect([note.transcript.turns[0]!.text, sounds.size]).toEqual(['고친 글입니다.', 1])
+      expect(written()).toEqual(['saved', 'saved', 'elsewhere'])
+      expect(phone.documents.get('saved')!.bytes).toBe(before)
+      expect(text()).not.toContain('일부는 저장하지 못했습니다')
+    })
+  }
+
+  it('does not keep the note from being shared', async () => {
+    await correctedOutOfReach()
+    await press('editor-more-btn')
+    await press('editor-sheet-share-btn')
+    await press('voice-export-sound')
+    await press('voice-export-make')
+    await until(() => phone.shared.length === 1)
+    const { note, sounds } = await openNote(bytesSource(phone.shared[0]!.bytes))
+    expect([note.transcript.turns[0]!.text, sounds.size]).toEqual(['고친 글입니다.', 1])
+  })
+})
+
 describe('a place the app knows from before', () => {
   it('takes a new note when the old one was deleted there', async () => {
     await openApp()
@@ -318,5 +380,399 @@ describe('an opening the person calls off', () => {
     calledOff.mockRestore()
     await newNote()
     expect(byId('voice-start')).toBeTruthy()
+  })
+})
+
+describe('a note that is opened as the app begins', () => {
+  afterEach(() => vi.restoreAllMocks())
+  /** A saved note, and an app that is not running. */
+  async function saved(): Promise<void> {
+    await openApp()
+    await recorded()
+    await press('voice-settle-save')
+    await until(() => phone.hearing)
+    await act(async () => phone.hear(SAID))
+    await until(() => command('mobile_voice_note_write').length === 2)
+    await settle(200)
+    putAway()
+    phone.hearing = null
+    phone.calls.length = 0
+  }
+  type Invoke = typeof phone.transport.invoke
+  const between = (how: (name: string, go: () => Promise<unknown>) => Promise<unknown>) => {
+    const { invoke } = phone.transport
+    const answer = (name: string, args?: Record<string, unknown>) =>
+      how(name, () => invoke(name, args))
+    vi.spyOn(phone.transport, 'invoke').mockImplementation(answer as Invoke)
+  }
+  const wait = (ms: number) => new Promise((done) => setTimeout(done, ms))
+
+  it('is not cleaned up with the copies of the last app', async () => {
+    await saved()
+    let given = false
+    between(async (name, go) => {
+      await wait(5)
+      if (name === 'mobile_consume_pending_open_intent' && !given) {
+        given = true
+        return phone.sessionOf('saved')
+      }
+      const answer = await go()
+      // A large note, or a slow place.
+      if (name === 'mobile_voice_note_open') await wait(400)
+      return answer
+    })
+    await openApp()
+    await until(() => text().includes('시작합시다.') || byId('voice-failed'))
+    expect(byId('voice-failed')).toBeNull()
+    const order = phone.calls.map(({ command }) => command)
+    expect(order.indexOf('mobile_voice_tidy')).toBeGreaterThan(-1)
+    expect(order.indexOf('mobile_voice_tidy')).toBeLessThan(order.indexOf('mobile_voice_note_open'))
+  })
+
+  it('waits for a clean-up that has begun, however long that takes', async () => {
+    await saved()
+    between(async (name, go) => {
+      // Longer than a question is waited for.
+      if (name === 'mobile_voice_tidy') await wait(5_200)
+      const answer = await go()
+      if (name === 'mobile_voice_note_open') await wait(400)
+      return answer
+    })
+    await openApp()
+    await openRecent()
+    await until(() => text().includes('시작합시다.') || byId('voice-failed'))
+    expect(byId('voice-failed')).toBeNull()
+    expect([...phone.files.keys()].filter((path) => path.startsWith('voice/open/'))).toHaveLength(1)
+  })
+
+  it('opens when the recorder and the engine do not answer, and is not cleaned up later', async () => {
+    await saved()
+    let answer = () => {}
+    const silence = new Promise<void>((done) => (answer = done))
+    between(async (name, go) => {
+      if (/^mobile_voice_(hear_)?state$/.test(name)) await silence
+      return go()
+    })
+    await openApp()
+    await openRecent()
+    await until(() => text().includes('시작합시다.'))
+    await act(async () => answer())
+    await settle(300)
+    expect(command('mobile_voice_tidy')).toEqual([])
+  })
+
+  /** The recorder says nothing until the returned function is called. `failing` fails once. */
+  function silentRecorder(failing = ''): () => Promise<void> {
+    let answer = () => {}
+    let failed = false
+    const silence = new Promise<void>((done) => (answer = done))
+    between(async (name, go) => {
+      if (name === 'mobile_voice_state') await silence
+      if (name === failing && !failed) {
+        failed = true
+        throw { code: 'IO', messageKey: 'mobile.voice.io' }
+      }
+      return go()
+    })
+    return () => act(async () => answer())
+  }
+  const unsavedRow = () => byId('voice-home-unsaved')?.textContent ?? ''
+
+  it('does not end a recording that broke off, before the recorder has told of it', async () => {
+    await openApp()
+    await record(4_000)
+    const session = phone.session!
+    await act(async () => phone.breakOff())
+    const answer = silentRecorder()
+    await openApp()
+    await until(() => unsavedRow().includes('확인하는 중'))
+    await press('열기')
+    // Longer than an answer is waited for.
+    await settle(5_500)
+    expect(command('mobile_voice_recover')).toEqual([])
+    await answer()
+    await until(() => byId('voice-failed'))
+    expect(text()).toContain('녹음이 끊겼습니다')
+    expect(phone.interrupted).toBe(session)
+    await press('voice-back')
+    await press('이어서 녹음')
+    await until(() => byId('voice-finish'))
+    expect([phone.session, command('mobile_voice_recover')]).toEqual([session, []])
+  })
+
+  it('opens a recording without an end once the recorder says that it is over', async () => {
+    await openApp()
+    await record(4_000)
+    await act(async () => phone.breakOff())
+    phone.interrupted = null
+    const answer = silentRecorder()
+    await openApp()
+    await until(() => unsavedRow().includes('확인하는 중'))
+    await press('열기')
+    await settle(5_500)
+    await answer()
+    await until(() => phone.hearing)
+    expect(byId('voice-failed')).toBeNull()
+  })
+
+  it('keeps a recording apart that was added to a saved note and broke off', async () => {
+    await openApp()
+    await recorded()
+    await press('voice-settle-save')
+    await until(() => phone.hearing)
+    await act(async () => phone.hear(SAID))
+    await until(() => command('mobile_voice_note_write').length === 2)
+    await settle(200)
+    await press('editor-more-btn')
+    await press('editor-more-voice-more')
+    await until(() => phone.session)
+    await act(async () => phone.record(4_000))
+    const session = phone.session!
+    await act(async () => phone.breakOff())
+    putAway()
+    phone.calls.length = 0
+    const answer = silentRecorder()
+    await openApp()
+    await openRecent()
+    // Once for the clean-up at the start, and once for the note.
+    await settle(10_500)
+    expect(command('mobile_voice_recover')).toEqual([])
+    await answer()
+    await until(() => text().includes('시작합시다.'))
+    expect([phone.interrupted, command('mobile_voice_recover')]).toEqual([session, []])
+  })
+
+  /** The note that is open is recorded onto, and that breaks off. */
+  async function addedAndBroken(): Promise<string> {
+    await press('editor-more-btn')
+    await press('editor-more-voice-more')
+    await until(() => phone.session)
+    await act(async () => phone.record(4_000))
+    const session = phone.session!
+    await act(async () => phone.breakOff())
+    return session
+  }
+  const unsavedRows = () => [...(byId('voice-home-unsaved')?.querySelectorAll('li') ?? [])]
+
+  it('keeps one apart that was added to a recording whose note is gone', async () => {
+    await saved()
+    await openApp()
+    await openRecent()
+    await until(() => text().includes('시작합시다.'))
+    await press('editor-more-btn')
+    await press('editor-more-voice-more')
+    await until(() => phone.session)
+    await act(async () => phone.record(4_000))
+    await press('voice-finish')
+    await until(() => byId('voice-settle'))
+    await press('voice-settle-later')
+    await act(async () => phone.endHearing('done'))
+    phone.documents.delete('saved')
+    phone.places.delete('saved')
+    // What was added stands alone now, with an id of its own.
+    await openApp()
+    await until(() => byId('voice-home-unsaved'))
+    await press('열기')
+    await until(() => byId('editor-more-btn'))
+    const session = await addedAndBroken()
+    putAway()
+    phone.hearing = null
+    phone.calls.length = 0
+    const answer = silentRecorder()
+    await openApp()
+    await until(() => unsavedRow().includes('확인하는 중'))
+    const first = unsavedRows().find((row) => !row.textContent!.includes('확인하는 중'))!
+    await press([...first.querySelectorAll('button')].find((one) => one.textContent === '열기'))
+    await settle(5_500)
+    expect([phone.interrupted, command('mobile_voice_recover')]).toEqual([session, []])
+    await answer()
+    await until(() => byId('editor-more-btn'))
+    expect(phone.interrupted).toBe(session)
+  })
+
+  /**
+   * Two recordings were added to a saved note: one is finished, and the other one broke off.
+   * Gives the second. The app is not running.
+   */
+  async function finishedAndBroken(): Promise<string> {
+    await saved()
+    await openApp()
+    await openRecent()
+    await until(() => text().includes('시작합시다.'))
+    await press('editor-more-btn')
+    await press('editor-more-voice-more')
+    await until(() => phone.session)
+    await act(async () => phone.record(4_000))
+    await press('voice-finish')
+    await until(() => byId('voice-settle'))
+    await press('voice-settle-later')
+    await act(async () => phone.endHearing('done'))
+    await settle(200)
+    const session = await addedAndBroken()
+    await settle(200)
+    putAway()
+    phone.hearing = null
+    phone.calls.length = 0
+    return session
+  }
+  /** The one that is finished can be opened while nothing is known about the other one. */
+  async function openFinished(): Promise<void> {
+    const openIn = (row: Element) =>
+      [...row.querySelectorAll('button')].find((one) => one.textContent === '열기')
+    await until(() => unsavedRows().some(openIn))
+    await press(openIn(unsavedRows().find(openIn)!))
+  }
+
+  it('keeps one apart when the note file cannot be read for a moment', async () => {
+    const session = await finishedAndBroken()
+    const answer = silentRecorder('mobile_voice_note_copy')
+    await openApp()
+    await until(() => unsavedRow().includes('확인하는 중'))
+    await openFinished()
+    // Longer than an answer is waited for.
+    await settle(5_500)
+    expect([phone.interrupted, command('mobile_voice_recover')]).toEqual([session, []])
+    await answer()
+    await until(() => text().includes('시작합시다.'))
+    expect(phone.interrupted).toBe(session)
+  })
+
+  it('shows the note as it is now when an earlier opening was called off', async () => {
+    await finishedAndBroken()
+    const answer = silentRecorder()
+    await openApp()
+    await until(() => unsavedRow().includes('확인하는 중'))
+    await openFinished()
+    // Longer than an answer is waited for.
+    await settle(5_500)
+    await press('voice-back')
+    await until(() => byId('mobile-home-screen'))
+    // Another app changes the text.
+    const base = await fileOf()
+    const { transcript } = base.note
+    const turns = transcript.turns.map((turn) => ({ ...turn, text: '밖에서 고친 글.', words: [] }))
+    const chunks: Uint8Array[] = []
+    const sink = { write: async (chunk: Uint8Array) => void chunks.push(chunk.slice()) }
+    const note = { ...base.note, transcript: { ...transcript, turns } }
+    await writeNote({ note, base, sounds: new Map(), sink })
+    phone.documents.get('saved')!.bytes = new Uint8Array(Buffer.concat(chunks))
+    await answer()
+    // The home asks about the one that broke off, and opens the note with it.
+    await until(() => named('녹음 마치기'))
+    await press('녹음 마치기')
+    await until(() => byId('editor-more-btn'))
+    expect(text()).toContain('밖에서 고친 글.')
+    expect(text()).not.toContain('시작합시다.')
+  })
+
+  const soundsAskedFor = () => command('mobile_voice_sound').map(({ args }) => args.file)
+  const play = () => press(document.querySelector('button[aria-label="재생"]'))
+
+  it('plays when it was left while it waited for the recorder, and opened again', async () => {
+    await saved()
+    await openApp()
+    await openRecent()
+    await until(() => text().includes('시작합시다.'))
+    await addedAndBroken()
+    putAway()
+    phone.calls.length = 0
+    const answer = silentRecorder()
+    await openApp()
+    for (const time of ['first', 'second']) {
+      await openRecent()
+      await until(() => command('mobile_voice_note_open').length === (time === 'first' ? 1 : 2))
+      // Longer than an answer is waited for.
+      await settle(5_500)
+      if (time === 'first') await press('voice-back')
+      if (time === 'first') await until(() => byId('mobile-home-screen'))
+    }
+    const loads = vi.spyOn(NoteDoc.prototype, 'load')
+    await answer()
+    await until(() => text().includes('시작합시다.'))
+    await settle(300)
+    // The one that was left is not loaded, and leaves the copy to the other.
+    expect([loads.mock.calls.length, command('mobile_voice_note_copy')]).toEqual([1, []])
+    await play()
+    await until(() => soundsAskedFor().length > 0)
+    expect(soundsAskedFor()[0]).toMatch(/^voice\/open\//)
+    expect(text()).not.toContain('소리를 읽을 수 없습니다')
+  })
+
+  it('plays when it was left while it was loaded, and opened by what was added to it', async () => {
+    await saved()
+    await openApp()
+    await openRecent()
+    await until(() => text().includes('시작합시다.'))
+    await press('editor-more-btn')
+    await press('editor-more-voice-more')
+    await until(() => phone.session)
+    await act(async () => phone.record(4_000))
+    await press('voice-finish')
+    await until(() => byId('voice-settle'))
+    await press('voice-settle-later')
+    await act(async () => phone.endHearing('done'))
+    await settle(200)
+    putAway()
+    phone.hearing = null
+    phone.calls.length = 0
+    // Both load at the same time, and the first one ends first.
+    const held: (() => void)[] = []
+    between(async (name, go) => {
+      if (name === 'mobile_voice_recover') await new Promise<void>((done) => held.push(done))
+      return go()
+    })
+    await openApp()
+    await until(() => byId('voice-home-unsaved'))
+    await openRecent()
+    await until(() => held.length === 1)
+    await press('voice-back')
+    await until(() => byId('voice-home-unsaved'))
+    await press('열기')
+    await until(() => held.length === 2)
+    vi.restoreAllMocks()
+    held[0]!()
+    await settle(300)
+    held[1]!()
+    await until(() => text().includes('시작합시다.'))
+    await play()
+    await until(() => soundsAskedFor().length > 0)
+    expect(soundsAskedFor()[0]).toMatch(/^voice\/open\//)
+  })
+
+  for (const how of ['late', 'only when it is asked again'] as const) {
+    it(`lists what is not saved as it is when the recorder answers ${how}`, async () => {
+      await openApp()
+      await record(4_000)
+      await act(async () => phone.breakOff())
+      phone.interrupted = null
+      if (how !== 'late') phone.refuse.set('mobile_voice_state', 'failed')
+      const answer = how === 'late' ? silentRecorder() : null
+      await openApp()
+      await until(() => unsavedRow().includes('확인하는 중'))
+      expect((named('지우기') as HTMLButtonElement).disabled).toBe(true)
+      phone.refuse.clear()
+      await answer?.()
+      await until(() => !unsavedRow().includes('확인하는 중'), 5_000)
+      expect((named('지우기') as HTMLButtonElement).disabled).toBe(false)
+    })
+  }
+})
+
+describe('a recording that ended without the app', () => {
+  it('opens as the note it is when it was taken for broken off', async () => {
+    await openApp()
+    await record(4_000)
+    const session = phone.session!
+    await act(async () => phone.finish('person'))
+    phone.news = []
+    phone.interrupted = session
+
+    await openApp()
+    await until(() => text().includes('녹음이 끊겼습니다'))
+    await press('이어서 녹음')
+    await until(() => byId('editor-header'))
+    expect(text()).not.toContain('녹음을 시작하지 못했습니다')
+    expect(phone.interrupted).toBeNull()
+    expect(phone.folders).toEqual([session])
   })
 })

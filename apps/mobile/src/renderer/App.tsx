@@ -37,6 +37,7 @@ import type {
   EditorPdfExportResult,
 } from './editors/editorKind'
 import { findEditorKind, openableExtensions } from './editors/registry'
+import { AppVoiceNotices } from './editors/voice/home/HomeVoiceNotes'
 import { homeActErrorKeyOf } from './home/actions'
 import { confirmEditorOn } from './home/editorGate'
 import { HomeAppLayer } from './home/HomeAppLayer'
@@ -760,12 +761,14 @@ export function MobileApp({ client: injectedClient }: MobileAppProps) {
       },
       createNew: (format) => handleCreateNew(format),
       showToast: (input) => showToast(input),
+      dismissToast,
       refreshHome: refreshHomeData,
       openSettings: openSettingsFromHome,
       openUntitledCopy,
     }),
     [
       client,
+      dismissToast,
       handleCreateNew,
       openLoadedSession,
       openSettingsFromHome,
@@ -1323,6 +1326,7 @@ export function MobileApp({ client: injectedClient }: MobileAppProps) {
           activeDoc={activeDoc}
           mode={mode}
         />
+        <AppVoiceNotices host={homeHost} screen={screen} />
         <ToastHost toast={toast} onDismiss={dismissToast} />
       </BackStackProvider>
     </MobileLocaleProvider>

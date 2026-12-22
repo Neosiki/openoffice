@@ -356,6 +356,13 @@
 
 - **iPhone에서만 엑셀 파일이 "하지 못했습니다. 다시 해 보세요."로 열리지 않는다. 시뮬레이터에서는 열린다.** 실기기에서는 같은 앱 폴더의 주소가 두 가지다. `$HOME`(Rust의 `app_cache_dir()`가 쓰는 값)은 `/private/var/mobile/…`이고 `FileManager`는 `/var/mobile/…`로 답한다. Foundation의 `standardizedFileURL`·`resolvingSymlinksInPath()`는 **이미 있는 파일만** `/private`를 떼므로, 아직 쓰지 않은 사본의 주소는 "앱 폴더 밖"으로 판정된다. 작업 폴더를 Rust가 정하는 엑셀만 걸렸고, Swift의 `getNativeDirs`를 쓰는 다른 형식은 괜찮았다. → 앱 폴더 안인지는 `AppLocalPath`(있는 가장 가까운 폴더의 `realpath`에 남은 이름을 붙여 비교)로만 본다. 시뮬레이터의 주소는 한 가지뿐이라 통과해도 확인이 되지 않는다. `ios/Checks/main.swift`를 macOS에서 돌려 확인한다(macOS도 `/var`와 `/private/var` 두 주소를 쓴다). iOS 워크플로 두 개가 빌드 전에 돌린다.
 
+## 모바일 iOS 링크: 언어마다 하나인 자리는 셋뿐이다
+
+- **iPhone 릴리스 빌드가 `ld: Too many personality routines for compact unwind to encode`로 멈춘다(2026-12-22, 녹음 노트를 합친 뒤).** 패닉이나 예외가 나면 시스템은 함수마다 정해진 "언어의 판정 함수"(personality routine)에 물어 가며 거슬러 올라간다. 한 바이너리의 표에는 이 함수가 셋까지만 들어간다. Objective-C와 C++(받아쓰기 엔진)가 하나씩 쓰니 Rust는 하나만 써야 한다. 그런데 패닉을 스스로 견뎌야 하는 라이브러리 셋(표 엔진, 녹음기, 받아쓰기)은 저마다 Rust 표준 라이브러리를 품고 와서, 앱의 것까지 `_rust_eh_personality`가 넷이었다. → `src-tauri/apple_prelink.rs`가 셋을 붙일 때 그 이름만 남겨 "약한 정의"로 표시한다. 마지막 링크가 앱의 것 하나로 합친다. 이 함수는 상태가 없고 같은 컴파일러가 만든 같은 함수라 합쳐도 된다. `-no_compact_unwind`로 피하지 않는다. 예외를 잡지 못하게 된다.
+- **예전 링커는 넘쳐도 말하지 않는다.** Xcode 16.4의 `ld`는 여섯을 그대로 적는다. 번호 칸이 2비트라 4번째부터 다른 언어를 가리키고, 앱은 Objective-C 예외를 잡을 자리에서 `libunwind: unwind_phase2 …`로 끝난다. 그래서 16.4로 짓던 시뮬레이터 검사는 통과했는데 26.3으로 짓는 릴리스만 멈췄다. → 링크를 보는 검사는 설치된 가장 새 Xcode를 고르고, 만든 파일의 개수(`xcrun llvm-objdump --macho --unwind-info`)를 센다.
+- **자리가 다 찼다.** Rust 라이브러리를 하나 더 붙일 때는 `apple_prelink::prelink`를 쓴다. 네 번째 언어나 `__gcc_personality_v0`(C의 `cleanup` 속성)를 쓰는 부품을 들이면 다시 넘친다. 그때는 그 부품을 앱 안의 동적 프레임워크로 뺀다(표가 따로 생긴다).
+- 검사는 둘이다. `mobile-ios-link.yml`은 서명 없이 링크만 하고, 휴대폰의 네이티브 코드를 고친 풀 리퀘스트마다 돈다. `src-tauri/ios-unwind-check/check.sh`는 앱처럼 붙인 프로그램에서 라이브러리마다 일부러 패닉과 예외를 내 본다(`voice-ios.yml`의 `unwind`).
+
 ## 모바일 편집기의 글 잃음 (2판 바탕, 결정 0193의 8~12번)
 
 규칙은 `apps/mobile/AGENTS.md`의 "글을 잃지 않는 규칙"에 있다. 아래는 증상과 까닭이다.

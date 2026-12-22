@@ -23,6 +23,8 @@ struct Sim {
     /// The number of the last one, and which of them keep the running stream.
     number: u64,
     beside: Vec<bool>,
+    /// The last one the platform has answered.
+    answered: u64,
     notices: Vec<Notice>,
     closes: usize,
     /// Single streams that were closed, and the one sound comes from.
@@ -71,6 +73,7 @@ impl Sim {
             opens: vec![],
             number: 0,
             beside: vec![],
+            answered: 0,
             notices: vec![],
             closes: 0,
             closed: vec![],
@@ -200,6 +203,7 @@ impl Sim {
     }
 
     fn fails(&mut self, why: OpenError) {
+        self.answered = self.number;
         self.event(Event::OpenFailed {
             number: self.number,
             why,
@@ -207,6 +211,7 @@ impl Sim {
     }
 
     fn opened(&mut self, id: &str) {
+        self.answered = self.number;
         self.event(Event::Opened {
             number: self.number,
             device: device(id),
@@ -1516,7 +1521,7 @@ fn nothing_is_recorded_during_a_pause() {
 }
 
 #[test]
-fn a_call_during_which_one_pauses_is_one_break() {
+fn a_call_during_which_one_pauses_stays_a_call_until_then() {
     let mut s = Sim::computer();
     s.event(call());
     s.silent(LONG * 2);
@@ -1524,8 +1529,204 @@ fn a_call_during_which_one_pauses_is_one_break() {
     s.silent(1_000);
     s.event(Event::Resume);
     s.record(1_000);
-    assert_eq!(s.gaps(), [(5_000, LONG as u64 * 2 + 1_000, Reason::Pause)]);
+    let missed = (5_000, LONG as u64 * 2, Reason::Call);
+    assert_eq!(s.gaps(), [missed, (5_000, 1_000, Reason::Pause)]);
     assert_eq!(s.m.confirm_from_ms(), None);
+}
+
+// ---- missing after a pause or a sleep ---------------------------------------
+
+/// The only microphone is gone, and the person goes on after a minute.
+fn gone_on_without_a_microphone(rest: Reason) -> Sim {
+    let mut s = with_usb();
+    if rest == Reason::Pause {
+        s.event(Event::Pause);
+        s.silent(MINUTE);
+        s.event(devices(&[]));
+        s.event(Event::Resume);
+    } else {
+        s.sleep(MINUTE);
+        s.event(devices(&[]));
+    }
+    s.fails(OpenError::Failed);
+    s
+}
+
+fn finish() -> Event {
+    Event::Finish {
+        reason: FinishReason::Person,
+    }
+}
+
+#[test]
+fn what_is_missing_after_a_person_went_on_is_no_pause() {
+    for rest in [Reason::Pause, Reason::Sleep] {
+        for comes_back in [false, true] {
+            let mut s = gone_on_without_a_microphone(rest.clone());
+            s.silent(9 * MINUTE);
+            // Told apart as it happens, so that a crash does not lose it.
+            assert_eq!(s.gaps(), [(5_000, MINUTE as u64, rest.clone())]);
+            assert_eq!(s.m.open_break().unwrap().reason, Reason::Microphone);
+            if comes_back {
+                s.event(devices(&["usb"]));
+                s.record(1_000);
+            } else {
+                s.event(finish());
+            }
+            let missed = (5_000, 9 * MINUTE as u64, Reason::Microphone);
+            assert_eq!(s.gaps(), [(5_000, MINUTE as u64, rest.clone()), missed]);
+        }
+    }
+}
+
+#[test]
+fn a_microphone_that_takes_seconds_to_open_leaves_one_pause() {
+    for seconds in [1, 3, 5] {
+        let mut s = Sim::computer();
+        s.event(Event::Pause);
+        s.silent(MINUTE);
+        s.event(Event::Resume);
+        s.silent(seconds * 1_000);
+        s.record(1_000);
+        let length = (MINUTE + seconds * 1_000) as u64;
+        assert_eq!(s.gaps(), [(5_000, length, Reason::Pause)]);
+        assert_eq!(s.m.confirm_from_ms(), None);
+    }
+}
+
+/// The loop was held up, and the sound comes before anybody looked at the clock.
+#[test]
+fn sound_that_comes_late_after_a_pause_tells_the_two_apart_as_well() {
+    let mut s = Sim::computer();
+    s.event(Event::Pause);
+    s.silent(MINUTE);
+    s.event(Event::Resume);
+    s.t += 7_100;
+    assert!(s.piece());
+    let missed = (5_000, 7_000, Reason::Microphone);
+    assert_eq!(s.gaps(), [(5_000, MINUTE as u64, Reason::Pause), missed]);
+}
+
+#[test]
+fn sound_from_before_the_person_went_on_does_not_move_what_is_missing_since() {
+    let mut s = Sim::computer();
+    let old = s.number;
+    s.event(Event::Pause);
+    s.silent(1_000);
+    s.event(Event::Resume);
+    s.silent(5_200);
+    let pause = (5_000, 1_000, Reason::Pause);
+    assert_eq!(s.gaps(), std::slice::from_ref(&pause));
+    // A piece of the stream from before the pause, captured in it, comes only now.
+    assert_eq!(s.m.sound(old, at(5_500), 100, false), Take::No);
+    s.record(1_000);
+    assert_eq!(s.gaps(), [pause, (5_000, 5_200, Reason::Microphone)]);
+}
+
+#[test]
+fn pausing_keeps_what_was_missing_before() {
+    // Paused while there is no microphone, and ended there.
+    let mut s = with_usb();
+    s.event(devices(&[]));
+    s.lost();
+    s.fails(OpenError::Failed);
+    s.silent(4 * MINUTE);
+    s.event(Event::Pause);
+    s.silent(MINUTE);
+    s.event(finish());
+    let missed = (5_000, 4 * MINUTE as u64, Reason::Microphone);
+    assert_eq!(s.gaps(), std::slice::from_ref(&missed));
+
+    // Gone on, still missing, and paused again: every part is what it was.
+    let mut s = gone_on_without_a_microphone(Reason::Pause);
+    s.silent(4 * MINUTE);
+    s.event(Event::Pause);
+    s.silent(2 * MINUTE);
+    s.event(Event::Resume);
+    s.event(devices(&["usb"]));
+    s.record(1_000);
+    let pause = |minutes: i64| (5_000, (minutes * MINUTE) as u64, Reason::Pause);
+    assert_eq!(s.gaps(), [pause(1), missed, pause(2)]);
+
+    // Gone on by mistake and paused again at once: one pause.
+    let mut s = Sim::computer();
+    s.event(Event::Pause);
+    s.silent(MINUTE);
+    s.event(Event::Resume);
+    s.silent(1_000);
+    s.event(Event::Pause);
+    s.silent(MINUTE);
+    s.event(finish());
+    assert!(s.gaps().is_empty(), "{:?}", s.gaps());
+}
+
+#[test]
+fn a_long_sleep_does_not_hide_what_was_missing_before_it() {
+    let mut s = gone_on_without_a_microphone(Reason::Pause);
+    s.silent(4 * MINUTE);
+    s.clear();
+    s.sleep(LONG * 6);
+    assert_eq!(s.m.state(), State::Asking);
+    let length_ms = LONG as u64 * 6;
+    assert_eq!(s.notices, [Notice::AskAfterSleep { length_ms }]);
+    s.silent(MINUTE);
+    s.event(finish());
+    let pause = (5_000, MINUTE as u64, Reason::Pause);
+    let missed = (5_000, 4 * MINUTE as u64, Reason::Microphone);
+    assert_eq!(s.gaps(), [pause, missed]);
+}
+
+/// A closed laptop wakes now and then, and its microphone may stay away: it is one long sleep.
+#[test]
+fn naps_add_up_also_while_the_microphone_stays_away_between_them() {
+    let mut s = gone_on_without_a_microphone(Reason::Sleep);
+    s.clear();
+    for _ in 0..3 {
+        s.silent(20_000);
+        assert_eq!(s.m.state(), State::WaitingMicrophone);
+        s.sleep(4 * MINUTE);
+    }
+    assert_eq!(s.m.state(), State::Asking);
+    let length_ms = 14 * MINUTE as u64;
+    let asked = Notice::AskAfterSleep { length_ms };
+    assert_eq!(s.notices.last(), Some(&asked));
+    assert_eq!(s.m.standing(), [asked]);
+}
+
+#[test]
+fn a_call_that_goes_on_after_a_pause_is_a_call() {
+    let mut s = Sim::new(Platform::Phone, None);
+    s.record(5_000);
+    s.event(Event::Pause);
+    s.silent(MINUTE);
+    s.event(call());
+    s.event(Event::Resume);
+    s.silent(3 * MINUTE);
+    s.event(finish());
+    let missed = (5_000, 3 * MINUTE as u64, Reason::Call);
+    assert_eq!(s.gaps(), [(5_000, MINUTE as u64, Reason::Pause), missed]);
+}
+
+#[test]
+fn a_question_after_a_pause_tells_what_was_missing_and_not_the_pause() {
+    let mut s = gone_on_without_a_microphone(Reason::Pause);
+    s.silent(LONG + 1_000);
+    s.event(devices(&["usb"]));
+    s.clear();
+    s.t += 100;
+    assert!(s.piece());
+    let asked = Notice::AskAfterBreak {
+        confirm_from_ms: 5_000,
+        reason: Reason::Microphone,
+        length_ms: LONG as u64 + 1_000,
+    };
+    assert_eq!(s.notices, std::slice::from_ref(&asked));
+    assert_eq!(s.m.standing(), [asked]);
+    s.record(1_000);
+    s.event(Event::DiscardAndFinish {
+        confirm_from_ms: 5_000,
+    });
+    assert!(s.gaps().is_empty(), "both lie at the cut: {:?}", s.gaps());
 }
 
 // ---- the app and the disk --------------------------------------------------
@@ -1605,6 +1806,7 @@ fn saved(state: State, gone: i64) -> Saved {
         open: None,
         last_sound: at(0).earlier(gone),
         why: Reason::Recorder,
+        alive: at(0).earlier(gone),
         confirm_from: None,
     }
 }
@@ -1688,6 +1890,41 @@ fn a_crash_changes_neither_a_pause_nor_a_question() {
     assert_eq!(s.m.confirm_from_ms(), None);
 }
 
+/// A pause that was over when the recorder died. Nobody knows since when, and older versions wrote
+/// all that was missing after it as the pause.
+#[test]
+fn a_pause_that_was_over_before_a_crash_is_written_down_whatever_comes() {
+    for sound in [false, true] {
+        let mut s = resumed(Saved {
+            open: Some((Reason::Pause, at(0).earlier(9 * MINUTE))),
+            ..saved(State::WaitingMicrophone, 9 * MINUTE)
+        });
+        assert_eq!(s.opens, [None]);
+        s.silent(1_000);
+        if sound {
+            s.record(1_000);
+        } else {
+            s.event(finish());
+        }
+        let length = 9 * MINUTE as u64 + 1_000;
+        assert_eq!(s.gaps(), [(5_000, length, Reason::Pause)], "{sound}");
+    }
+    // One that was told apart before the crash stays told apart.
+    let pause = ClosedBreak {
+        at: 5_000 * PER_MS,
+        length_ms: MINUTE as u64,
+        reason: Reason::Pause,
+    };
+    let mut s = resumed(Saved {
+        gaps: vec![pause],
+        open: Some((Reason::Microphone, at(0).earlier(3 * MINUTE))),
+        ..saved(State::WaitingMicrophone, 4 * MINUTE)
+    });
+    s.record(1_000);
+    let missed = (5_000, 3 * MINUTE as u64, Reason::Microphone);
+    assert_eq!(s.gaps(), [(5_000, MINUTE as u64, Reason::Pause), missed]);
+}
+
 #[test]
 fn a_recorder_that_died_in_a_long_sleep_asks_before_it_goes_on() {
     let slept = |gone| Saved {
@@ -1717,6 +1954,35 @@ fn a_recorder_that_died_in_a_long_sleep_asks_before_it_goes_on() {
         s.record(100);
         assert_eq!(s.gaps()[0].2, Reason::Sleep);
         assert_eq!(s.m.confirm_from_ms(), None);
+    }
+}
+
+#[test]
+fn what_was_missing_before_a_long_sleep_lives_through_a_crash_in_it() {
+    // No microphone for 40 minutes, then the lid is closed for 8 hours and the recorder dies.
+    let (missing, gone) = (40 * MINUTE, 48 * LONG);
+    // Without the last word of it only the break itself is certain.
+    for (known, written) in [(missing, missing), (0, 1)] {
+        for goes_on in [false, true] {
+            let mut s = resumed(Saved {
+                open: Some((Reason::Microphone, at(0).earlier(missing + gone))),
+                why: Reason::Sleep,
+                alive: at(0).earlier(missing + gone - known),
+                ..saved(State::WaitingMicrophone, missing + gone)
+            });
+            let length_ms = (missing + gone - written) as u64;
+            assert_eq!(s.notices, [Notice::AskAfterSleep { length_ms }]);
+            let before = (5_000, written as u64, Reason::Microphone);
+            if goes_on {
+                s.event(Event::Resume);
+                s.record(100);
+                let slept = (5_000, length_ms, Reason::Sleep);
+                assert_eq!(s.gaps(), [before, slept]);
+            } else {
+                s.event(finish());
+                assert_eq!(s.gaps(), [before]);
+            }
+        }
     }
 }
 
@@ -1891,4 +2157,795 @@ fn a_stream_started_again_without_missing_anything_is_no_break() {
     assert!(s.piece());
     s.record(1_000);
     assert!(s.gaps().is_empty(), "3 ms is how exact the stamps are");
+}
+
+#[test]
+fn a_list_that_comes_before_the_failure_skips_no_microphone() {
+    // Pulled out: the stream is lost, the list comes without it, and only then the open fails.
+    let mut s = with_usb();
+    s.lost();
+    s.event(devices(&["built-in"]));
+    s.fails(OpenError::Failed);
+    assert_eq!(s.opens, [Some("usb".into()), Some("built-in".into())]);
+    assert!(s.notices.is_empty(), "{:?}", s.notices);
+
+    // It shrinks in the middle of a round, and grows.
+    let mut s = Sim::new(Platform::Computer, Some("usb"));
+    s.event(devices(&["bad", "good", "usb"]));
+    s.opened("usb");
+    s.record(5_000);
+    s.lost();
+    s.fails(OpenError::Failed);
+    assert_eq!(s.opens.last(), Some(&Some("bad".into())));
+    s.event(devices(&["bad", "good"]));
+    s.fails(OpenError::Failed);
+    assert_eq!(s.opens.last(), Some(&Some("good".into())));
+    s.event(devices(&["new", "bad", "good"]));
+    s.fails(OpenError::Failed);
+    assert_eq!(s.opens.last(), Some(&Some("new".into())));
+    assert!(s.notices.is_empty(), "{:?}", s.notices);
+}
+
+#[test]
+fn every_microphone_is_asked_for_once_before_a_rest() {
+    let mut s = with_usb();
+    s.event(devices(&["a", "b", "usb"]));
+    s.lost();
+    for _ in 0..10 {
+        // The list changes all the time, but nothing new is in it.
+        for list in [&["b", "usb", "a"][..], &["a", "b"], &["a", "b", "usb"]] {
+            s.event(devices(list));
+        }
+        let left = s.opens.len();
+        s.fails(OpenError::Failed);
+        if s.opens.len() == left {
+            break;
+        }
+    }
+    let mut opens = s.opens.clone();
+    opens.sort();
+    assert_eq!(opens, ["a", "b", "usb"].map(|id| Some(id.to_owned())));
+    assert_eq!(s.notices, [Notice::NoMicrophone]);
+    s.clear();
+    s.silent(2_900);
+    assert!(s.opens.is_empty(), "three seconds of rest");
+    s.silent(200);
+    assert_eq!(s.opens, [Some("usb".into())]);
+}
+
+// ---- microphones that keep dying ---------------------------------------------
+
+/// The stream gives `ms` of sound and ends, or just stands still.
+fn dies_after(s: &mut Sim, ms: i64, says_so: bool) {
+    let before = s.opens.len();
+    s.record(ms);
+    if says_so {
+        s.lost();
+    } else {
+        s.silent(2_100);
+    }
+    assert!(s.opens.len() > before, "it is opened again");
+}
+
+#[test]
+fn a_microphone_that_keeps_dying_young_gives_way() {
+    for says_so in [false, true] {
+        let mut s = with_usb();
+        s.record(MINUTE);
+        dies_after(&mut s, 100, says_so);
+        assert_eq!(s.opens, [Some("usb".into())], "it had lived long");
+        dies_after(&mut s, 100, says_so);
+        assert_eq!(
+            s.opens.last(),
+            Some(&Some("usb".into())),
+            "once is a hiccup"
+        );
+        s.clear();
+        dies_after(&mut s, 100, says_so);
+        assert_eq!(s.opens, [Some("built-in".into())]);
+        s.opened("built-in");
+        s.record(1_000);
+        let device = device("built-in");
+        assert_eq!(s.notices, [Notice::Switched { device }]);
+        // It comes back only beside the one that works, as after any other failure.
+        s.record(58_000);
+        assert_eq!(s.opens.len(), 1);
+        s.record(2_000);
+        assert_eq!((s.opens.len(), s.beside.last()), (2, Some(&true)));
+    }
+}
+
+#[test]
+fn the_only_microphone_is_opened_again_however_often_it_dies() {
+    for others in [&["usb"][..], &["built-in", "usb"]] {
+        let mut s = with_usb();
+        s.event(devices(others));
+        for _ in 0..20 {
+            s.clear();
+            s.record(100);
+            s.lost();
+            // Another one that does not open is asked for now and then, and costs no rest.
+            if s.opens.last() == Some(&Some("built-in".into())) {
+                s.fails(OpenError::Failed);
+            }
+            assert_eq!(s.opens.last(), Some(&Some("usb".into())));
+            assert_eq!(s.m.state(), State::Recording);
+            assert!(s.notices.is_empty(), "{:?}", s.notices);
+        }
+        assert_eq!(s.gaps().len(), 0);
+    }
+}
+
+#[test]
+fn what_did_not_work_in_its_place_is_not_asked_for_again_at_once() {
+    let mut s = with_usb();
+    let mut asked = vec![];
+    while s.t < 5 * MINUTE {
+        let before = s.opens.len();
+        s.record(500);
+        s.silent(2_100);
+        assert!(s.opens.len() > before);
+        if s.opens.last() == Some(&Some("built-in".into())) {
+            asked.push(s.t);
+            s.fails(OpenError::Failed);
+        }
+    }
+    assert!((4..=5).contains(&asked.len()), "{asked:?}");
+    assert!(asked.is_sorted_by(|a, b| b - a >= MINUTE), "{asked:?}");
+}
+
+#[test]
+fn of_three_the_one_that_works_is_found() {
+    let mut s = with_usb();
+    s.event(devices(&["bad", "good", "usb"]));
+    // The first stream had lived for long. Then usb dies young twice, and "bad" twice.
+    for _ in 0..5 {
+        dies_after(&mut s, 300, false);
+    }
+    assert_eq!(s.opens.last(), Some(&Some("good".into())));
+    s.record(MINUTE);
+    assert_eq!(s.m.state(), State::Recording);
+}
+
+#[test]
+fn a_default_microphone_that_keeps_dying_is_not_followed_by_itself() {
+    let mut s = Sim::new(Platform::Computer, None);
+    s.event(devices(&["a", "b"]));
+    for _ in 0..2 {
+        s.opened("a");
+        dies_after(&mut s, 300, false);
+    }
+    assert_eq!(
+        s.opens.last(),
+        Some(&Some("b".into())),
+        "\"a\" is the default"
+    );
+}
+
+/// None was chosen, "a" is the default. It has worked for a minute and breaks off twice in a moment.
+fn default_put_aside() -> Sim {
+    let mut s = Sim::new(Platform::Computer, None);
+    s.event(devices(&["a", "b"]));
+    s.opened("a");
+    s.record(MINUTE);
+    s.lost();
+    for _ in 0..2 {
+        s.opened("a");
+        dies_after(&mut s, 1_000, true);
+    }
+    assert_eq!(s.opens.last(), Some(&Some("b".into())));
+    s.opened("b");
+    s.clear();
+    s
+}
+
+#[test]
+fn a_default_microphone_that_was_put_aside_comes_back_beside_the_other_one() {
+    let mut s = default_put_aside();
+    s.record(59_900);
+    assert!(s.opens.is_empty());
+    s.record(200);
+    assert_eq!((&s.opens[..], &s.beside[..]), (&[None][..], &[true][..]));
+    s.opened("a");
+    let before = s.ms;
+    s.trial(1_000);
+    let switched = |id| Notice::Switched { device: device(id) };
+    assert_eq!(s.notices, [switched("b"), switched("a")]);
+    assert_eq!((s.stream, s.ms - before), (None, 1_000));
+    assert!(s.gaps().is_empty());
+    // It is the one in use again, and nothing is tried beside it.
+    s.clear();
+    s.record(20 * MINUTE);
+    assert!(s.opens.is_empty() && s.notices.is_empty());
+
+    // One that gives only zeros does not take over, and is tried ever later.
+    let mut s = default_put_aside();
+    s.record(MINUTE + 100);
+    s.zero = true;
+    let before = s.ms;
+    s.trial(3_000);
+    assert_eq!((s.closed.len(), s.stream.is_some()), (1, true));
+    s.zero = false;
+    assert_eq!(s.ms - before, 3_000);
+    s.record(110_000);
+    assert_eq!(s.opens.len(), 1);
+    s.record(10_000);
+    assert_eq!(s.opens, [None, None]);
+}
+
+#[test]
+fn a_stand_in_that_gives_only_zeros_gives_way_to_one_that_gave_sound() {
+    for chosen in [false, true] {
+        let mut s = if chosen {
+            let mut s = with_usb();
+            dies_after(&mut s, 1_000, true);
+            dies_after(&mut s, 1_000, true);
+            dies_after(&mut s, 1_000, true);
+            s.opened("built-in");
+            s.clear();
+            s
+        } else {
+            default_put_aside()
+        };
+        let (before, since) = (s.ms, s.t);
+        s.zero = true;
+        s.record(2_900);
+        assert!(s.opens.is_empty());
+        s.record(100);
+        assert_eq!(s.opens, [chosen.then(|| "usb".to_owned())]);
+        // Nobody was heard, and the note says so instead of calling it silence.
+        assert_eq!(s.ms, before);
+        s.zero = false;
+        s.record(1_000);
+        assert_eq!(s.gaps(), [(before, 3_000, Reason::Microphone)]);
+        assert_eq!((s.ms, s.t), (before + 1_000, since + 4_000));
+        assert!(s.notices.is_empty(), "{:?}", s.notices);
+        // While it goes on dying, the other one has its three seconds once a minute.
+        s.clear();
+        while s.t < since + 5 * MINUTE {
+            let stands_in = s
+                .opens
+                .last()
+                .is_some_and(|o| matches!(o.as_deref(), Some("b" | "built-in")));
+            s.zero = stands_in;
+            let asked = s.opens.len();
+            s.record(if stands_in { 2_900 } else { 500 });
+            assert_eq!(s.opens.len(), asked);
+            s.record(100);
+            if !stands_in {
+                s.lost();
+            }
+        }
+        let other = |o: &&Option<String>| matches!(o.as_deref(), Some("b" | "built-in"));
+        assert!((4..=5).contains(&s.opens.iter().filter(other).count()));
+    }
+    // Its first real sound makes it the one in use, wherever it comes.
+    let mut s = default_put_aside();
+    let before = s.ms;
+    s.zero = true;
+    s.record(2_000);
+    s.zero = false;
+    s.record(1_000);
+    s.zero = true;
+    s.record(20_000);
+    assert_eq!(s.gaps(), [(before, 2_000, Reason::Microphone)]);
+    assert!(s.opens.is_empty());
+}
+
+#[test]
+fn a_stand_in_of_zeros_stays_while_nothing_better_opens_and_the_other_is_tried_each_minute() {
+    let mut s = default_put_aside();
+    s.zero = true;
+    s.record(3_000);
+    // The default does not open any more, by whatever name.
+    s.fails(OpenError::Failed);
+    s.fails(OpenError::Failed);
+    s.silent(3_100);
+    s.fails(OpenError::Failed);
+    s.fails(OpenError::Failed);
+    assert_eq!(s.opens.last(), Some(&Some("b".into())));
+    s.opened("b");
+    s.clear();
+    let before = s.ms;
+    s.record(10_000);
+    assert_eq!(s.ms - before, 10_000);
+    assert!(s.opens.is_empty());
+    // There is no sound to lose, so it is asked for at once, and not ever later.
+    for _ in 0..8 {
+        s.clear();
+        s.record(MINUTE);
+        assert_eq!((&s.opens[..], &s.beside[..]), (&[None][..], &[true][..]));
+        s.fails(OpenError::Failed);
+    }
+}
+
+/// Plays the microphones for as long as that: those in `works` open, the others fail.
+fn play(s: &mut Sim, ms: i64, works: &[&str]) {
+    let end = s.t + ms;
+    while s.t < end {
+        if s.answered == s.number {
+            s.record(100);
+            continue;
+        }
+        // "a" is the default.
+        let id = s.opens.last().unwrap().clone().unwrap_or("a".into());
+        if works.contains(&id.as_str()) {
+            s.opened(&id);
+        } else {
+            s.fails(OpenError::Failed);
+        }
+    }
+}
+
+/// "a" gave sound and does not open any more, and in "b" nobody speaks yet.
+#[test]
+fn a_break_does_not_take_away_the_only_microphone_that_opens() {
+    for pause in [true, false] {
+        for number in [2, 3] {
+            let mut s = Sim::new(Platform::Computer, None);
+            s.event(devices(&["a", "b", "c"][..number]));
+            s.opened("a");
+            s.record(MINUTE);
+            s.lost();
+            s.fails(OpenError::Failed);
+            s.fails(OpenError::Failed);
+            s.opened("b");
+            s.zero = true;
+            s.record(5_000);
+            assert_eq!(s.ms, 65_000);
+            s.clear();
+            if pause {
+                s.event(Event::Pause);
+                s.silent(1_000);
+                s.event(Event::Resume);
+            } else {
+                s.lost();
+            }
+            assert_eq!(s.opens, [Some("b".into())]);
+            s.opened("b");
+            let before = s.ms;
+            play(&mut s, 10 * MINUTE, &["b"]);
+            // From the first moment: the first words may come at any time.
+            assert_eq!(s.ms - before, 10 * MINUTE as u64);
+            assert!(s.beside[1..].iter().all(|beside| *beside));
+            assert!(!s.notices.contains(&Notice::NoMicrophone));
+        }
+    }
+}
+
+/// The default never worked, "b" gave sound for a while and "c" gives zeros. Nobody tries "b"
+/// beside "c", so it is asked for once in every break.
+#[test]
+fn one_that_gave_sound_is_asked_for_once_in_a_break_and_not_for_ever() {
+    for back in [false, true] {
+        let mut s = Sim::new(Platform::Computer, None);
+        s.event(devices(&["a", "b", "c"]));
+        play(&mut s, 5_000, &["b"]);
+        s.lost();
+        s.zero = true;
+        play(&mut s, 20_000, &["c"]);
+        assert_eq!(s.m.device(), Some(&device("c")));
+        let works = if back { &["b", "c"][..] } else { &["c"] };
+        s.event(Event::Pause);
+        s.silent(1_000);
+        s.clear();
+        let before = s.ms;
+        s.event(Event::Resume);
+        s.opened("c");
+        s.record(3_000);
+        assert_eq!(s.opens, [Some("c".into()), None]);
+        // From here on whoever is heard has a voice.
+        s.zero = !back;
+        play(&mut s, 5 * MINUTE, works);
+        assert_eq!(s.m.device(), Some(&device(if back { "b" } else { "c" })));
+        let missed = 5 * MINUTE + 3_000 - (s.ms - before) as i64;
+        assert!((3_000..=7_000).contains(&missed), "{missed}");
+    }
+}
+
+/// The default is pulled out for a moment, and the system opens another one in its place. That one
+/// is what was asked for, so nothing is tried beside it.
+#[test]
+fn zeros_of_a_default_that_moved_give_way_to_the_one_that_is_back() {
+    let mut s = Sim::new(Platform::Computer, None);
+    s.event(devices(&["a", "b"]));
+    s.opened("a");
+    s.record(MINUTE);
+    s.event(devices(&["b"]));
+    s.lost();
+    s.event(devices(&["a", "b"]));
+    s.opened("b");
+    s.clear();
+    s.zero = true;
+    s.record(3_000);
+    assert_eq!((s.ms, &s.opens[..]), (60_000, &[Some("a".into())][..]));
+}
+
+/// Also when the wait had grown while the other one was heard.
+#[test]
+fn while_nothing_is_heard_the_wait_is_a_minute_again() {
+    let mut s = default_put_aside();
+    play(&mut s, 60 * MINUTE, &["b"]);
+    assert!(s.opens.len() < 10);
+    s.zero = true;
+    play(&mut s, MINUTE + 200, &["b"]);
+    assert!(s.notices.contains(&Notice::NoSound));
+    for _ in 0..5 {
+        s.clear();
+        play(&mut s, MINUTE, &["b"]);
+        assert_eq!((&s.opens[..], &s.beside[..]), (&[None][..], &[true][..]));
+    }
+}
+
+/// A minute of the wanted "a", which then does not open any more. "b" stands in and gives only zeros.
+fn zeros_in_its_place(chosen: Option<&str>, listed: bool) -> Sim {
+    let mut s = Sim::new(Platform::Computer, chosen);
+    s.event(devices(&["a", "b", "c"]));
+    s.opened("a");
+    s.record(MINUTE);
+    if !listed {
+        s.event(devices(&["b", "c"]));
+    }
+    s.lost();
+    while s.opens.last() != Some(&Some("b".into())) && (listed || chosen.is_some()) {
+        s.fails(OpenError::Failed);
+    }
+    s.opened("b");
+    s.clear();
+    s.zero = true;
+    s
+}
+
+/// Both streams are pushed, and the one that was asked for last has a voice.
+fn wins(s: &mut Sim) {
+    let (old, new) = (s.stream.unwrap(), s.number);
+    for _ in 0..3 {
+        s.t += 100;
+        s.piece_of(old, 100, true);
+        s.piece_of(new, 100, false);
+    }
+    assert_eq!(s.closed.last(), Some(&old));
+    s.stream = None;
+}
+
+#[test]
+fn a_third_microphone_takes_over_from_one_that_gives_only_zeros() {
+    for (chosen, listed) in [
+        (None, true),
+        (None, false),
+        (Some("a"), true),
+        (Some("a"), false),
+    ] {
+        let mut s = zeros_in_its_place(chosen, listed);
+        let wanted = chosen.map(str::to_owned);
+        s.record(10_000);
+        assert!(s.opens.is_empty());
+        let gaps = s.gaps();
+        for voice in [false, true] {
+            s.clear();
+            let next = s.t + MINUTE;
+            s.record(100);
+            assert!(s.m.no_sound());
+            // First the one that is wanted, if it is another one. It fails, and the next one follows.
+            if listed {
+                assert_eq!(s.opens, std::slice::from_ref(&wanted));
+                s.fails(OpenError::Failed);
+                s.record(100);
+            }
+            assert_eq!(s.opens.last(), Some(&Some("c".into())));
+            assert!(s.beside.iter().all(|beside| *beside));
+            s.opened("c");
+            if voice {
+                wins(&mut s);
+                break;
+            }
+            // It gives nothing yet, and has its next turn a minute later.
+            let (old, new) = (s.stream.unwrap(), s.number);
+            for _ in 0..30 {
+                s.t += 100;
+                s.piece_of(old, 100, true);
+                s.piece_of(new, 100, true);
+            }
+            assert_eq!(s.closed, [new]);
+            s.clear();
+            s.record(next - s.t);
+            assert!(s.opens.is_empty());
+        }
+        assert_eq!(s.m.device(), Some(&device("c")));
+        assert!(!s.m.no_sound());
+        assert_eq!(s.gaps(), gaps);
+        // What gives real sound is left alone: only the wanted one is tried beside it, also when it is
+        // quiet for long.
+        s.clear();
+        for quiet in [false, true] {
+            s.zero = quiet;
+            for _ in 0..600 {
+                s.record(1_000);
+                if s.answered != s.number {
+                    s.fails(OpenError::Failed);
+                }
+            }
+        }
+        assert!(s.m.no_sound());
+        // With none chosen that is the default there is now.
+        assert_eq!(s.opens.is_empty(), !listed && chosen.is_some());
+        assert!(s.opens.iter().all(|o| *o == wanted), "{:?}", s.opens);
+        // A break does not send it away.
+        s.clear();
+        s.event(Event::Pause);
+        s.event(Event::Resume);
+        assert_eq!(s.opens, [Some("c".into())]);
+    }
+}
+
+/// The system opened "b" as its default while "a" was away. "a" is the default again.
+#[test]
+fn a_default_that_is_back_is_tried_beside_zeros_in_its_place() {
+    let mut s = zeros_in_its_place(None, false);
+    s.record(5_000);
+    s.event(devices(&["a", "b", "c"]));
+    s.record(5_100);
+    assert_eq!((&s.opens[..], &s.beside[..]), (&[None][..], &[true][..]));
+    s.opened("a");
+    wins(&mut s);
+    assert_eq!(s.m.device(), Some(&device("a")));
+}
+
+/// Android moves the running stream to the phone's own microphone when the wanted one is pulled out,
+/// and tells it under the number of the wanted one.
+#[test]
+fn a_wanted_microphone_is_asked_for_again_after_the_system_moved_its_stream() {
+    for zero in [false, true] {
+        let mut s = Sim::new(Platform::Phone, Some("a"));
+        s.event(devices(&["a", "b"]));
+        s.opened("a");
+        s.record(MINUTE);
+        s.event(devices(&["b"]));
+        s.opened("b");
+        s.zero = zero;
+        s.record(2 * MINUTE);
+        s.event(devices(&["a", "b"]));
+        s.clear();
+        while s.opens.is_empty() {
+            s.record(100);
+        }
+        let wanted = Some("a".into());
+        assert_eq!(
+            (s.opens.first(), s.beside.first()),
+            (Some(&wanted), Some(&true)),
+            "{zero}"
+        );
+        s.opened("a");
+        wins(&mut s);
+        assert_eq!(s.m.device(), Some(&device("a")));
+    }
+}
+
+/// It may be muted on purpose.
+#[test]
+fn nothing_takes_the_place_of_a_wanted_microphone_that_is_silent_from_the_beginning() {
+    for chosen in [None, Some("a")] {
+        let mut s = nothing_yet(chosen);
+        s.record(20 * MINUTE);
+        assert!(s.m.no_sound() && s.opens.is_empty());
+    }
+}
+
+/// The platforms close only what they are told to close.
+#[test]
+fn a_trial_that_takes_its_time_is_not_replaced_by_another_one() {
+    // The one in use was heard for `heard`, so the notice about its zeros comes that much after
+    // the trial began.
+    let on_trial = |heard| {
+        let mut s = default_put_aside();
+        s.record(heard);
+        s.zero = true;
+        s.record(MINUTE - heard + 100);
+        assert_eq!((&s.opens[..], &s.beside[..]), (&[None][..], &[true][..]));
+        s.record(heard + 100);
+        assert!(s.notices.contains(&Notice::NoSound));
+        assert!((s.opens.len(), s.closed.len()) == (1, 0), "{:?}", s.opens);
+        s
+    };
+    // It still wins.
+    let mut s = on_trial(3_000);
+    let (old, trial) = (s.stream.unwrap(), s.number);
+    s.opened("a");
+    for _ in 0..5 {
+        s.t += 100;
+        s.piece_of(old, 100, true);
+        s.piece_of(trial, 100, false);
+    }
+    assert_eq!((&s.closed[..], s.opens.len()), (&[old][..], 1));
+    assert_eq!(s.m.device(), Some(&device("a")));
+    // Or it is given up like any other, and the next one follows.
+    let mut s = on_trial(3_000);
+    let trial = s.number;
+    s.record(8_000);
+    assert_eq!((&s.closed[..], s.opens.len()), (&[trial][..], 2));
+}
+
+#[test]
+fn the_default_microphone_by_its_own_name_is_not_opened_twice() {
+    // It did not open as the default, and did by its name.
+    let mut s = Sim::new(Platform::Computer, None);
+    s.event(devices(&["a", "b"]));
+    s.fails(OpenError::Failed);
+    assert_eq!(s.opens.last(), Some(&Some("a".into())));
+    s.opened("a");
+    s.clear();
+    s.record(20 * MINUTE);
+    assert!(s.opens.is_empty());
+
+    // The default is pulled out while another one records: that one is the default now.
+    let mut s = default_put_aside();
+    s.event(devices(&["b"]));
+    s.record(20 * MINUTE);
+    assert!(s.opens.is_empty());
+    // It is plugged in again.
+    s.event(devices(&["a", "b"]));
+    s.record(9_900);
+    assert!(s.opens.is_empty());
+    s.record(200);
+    assert_eq!((&s.opens[..], &s.beside[..]), (&[None][..], &[true][..]));
+}
+
+#[test]
+fn what_the_system_opened_again_did_not_die() {
+    // An iPhone starts the stream again for every change of its sound, and sometimes that fails.
+    let mut s = with_usb();
+    for _ in 0..10 {
+        for _ in 0..3 {
+            s.event(Event::Opened {
+                number: s.number,
+                device: device("usb"),
+                restarted: true,
+            });
+            s.record(300);
+        }
+        s.event(Event::Opened {
+            number: s.number,
+            device: device("usb"),
+            restarted: true,
+        });
+        s.silent(2_100);
+        s.opened("usb");
+        assert!(s.opens.iter().all(|o| *o == Some("usb".into())));
+    }
+}
+
+#[test]
+fn what_the_system_opened_again_and_then_gave_sound_can_die() {
+    let mut s = with_usb();
+    s.record(MINUTE);
+    for _ in 0..3 {
+        assert_eq!(s.opens.iter().flatten().filter(|o| *o != "usb").count(), 0);
+        s.record(300);
+        s.event(Event::Opened {
+            number: s.number,
+            device: device("usb"),
+            restarted: true,
+        });
+        dies_after(&mut s, 300, true);
+    }
+    assert_eq!(s.opens.last(), Some(&Some("built-in".into())));
+}
+
+#[test]
+fn a_microphone_that_comes_and_goes_in_a_call_did_not_die() {
+    let mut s = with_usb();
+    s.record(MINUTE);
+    s.event(call());
+    // The end of the call is not told, and it is given back only for moments.
+    for _ in 0..4 {
+        s.silent(30_100);
+        s.record(1_000);
+        s.lost();
+    }
+    s.event(Event::InterruptionEnded);
+    s.record(1_000);
+    assert!(s.opens.len() > 4);
+    assert!(
+        s.opens.iter().all(|o| *o == Some("usb".into())),
+        "{:?}",
+        s.opens
+    );
+}
+
+#[test]
+fn a_call_whose_end_was_not_told_does_not_hold_back_the_next_microphone() {
+    for sound in [9_000, 10 * MINUTE] {
+        let mut s = with_usb();
+        s.event(call());
+        s.silent(30_100);
+        s.record(sound);
+        s.clear();
+        // The headset breaks and does not open again, but stays in the list.
+        s.lost();
+        s.fails(OpenError::Failed);
+        let mut asked = vec!["usb"];
+        let last = if sound > 10_000 {
+            asked.push("built-in");
+            Reason::Microphone
+        } else {
+            // The call may well go on: only its microphone is asked for.
+            Reason::Call
+        };
+        assert_eq!(
+            s.opens,
+            asked
+                .iter()
+                .map(|a| Some((*a).to_owned()))
+                .collect::<Vec<_>>()
+        );
+        s.silent(3_000);
+        s.event(finish());
+        assert_eq!(s.gaps().last().unwrap().2, last);
+    }
+}
+
+/// The chosen "b" was away for a moment, and "a" stood in for it. Then comes a call whose end nobody
+/// tells, and after it one of the two has a voice.
+#[test]
+fn after_a_call_a_stand_in_of_zeros_does_not_hold_back_the_one_with_a_voice() {
+    for voice in ["b", "a"] {
+        let mut s = Sim::new(Platform::Phone, Some("b"));
+        s.event(devices(&["a", "b"]));
+        s.opened("b");
+        s.record(MINUTE);
+        s.lost();
+        s.fails(OpenError::Failed);
+        s.opened("a");
+        s.zero = true;
+        s.record(5_000);
+        assert_eq!(s.ms, 65_000);
+        s.event(call());
+        s.record(20_000);
+        s.clear();
+        while s.t < 5 * MINUTE {
+            if s.answered != s.number {
+                s.opened(&s.opens.last().unwrap().clone().unwrap());
+            }
+            // Nobody speaks before "b" has had its turn.
+            s.zero = s.t < MINUTE + 50_000 || s.m.device() != Some(&device(voice));
+            s.record(100);
+        }
+        assert_eq!(s.m.device(), Some(&device(voice)));
+        let turns = s.beside.iter().filter(|beside| !*beside).count();
+        assert_eq!(turns, if voice == "b" { 1 } else { 2 });
+        let missed = s.t - s.ms as i64;
+        assert!(missed <= 61_000, "{missed}");
+        assert_eq!(s.gaps().last().unwrap().2, Reason::Call);
+    }
+}
+
+/// With no other one it is asked for every time.
+#[test]
+fn after_a_call_the_only_one_is_asked_for_also_if_it_gave_zeros() {
+    let mut s = Sim::new(Platform::Phone, Some("b"));
+    s.event(devices(&["a"]));
+    s.fails(OpenError::Failed);
+    s.opened("a");
+    s.zero = true;
+    s.record(5_000);
+    s.event(call());
+    s.clear();
+    s.silent(2 * MINUTE);
+    assert_eq!(s.opens, vec![Some("a".to_owned()); 4]);
+}
+
+#[test]
+fn a_stream_that_a_call_or_a_pause_ends_did_not_die() {
+    let mut s = with_usb();
+    for _ in 0..5 {
+        s.event(call());
+        s.silent(1_000);
+        s.event(Event::InterruptionEnded);
+        s.record(300);
+        s.event(Event::Pause);
+        s.event(Event::Resume);
+        s.record(300);
+    }
+    s.lost();
+    assert!(s.opens.iter().all(|o| *o == Some("usb".into())));
 }

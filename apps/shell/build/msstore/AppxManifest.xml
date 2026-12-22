@@ -1,10 +1,19 @@
 <?xml version='1.0' encoding='utf-8'?>
-<Package xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10" xmlns:rescap="http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities" xmlns:uap="http://schemas.microsoft.com/appx/manifest/uap/windows10" IgnorableNamespaces="uap rescap">
+<Package xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10" xmlns:rescap="http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities" xmlns:uap="http://schemas.microsoft.com/appx/manifest/uap/windows10" xmlns:uap17="http://schemas.microsoft.com/appx/manifest/uap/windows10/17" IgnorableNamespaces="uap uap17 rescap">
   <Identity Name="Junil.243559DCD0E51" Publisher="CN=F79CC9B7-FA2E-4C78-B60B-068AB9A1EACA" Version="__VERSION__" ProcessorArchitecture="x64" />
   <Properties>
     <DisplayName>이음오피스</DisplayName>
     <PublisherDisplayName>Junil</PublisherDisplayName>
     <Logo>StoreAssets\Logo50.png</Logo>
+    <!--
+      A Store update closes a running app, and with it the recorder of voice notes, in
+      the middle of a recording. With "defer" Windows installs the update once the app
+      and its programs have ended. Windows 11 24H2 (build 26100) and later obey, only
+      while MaxVersionTested below is 10.0.26100.0 or higher; older versions ignore it.
+    -->
+    <!--voice-->
+    <uap17:UpdateWhileInUse>defer</uap17:UpdateWhileInUse>
+    <!--/voice-->
   </Properties>
   <Dependencies>
     <TargetDeviceFamily Name="Windows.Desktop" MinVersion="10.0.19041.0" MaxVersionTested="10.0.26100.0" />

@@ -14,6 +14,7 @@ import android.os.RemoteException
 import android.os.SystemClock
 import android.util.Log
 import org.json.JSONObject
+import kotlin.concurrent.thread
 
 /**
  * The app's end of the recorder in the other process. It attaches to whatever recording there is,
@@ -25,6 +26,9 @@ internal class RecorderLink(private val context: Context, private val changed: (
     private val memory = context.getSharedPreferences(MEMORY, Context.MODE_PRIVATE)
     private var recorder: IVoiceRecorder? = null
     private var inFront = false
+
+    /** A recording was settled while nobody saw the app: the word to save it still stands. */
+    private var tookIn = false
 
     /** A recording whose recorder died under this process's eyes: it goes on by itself. */
     private var bringBack: String? = null
@@ -73,6 +77,24 @@ internal class RecorderLink(private val context: Context, private val changed: (
         context.bindService(Intent(context, VoiceRecorderService::class.java), connection, 0)
     }
 
+    /**
+     * A recording can end while this process is gone: from its notification, or on a full disk.
+     * Nobody was there to hear it, so its folder is asked. The recorder does not write [memory]
+     * itself, because preferences are not safe across processes.
+     */
+    fun lookForEnd() {
+        val session = begun
+        if (session == null || running()) return
+        thread(name = "voice-look-for-end") {
+            if (!VoiceFolders.isId(session) || !VoiceFolders.isFinished(context, session)) return@thread
+            main.post {
+                if (begun != session || running()) return@post
+                settled(session)
+                changed()
+            }
+        }
+    }
+
     private fun disconnect() {
         context.unbindService(connection)
     }
@@ -88,6 +110,8 @@ internal class RecorderLink(private val context: Context, private val changed: (
         val answer = Handler(Looper.getMainLooper()) { message: Message ->
             val refusal = message.data.getString(VoiceRecorderService.REFUSAL)
             if (refusal == null) begun = session
+            // It had ended before it was to go on, so it did not break off.
+            if (refusal == "closed") settled(session)
             done(refusal)
             changed()
             true
@@ -129,11 +153,17 @@ internal class RecorderLink(private val context: Context, private val changed: (
             .any { it.service.className == VoiceRecorderService::class.java.name && it.started }
     }
 
-    /** The interrupted recording has been dealt with: continued, finished or given up. */
+    /**
+     * The interrupted recording has been dealt with: continued, finished or given up. If it had ended
+     * by itself, the notification that says why stays. The one that asks to save it stays until
+     * somebody sees the app: it also gets here behind a locked screen, right after [Finish] there.
+     */
     fun settled(session: String) {
         if (begun == session) begun = null
         if (bringBack == session) bringBack = null
-        RecorderNotices(context, language).clearAlerts()
+        val notices = RecorderNotices(context, language)
+        notices.clearAlerts()
+        if (inFront) notices.clearFinished() else tookIn = true
     }
 
     /** What was told since the last question, oldest first. */
@@ -143,6 +173,10 @@ internal class RecorderLink(private val context: Context, private val changed: (
         this.inFront = inFront
         ask { it.front(inFront) }
         if (!inFront) return
+        if (tookIn) {
+            tookIn = false
+            RecorderNotices(context, language).clearFinished()
+        }
         val wanted = memory.getString(WANTED, null)
         if (wanted != null) {
             memory.edit().remove(WANTED).apply()
@@ -184,10 +218,7 @@ internal class RecorderLink(private val context: Context, private val changed: (
             memory.getString(MICROPHONE, null),
             language,
             "recorder",
-        ) { refusal ->
-            // "closed": it had ended just before it died.
-            if (refusal == "closed") settled(session)
-        }
+        ) {}
     }
 
     private fun <T : Any> ask(question: (IVoiceRecorder) -> T): T? = try {

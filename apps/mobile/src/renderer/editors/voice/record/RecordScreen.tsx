@@ -44,7 +44,10 @@ export function stateText(status: RecorderStatus | null): MobileStringKey {
   }
 }
 
-const NOTICES: Record<Exclude<RecorderNotice['type'], 'ask-after-break'>, MobileStringKey> = {
+export const NOTICES: Record<
+  Exclude<RecorderNotice['type'], 'ask-after-break'>,
+  MobileStringKey
+> = {
   switched: 'voiceNoticeSwitched',
   'not-recording': 'voiceNoticeNotRecording',
   'no-microphone': 'voiceNoticeNoMicrophone',

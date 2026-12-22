@@ -49,7 +49,7 @@ function useScreen(): Shown | null {
       }),
       voiceApi.onFileRenamed((filePath) => open.current?.renamed(filePath)),
       voiceApi.onHearing((state) => open.current?.hears(state)),
-      voiceApi.onHeard(({ record, again }) => open.current?.heardRecord(record, again)),
+      voiceApi.onHeard(({ record, again, run }) => open.current?.heardRecord(record, again, run)),
     ]
     void show()
     return () => stops.forEach((stop) => stop())

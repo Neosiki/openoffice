@@ -62,6 +62,7 @@ export const en = {
   voiceStaysIos: 'Recording goes on with the screen off. Swiping the app away ends it.',
   voiceBrokeOffTitle: 'The recording broke off',
   voiceBrokeOffText: 'The sound so far is kept.',
+  voiceEndedDisk: 'Recording ended: no space left',
   voiceNoticeSwitched: 'Recording with another microphone now: {name}',
   voiceNoticeNoMicrophone: 'No microphone works. Recording goes on when you connect one.',
   voiceNoticeNotAllowed:
@@ -154,11 +155,19 @@ export const en = {
   voiceSoundMissing:
     'The original file was changed or removed, so part of the earlier sound could not be saved.',
   voiceChangedElsewhere: 'This file was changed somewhere else. Your note is saved as a new file.',
+  voiceCannotLook: 'The original file cannot be read right now. Your note is saved as a new file.',
   voiceBehind:
     'The original file could not be written completely. All of the note is in the app. Save it somewhere else.',
   voiceSaveNoSpace: 'There was not enough space to save the note. The recording is still there.',
   voiceSaveFailed: 'The note could not be saved. The recording is still there.',
   voiceShareFailed: 'The note could not be sent.',
+  voiceShareAll: 'Send everything, with the sound and memos?',
+  voiceShareAllText:
+    'A voice note holds the voices of everyone in the recording and your memos. To send only the text, open the note and press [Share].',
+  voiceShareAllMany:
+    'There are voice notes among these files. They hold the voices of everyone in the recordings and your memos. To send only the text, open each note and press [Share].',
+  voiceShareAllOpen: 'Open the note',
+  voiceShareAllSend: 'Send everything',
   voiceCannotOpen: 'The note cannot be opened',
   voiceFailNotANote: 'This is not a voice note, or the file is damaged.',
   voiceFailTooLarge: 'The note is too large to open.',

@@ -1,1 +1,1 @@
-"NSMicrophoneUsageDescription" = "Das Mikrofon wird nur verwendet, während du eine Sprachnotiz aufnimmst. Die Aufnahmen werden nur auf diesem Gerät gespeichert.";
+"NSMicrophoneUsageDescription" = "Das Mikrofon wird verwendet, um Sprachnotizen aufzunehmen und vor dem Start die Lautstärke anzuzeigen. Die App sendet Aufnahmen nicht von sich aus irgendwohin.";

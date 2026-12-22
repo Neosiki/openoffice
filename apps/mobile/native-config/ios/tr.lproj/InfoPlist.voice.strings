@@ -1,1 +1,1 @@
-"NSMicrophoneUsageDescription" = "Mikrofon yalnızca siz sesli not kaydederken kullanılır. Kayıtlar yalnızca bu cihazda saklanır.";
+"NSMicrophoneUsageDescription" = "Mikrofon, sesli not kaydetmek ve başlamadan önce ses düzeyini göstermek için kullanılır. Uygulama kayıtları kendiliğinden hiçbir yere göndermez.";

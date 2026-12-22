@@ -10,7 +10,7 @@
 
 import { readGroups, regroup, stillOpen, withGroups } from '../model/alike'
 import { newId } from '../model/ids'
-import type { Lane, Speaker, Transcript, Turn, VoiceNote } from '../model/types'
+import type { Lane, Speaker, Transcript, Turn, VoiceNote, Word } from '../model/types'
 import { NoteHistory } from '../ops/history'
 import type { Heard, HeardWord } from './heard'
 import { makeTurns, type SaidWord } from './paragraphs'
@@ -18,19 +18,89 @@ import { firstFrom, Voices } from './voices'
 
 /** Brings new results into the open note. It is no step of the person's and cannot be undone. */
 export function absorbHeard(history: NoteHistory, heard: Heard): void {
+  if (!isResultOf(history.note, heard)) return
   // "Redo" puts back the text a turn had then. A turn that had grown since would lose what is new.
-  history.absorb(withHeard(history.note, heard, { growLast: !history.canRedo }))
+  const growLast = !history.canRedo
+  const next = withHeard(history.note, heard, { growLast, apart: history.mayUnmerge })
+  history.absorb(next, (after, before, sinceMs) => givenBack(after, before, heard, sinceMs))
 }
 
 /**
  * The note with everything in `heard` that it does not have yet. Nothing
  * happens while the voices are unknown, or when `heard` begins after the place
- * the note has got to: text would be missing in between.
+ * the note has got to: text would be missing in between. Nor when the note has the
+ * text of another result there: half of one and half of the other is nobody's text.
+ *
+ * `apart`: speakers were merged and may be two again (`givenBack`), so what is
+ * new keeps the voices of one speaker apart, each in turns and lanes of its own.
  */
-export function withHeard(note: VoiceNote, heard: Heard, { growLast = true } = {}): VoiceNote {
-  const { turns } = note.transcript
-  const old = heard.fromMs > 0 ? turns.filter((turn) => turn.startMs < heard.fromMs) : []
-  return withSuggestion(bringIn(note, heard, old, growLast), heard, old)
+export function withHeard(
+  note: VoiceNote,
+  heard: Heard,
+  { growLast = true, apart = false } = {},
+): VoiceNote {
+  if (!isResultOf(note, heard)) return note
+  const old = oldTurns(note.transcript, heard)
+  return withSuggestion(bringIn(note, heard, old, { growLast, apart }), heard, old)
+}
+
+/** The text that was there before this result began. */
+const oldTurns = ({ turns }: Transcript, { fromMs }: Heard): readonly Turn[] =>
+  fromMs > 0 ? turns.filter((turn) => turn.startMs < fromMs) : []
+
+/**
+ * An undo changed whose a voice is, above all by putting a speaker back on the
+ * list who was merged away. What was heard since the step it took back, from
+ * `sinceMs` on, went to somebody else: these voices get their turns and lanes.
+ * Whose a voice is, the text from before that time tells, then and now.
+ */
+function givenBack(after: VoiceNote, before: VoiceNote, heard: Heard, sinceMs: number): VoiceNote {
+  const { transcript } = after
+  const { nextMs } = transcript
+  if (heard.stretches === null || nextMs <= sinceMs) return after
+  const gaps = after.notes.gaps.map((gap) => gap.atMs)
+  const voices = new Voices(heard.stretches)
+  const peopleIn = ({ transcript: at }: VoiceNote) =>
+    new People({ ...at, nextMs: sinceMs }, heard, voices, oldTurns(at, heard), gaps)
+  const [then, now] = [peopleIn(before), peopleIn(after)]
+  const moved = new Map<number, string>()
+  for (const voice of voices.spans.keys()) {
+    const speaker = now.find(voice)
+    if (speaker !== null && speaker !== then.find(voice)) moved.set(voice, speaker)
+  }
+  if (moved.size === 0) return after
+
+  const at = ({ startMs, endMs, text }: Word) => `${startMs} ${endMs} ${text}`
+  const said = new Map<string, number>()
+  for (const { words, spokenBy } of spoken(heard, voices, gaps, sinceMs)) {
+    words.forEach((word, i) => said.set(at(word), spokenBy[i]!))
+  }
+  const turns = transcript.turns.map((turn) => {
+    const [first] = turn.words
+    // Nothing a person did since is left at this point: all of it was undone before.
+    if (turn.edited || turn.endMs < sinceMs || first === undefined) return turn
+    const speaker = moved.get(said.get(at(first))!)
+    return speaker === undefined || speaker === turn.speaker ? turn : { ...turn, speaker }
+  })
+
+  // Two voices of one speaker may have had the same stretch, which was one lane then.
+  const key = (speaker: string | null, { startMs, endMs }: Span) => `${speaker} ${startMs} ${endMs}`
+  const owners = new Map<string, Set<string>>()
+  for (const voice of voices.spans.keys()) {
+    const speaker = then.find(voice)
+    if (speaker === null) continue
+    for (const span of voices.within(voice, heard.fromMs, after.manifest.durationMs)) {
+      if (span.startMs < sinceMs || span.startMs >= nextMs) continue
+      const all = owners.get(key(speaker, span)) ?? new Set()
+      owners.set(key(speaker, span), all.add(moved.get(voice) ?? speaker))
+    }
+  }
+  const lanes = transcript.lanes.flatMap((lane) =>
+    [...(owners.get(key(lane.speaker, lane)) ?? [lane.speaker])].map((speaker) =>
+      speaker === lane.speaker ? lane : { ...lane, speaker },
+    ),
+  )
+  return { ...after, transcript: { ...transcript, turns, lanes: inOrder(lanes) } }
 }
 
 /**
@@ -50,7 +120,7 @@ export function withRedo(note: VoiceNote, redo: Heard): VoiceNote {
   const emptied = { ...transcript, state: 'partial', nextMs: 0, turns: [], lanes: [] } as const
   const empty = withGroups(emptied, [])
   const together: Together = new Map()
-  const next = bringIn({ ...note, transcript: empty }, redo, transcript.turns, false, together)
+  const next = bringIn({ ...note, transcript: empty }, redo, transcript.turns, { together })
   const speaking = new Set(next.transcript.turns.map((turn) => turn.speaker))
   const speakers = next.transcript.speakers.filter(
     ({ id, name }) => name !== null || speaking.has(id),
@@ -66,6 +136,34 @@ export function withRedo(note: VoiceNote, redo: Heard): VoiceNote {
   )
   return withAsked(suggested, heardAsOne)
 }
+
+/** The note has the text of this result: its turns carry the `run` of what they were made from. */
+export const hasTextOf = ({ transcript }: VoiceNote, { run }: Heard): boolean =>
+  transcript.turns.some(({ id }) => id.startsWith(`${run}-`))
+
+/** As `bringIn` makes them: with the `run` in front, and unlike the random id of a turn that was split. */
+const OF_A_RESULT = /-\d+$/
+
+/**
+ * What was heard goes with the text that is shown: it wrote that text, or goes on from its end.
+ * Another result that wrote any of it since `fromMs` says that it does not. Behind that end
+ * only a recording can have text that was written down alone, which says nothing about this one.
+ */
+export const isResultOf = (note: VoiceNote, heard: Heard): boolean =>
+  hasTextOf(note, heard) ||
+  (!heard.isRedo &&
+    heard.fromMs <= note.transcript.nextMs &&
+    !note.transcript.turns.some(
+      ({ id, startMs, endMs }) =>
+        startMs < note.transcript.nextMs &&
+        startMs >= heard.fromMs &&
+        endMs > heard.fromMs &&
+        OF_A_RESULT.test(id),
+    ))
+
+/** The one of these results, oldest first, that goes with the text that is shown. */
+export const resultOf = (note: VoiceNote, results: Iterable<Heard>): Heard | null =>
+  [...results].reverse().find((heard) => isResultOf(note, heard)) ?? null
 
 /** Who a voice of a new result spoke for, where the old text had several people. */
 type Together = Map<number, Set<string>>
@@ -113,9 +211,9 @@ function bringIn(
   note: VoiceNote,
   heard: Heard,
   old: readonly Turn[],
-  growLast: boolean,
-  together?: Together,
+  how: { growLast?: boolean; apart?: boolean; together?: Together },
 ): VoiceNote {
+  const { growLast = false, apart: voicesApart = false, together } = how
   const { manifest, transcript } = note
   const { durationMs } = manifest
   const fromMs = transcript.nextMs
@@ -127,10 +225,7 @@ function bringIn(
   const gaps = note.notes.gaps.map((gap) => gap.atMs)
   const voices = new Voices(heard.stretches)
   const fresh: { word: HeardWord; voice: number }[] = []
-  for (const piece of heard.pieces) {
-    if (piece.endMs <= fromMs) continue
-    const words = besideGaps(piece.words, gaps)
-    const spokenBy = voices.of(words, gaps)
+  for (const { piece, words, spokenBy } of spoken(heard, voices, gaps, fromMs)) {
     words.forEach((word, i) => {
       const whole = piece.startMs >= fromMs || middle(word) >= fromMs
       if (whole && word.startMs < durationMs) fresh.push({ word, voice: spokenBy[i]! })
@@ -152,18 +247,20 @@ function bringIn(
       const group = together.get(voice) ?? new Set([speaker])
       together.set(voice, group.add(most.speaker))
     }
-    return { word, speaker: most.speaker, overlap }
+    return { word, speaker: most.speaker, overlap, ...(voicesApart && { voice }) }
   })
   const { turns } = transcript
   const last = turns[turns.length - 1]
   const open = growLast && last && !last.edited && last.id.startsWith(`${heard.run}-`) ? last : null
   const taken = new Set(turns.map((turn) => turn.id))
-  const made = makeTurns(open, said, gaps, (startMs) => {
+  const idFor = (startMs: number): string => {
     const id = `${heard.run}-${startMs}`
     const free = taken.has(id) ? newId() : id
     taken.add(free)
     return free
-  })
+  }
+  const openVoice = voicesApart ? lastVoice(heard, voices, gaps, fromMs) : undefined
+  const made = makeTurns(open, said, gaps, idFor, openVoice)
 
   const lanes: Lane[] = []
   for (const voice of voices.spans.keys()) {
@@ -188,9 +285,39 @@ function bringIn(
       nextMs,
       speakers: people.speakers,
       turns: said.length === 0 ? turns : [...(open ? turns.slice(0, -1) : turns), ...made],
-      lanes: lanes.length === 0 ? transcript.lanes : joinLanes([...transcript.lanes, ...lanes]),
+      lanes:
+        lanes.length === 0
+          ? transcript.lanes
+          : joinLanes([...transcript.lanes, ...lanes], voicesApart),
     },
   }
+}
+
+/** The pieces that reach past `sinceMs`, with the voice of each word. */
+function* spoken(heard: Heard, voices: Voices, gaps: readonly number[], sinceMs: number) {
+  for (const piece of heard.pieces) {
+    if (piece.endMs <= sinceMs) continue
+    const words = besideGaps(piece.words, gaps)
+    yield { piece, words, spokenBy: voices.of(words, gaps) }
+  }
+}
+
+/** Whose word is the last before this time. */
+function lastVoice(
+  heard: Heard,
+  voices: Voices,
+  gaps: readonly number[],
+  beforeMs: number,
+): number | undefined {
+  for (let i = heard.pieces.length - 1; i >= 0; i--) {
+    const piece = heard.pieces[i]!
+    if (piece.startMs >= beforeMs) continue
+    const words = besideGaps(piece.words, gaps)
+    let last = words.length - 1
+    while (last >= 0 && piece.endMs > beforeMs && middle(words[last]!) >= beforeMs) last--
+    if (last >= 0) return voices.of(words, gaps)[last]
+  }
+  return undefined
 }
 
 /**
@@ -433,17 +560,23 @@ function longest(times: ReadonlyMap<string, number> | undefined): string | null 
   return speaker
 }
 
-/** In time order, with what one speaker says without a break as one lane. */
-function joinLanes(lanes: readonly Lane[]): Lane[] {
-  const out: Lane[] = []
-  const last = new Map<string, number>()
-  const inOrder = [...lanes].sort(
+const inOrder = (lanes: readonly Lane[]): Lane[] =>
+  [...lanes].sort(
     (a, b) => a.startMs - b.startMs || a.endMs - b.endMs || (a.speaker < b.speaker ? -1 : 1),
   )
-  for (const lane of inOrder) {
+
+/**
+ * In time order, with what one speaker says without a break as one lane. With
+ * `apart` only a lane that is there already is left out.
+ */
+function joinLanes(lanes: readonly Lane[], apart: boolean): Lane[] {
+  const out: Lane[] = []
+  const last = new Map<string, number>()
+  for (const lane of inOrder(lanes)) {
     const at = last.get(lane.speaker)
     const before = at === undefined ? undefined : out[at]
-    if (before !== undefined && lane.startMs <= before.endMs) {
+    const same = before?.startMs === lane.startMs && before.endMs === lane.endMs
+    if (before !== undefined && (apart ? same : lane.startMs <= before.endMs)) {
       if (lane.endMs > before.endMs) out[at!] = { ...before, endMs: lane.endMs }
       continue
     }

@@ -91,6 +91,11 @@ pub fn driver(id: i64) -> Option<Arc<Driver>> {
 /// recording is gone.
 pub fn event(id: i64, json: &str) -> bool {
     safely(false, || {
+        #[cfg(feature = "test-panic")]
+        if let (Some(driver), r#"{"type":"test-panic"}"#) = (driver(id), json) {
+            driver.fall();
+            return true;
+        }
         match (driver(id), serde_json::from_str::<Event>(json)) {
             (Some(driver), Ok(event)) => {
                 driver.event(event);

@@ -92,6 +92,8 @@ export interface Heard {
   pieces: readonly HeardPiece[]
   /** Everything before this has been heard. The engine goes on here. */
   nextMs: number
+  /** It took the place of a text (`withRedo`): it goes with no note but one that has its text. */
+  isRedo?: true
 }
 
 export const heardStart = (fromMs: number, models: Manifest['models']): HeardStart => ({

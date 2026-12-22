@@ -361,7 +361,7 @@ node apps/voice/scripts/check-sounds.mjs            # 실제 Electron에서 소�
 - **개발 실행은 녹음기를 스스로 찾지 않는다.** `target/release`의 녹음기는 실제 마이크를 연다. 녹음을 해 보려면 시험용 녹음기(`target/debug`)의 전체 경로를 `IEUM_VOICE_RECORDER`에, 마이크 대신 틀 소리 파일을 `IEUM_VOICE_TEST_INPUT`에 적는다. 시험용 녹음기는 `npm run native:test -w @genoffice/voice-recorder`가 만든다.
 - **모델로 재기.** `packages/speech/scripts/check-models.ts`가 무음에서 글이 나오지 않는지, 속도, 메모리, 끊었다 잇기를 본다. 쓰는 법은 파일 맨 위에 있다. 저장소에 사람의 음성을 넣지 않는다.
 - **설치 프로그램의 시험은 GitHub의 Windows 기계에서만 한다.** 설치·제거 프로그램은 다른 프로그램을 끝낸다. `installer.nsh`를 고쳤으면 `windows-build.yml`을 돌려 "Install over a running app…" 단계를 본다.
-- **휴대폰.** iPhone의 녹음기는 `ci/voice-ios` 가지에 올리면 `voice-ios.yml`이 시뮬레이터에서 시험한다. 나머지는 `apps/mobile/AGENTS.md`에 있다.
+- **휴대폰.** iPhone의 녹음기는 `ci/voice-ios` 가지에 올리면 `voice-ios.yml`이 시뮬레이터에서 시험한다. 라이브러리마다 일부러 패닉을 내 보는 검사(`unwind`)도 여기서 돈다. 나머지는 `apps/mobile/AGENTS.md`에 있다.
 
 켤 때의 순서(저장소 주인이 정한 뒤). 1~6은 한 가지에서 함께 하고, 시험이 모두 통과한 뒤 합친다. 2026-12-21에 이 순서로 켰다. 다시 끄려면 그 커밋들을 되돌린다.
 
@@ -380,12 +380,12 @@ node apps/voice/scripts/check-sounds.mjs            # 실제 Electron에서 소�
    - Windows: VC 런타임 DLL이 들어갔는지 본다.
    - Windows: 녹음 중에 손으로 설치하면 설치 프로그램이 기본 문구(`$(appRunning)`)만 보인다. 확인을 누르면 녹음이 저장되고 끝난다는 문구를 `installer.nsh`에 언어마다 넣는다. 설치 프로그램은 경고를 오류로 보므로 빠진 언어가 있으면 빌드가 멈춘다. `windows-build.yml`로 확인한다.
    - Mac 녹음기 시험은 스위치와 상관없이 일회용 작업으로 돌린다. 마지막으로 초록이었던 것은 `3c1da0ec5`(실행 50682119767)이고, 그 뒤 녹음기가 바뀌었으니 켜기 전에 한 번 더 돌린다.
-8. Microsoft Store 판의 업데이트는 NSIS의 "녹음 먼저 마치기"를 거치지 않는다. 스토어 업데이트가 살아 있는 녹음기를 끝내는지, 녹음기가 앱의 작업(job)에서 떨어져 나가는지 확인한다.
+8. Microsoft Store 판의 업데이트는 NSIS의 "녹음 먼저 마치기"를 거치지 않는다. 대신 꾸러미가 쓰이는 동안 업데이트를 미룬다(`AppxManifest.xml`의 `uap17:UpdateWhileInUse`, Windows 11 24H2부터). 실제 스토어 설치본에서 미뤄지는지, 녹음기가 앱의 작업(job)에서 떨어져 나가는지 확인한다(`findings.md`).
 9. 스토어와 사이트를 맞춘다.
-   - Google Play: 포그라운드 서비스 신고 둘과 시연 영상, Data safety. 신고는 `microphone`(`:recorder`, 녹음 중 알림과 [마치기])과 `dataSync`(`:hearing`, 기기 안 받아쓰기, 하루 6시간 제한)다. 시연 영상은 녹음 시작 → 화면 끄기 → 켜기 → 알림의 [마치기], 그리고 녹음을 마친 뒤 앱을 나가도 알림의 진행률이 오르는 것을 보인다.
+   - Google Play: 포그라운드 서비스 신고 둘과 시연 영상, Data safety. 신고는 `microphone`(`:recorder`, 녹음 중 알림과 [마치기])과 `dataSync`(`:hearing`, 기기 안 받아쓰기, 하루 6시간 제한)다. `dataSync`에는 모델 내려받기도 든다. 쓰임새, 설명, 영상에 보일 것, 데이터 보안 양식에서 볼 것은 `docs/plans/voice-note.md` 14절에 있다.
    - App Store: 개인정보 라벨과 배경 오디오 설명. 마이크 문구(`NSMicrophoneUsageDescription`)는 `voice-fragment.plist`(영어)와 21개 `*.lproj/InfoPlist.voice.strings`에 있다. 배경 모드는 `audio` 하나이고 녹음을 이어 가는 데만 쓴다.
    - Microsoft Store: 마이크 선언.
-   - 소개 사이트의 처리방침(마이크, Hugging Face와 사본 주소), `/updates`, 지식베이스.
+   - 소개 사이트의 처리방침(마이크, Hugging Face와 사본 주소). 스토어에 내기 전에 먼저 게시한다. `/updates`와 지식베이스는 릴리스 뒤다.
 10. 새 버전 소식에 실제 기기에서 보지 못한 것(Mac, Linux, iPhone 전체, 갤럭시 S21의 남은 항목, Windows에서 손으로 하지 않은 것)을 그대로 적는다.
 
 ## draw.io 판 올리기

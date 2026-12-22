@@ -25,7 +25,17 @@ interface Step {
   changes: Change[]
   /** The group that may still add to it, although the note was saved or the engine wrote since. */
   lasting: string | null
+  /** It took speakers off the list. */
+  merged: boolean
+  /** How much of the sound the note had in text when it was made. */
+  heardMs: number
 }
+
+/**
+ * Gives what was heard since a step, from `sinceMs` on, to whom it belongs once
+ * the step is undone. `before` is the note as it was before that undo.
+ */
+export type GiveBack = (after: VoiceNote, before: VoiceNote, sinceMs: number) => VoiceNote
 
 export class NoteHistory {
   private current: VoiceNote
@@ -35,6 +45,7 @@ export class NoteHistory {
   private savedDepth: number | null = 0
   /** Lets edits with the same group become one step. */
   private open: { group: string; before: VoiceNote } | null = null
+  private giveBack: GiveBack | null = null
 
   /** `saved` is false for a recovered draft or a note that has no file yet. */
   constructor(note: VoiceNote, saved = true) {
@@ -52,6 +63,11 @@ export class NoteHistory {
 
   get canRedo(): boolean {
     return this.future.length > 0
+  }
+
+  /** An undo can put speakers back on the list that were merged. */
+  get mayUnmerge(): boolean {
+    return this.past.some(({ merged }) => merged)
   }
 
   /** The person has changed something that is not saved. */
@@ -83,7 +99,11 @@ export class NoteHistory {
       // What was saved is now in the middle of a step, where no undo stops.
       if (this.savedDepth === this.past.length) this.savedDepth = null
       last!.changes.push(change)
-    } else if (change !== null) this.past.push({ changes: [change], lasting: name })
+      last!.merged ||= takesOff(this.current, next)
+    } else if (change !== null) {
+      const step = { changes: [change], lasting: name }
+      this.past.push({ ...step, ...reached(before ?? this.current, next) })
+    }
     this.future = []
     this.open =
       group !== undefined && change !== null ? { group, before: before ?? this.current } : null
@@ -97,10 +117,28 @@ export class NoteHistory {
     return own.length === 1 && own[0] === this.past[this.past.length - 1]
   }
 
-  /** Takes a change the person did not make, such as new text from the engine. It is no step. */
-  absorb(next: VoiceNote): void {
+  /**
+   * Takes a change the person did not make, such as new text from the engine. It
+   * is no step. `giveBack` knows whose voice the text is.
+   */
+  absorb(next: VoiceNote, giveBack: GiveBack | null = null): void {
     this.open = null
+    if (next.transcript.nextMs > this.current.transcript.nextMs) this.dropWhatHadMore()
     this.current = next
+    this.giveBack = giveBack ?? this.giveBack
+  }
+
+  /**
+   * A text heard again was undone, and the old one goes on from where it was. To redo the
+   * undone one would now put both side by side, so it goes, with all that was done after it.
+   */
+  private dropWhatHadMore(): void {
+    const { nextMs } = this.current.transcript
+    const last = this.future.map(({ heardMs }) => heardMs > nextMs).lastIndexOf(true)
+    if (last < 0) return
+    this.future = this.future.slice(last + 1)
+    const depth = this.past.length + this.future.length
+    if (this.savedDepth !== null && this.savedDepth > depth) this.savedDepth = null
   }
 
   undo(): boolean {
@@ -120,13 +158,35 @@ export class NoteHistory {
     const step = from.pop()
     if (step === undefined) return false
     this.open = null
-    to.push(step)
+    const before = this.current
     const changes = way === 'undo' ? step.changes.map(reverse).reverse() : step.changes
-    const after = changes.reduce<unknown>(apply, this.current) as VoiceNote
-    this.current = keepWhoSpeaks(this.current, after)
+    let after = keepWhoSpeaks(before, changes.reduce<unknown>(apply, before) as VoiceNote)
+    if (way === 'undo' && (step.merged || this.mayUnmerge)) {
+      after = this.giveBack?.(after, before, step.heardMs) ?? after
+    }
+    this.current = after
+    // With what the engine has added since, going back is more than the step was. The way
+    // back from here is taken from the two notes, so that it always ends where this began.
+    const [undone, done] = way === 'undo' ? [after, before] : [before, after]
+    const change = compare(undone, done)
+    to.push({
+      changes: change === null ? [] : [change],
+      lasting: step.lasting,
+      ...(way === 'undo' ? { merged: step.merged, heardMs: step.heardMs } : reached(undone, done)),
+    })
     return true
   }
 }
+
+const takesOff = (from: VoiceNote, to: VoiceNote): boolean => {
+  const listed = new Set(to.transcript.speakers.map(({ id }) => id))
+  return from.transcript.speakers.some(({ id }) => !listed.has(id))
+}
+
+const reached = (from: VoiceNote, to: VoiceNote): Pick<Step, 'merged' | 'heardMs'> => ({
+  merged: takesOff(from, to),
+  heardMs: to.transcript.nextMs,
+})
 
 /**
  * A step may take a speaker off the list, as redoing a merge does. When the

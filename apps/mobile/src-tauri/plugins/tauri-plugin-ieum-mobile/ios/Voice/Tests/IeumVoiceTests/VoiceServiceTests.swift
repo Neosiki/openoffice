@@ -527,6 +527,33 @@ final class VoiceServiceTests: XCTestCase {
         _ = try finish("left")
     }
 
+    func testTellsOnLeavingOnlyOnce() throws {
+        VoiceRecorder.callAfter = 6
+        try begin("once")
+        record(1)
+        input.refusal = .system(561_017_449)
+        interruption(.began)
+        interruption(.ended)
+        wait("a notice") {
+            let notices = status()?["notices"] as? [[String: Any]] ?? []
+            return notices.contains { $0["type"] as? String == "no-microphone" }
+        }
+        service.front(false)
+        // Answers only after the one before it is done.
+        _ = service.state()
+        XCTAssertNotNil(board.notes["no-microphone"], "the screen may have been lit for nobody")
+        service.front(true)
+        service.front(false)
+        _ = service.state()
+        XCTAssertNil(board.notes["no-microphone"], "it was told before")
+        // Nothing is recorded in the background until the app is opened, so that is told all the same.
+        wait("called", 8) { board.notes["stopped"]?.after == 0 }
+        input.refusal = nil
+        service.front(true)
+        wait(state: "recording")
+        _ = try finish("once")
+    }
+
     func testTheNotificationForASuddenEndIsAlwaysDue() throws {
         try begin("sudden")
         wait("armed") { board.notes["stopped"]?.after == VoiceRecorder.stoppedAfter }

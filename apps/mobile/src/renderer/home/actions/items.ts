@@ -68,6 +68,11 @@ export function isPictureItem(item: HomeFileItem): boolean {
   return itemMime(item).startsWith('image/')
 }
 
+/** A voice note holds other people's voices and the person's memos, whichever list it stands in. */
+export function isVoiceNoteItem(item: HomeFileItem): boolean {
+  return item.format === 'voicenote' || extensionOf(item.name) === 'voicenote'
+}
+
 export interface RowExtras {
   readonly favorite?: boolean
   readonly groupId?: string | null

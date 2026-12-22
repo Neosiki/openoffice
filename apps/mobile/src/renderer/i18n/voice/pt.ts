@@ -64,6 +64,7 @@ export const pt = {
     'A gravação continua com a tela apagada. Fechar o app deslizando encerra a gravação.',
   voiceBrokeOffTitle: 'A gravação foi interrompida',
   voiceBrokeOffText: 'O som até aqui foi mantido.',
+  voiceEndedDisk: 'Gravação encerrada: sem espaço',
   voiceNoticeSwitched: 'Gravando agora com outro microfone: {name}',
   voiceNoticeNoMicrophone:
     'Nenhum microfone funciona. A gravação continua quando você conectar um.',
@@ -159,11 +160,20 @@ export const pt = {
     'O arquivo original foi alterado ou removido, então parte do som anterior não pôde ser salva.',
   voiceChangedElsewhere:
     'Este arquivo foi alterado em outro lugar. Sua nota é salva como um novo arquivo.',
+  voiceCannotLook:
+    'Não é possível ler o arquivo original agora. Sua nota é salva como um novo arquivo.',
   voiceBehind:
     'Não foi possível gravar o arquivo original por completo. A nota está inteira no aplicativo. Salve-a em outro lugar.',
   voiceSaveNoSpace: 'Não há espaço suficiente para salvar a nota. A gravação continua lá.',
   voiceSaveFailed: 'Não foi possível salvar a nota. A gravação continua lá.',
   voiceShareFailed: 'Não foi possível enviar a nota.',
+  voiceShareAll: 'Enviar tudo, com o som e as anotações?',
+  voiceShareAllText:
+    'Uma nota de voz contém as vozes de todas as pessoas gravadas e suas anotações. Para enviar somente o texto, abra a nota e toque em [Compartilhar].',
+  voiceShareAllMany:
+    'Há notas de voz entre estes arquivos. Elas contêm as vozes de todas as pessoas gravadas e suas anotações. Para enviar somente o texto, abra cada nota e toque em [Compartilhar].',
+  voiceShareAllOpen: 'Abrir a nota',
+  voiceShareAllSend: 'Enviar tudo',
   voiceCannotOpen: 'A nota não pode ser aberta',
   voiceFailNotANote: 'Isto não é uma nota de voz, ou o arquivo está danificado.',
   voiceFailTooLarge: 'A nota é grande demais para ser aberta.',

@@ -67,6 +67,7 @@ export class Hearing<Code extends string = string> {
       if (!quiet) this.show(state)
       else if (this.state.kind === 'idle' && this.state.comparing) this.show({ kind: 'idle' })
     }
+    let isOver = false
     try {
       const cannot = await this.hearer.cannot()
       if (cannot) {
@@ -86,7 +87,8 @@ export class Hearing<Code extends string = string> {
             if (step !== 'alike') show({ kind: 'hearing', step, atMs, again })
             else if (quiet) this.show({ kind: 'idle', comparing: true })
           },
-          onRecord: (record) => this.host.take(file, record),
+          // What comes after its end would be taken for a part of whatever is heard by then.
+          onRecord: async (record) => (isOver ? undefined : this.host.take(file, record)),
         })
       }
       show({ kind: 'idle' })
@@ -96,6 +98,8 @@ export class Hearing<Code extends string = string> {
       show(signal.aborted ? { kind: 'idle' } : failed)
       if (!signal.aborted && !quiet) this.host.failed(failed)
       return null
+    } finally {
+      isOver = true
     }
   }
 }

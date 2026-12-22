@@ -40,9 +40,7 @@ class VoiceRecorderService : Service() {
     private lateinit var hands: Handler
     private lateinit var audio: AudioManager
     private val watchers = object : RemoteCallbackList<IVoiceWatcher>() {
-        override fun onCallbackDied(callback: IVoiceWatcher) {
-            inFront = false
-        }
+        override fun onCallbackDied(callback: IVoiceWatcher) = appLeft()
     }
 
     @Volatile private var inFront = false
@@ -151,8 +149,13 @@ class VoiceRecorderService : Service() {
     }
 
     /** The app was swiped away. Nothing to do: the recording and its notification stay. */
-    override fun onTaskRemoved(rootIntent: Intent?) {
+    override fun onTaskRemoved(rootIntent: Intent?) = appLeft()
+
+    /** What the app's screens could tell until now, only a notification can tell from here on. */
+    private fun appLeft() {
         inFront = false
+        val running = recording ?: return
+        hands.post { running.tellStanding() }
     }
 
     /** The system ends the service while it records. There are a few seconds at most. */
@@ -187,12 +190,11 @@ class VoiceRecorderService : Service() {
         }
 
         override fun front(inFront: Boolean) {
-            this@VoiceRecorderService.inFront = inFront
+            if (!inFront) return appLeft()
+            this@VoiceRecorderService.inFront = true
             val running = recording ?: return
-            if (inFront) {
-                running.send(APP_CAME)
-                hands.post { running.notices.clearAlerts() }
-            }
+            running.send(APP_CAME)
+            hands.post { running.notices.clearAlerts() }
         }
     }
 
@@ -217,6 +219,9 @@ class VoiceRecorderService : Service() {
         @Volatile var endedByScreen = false
         @Volatile private var status: JSONObject? = null
         @Volatile private var statusAt = System.currentTimeMillis()
+
+        /** The standing notices that were posted. Forgotten once they are no longer true. */
+        private val posted = mutableSetOf<String>()
         private val microphones = LinkedHashMap<Long, Microphone>()
 
         /** Why the system has the microphone, as it was last told to the core. */
@@ -255,6 +260,8 @@ class VoiceRecorderService : Service() {
             hands.post {
                 // Also the one that said the recording had stopped.
                 notices.clearAlerts()
+                notices.clearEnded()
+                notices.clearFinished()
                 tellDevices()
                 audio.registerAudioDeviceCallback(devices, hands)
                 look.run()
@@ -282,13 +289,14 @@ class VoiceRecorderService : Service() {
                     status = now
                     statusAt = System.currentTimeMillis()
                     show()
-                    val notes = now.getJSONArray("notices")
-                    val types = (0 until notes.length()).map { notes.getJSONObject(it).getString("type") }
-                    notices.keepAlerts(types.toSet())
+                    val types = standing().map { it.getString("type") }.toSet()
+                    posted.retainAll(types)
+                    notices.keepAlerts(types)
                     tellWatchers(line)
                 }
                 "notify" -> {
-                    if (!inFront) notices.alert(told.getJSONObject("notice"))
+                    // In front the app tells it, on whichever of its screens the person is.
+                    if (!inFront) alert(told.getJSONObject("notice"))
                     tellWatchers(line)
                 }
                 "finished" -> {
@@ -296,6 +304,26 @@ class VoiceRecorderService : Service() {
                     tellWatchers(line)
                 }
             }
+        }
+
+        /** The notices that are true now. */
+        private fun standing(): List<JSONObject> {
+            val list = status?.optJSONArray("notices") ?: return emptyList()
+            return (0 until list.length()).map(list::getJSONObject)
+        }
+
+        private fun alert(notice: JSONObject) {
+            posted += notice.getString("type")
+            notices.alert(notice)
+        }
+
+        /**
+         * The app was left: what still holds goes on being true when nobody looks at it any more. Also
+         * what the recording screen showed: it may have been lit with nobody there.
+         */
+        fun tellStanding() {
+            if (inFront || recording !== this) return
+            standing().filter { it.getString("type") !in posted }.forEach(::alert)
         }
 
         private fun open(told: JSONObject) {
