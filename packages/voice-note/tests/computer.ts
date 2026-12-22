@@ -66,6 +66,8 @@ export class Computer {
   isFinal = false
   /** Files in every `audio` folder beside the one that is read. */
   more: { file: string; bytes: Uint8Array }[] = []
+  /** How long the sound of a folder is, unless it is the usual ten seconds. */
+  readonly lengths: Record<string, number> = {}
   /** How many comparisons are going on. */
   comparing = 0
   write = async ({ path, note, base, sounds }: WriteOrder): Promise<void> => {
@@ -93,7 +95,9 @@ export class Computer {
   host(): NoteHost {
     const { folders, files } = this
     const of = (name: string) => folders.get(name)!
-    const audio = [{ file: 'audio/0001.opus', startMs: 0, durationMs: 10_000 }]
+    const audio = (name: string) => [
+      { file: 'audio/0001.opus', startMs: 0, durationMs: this.lengths[name] ?? 10_000 },
+    ]
     const later = <T>(value: T) => Promise.resolve(value)
     const stampOf = (path: string) => {
       const file = files.get(path)
@@ -161,7 +165,8 @@ export class Computer {
           later(sounds.size > 1 ? [...sounds.keys()].slice(1) : null),
       }),
       tool: counted({
-        recover: () => later({ startedAt: '2026-12-21T05:00:00.000Z', audio, gaps: [] }),
+        recover: (name: string) =>
+          later({ startedAt: '2026-12-21T05:00:00.000Z', audio: audio(name), gaps: [] }),
       }),
       hearer: {
         cannot: () => later(null),
