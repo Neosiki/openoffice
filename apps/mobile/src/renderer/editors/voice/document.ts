@@ -179,22 +179,37 @@ export class VoiceDocument implements NoteBookForAi {
    * runs, a new note shows that.
    */
   async begin(find: () => Promise<NoteKey | null>): Promise<void> {
-    const { desk } = this.service
+    const { desk, readers } = this.service
+    let key: NoteKey | null = null
     try {
       // What `find` copies would be cleaned up with what the last app left.
       await this.service.ready
-      const key = await find()
+      if (this.gone) return
+      key = await find()
+      if (key !== null) readers.add(key)
       await inTime(desk.look())
+      if (!desk.view.known && key !== null && (await this.service.hasOpenEnd(key))) {
+        await desk.answered
+      }
+      if (this.gone) return
       const live = desk.view.live?.session ?? null
       if (live !== null && (key === null || (await this.service.isRecorded(key)))) {
         return this.showRecording(live)
       }
       if (key === null) return this.show({ screen: 'start', nothingRecorded: false })
+      // The home asks whether it goes on.
+      if (await this.service.brokeOff(key)) {
+        return this.show({ screen: 'failed', why: 'voiceBrokeOffTitle' })
+      }
       await this.take(key)
       this.showNote()
       this.open?.doc.goOn()
     } catch (error) {
       this.show({ screen: 'failed', why: whyNotOpen(error) })
+    } finally {
+      // A note that is shown reads on by itself, and a recording that runs opens it when it ends.
+      if (key !== null && this.gone) void this.service.leaveCopy(key)
+      else if (key !== null) readers.delete(key)
     }
   }
 

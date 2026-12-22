@@ -199,6 +199,31 @@ export class NoteDoc<Code extends string = string> extends Listeners<DocEvents<C
 
   // ---- putting it together ---------------------------------------------------
 
+  /** The folders `load` reads. It measures them, which ends a recording that may go on; this does not. */
+  async partsOf(key: NoteKey): Promise<WorkFolder[]> {
+    const { folders, files } = this.host
+    const from = 'path' in key ? key : await this.whereIs(key.session)
+    const id = 'path' in from ? (await files.read(from.path)).opened.note.manifest.id : ''
+    const parts = await those(await folders.list(), this.isPartOf(from, id))
+    return 'root' in from ? [from.root, ...parts] : parts
+  }
+
+  /** Which folders belong to the note, besides the one it begins in. `id` is that in its file. */
+  private isPartOf(from: Origin, id: string): (folder: WorkFolder) => boolean | Promise<boolean> {
+    if ('root' in from) {
+      const { name } = from.root
+      return ({ note: { base } }) =>
+        base !== undefined && 'sessionId' in base && base.sessionId === name
+    }
+    const { files } = this
+    return async ({ note }) => {
+      const own = pathOf(note)
+      if (note.id !== id || own === null) return false
+      // A file that was moved or renamed outside of the app takes its folders along.
+      return files.isSame(own, from.path) || !(await files.exists(own))
+    }
+  }
+
   /** A recording that was added to a note opens that note, if it is still the same one. */
   private async whereIs(session: string): Promise<Origin> {
     const note = await this.host.folders.readNote(session)
@@ -220,7 +245,7 @@ export class NoteDoc<Code extends string = string> extends Listeners<DocEvents<C
 
   /** @param without the folder of a recording that is about to be deleted */
   private async build(from: Origin, without: string | null = null): Promise<Built> {
-    const { folders, files } = this.host
+    const { folders } = this.host
     const outside = new Map<string, OutsideSound>()
     let opened: OpenedNote | null = null
     let stamp: FileStamp | null = null
@@ -228,7 +253,6 @@ export class NoteDoc<Code extends string = string> extends Listeners<DocEvents<C
     let notMeasured = false
     let leftOut = false
     let base: VoiceNote
-    let mine: (folder: WorkFolder) => boolean | Promise<boolean>
     const layers: Layer[] = []
     /** names of sounds that are in use */
     const taken: string[] = []
@@ -238,13 +262,6 @@ export class NoteDoc<Code extends string = string> extends Listeners<DocEvents<C
       ;({ opened, stamp } = from.disk ?? (await this.files.read(path)))
       ;({ note: base, notMeasured } = await this.withLengths(path, opened))
       taken.push(...opened.archive.entries.map(({ name }) => name))
-      const { id } = base.manifest
-      mine = async ({ note }) => {
-        const own = pathOf(note)
-        if (note.id !== id || own === null) return false
-        // A file that was moved or renamed outside of the app takes its folders along.
-        return files.isSame(own, path) || !(await files.exists(own))
-      }
     } else {
       const first = from.root
       const { segments, items, gaps } = await this.partOf(first, { taken, outside, before: null })
@@ -257,10 +274,9 @@ export class NoteDoc<Code extends string = string> extends Listeners<DocEvents<C
       }
       base = { ...made, manifest: { ...made.manifest, id: this.ownId ?? first.note.id } }
       root = first
-      mine = ({ note }) =>
-        note.base !== undefined && 'sessionId' in note.base && note.base.sessionId === first.name
     }
 
+    const mine = this.isPartOf(from, base.manifest.id)
     const all = opened?.readOnly ? [] : await those(await folders.list(), mine)
     const byAge = (a: WorkFolder, b: WorkFolder): number =>
       a.note.createdAt.localeCompare(b.note.createdAt)
