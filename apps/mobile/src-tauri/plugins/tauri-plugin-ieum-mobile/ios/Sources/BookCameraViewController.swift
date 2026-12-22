@@ -160,6 +160,7 @@ internal final class BookCameraViewController: UIViewController,
         let settings: BookCameraSettingsState
         let liveSnapshot: BookCameraLivePreviewResult?
         let trigger: CaptureTrigger
+        let previewFpJson: String?
     }
 
     private static let analysisMinIntervalMs: Int64 = BookCameraTuning.analysisMinIntervalMs
@@ -192,6 +193,7 @@ internal final class BookCameraViewController: UIViewController,
     private var latestLiveDetection: BookCameraLivePreviewResult?
     private var lastAnalysisMs: Int64 = 0
     private var lastFingerprintJson: String?
+    private var lastCapturedPreviewFingerprintJson: String?
     private var inFlightCaptures: [Int64: CaptureContext] = [:]
     private var currentPreviewAngleDeg: Int = 90
     private var currentCaptureAngleDeg: Int = 90
@@ -1380,13 +1382,51 @@ internal final class BookCameraViewController: UIViewController,
         stateLock.lock()
         lastFrameStateJson = det.frameStateJson
         latestLiveDetection = det
+        let referenceFpJson = lastCapturedPreviewFingerprintJson ?? lastFingerprintJson
         stateLock.unlock()
 
-        let shouldAutoCapture =
-            currentSettings.captureMode == BookCameraSettingsState.modePageTurn
+        var shouldAutoCapture = false
+        var candidatePreviewFpJson: String?
+        if currentSettings.captureMode == BookCameraSettingsState.modePageTurn
             && !blocked
             && !busy
-            && pageTurnTrigger.onFrame(result: det, nowMs: nowMs)
+        {
+            switch pageTurnTrigger.onFrame(
+                result: det,
+                nowMs: nowMs,
+                hasPreviousCapture: referenceFpJson != nil
+            ) {
+            case .none:
+                break
+            case .capture:
+                candidatePreviewFpJson = BookCameraEngineJson.parseFingerprintDataJson(
+                    ScanEngineBridge.pageFingerprintRgb(
+                        rgb: rgb.data,
+                        width: UInt32(rgb.width),
+                        height: UInt32(rgb.height)
+                    )
+                )
+                shouldAutoCapture = true
+            case .checkDuplicateThenCapture:
+                let currentPreviewFpJson = BookCameraEngineJson.parseFingerprintDataJson(
+                    ScanEngineBridge.pageFingerprintRgb(
+                        rgb: rgb.data,
+                        width: UInt32(rgb.width),
+                        height: UInt32(rgb.height)
+                    )
+                )
+                if let referenceFpJson, let currentPreviewFpJson,
+                   pageTurnTrigger.confirmAfterDuplicateCheck(
+                       lastCapturedFpJson: referenceFpJson,
+                       currentPreviewFpJson: currentPreviewFpJson,
+                       nowMs: nowMs
+                   )
+                {
+                    candidatePreviewFpJson = currentPreviewFpJson
+                    shouldAutoCapture = true
+                }
+            }
+        }
 
         DispatchQueue.main.async { [weak self] in
             guard let self, !self.readIsClosing() else { return }
@@ -1400,14 +1440,14 @@ internal final class BookCameraViewController: UIViewController,
             )
             self.updateGuidanceUi()
             if shouldAutoCapture {
-                self.triggerCapture(.autoPageTurn)
+                self.triggerCapture(.autoPageTurn, previewFpJson: candidatePreviewFpJson)
             }
         }
     }
 
     // MARK: - Photo Capture & Finalization
 
-    private func triggerCapture(_ trigger: CaptureTrigger) {
+    private func triggerCapture(_ trigger: CaptureTrigger, previewFpJson: String? = nil) {
         if showingPermissionDenied || readIsClosing() {
             return
         }
@@ -1448,7 +1488,8 @@ internal final class BookCameraViewController: UIViewController,
             slot: slot,
             settings: currentSettings,
             liveSnapshot: liveSnapshot,
-            trigger: trigger
+            trigger: trigger,
+            previewFpJson: previewFpJson
         )
 
         DispatchQueue.main.async { [weak self] in
@@ -1614,8 +1655,12 @@ internal final class BookCameraViewController: UIViewController,
                 if let currentFpJson {
                     self.lastFingerprintJson = currentFpJson
                 }
+                self.lastCapturedPreviewFingerprintJson =
+                    context.trigger == .autoPageTurn ? context.previewFpJson : nil
+                self.lastFrameStateJson = nil
                 self.capturedCount = committedCount
                 self.stateLock.unlock()
+                self.pageTurnTrigger.onCaptureCommitted(nowMs: self.monotonicNowMs())
 
                 DispatchQueue.main.async { [weak self] in
                     guard let self, !self.readIsClosing() else { return }
@@ -2106,6 +2151,7 @@ internal final class BookCameraViewController: UIViewController,
 
     private func releaseCapturingFlag() {
         stateLock.lock()
+        lastFrameStateJson = nil
         isCapturing = false
         let deferredOutcome: BookCameraCompletion?
         if isClosing && inFlightCaptures.isEmpty {

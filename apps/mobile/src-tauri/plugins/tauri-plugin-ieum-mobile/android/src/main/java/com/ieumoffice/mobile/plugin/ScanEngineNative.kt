@@ -101,6 +101,34 @@ object ScanEngineNative {
         imageB: ByteArray,
     ): String
 
+    /**
+     * Advances the page-turn auto-capture state machine by one live preview frame.
+     */
+    @JvmStatic
+    external fun nativeEvaluatePageTurn(
+        stateJson: String?,
+        inputJson: String,
+    ): String
+
+    /**
+     * Confirms a candidate page-turn auto-capture against the previous page fingerprint.
+     */
+    @JvmStatic
+    external fun nativeConfirmPageTurnCapture(
+        stateJson: String?,
+        lastFpJson: String,
+        currentFpJson: String,
+        nowMs: Long,
+    ): String
+
+    /**
+     * Returns the post-capture page-turn state (`waiting-for-turn` with cooldown).
+     */
+    @JvmStatic
+    external fun nativePageTurnAfterCapture(
+        nowMs: Long,
+    ): String
+
     fun engineVersion(): Int = nativeEngineVersion()
 
     fun detectLivePreviewRgb(
@@ -134,4 +162,17 @@ object ScanEngineNative {
 
     fun checkPossibleDuplicate(imageA: ByteArray, imageB: ByteArray): String =
         nativeCheckPossibleDuplicate(imageA, imageB)
+
+    fun evaluatePageTurn(stateJson: String?, inputJson: String): String =
+        nativeEvaluatePageTurn(stateJson, inputJson)
+
+    fun confirmPageTurnCapture(
+        stateJson: String?,
+        lastFpJson: String,
+        currentFpJson: String,
+        nowMs: Long,
+    ): String = nativeConfirmPageTurnCapture(stateJson, lastFpJson, currentFpJson, nowMs)
+
+    fun pageTurnAfterCapture(nowMs: Long): String =
+        nativePageTurnAfterCapture(nowMs)
 }

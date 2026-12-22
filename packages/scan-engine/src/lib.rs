@@ -21,6 +21,7 @@ mod geometry;
 mod key;
 mod live;
 mod looks;
+mod page_turn;
 mod spine;
 pub mod tuning;
 
@@ -409,6 +410,72 @@ pub struct PageFingerprint {
 pub struct DuplicateCheck {
     pub is_possible_duplicate: bool,
     pub similarity: f64,
+}
+
+/// Phase of the page-turn auto-capture state machine (spec §5.3).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum PageTurnPhase {
+    #[default]
+    AwaitingFirstStable,
+    WaitingForTurn,
+    TurnDetected,
+}
+
+/// Serializable state carried between frames for page-turn auto-capture.
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PageTurnState {
+    #[serde(default)]
+    pub phase: PageTurnPhase,
+    #[serde(default)]
+    pub stable_frames: u32,
+    #[serde(default)]
+    pub turn_motion_started_ms: Option<u64>,
+    #[serde(default)]
+    pub turn_motion_frames: u32,
+    #[serde(default)]
+    pub cooldown_until_ms: u64,
+}
+
+/// Per-frame preview metrics fed into [`evaluate_page_turn`].
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PageTurnFrameInput {
+    pub has_page: bool,
+    pub guidance: LiveGuidance,
+    pub stability: f64,
+    pub scene_change: f64,
+    pub now_ms: u64,
+    #[serde(default)]
+    pub has_previous_capture: bool,
+}
+
+/// Action recommended by [`evaluate_page_turn`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum PageTurnAction {
+    None,
+    CheckDuplicateThenCapture,
+    Capture,
+}
+
+/// Result returned by [`evaluate_page_turn`].
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PageTurnDecision {
+    pub action: PageTurnAction,
+    pub next_state: PageTurnState,
+}
+
+/// Result returned by [`confirm_page_turn_capture`].
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PageTurnConfirmResult {
+    pub should_capture: bool,
+    pub is_duplicate: bool,
+    pub similarity: f64,
+    pub next_state: PageTurnState,
 }
 
 /// Errors returned by scan engine operations.
@@ -811,6 +878,30 @@ pub fn check_possible_duplicate(
     let fp_a = page_fingerprint(image_a)?;
     let fp_b = page_fingerprint(image_b)?;
     Ok(duplicate::compare_fingerprints(&fp_a, &fp_b))
+}
+
+/// Returns the post-capture [`PageTurnState`] (`WaitingForTurn` with cooldown).
+pub fn page_turn_after_capture(now_ms: u64) -> PageTurnState {
+    page_turn::state_after_capture(now_ms)
+}
+
+/// Advances the page-turn auto-capture state machine by one live preview frame.
+pub fn evaluate_page_turn(
+    state: &PageTurnState,
+    input: &PageTurnFrameInput,
+) -> PageTurnDecision {
+    page_turn::evaluate(state, input)
+}
+
+/// Confirms whether a candidate auto-capture should proceed by comparing the
+/// current preview fingerprint against the last captured page fingerprint.
+pub fn confirm_page_turn_capture(
+    state: &PageTurnState,
+    last_captured: &PageFingerprint,
+    current_preview: &PageFingerprint,
+    now_ms: u64,
+) -> PageTurnConfirmResult {
+    page_turn::confirm_capture(state, last_captured, current_preview, now_ms)
 }
 
 /// Returns the canonical 64-character lowercase hex SHA-256 cache key for OCR

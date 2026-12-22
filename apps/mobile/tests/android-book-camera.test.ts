@@ -356,6 +356,9 @@ describe('Android book camera Kotlin implementation contract', () => {
     expect(logicKt).toContain('CAPTURE_ANALYSIS_MAX_LONG_SIDE')
     expect(logicKt).toContain('fun countCompletedShots(')
     expect(logicKt).toContain('object CaptureImageDecoder')
+    expect(logicKt).toContain('ScanEngineNative.evaluatePageTurn')
+    expect(logicKt).toContain('ScanEngineNative.confirmPageTurnCapture')
+    expect(logicKt).toContain('ScanEngineNative.pageTurnAfterCapture')
 
     const overlayKt = readFileSync(overlayPath, 'utf8')
     expect(overlayKt).toContain('rotationDeltaDegrees')
@@ -369,6 +372,8 @@ describe('Android book camera Kotlin implementation contract', () => {
     expect(activityKt).toContain('ScanEngineNative.classifyPageLayoutRgb')
     expect(activityKt).toContain('ScanEngineNative.pageFingerprintRgb')
     expect(activityKt).toContain('ScanEngineNative.comparePageFingerprints')
+    expect(activityKt).toContain('confirmAfterDuplicateCheck')
+    expect(activityKt).toContain('onCaptureCommitted')
     expect(activityKt).not.toContain('ScanEngineNative.classifyPageLayoutEncoded')
     expect(activityKt).not.toContain('ScanEngineNative.pageFingerprintEncoded')
     expect(activityKt).toContain('CAPTURE_MODE_MAXIMIZE_QUALITY')

@@ -5,13 +5,15 @@ use ieumoffice_mobile_lib::scan_ffi::{
     IeumScanBuffer, SCAN_LAYOUT_HINT_AUTO, SCAN_LAYOUT_HINT_SINGLE, SCAN_LAYOUT_HINT_SPREAD,
     ieum_scan_check_possible_duplicate, ieum_scan_classify_page_layout_encoded,
     ieum_scan_classify_page_layout_rgb, ieum_scan_compare_page_fingerprints,
-    ieum_scan_detect_live_preview_encoded, ieum_scan_detect_live_preview_rgb,
-    ieum_scan_engine_version, ieum_scan_free_buffer, ieum_scan_page_fingerprint_encoded,
-    ieum_scan_page_fingerprint_rgb,
+    ieum_scan_confirm_page_turn_capture, ieum_scan_detect_live_preview_encoded,
+    ieum_scan_detect_live_preview_rgb, ieum_scan_engine_version, ieum_scan_evaluate_page_turn,
+    ieum_scan_free_buffer, ieum_scan_page_fingerprint_encoded, ieum_scan_page_fingerprint_rgb,
+    ieum_scan_page_turn_after_capture,
 };
 use scan_engine::{
-    DuplicateCheck, LayoutClassification, LiveDetection, PageFingerprint, PageLayout,
-    PageSettings, Quality, SourceSettings,
+    DuplicateCheck, LayoutClassification, LiveDetection, LiveGuidance, PageFingerprint, PageLayout,
+    PageSettings, PageTurnAction, PageTurnConfirmResult, PageTurnDecision, PageTurnFrameInput,
+    PageTurnPhase, PageTurnState, Quality, SourceSettings,
 };
 use serde::Deserialize;
 
@@ -493,4 +495,131 @@ fn c_abi_edge_inputs_return_envelopes_without_panicking() {
         serde_json::from_str(&take_json_and_free(cmp_buf)).unwrap();
     assert!(cmp_env.ok);
     assert!(!cmp_env.data.unwrap().is_possible_duplicate);
+}
+
+#[test]
+fn c_abi_page_turn_evaluation_and_duplicate_confirmation() {
+    let width = 240;
+    let height = 320;
+    let page_a_rgb = make_single_page_rgb(width, height, 11);
+    let page_b_rgb = make_spread_rgb(width, height);
+
+    let fp_a_env: FfiEnvelope<PageFingerprint> = serde_json::from_str(&take_json_and_free(unsafe {
+        ieum_scan_page_fingerprint_rgb(page_a_rgb.as_ptr(), page_a_rgb.len(), width, height)
+    }))
+    .unwrap();
+    let fp_b_env: FfiEnvelope<PageFingerprint> = serde_json::from_str(&take_json_and_free(unsafe {
+        ieum_scan_page_fingerprint_rgb(page_b_rgb.as_ptr(), page_b_rgb.len(), width, height)
+    }))
+    .unwrap();
+    let fp_a_json = serde_json::to_vec(&fp_a_env.data.unwrap()).unwrap();
+    let fp_b_json = serde_json::to_vec(&fp_b_env.data.unwrap()).unwrap();
+
+    // Start from post-capture state after shot 1 at t=1000.
+    let after_env: FfiEnvelope<PageTurnState> = serde_json::from_str(&take_json_and_free(
+        ieum_scan_page_turn_after_capture(1_000),
+    ))
+    .unwrap();
+    assert!(after_env.ok);
+    let mut state = after_env.data.unwrap();
+    assert_eq!(state.phase, PageTurnPhase::WaitingForTurn);
+
+    let eval_step = |st: &PageTurnState, input: &PageTurnFrameInput| -> PageTurnDecision {
+        let st_json = serde_json::to_vec(st).unwrap();
+        let in_json = serde_json::to_vec(input).unwrap();
+        let env: FfiEnvelope<PageTurnDecision> =
+            serde_json::from_str(&take_json_and_free(unsafe {
+                ieum_scan_evaluate_page_turn(
+                    st_json.as_ptr(),
+                    st_json.len(),
+                    in_json.as_ptr(),
+                    in_json.len(),
+                )
+            }))
+            .unwrap();
+        assert!(env.ok, "evaluate_page_turn error: {:?}", env.error);
+        env.data.unwrap()
+    };
+
+    // Sustained large motion transitions WaitingForTurn -> TurnDetected.
+    let mut now = 4_000u64;
+    for _ in 0..4 {
+        let dec = eval_step(
+            &state,
+            &PageTurnFrameInput {
+                has_page: false,
+                guidance: LiveGuidance::NoPage,
+                stability: 0.0,
+                scene_change: 0.45,
+                now_ms: now,
+                has_previous_capture: true,
+            },
+        );
+        state = dec.next_state;
+        assert_eq!(dec.action, PageTurnAction::None);
+        now += 140;
+    }
+    assert_eq!(state.phase, PageTurnPhase::TurnDetected);
+
+    // 3 steady frames request pre-capture duplicate confirmation.
+    let mut last_action = PageTurnAction::None;
+    for _ in 0..3 {
+        let dec = eval_step(
+            &state,
+            &PageTurnFrameInput {
+                has_page: true,
+                guidance: LiveGuidance::Ready,
+                stability: 0.95,
+                scene_change: 0.01,
+                now_ms: now,
+                has_previous_capture: true,
+            },
+        );
+        state = dec.next_state;
+        last_action = dec.action;
+        now += 140;
+    }
+    assert_eq!(last_action, PageTurnAction::CheckDuplicateThenCapture);
+
+    // Same page -> suppressed and returned to WaitingForTurn.
+    let st_json = serde_json::to_vec(&state).unwrap();
+    let same_confirm: FfiEnvelope<PageTurnConfirmResult> =
+        serde_json::from_str(&take_json_and_free(unsafe {
+            ieum_scan_confirm_page_turn_capture(
+                st_json.as_ptr(),
+                st_json.len(),
+                fp_a_json.as_ptr(),
+                fp_a_json.len(),
+                fp_a_json.as_ptr(),
+                fp_a_json.len(),
+                now,
+            )
+        }))
+        .unwrap();
+    assert!(same_confirm.ok);
+    let same_res = same_confirm.data.unwrap();
+    assert!(!same_res.should_capture);
+    assert!(same_res.is_duplicate);
+    assert_eq!(same_res.next_state.phase, PageTurnPhase::WaitingForTurn);
+
+    // Different page -> approved for capture with cooldown.
+    let diff_confirm: FfiEnvelope<PageTurnConfirmResult> =
+        serde_json::from_str(&take_json_and_free(unsafe {
+            ieum_scan_confirm_page_turn_capture(
+                st_json.as_ptr(),
+                st_json.len(),
+                fp_a_json.as_ptr(),
+                fp_a_json.len(),
+                fp_b_json.as_ptr(),
+                fp_b_json.len(),
+                now,
+            )
+        }))
+        .unwrap();
+    assert!(diff_confirm.ok);
+    let diff_res = diff_confirm.data.unwrap();
+    assert!(diff_res.should_capture);
+    assert!(!diff_res.is_duplicate);
+    assert_eq!(diff_res.next_state.phase, PageTurnPhase::WaitingForTurn);
+    assert!(diff_res.next_state.cooldown_until_ms > now);
 }

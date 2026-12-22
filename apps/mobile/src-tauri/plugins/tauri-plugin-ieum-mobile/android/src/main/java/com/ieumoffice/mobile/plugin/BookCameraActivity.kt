@@ -117,6 +117,7 @@ class BookCameraActivity : AppCompatActivity() {
     @Volatile private var latestLiveDetection: LivePreviewResult? = null
     @Volatile private var lastAnalysisMs: Long = 0L
     @Volatile private var lastFingerprintJson: String? = null
+    @Volatile private var lastCapturedPreviewFingerprintJson: String? = null
 
     private var cameraProvider: ProcessCameraProvider? = null
     private var boundCamera: Camera? = null
@@ -1127,12 +1128,42 @@ class BookCameraActivity : AppCompatActivity() {
             lastFrameStateJson = det.frameStateJson
             latestLiveDetection = det
 
-            val shouldAutoCapture =
+            var shouldAutoCapture = false
+            var candidatePreviewFpJson: String? = null
+            if (
                 settings.captureMode == BookCameraSettingsState.MODE_PAGE_TURN &&
-                    !storageBlocked.get() &&
-                    !isCapturing.get() &&
-                    !finishRequested.get() &&
-                    pageTurnTrigger.onFrame(det, nowMs)
+                !storageBlocked.get() &&
+                !isCapturing.get() &&
+                !finishRequested.get()
+            ) {
+                val referenceFpJson = lastCapturedPreviewFingerprintJson ?: lastFingerprintJson
+                when (pageTurnTrigger.onFrame(det, nowMs, hasPreviousCapture = referenceFpJson != null)) {
+                    PageTurnTrigger.Action.NONE -> Unit
+                    PageTurnTrigger.Action.CAPTURE -> {
+                        candidatePreviewFpJson = ScanEngineJson.parseFingerprintDataJson(
+                            ScanEngineNative.pageFingerprintRgb(rgb.bytes, rgb.width, rgb.height),
+                        )
+                        shouldAutoCapture = true
+                    }
+                    PageTurnTrigger.Action.CHECK_DUPLICATE_THEN_CAPTURE -> {
+                        val currentPreviewFpJson = ScanEngineJson.parseFingerprintDataJson(
+                            ScanEngineNative.pageFingerprintRgb(rgb.bytes, rgb.width, rgb.height),
+                        )
+                        if (referenceFpJson != null && currentPreviewFpJson != null) {
+                            if (
+                                pageTurnTrigger.confirmAfterDuplicateCheck(
+                                    lastCapturedFpJson = referenceFpJson,
+                                    currentPreviewFpJson = currentPreviewFpJson,
+                                    nowMs = nowMs,
+                                )
+                            ) {
+                                candidatePreviewFpJson = currentPreviewFpJson
+                                shouldAutoCapture = true
+                            }
+                        }
+                    }
+                }
+            }
 
             mainHandler.post {
                 if (isFinishing || isDestroyed) return@post
@@ -1146,7 +1177,7 @@ class BookCameraActivity : AppCompatActivity() {
                 )
                 updateGuidanceUi()
                 if (shouldAutoCapture) {
-                    triggerCapture(CaptureTrigger.AUTO_PAGE_TURN)
+                    triggerCapture(CaptureTrigger.AUTO_PAGE_TURN, previewFpJson = candidatePreviewFpJson)
                 }
             }
         } catch (err: Throwable) {
@@ -1156,7 +1187,7 @@ class BookCameraActivity : AppCompatActivity() {
         }
     }
 
-    private fun triggerCapture(trigger: CaptureTrigger) {
+    private fun triggerCapture(trigger: CaptureTrigger, previewFpJson: String? = null) {
         if (showingPermissionDenied || isFinishing || isDestroyed || finishRequested.get()) return
         val capture = imageCapture ?: return
         if (!isCapturing.compareAndSet(false, true)) return
@@ -1253,6 +1284,10 @@ class BookCameraActivity : AppCompatActivity() {
                             if (currentFpJson != null) {
                                 lastFingerprintJson = currentFpJson
                             }
+                            lastCapturedPreviewFingerprintJson =
+                                if (trigger == CaptureTrigger.AUTO_PAGE_TURN) previewFpJson else null
+                            pageTurnTrigger.onCaptureCommitted(SystemClock.elapsedRealtime())
+                            lastFrameStateJson = null
                             capturedCount.set(captureWriter.countCompletedShots())
                             mainHandler.post {
                                 if (!isFinishing && !isDestroyed) {
@@ -1279,6 +1314,7 @@ class BookCameraActivity : AppCompatActivity() {
     }
 
     private fun onCaptureSettled() {
+        lastFrameStateJson = null
         isCapturing.set(false)
         mainHandler.post {
             val pendingCancel = pendingFinishExplicitCancel

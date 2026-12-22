@@ -10,10 +10,13 @@ use image::codecs::jpeg::JpegEncoder;
 use image::codecs::png::PngEncoder;
 use image::{ExtendedColorType, ImageEncoder, ImageReader, Rgb, RgbImage};
 use scan_engine::{
-    LiveFrameState, LiveLayoutHint, Look, PageFingerprint, PageLayout, PagePart, PageSettings,
-    Point, Quad, Quality, ScanError, SourceKind, SourceSettings, SplitLine, SpreadOrder,
-    check_possible_duplicate, classify_page_layout, compare_page_fingerprints, detect_live_preview,
-    detect_live_preview_rgb, detect_spine, page_fingerprint, render, thumbnail, tuning,
+    LiveFrameState, LiveGuidance, LiveLayoutHint, Look, PageFingerprint, PageLayout, PagePart,
+    PageSettings, PageTurnAction, PageTurnFrameInput, PageTurnPhase, PageTurnState, Point, Quad,
+    Quality, ScanError, SourceKind, SourceSettings, SplitLine, SpreadOrder,
+    check_possible_duplicate, classify_page_layout, compare_page_fingerprints,
+    confirm_page_turn_capture, detect_live_preview, detect_live_preview_rgb, detect_spine,
+    evaluate_page_turn, page_fingerprint, page_fingerprint_rgb, page_turn_after_capture, render,
+    thumbnail, tuning,
 };
 use std::io::Cursor;
 use std::time::Instant;
@@ -1106,4 +1109,381 @@ fn extreme_dimensions_and_untrusted_inputs_never_panic() {
     let cmp = compare_page_fingerprints(&huge_fp, &huge_fp);
     assert!(!cmp.is_possible_duplicate);
     assert_eq!(cmp.similarity, 0.0);
+}
+
+/// Applies deterministic small exposure, contrast, and sensor noise perturbations
+/// to simulate a stationary handheld or mounted camera.
+fn perturb_stationary_frame(base: &RgbImage, frame_idx: u32) -> RgbImage {
+    let w = base.width();
+    let h = base.height();
+    let mut out = RgbImage::new(w, h);
+    let exposure_shift: i32 = match frame_idx % 5 {
+        0 => 0,
+        1 => 12,
+        2 => -10,
+        3 => 8,
+        _ => -6,
+    };
+    let contrast_num: i32 = match frame_idx % 4 {
+        0 => 100,
+        1 => 106,
+        2 => 94,
+        _ => 103,
+    };
+    for y in 0..h {
+        for x in 0..w {
+            let p = base.get_pixel(x, y);
+            let hash = x
+                .wrapping_mul(374_761_393)
+                .wrapping_add(y.wrapping_mul(668_265_263))
+                .wrapping_add(frame_idx.wrapping_mul(2_246_822_519));
+            let noise = ((hash >> 24) % 15) as i32 - 7;
+            let adjust = |c: u8| -> u8 {
+                let v = (((i32::from(c) - 128) * contrast_num) / 100) + 128 + exposure_shift + noise;
+                v.clamp(0, 255) as u8
+            };
+            out.put_pixel(x, y, Rgb([adjust(p[0]), adjust(p[1]), adjust(p[2])]));
+        }
+    }
+    out
+}
+
+/// Generates a synthetic book spread with a distinct page layout (e.g. different text
+/// blocks and shaded diagram regions) so two pages produce distinct fingerprints.
+fn make_distinct_spread(canvas_w: u32, canvas_h: u32, variant: u32) -> RgbImage {
+    let mut img = make_synthetic_book_spread(canvas_w, canvas_h, 24, 18, 0.50, 0.50);
+    // Clear interior ink and draw variant-specific chapter blocks/illustrations.
+    let bx0 = 36u32;
+    let bx1 = canvas_w - 36;
+    let by0 = 28u32;
+    let by1 = canvas_h - 28;
+    let mid = canvas_w / 2;
+    for y in by0..by1 {
+        for x in bx0..bx1 {
+            if x.abs_diff(mid) > 10 {
+                img.put_pixel(x, y, Rgb([242, 239, 232]));
+            }
+        }
+    }
+    if variant == 0 {
+        // Page A: dense dark block in upper-left, wide lines in lower-right.
+        for y in (by0 + 10)..(by0 + 80) {
+            for x in (bx0 + 8)..(mid - 16) {
+                if (y - by0) % 10 < 6 {
+                    img.put_pixel(x, y, Rgb([26, 26, 30]));
+                }
+            }
+        }
+        for y in (by0 + 105)..(by1 - 12) {
+            for x in (mid + 16)..(bx1 - 12) {
+                if (y - by0) % 9 < 5 {
+                    img.put_pixel(x, y, Rgb([26, 26, 30]));
+                }
+            }
+        }
+    } else {
+        // Page B: figure box in upper-right, dense block in lower-left.
+        for y in (by0 + 12)..(by0 + 86) {
+            for x in (mid + 18)..(bx1 - 14) {
+                img.put_pixel(x, y, Rgb([42, 46, 52]));
+            }
+        }
+        for y in (by0 + 100)..(by1 - 10) {
+            for x in (bx0 + 10)..(mid - 18) {
+                if (y - by0) % 8 < 5 {
+                    img.put_pixel(x, y, Rgb([26, 26, 30]));
+                }
+            }
+        }
+    }
+    img
+}
+
+/// Simulates a hand/page sweeping across the viewfinder during a page turn.
+fn make_hand_turning_frame(canvas_w: u32, canvas_h: u32, step: u32) -> RgbImage {
+    let mut img = RgbImage::from_pixel(canvas_w, canvas_h, Rgb([40, 44, 50]));
+    let sweep_x = ((step + 1) * canvas_w / 5).min(canvas_w - 1);
+    for y in 0..canvas_h {
+        for x in 0..sweep_x {
+            img.put_pixel(x, y, Rgb([175, 138, 114]));
+        }
+    }
+    img
+}
+
+fn feed_page_turn_frame(
+    state: &mut PageTurnState,
+    prev_frame: &mut Option<LiveFrameState>,
+    last_captured_fp: &mut Option<PageFingerprint>,
+    frame: &RgbImage,
+    now: u64,
+) -> bool {
+    let w = frame.width();
+    let h = frame.height();
+    let det = detect_live_preview_rgb(
+        frame.as_raw(),
+        w,
+        h,
+        LiveLayoutHint::Spread,
+        prev_frame.as_ref(),
+    )
+    .expect("live preview");
+    *prev_frame = Some(det.frame_state.clone());
+
+    let decision = evaluate_page_turn(
+        state,
+        &PageTurnFrameInput {
+            has_page: !det.pages.is_empty(),
+            guidance: det.guidance,
+            stability: det.stability,
+            scene_change: det.scene_change,
+            now_ms: now,
+            has_previous_capture: last_captured_fp.is_some(),
+        },
+    );
+    *state = decision.next_state;
+
+    match decision.action {
+        PageTurnAction::None => false,
+        PageTurnAction::Capture => {
+            let fp = page_fingerprint_rgb(frame.as_raw(), w, h).expect("fingerprint");
+            *last_captured_fp = Some(fp);
+            *state = page_turn_after_capture(now);
+            *prev_frame = None;
+            true
+        }
+        PageTurnAction::CheckDuplicateThenCapture => {
+            let fp = page_fingerprint_rgb(frame.as_raw(), w, h).expect("fingerprint");
+            let prev_fp = last_captured_fp.as_ref().expect("previous fingerprint");
+            let confirm = confirm_page_turn_capture(state, prev_fp, &fp, now);
+            *state = confirm.next_state;
+            if confirm.should_capture {
+                *last_captured_fp = Some(fp);
+                *prev_frame = None;
+                true
+            } else {
+                false
+            }
+        }
+    }
+}
+
+#[test]
+fn page_turn_trigger_ignores_stationary_jitter_and_captures_only_on_real_new_page() {
+    let w = 320u32;
+    let h = 240u32;
+    let page_a = make_distinct_spread(w, h, 0);
+    let page_b = make_distinct_spread(w, h, 1);
+
+    let mut state = PageTurnState::default();
+    let mut prev_frame: Option<LiveFrameState> = None;
+    let mut last_captured_fp: Option<PageFingerprint> = None;
+    let mut now_ms = 1_000u64;
+    let mut captures = 0u32;
+
+    // Verify Page A vs Page B fingerprints are genuinely distinct (not drowned out by desk border).
+    let fp_a = page_fingerprint_rgb(page_a.as_raw(), w, h).expect("fp a");
+    let fp_b = page_fingerprint_rgb(page_b.as_raw(), w, h).expect("fp b");
+    let ab_cmp = compare_page_fingerprints(&fp_a, &fp_b);
+    assert!(
+        !ab_cmp.is_possible_duplicate,
+        "distinct book spreads on a desk must not match as duplicate (similarity={:.3})",
+        ab_cmp.similarity
+    );
+
+    // 1. Initial steady frames on Page A -> fires exactly 1 initial capture.
+    for _ in 0..6 {
+        now_ms += 140;
+        if feed_page_turn_frame(
+            &mut state,
+            &mut prev_frame,
+            &mut last_captured_fp,
+            &page_a,
+            now_ms,
+        ) {
+            captures += 1;
+        }
+    }
+    assert_eq!(captures, 1, "first stable page must trigger exactly one capture");
+    assert_eq!(state.phase, PageTurnPhase::WaitingForTurn);
+
+    // 2. Stationary camera for ~12 seconds with continuous brightness/contrast/noise jitter
+    //    AND isolated single-frame exposure/focus blips -> must NOT fire any extra captures.
+    for i in 0..85u32 {
+        now_ms += 140;
+        if i == 25 || i == 55 {
+            // Single-frame focus/exposure spike (scene_change = 0.16, 1 frame only).
+            let decision = evaluate_page_turn(
+                &state,
+                &PageTurnFrameInput {
+                    has_page: true,
+                    guidance: LiveGuidance::HoldSteady,
+                    stability: 0.45,
+                    scene_change: 0.16,
+                    now_ms,
+                    has_previous_capture: true,
+                },
+            );
+            state = decision.next_state;
+            assert_eq!(decision.action, PageTurnAction::None);
+            continue;
+        }
+        let jittered = perturb_stationary_frame(&page_a, i);
+        assert!(
+            !feed_page_turn_frame(
+                &mut state,
+                &mut prev_frame,
+                &mut last_captured_fp,
+                &jittered,
+                now_ms
+            ),
+            "stationary scene with jitter must not auto-capture (frame {i})"
+        );
+    }
+    assert_eq!(captures, 1);
+
+    // 3. Hand waves over Page A for >400ms, then settles back on the SAME Page A ->
+    //    pre-capture fingerprint check must suppress capture and return to WaitingForTurn.
+    for step in 0..4u32 {
+        now_ms += 140;
+        let hand = make_hand_turning_frame(w, h, step);
+        assert!(!feed_page_turn_frame(
+            &mut state,
+            &mut prev_frame,
+            &mut last_captured_fp,
+            &hand,
+            now_ms
+        ));
+    }
+    assert_eq!(state.phase, PageTurnPhase::TurnDetected);
+    for _ in 0..8 {
+        now_ms += 140;
+        assert!(
+            !feed_page_turn_frame(
+                &mut state,
+                &mut prev_frame,
+                &mut last_captured_fp,
+                &page_a,
+                now_ms
+            ),
+            "returning to the same page after a hand pass must be suppressed by duplicate check"
+        );
+    }
+    assert_eq!(captures, 1);
+    assert_eq!(state.phase, PageTurnPhase::WaitingForTurn);
+
+    // 4. Real page turn: hand sweeps across for >400ms, then settles on DIFFERENT Page B ->
+    //    must capture exactly ONE new shot, then remain quiet on Page B.
+    for step in 0..4u32 {
+        now_ms += 140;
+        let hand = make_hand_turning_frame(w, h, step);
+        assert!(!feed_page_turn_frame(
+            &mut state,
+            &mut prev_frame,
+            &mut last_captured_fp,
+            &hand,
+            now_ms
+        ));
+    }
+    assert_eq!(state.phase, PageTurnPhase::TurnDetected);
+
+    let mut page_b_captures = 0u32;
+    for i in 0..35u32 {
+        now_ms += 140;
+        let frame = if i < 6 {
+            page_b.clone()
+        } else {
+            perturb_stationary_frame(&page_b, i)
+        };
+        if feed_page_turn_frame(
+            &mut state,
+            &mut prev_frame,
+            &mut last_captured_fp,
+            &frame,
+            now_ms,
+        ) {
+            page_b_captures += 1;
+            captures += 1;
+        }
+    }
+    assert_eq!(
+        page_b_captures, 1,
+        "turning to a different page must trigger exactly one capture"
+    );
+    assert_eq!(captures, 2);
+}
+
+#[test]
+fn page_turn_trigger_requires_sustained_large_motion_above_tuning_thresholds() {
+    let mut state = page_turn_after_capture(1_000);
+    let base_now = 1_000 + tuning::PAGE_TURN_CAPTURE_COOLDOWN_MS + 100;
+
+    // Repeated small scene changes below threshold (AE/AF wobble) never leave WaitingForTurn.
+    for i in 0..10u64 {
+        let dec = evaluate_page_turn(
+            &state,
+            &PageTurnFrameInput {
+                has_page: true,
+                guidance: LiveGuidance::HoldSteady,
+                stability: 0.60,
+                scene_change: tuning::PAGE_TURN_SCENE_CHANGE_THRESHOLD - 0.03,
+                now_ms: base_now + i * 140,
+                has_previous_capture: true,
+            },
+        );
+        state = dec.next_state;
+        assert_eq!(state.phase, PageTurnPhase::WaitingForTurn);
+    }
+
+    // Brief 2-frame occlusion (< PAGE_TURN_MIN_MOTION_FRAMES / MIN_MOTION_MS) resets on calm frame.
+    for i in 0..2u64 {
+        let dec = evaluate_page_turn(
+            &state,
+            &PageTurnFrameInput {
+                has_page: false,
+                guidance: LiveGuidance::NoPage,
+                stability: 0.0,
+                scene_change: 0.40,
+                now_ms: base_now + 2_000 + i * 140,
+                has_previous_capture: true,
+            },
+        );
+        state = dec.next_state;
+        assert_eq!(state.phase, PageTurnPhase::WaitingForTurn);
+    }
+    // Calm frame resets the streak.
+    let calm = evaluate_page_turn(
+        &state,
+        &PageTurnFrameInput {
+            has_page: true,
+            guidance: LiveGuidance::Ready,
+            stability: 0.95,
+            scene_change: 0.02,
+            now_ms: base_now + 2_300,
+            has_previous_capture: true,
+        },
+    );
+    state = calm.next_state;
+    assert_eq!(state.phase, PageTurnPhase::WaitingForTurn);
+    assert_eq!(state.turn_motion_frames, 0);
+    assert_eq!(state.turn_motion_started_ms, None);
+
+    // Sustained large motion for >= PAGE_TURN_MIN_MOTION_MS and >= PAGE_TURN_MIN_MOTION_FRAMES
+    // transitions cleanly into TurnDetected.
+    let start = base_now + 3_000;
+    for i in 0..4u64 {
+        let dec = evaluate_page_turn(
+            &state,
+            &PageTurnFrameInput {
+                has_page: true,
+                guidance: LiveGuidance::HoldSteady,
+                stability: 0.1,
+                scene_change: tuning::PAGE_TURN_SCENE_CHANGE_THRESHOLD + 0.05,
+                now_ms: start + i * 140,
+                has_previous_capture: true,
+            },
+        );
+        state = dec.next_state;
+    }
+    assert_eq!(state.phase, PageTurnPhase::TurnDetected);
 }

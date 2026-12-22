@@ -182,4 +182,73 @@ public enum ScanEngineBridge {
             }
         }
     }
+
+    public static func evaluatePageTurn(stateJson: String?, inputJson: String) -> String {
+        let stateData = stateJson?.data(using: .utf8)
+        let inputData = Data(inputJson.utf8)
+        return inputData.withUnsafeBytes { inputRaw in
+            let inputPtr = inputRaw.bindMemory(to: UInt8.self).baseAddress
+            if let stateData, !stateData.isEmpty {
+                return stateData.withUnsafeBytes { stateRaw in
+                    let statePtr = stateRaw.bindMemory(to: UInt8.self).baseAddress
+                    let buf = ieum_scan_evaluate_page_turn(
+                        statePtr,
+                        stateData.count,
+                        inputPtr,
+                        inputData.count
+                    )
+                    return consumeBuffer(buf)
+                }
+            }
+            let buf = ieum_scan_evaluate_page_turn(nil, 0, inputPtr, inputData.count)
+            return consumeBuffer(buf)
+        }
+    }
+
+    public static func confirmPageTurnCapture(
+        stateJson: String?,
+        lastFpJson: String,
+        currentFpJson: String,
+        nowMs: UInt64
+    ) -> String {
+        let stateData = stateJson?.data(using: .utf8)
+        let lastData = Data(lastFpJson.utf8)
+        let currData = Data(currentFpJson.utf8)
+        return lastData.withUnsafeBytes { lastRaw in
+            currData.withUnsafeBytes { currRaw in
+                let lastPtr = lastRaw.bindMemory(to: UInt8.self).baseAddress
+                let currPtr = currRaw.bindMemory(to: UInt8.self).baseAddress
+                if let stateData, !stateData.isEmpty {
+                    return stateData.withUnsafeBytes { stateRaw in
+                        let statePtr = stateRaw.bindMemory(to: UInt8.self).baseAddress
+                        let buf = ieum_scan_confirm_page_turn_capture(
+                            statePtr,
+                            stateData.count,
+                            lastPtr,
+                            lastData.count,
+                            currPtr,
+                            currData.count,
+                            nowMs
+                        )
+                        return consumeBuffer(buf)
+                    }
+                }
+                let buf = ieum_scan_confirm_page_turn_capture(
+                    nil,
+                    0,
+                    lastPtr,
+                    lastData.count,
+                    currPtr,
+                    currData.count,
+                    nowMs
+                )
+                return consumeBuffer(buf)
+            }
+        }
+    }
+
+    public static func pageTurnAfterCapture(nowMs: UInt64) -> String {
+        let buf = ieum_scan_page_turn_after_capture(nowMs)
+        return consumeBuffer(buf)
+    }
 }
