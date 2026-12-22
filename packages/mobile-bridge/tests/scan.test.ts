@@ -35,24 +35,29 @@ describe('mobile-bridge scan module', () => {
       ocrSupported: true,
       koreanOcrSupported: true,
       usesMlKit: true,
+      hasCamera: true,
     }))
     const cap = await checkScanCapability(client)
     expect(invoke).toHaveBeenCalledWith('mobile_scan_capability', undefined)
     expect(cap.platform).toBe('android')
     expect(cap.usesMlKit).toBe(true)
+    expect(cap.hasCamera).toBe(true)
   })
 
-  it('launches scanner with optional sessionId and maxPages', async () => {
+  it('launches scanner with optional sessionId and no maxPages field', async () => {
     const { client, invoke } = fakeClient(async () => ({
       sessionId: 'sess-1',
       pages: [{ pageId: 'page-001.jpg', width: 1200, height: 1700, thumbBase64: 'AQID' }],
     }))
-    const res = await launchDocumentScanner(client, { sessionId: 'sess-1', maxPages: 20 })
+    const initial = await launchDocumentScanner(client)
+    expect(invoke).toHaveBeenCalledWith('mobile_scan_launch', {})
+    expect(initial.pages).toHaveLength(1)
+
+    const appended = await launchDocumentScanner(client, { sessionId: 'sess-1' })
     expect(invoke).toHaveBeenCalledWith('mobile_scan_launch', {
       sessionId: 'sess-1',
-      maxPages: 20,
     })
-    expect(res.pages).toHaveLength(1)
+    expect(appended.pages).toHaveLength(1)
   })
 
   it('imports image, reads page bytes, runs OCR, and discards session', async () => {

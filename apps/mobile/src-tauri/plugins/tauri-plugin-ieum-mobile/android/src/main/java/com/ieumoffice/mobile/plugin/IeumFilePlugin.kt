@@ -198,6 +198,7 @@ private class HomeDoc(val uri: Uri, val treeUri: Uri, val docId: String, val fla
 @TauriPlugin
 class IeumFilePlugin(private val activity: Activity) : Plugin(activity) {
     private val pendingIntents = ConcurrentLinkedQueue<JSObject>()
+    private val pendingScanShortcutSeq = AtomicLong(0)
     /** Name of the shared text waiting to open (see `queueSharedText`). */
     @Volatile private var pendingTextName: String? = null
     private val incomingBatches = ConcurrentLinkedQueue<JSObject>()
@@ -247,7 +248,10 @@ class IeumFilePlugin(private val activity: Activity) : Plugin(activity) {
         captureIncomingIntent(activity.intent, notifyWebView = false)
         // The page may not exist yet on the first push; repeat while it loads.
         for (delay in longArrayOf(0, 150, 400, 1500, 3000)) {
-            webView.postDelayed({ announcePendingDocument(webView) }, delay)
+            webView.postDelayed({
+                announcePendingDocument(webView)
+                announcePendingShortcut(webView)
+            }, delay)
         }
     }
 
@@ -301,6 +305,25 @@ class IeumFilePlugin(private val activity: Activity) : Plugin(activity) {
                 "window.dispatchEvent(new CustomEvent('ieum:incoming-pending'));",
             null
         )
+    }
+
+    private fun announcePendingShortcut(webView: WebView) {
+        val seq = pendingScanShortcutSeq.get()
+        if (seq <= 0L) return
+        activity.runOnUiThread {
+            webView.evaluateJavascript(
+                "window.__ieumPendingShortcut={action:'scan',seq:$seq};" +
+                    "window.dispatchEvent(new CustomEvent('ieum:shortcut',{detail:{action:'scan',seq:$seq}}));",
+                null
+            )
+        }
+    }
+
+    private fun isScanShortcutIntent(intent: Intent): Boolean {
+        val action = intent.action ?: return false
+        if (action == ACTION_SCAN_SHORTCUT) return true
+        val data = intent.data ?: return false
+        return action == Intent.ACTION_VIEW && data.scheme == "ieumoffice" && data.host == "scan"
     }
 
     private fun isSystemNightMode(config: Configuration = activity.resources.configuration): Boolean =
@@ -476,6 +499,11 @@ class IeumFilePlugin(private val activity: Activity) : Plugin(activity) {
 
     fun captureIncomingIntent(intent: Intent?, notifyWebView: Boolean = false) {
         if (intent == null) return
+        if (isScanShortcutIntent(intent)) {
+            pendingScanShortcutSeq.incrementAndGet()
+            if (notifyWebView) activeWebView?.let { announcePendingShortcut(it) }
+            return
+        }
         val action = intent.action ?: return
         if (action == Intent.ACTION_SEND_MULTIPLE) {
             val uris = streamUris(intent)
@@ -2062,27 +2090,29 @@ class IeumFilePlugin(private val activity: Activity) : Plugin(activity) {
         }
     }
 
-    private companion object {
-        const val LOG_TAG = "IeumFilePlugin"
+    internal companion object {
+        private const val LOG_TAG = "IeumFilePlugin"
 
         /** Answers true when a layer of the page took the Back (SYSTEM_BACK in backStack.tsx). */
-        const val SYSTEM_BACK_SCRIPT =
+        private const val SYSTEM_BACK_SCRIPT =
             "!!(window.__ieumSystemBack && window.__ieumSystemBack())"
 
         /** Received files go to `<cache>/ieum-tmp/home/incoming/<batchId>/` (T6 temp area). */
-        const val INCOMING_DIR = "ieum-tmp/home/incoming"
+        private const val INCOMING_DIR = "ieum-tmp/home/incoming"
+        /** App-icon static shortcut action that opens the scan home screen. */
+        internal const val ACTION_SCAN_SHORTCUT = "com.ieumoffice.mobile.action.SCAN"
         /** Type of shared text; the same value is in `home/mod.rs` and the bridge's `home/index.ts`. */
-        const val SHARED_TEXT_MIME = "application/x-ieum-shared-text"
+        private const val SHARED_TEXT_MIME = "application/x-ieum-shared-text"
 
         /** Plugin-private store for the open picker's last location. */
-        const val OPEN_PICKER_PREFS = "ieum_open_picker"
-        const val PREF_LAST_OPEN_URI = "last_open_document_uri"
+        private const val OPEN_PICKER_PREFS = "ieum_open_picker"
+        private const val PREF_LAST_OPEN_URI = "last_open_document_uri"
 
         /**
          * First-time start location: the root document of the Downloads provider. Tunable; some
          * devices ignore it, and the MIME filter alone still keeps the list to documents.
          */
-        val DOWNLOADS_INITIAL_URI: Uri = DocumentsContract.buildDocumentUri(
+        private val DOWNLOADS_INITIAL_URI: Uri = DocumentsContract.buildDocumentUri(
             "com.android.providers.downloads.documents",
             "downloads",
         )

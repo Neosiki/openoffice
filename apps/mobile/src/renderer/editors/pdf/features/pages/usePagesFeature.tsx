@@ -8,7 +8,17 @@
 import './pages.css'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { Params } from '@genoffice/i18n'
+import {
+  isScanOfflineModelError,
+  recognizeScanDraftPage,
+  renderScanDraftPage,
+} from '@genoffice/mobile-bridge/scan'
+import { Spinner } from '../../../../ds'
+import { useHomeRuntime } from '../../../../home/homeRuntime'
 import type { MobileStringKey } from '../../../../i18n/strings'
+import { useScanEnv } from '../../../../tools/scan/scanEnv'
+import { scanBuildFailureErrorKey } from '../../../../tools/scan/scanOutputActions'
+import { ScanInsertFlow, type ScanInsertReadyPayload } from '../../../../tools/scan/ScanInsertFlow'
 import { shownPageSlots } from '../../edit/shownPages'
 import type { Op, PdfFeatureChrome, PdfFeatureContext, PdfFeaturePage } from '../../edit/types'
 import { ImportSheet, type ImportDraft } from './ImportSheet'
@@ -28,14 +38,20 @@ import {
 } from './pageOps'
 import { PagesSheet } from './PagesSheet'
 import { usePageToolSheets } from '../ink/tools/pageTools'
+import { buildScanInsertPdf, scanInsertTargetSize } from './scanInsertPdf'
 
 export function usePagesFeature(ctx: PdfFeatureContext): PdfFeatureChrome {
   const { model, edits, editing, t, services, pageGeom } = ctx
+  const homeHost = useHomeRuntime()
+  const scanEnv = useScanEnv()
   const [open, setOpen] = useState(false)
+  const [scanOpen, setScanOpen] = useState(false)
   const [picked, setPicked] = useState<ReadonlySet<number>>(() => new Set())
   const [draft, setDraft] = useState<ImportDraft | null>(null)
   const [busy, setBusy] = useState(false)
+  const [scanPreparing, setScanPreparing] = useState(false)
   const pendingOpen = useRef<{ model: typeof model; page: number } | null>(null)
+  const pendingScanDisposeRef = useRef<(() => Promise<void>) | null>(null)
   // async steps (picker, save) check the mode they finish in, not the one they began in
   const editingRef = useRef(editing)
   editingRef.current = editing
@@ -51,11 +67,21 @@ export function usePagesFeature(ctx: PdfFeatureContext): PdfFeatureChrome {
   )
   const writer = fileWriterOf(services)
 
+  const disposePendingScan = useCallback(() => {
+    const fn = pendingScanDisposeRef.current
+    pendingScanDisposeRef.current = null
+    if (fn) void fn().catch(() => undefined)
+  }, [])
+
   useEffect(() => {
     if (editing) return
     setOpen(false)
+    setScanOpen(false)
+    setScanPreparing(false)
     setDraft(null)
-  }, [editing])
+    disposePendingScan()
+  }, [disposePendingScan, editing])
+  useEffect(() => () => disposePendingScan(), [disposePendingScan])
   // another document model (after a save or an import): the old picks mean nothing
   useEffect(() => setPicked(new Set()), [model])
   useEffect(() => {
@@ -147,6 +173,7 @@ export function usePagesFeature(ctx: PdfFeatureContext): PdfFeatureChrome {
     const anchor = last === undefined ? null : { page: last, number: visible.indexOf(last) + 1 }
     setOpen(false)
     setDraft({
+      kind: 'pdf',
       other,
       pageCount: check.pageCount,
       place: anchor ? { kind: 'after', page: anchor.page } : { kind: 'end' },
@@ -154,16 +181,122 @@ export function usePagesFeature(ctx: PdfFeatureContext): PdfFeatureChrome {
     })
   }
 
+  const startScanInsert = () => {
+    if (!editingRef.current || !writer || !homeHost || busy) return
+    const reason = importBlockReason(services.getModel(), services.getSession())
+    if (reason) {
+      say(reason, undefined, 'error')
+      return
+    }
+    setOpen(false)
+    setScanOpen(true)
+  }
+
+  const handleScanInsertReady = (payload: ScanInsertReadyPayload) => {
+    setScanOpen(false)
+    const readableCount = payload.draft.pages.filter((p) => !p.damaged).length
+    if (!editingRef.current || readableCount === 0) {
+      void payload.disposeTempDraft().catch(() => undefined)
+      return
+    }
+    disposePendingScan()
+    pendingScanDisposeRef.current = payload.disposeTempDraft
+    const last = selected[selected.length - 1]
+    const anchor = last === undefined ? null : { page: last, number: visible.indexOf(last) + 1 }
+    setDraft({
+      kind: 'scan',
+      scan: payload,
+      pageCount: readableCount,
+      place: anchor ? { kind: 'after', page: anchor.page } : { kind: 'end' },
+      anchor,
+    })
+  }
+
+  const cancelImport = () => {
+    setDraft(null)
+    disposePendingScan()
+  }
+
   const confirmImport = async () => {
     const current = draft
     setDraft(null)
-    if (!current || !writer || !editingRef.current) return
+    if (!current || !writer || !editingRef.current) {
+      disposePendingScan()
+      return
+    }
     setBusy(true)
+    if (current.kind === 'scan') setScanPreparing(true)
     try {
+      let otherBytes = current.other
+      if (current.kind === 'scan' && current.scan) {
+        const scanPayload = current.scan
+        pendingScanDisposeRef.current = null
+        try {
+          if (!homeHost) {
+            say('scanInsertFailed', undefined, 'error')
+            return
+          }
+          const curModel = services.getModel()
+          const curEdits = services.getEdits()
+          const curVisible = visiblePages(curEdits, curModel.pages.length)
+          const targetSize = scanInsertTargetSize(
+            curEdits,
+            curModel.pages.length,
+            pageGeom,
+            curVisible,
+            current.place,
+          )
+          const renderFn =
+            scanEnv.renderDraftPage ??
+            ((h, did, pid, q) => renderScanDraftPage(h.client, did, pid, q))
+          const recognizeFn =
+            scanEnv.recognizeDraftPage ??
+            ((h, did, pid, langs) => recognizeScanDraftPage(h.client, did, pid, langs))
+
+          const built = await buildScanInsertPdf({
+            pages: scanPayload.draft.pages,
+            targetSize,
+            ocrEnabled: scanPayload.ocrEnabled,
+            preferredLangs: scanPayload.preferredLangs,
+            readPageBytes: async (page) => {
+              const rendered = await renderFn(
+                homeHost,
+                scanPayload.draft.id,
+                page.id,
+                scanPayload.quality,
+              )
+              return rendered.bytes
+            },
+            recognizePage: async (page, langs) => {
+              const res = await recognizeFn(homeHost, scanPayload.draft.id, page.id, langs)
+              return res.lines
+            },
+            bakePdfText: (pdfBytes, inserts) =>
+              services.engine().applyEdits(pdfBytes, {
+                path: '',
+                markups: [],
+                drawings: [],
+                formValues: [],
+                stamps: [],
+                textInserts: inserts,
+              }),
+            isOfflineOcrError: isScanOfflineModelError,
+          })
+          if (!built.ok) {
+            say(scanBuildFailureErrorKey(built.reason, 'scanInsertFailed'), undefined, 'error')
+            return
+          }
+          otherBytes = built.bytes
+        } finally {
+          await scanPayload.disposeTempDraft().catch(() => undefined)
+        }
+      }
+
+      if (!otherBytes || !editingRef.current) return
       const { outcome, count } = await runPdfImport({
         services,
         write: writer,
-        other: current.other,
+        other: otherBytes,
         place: current.place,
       })
       if (outcome === 'done') {
@@ -177,6 +310,7 @@ export function usePagesFeature(ctx: PdfFeatureContext): PdfFeatureChrome {
       }
       // a failed save or write already told the person why
     } finally {
+      setScanPreparing(false)
       setBusy(false)
     }
   }
@@ -253,16 +387,35 @@ export function usePagesFeature(ctx: PdfFeatureContext): PdfFeatureChrome {
           onMove={onMove}
           onBlank={onBlank}
           onImport={writer ? () => void startImport() : null}
+          onScanInsert={writer && homeHost ? startScanInsert : null}
           extraActions={pageTools.actions}
         />
         {pageTools.sheets}
         <ImportSheet
           draft={editing ? draft : null}
           t={t}
+          busy={busy}
           onPlace={(place: ImportPlace) => setDraft((prev) => (prev ? { ...prev, place } : prev))}
           onConfirm={() => void confirmImport()}
-          onCancel={() => setDraft(null)}
+          onCancel={cancelImport}
         />
+        {scanOpen && editing && homeHost ? (
+          <ScanInsertFlow
+            host={homeHost}
+            onClose={() => setScanOpen(false)}
+            onInsertReady={handleScanInsertReady}
+          />
+        ) : null}
+        {scanPreparing && editing ? (
+          <div
+            className="m-pdf-pages-scan-preparing"
+            role="status"
+            data-testid="pdf-pages-scan-preparing"
+          >
+            <Spinner label={t('scanInsertPreparing')} immediate />
+            <p className="m-pdf-pages-scan-preparing-text">{t('scanInsertPreparing')}</p>
+          </div>
+        ) : null}
       </>
     ),
   }

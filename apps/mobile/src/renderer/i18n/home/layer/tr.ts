@@ -22,9 +22,9 @@ export const tr = {
   homeAccessFoldersBody: 'Klasörler sekmesinde yalnızca bağladığınız klasörler görünür.',
   homeAccessCamera: 'Kamera',
   homeAccessCameraAndroid:
-    'Android’de Google’ın belge tarayıcısı kamerayı kendi ekranında kullanır. GenOffice kamera izni istemez.',
+    '[Belge] ile tararken Google’ın tarayıcısı kamerayı kendi ekranında kullanır. [Kitap] seçeneğini ilk kez kullandığınızda GenOffice kamera izni ister. Çekilen fotoğraflar cihazınızdan dışarı çıkmaz.',
   homeAccessCameraIos:
-    'iOS’te Apple’ın belge tarayıcısı kamerayı kullanır. iOS ilk taramada izin isteyebilir.',
+    'Belge tararken kamera kullanılır. iOS ilk taramada kamera izni isteyebilir. Çekilen fotoğraflar cihazınızdan dışarı çıkmaz.',
   homeAccessCameraBody: 'Belge tararken kamera kullanılır.',
   homeAccessInternetBody:
     'AI kullandığınızda veya çevrimiçi içerik barındıran bir HTML dosyası açtığınızda uygulama internete bağlanır. Ayrıca uygulama mağazasına yeni sürüm olup olmadığını sorar; bunu Ayarlar’dan kapatabilirsiniz.',

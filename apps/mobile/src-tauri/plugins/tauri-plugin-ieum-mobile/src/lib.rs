@@ -40,8 +40,8 @@ mod mobile_bridge {
         BeginRecording, NativeRecorderBridge, RecorderRefusal, RecorderRequest, RecorderState,
     };
     use crate::scan::{
-        NativeOcrLine, NativeScanBridge, NativeScanError, NativeScanErrorKind, ScanCapability,
-        ScannedPageFile,
+        BookCameraLaunchOutcome, BookCameraLaunchRequest, BookCameraSettings, NativeOcrLine,
+        NativeScanBridge, NativeScanError, NativeScanErrorKind, ScanCapability, ScannedPageFile,
     };
     use crate::transcribe::{
         FetchModels, HearNote, HearRefusal, HearingState, NativeHearingBridge,
@@ -831,8 +831,6 @@ mod mobile_bridge {
     struct LaunchScannerArgs<'a> {
         dest_dir: &'a str,
         start_index: u32,
-        #[serde(skip_serializing_if = "Option::is_none")]
-        max_pages: Option<u32>,
     }
 
     #[derive(Deserialize)]
@@ -854,6 +852,23 @@ mod mobile_bridge {
     struct RecognizeTextResp {
         #[serde(default)]
         lines: Vec<NativeOcrLine>,
+    }
+
+    #[derive(Serialize)]
+    #[serde(rename_all = "camelCase")]
+    struct LaunchBookCameraArgs<'a> {
+        draft_id: &'a str,
+        incoming_dir: &'a str,
+        settings: &'a BookCameraSettings,
+    }
+
+    #[derive(Deserialize)]
+    #[serde(rename_all = "camelCase")]
+    struct LaunchBookCameraResp {
+        #[serde(default)]
+        captured_count: u32,
+        #[serde(default)]
+        cancelled: bool,
     }
 
     fn map_scan_invoke_err(err: impl std::fmt::Display) -> NativeScanError {
@@ -895,7 +910,6 @@ mod mobile_bridge {
             &self,
             dest_dir: &Path,
             start_index: u32,
-            max_pages: Option<u32>,
         ) -> Result<Vec<ScannedPageFile>, NativeScanError> {
             let dest_dir = dest_dir.to_str().ok_or_else(|| {
                 NativeScanError::new(NativeScanErrorKind::IoError, "non-UTF-8 scan directory path")
@@ -907,7 +921,6 @@ mod mobile_bridge {
                     LaunchScannerArgs {
                         dest_dir,
                         start_index,
-                        max_pages,
                     },
                 )
                 .map_err(map_scan_invoke_err)?;
@@ -933,6 +946,33 @@ mod mobile_bridge {
                 )
                 .map_err(map_scan_invoke_err)?;
             Ok(resp.lines)
+        }
+
+        fn launch_book_camera(
+            &self,
+            request: &BookCameraLaunchRequest,
+        ) -> Result<BookCameraLaunchOutcome, NativeScanError> {
+            let incoming_dir = request.incoming_dir.to_str().ok_or_else(|| {
+                NativeScanError::new(
+                    NativeScanErrorKind::IoError,
+                    "non-UTF-8 book camera incoming directory path",
+                )
+            })?;
+            let resp: LaunchBookCameraResp = self
+                .handle
+                .run_mobile_plugin(
+                    "launchBookCamera",
+                    LaunchBookCameraArgs {
+                        draft_id: &request.draft_id,
+                        incoming_dir,
+                        settings: &request.settings,
+                    },
+                )
+                .map_err(map_scan_invoke_err)?;
+            Ok(BookCameraLaunchOutcome {
+                captured_count: resp.captured_count,
+                cancelled: resp.cancelled,
+            })
         }
     }
 

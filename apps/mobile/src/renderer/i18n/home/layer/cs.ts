@@ -22,9 +22,9 @@ export const cs = {
   homeAccessFoldersBody: 'Karta Složky zobrazuje pouze složky, které připojíte.',
   homeAccessCamera: 'Fotoaparát',
   homeAccessCameraAndroid:
-    'V Androidu používá skener dokumentů od Googlu fotoaparát na vlastní obrazovce. GenOffice o přístup k fotoaparátu nežádá.',
+    'Při skenování pomocí [Dokument] používá skener od Googlu fotoaparát na vlastní obrazovce. Při prvním použití [Kniha] požádá GenOffice o oprávnění k fotoaparátu. Pořízené snímky neopouštějí vaše zařízení.',
   homeAccessCameraIos:
-    'V iOS používá skener dokumentů od Applu fotoaparát. Při prvním skenování vás iOS může požádat o povolení.',
+    'Fotoaparát se používá při skenování dokumentů. Při prvním skenování vás iOS může požádat o povolení přístupu k fotoaparátu. Pořízené snímky neopouštějí vaše zařízení.',
   homeAccessCameraBody: 'Fotoaparát se používá při skenování dokumentů.',
   homeAccessInternetBody:
     'Aplikace se připojuje k internetu, když používáte AI nebo otevřete HTML s online obsahem. Také se ptá obchodu s aplikacemi na novou verzi; to lze vypnout v nastavení.',

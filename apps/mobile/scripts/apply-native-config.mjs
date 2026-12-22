@@ -175,6 +175,24 @@ function applyV2TestLabel(androidAppDir, enabled) {
     mkdirSync(valuesDir, { recursive: true })
     writeFileSync(join(valuesDir, 'strings.xml'), V2_TEST_STRINGS, 'utf8')
   }
+  // Keep static app-icon shortcuts pointing at the side-by-side v2 test applicationId
+  // while leaving android:targetClass on the unchanged com.ieumoffice.mobile.plugin trampoline.
+  const shortcutsSrc = join(NATIVE_CONFIG, 'android', 'res', 'xml', 'ieum_shortcuts.xml')
+  if (existsSync(shortcutsSrc)) {
+    const overlayXmlDir = join(overlayDir, 'res', 'xml')
+    mkdirSync(overlayXmlDir, { recursive: true })
+    const rawShortcuts = readFileSync(shortcutsSrc, 'utf8')
+    const v2Shortcuts = rawShortcuts.replace(
+      /android:targetPackage="com\.ieumoffice\.mobile"/g,
+      'android:targetPackage="com.ieumoffice.mobile.v2test"',
+    )
+    if (v2Shortcuts === rawShortcuts) {
+      throw new Error(
+        'Could not rewrite android:targetPackage in ieum_shortcuts.xml for the v2 test app.',
+      )
+    }
+    writeFileSync(join(overlayXmlDir, 'ieum_shortcuts.xml'), v2Shortcuts, 'utf8')
+  }
 }
 
 // Keep all app data out of cloud backup and device-to-device transfer. The two rule files ship
@@ -244,6 +262,8 @@ export function applyAndroidConfig(genRoot = GEN_DIR) {
     join(NATIVE_CONFIG, 'android', 'intent-filters-fragment.xml'),
     'utf8',
   )
+  const shortcutsPath = join(NATIVE_CONFIG, 'android', 'shortcuts-fragment.xml')
+  const shortcutsBlock = existsSync(shortcutsPath) ? readFileSync(shortcutsPath, 'utf8') : null
 
   let manifest = readFileSync(manifestPath, 'utf8')
   manifest = replaceOrInsertBlock(
@@ -253,6 +273,15 @@ export function applyAndroidConfig(genRoot = GEN_DIR) {
     intentBlock,
     /<\/activity>/,
   )
+  if (shortcutsBlock) {
+    manifest = replaceOrInsertBlock(
+      manifest,
+      '<!-- IEUM_MOBILE_SHORTCUTS_START -->',
+      '<!-- IEUM_MOBILE_SHORTCUTS_END -->',
+      shortcutsBlock,
+      /<\/activity>/,
+    )
+  }
   // Strip any template-generated FileProvider outside our managed markers so AndroidManifest.xml
   // does not declare two FileProvider entries with the same authority.
   const startMarker = '<!-- IEUM_MOBILE_NATIVE_CONFIG_START -->'

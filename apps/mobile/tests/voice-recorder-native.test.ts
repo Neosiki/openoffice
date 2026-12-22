@@ -59,7 +59,9 @@ describe('voice notes in the Android project', () => {
     const res = join(ANDROID, 'src/main/res')
     const english = names(read(res, 'values/ieum_voice.xml'))
     expect(english.length).toBeGreaterThan(30)
-    for (const dir of readdirSync(res).filter((d) => d.startsWith('values-'))) {
+    // values-night holds the dark colors of the book camera, not a language.
+    const languages = readdirSync(res).filter((d) => /^values-(?!night$)/.test(d))
+    for (const dir of languages) {
       expect(names(read(res, dir, 'ieum_voice.xml')), dir).toEqual(english)
     }
   })
@@ -173,19 +175,61 @@ describe('voice notes in the iPhone project', () => {
   }
 
   /**
-   * What the app in the App Store had before there were voice notes: the same script and files at
-   * `61fb23859` of `main`, on the same empty project. Whoever changes one of them for another
-   * reason takes the new hash after a look that no microphone is in it.
+   * What the app has without voice notes, on an empty project: what the App Store had at `61fb23859`
+   * of `main`, and since then the book camera's texts in every language. Whoever changes one of them
+   * for another reason takes the new hash after a look that no microphone is in it.
    */
   const TODAY = {
     'apple/ieumoffice-mobile_iOS/IeumOfficeMobile.entitlements':
       '66daadcb1b7f6084a84f60192e8b36d118f90076bf69e67a37565c21ad6f1ed2',
     'apple/ieumoffice-mobile_iOS/Info.plist':
-      '45cd245407c870dd1aeed8a49caf456bee2d42eaadc1e28f673dead996825bb5',
+      'a9c7f000d4e80674b0695eefeb2136a60c9cdf55db8c48880053d45ea5b12c2d',
     'apple/ieumoffice-mobile_iOS/PrivacyInfo.xcprivacy':
-      'd93cec3da746f5254a19248577b73e4bb348ba8ee7bba29657215fa47dca3eb1',
+      '732cafe1763591c57de7b646f211088695ca61e567ba810d715e4c51830ed7b2',
+    'apple/ieumoffice-mobile_iOS/ar.lproj/InfoPlist.strings':
+      '78df315080703730647872b7ebb16f665106fe283165f71a7fd27fb3bb5030b9',
+    'apple/ieumoffice-mobile_iOS/cs.lproj/InfoPlist.strings':
+      'd8add0c0b7389d803bdd992da82ab654d4e96225e6e46b4e8f93af658fdc2317',
+    'apple/ieumoffice-mobile_iOS/de.lproj/InfoPlist.strings':
+      '8c5c26603a6a0b2b0c72c5e8ac0eeab5c1d96f71dcf1be97c5dbbee02e644fb4',
+    'apple/ieumoffice-mobile_iOS/en.lproj/InfoPlist.strings':
+      '62fb901d91bbe2548b1775d94c68e78b3b433f62e23d898df809990fab388f31',
+    'apple/ieumoffice-mobile_iOS/es.lproj/InfoPlist.strings':
+      'c59356d2cc4b6b9d82475911d8c5bb07fec4fa4dac828f5381578973a0161825',
+    'apple/ieumoffice-mobile_iOS/fr.lproj/InfoPlist.strings':
+      '8329d79a5e057efa987884b3019d2322f0d4ff35612b529ed2c9a30b43d6cae6',
+    'apple/ieumoffice-mobile_iOS/he.lproj/InfoPlist.strings':
+      '7ea7d0997f7e9349e2fe247587bb1f653b6ab2054edc6e2f53e7d71ff8dde1d0',
+    'apple/ieumoffice-mobile_iOS/hi.lproj/InfoPlist.strings':
+      '92c03ee5488728726bcd1f346ec15605f21f7cef627022e4f7ee137a46d91511',
+    'apple/ieumoffice-mobile_iOS/id.lproj/InfoPlist.strings':
+      '9ce210e7cef9a1ce90374d9fd31da98ea16ec965f06e4db70ee5a7609be5ece8',
+    'apple/ieumoffice-mobile_iOS/it.lproj/InfoPlist.strings':
+      'de36f7a3578f41f93d3c4bd2c7a8a15ed8aeb12678cd1c5b705bba21ad094182',
+    'apple/ieumoffice-mobile_iOS/ja.lproj/InfoPlist.strings':
+      '470dd463a5fecfb958c16aceae6bea683a7768561f2104adf055fb9bbdbcfd9d',
     'apple/ieumoffice-mobile_iOS/ko.lproj/InfoPlist.strings':
-      'b8d7c112123172d1d55041dfa756f11e4a1be6b6be405f0da41adf002d7ed35e',
+      'd508f32a62d9b6f2d5afe139a3ea28c7fd9c323e4b0bb03f7722b9a52f04c53e',
+    'apple/ieumoffice-mobile_iOS/ms.lproj/InfoPlist.strings':
+      '0e188dedf01da21f3ae0084cb8829484e06cef6f3b55ded74a9bd08f5c5a387c',
+    'apple/ieumoffice-mobile_iOS/nl.lproj/InfoPlist.strings':
+      'b22c49a49c8b1d917dff168bb8581e3f37ec404f063ed0a9b14e450510b3a534',
+    'apple/ieumoffice-mobile_iOS/pl.lproj/InfoPlist.strings':
+      '006e8a1b7b89c89d01f0d6bf641ee9d691f5f6d4ba24b946e024ff4eb19b149f',
+    'apple/ieumoffice-mobile_iOS/pt.lproj/InfoPlist.strings':
+      '6228b824cdf8bc74e52fe374a6c232e8f5ff8fc439c00d3447b5ed15a21c1587',
+    'apple/ieumoffice-mobile_iOS/ru.lproj/InfoPlist.strings':
+      'be297fe9a111399abf856229238bed8d945403d80c7e1b77319158405b6cc905',
+    'apple/ieumoffice-mobile_iOS/th.lproj/InfoPlist.strings':
+      'e7b7f5252536bc692d5c4c88b7b6015dff7cf800b559be8ca716a1abc818d139',
+    'apple/ieumoffice-mobile_iOS/tr.lproj/InfoPlist.strings':
+      'fd38b09e2857bd3b5ccd354d8e972ff47dc7da8cdfdd308d86824ad62635c991',
+    'apple/ieumoffice-mobile_iOS/vi.lproj/InfoPlist.strings':
+      '62b38aea42e30803cc3cbc390145cc8f475ec0042d2083fce39c7f7dd2c4115c',
+    'apple/ieumoffice-mobile_iOS/zh-Hans.lproj/InfoPlist.strings':
+      '860d05096346c70eb4e4e85ba70425f9645d0822354a00173a22a24e7f2f41b7',
+    'apple/ieumoffice-mobile_iOS/zh-Hant.lproj/InfoPlist.strings':
+      '39a8dd6738c70fdf129c4737ff18a6b609c394836929f08d777e8a186f18513c',
   }
 
   it('changes nothing in a build without them', () => {

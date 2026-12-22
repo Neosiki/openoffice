@@ -27,6 +27,8 @@ export const es = {
   pdfToolsDescRotate: pc.descRotate,
   pdfToolsToolBlankPages: pc.toolBlankPages,
   pdfToolsDescBlankPages: pc.descBlankPages,
+  pdfToolsToolOcr: pc.toolOcr,
+  pdfToolsDescOcr: pc.descOcr,
   pdfToolsToolImagesToPdf: pc.toolImagesToPdf,
   pdfToolsDescImagesToPdf: pc.descImagesToPdf,
   pdfToolsToolToText: pc.toolToText,
@@ -172,6 +174,8 @@ export const es = {
   pdfToolsOptBackgroundPage: pc.optBackgroundPage,
   pdfToolsOptApplyPages: pc.optApplyPages,
   pdfToolsNoteOverlay: pc.noteOverlay,
+  pdfToolsOptReocrExisting: pc.optReocrExisting,
+  pdfToolsErrNoOcrChanges: pc.errNoOcrChanges,
   // Blank-page review (PC text)
   pdfToolsFindBlank: pc.findBlank,
   pdfToolsFindingBlank: pc.findingBlank,
@@ -194,8 +198,15 @@ export const es = {
   // Result sheet (PC text)
   pdfToolsDoneOne: pc.doneOne,
   pdfToolsDoneMany: pc.doneMany,
+  pdfToolsDoneOcr: pc.doneOcr,
   pdfToolsClose: pc.close,
   // Mobile-only text
+  pdfToolsOcrOffline:
+    'Se necesita conexión a Internet una primera vez para descargar el modelo de reconocimiento de texto.',
+  pdfToolsOcrMlKitDeclined:
+    'No se puede usar esta herramienta sin aceptar el aviso de Google ML Kit.',
+  pdfToolsOcrUnavailable:
+    'El reconocimiento de texto en el dispositivo no está disponible en este dispositivo.',
   pdfToolsDeviceNote: 'Estas herramientas trabajan solo en este dispositivo y no usan IA.',
   pdfToolsEditCard: 'Editar, firmar',
   pdfToolsEditCardDesc: 'Abre el PDF en el editor de PDF para modificarlo o firmarlo',

@@ -11,6 +11,7 @@ on:
       - 'apps/mobile/**'
       - 'packages/mobile-bridge/**'
       - 'packages/hwp5-wasm/**'
+      - 'packages/scan-engine/**'
       - 'packages/ai-provider/**'
       - 'packages/agent-core/**'
       - 'packages/i18n/**'
@@ -27,6 +28,7 @@ on:
       - 'apps/mobile/**'
       - 'packages/mobile-bridge/**'
       - 'packages/hwp5-wasm/**'
+      - 'packages/scan-engine/**'
       - 'packages/ai-provider/**'
       - 'packages/agent-core/**'
       - 'packages/i18n/**'
@@ -86,12 +88,14 @@ jobs:
         uses: dtolnay/rust-toolchain@4cda84d5c5c54efe2404f9d843567869ab1699d4 # stable branch, 2026-07
         with:
           toolchain: stable
+          targets: wasm32-unknown-unknown
 
       - name: Cache cargo (mobile)
         uses: Swatinem/rust-cache@c19371144df3bb44fab255c43d04cbc2ab54d1c4 # v2.9.1
         with:
           workspaces: |
             apps/mobile/src-tauri
+            packages/scan-engine
             apps/mobile/src-tauri/plugins/tauri-plugin-ieum-mobile/voice
             apps/mobile/src-tauri/plugins/tauri-plugin-ieum-mobile/hear
 
@@ -103,6 +107,12 @@ jobs:
         with:
           command: check licenses
           manifest-path: apps/mobile/src-tauri/Cargo.toml
+
+      - name: Check Rust dependency licenses (scan-engine)
+        uses: EmbarkStudios/cargo-deny-action@3c6349835b2b7b196a839186cb8b78e02f7b5f25 # v2.1.1
+        with:
+          command: check licenses
+          manifest-path: packages/scan-engine/Cargo.toml
 
       # The recorder and the transcriber of voice notes are built apart from the app, so the checks
       # above and below do not see them.
@@ -132,6 +142,11 @@ jobs:
 
       - name: Run Rust mobile backend tests
         run: cargo test --manifest-path apps/mobile/src-tauri/Cargo.toml
+
+      - name: Run Rust scan-engine tests and wasm32 check
+        run: |
+          cargo test --manifest-path packages/scan-engine/Cargo.toml
+          cargo check --manifest-path packages/scan-engine/Cargo.toml --target wasm32-unknown-unknown
 
       - name: Run the tests of the mobile plugin, the voice recorder and the voice transcriber
         working-directory: apps/mobile/src-tauri

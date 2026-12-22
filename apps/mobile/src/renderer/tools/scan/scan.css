@@ -149,19 +149,6 @@
   width: 100%;
   height: 100%;
   object-fit: contain;
-  transition: transform var(--m-motion-fast);
-}
-
-.scan-thumb-img[data-rot='90'] {
-  transform: rotate(90deg);
-}
-
-.scan-thumb-img[data-rot='180'] {
-  transform: rotate(180deg);
-}
-
-.scan-thumb-img[data-rot='270'] {
-  transform: rotate(270deg);
 }
 
 .scan-thumb-placeholder {

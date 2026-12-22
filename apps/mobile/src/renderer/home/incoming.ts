@@ -169,12 +169,65 @@ export function receiveIncomingDocument(
   return receiving
 }
 
+/** App icon shortcut / quick action names delivered by native launch handlers. */
+export type IncomingShortcutAction = 'scan'
+
+let lastHandledShortcutSeq = 0
+
+function readWindowPendingShortcut(): { action: IncomingShortcutAction; seq: number } | null {
+  if (typeof window === 'undefined') return null
+  const raw = (window as { __ieumPendingShortcut?: unknown }).__ieumPendingShortcut
+  if (!raw || typeof raw !== 'object') return null
+  const record = raw as Record<string, unknown>
+  if (record.action !== 'scan') return null
+  const seq = typeof record.seq === 'number' && Number.isFinite(record.seq) ? record.seq : 0
+  if (seq <= 0 || seq <= lastHandledShortcutSeq) return null
+  return { action: 'scan', seq }
+}
+
+/** Takes and marks handled any waiting app-icon shortcut action, deduplicated by sequence id. */
+export function takePendingShortcut(): IncomingShortcutAction | null {
+  const pending = readWindowPendingShortcut()
+  if (!pending) return null
+  lastHandledShortcutSeq = pending.seq
+  if (typeof window !== 'undefined') {
+    delete (window as { __ieumPendingShortcut?: unknown }).__ieumPendingShortcut
+  }
+  return pending.action
+}
+
+/** Calls `listener` whenever native code announces an app-icon shortcut launch. */
+export function subscribeIncomingShortcut(listener: () => void): () => void {
+  if (typeof window === 'undefined') return () => {}
+  const onShortcut = (event: Event) => {
+    const detail = (event as CustomEvent<unknown>).detail
+    if (detail && typeof detail === 'object') {
+      const record = detail as Record<string, unknown>
+      if (record.action === 'scan' && typeof record.seq === 'number') {
+        ;(window as { __ieumPendingShortcut?: unknown }).__ieumPendingShortcut = {
+          action: 'scan',
+          seq: record.seq,
+        }
+      }
+    }
+    listener()
+  }
+  window.addEventListener('ieum:shortcut', onShortcut)
+  return () => {
+    window.removeEventListener('ieum:shortcut', onShortcut)
+  }
+}
+
 /** Tests only: drops queued batches and forgets the start-up take. */
 export function resetIncomingForTest(): void {
   batches.length = 0
   texts.length = 0
   startup = 'pending'
   openingName = null
+  lastHandledShortcutSeq = 0
   receiving = Promise.resolve()
-  delete (window as { __ieumIncomingPending?: unknown }).__ieumIncomingPending
+  if (typeof window !== 'undefined') {
+    delete (window as { __ieumIncomingPending?: unknown }).__ieumIncomingPending
+    delete (window as { __ieumPendingShortcut?: unknown }).__ieumPendingShortcut
+  }
 }

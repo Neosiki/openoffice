@@ -390,8 +390,8 @@ describe('iOS localized name wiring', () => {
     const without = languages()
     vi.stubEnv('IEUM_IOS_VOICE_TEST', '1')
     applyIosConfig(tmp)
-    // English stands in the Info.plist itself.
-    expect(languages()).toHaveLength(21)
+    // English has the scan strings; its microphone reason stands in the Info.plist itself.
+    expect(languages()).toHaveLength(22)
     const pbx = readFileSync(pbxPath, 'utf8')
     applyIosConfig(tmp)
     expect(readFileSync(pbxPath, 'utf8')).toBe(pbx)

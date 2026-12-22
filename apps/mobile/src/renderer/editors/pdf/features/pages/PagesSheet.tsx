@@ -18,6 +18,7 @@ import {
   IconPagesImport,
   IconPagesLater,
   IconPagesRotate,
+  IconPagesScanInsert,
 } from './icons'
 import { pageDisplaySize } from './pageOps'
 import { PageThumb } from './PageThumb'
@@ -50,6 +51,8 @@ export interface PagesSheetProps {
   readonly onBlank: (side: 'before' | 'after') => void
   /** Null when the frame cannot write pages into the file (the entry is left out). */
   readonly onImport: (() => void) | null
+  /** Null when scan-to-insert is unavailable (no file writer or home runtime). */
+  readonly onScanInsert?: (() => void) | null
   /** More actions after the page actions (the handwriting tools' margin and note page). */
   readonly extraActions?: readonly PagesSheetExtraAction[]
 }
@@ -300,6 +303,15 @@ export function PagesSheet(props: PagesSheetProps) {
               disabled={busy}
               onPress={props.onImport}
               testId="pdf-pages-import"
+            />
+          ) : null}
+          {props.onScanInsert ? (
+            <Action
+              label={t('scanInsertEntry')}
+              icon={<IconPagesScanInsert size={iconPx('m')} />}
+              disabled={busy}
+              onPress={props.onScanInsert}
+              testId="pdf-pages-scan-insert"
             />
           ) : null}
           {props.extraActions?.map((action) => (

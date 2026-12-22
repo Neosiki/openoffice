@@ -22,9 +22,15 @@ let package = Package(
     ],
     targets: [
         .target(
+            name: "CIeumScanEngine",
+            path: "CSources/CIeumScanEngine",
+            publicHeadersPath: "include"
+        ),
+        .target(
             name: "tauri-plugin-ieum-mobile",
             dependencies: [
                 .byName(name: "Tauri"),
+                "CIeumScanEngine",
             ] + (voice ? [.byName(name: "IeumVoice")] : []),
             path: "Sources",
             swiftSettings: voice ? [.define("IEUM_VOICE")] : []

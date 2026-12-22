@@ -8,7 +8,6 @@ import VisionKit
 struct LaunchScannerArgs: Decodable {
     let destDir: String
     let startIndex: Int
-    let maxPages: Int?
 }
 
 struct RecognizeTextArgs: Decodable {
@@ -31,10 +30,10 @@ public final class IeumScanPlugin: Plugin, VNDocumentCameraViewControllerDelegat
     private var pendingInvoke: Invoke?
     private var pendingDestDir: String?
     private var pendingStartIndex: Int = 1
-    private var pendingMaxPages: Int?
 
     @objc public func checkCapability(_ invoke: Invoke) {
         let auth = AVCaptureDevice.authorizationStatus(for: .video)
+        let hasCamera = AVCaptureDevice.default(for: .video) != nil
         let cameraSupported = VNDocumentCameraViewController.isSupported
         var unavailableReason: String? = nil
         if auth == .denied || auth == .restricted {
@@ -56,6 +55,7 @@ public final class IeumScanPlugin: Plugin, VNDocumentCameraViewControllerDelegat
             "ocrSupported": true,
             "koreanOcrSupported": koreanSupported,
             "usesMlKit": false,
+            "hasCamera": hasCamera,
         ]
         if let reason = unavailableReason {
             payload["unavailableReason"] = reason
@@ -119,7 +119,6 @@ public final class IeumScanPlugin: Plugin, VNDocumentCameraViewControllerDelegat
             self.pendingInvoke = invoke
             self.pendingDestDir = args.destDir
             self.pendingStartIndex = max(1, args.startIndex)
-            self.pendingMaxPages = args.maxPages
 
             let controller = VNDocumentCameraViewController()
             controller.delegate = self
@@ -155,12 +154,11 @@ public final class IeumScanPlugin: Plugin, VNDocumentCameraViewControllerDelegat
     ) {
         let destDir = pendingDestDir ?? ""
         let startIndex = pendingStartIndex
-        let maxPages = pendingMaxPages
         let invoke = takePendingInvoke()
 
         controller.dismiss(animated: true) {
             guard let invoke else { return }
-            let count = min(scan.pageCount, maxPages ?? scan.pageCount)
+            let count = scan.pageCount
             guard count > 0 else {
                 invoke.reject("USER_CANCELLED: no pages scanned")
                 return
@@ -284,8 +282,66 @@ public final class IeumScanPlugin: Plugin, VNDocumentCameraViewControllerDelegat
         pendingInvoke = nil
         pendingDestDir = nil
         pendingStartIndex = 1
-        pendingMaxPages = nil
         return current
+    }
+
+    @objc public func launchBookCamera(_ invoke: Invoke) throws {
+        let args = try invoke.parseArgs(LaunchBookCameraArgs.self)
+        guard !args.draftId.isEmpty else {
+            invoke.reject("INVALID_ARGUMENT: draftId is required")
+            return
+        }
+        guard !args.incomingDir.isEmpty else {
+            invoke.reject("INVALID_ARGUMENT: incomingDir is required")
+            return
+        }
+        guard AVCaptureDevice.default(for: .video) != nil else {
+            invoke.reject("UNSUPPORTED: device has no camera")
+            return
+        }
+
+        let incomingUrl = URL(fileURLWithPath: args.incomingDir, isDirectory: true)
+        let initialSettings = BookCameraSettingsState(args: args.settings)
+
+        DispatchQueue.main.async {
+            guard self.pendingInvoke == nil else {
+                invoke.reject("INTERNAL_ERROR: a document scan is already active")
+                return
+            }
+            guard let root = self.manager.viewController else {
+                invoke.reject("INTERNAL_ERROR: no active view controller")
+                return
+            }
+            let presenter = self.topmostPresenter(from: root)
+            guard presenter.presentedViewController == nil, presenter.view.window != nil else {
+                invoke.reject("INTERNAL_ERROR: unable to present book camera while another screen is transitioning")
+                return
+            }
+            self.pendingInvoke = invoke
+
+            let controller = BookCameraViewController(
+                incomingDir: incomingUrl,
+                initialSettings: initialSettings
+            ) { [weak self] completion in
+                guard let pending = self?.takePendingInvoke() else { return }
+                switch completion {
+                case .importPhotos:
+                    pending.reject("PERMISSION_DENIED: import_photos")
+                case .finished(let capturedCount, let cancelled):
+                    let count = max(0, capturedCount)
+                    pending.resolve([
+                        "capturedCount": count,
+                        "cancelled": count > 0 ? false : cancelled,
+                    ])
+                }
+            }
+            presenter.present(controller, animated: true)
+
+            if presenter.presentedViewController !== controller {
+                let stale = self.takePendingInvoke()
+                stale?.reject("INTERNAL_ERROR: unable to present book camera")
+            }
+        }
     }
 
     private static func resizeImage(_ image: UIImage, maxLongEdge: CGFloat) -> UIImage {

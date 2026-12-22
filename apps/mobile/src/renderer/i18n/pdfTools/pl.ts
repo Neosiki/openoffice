@@ -27,6 +27,8 @@ export const pl = {
   pdfToolsDescRotate: pc.descRotate,
   pdfToolsToolBlankPages: pc.toolBlankPages,
   pdfToolsDescBlankPages: pc.descBlankPages,
+  pdfToolsToolOcr: pc.toolOcr,
+  pdfToolsDescOcr: pc.descOcr,
   pdfToolsToolImagesToPdf: pc.toolImagesToPdf,
   pdfToolsDescImagesToPdf: pc.descImagesToPdf,
   pdfToolsToolToText: pc.toolToText,
@@ -172,6 +174,8 @@ export const pl = {
   pdfToolsOptBackgroundPage: pc.optBackgroundPage,
   pdfToolsOptApplyPages: pc.optApplyPages,
   pdfToolsNoteOverlay: pc.noteOverlay,
+  pdfToolsOptReocrExisting: pc.optReocrExisting,
+  pdfToolsErrNoOcrChanges: pc.errNoOcrChanges,
   // Blank-page review (PC text)
   pdfToolsFindBlank: pc.findBlank,
   pdfToolsFindingBlank: pc.findingBlank,
@@ -194,8 +198,14 @@ export const pl = {
   // Result sheet (PC text)
   pdfToolsDoneOne: pc.doneOne,
   pdfToolsDoneMany: pc.doneMany,
+  pdfToolsDoneOcr: pc.doneOcr,
   pdfToolsClose: pc.close,
   // Mobile-only text
+  pdfToolsOcrOffline:
+    'Do pierwszego pobrania modelu rozpoznawania tekstu wymagane jest połączenie z internetem.',
+  pdfToolsOcrMlKitDeclined:
+    'Nie można użyć tego narzędzia bez zaakceptowania informacji o Google ML Kit.',
+  pdfToolsOcrUnavailable: 'Rozpoznawanie tekstu na urządzeniu nie jest dostępne na tym urządzeniu.',
   pdfToolsDeviceNote: 'Te narzędzia działają tylko na tym urządzeniu i nie używają AI.',
   pdfToolsEditCard: 'Edycja, podpis',
   pdfToolsEditCardDesc: 'Otwiera PDF w edytorze PDF, aby go zmienić lub podpisać',

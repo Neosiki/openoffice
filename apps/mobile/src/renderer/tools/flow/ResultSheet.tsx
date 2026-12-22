@@ -17,6 +17,8 @@ export interface ResultSheetProps {
   readonly sizeBefore?: number
   /** split by size: 1-based pages larger than the size asked for */
   readonly oversizedPages?: readonly number[]
+  /** ocr: counts of newly recognized pages and skipped pages */
+  readonly ocrSummary?: { readonly ocredPages: number; readonly skippedPages: number }
   /** a share, save or ZIP is on its way */
   readonly busy: boolean
   canOpen(file: ToolResultFile): boolean
@@ -32,6 +34,7 @@ export function ResultSheet({
   files,
   sizeBefore,
   oversizedPages,
+  ocrSummary,
   busy,
   canOpen,
   onOpen,
@@ -63,7 +66,13 @@ export function ResultSheet({
       <div className="pdf-tools-result" aria-busy={busy ? 'true' : undefined}>
         <p className="pdf-tools-result-done" role="status">
           {single
-            ? t('pdfToolsDoneOne', { name: files[0]!.name })
+            ? ocrSummary
+              ? t('pdfToolsDoneOcr', {
+                  name: files[0]!.name,
+                  ocred: ocrSummary.ocredPages,
+                  skipped: ocrSummary.skippedPages,
+                })
+              : t('pdfToolsDoneOne', { name: files[0]!.name })
             : t('pdfToolsDoneMany', { n: files.length })}
         </p>
         {oversizedPages && oversizedPages.length > 0 && (

@@ -15,6 +15,7 @@ export type MobilePdfToolId = Extract<
   | 'reverse'
   | 'rotate'
   | 'blankPages'
+  | 'ocr'
   | 'imagesToPdf'
   | 'toText'
   | 'compress'
@@ -40,7 +41,7 @@ export const TOOL_GROUPS: readonly ToolGroup[] = [
     titleKey: 'pdfToolsGroupOrganize',
     tools: ['merge', 'split', 'extract', 'reverse', 'rotate', 'blankPages'],
   },
-  { titleKey: 'pdfToolsGroupConvert', tools: ['imagesToPdf', 'toText'] },
+  { titleKey: 'pdfToolsGroupConvert', tools: ['ocr', 'imagesToPdf', 'toText'] },
   { titleKey: 'pdfToolsGroupSizeSecurity', tools: ['compress', 'encrypt', 'decrypt', 'repair'] },
   { titleKey: 'pdfToolsGroupClean', tools: ['stripAnnots'] },
   { titleKey: 'pdfToolsGroupPrint', tools: ['duplex', 'nup', 'pageSize', 'splitPages'] },
@@ -61,6 +62,7 @@ const NAME_KEYS: Readonly<Record<MobilePdfToolId, MobileStringKey>> = {
   reverse: 'pdfToolsToolReverse',
   rotate: 'pdfToolsToolRotate',
   blankPages: 'pdfToolsToolBlankPages',
+  ocr: 'pdfToolsToolOcr',
   imagesToPdf: 'pdfToolsToolImagesToPdf',
   toText: 'pdfToolsToolToText',
   compress: 'pdfToolsToolCompress',
@@ -82,6 +84,7 @@ const DESC_KEYS: Readonly<Record<MobilePdfToolId, MobileStringKey>> = {
   reverse: 'pdfToolsDescReverse',
   rotate: 'pdfToolsDescRotate',
   blankPages: 'pdfToolsDescBlankPages',
+  ocr: 'pdfToolsDescOcr',
   imagesToPdf: 'pdfToolsDescImagesToPdf',
   toText: 'pdfToolsDescToText',
   compress: 'pdfToolsDescCompress',

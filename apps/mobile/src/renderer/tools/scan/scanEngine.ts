@@ -7,6 +7,8 @@
  * render mode 3) so searchable scanned PDFs match the PC OCR layer byte-for-byte
  * in structure and behavior.
  */
+import type { ScanQuality } from '@genoffice/mobile-bridge/scan'
+import { isMobileCommandError } from '@genoffice/mobile-bridge/transport'
 import type { SavePdfRequest, TextInsertInput } from '../../../../../pdf/src/shared/ipc'
 import {
   buildOcrBakeInserts,
@@ -16,15 +18,24 @@ import {
 import type { PageGeom } from '../../../../../pdf/src/shared/page-geom'
 import { getPdfEngine } from '../../editors/pdf/engine'
 import {
+  SCAN_PDF_PAPERS,
   buildScanImagePdf,
   computeA4ImagePlacement,
+  computeScanImagePlacement,
   readScanImageInfo,
   zipScanResultBytes,
   type ImageRotation,
   type PageImagePlacement,
+  type ScanPdfPaper,
 } from '../engine/scanOps'
 
-export { computeA4ImagePlacement, type PageImagePlacement }
+export {
+  SCAN_PDF_PAPERS,
+  computeA4ImagePlacement,
+  computeScanImagePlacement,
+  type PageImagePlacement,
+  type ScanPdfPaper,
+}
 
 export type ScanOutputFormat = 'pdf' | 'jpeg' | 'txt' | 'md'
 export type ScanRotation = ImageRotation
@@ -49,18 +60,25 @@ export interface ScanResultFile {
   readonly sizeBytes?: number
   /** Active scan session page id holding this file on disk. */
   readonly stagedPageId?: string
+  /** Active scan staging session id owning `stagedPageId` on disk. */
+  readonly stagedSessionId?: string
 }
 
 export type ScanBuildOutcome =
   | { readonly ok: true; readonly files: readonly ScanResultFile[] }
   | {
       readonly ok: false
-      readonly reason: 'cancelled' | 'no-text' | 'offline-ocr' | 'too-large' | 'failed'
+      readonly reason:
+        'cancelled' | 'no-text' | 'offline-ocr' | 'too-large' | 'storage-full' | 'failed'
     }
 
 export interface ScanBuildOptions {
   readonly baseName: string
   readonly format: ScanOutputFormat
+  /** Target PDF paper size (defaults to `'A4'` to preserve existing output). */
+  readonly paper?: ScanPdfPaper
+  /** Target image quality passed to page rendering (defaults to `'original'`). */
+  readonly quality?: ScanQuality
   readonly ocrEnabled: boolean
   readonly pages: readonly ScanReviewPage[]
   readonly preferredLangs?: readonly string[]
@@ -71,12 +89,18 @@ export interface ScanBuildOptions {
   ) => Promise<readonly NormalizedOcrLine[]>
   readonly bakePdfText?: (pdfBytes: Uint8Array, inserts: TextInsertInput[]) => Promise<Uint8Array>
   readonly rotateJpeg?: (bytes: Uint8Array, rotation: ScanRotation) => Promise<Uint8Array>
-  /** Stages a JPEG page on disk so multi-page JPEG exports avoid keeping all JPEGs in RAM. */
-  readonly stageJpeg?: (
-    page: ScanReviewPage,
-    rotatedBytes?: Uint8Array,
-  ) => Promise<{ readonly pageId: string; readonly sizeBytes: number }>
+  /**
+   * Stages a JPEG page on disk so multi-page JPEG exports avoid keeping all JPEGs in RAM.
+   * Rotation is applied solely by `scan-engine` via persisted page settings, so `stageJpeg`
+   * takes only the page descriptor without reading or re-rotating bytes in JS.
+   */
+  readonly stageJpeg?: (page: ScanReviewPage) => Promise<{
+    readonly pageId: string
+    readonly sizeBytes: number
+    readonly sessionId?: string
+  }>
   readonly isOfflineOcrError?: (err: unknown) => boolean
+  readonly isStorageFullError?: (err: unknown) => boolean
   readonly onProgress?: (stage: 'ocr' | 'build', done: number, total: number) => void
   readonly signal?: AbortSignal
 }
@@ -131,7 +155,7 @@ export function rotateOcrLineClockwise(
   }
 }
 
-/** Maps a normalized image-space bottom-left box onto the A4 PDF page [0..1] box. */
+/** Maps a normalized image-space bottom-left box onto the PDF page [0..1] box. */
 export function mapImageLineToPage(
   line: NormalizedOcrLine,
   placement: PageImagePlacement,
@@ -287,7 +311,24 @@ export async function zipScanFiles(
   }
 }
 
-function isOutOfMemory(err: unknown): boolean {
+const STORAGE_FULL_RE =
+  /no space left|enospc|disk full|storage full|insufficient storage|quotaexceeded|not enough space/i
+
+/** Detects disk / storage exhaustion errors from native commands or browser APIs (spec §11). */
+export function isScanStorageFullError(err: unknown): boolean {
+  if (isMobileCommandError(err)) {
+    if (err.messageKey === 'mobile.scan.storageFull' || err.messageKey === 'mobile.fs.noSpace') {
+      return true
+    }
+    if (STORAGE_FULL_RE.test(err.detail ?? '')) return true
+  }
+  const msg = err instanceof Error ? err.message : String(err)
+  return STORAGE_FULL_RE.test(msg)
+}
+
+/** Detects out-of-memory or payload-too-large errors (spec §11). */
+export function isScanOutOfMemoryError(err: unknown): boolean {
+  if (isMobileCommandError(err) && err.code === 'FILE_TOO_LARGE') return true
   const msg = err instanceof Error ? err.message : String(err)
   return /out of memory|memory|allocation|oom/i.test(msg)
 }
@@ -296,9 +337,11 @@ function isOutOfMemory(err: unknown): boolean {
 export async function buildScanOutput(options: ScanBuildOptions): Promise<ScanBuildOutcome> {
   const { pages, format, signal } = options
   if (pages.length === 0) return { ok: false, reason: 'failed' }
+  const paper: ScanPdfPaper = options.paper ?? 'A4'
   const baseName = sanitizeBaseName(options.baseName, 'Scan')
   const needsOcr = format === 'txt' || format === 'md' || (format === 'pdf' && options.ocrEnabled)
   const checkCancelled = () => Boolean(signal?.aborted)
+  const checkStorageFull = options.isStorageFullError ?? isScanStorageFullError
 
   try {
     const ocrLinesPerPage: (readonly NormalizedOcrLine[])[] = []
@@ -357,19 +400,14 @@ export async function buildScanOutput(options: ScanBuildOptions): Promise<ScanBu
             ? `${baseName}.jpg`
             : `${baseName}-${String(i + 1).padStart(padWidth, '0')}.jpg`
         if (options.stageJpeg && !page.inlineBytes) {
-          const staged =
-            page.rotation === 0
-              ? await options.stageJpeg(page)
-              : await options.stageJpeg(
-                  page,
-                  await rotate(await options.readPageBytes(page), page.rotation),
-                )
+          const staged = await options.stageJpeg(page)
           files.push({
             name,
             mime: 'image/jpeg',
             bytes: new Uint8Array(0),
             sizeBytes: staged.sizeBytes,
             stagedPageId: staged.pageId,
+            ...(staged.sessionId ? { stagedSessionId: staged.sessionId } : {}),
           })
         } else {
           const raw = await options.readPageBytes(page)
@@ -396,13 +434,13 @@ export async function buildScanOutput(options: ScanBuildOptions): Promise<ScanBu
           height: pages[i]!.height || 1754,
           orientation: 1,
         }
-        placements.push(computeA4ImagePlacement(info, rotations[i]!))
+        placements.push(computeScanImagePlacement(info, rotations[i]!, paper))
         options.onProgress?.('build', i + 1, pages.length)
         yield bytes
       }
     }
 
-    const imagePdf = await buildScanImagePdf(streamImages(), rotations)
+    const imagePdf = await buildScanImagePdf(streamImages(), rotations, paper)
 
     if (checkCancelled()) return { ok: false, reason: 'cancelled' }
 
@@ -430,6 +468,7 @@ export async function buildScanOutput(options: ScanBuildOptions): Promise<ScanBu
   } catch (err) {
     if (checkCancelled()) return { ok: false, reason: 'cancelled' }
     if (options.isOfflineOcrError?.(err)) return { ok: false, reason: 'offline-ocr' }
-    return { ok: false, reason: isOutOfMemory(err) ? 'too-large' : 'failed' }
+    if (checkStorageFull(err)) return { ok: false, reason: 'storage-full' }
+    return { ok: false, reason: isScanOutOfMemoryError(err) ? 'too-large' : 'failed' }
   }
 }

@@ -16,6 +16,7 @@ export type PdfToolsIconId =
   | 'reverse'
   | 'rotate'
   | 'blankPages'
+  | 'ocr'
   | 'imagesToPdf'
   | 'toText'
   | 'compress'
@@ -93,6 +94,16 @@ export function PdfToolsBlankPagesIcon(props: IconProps) {
       <rect x="4.5" y="4.5" width="10" height="14" rx="1" strokeDasharray="2.2 1.8" />
       <circle cx="15.5" cy="14.5" r="3.2" />
       <path d="M17.8 16.8 L20.2 19.2" />
+    </SvgIcon>
+  )
+}
+
+// PC IconOcrPdf
+export function PdfToolsOcrIcon(props: IconProps) {
+  return (
+    <SvgIcon {...props}>
+      <path d="M4.5 8.5 V5.5 A1 1 0 0 1 5.5 4.5 H8.5 M15.5 4.5 H18.5 A1 1 0 0 1 19.5 5.5 V8.5 M19.5 15.5 V18.5 A1 1 0 0 1 18.5 19.5 H15.5 M8.5 19.5 H5.5 A1 1 0 0 1 4.5 18.5 V15.5" />
+      <path d="M8 9.5 H16 M8 12.5 H14.5 M8 15.5 H12.5" />
     </SvgIcon>
   )
 }
@@ -249,6 +260,7 @@ export const pdfToolsIcons: Readonly<Record<PdfToolsIconId, (props: IconProps) =
   reverse: PdfToolsReverseIcon,
   rotate: PdfToolsRotateIcon,
   blankPages: PdfToolsBlankPagesIcon,
+  ocr: PdfToolsOcrIcon,
   imagesToPdf: PdfToolsImagesToPdfIcon,
   toText: PdfToolsToTextIcon,
   compress: PdfToolsCompressIcon,

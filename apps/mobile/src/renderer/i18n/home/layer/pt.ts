@@ -22,9 +22,9 @@ export const pt = {
   homeAccessFoldersBody: 'A aba Pastas mostra apenas as pastas que você vincula.',
   homeAccessCamera: 'Câmera',
   homeAccessCameraAndroid:
-    'No Android, o scanner de documentos do Google usa a câmera na própria tela. O GenOffice não pede permissão para usar a câmera.',
+    'Ao digitalizar com [Documento], o scanner do Google usa a câmera na própria tela. Na primeira vez que você usar [Livro], o GenOffice pede permissão para a câmera. As fotos tiradas não saem do seu dispositivo.',
   homeAccessCameraIos:
-    'No iOS, o scanner de documentos da Apple usa a câmera. O iOS pode pedir permissão na primeira vez que você digitalizar um documento.',
+    'A câmera é usada quando você digitaliza documentos. O iOS pode pedir permissão para a câmera na primeira vez que você digitalizar. As fotos tiradas não saem do seu dispositivo.',
   homeAccessCameraBody: 'A câmera é usada para digitalizar documentos.',
   homeAccessInternetBody:
     'O app se conecta quando você usa a IA ou abre HTML com conteúdo online. Também pergunta à loja de aplicativos se há uma nova versão; você pode desativar isso nas Configurações.',
