@@ -2699,6 +2699,38 @@ fn a_microphone_that_comes_and_goes_in_a_call_did_not_die() {
 }
 
 #[test]
+fn a_call_whose_end_was_not_told_does_not_hold_back_the_next_microphone() {
+    for sound in [9_000, 10 * MINUTE] {
+        let mut s = with_usb();
+        s.event(call());
+        s.silent(30_100);
+        s.record(sound);
+        s.clear();
+        // The headset breaks and does not open again, but stays in the list.
+        s.lost();
+        s.fails(OpenError::Failed);
+        let mut asked = vec!["usb"];
+        let last = if sound > 10_000 {
+            asked.push("built-in");
+            Reason::Microphone
+        } else {
+            // The call may well go on: only its microphone is asked for.
+            Reason::Call
+        };
+        assert_eq!(
+            s.opens,
+            asked
+                .iter()
+                .map(|a| Some((*a).to_owned()))
+                .collect::<Vec<_>>()
+        );
+        s.silent(3_000);
+        s.event(finish());
+        assert_eq!(s.gaps().last().unwrap().2, last);
+    }
+}
+
+#[test]
 fn a_stream_that_a_call_or_a_pause_ends_did_not_die() {
     let mut s = with_usb();
     for _ in 0..5 {

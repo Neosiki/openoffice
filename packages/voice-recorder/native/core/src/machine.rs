@@ -1650,6 +1650,8 @@ impl Machine {
 
     /// The running stream gives nothing any more.
     fn stopped(&mut self, now: Now) {
+        // After so much sound it was given back, though nobody has said so.
+        self.hold.take_if(|h| h.sound >= BLIP_MS);
         self.notice_early_death(now);
         self.hold_again(now, now.boot_ms);
         self.begin_break(Reason::Microphone, now);

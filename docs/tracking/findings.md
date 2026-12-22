@@ -49,7 +49,7 @@
   - PC에서 앱 없이 10분이 지났거나 시스템이 끝낸 녹음이 목록에 보통 녹음처럼 보인다. 왜 끝났는지는 `session.json`에만 있다(pc-recorder-16, `apps/voice/src/main/unsaved.ts`).
   - Android에서 녹음하는 동안에도 앱이 Google Play 업데이트를 권하고 시작한다. 설치되면 녹음이 끊길 것이다. 실제로 해 보지는 않았다(android-35, `apps/mobile/src/renderer/home/appUpdate.ts`).
   - 디스크가 거의 찼을 때 받아쓰기 모델을 받거나 연 소리 파일을 다시 풀면 남은 공간을 보지 않아, 돌고 있던 녹음이 공간 부족으로 끝날 수 있다(pc-main-22, `packages/speech/src/store.ts`).
-  - iPhone에서 전화 등이 끝났다는 소식이 오지 않은 뒤 이어폰을 뽑으면, 앱이 앞에 있을 때 다른 마이크로 넘어가기까지 30초쯤 걸린다. 빈 자리는 적힌다(core-5, `machine.rs`).
+  - 전화가 끝났다는 소식이 녹음기에 오지 않으면, 한참 뒤에 마이크가 1초 넘게 0만 줄 때(음소거한 헤드셋) 그 자리가 "전화"로 적힌다. 소리는 잃지 않고 빈 자리도 적히지만 까닭이 틀린다. iPhone에서는 앱이 앞에 있는데 시스템이 끝을 알리지 않을 때, Android에서는 30초마다 다시 여는 바로 그 순간에 통화가 끝났을 때다(`VoiceRecorderService.kt`의 `close()`가 `taken`을 잊는다). 코드를 읽어 알았고 실기기에서 보지는 않았다(core-5의 남은 것).
 - **보이는 것: 적은 것이 말없이 없어지거나 어긋난다.**
   - PC에서 [이어서 녹음]을 누르면 노트 옆의 AI 대화와 되돌리기 기록이 없어진다(pc-screens-28, `apps/voice/src/renderer/App.tsx`).
   - 휴대폰에서 메모를 쓰다 말고 뒤로 가거나 알림의 [마치기]를 누르면 쓰던 메모가 없어진다(phone-screens-48, `editors/voice/record/RecordScreen.tsx`).
