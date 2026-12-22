@@ -30,7 +30,8 @@ permissions:
 jobs:
   ios-testflight:
     runs-on: ${{ inputs.runner || 'macos-latest' }}
-    timeout-minutes: 90
+    # Close to 90 on an Intel Mac since the voice notes are in (2026-12-22).
+    timeout-minutes: 150
     env:
       # The mobile Vite bundle exceeds Node's default heap cap on macOS runners.
       NODE_OPTIONS: --max-old-space-size=6144
@@ -173,6 +174,12 @@ jobs:
           test "$bundle_id" = "com.ieumoffice.mobile"
           test "$build" = "$GITHUB_RUN_NUMBER"
           test -f "$app/PrivacyInfo.xcprivacy"
+          # More than three do not fit, and older linkers say nothing (src-tauri/apple_prelink.rs).
+          program="$app/$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$app/Info.plist")"
+          routines="$(xcrun llvm-objdump --macho --unwind-info "$program" | awk '/Number of personality functions/ { print $NF }')"
+          echo "program: $(stat -f %z "$program") bytes, personality routines: $routines"
+          test -n "$routines"
+          test "$((routines))" -le 3
           codesign -d --entitlements :- "$app" > "$work/entitlements.plist"
           debuggable="$(/usr/libexec/PlistBuddy -c 'Print :get-task-allow' "$work/entitlements.plist" 2>/dev/null || true)"
           if [ "$debuggable" = "true" ]; then

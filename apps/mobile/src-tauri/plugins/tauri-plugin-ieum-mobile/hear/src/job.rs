@@ -99,6 +99,11 @@ pub fn run(
     engine: &mut dyn Engine,
     control: &dyn Control,
 ) -> Result<(), Trouble> {
+    #[cfg(feature = "test-panic")]
+    #[allow(clippy::panic)]
+    if job.run == "test-panic" {
+        panic!("a test asked for it");
+    }
     let data = voice.parent().ok_or(Trouble::Sound)?;
     let name = if job.redo { "redo.json" } else { "heard.json" };
     let session = voice.join("sessions").join(&job.session);

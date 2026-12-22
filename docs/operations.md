@@ -361,7 +361,7 @@ node apps/voice/scripts/check-sounds.mjs            # 실제 Electron에서 소�
 - **개발 실행은 녹음기를 스스로 찾지 않는다.** `target/release`의 녹음기는 실제 마이크를 연다. 녹음을 해 보려면 시험용 녹음기(`target/debug`)의 전체 경로를 `IEUM_VOICE_RECORDER`에, 마이크 대신 틀 소리 파일을 `IEUM_VOICE_TEST_INPUT`에 적는다. 시험용 녹음기는 `npm run native:test -w @genoffice/voice-recorder`가 만든다.
 - **모델로 재기.** `packages/speech/scripts/check-models.ts`가 무음에서 글이 나오지 않는지, 속도, 메모리, 끊었다 잇기를 본다. 쓰는 법은 파일 맨 위에 있다. 저장소에 사람의 음성을 넣지 않는다.
 - **설치 프로그램의 시험은 GitHub의 Windows 기계에서만 한다.** 설치·제거 프로그램은 다른 프로그램을 끝낸다. `installer.nsh`를 고쳤으면 `windows-build.yml`을 돌려 "Install over a running app…" 단계를 본다.
-- **휴대폰.** iPhone의 녹음기는 `ci/voice-ios` 가지에 올리면 `voice-ios.yml`이 시뮬레이터에서 시험한다. 나머지는 `apps/mobile/AGENTS.md`에 있다.
+- **휴대폰.** iPhone의 녹음기는 `ci/voice-ios` 가지에 올리면 `voice-ios.yml`이 시뮬레이터에서 시험한다. 라이브러리마다 일부러 패닉을 내 보는 검사(`unwind`)도 여기서 돈다. 나머지는 `apps/mobile/AGENTS.md`에 있다.
 
 켤 때의 순서(저장소 주인이 정한 뒤). 1~6은 한 가지에서 함께 하고, 시험이 모두 통과한 뒤 합친다. 2026-12-21에 이 순서로 켰다. 다시 끄려면 그 커밋들을 되돌린다.
 
