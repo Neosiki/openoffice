@@ -332,7 +332,7 @@ EPUB(`.epub`)과 PowerPoint(`.pptx`)를 **읽기만** 한다(고치기는 2판).
 `src/renderer/editors/voice/`다. 열린 노트 하나의 규칙은 `packages/voice-note`의 `NoteDoc`이고, 여기 있는 것은 휴대폰의 손발(`host/`)과 화면이다. 빌드에 들어갈지는 `released.ts` 하나가 정한다(`config/tracks/voice.ts`가 값을 넣는다). 시험은 이 파일만 바꿔 켠다.
 
 - `document.ts`(`VoiceDocument`)가 화면 하나(`start`, `recording`, `note` 등)와 노트의 되돌리기 하나를 맡는다. 화면은 그것을 보기만 하고, 고치는 일은 모두 `edit`를 지난다. 한 행동은 되돌리기 한 번이다.
-- **PC의 부품을 그대로 쓴다**: 글 칸(`editor/TurnText`), 재생기(`player/player`), 따라가기, 화자마다 말한 시간, AI 도구(`ai/note-skill`, `ai/run`). 모두 `apps/voice/src/renderer`에 있고, 노트는 `note/note-book.ts`의 꼴로만 안다. 그 파일들을 고치면 두 앱의 시험을 다 돌린다.
+- **PC의 부품을 그대로 쓴다**: 글 칸(`editor/TurnText`), 글자마다 바로 남는 칸(`components/use-typed`), 재생기(`player/player`), 따라가기, 화자마다 말한 시간, AI 도구(`ai/note-skill`, `ai/run`). 모두 `apps/voice/src/renderer`에 있고, 노트는 `note/note-book.ts`의 꼴로만 안다. 그 파일들을 고치면 두 앱의 시험을 다 돌린다.
 - `host/files.ts`: 문서는 열쇠(`key`)로 부르고 읽기는 앱 안의 사본에서 한다. **엔진과 재생에는 사본의 자리(`fileOf`)를 준다.** 열쇠를 주면 읽지 못한다.
 - **문서를 쓰는 동안 앱이 죽어도 소리를 잃지 않는다**(`src-tauri/src/voice/notes.rs`). 다른 앱의 문서는 비우고 다시 쓰는 길뿐이고, 저장한 노트의 소리는 그 파일에만 있다. 그래서 새 노트 전체와 옛 문서의 사본을 `voice/open`에 두고 `voice/unwritten.json`에 적은 다음에 쓰고, 다시 읽어 바이트까지 같을 때만 지운다. 끝나지 않은 쓰기는 앱을 켤 때와 그 노트를 열 때 마저 쓴다. 문서가 우리가 쓰던 것의 앞부분이나 옛것이 아니면 남이 고친 것이므로 덮지 않는다. 마저 쓸 수 없거나 문서가 15초 안에 오지 않으면(받지 않은 클라우드 파일 등) 앱 안의 것으로 열고(`behind`) 다른 자리를 묻는다. 문서를 견주는 동안에는 그 노트의 자물쇠를 쥐지 않는다. 이때 노트는 앱 안에만 있으니 홈에도 보이고, 지우는 단추는 두지 않는다. `write_uri_from_file`은 쓰지 않는다. 그 사본은 시스템이 지울 수 있는 캐시에 있다.
 - 네이티브가 문서를 옮겨 적는 자리는 앱 캐시와 `voice/open/*.voicenote`뿐이다(`NoteCopies.kt`, `AppLocalPath.swift`, `fs.rs`의 `NOTE_COPIES`). 시험용 `HostFileBridge`도 `set_data_dir`를 주면 같은 자리만 받는다.
