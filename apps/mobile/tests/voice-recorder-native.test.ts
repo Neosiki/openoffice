@@ -103,9 +103,9 @@ describe('voice notes in the iPhone project', () => {
   const names = (text: string, pattern: RegExp) =>
     [...new Set([...text.matchAll(pattern)].map((m) => m[1]))].sort()
   /** What the linker keeps of the two libraries. */
-  const linked = [...read(PLUGIN, 'build.rs').matchAll(/functions: &\[([^\]]+)\]/g)].flatMap((m) =>
-    names(m[1], /"(\w+)"/g),
-  )
+  const linked = [
+    ...read(PLUGIN, 'voice_libraries.rs').matchAll(/functions: &\[([^\]]+)\]/g),
+  ].flatMap((m) => names(m[1], /"(\w+)"/g))
   let made: string | undefined
 
   afterEach(() => {

@@ -103,7 +103,7 @@ struct Latest {
 enum Item {
     Sound(Piece),
     Event(Event),
-    #[cfg(test)]
+    #[cfg(any(test, feature = "test-panic"))]
     Panic,
 }
 
@@ -230,8 +230,9 @@ impl Driver {
         serde_json::to_string(&status).ok()
     }
 
-    #[cfg(test)]
-    fn fall(&self) {
+    /// Panics inside the loop.
+    #[cfg(any(test, feature = "test-panic"))]
+    pub fn fall(&self) {
         lock(&self.shared.inbox).items.push_back(Item::Panic);
     }
 }
@@ -362,7 +363,7 @@ impl Loop {
                         recorder.event(event, now);
                     }
                 }
-                #[cfg(test)]
+                #[cfg(any(test, feature = "test-panic"))]
                 #[allow(clippy::panic)]
                 Item::Panic => panic!("a test asked for it"),
             }
