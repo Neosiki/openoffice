@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vitest'
 
-import type { EffectivePageSetup } from '../src/renderer/print-settings'
+import {
+  createEditJournal,
+  recordPageSetup,
+  recordStructuralOp,
+} from '../src/renderer/edit-journal'
+import { resolveEffectivePageSetup, type EffectivePageSetup } from '../src/renderer/print-settings'
 import { layoutSheetPrint, mergeMaps, type PrintWorksheet } from '../src/renderer/print-html'
 
 type Merge = readonly [row: number, column: number, height: number, width: number]
@@ -107,6 +112,23 @@ describe('printing inside a merge (#2788)', () => {
     const body = print(worksheet(10, 10, [[2, 2, 4, 3]]), {}, 'D4:F8')
     expect(body).not.toContain('rowspan')
     expect(body.match(/<td/g)).toHaveLength(5 * 3)
+  })
+
+  it('follows a newly set print area when a column is inserted left of it', () => {
+    const journal = createEditJournal()
+    recordPageSetup(journal, 's', { printArea: 'A1:F2' })
+    recordStructuralOp(journal, 's', { kind: 'insert-cols', index: 0, count: 1 })
+    const page = resolveEffectivePageSetup(
+      journal.pageSetup.get('s')!,
+      null,
+      null,
+      journal.structuralOps.get('s'),
+    )
+    const body = print(worksheet(2, 8, [[0, 1, 1, 6]]), page)
+    expect(body).toContain('colspan="6"')
+    expect(body).toContain('R1C6')
+    expect(body).not.toContain('R1C0')
+    expect(body).not.toContain('R1C7')
   })
 
   it('keeps a repeated title row’s merge spanning the printed columns', () => {
