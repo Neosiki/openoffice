@@ -106,7 +106,7 @@ export function useInkEraser(ctx: PdfFeatureContext): InkEraser {
       trail,
       g.options,
     )
-    // one toast shows at a time: what was left alone waits when this stretch says another
+    // one toast a press: what was left alone goes unsaid in a press that said another
     const tellSkipped = () => {
       if (!(plan.skippedMemo || plan.skippedLocked) || g.toldSkipped) return
       g.toldSkipped = true
@@ -130,7 +130,8 @@ export function useInkEraser(ctx: PdfFeatureContext): InkEraser {
       services.showToast({ message: current.t('pdfInkEraserRepliedWhole'), tone: 'info' })
     }
     const redrawn = plan.redrawsOthers && layerRef.current.noticeRedrawOthers()
-    if (!replied && !redrawn) tellSkipped()
+    if (replied || redrawn) g.toldSkipped = true
+    else tellSkipped()
   }, [])
 
   /** Presses that went over a page before all of it was read. */

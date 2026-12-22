@@ -531,6 +531,33 @@ describe('running each tool', () => {
     ).rejects.toBeInstanceOf(PdfToolRefusal)
   })
 
+  it('leaves locked annotations and says how many, and refuses when all are locked', async () => {
+    const notes = async (flags: readonly number[]) => {
+      const doc = await PDFDocument.load(await pdf(1))
+      for (const F of flags) {
+        const note = { Type: 'Annot', Subtype: 'Text', Rect: [10, 10, 30, 30], F }
+        doc.getPage(0).node.addAnnot(doc.context.register(doc.context.obj(note)))
+      }
+      return doc.save()
+    }
+    const run = async (flags: readonly number[]) => {
+      const told: number[] = []
+      const [out] = await runPdfTool(
+        'stripAnnots',
+        [await notes(flags)],
+        {},
+        {
+          onLockedKept: (n) => told.push(n),
+        },
+      )
+      const left = (await PDFDocument.load(out!)).getPage(0).node.Annots()?.size() ?? 0
+      return { told, left }
+    }
+    expect(await run([4, 132, 68])).toEqual({ told: [2], left: 2 })
+    expect(await run([4, 4])).toEqual({ told: [], left: 0 })
+    await expect(run([132, 132])).rejects.toMatchObject({ reason: 'annots-locked' })
+  })
+
   it('offers the same annotation kinds the editor module removes', () => {
     expect([...PDF_TOOL_ANNOT_KINDS]).toEqual([...ANNOT_KINDS])
   })

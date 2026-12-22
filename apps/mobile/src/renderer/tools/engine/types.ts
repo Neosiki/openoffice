@@ -33,6 +33,7 @@ export interface ToolResultFile {
 export type ToolRunFailure =
   | 'no-text'
   | 'no-annots'
+  | 'annots-locked'
   | 'not-smaller'
   | 'no-bookmarks'
   | 'wrong-password'
@@ -51,6 +52,8 @@ export type ToolRunOutcome =
       sizeBefore?: number
       /** split by size: 1-based pages that alone are larger than the size asked for */
       oversizedPages?: number[]
+      /** stripAnnots: annotations that stayed because they are locked */
+      lockedKept?: number
       /** ocr: counts of newly recognized pages and skipped pages that already had text */
       ocrSummary?: { ocredPages: number; skippedPages: number }
     }

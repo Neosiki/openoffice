@@ -83,6 +83,8 @@ export function failureKey(
       return 'pdfToolsErrNoText'
     case 'no-annots':
       return 'pdfToolsErrNoAnnots'
+    case 'annots-locked':
+      return 'pdfToolsErrAnnotsLocked'
     case 'not-smaller':
       return 'pdfToolsErrNotSmaller'
     case 'no-bookmarks':

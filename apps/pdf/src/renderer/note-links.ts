@@ -49,13 +49,16 @@ export const quadsOfMatch = (m: MarkupMatch): number[][] =>
 
 const isLocked = (m: MarkupMatch): boolean => 'saved' in m && m.saved.locked === true
 
-/** Whether two markups share a stretch of their last lines (one painted over the other) */
+/** Whether two markups share a stretch of the same last line (one painted over the other) */
 function shareLastLine(a: MarkupMatch, b: MarkupMatch): boolean {
   const [qa, qb] = [lastLineQuad(quadsOfMatch(a)), lastLineQuad(quadsOfMatch(b))]
   if (!qa || !qb) return false
   const [ax1, ay1, ax2, ay2] = quadToRect([...qa])
   const [bx1, by1, bx2, by2] = quadToRect([...qb])
-  return Math.min(ax2, bx2) > Math.max(ax1, bx1) && Math.min(ay2, by2) > Math.max(ay1, by1)
+  const wide = Math.min(ax2, bx2) - Math.max(ax1, bx1)
+  const high = Math.min(ay2, by2) - Math.max(ay1, by1)
+  // boxes of neighbouring lines and words may touch
+  return wide > 0.5 && high >= Math.min(ay2 - ay1, by2 - by1) / 2
 }
 
 /** How well a note sits beside a markup's last line; null when it does not. */
@@ -75,7 +78,7 @@ function linkFit(markup: MarkupMatch, note: NoteThreadItem, slack: number): numb
  * markup) is paired with at most one markup of any type (highlight, underline,
  * squiggly, strikeout) and the other way round, closest first. A pair is deleted as one, so a
  * locked note is no memo of a markup that is not locked, and a markup painted over a locked one
- * does not take that one's memo.
+ * does not take the memo that one had in the file.
  */
 export function findNoteLinks(
   markups: readonly MarkupMatch[],
@@ -91,9 +94,11 @@ export function findNoteLinks(
       if (fit === null) return
       if (!isLocked(markup)) {
         if (threadHasLocked(note)) return
-        const under = marks.some(
-          (o) => isLocked(o) && shareLastLine(o, markup) && linkFit(o, note, slack) !== null,
-        )
+        const under =
+          note.saved !== null &&
+          marks.some(
+            (o) => isLocked(o) && shareLastLine(o, markup) && linkFit(o, note, slack) !== null,
+          )
         if (under) return
       }
       candidates.push({ m, n, fit })

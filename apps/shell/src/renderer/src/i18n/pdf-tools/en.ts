@@ -129,6 +129,8 @@ export const en = {
   noteStripAnnots:
     'Form fields are kept. What the removed annotations said does not stay in the new file.',
   errNoAnnots: 'There are no annotations of the chosen kinds.',
+  errAnnotsLocked: 'All annotations of the chosen kinds are locked, so nothing was removed.',
+  annotsLockedKept: 'Locked annotations left in place: {n}.',
   errNoKinds: 'Choose at least one kind to remove.',
   toolBlankPages: 'Remove blank pages',
   descBlankPages: 'Show pages that look blank and remove only the ones you pick',

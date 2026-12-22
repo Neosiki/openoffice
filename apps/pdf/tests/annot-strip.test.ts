@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest'
-import { PDFDict, PDFDocument, PDFName, PDFRef, PDFString } from 'pdf-lib'
-import { annotKindOf, stripAnnotsBytes } from '../src/main/annot-strip'
+import { PDFDict, PDFDocument, PDFName, PDFNumber, PDFRef, PDFString } from 'pdf-lib'
+import { annotKindOf, stripAnnotsBytes, stripCommentAnnotsBytes } from '../src/main/annot-strip'
 
 /**
  * Two pages, each with a sticky note (and its popup), a highlight, a reply to
@@ -107,6 +107,56 @@ describe('stripAnnotsBytes', () => {
     // the form still works
     const doc = await PDFDocument.load(withLinks.bytes)
     expect(doc.getForm().getTextField('name')).toBeTruthy()
+  })
+
+  /** `annotated` with /F `flags` on the annotations whose /Contents is listed */
+  async function lockedFile(flags: number, contents: readonly string[]): Promise<Uint8Array> {
+    const doc = await PDFDocument.load(await annotated(), { updateMetadata: false })
+    for (const [, object] of doc.context.enumerateIndirectObjects()) {
+      const said = object instanceof PDFDict && object.lookup(PDFName.of('Contents'))
+      if (said instanceof PDFString && contents.includes(said.decodeText()))
+        (object as PDFDict).set(PDFName.of('F'), PDFNumber.of(flags))
+    }
+    return doc.save({ useObjectStreams: false })
+  }
+  const every = { kinds: ['comments', 'highlights', 'drawings'] as const, pages: null }
+
+  it('leaves locked annotations with their popups and appearances when asked to', async () => {
+    for (const flags of [68, 132, 516]) {
+      const input = await lockedFile(flags, ['note-secret-1', 'highlight-2'])
+      const kept = await stripAnnotsBytes(input, { ...every, keepLocked: true })
+      expect(kept).toMatchObject({ removed: 6, lockedKept: 2 })
+      expect(await subtypes(kept.bytes)).toEqual([
+        ['Text', 'Popup', 'Link', 'Widget'],
+        ['Highlight', 'Link'],
+      ])
+      expect(text(kept.bytes)).toMatch(/note-secret-1/)
+      expect(text(kept.bytes)).toMatch(/0 0 1 rg/)
+      expect(text(kept.bytes)).not.toMatch(/note-secret-2|highlight-1|\(ink-|reply-/)
+    }
+    const plain = await stripAnnotsBytes(await lockedFile(4, ['ink-1']), {
+      ...every,
+      keepLocked: true,
+    })
+    expect(plain).toMatchObject({ removed: 8, lockedKept: 0 })
+  })
+
+  it('leaves a locked reply to a removed annotation as a comment of its own', async () => {
+    const input = await lockedFile(132, ['reply-1'])
+    const { bytes, lockedKept } = await stripAnnotsBytes(input, {
+      kinds: ['highlights'],
+      pages: null,
+      keepLocked: true,
+    })
+    expect(lockedKept).toBe(1)
+    expect((await subtypes(bytes))[0]).toEqual(['Text', 'Popup', 'Text', 'Ink', 'Link', 'Widget'])
+    expect(text(bytes)).toMatch(/reply-1/)
+    expect(text(bytes)).not.toMatch(/\/IRT|highlight-/)
+  })
+
+  it('takes locked ones too for a copy without annotations', async () => {
+    const input = await lockedFile(132, ['note-secret-1', 'ink-2'])
+    expect(await stripCommentAnnotsBytes(input)).toMatchObject({ removed: 8, lockedKept: 0 })
   })
 
   it('counts nothing and keeps every annotation when none of the kinds is there', async () => {

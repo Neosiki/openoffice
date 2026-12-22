@@ -7,8 +7,9 @@
  * appearance streams that drew it are deleted too. Otherwise a "removed"
  * comment would still be readable in the saved bytes.
  */
-import { PDFArray, PDFDict, PDFDocument, PDFName, PDFRef, PDFStream } from 'pdf-lib'
+import { PDFArray, PDFDict, PDFDocument, PDFName, PDFNumber, PDFRef, PDFStream } from 'pdf-lib'
 import type { PDFContext, PDFObject } from 'pdf-lib'
+import { isLockedAnnot } from './locked-annot'
 
 export const ANNOT_KINDS = [
   'comments',
@@ -49,6 +50,8 @@ export interface StripAnnotsOptions {
   kinds: readonly AnnotKind[]
   /** 0-based pages to clean; null: every page */
   pages: number[] | null
+  /** Leave the annotations whoever made them locked (isLockedAnnot) and count them */
+  keepLocked?: boolean
 }
 
 /** The kinds a reader means by “annotations” when saving a copy without them.
@@ -77,11 +80,19 @@ function appearanceRefs(context: PDFContext, annot: PDFDict): PDFRef[] {
   return refs
 }
 
-/** `bytes` without the annotations of the given kinds; `removed` counts them (popups aside) */
+function isLocked(context: PDFContext, annot: PDFDict): boolean {
+  const flags = context.lookup(annot.get(PDFName.of('F')))
+  return flags instanceof PDFNumber && isLockedAnnot(flags.asNumber())
+}
+
+/**
+ * `bytes` without the annotations of the given kinds; `removed` counts them (popups aside),
+ * `lockedKept` the ones that would have gone but are locked (`keepLocked`)
+ */
 export async function stripAnnotsBytes(
   bytes: Uint8Array,
   options: StripAnnotsOptions,
-): Promise<{ bytes: Uint8Array; removed: number }> {
+): Promise<{ bytes: Uint8Array; removed: number; lockedKept: number }> {
   const doc = await PDFDocument.load(bytes, { updateMetadata: false })
   const { context } = doc
   const kinds = new Set(options.kinds)
@@ -113,9 +124,18 @@ export async function stripAnnotsBytes(
   })
 
   const gone = new Set<Entry>()
+  const lockedKept = new Set<Entry>()
+  const take = (entry: Entry): boolean => {
+    if (options.keepLocked && entry.subtype !== 'Popup' && isLocked(context, entry.dict)) {
+      lockedKept.add(entry)
+      return false
+    }
+    gone.add(entry)
+    return true
+  }
   for (const entry of entries) {
     const kind = annotKindOf(entry.subtype)
-    if (kind && kinds.has(kind) && wanted.has(entry.page)) gone.add(entry)
+    if (kind && kinds.has(kind) && wanted.has(entry.page)) take(entry)
   }
   const removed = gone.size
 
@@ -127,11 +147,16 @@ export async function stripAnnotsBytes(
     for (const entry of entries) {
       if (gone.has(entry)) continue
       const link = entry.dict.get(PDFName.of(entry.subtype === 'Popup' ? 'Parent' : 'IRT'))
-      if (link instanceof PDFRef && refs.has(link.toString())) {
-        gone.add(entry)
-        grew = true
-      }
+      if (link instanceof PDFRef && refs.has(link.toString()) && take(entry)) grew = true
     }
+  }
+  // a locked reply stays as a comment of its own
+  const refs = goneRefs()
+  for (const { dict } of lockedKept) {
+    const irt = dict.get(PDFName.of('IRT'))
+    if (!(irt instanceof PDFRef) || !refs.has(irt.toString())) continue
+    dict.delete(PDFName.of('IRT'))
+    dict.delete(PDFName.of('RT'))
   }
 
   // appearance streams still drawn by a kept annotation stay
@@ -161,7 +186,11 @@ export async function stripAnnotsBytes(
   })
   for (const ref of doomed) context.delete(ref)
 
-  return { bytes: await doc.save({ useObjectStreams: false }), removed }
+  return {
+    bytes: await doc.save({ useObjectStreams: false }),
+    removed,
+    lockedKept: lockedKept.size,
+  }
 }
 
 /** Remove every comment annotation on every page, leaving links and form fields. */

@@ -7471,7 +7471,7 @@ export default function App() {
       },
       trail,
     )
-    // one notice shows at a time: what was left alone waits when this stretch says another
+    // one notice a press: what was left alone goes unsaid in a press that said another
     const tellSkipped = () => {
       if (!(plan.skippedMemo || plan.skippedLocked) || eraseNoticeRef.current === gesture) return
       eraseNoticeRef.current = gesture
@@ -7483,7 +7483,8 @@ export default function App() {
     const redraws = plan.redrawsOthers && redrawNoticeRef.current.take(filePath)
     if (redraws) showNotice(t('inkRedrawOthers'))
     if (plan.deletedWhole) showNotice(t('inkRepliedWhole'))
-    if (!redraws && !plan.deletedWhole) tellSkipped()
+    if (redraws || plan.deletedWhole) eraseNoticeRef.current = gesture
+    else tellSkipped()
     const applied = applyEditOps(plan.ops, { coalesceKey: gesture })
     if (applied.failures.length > 0) showNotice(applied.failures[0]!.error)
   }

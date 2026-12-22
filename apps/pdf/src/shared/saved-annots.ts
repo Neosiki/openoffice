@@ -15,20 +15,12 @@
  */
 import type { FreeTextFontId, InkTool } from './ipc'
 
+export { isLockedAnnot } from '@genoffice/pdf-ops/locked-annot'
+
 export type Rgb = [number, number, number]
 
 /** [x1, y1, x2, y2] in PDF user space */
 export type PdfRect = [number, number, number, number]
-
-/** /F bits ReadOnly, Locked and LockedContents */
-const LOCKED_FLAGS = 64 | 128 | 512
-
-/**
- * Whoever made the annotation locked it (/F): nothing in this app changes, moves or deletes it.
- * Permanent redaction and deleting its page still take it.
- */
-export const isLockedAnnot = (flags: number | null | undefined): boolean =>
-  ((flags ?? 0) & LOCKED_FLAGS) !== 0
 
 /** Fields every editable saved annotation carries */
 export interface SavedAnnotCommon {

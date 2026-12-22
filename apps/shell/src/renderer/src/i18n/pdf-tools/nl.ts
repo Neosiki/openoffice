@@ -132,6 +132,9 @@ export const nl = {
   noteStripAnnots:
     'Formuliervelden blijven staan. De inhoud van verwijderde aantekeningen blijft niet in het nieuwe bestand.',
   errNoAnnots: 'Er zijn geen aantekeningen van de gekozen soorten.',
+  errAnnotsLocked:
+    'Alle aantekeningen van de gekozen soorten zijn vergrendeld. Er is niets verwijderd.',
+  annotsLockedKept: 'Vergrendelde aantekeningen die zijn blijven staan: {n}.',
   errNoKinds: 'Kies ten minste één soort om te verwijderen.',
   toolBlankPages: 'Lege pagina’s verwijderen',
   descBlankPages: 'Pagina’s tonen die leeg lijken en alleen de gekozen verwijderen',

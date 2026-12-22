@@ -843,6 +843,14 @@ describe('result sheet', () => {
     })
   })
 
+  it('says how many locked annotations stayed', async () => {
+    await toResult(
+      { ok: true, files: [pdfResult('a-clean.pdf')], lockedKept: 3 },
+      { start: { kind: 'tool', tool: 'stripAnnots' } },
+    )
+    expect(resultSheet()!.textContent).toContain(en('pdfToolsAnnotsLockedKept', { n: 3 }))
+  })
+
   it('offers one ZIP for split parts and each part on its own', async () => {
     const { engine, host } = await toResult(
       {

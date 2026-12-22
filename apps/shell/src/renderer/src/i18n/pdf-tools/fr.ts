@@ -133,6 +133,9 @@ export const fr = {
   noteStripAnnots:
     'Les champs de formulaire sont conservés. Le contenu des annotations supprimées ne reste pas dans le nouveau fichier.',
   errNoAnnots: 'Il n’y a aucune annotation des types choisis.',
+  errAnnotsLocked:
+    'Toutes les annotations des types choisis sont verrouillées : rien n’a été supprimé.',
+  annotsLockedKept: 'Annotations verrouillées laissées en place : {n}.',
   errNoKinds: 'Choisissez au moins un type à supprimer.',
   toolBlankPages: 'Supprimer les pages blanches',
   descBlankPages: 'Montrer les pages qui semblent blanches et ne supprimer que celles choisies',

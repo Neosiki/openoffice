@@ -129,6 +129,8 @@ export const tr = {
   noteStripAnnots:
     'Form alanları korunur. Kaldırılan açıklamaların söyledikleri yeni dosyada kalmaz.',
   errNoAnnots: 'Seçilen türlerde açıklama yok.',
+  errAnnotsLocked: 'Seçilen türlerdeki tüm açıklamalar kilitli olduğundan hiçbir şey kaldırılmadı.',
+  annotsLockedKept: 'Kilitli olduğu için bırakılan açıklama sayısı: {n}.',
   errNoKinds: 'Kaldırmak için en az bir tür seçin.',
   toolBlankPages: 'Boş sayfaları kaldır',
   descBlankPages: 'Boş görünen sayfaları göster ve yalnızca seçtiklerinizi kaldır',

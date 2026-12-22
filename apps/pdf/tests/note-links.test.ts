@@ -98,16 +98,34 @@ describe('note links', () => {
 
   it('leaves the memo of a locked markup with it when another is painted over', () => {
     const under = { saved: { ...saved(41), locked: true as const } }
+    const file: SavedNoteAnnot = {
+      pageIndex: 0,
+      objNum: 50,
+      type: 'note',
+      rect: [224, 94, 244, 112],
+      color: null,
+      author: '',
+      contents: 'of the locked one',
+      timeMs: null,
+      inReplyTo: null,
+    }
+    const memo = root({ key: 'S50', saved: file, at: beside.at })
     // painted further right than the locked one, so it sits closer to the memo
     const wide = [60, 110, 223, 110, 60, 95, 223, 95]
     for (const over of [
       { pending: { ...pending('hl'), quads: [wide] } },
       { saved: { ...saved(40), quads: [wide] } },
     ])
-      expect(findNoteLinks([over, under], [beside])).toEqual([{ markup: under, note: beside }])
+      expect(findNoteLinks([over, under], [memo])).toEqual([{ markup: under, note: memo }])
+    // a memo just added to the one on top is its own
+    const top = { pending: { ...pending('hl'), quads: [wide] } }
+    expect(findNoteLinks([top, under], [beside])).toEqual([{ markup: top, note: beside }])
+    // a locked one on the line below whose box reaches a little into this line
+    const below = { saved: { ...under.saved, quads: [[60, 98, 220, 98, 60, 80, 220, 80]] } }
+    expect(findNoteLinks([top, below], [memo])).toEqual([{ markup: top, note: memo }])
     // beside the locked one, not over it: its own memo
     const right = { pending: { ...pending('hl'), quads: [[221, 110, 223, 110, 221, 95, 223, 95]] } }
-    expect(findNoteLinks([right, under], [beside])).toEqual([{ markup: right, note: beside }])
+    expect(findNoteLinks([right, under], [memo])).toEqual([{ markup: right, note: memo }])
   })
 
   it('finds no memo without notes', () => {

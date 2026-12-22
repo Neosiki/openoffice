@@ -127,6 +127,8 @@ export const ko = {
   optCleanPages: '지울 페이지 (비우면 모든 페이지)',
   noteStripAnnots: '입력란은 지우지 않습니다. 지운 주석의 내용은 새 파일에 남지 않습니다.',
   errNoAnnots: '고른 종류의 주석이 없습니다.',
+  errAnnotsLocked: '고른 종류의 주석이 모두 잠겨 있어 지우지 않았습니다.',
+  annotsLockedKept: '잠긴 주석 {n}개는 남겼습니다.',
   errNoKinds: '지울 종류를 하나 이상 고르세요.',
   toolBlankPages: '빈 페이지 찾아 지우기',
   descBlankPages: '빈 페이지 후보를 보여 주고, 고른 페이지만 지웁니다',
