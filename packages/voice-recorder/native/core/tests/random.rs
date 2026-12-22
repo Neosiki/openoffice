@@ -86,6 +86,10 @@ struct Hole {
 struct World {
     m: Machine,
     random: Random,
+    /// What the person chose, and chance for the others that are tried beside one in use: what else
+    /// happens does not depend on how many of those there are.
+    chosen: Option<usize>,
+    others: Random,
     limits: Limits,
     phone: bool,
     eventful: bool,
@@ -105,6 +109,10 @@ struct World {
     list_due: bool,
     disturbed: i64,
     well_since: i64,
+    /// Which microphones gave real sound, and since when that has been in vain (see
+    /// [`World::zeros_do_not_stay`]).
+    gave: [bool; 3],
+    vain_since: i64,
     holes: BTreeMap<i64, Hole>,
     /// The end of the last sound, and what of the time since then was rest.
     last: Option<i64>,
@@ -130,6 +138,8 @@ impl World {
         let mut w = Self {
             m: Machine::start(limits.clone(), platform, chosen, at(0)),
             random: Random(seed.wrapping_mul(0x9e37_79b9_7f4a_7c15) | 1),
+            chosen: (!seed.is_multiple_of(3)).then_some(0),
+            others: Random(seed.wrapping_mul(0x2545_f491_4f6c_dd1d) | 1),
             limits,
             phone,
             eventful: true,
@@ -145,6 +155,8 @@ impl World {
             list_due: false,
             disturbed: 0,
             well_since: 0,
+            gave: [false; 3],
+            vain_since: 0,
             holes: BTreeMap::new(),
             last: None,
             rest: (0, 0),
@@ -220,10 +232,15 @@ impl World {
         }
         let default = [1, 2, 0].into_iter().find(|i| self.mics[*i].there);
         let mic = wanted.or(default).unwrap_or(0);
-        let slow = if self.random.one_in(20) { 20_000 } else { 600 };
-        let ready = self.t + 40 + self.random.below(slow);
+        let random = if keep_current && wanted != self.chosen {
+            &mut self.others
+        } else {
+            &mut self.random
+        };
+        let slow = if random.one_in(20) { 20_000 } else { 600 };
+        let ready = self.t + 40 + random.below(slow);
         let ends = match self.mics[mic].health {
-            Health::Dying => ready + STEP + self.random.below(3_000),
+            Health::Dying => ready + STEP + random.below(3_000),
             _ => i64::MAX,
         };
         self.streams.push(Stream {
@@ -250,6 +267,7 @@ impl World {
             self.rests(self.t - STEP);
         }
         self.somebody_is_heard();
+        self.zeros_do_not_stay();
     }
 
     /// While one microphone works and nobody holds it, sound comes before long, be it zeros where no
@@ -266,6 +284,24 @@ impl World {
         assert!(self.t - heard < 180_000, "nothing since {heard}");
     }
 
+    /// One that never gave more than zeros in the place of one that was heard is not kept for long
+    /// while another one works, whichever that is.
+    fn zeros_do_not_stay(&mut self) {
+        let works = |m: &Mic| m.there && m.health == Health::Good && m.still_until <= self.t;
+        let zeros = |s: &&Stream| s.told && !s.dead && self.mics[s.mic].health == Health::Zeros;
+        let in_use = self.streams.first().filter(zeros).map(|s| s.mic);
+        let vain = self.m.state() == State::Recording
+            && in_use.is_some_and(|i| !self.gave[i])
+            && self.gave.contains(&true)
+            && self.mics.iter().any(works)
+            && !(self.taken || self.untold || self.list_due);
+        if !vain {
+            self.vain_since = self.t;
+        }
+        let since = self.vain_since;
+        assert!(self.t - since < 180_000, "nothing but zeros since {since}");
+    }
+
     fn rests(&mut self, since: i64) {
         if since - self.rested.1 > self.limits.going_on_ms {
             self.rested.0 = since;
@@ -280,11 +316,11 @@ impl World {
             let works = mic.there && mic.still_until <= t && mic.health != Health::Mute;
             s.told && !s.dead && works && t - STEP >= s.ready && t <= s.ends
         };
-        let pieces: Vec<(u64, bool)> = (self.streams.iter())
+        let pieces: Vec<(u64, usize, bool)> = (self.streams.iter())
             .filter(|s| gives(s, &self.mics))
-            .map(|s| (s.number, self.mics[s.mic].health == Health::Zeros))
+            .map(|s| (s.number, s.mic, self.mics[s.mic].health == Health::Zeros))
             .collect();
-        for (number, mute) in pieces {
+        for (number, mic, mute) in pieces {
             let zeros = self.taken || mute;
             match self.m.sound(number, at(t), STEP, zeros) {
                 Take::No => self.waiting = 0,
@@ -302,6 +338,7 @@ impl World {
                     self.hole_before(t - more);
                     self.ms += more;
                     self.real += if zeros { 0 } else { more };
+                    self.gave[mic] |= !zeros;
                     self.last = Some(t);
                     self.news = t;
                     let samples = self.ms as u64 * PER_MS;
@@ -653,4 +690,40 @@ fn breaks_among_zeros_do_not_take_away_the_one_that_opens() {
         assert!(share > 0.85, "seed {seed}: {share}\n{}", w.log.join("\n"));
         w.finish();
     }
+}
+
+/// The one that was heard does not open any more, does not answer or is gone. One of the others gives
+/// only zeros, and the other one works.
+#[test]
+fn the_one_that_works_is_found_behind_one_that_gives_only_zeros() {
+    let mut behind = 0;
+    for seed in 1..=60 {
+        let mut w = World::new(seed);
+        w.eventful = false;
+        while w.t < 20_000 {
+            w.step();
+        }
+        let heard = w.streams[0].mic;
+        let works = (heard + 1 + w.random.below(2) as usize) % 3;
+        w.mics[3 - heard - works].health = Health::Zeros;
+        match w.random.below(3) {
+            0 => w.mics[heard].health = Health::Broken,
+            1 => w.mics[heard].health = Health::Mute,
+            _ => {
+                w.mics[heard].there = false;
+                w.tell_list();
+            }
+        }
+        w.streams[0].ends = w.t;
+        let since = w.t;
+        let real = w.real;
+        while w.t < since + 30 * 60_000 {
+            w.step();
+        }
+        behind += i32::from(w.ms > w.real);
+        let share = (w.real - real) as f64 / (w.t - since) as f64;
+        assert!(share > 0.94, "seed {seed}: {share}\n{}", w.log.join("\n"));
+        w.finish();
+    }
+    assert!(behind > 20, "{behind}");
 }

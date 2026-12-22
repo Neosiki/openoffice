@@ -2577,6 +2577,130 @@ fn while_nothing_is_heard_the_wait_is_a_minute_again() {
     }
 }
 
+/// A minute of the wanted "a", which then does not open any more. "b" stands in and gives only zeros.
+fn zeros_in_its_place(chosen: Option<&str>, listed: bool) -> Sim {
+    let mut s = Sim::new(Platform::Computer, chosen);
+    s.event(devices(&["a", "b", "c"]));
+    s.opened("a");
+    s.record(MINUTE);
+    if !listed {
+        s.event(devices(&["b", "c"]));
+    }
+    s.lost();
+    while s.opens.last() != Some(&Some("b".into())) && (listed || chosen.is_some()) {
+        s.fails(OpenError::Failed);
+    }
+    s.opened("b");
+    s.clear();
+    s.zero = true;
+    s
+}
+
+/// Both streams are pushed, and the one that was asked for last has a voice.
+fn wins(s: &mut Sim) {
+    let (old, new) = (s.stream.unwrap(), s.number);
+    for _ in 0..3 {
+        s.t += 100;
+        s.piece_of(old, 100, true);
+        s.piece_of(new, 100, false);
+    }
+    assert_eq!(s.closed.last(), Some(&old));
+    s.stream = None;
+}
+
+#[test]
+fn a_third_microphone_takes_over_from_one_that_gives_only_zeros() {
+    for (chosen, listed) in [
+        (None, true),
+        (None, false),
+        (Some("a"), true),
+        (Some("a"), false),
+    ] {
+        let mut s = zeros_in_its_place(chosen, listed);
+        let wanted = chosen.map(str::to_owned);
+        s.record(10_000);
+        assert!(s.opens.is_empty());
+        let gaps = s.gaps();
+        for voice in [false, true] {
+            s.clear();
+            let next = s.t + MINUTE;
+            s.record(100);
+            assert!(s.m.no_sound());
+            // First the one that is wanted, if it is another one. It fails, and the next one follows.
+            if listed {
+                assert_eq!(s.opens, std::slice::from_ref(&wanted));
+                s.fails(OpenError::Failed);
+                s.record(100);
+            }
+            assert_eq!(s.opens.last(), Some(&Some("c".into())));
+            assert!(s.beside.iter().all(|beside| *beside));
+            s.opened("c");
+            if voice {
+                wins(&mut s);
+                break;
+            }
+            // It gives nothing yet, and has its next turn a minute later.
+            let (old, new) = (s.stream.unwrap(), s.number);
+            for _ in 0..30 {
+                s.t += 100;
+                s.piece_of(old, 100, true);
+                s.piece_of(new, 100, true);
+            }
+            assert_eq!(s.closed, [new]);
+            s.clear();
+            s.record(next - s.t);
+            assert!(s.opens.is_empty());
+        }
+        assert_eq!(s.m.device(), Some(&device("c")));
+        assert!(!s.m.no_sound());
+        assert_eq!(s.gaps(), gaps);
+        // What gives real sound is left alone: only the wanted one is tried beside it, also when it is
+        // quiet for long.
+        s.clear();
+        for quiet in [false, true] {
+            s.zero = quiet;
+            for _ in 0..600 {
+                s.record(1_000);
+                if s.answered != s.number {
+                    s.fails(OpenError::Failed);
+                }
+            }
+        }
+        assert!(s.m.no_sound());
+        // With none chosen that is the default there is now.
+        assert_eq!(s.opens.is_empty(), !listed && chosen.is_some());
+        assert!(s.opens.iter().all(|o| *o == wanted), "{:?}", s.opens);
+        // A break does not send it away.
+        s.clear();
+        s.event(Event::Pause);
+        s.event(Event::Resume);
+        assert_eq!(s.opens, [Some("c".into())]);
+    }
+}
+
+/// The system opened "b" as its default while "a" was away. "a" is the default again.
+#[test]
+fn a_default_that_is_back_is_tried_beside_zeros_in_its_place() {
+    let mut s = zeros_in_its_place(None, false);
+    s.record(5_000);
+    s.event(devices(&["a", "b", "c"]));
+    s.record(5_100);
+    assert_eq!((&s.opens[..], &s.beside[..]), (&[None][..], &[true][..]));
+    s.opened("a");
+    wins(&mut s);
+    assert_eq!(s.m.device(), Some(&device("a")));
+}
+
+/// It may be muted on purpose.
+#[test]
+fn nothing_takes_the_place_of_a_wanted_microphone_that_is_silent_from_the_beginning() {
+    for chosen in [None, Some("a")] {
+        let mut s = nothing_yet(chosen);
+        s.record(20 * MINUTE);
+        assert!(s.m.no_sound() && s.opens.is_empty());
+    }
+}
+
 /// The platforms close only what they are told to close.
 #[test]
 fn a_trial_that_takes_its_time_is_not_replaced_by_another_one() {
@@ -2728,6 +2852,56 @@ fn a_call_whose_end_was_not_told_does_not_hold_back_the_next_microphone() {
         s.event(finish());
         assert_eq!(s.gaps().last().unwrap().2, last);
     }
+}
+
+/// The chosen "b" was away for a moment, and "a" stood in for it. Then comes a call whose end nobody
+/// tells, and after it one of the two has a voice.
+#[test]
+fn after_a_call_a_stand_in_of_zeros_does_not_hold_back_the_one_with_a_voice() {
+    for voice in ["b", "a"] {
+        let mut s = Sim::new(Platform::Phone, Some("b"));
+        s.event(devices(&["a", "b"]));
+        s.opened("b");
+        s.record(MINUTE);
+        s.lost();
+        s.fails(OpenError::Failed);
+        s.opened("a");
+        s.zero = true;
+        s.record(5_000);
+        assert_eq!(s.ms, 65_000);
+        s.event(call());
+        s.record(20_000);
+        s.clear();
+        while s.t < 5 * MINUTE {
+            if s.answered != s.number {
+                s.opened(&s.opens.last().unwrap().clone().unwrap());
+            }
+            // Nobody speaks before "b" has had its turn.
+            s.zero = s.t < MINUTE + 50_000 || s.m.device() != Some(&device(voice));
+            s.record(100);
+        }
+        assert_eq!(s.m.device(), Some(&device(voice)));
+        let turns = s.beside.iter().filter(|beside| !*beside).count();
+        assert_eq!(turns, if voice == "b" { 1 } else { 2 });
+        let missed = s.t - s.ms as i64;
+        assert!(missed <= 61_000, "{missed}");
+        assert_eq!(s.gaps().last().unwrap().2, Reason::Call);
+    }
+}
+
+/// With no other one it is asked for every time.
+#[test]
+fn after_a_call_the_only_one_is_asked_for_also_if_it_gave_zeros() {
+    let mut s = Sim::new(Platform::Phone, Some("b"));
+    s.event(devices(&["a"]));
+    s.fails(OpenError::Failed);
+    s.opened("a");
+    s.zero = true;
+    s.record(5_000);
+    s.event(call());
+    s.clear();
+    s.silent(2 * MINUTE);
+    assert_eq!(s.opens, vec![Some("a".to_owned()); 4]);
 }
 
 #[test]
