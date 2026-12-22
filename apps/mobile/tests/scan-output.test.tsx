@@ -949,4 +949,103 @@ describe('scan result sheet: copy all text, Ask AI, post-export delete prompt, e
     await flush()
     expect(discardSession).toHaveBeenCalledWith(host, 'staged-sess-1')
   })
+
+  it('records exportedAt and recent name on [Open] and [Ask AI] even when opening unmounts ScanFlowScreen, and skips on failure', async () => {
+    const draft = makeDraft(1)
+    const { host, openUntitledCopy } = makeFakeHost()
+    await updateHomePrefs({ aiEnabled: true, editorsOff: [] }, host.client)
+
+    // 1. [Open] unmounts ScanFlowScreen while opening the document -> must still stamp exportedAt & recent name.
+    const markOnUnmountOpen = vi.fn(async () => ({ ...draft, exportedAt: Date.now() }))
+    const onCloseUnmountOpen = vi.fn()
+    mountScan(
+      host,
+      {
+        initialPhase: 'result',
+        initialCapability: IOS16_CAP,
+        initialDraft: draft,
+        initialResults: [
+          { name: 'scan.pdf', mime: 'application/pdf', bytes: new Uint8Array([0x25, 0x50]) },
+        ],
+        markDraftExported: markOnUnmountOpen,
+        listRecentNames: async () => [],
+        thumbnailDraftPage: async () => ({ bytesBase64: '', width: 100, height: 140 }),
+      },
+      onCloseUnmountOpen,
+    )
+    await flush()
+
+    openUntitledCopy.mockImplementationOnce(async () => {
+      const mounted = roots.pop()
+      if (mounted) {
+        act(() => mounted.root.unmount())
+        mounted.container.remove()
+      }
+      return true
+    })
+
+    clickEl(byTestId('scan-result-open'))
+    await flush()
+    expect(markOnUnmountOpen).toHaveBeenCalledTimes(1)
+    expect(markOnUnmountOpen).toHaveBeenCalledWith(host, draft.id, draft.name)
+    expect(onCloseUnmountOpen).not.toHaveBeenCalled()
+
+    // 2. [Ask AI] unmounts ScanFlowScreen while opening -> must still stamp exportedAt & recent name.
+    const markOnUnmountAskAi = vi.fn(async () => ({ ...draft, exportedAt: Date.now() }))
+    const onCloseUnmountAskAi = vi.fn()
+    mountScan(
+      host,
+      {
+        initialPhase: 'result',
+        initialCapability: IOS16_CAP,
+        initialDraft: draft,
+        initialResults: [{ name: 'notes.txt', mime: 'text/plain', bytes: new Uint8Array([65]) }],
+        markDraftExported: markOnUnmountAskAi,
+        listRecentNames: async () => [],
+        thumbnailDraftPage: async () => ({ bytesBase64: '', width: 100, height: 140 }),
+      },
+      onCloseUnmountAskAi,
+    )
+    await flush()
+
+    openUntitledCopy.mockImplementationOnce(async () => {
+      const mounted = roots.pop()
+      if (mounted) {
+        act(() => mounted.root.unmount())
+        mounted.container.remove()
+      }
+      return true
+    })
+
+    clickEl(byTestId('scan-result-ask-ai'))
+    await flush()
+    expect(markOnUnmountAskAi).toHaveBeenCalledTimes(1)
+    expect(markOnUnmountAskAi).toHaveBeenCalledWith(host, draft.id, draft.name)
+    expect(onCloseUnmountAskAi).not.toHaveBeenCalled()
+
+    // 3. [Open] returns false or rejects -> must NOT record export or recent name.
+    const markOnFail = vi.fn(async () => ({ ...draft, exportedAt: Date.now() }))
+    mountScan(host, {
+      initialPhase: 'result',
+      initialCapability: IOS16_CAP,
+      initialDraft: draft,
+      initialResults: [
+        { name: 'scan.pdf', mime: 'application/pdf', bytes: new Uint8Array([0x25, 0x50]) },
+      ],
+      markDraftExported: markOnFail,
+      listRecentNames: async () => [],
+      thumbnailDraftPage: async () => ({ bytesBase64: '', width: 100, height: 140 }),
+    })
+    await flush()
+
+    openUntitledCopy.mockResolvedValueOnce(false)
+    clickEl(byTestId('scan-result-open'))
+    await flush()
+    expect(markOnFail).not.toHaveBeenCalled()
+
+    openUntitledCopy.mockRejectedValueOnce(new Error('open failed'))
+    clickEl(byTestId('scan-result-open'))
+    await flush()
+    expect(markOnFail).not.toHaveBeenCalled()
+  })
 })

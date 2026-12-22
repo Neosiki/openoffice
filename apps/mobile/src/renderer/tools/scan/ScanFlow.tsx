@@ -1858,14 +1858,16 @@ export default function ScanFlowScreen({
       } catch {
         // Export itself succeeded; failing to stamp exportedAt is non-fatal.
       }
-      const listFn = envRef.current.listRecentNames ?? ((h) => listScanRecentNames(h.client))
-      void listFn(hostRef.current)
-        .then((names) => {
-          if (mountedRef.current && !closedRef.current && Array.isArray(names)) {
-            setRecentNames(names)
-          }
-        })
-        .catch(() => undefined)
+      if (mountedRef.current && !closedRef.current) {
+        const listFn = envRef.current.listRecentNames ?? ((h) => listScanRecentNames(h.client))
+        void listFn(hostRef.current)
+          .then((names) => {
+            if (mountedRef.current && !closedRef.current && Array.isArray(names)) {
+              setRecentNames(names)
+            }
+          })
+          .catch(() => undefined)
+      }
     }
   }, [])
 
@@ -1903,9 +1905,12 @@ export default function ScanFlowScreen({
         name: file.name,
         bytesBase64: bytesToBase64(file.bytes),
       })
-      if (opened !== false && mountedRef.current) {
+      if (opened !== false) {
+        // Opening a document may unmount ScanFlowScreen immediately; record export regardless.
         await recordExportSuccess()
-        closeCleanly()
+        if (mountedRef.current && !closedRef.current) {
+          closeCleanly()
+        }
       }
     } catch (err) {
       toastErrorForExport(err, 'scanErrFailed')
@@ -1966,8 +1971,9 @@ export default function ScanFlowScreen({
         clearMobileAiPanelRequest()
         return
       }
-      if (mountedRef.current) {
-        await recordExportSuccess()
+      // Opening a document may unmount ScanFlowScreen immediately; record export regardless.
+      await recordExportSuccess()
+      if (mountedRef.current && !closedRef.current) {
         closeCleanly()
       }
     } catch (err) {
