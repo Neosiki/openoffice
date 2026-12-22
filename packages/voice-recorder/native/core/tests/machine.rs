@@ -2691,6 +2691,36 @@ fn a_default_that_is_back_is_tried_beside_zeros_in_its_place() {
     assert_eq!(s.m.device(), Some(&device("a")));
 }
 
+/// Android moves the running stream to the phone's own microphone when the wanted one is pulled out,
+/// and tells it under the number of the wanted one.
+#[test]
+fn a_wanted_microphone_is_asked_for_again_after_the_system_moved_its_stream() {
+    for zero in [false, true] {
+        let mut s = Sim::new(Platform::Phone, Some("a"));
+        s.event(devices(&["a", "b"]));
+        s.opened("a");
+        s.record(MINUTE);
+        s.event(devices(&["b"]));
+        s.opened("b");
+        s.zero = zero;
+        s.record(2 * MINUTE);
+        s.event(devices(&["a", "b"]));
+        s.clear();
+        while s.opens.is_empty() {
+            s.record(100);
+        }
+        let wanted = Some("a".into());
+        assert_eq!(
+            (s.opens.first(), s.beside.first()),
+            (Some(&wanted), Some(&true)),
+            "{zero}"
+        );
+        s.opened("a");
+        wins(&mut s);
+        assert_eq!(s.m.device(), Some(&device("a")));
+    }
+}
+
 /// It may be muted on purpose.
 #[test]
 fn nothing_takes_the_place_of_a_wanted_microphone_that_is_silent_from_the_beginning() {

@@ -1364,13 +1364,14 @@ impl Machine {
             self.round.reverse();
             self.chosen_at = None;
         }
-        let [asked, own] = self.in_use();
+        // By its own name: the system may have moved the stream away from the one that was asked for.
+        let [_, own] = self.in_use();
         let mut round = std::mem::take(&mut self.round);
         // Not the one in use, nor the default by its own name as well. But the default may be another
         // one by now than the one that was opened as the default.
         round.retain(|d| {
             let twice = self.chosen.is_none() && d.is_some() && d.as_ref() == self.default_id();
-            !twice && self.id(d) != self.id(&own) && (d.is_none() || *d != asked)
+            !twice && self.id(d) != self.id(&own)
         });
         let next = round.pop();
         self.round = round;
