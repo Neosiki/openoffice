@@ -25,7 +25,7 @@ Os cartões de **No editor de PDF** abrem o PDF escolhido em uma guia do editor.
 ## Bom saber
 
 - Não é possível sobrescrever um arquivo de origem nem um arquivo aberto com alterações não salvas.
-- Você pode arrastar e soltar arquivos diretamente na janela. Ferramentas de PDF único também aceitam **Modo em lote** para processar vários PDFs em uma pasta de saída (exceto Dividir PDF).
+- Você pode arrastar e soltar arquivos diretamente na janela. Ferramentas de PDF único também aceitam **Modo em lote** para processar vários PDFs em uma pasta de saída (exceto Dividir PDF e Ocultar dados pessoais).
 - Ao adicionar um PDF protegido por senha, digite a senha no próprio painel para desbloquear uma cópia sem criptografia para esta tarefa. Arquivos cuja senha você não conhece não podem ser abertos.
 - **Reduzir tamanho** mostra o uso de espaço (imagens, fontes, fluxos, metadados) e oferece níveis prontos, tamanho-alvo, tons de cinza, otimização para web e remoção de metadados.
 - **Organizar páginas** permite reordenar, girar, duplicar, excluir ou inserir páginas em branco com miniaturas e combinar páginas de vários PDFs.
@@ -42,7 +42,7 @@ Os cartões de **No editor de PDF** abrem o PDF escolhido em uma guia do editor.
 
 - Escolha os tipos a procurar e o nível de correspondência. Ponha primeiro em **Nomes a ocultar** os nomes que aparecem sem rótulo, como no cabeçalho de uma página.
 - Os nomes coreanos da lista também são encontrados sem o sobrenome e quando uma quebra de linha ou espaços os dividem. Os nomes que também são palavras comuns, como 지원 ou 하늘, aparecem desmarcados com o texto ao redor para que você decida. Um nome de uma só sílaba não é procurado sozinho.
-- **Procurar** passa por cada página de cada arquivo. Um arquivo que não pode ser lido fica como falha e os outros continuam.
+- A ferramenta trabalha com um PDF por vez. **Procurar** passa por cada página do arquivo; clique em **Nova tarefa** antes de adicionar outro.
 - A tabela de revisão mostra a página, o tipo, o valor e uma observação. Nomes e endereços aparecem como **Precisa de revisão**. **Ver valor** mostra um valor e **Todo este valor** marca ou desmarca todos os locais em que ele aparece.
 - Nada é ocultado sozinho: só o que ficar marcado é removido. **Marcar mais** permite arrastar um retângulo sobre o que a procura não viu.
 - O PDF ocultado não pode ser desfeito, e o arquivo de texto troca cada valor por uma marca como `{{성명1}}`. A tabela de correspondência fica na memória a menos que você pressione **Salvar tabela**, e nunca é gravada junto aos resultados.

@@ -25,7 +25,7 @@ Karty ve skupině **V editoru PDF** otevřou vybrané PDF na kartě editoru. Př
 ## Dobré vědět
 
 - Nelze přepsat zdrojový soubor ani soubor otevřený s neuloženými změnami.
-- Soubory lze do okna přímo přetáhnout. Nástroje pro jedno PDF podporují také **Dávkový režim**, které zpracuje více PDF do jedné výstupní složky (kromě Rozdělit PDF).
+- Soubory lze do okna přímo přetáhnout. Nástroje pro jedno PDF podporují také **Dávkový režim**, které zpracuje více PDF do jedné výstupní složky (kromě Rozdělit PDF a Začernit osobní údaje).
 - Přidáte-li PDF chráněné heslem, zadejte heslo přímo v okně pro odemknutí nešifrované kopie pro tuto úlohu. Soubor bez známého hesla nelze otevřít.
 - **Zmenšit** zobrazuje rozpis velikosti (obrázky, písma, proudy, metadata) a podporuje úrovně komprese, cílovou velikost, odstíny šedi, optimalizaci pro web i odstranění metadat.
 - **Uspořádat stránky** umožňuje měnit pořadí, otáčet, duplikovat, mazat a vkládat prázdné stránky podle miniatur a kombinovat stránky z více PDF.
@@ -42,7 +42,7 @@ Karty ve skupině **V editoru PDF** otevřou vybrané PDF na kartě editoru. Př
 
 - Vyberte druhy, které chcete hledat, a úroveň shody. Jména, která se objevují bez popisku, třeba v záhlaví stránky, nejprve vložte do **Jména k začernění**.
 - Korejská jména ze seznamu se najdou i bez příjmení a také když je rozdělí konec řádku nebo mezery. Jména, která jsou zároveň běžnými slovy, například 지원 nebo 하늘, se zobrazí nezaškrtnutá s okolním textem, abyste mohli rozhodnout. Jednoslabičné křestní jméno se samostatně nehledá.
-- **Hledat** projde každou stránku každého souboru. Soubor, který nelze přečíst, zůstane jako neúspěšný a ostatní pokračují.
+- Nástroj pracuje vždy jen s jedním PDF. **Hledat** projde všechny stránky souboru; než přidáte další, klikněte na **Nová úloha**.
 - Kontrolní tabulka ukazuje stranu, druh, hodnotu a poznámku. Jména a adresy jsou označeny jako **Ke kontrole**. **Zobrazit hodnotu** ukáže jednu hodnotu a **Celá tato hodnota** označí nebo odznačí každé místo, kde se vyskytuje.
 - Nic se nezačerní samo: odstraní se jen to, co zůstane označené. **Označit další** vám umožní přetáhnout obdélník přes to, co hledání minulo.
 - Začerněné PDF nelze vrátit a textový soubor nahradí každou hodnotu značkou jako `{{성명1}}`. Tabulka přiřazení zůstává v paměti, dokud nestisknete **Uložit tabulku**, a nikdy se nezapisuje vedle výsledků.

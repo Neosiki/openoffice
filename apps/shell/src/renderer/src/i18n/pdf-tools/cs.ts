@@ -448,4 +448,7 @@ export const cs = {
   piiStatusFailed: 'Nepodařilo se',
   piiAddMoreFiles: 'Přidat další soubory',
   piiNewJob: 'Nová úloha',
+  piiOneFile: 'Tento nástroj začerňuje údaje vždy jen v jednom PDF. Přidejte jen jeden soubor.',
+  piiOneFileOpen:
+    'Tento nástroj pracuje vždy jen s jedním PDF. Než přidáte jiný soubor, klikněte na „Nová úloha“.',
 } satisfies Record<keyof typeof zh, string>

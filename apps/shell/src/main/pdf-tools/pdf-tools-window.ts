@@ -80,6 +80,7 @@ import {
   type PdfToolsTheme,
 } from '../../shared/pdf-tools-api'
 import { PDF_TOOLS_HOME_CHANNELS } from '../../shared/pdf-tools-home-channels'
+import { piiJobTakes } from '../../shared/pii-mask-files'
 import type {
   ImagesJobValue,
   OcrPdfJobValue,
@@ -1981,6 +1982,12 @@ async function piiFind(raw: unknown): Promise<PdfPiiFindReply> {
     .map((id) => inputs.get(id))
     .filter((input): input is PickedInput => !!input && input.kind === 'pdf')
   if (chosen.length === 0) return { ok: false, error: 'no-input' }
+  // files an earlier find left in the session belong to the same job
+  const held =
+    req.startOver === true ? [] : (piiSession?.state().files.map((file) => file.inputId) ?? [])
+  if (!piiJobTakes([...held, ...chosen.map((input) => input.id)])) {
+    return { ok: false, error: 'one-file' }
+  }
   if (chosen.some((input) => !existsSync(input.path))) return { ok: false, error: 'missing' }
   // A locked file is never unlocked silently: `findPii` refuses it as `encrypted` and
   // the file row says to use [암호 풀기] first (spec R7).
@@ -2217,6 +2224,7 @@ async function piiRun(raw: unknown): Promise<PdfPiiRunReply> {
     .map((id) => inputs.get(id))
     .filter((input): input is PickedInput => !!input && input.kind === 'pdf')
   if (chosen.length === 0) return { ok: false, error: 'no-input' }
+  if (!piiJobTakes(chosen.map((input) => input.id))) return { ok: false, error: 'one-file' }
   const session = piiSession
   if (!session) return { ok: false, error: 'not-found' }
   if (chosen.some((input) => !session.fileIdForInput(input.id))) {

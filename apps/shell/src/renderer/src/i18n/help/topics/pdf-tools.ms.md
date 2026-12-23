@@ -25,7 +25,7 @@ Kad dalam **Dalam editor PDF** membuka PDF yang dipilih dalam tab editor. Pilih 
 ## Perlu diketahui
 
 - Anda tidak boleh menulis ganti fail sumber atau fail yang terbuka dengan perubahan belum disimpan.
-- Anda boleh seret dan lepas fail terus ke dalam tetingkap. Alat PDF tunggal turut menyokong **Mod kelompok** untuk memproses beberapa PDF ke dalam satu folder output (kecuali Pisahkan PDF).
+- Anda boleh seret dan lepas fail terus ke dalam tetingkap. Alat PDF tunggal turut menyokong **Mod kelompok** untuk memproses beberapa PDF ke dalam satu folder output (kecuali Pisahkan PDF dan Redaksi data peribadi).
 - Jika anda menambah PDF berkatalaluan, masukkan kata laluannya terus di panel untuk membuka salinan tanpa penyulitan bagi tugasan ini. Fail yang kata laluannya tidak diketahui tidak dapat dibuka.
 - **Kecilkan saiz** memaparkan pecahan ruang (imej, fon, strim, metadata) serta menyokong pratetap, saiz sasaran, skala kelabu, pengoptimuman web dan pembuangan metadata.
 - **Susun halaman** membolehkan anda menyusun semula, memutar, menduplikasi, memadam atau menyisipkan halaman kosong melalui lakaran kecil, serta menggabungkan halaman daripada beberapa PDF.
@@ -42,7 +42,7 @@ Kad dalam **Dalam editor PDF** membuka PDF yang dipilih dalam tab editor. Pilih 
 
 - Pilih jenis yang dicari dan tahap padanan. Masukkan dahulu nama yang muncul tanpa label, contohnya pada kepala halaman, ke **Nama untuk diredaksi**.
 - Nama Korea dalam senarai juga ditemui tanpa nama keluarga dan apabila dipisahkan oleh baris baharu atau ruang. Nama yang juga perkataan biasa, seperti 지원 atau 하늘, dipaparkan tanpa tanda bersama teks di sekelilingnya supaya anda boleh membuat keputusan. Nama satu suku kata tidak dicari secara bersendirian.
-- **Cari** menelusuri setiap halaman dalam setiap fail. Fail yang tidak dapat dibaca kekal sebagai gagal dan fail lain diteruskan.
+- Alat ini mengendalikan satu PDF pada satu masa. **Cari** menelusuri setiap halaman fail itu; tekan **Kerja baharu** sebelum menambah fail lain.
 - Jadual semakan memaparkan halaman, jenis, nilai dan catatan. Nama dan alamat ditanda **Perlu disemak**. **Lihat nilai** menunjukkan satu nilai, dan **Seluruh nilai ini** memilih atau membatalkan semua tempat nilai itu muncul.
 - Tiada apa diredaksi dengan sendirinya: hanya yang kekal dipilih akan dibuang. **Tanda lagi** membolehkan anda menyeret segi empat di sekeliling apa yang terlepas daripada carian.
 - PDF yang sudah diredaksi tidak boleh dikembalikan, dan fail teks menggantikan setiap nilai dengan tanda seperti `{{성명1}}`. Jadual padanan disimpan dalam ingatan sehingga anda menekan **Simpan jadual** dan tidak pernah ditulis di sebelah hasil.

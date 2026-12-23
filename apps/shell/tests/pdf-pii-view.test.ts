@@ -23,6 +23,16 @@ import type {
   PdfToolsWindowApi,
 } from '../src/shared/pdf-tools-api'
 
+// The shipped switch takes one PDF at a time. The many-file job stays built and tested for
+// the day it opens, so the tests of the review screen run with it on.
+const manyFiles = vi.hoisted(() => ({ on: true }))
+vi.mock('../src/shared/pii-mask-files', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../src/shared/pii-mask-files')>()),
+  get PII_MASK_MANY_FILES() {
+    return manyFiles.on
+  },
+}))
+
 let root: Root | null = null
 let container: HTMLDivElement | null = null
 
@@ -35,6 +45,7 @@ afterEach(async () => {
   container?.remove()
   root = null
   container = null
+  manyFiles.on = true
   vi.restoreAllMocks()
 })
 
@@ -746,6 +757,94 @@ describe('the personal information card', () => {
     expect(api.piiUnmask).toHaveBeenCalledWith('이름: {{성명1}} / {{모름1}}')
     expect(el.querySelector('.pt-pii-unmask-out')?.textContent).toContain('홍길동')
     expect(el.textContent).toContain('2 markers were not in the mapping')
+  })
+})
+
+describe('one PDF at a time', () => {
+  /** the first file of the sample alone, as one picked PDF gives */
+  const oneState = (): PdfPiiState => ({ ...sampleState(), files: sampleState().files.slice(0, 1) })
+  const pdf = (id: string, name: string) => ({ id, kind: 'pdf', name, pages: 1, size: 9000 })
+  const oneApi = (over: Parameters<typeof makeMockApi>[0] = {}) =>
+    makeMockApi({ piiFind: vi.fn().mockResolvedValue({ ok: true, state: oneState() }), ...over })
+  const open = async (api: PdfToolsWindowApi) => {
+    manyFiles.on = false
+    return openPii(await mountTools(api))
+  }
+  const settle = async () => {
+    for (let i = 0; i < 4; i++) await act(async () => {})
+  }
+  const drop = async (el: Element, ...names: string[]) => {
+    const files = names.map((name) => new File(['x'], name, { type: 'application/pdf' }))
+    await act(async () => {
+      const event = new Event('drop', { bubbles: true })
+      Object.defineProperty(event, 'dataTransfer', { value: { files } })
+      el.querySelector('.pt-pii')?.dispatchEvent(event)
+    })
+    await settle()
+  }
+
+  it('asks the dialog for one file and speaks of no others', async () => {
+    const api = oneApi()
+    const el = await open(api)
+    await find(el)
+    expect(api.pickInputs).toHaveBeenCalledWith(false, 'pdf')
+    expect(rowChecked(el, '900101-1******')).toBe(true)
+    expect(buttonWith(el, t('piiSelectFileAll'))).not.toBeNull()
+    for (const key of ['piiSelectAllFiles', 'piiSelectNoneFiles', 'piiAddMoreFiles'] as const)
+      expect(buttonWith(el, t(key)), key).toBeNull()
+  })
+
+  it('says so when several files are dropped, and takes none of them', async () => {
+    const api = oneApi()
+    const el = await open(api)
+    await drop(el, 'A.pdf', 'B.pdf')
+    expect(el.querySelector('[role="alert"]')?.textContent).toBe(t('piiOneFile'))
+    expect(api.dropInputs).not.toHaveBeenCalled()
+    expect(fileRow(el, 'A.pdf')).toBeNull()
+  })
+
+  it('lets another choice take the place of the first until something was found', async () => {
+    const api = oneApi({
+      dropInputs: vi
+        .fn()
+        .mockResolvedValueOnce({ inputs: [pdf('in-a', 'A.pdf')], rejected: [] })
+        .mockResolvedValue({ inputs: [pdf('in-b', 'B.pdf')], rejected: [] }),
+    })
+    const el = await open(api)
+    await drop(el, 'A.pdf', 'B.pdf')
+    await drop(el, 'A.pdf')
+    expect(el.querySelector('[role="alert"]')).toBeNull()
+    expect(fileRow(el, 'A.pdf')).not.toBeNull()
+    expect(buttonWith(el, t('replaceFile'))).not.toBeNull()
+    await drop(el, 'B.pdf')
+    expect(fileRow(el, 'A.pdf')).toBeNull()
+    expect(api.releaseInputs).toHaveBeenCalledWith(['in-a'])
+    await click(buttonWith(el, t('piiFind')))
+    await settle()
+    expect(api.piiFind).toHaveBeenCalledWith(expect.objectContaining({ inputIds: ['in-b'] }))
+  })
+
+  it('keeps an open review when a file is dropped, until a new job is started', async () => {
+    const api = oneApi()
+    const el = await open(api)
+    await find(el)
+    await click(rowBox(rowWith(el, '김○○')) ?? null)
+    await drop(el, 'B.pdf')
+    expect(el.querySelector('[role="alert"]')?.textContent).toBe(t('piiOneFileOpen'))
+    expect(api.dropInputs).not.toHaveBeenCalled()
+    expect(rowChecked(el, '김○○')).toBe(false)
+    expect(buttonWith(el, t('replaceFile'))).toBeNull()
+
+    await click(buttonWith(el, t('piiNewJob')))
+    expect(el.querySelector('[role="alert"]')).toBeNull()
+    expect(buttonWith(el, t('pickFiles'))).not.toBeNull()
+  })
+
+  it('shows the reason when the main process refuses a second file', async () => {
+    const api = oneApi({ piiFind: vi.fn().mockResolvedValue({ ok: false, error: 'one-file' }) })
+    const el = await open(api)
+    await find(el)
+    expect(el.querySelector('[role="alert"]')?.textContent).toBe(t('piiOneFile'))
   })
 })
 

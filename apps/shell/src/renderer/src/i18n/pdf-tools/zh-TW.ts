@@ -420,4 +420,6 @@ export const zhTW = {
   piiStatusFailed: '未能尋找',
   piiAddMoreFiles: '加入更多檔案',
   piiNewJob: '新增工作',
+  piiOneFile: '塗黑個人資訊一次只處理一個 PDF。請只加入一個檔案。',
+  piiOneFileOpen: '一次只處理一個 PDF。要換其他檔案，請先按「新增工作」。',
 } satisfies Record<keyof typeof zh, string>

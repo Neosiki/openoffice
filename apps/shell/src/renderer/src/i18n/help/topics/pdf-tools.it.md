@@ -25,7 +25,7 @@ Le schede in **Nell’editor PDF** aprono il PDF scelto in una scheda dell’edi
 ## Buono a sapersi
 
 - Non è possibile sovrascrivere un file di origine né un file aperto con modifiche non salvate.
-- Puoi trascinare e rilasciare i file direttamente nella finestra. Gli strumenti per PDF singolo supportano anche **Modalità batch** per elaborare più PDF in un’unica cartella di destinazione (tranne Dividi PDF).
+- Puoi trascinare e rilasciare i file direttamente nella finestra. Gli strumenti per PDF singolo supportano anche **Modalità batch** per elaborare più PDF in un’unica cartella di destinazione (tranne Dividi PDF e Oscurare i dati personali).
 - Se aggiungi un PDF protetto da password, inseriscila sul posto per sbloccare una copia non crittografata per questa operazione. Un file di cui non conosci la password non può essere aperto.
 - **Riduci dimensioni** mostra la ripartizione dello spazio (immagini, font, flussi, metadati) e supporta livelli predefiniti, dimensione obiettivo, scala di grigi, ottimizzazione web e rimozione dei metadati.
 - **Organizza pagine** consente di riordinare, ruotare, duplicare, eliminare o inserire pagine vuote dalle miniature e combinare pagine di più PDF.
@@ -42,7 +42,7 @@ Le schede in **Nell’editor PDF** aprono il PDF scelto in una scheda dell’edi
 
 - Scegli i tipi da cercare e il livello di corrispondenza. Metti prima in **Nomi da oscurare** i nomi che compaiono senza etichetta, come nell’intestazione di una pagina.
 - I nomi coreani dell’elenco vengono trovati anche senza il cognome e quando un a capo o degli spazi li dividono. I nomi che sono anche parole comuni, come 지원 o 하늘, compaiono senza spunta con il testo intorno, così puoi decidere. Un nome di una sola sillaba non viene cercato da solo.
-- **Cerca** passa per ogni pagina di ogni file. Un file che non si può leggere resta come non riuscito e gli altri proseguono.
+- Lavora su un solo PDF alla volta. **Cerca** passa per ogni pagina del file; premi **Nuova attività** prima di aggiungerne un altro.
 - La tabella di controllo mostra pagina, tipo, valore e una nota. Nomi e indirizzi sono segnati come **Da controllare**. **Mostra valore** mostra un valore e **Tutto questo valore** seleziona o deseleziona ogni punto in cui compare.
 - Niente viene oscurato da solo: si rimuove solo ciò che resta selezionato. **Segna altro** permette di tracciare un rettangolo su ciò che la ricerca ha mancato.
 - Il PDF oscurato non si può annullare, e il file di testo sostituisce ogni valore con un segno come `{{성명1}}`. La tabella di corrispondenza resta in memoria finché non premi **Salva tabella** e non viene mai scritta accanto ai risultati.

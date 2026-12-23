@@ -48,6 +48,7 @@ import {
   type PdfToolsStart,
   type PdfToolsWindowApi,
 } from '../../../shared/pdf-tools-api'
+import { PII_MASK_MANY_FILES } from '../../../shared/pii-mask-files'
 import { pdfToolsText, type PdfToolsStringKey } from '../i18n/strings-pdf-tools'
 import { formatBytes } from '../generate/format'
 import {
@@ -179,7 +180,7 @@ const takesMany = (tool: PdfToolId) =>
   tool === 'imagesToPdf' ||
   tool === 'duplex' ||
   tool === 'docsToPdf' ||
-  tool === 'piiMask' ||
+  (tool === 'piiMask' && PII_MASK_MANY_FILES) ||
   BATCH_TOOLS.has(tool)
 
 const accepts = (tool: PdfToolId): PdfToolAccept =>
@@ -239,6 +240,7 @@ const TOOL_TEXT: Record<PdfToolId | PdfEditorToolId, [PdfToolsStringKey, PdfTool
 const ERROR_TEXT: Record<PdfToolError, PdfToolsStringKey> = {
   'no-input': 'errNoInput',
   'need-two': 'errNeedTwo',
+  'one-file': 'piiOneFile',
   missing: 'errMissing',
   'too-large': 'errTooLarge',
   range: 'errRange',
@@ -3186,7 +3188,7 @@ function PiiPanel({
   const findAll = async () => {
     let ids = piiInputs.map((input) => input.id)
     if (ids.length === 0) {
-      const res = await api.pickInputs(true, 'pdf')
+      const res = await api.pickInputs(PII_MASK_MANY_FILES, 'pdf')
       setRejected(res.rejected.map((r) => t(REJECT_TEXT[r.problem], { name: r.name })))
       if (res.inputs.length === 0) return
       setPiiInputs(res.inputs)
@@ -3200,6 +3202,12 @@ function PiiPanel({
     setRejected(res.rejected.map((r) => t(REJECT_TEXT[r.problem], { name: r.name })))
     const fresh = res.inputs.filter((input) => !piiInputs.some((old) => old.id === input.id))
     if (fresh.length === 0) return
+    if (!PII_MASK_MANY_FILES) {
+      // nothing has been found yet, so another choice takes the place of the first
+      if (piiInputs.length > 0) void api.releaseInputs(piiInputs.map((input) => input.id))
+      setPiiInputs(fresh)
+      return
+    }
     setPiiInputs((prev) => [...prev, ...fresh])
     // once a session is open, the new files are found straight away with the
     // settings on screen; before that [찾기] starts the whole first pass
@@ -3211,11 +3219,19 @@ function PiiPanel({
   }
 
   const addFiles = async () => {
-    await adoptInputs(await api.pickInputs(true, 'pdf'))
+    setNotice(null)
+    await adoptInputs(await api.pickInputs(PII_MASK_MANY_FILES, 'pdf'))
   }
 
   const addDropped = async (files: File[]) => {
     if (files.length === 0) return
+    setNotice(null)
+    if (!PII_MASK_MANY_FILES && (state || files.length > 1)) {
+      // which one was meant is not guessed, and an open review is not thrown away
+      setRejected([])
+      setNotice(t(state ? 'piiOneFileOpen' : 'piiOneFile'))
+      return
+    }
     await adoptInputs(await api.dropInputs(files, 'pdf', 'pdf'))
   }
 
@@ -3652,9 +3668,18 @@ function PiiPanel({
 
       <section className="pt-pii-files">
         <div className="pt-actions pt-actions-start">
-          <button type="button" className="pt-btn" disabled={busy} onClick={() => void addFiles()}>
-            {state || piiInputs.length > 0 ? t('piiAddMoreFiles') : t('pickFiles')}
-          </button>
+          {(PII_MASK_MANY_FILES || !state) && (
+            <button
+              type="button"
+              className="pt-btn"
+              disabled={busy}
+              onClick={() => void addFiles()}
+            >
+              {state || piiInputs.length > 0
+                ? t(PII_MASK_MANY_FILES ? 'piiAddMoreFiles' : 'replaceFile')
+                : t('pickFiles')}
+            </button>
+          )}
           <button
             type="button"
             className="pt-btn pt-btn-primary"
@@ -3673,7 +3698,7 @@ function PiiPanel({
         {finding && (
           <div className="pt-actions pt-actions-start" role="status">
             <span className="pt-hint">
-              {t('piiFinding', {
+              {t(PII_MASK_MANY_FILES ? 'piiFinding' : 'findingBlank', {
                 fileDone: finding.fileDone,
                 fileTotal: finding.fileTotal,
                 done: finding.done,
@@ -3808,20 +3833,24 @@ function PiiPanel({
                 >
                   {t('piiSelectFileNone')}
                 </button>
-                <button
-                  type="button"
-                  className="pt-btn pt-btn-sm"
-                  onClick={() => selectEveryFile(true)}
-                >
-                  {t('piiSelectAllFiles')}
-                </button>
-                <button
-                  type="button"
-                  className="pt-btn pt-btn-sm"
-                  onClick={() => selectEveryFile(false)}
-                >
-                  {t('piiSelectNoneFiles')}
-                </button>
+                {PII_MASK_MANY_FILES && (
+                  <>
+                    <button
+                      type="button"
+                      className="pt-btn pt-btn-sm"
+                      onClick={() => selectEveryFile(true)}
+                    >
+                      {t('piiSelectAllFiles')}
+                    </button>
+                    <button
+                      type="button"
+                      className="pt-btn pt-btn-sm"
+                      onClick={() => selectEveryFile(false)}
+                    >
+                      {t('piiSelectNoneFiles')}
+                    </button>
+                  </>
+                )}
                 <button
                   type="button"
                   className="pt-btn pt-btn-sm"
@@ -3967,7 +3996,7 @@ function PiiPanel({
           {running && (
             <div role="status">
               <span className="pt-hint">
-                {t('piiRunProgress', {
+                {t(PII_MASK_MANY_FILES ? 'piiRunProgress' : 'workingProgress', {
                   fileDone: running.fileDone,
                   fileTotal: running.fileTotal,
                   done: running.done,

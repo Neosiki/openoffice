@@ -466,4 +466,7 @@ export const fr = {
   piiStatusFailed: 'Échec',
   piiAddMoreFiles: 'Ajouter des fichiers',
   piiNewJob: 'Nouvelle tâche',
+  piiOneFile: 'Cet outil caviarde un seul PDF à la fois. Ajoutez un seul fichier.',
+  piiOneFileOpen:
+    'Cet outil traite un seul PDF à la fois. Cliquez sur « Nouvelle tâche » avant d’ajouter un autre fichier.',
 } satisfies Record<keyof typeof zh, string>

@@ -420,4 +420,6 @@ export const zh = {
   piiStatusFailed: '未能查找',
   piiAddMoreFiles: '添加更多文件',
   piiNewJob: '新建任务',
+  piiOneFile: '涂黑个人信息每次只处理一个 PDF。请只添加一个文件。',
+  piiOneFileOpen: '每次只处理一个 PDF。要换其他文件，请先点击「新建任务」。',
 }

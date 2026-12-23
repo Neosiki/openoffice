@@ -443,4 +443,6 @@ export const ar = {
   piiStatusFailed: 'لم ينجح',
   piiAddMoreFiles: 'إضافة ملفات',
   piiNewJob: 'عمل جديد',
+  piiOneFile: 'تقبل هذه الأداة ملف PDF واحدًا في كل مرة. أضف ملفًا واحدًا فقط.',
+  piiOneFileOpen: 'تعمل هذه الأداة على ملف PDF واحد في كل مرة. اضغط «عمل جديد» قبل إضافة ملف آخر.',
 } satisfies Record<keyof typeof zh, string>

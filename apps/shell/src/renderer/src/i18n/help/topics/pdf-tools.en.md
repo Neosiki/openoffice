@@ -25,7 +25,7 @@ The cards in **In the PDF editor** open the chosen PDF in an editor tab. Pick th
 ## Good to know
 
 - You cannot save over a source file, or over a file that is open with unsaved changes.
-- You can drag and drop files directly into the window. Single-PDF tools also support **Batch mode** to process multiple PDFs into one output folder (excluding Split PDF).
+- You can drag and drop files directly into the window. Single-PDF tools also support **Batch mode** to process multiple PDFs into one output folder (excluding Split PDF and Redact personal information).
 - If you add a password-protected PDF to a tool, enter its password inline to unlock an unencrypted copy for this task. A file whose password you do not know cannot be opened.
 - **Make smaller** shows a space breakdown (images, fonts, streams, metadata) and supports presets, target file size, grayscale conversion, web optimization, and metadata removal.
 - **Organize pages** lets you reorder, rotate, duplicate, delete, or insert blank pages using thumbnails, and combine pages from multiple PDFs.
@@ -42,7 +42,7 @@ The cards in **In the PDF editor** open the chosen PDF in an editor tab. Pick th
 
 - Pick the kinds to find and the match level. Put names that appear without a label, such as a page header, in **Names to redact** first.
 - Korean names on the list are also found without the surname and when a line break or spaces split them. Names that are ordinary words too, such as 지원 or 하늘, are listed unticked with the text around them, so you can decide. A one-syllable given name is not searched for on its own.
-- **Find** goes through every page of every file. A file that cannot be read is left as failed and the other files carry on.
+- It works on one PDF at a time. **Find** goes through every page of the file; press **New job** before adding another one.
 - The review table lists the page, kind, value and a note. Names and addresses are marked **Needs a check**. **Show value** shows one value, and **All of this value** ticks or unticks every place that value appears.
 - Nothing is redacted on its own: only what you leave ticked is removed. **Mark more** lets you drag a rectangle over anything the search missed.
 - The redacted PDF cannot be undone, and the text file replaces each value with a marker such as `{{성명1}}`. The mapping is kept in memory unless you press **Save mapping**, and it is never written next to the results.

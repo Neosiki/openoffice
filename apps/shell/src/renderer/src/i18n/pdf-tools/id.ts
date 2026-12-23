@@ -456,4 +456,7 @@ export const id = {
   piiStatusFailed: 'Gagal',
   piiAddMoreFiles: 'Tambah berkas',
   piiNewJob: 'Pekerjaan baru',
+  piiOneFile: 'Alat ini hanya menerima satu PDF setiap kali. Tambahkan satu berkas saja.',
+  piiOneFileOpen:
+    'Alat ini mengerjakan satu PDF setiap kali. Tekan “Pekerjaan baru” sebelum menambahkan berkas lain.',
 } satisfies Record<keyof typeof zh, string>

@@ -455,4 +455,7 @@ export const pt = {
   piiStatusFailed: 'Falhou',
   piiAddMoreFiles: 'Adicionar mais arquivos',
   piiNewJob: 'Nova tarefa',
+  piiOneFile: 'Esta ferramenta oculta dados de um PDF por vez. Adicione apenas um arquivo.',
+  piiOneFileOpen:
+    'Esta ferramenta trabalha com um PDF por vez. Clique em “Nova tarefa” antes de adicionar outro arquivo.',
 } satisfies Record<keyof typeof zh, string>

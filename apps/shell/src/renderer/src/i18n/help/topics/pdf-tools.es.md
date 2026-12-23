@@ -25,7 +25,7 @@ Las tarjetas de **En el editor de PDF** abren el PDF elegido en una pestaña del
 ## Conviene saber
 
 - No puede sobrescribir un archivo de origen ni un archivo abierto con cambios sin guardar.
-- Puede arrastrar y soltar archivos directamente en la ventana. Las herramientas de un solo PDF también admiten **Modo por lotes** para procesar varios PDF en una misma carpeta de salida (salvo Dividir PDF).
+- Puede arrastrar y soltar archivos directamente en la ventana. Las herramientas de un solo PDF también admiten **Modo por lotes** para procesar varios PDF en una misma carpeta de salida (salvo Dividir PDF y Censurar datos personales).
 - Si añade un PDF protegido con contraseña, introdúzcala en la misma ventana para desbloquear una copia sin cifrar para esta tarea. No se puede abrir un archivo cuya contraseña desconoce.
 - **Reducir tamaño** muestra el desglose de espacio (imágenes, fuentes, flujos, metadatos) y admite niveles predefinidos, tamaño objetivo, escala de grises, optimización web y eliminación de metadatos.
 - **Organizar páginas** permite reordenar, girar, duplicar, eliminar o insertar páginas en blanco con miniaturas y combinar páginas de varios PDF.
@@ -42,7 +42,7 @@ Las tarjetas de **En el editor de PDF** abren el PDF elegido en una pestaña del
 
 - Elija los tipos que buscar y el nivel de coincidencia. Ponga primero en **Nombres que censurar** los nombres que salen sin etiqueta, como en el encabezado de una página.
 - Los nombres coreanos de la lista también se encuentran sin el apellido y cuando un salto de línea o espacios los parten. Los nombres que además son palabras comunes, como 지원 o 하늘, aparecen sin marcar junto con el texto de alrededor para que usted decida. Un nombre de una sola sílaba no se busca por separado.
-- **Buscar** recorre cada página de cada archivo. Un archivo que no se puede leer queda como fallido y los demás siguen.
+- Trata un solo PDF a la vez. **Buscar** recorre todas las páginas del archivo; pulse **Nueva tarea** antes de añadir otro.
 - La tabla de revisión muestra la página, el tipo, el valor y una nota. Los nombres y las direcciones aparecen como **Requiere revisión**. **Ver valor** enseña un valor y **Todo este valor** marca o desmarca todos los lugares donde aparece.
 - Nada se censura solo: únicamente se quita lo que quede marcado. **Marcar más** permite arrastrar un rectángulo sobre lo que la búsqueda no vio.
 - El PDF censurado no se puede deshacer, y el archivo de texto cambia cada valor por una marca como `{{성명1}}`. La tabla de correspondencia se queda en memoria salvo que pulse **Guardar tabla**, y nunca se escribe junto a los resultados.

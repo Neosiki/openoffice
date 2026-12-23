@@ -465,4 +465,7 @@ export const de = {
   piiStatusFailed: 'Fehlgeschlagen',
   piiAddMoreFiles: 'Weitere Dateien hinzufügen',
   piiNewJob: 'Neue Aufgabe',
+  piiOneFile: 'Es wird immer nur ein PDF auf einmal geschwärzt. Fügen Sie nur eine Datei hinzu.',
+  piiOneFileOpen:
+    'Es wird immer nur ein PDF bearbeitet. Klicken Sie auf „Neue Aufgabe“, bevor Sie eine andere Datei hinzufügen.',
 } satisfies Record<keyof typeof zh, string>

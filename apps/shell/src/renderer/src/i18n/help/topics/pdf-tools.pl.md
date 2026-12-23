@@ -25,7 +25,7 @@ Karty w grupie **W edytorze PDF** otwierają wybrany plik PDF w karcie edytora. 
 ## Warto wiedzieć
 
 - Nie można nadpisać pliku źródłowego ani pliku otwartego z niezapisanymi zmianami.
-- Pliki można przeciągać i upuszczać bezpośrednio do okna. Narzędzia dla pojedynczego PDF obsługują też **Tryb wsadowy**, przetwarzając wiele plików PDF do jednego folderu docelowego (z wyjątkiem Podziel PDF).
+- Pliki można przeciągać i upuszczać bezpośrednio do okna. Narzędzia dla pojedynczego PDF obsługują też **Tryb wsadowy**, przetwarzając wiele plików PDF do jednego folderu docelowego (z wyjątkiem Podziel PDF i Zaczernij dane osobowe).
 - Po dodaniu PDF chronionego hasłem wpisz hasło na miejscu, aby odblokować niezaszyfrowaną kopię dla tego zadania. Pliku z nieznanym hasłem nie można otworzyć.
 - **Zmniejsz rozmiar** pokazuje podział zajętego miejsca (obrazy, czcionki, strumienie, metadane) oraz obsługuje poziomy kompresji, rozmiar docelowy, skalę szarości, optymalizację pod sieć i usuwanie metadanych.
 - **Porządkuj strony** pozwala zmieniać kolejność, obracać, powielać, usuwać i wstawiać puste strony za pomocą miniatur oraz łączyć strony z wielu plików PDF.
@@ -42,7 +42,7 @@ Karty w grupie **W edytorze PDF** otwierają wybrany plik PDF w karcie edytora. 
 
 - Wybierz rodzaje do wyszukania i poziom zgodności. Nazwiska występujące bez etykiety, np. w nagłówku strony, wpisz najpierw w **Nazwiska do zaczernienia**.
 - Koreańskie imiona i nazwiska z listy są znajdowane także bez nazwiska oraz gdy rozdziela je koniec wiersza lub spacje. Imiona, które są też zwykłymi słowami, np. 지원 lub 하늘, są pokazywane bez zaznaczenia wraz z otaczającym tekstem, aby można było zdecydować. Jednosylabowe imię nie jest szukane osobno.
-- **Szukaj** przechodzi każdą stronę każdego pliku. Plik, którego nie da się odczytać, zostaje jako nieudany, a pozostałe są dalej przetwarzane.
+- Narzędzie pracuje na jednym pliku PDF naraz. **Szukaj** przechodzi każdą stronę pliku; zanim dodasz inny, kliknij **Nowe zadanie**.
 - Tabela przeglądu pokazuje stronę, rodzaj, wartość i uwagę. Imiona, nazwiska i adresy są oznaczone jako **Do sprawdzenia**. **Pokaż wartość** pokazuje jedną wartość, a **Cała ta wartość** zaznacza lub odznacza każde miejsce jej wystąpienia.
 - Nic nie jest zaczerniane samo: usuwane jest tylko to, co zostanie zaznaczone. **Zaznacz więcej** pozwala przeciągnąć prostokąt na tym, co pominęło wyszukiwanie.
 - Zaczernionego PDF nie można cofnąć, a plik tekstowy zamienia każdą wartość na znacznik, np. `{{성명1}}`. Tabela powiązań pozostaje w pamięci, dopóki nie naciśniesz **Zapisz tabelę**, i nigdy nie jest zapisywana obok wyników.

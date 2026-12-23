@@ -453,4 +453,7 @@ export const ru = {
   piiStatusFailed: 'Не удалось',
   piiAddMoreFiles: 'Добавить файлы',
   piiNewJob: 'Новая работа',
+  piiOneFile: 'За один раз обрабатывается только один PDF. Добавьте один файл.',
+  piiOneFileOpen:
+    'За один раз обрабатывается только один PDF. Чтобы добавить другой файл, сначала нажмите «Новая работа».',
 } satisfies Record<keyof typeof zh, string>

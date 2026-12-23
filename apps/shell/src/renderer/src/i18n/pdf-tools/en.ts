@@ -451,4 +451,7 @@ export const en = {
   piiStatusFailed: 'Failed',
   piiAddMoreFiles: 'Add more files',
   piiNewJob: 'New job',
+  piiOneFile: 'Redact personal information takes one PDF at a time. Add just one file.',
+  piiOneFileOpen:
+    'This tool works on one PDF at a time. Press “New job” before adding another file.',
 } satisfies Record<keyof typeof zh, string>
