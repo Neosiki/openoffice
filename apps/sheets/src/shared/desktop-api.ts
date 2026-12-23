@@ -1418,6 +1418,8 @@ export const workbookRecalcResultSchema = z
             column: z.number().int().nonnegative(),
             formatted: z.string(),
             number: z.number().optional(),
+            /// Set when the result is a boolean (`=A1>3`), which has no number.
+            boolean: z.boolean().optional(),
             isError: z.boolean().optional(),
             isFormula: z.boolean(),
           })

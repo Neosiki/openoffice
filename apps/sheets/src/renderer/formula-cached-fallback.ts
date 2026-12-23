@@ -16,7 +16,7 @@ import type { LazyWorkbookState, UniverRuntime } from './univer-state'
 /// Journal ops that renumber rows/columns; the recorded cache coordinates are
 /// stale after these. Layout-only ops (sizing, hiding, outlining, merging)
 /// leave addresses intact.
-const COORDINATE_SHIFTING_OPS = new Set([
+export const COORDINATE_SHIFTING_OPS = new Set([
   'insert-rows',
   'remove-rows',
   'insert-cols',
@@ -48,6 +48,43 @@ export function isPlainArithmeticFormula(formula: string): boolean {
   return true
 }
 
+/**
+ * The file's cached result shown in place of the engine's error `value` at a
+ * formula cell, or undefined where the engine's result stands. `formula` is
+ * the cell's own text. Shared with the save, which writes what is on screen.
+ */
+export function cachedFallbackValue(
+  state: LazyWorkbookState,
+  sheetId: string,
+  row: number,
+  column: number,
+  value: string,
+  formula: unknown,
+): string | number | boolean | undefined {
+  if (value === ErrorType.VALUE) {
+    if (typeof formula === 'string' && isPlainArithmeticFormula(formula)) return undefined
+  }
+  const ops = state.editJournal.structuralOps.get(sheetId)
+  // Row/column shifts invalidate the recorded coordinates; user
+  // overwrites own the cell.
+  if (ops?.some((op) => COORDINATE_SHIFTING_OPS.has(op.kind))) return undefined
+  const key = `${row}:${column}`
+  const edits = state.editJournal.cells.get(sheetId)
+  // Style-only journal entries (hasValue false) don't change any input.
+  if (edits?.get(key)?.hasValue) return undefined
+  // Once the sheet has user content edits, a computed error (#DIV/0!,
+  // #N/A, ...) may be the true result of the new inputs — keep it.
+  // #NAME? still falls back: the engine cannot evaluate that formula
+  // under any inputs, so the file's value remains the best display.
+  if (value !== ErrorType.NAME && edits) {
+    for (const entry of edits.values()) {
+      if (entry.hasValue) return undefined
+    }
+  }
+  const cached = state.cachedFormulaValues.get(sheetId)?.get(key)
+  return cached === value ? undefined : cached
+}
+
 export function installCachedValueFallbackInterceptor(
   runtime: UniverRuntime,
   lazyWorkbookRef: { readonly current: LazyWorkbookState | null },
@@ -62,32 +99,17 @@ export function installCachedValueFallbackInterceptor(
       if (typeof value !== 'string' || !ERROR_TYPE_SET.has(value as ErrorType)) {
         return next(cell)
       }
-      if (value === ErrorType.VALUE) {
-        const formula = location.rawData?.f
-        if (typeof formula === 'string' && isPlainArithmeticFormula(formula)) return next(cell)
-      }
       const state = lazyWorkbookRef.current
       if (!state) return next(cell)
-      const sheetId = location.subUnitId
-      const ops = state.editJournal.structuralOps.get(sheetId)
-      // Row/column shifts invalidate the recorded coordinates; user
-      // overwrites own the cell.
-      if (ops?.some((op) => COORDINATE_SHIFTING_OPS.has(op.kind))) return next(cell)
-      const key = `${location.row}:${location.col}`
-      const edits = state.editJournal.cells.get(sheetId)
-      // Style-only journal entries (hasValue false) don't change any input.
-      if (edits?.get(key)?.hasValue) return next(cell)
-      // Once the sheet has user content edits, a computed error (#DIV/0!,
-      // #N/A, ...) may be the true result of the new inputs — keep it.
-      // #NAME? still falls back: the engine cannot evaluate that formula
-      // under any inputs, so the file's value remains the best display.
-      if (value !== ErrorType.NAME && edits) {
-        for (const entry of edits.values()) {
-          if (entry.hasValue) return next(cell)
-        }
-      }
-      const cached = state.cachedFormulaValues.get(sheetId)?.get(key)
-      if (cached === undefined || cached === value) return next(cell)
+      const cached = cachedFallbackValue(
+        state,
+        location.subUnitId,
+        location.row,
+        location.col,
+        value,
+        location.rawData?.f,
+      )
+      if (cached === undefined) return next(cell)
       return next({
         ...cell,
         v: cached,

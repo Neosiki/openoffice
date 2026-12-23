@@ -287,6 +287,8 @@ export const vi = {
   appSaveSecondCanceled:
     'Giai đoạn lưu thứ hai đã bị hủy — cấu trúc đã được lưu; PivotTable/bảng/tên đã xác định vẫn chưa được ghi.',
   appSavedTwoPhase: 'Đã lưu.',
+  appSavedFormulasStale:
+    'Đã lưu. Một số công thức không tính lại được và vẫn giữ kết quả trước đó; Excel sẽ tính lại khi mở tệp.',
   appSaveSecondFailed:
     'Cấu trúc đã được lưu, nhưng giai đoạn thứ hai (PivotTable/bảng/tên đã xác định) thất bại: {reason}',
   appReadyInitial: 'Sẵn sàng cho lệnh AI cục bộ, xác định.',

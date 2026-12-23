@@ -281,6 +281,8 @@ export const en = {
   appSaveSecondCanceled:
     'The second save phase was canceled — the structure is saved; PivotTables/tables/defined names are not written yet.',
   appSavedTwoPhase: 'Saved.',
+  appSavedFormulasStale:
+    'Saved. Some formulas could not be recalculated and keep their previous results; Excel recalculates them when it opens the file.',
   appSaveSecondFailed:
     'The structure is saved, but the second phase (PivotTables/tables/defined names) failed: {reason}',
   appReadyInitial: 'Ready for a local, deterministic AI command.',
