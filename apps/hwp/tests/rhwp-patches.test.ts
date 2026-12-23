@@ -291,132 +291,49 @@ describe('rhwp format-copy safety patch', () => {
 })
 
 describe('rhwp nested-table patches', () => {
-  // the studio's text around each patch, as the pinned release has it
-  const bridge = [
-    '  deleteTableControl(sec: number, parentPara: number, controlIdx: number): { ok: boolean } {',
-    "    if (!this.doc) throw new Error('문서가 로드되지 않았습니다');",
-    '    return JSON.parse(this.doc.deleteTableControl(sec, parentPara, controlIdx));',
-    '  }',
-    '',
-    '  getCellProperties(sec: number) {}',
+  // the studio's text around the guard, as the pinned release has it
+  const cutSource = [
+    '    if (!ref) return;',
+    '    // 중첩 표 잘라내기는 지원하지 않는다. keydown 경로도 같은 선택 상태를 유지한다.',
+    '    if (table?.cellPath && table.cellPath.length > 1) return;',
+    '    const handle = this.wasm.borrowDocumentHandle();',
     '',
   ].join('\n')
 
-  it('give the bridge one call for a table in the body or in a cell', () => {
-    const patched = applyPatch('studio-table-delete-at', bridge)
-    expect(patched).toContain('deleteTableAt(ref: {')
-    // a path of two or more is a table in a cell: the cell is all but the last step
-    expect(patched).toContain(
-      'if (path.length < 2) return this.deleteTableControl(ref.sec, ref.ppi, ref.ci);',
-    )
-    expect(patched).toContain(
-      'JSON.stringify(path.slice(0, -1)), path[path.length - 1].controlIndex',
-    )
-    expect(patched).toContain('this.doc.deleteCellTableControlByPath(')
-    // the studio's own call stays as it was
-    expect(patched.startsWith(bridge.split('\n\n')[0])).toBe(true)
-    expect(patched).toContain('  getCellProperties(sec: number) {}')
-  })
-
-  it('let Delete take a selected table in a cell instead of dropping the selection', () => {
-    const source = [
-      '    if (this.cursor.isInTableObjectSelection()) {',
-      '      const ref = this.cursor.getSelectedTableRef();',
-      '      if (!ref) return;',
-      '      if (ref.cellPath && ref.cellPath.length > 1) {',
-      '        this.cursor.moveOutOfSelectedTable();',
-      "        this.eventBus.emit('table-object-selection-changed', false);",
-      '        this.updateCaret();',
-      '        return;',
-      '      }',
-      '      this.cursor.moveOutOfSelectedTable();',
-      "      this.eventBus.emit('table-object-selection-changed', false);",
-      "      this.executeOperation({ kind: 'snapshot', operationType: 'deleteTable', operation: (wasm: WasmBridge) => {",
-      '        wasm.deleteTableControl(ref.sec, ref.ppi, ref.ci);',
-      '        return this.cursor.getPosition();',
-      '      }});',
-      '',
-    ].join('\n')
-    const patched = applyPatch('studio-nested-table-delete', source)
-    expect(patched).not.toContain('ref.cellPath.length > 1')
-    expect(patched).not.toContain('deleteTableControl')
-    expect(patched).toContain(
-      '        wasm.deleteTableAt(ref);\n        return this.cursor.getPosition();',
-    )
-    expect(patched.split('moveOutOfSelectedTable()').length).toBe(2)
-  })
-
   it('let Cut take a selected table in a cell, after copying it', () => {
-    // the studio's text around the patch, as the pinned commit has it: the copy already
-    // takes a table in a cell (tableObjectClipboardTarget), the guard and the delete did not
-    const source = [
-      '    if (!ref) return;',
-      '    // 중첩 표 잘라내기는 지원하지 않는다. keydown 경로도 같은 선택 상태를 유지한다.',
-      '    if (table?.cellPath && table.cellPath.length > 1) return;',
-      '    const handle = this.wasm.borrowDocumentHandle();',
-      '      if (!await this.copySelectedObject(isCurrent) || !isCurrent()) return;',
-      '      } else {',
-      '        this.cursor.moveOutOfSelectedTable();',
-      "        this.executeOperation({ kind: 'snapshot', operationType: 'cutTable', operation: (wasm: WasmBridge) => {",
-      '          wasm.deleteTableControl(ref.sec, ref.ppi, ref.ci);',
-      '          return this.cursor.getPosition();',
-      '        }});',
-      '',
-    ].join('\n')
-    const patched = applyPatch('studio-nested-table-cut', source)
-    expect(patched).not.toContain('cellPath.length > 1')
-    expect(patched).not.toContain('deleteTableControl')
-    expect(patched.indexOf('this.copySelectedObject(isCurrent)')).toBeLessThan(
-      patched.indexOf('wasm.deleteTableAt(table!);'),
+    // the copy and the delete behind this guard both take a table in a cell (upstream #9146)
+    const patched = applyPatch('studio-nested-table-cut', cutSource)
+    expect(patched).toBe(
+      ['    if (!ref) return;', '    const handle = this.wasm.borrowDocumentHandle();', ''].join(
+        '\n',
+      ),
     )
   })
 
-  it('make Delete Table take the table the caret is in, not the outer one', () => {
+  it('send the caret of a deleted header table to the body, and leave a table in a cell to the studio', () => {
     const source = [
       "import { clampedCellAfterDelete } from '@/engine/table-cell-clamp';",
-      '    execute(services) {',
-      '      const ih = services.getInputHandler();',
-      '      if (!ih) return;',
-      '      const ref = ih.getSelectedTableRef();',
-      '      if (ref) {',
-      '        safeTableOp(() => ih.executeOperation({',
-      "          kind: 'snapshot',",
-      "          operationType: 'deleteTable',",
-      '          operation: (wasm) => {',
-      '            wasm.deleteTableControl(ref.sec, ref.ppi, ref.ci);',
-      '',
+      '              return positionInParentCell(ref.sec, ref.ppi, ref.cellPath!, pos.isTextBox);',
+      '            return positionInParentCell(pos.sectionIndex, pos.parentParaIndex!, pos.cellPath!, pos.isTextBox);',
     ].join('\n')
     const patched = applyPatch('studio-nested-table-command', source)
-    // a selected table in a cell goes the way Delete takes it
-    const nested = patched.indexOf('if ((ref?.cellPath?.length ?? 0) > 1) {')
-    expect(nested).toBeGreaterThan(-1)
-    expect(patched.indexOf('ih.performDelete();')).toBeGreaterThan(nested)
-    // from the caret, a path of two or more means the inner table, and the caret stays in its cell
-    expect(patched).toContain('(at.cellPath?.length ?? 0) > 1')
-    expect(patched).toContain('cellPath: at.cellPath')
-    expect(patched).toContain('cellPath: outer,')
-    // the step outside a header's table is no cell: the caret goes to the body paragraph
     expect(patched).toContain(
-      'if (inHeaderFooter) return { sectionIndex: table.sec, paragraphIndex: table.ppi, charOffset: 0 };',
+      'if (leadsThroughHeaderFooter(wasm, ref)) return { sectionIndex: ref.sec, paragraphIndex: ref.ppi, charOffset: 0 };',
     )
-    // a table in the body is still deleted as before
-    expect(patched).toContain('      if (ref) {\n        safeTableOp(() => ih.executeOperation({')
-    expect(patched).toContain('wasm.deleteTableControl(ref.sec, ref.ppi, ref.ci);')
+    expect(patched).toContain(
+      'return { sectionIndex: pos.sectionIndex, paragraphIndex: pos.parentParaIndex!, charOffset: 0 };',
+    )
+    expect(patched.match(/return positionInParentCell\(/g)).toHaveLength(2)
   })
 
   it('match a checkout with CRLF line ends, and keep them', () => {
-    const patched = applyPatch('studio-table-delete-at', bridge.replaceAll('\n', '\r\n'))
-    expect(patched).toContain('deleteTableAt(ref: {')
+    const patched = applyPatch('studio-nested-table-cut', cutSource.replaceAll('\n', '\r\n'))
+    expect(patched).toContain('borrowDocumentHandle')
     expect(patched.replaceAll('\r\n', '')).not.toContain('\n')
   })
 
   it('are all in the studio build', () => {
-    for (const name of [
-      'studio-table-delete-at',
-      'studio-nested-table-delete',
-      'studio-nested-table-cut',
-      'studio-nested-table-command',
-    ] as const) {
+    for (const name of ['studio-nested-table-cut', 'studio-nested-table-command'] as const) {
       expect(STUDIO_PATCHES).toContain(name)
     }
   })
@@ -425,15 +342,18 @@ describe('rhwp nested-table patches', () => {
 describe('rhwp memo menu patches', () => {
   // the studio's text around the command, as the pinned release has it
   const insert = [
+    "import { memoCommand, memoInsertCommand } from './memo';",
     "  stub('insert:para-band', t('command.insert.paraBand.label')),",
-    "  stub('insert:comment', t('command.insert.comment.label'), 'icon-comment'),",
+    '  memoCommand,',
+    '  memoInsertCommand,',
     '  {',
     "    id: 'insert:footnote',",
   ].join('\n')
 
-  it('turn the comment stub into a command that asks the app for a memo', () => {
+  it('put a command that asks the app for a memo in place of the studio’s own two', () => {
     const patched = applyPatch('studio-memo-command', insert)
-    expect(patched).not.toContain("stub('insert:comment'")
+    expect(patched).not.toContain('memoCommand')
+    expect(patched).not.toContain('memoInsertCommand')
     expect(patched).toContain("    id: 'insert:comment',")
     expect(patched).toContain("    icon: 'icon-comment',")
     expect(patched).toContain('canExecute: (ctx) => ctx.hasDocument && !ctx.isFormMode')
@@ -446,50 +366,28 @@ describe('rhwp memo menu patches', () => {
     expect(command).not.toContain('shortcutLabel')
   })
 
-  it('name the menu 메모 in Korean and Memo in English', () => {
-    const ko = '  "command.insert.comment.label": "주석",'
-    expect(applyPatch('studio-memo-label-ko', ko)).toBe('  "command.insert.comment.label": "메모",')
-    const en = '  "command.insert.comment.label": "Comments",'
-    expect(applyPatch('studio-memo-label-en', en)).toBe('  "command.insert.comment.label": "Memo",')
-  })
-
-  it('fail when the stub or a label is gone', () => {
+  it('fail when the studio’s commands are gone', () => {
     expect(() => applyPatch('studio-memo-command', 'export const insertCommands = []')).toThrow(
       /rhwp patch/,
     )
-    expect(() => applyPatch('studio-memo-label-ko', 'const catalog = {}')).toThrow(/rhwp patch/)
-    expect(() => applyPatch('studio-memo-label-en', 'const catalog = {}')).toThrow(/rhwp patch/)
   })
 
   it('refuse to guess between two matches', () => {
-    const twice = [
-      "  stub('insert:comment', t('command.insert.comment.label'), 'icon-comment'),",
-      "  stub('insert:comment', t('command.insert.comment.label'), 'icon-comment'),",
-    ].join('\n')
-    expect(() => applyPatch('studio-memo-command', twice)).toThrow(/exactly one/)
-    expect(() =>
-      applyPatch('studio-memo-label-ko', '  "command.insert.comment.label": "주석",\n'.repeat(2)),
-    ).toThrow(/exactly one/)
-    expect(() =>
-      applyPatch(
-        'studio-memo-label-en',
-        '  "command.insert.comment.label": "Comments",\n'.repeat(2),
-      ),
-    ).toThrow(/exactly one/)
+    expect(() => applyPatch('studio-memo-command', `${insert}\n${insert}`)).toThrow(/exactly one/)
   })
 
   // the ends of the two right-click lists, as the pinned release has them
   const menus = [
     '  private getTableContextMenuItems(): ContextMenuItem[] {',
     '    return [',
-    "      { type: 'command', commandId: 'table:formula', label: '계산식(F)...' },",
+    "      { type: 'command', commandId: 'table:formula' },",
     "      { type: 'separator' },",
-    "      { type: 'command', commandId: 'table:split', label: '표 나누기' },",
+    "      { type: 'command', commandId: 'table:split' },",
     '    ];',
     '  }',
     '  private getDefaultContextMenuItems(): ContextMenuItem[] {',
     '    return [',
-    "      { type: 'command', commandId: 'format:para-num-shape', label: '문단 번호 모양(N)...' },",
+    "      { type: 'command', commandId: 'format:para-num-shape', label: t('menu.context.paraNumShape') },",
     '    ];',
     '  }',
   ].join('\n')
@@ -518,9 +416,12 @@ describe('rhwp memo menu patches', () => {
   it('are all in the studio build', () => {
     for (const name of [
       'studio-memo-command',
+      'studio-memo-view-commands',
+      'studio-memo-markers',
+      'studio-memo-pointer-menu',
+      'studio-memo-menu-items',
       'studio-memo-context-menu',
-      'studio-memo-label-ko',
-      'studio-memo-label-en',
+      'studio-viewport-layout-option',
     ] as const) {
       expect(STUDIO_PATCHES).toContain(name)
     }
@@ -532,9 +433,9 @@ describe('rhwp easy-words menu patch', () => {
   const menus = [
     '  private getTableContextMenuItems(): ContextMenuItem[] {',
     '    return [',
-    "      { type: 'command', commandId: 'table:formula', label: '계산식(F)...' },",
+    "      { type: 'command', commandId: 'table:formula' },",
     "      { type: 'separator' },",
-    "      { type: 'command', commandId: 'table:split', label: '표 나누기' },",
+    "      { type: 'command', commandId: 'table:split' },",
     "      { type: 'command', commandId: 'table:delete' },",
     '    ];',
     '  }',
@@ -542,7 +443,7 @@ describe('rhwp easy-words menu patch', () => {
     '  /** 일반 컨텍스트 메뉴 항목 */',
     '  private getDefaultContextMenuItems(): ContextMenuItem[] {',
     '    return [',
-    "      { type: 'command', commandId: 'format:para-num-shape', label: '문단 번호 모양(N)...' },",
+    "      { type: 'command', commandId: 'format:para-num-shape', label: t('menu.context.paraNumShape') },",
     '    ];',
     '  }',
     '',
@@ -586,7 +487,7 @@ describe('rhwp easy-words menu patch', () => {
     expect(crlf.split(EASY_WORDS_COMMAND)).toHaveLength(3)
     expect(crlf).not.toMatch(/[^\r]\n/)
     expect(() =>
-      applyPatch('studio-easy-words-context-menu', menus.replace('표 나누기', '표 쪼개기')),
+      applyPatch('studio-easy-words-context-menu', menus.replace("'table:split'", "'table:cut'")),
     ).toThrow(/rhwp patch/)
     expect(() =>
       applyPatch(
@@ -601,9 +502,9 @@ describe('rhwp TOC and Index context menu patch', () => {
   const menus = [
     '  private getTableContextMenuItems(): ContextMenuItem[] {',
     '    return [',
-    "      { type: 'command', commandId: 'table:formula', label: '계산식(F)...' },",
+    "      { type: 'command', commandId: 'table:formula' },",
     "      { type: 'separator' },",
-    "      { type: 'command', commandId: 'table:split', label: '표 나누기' },",
+    "      { type: 'command', commandId: 'table:split' },",
     "      { type: 'command', commandId: 'table:delete' },",
     '    ];',
     '  }',
@@ -611,7 +512,7 @@ describe('rhwp TOC and Index context menu patch', () => {
     '  /** 일반 컨텍스트 메뉴 항목 */',
     '  private getDefaultContextMenuItems(): ContextMenuItem[] {',
     '    return [',
-    "      { type: 'command', commandId: 'format:para-num-shape', label: '문단 번호 모양(N)...' },",
+    "      { type: 'command', commandId: 'format:para-num-shape', label: t('menu.context.paraNumShape') },",
     '    ];',
     '  }',
     '',
@@ -668,7 +569,7 @@ describe('rhwp PC fonts patch', () => {
     '    setupEventListeners();',
     '    setupModalFocusRestore();',
     '',
-    "    void wasm.prepareDeclaredFontEnvironment('canvas2d').then(changed => {",
+    '    void wasm.prepareDeclaredFontEnvironment(canvasView.getRenderBackend()).then(changed => {',
     "      eventBus.emit('document-view-changed');",
     "    }).catch(error => console.warn('[LocalFonts] View refresh failed:', error));",
     '',
@@ -708,12 +609,14 @@ describe('rhwp PC fonts patch', () => {
 
   it("hands over the studio's work on the document's fonts after a font change, whole", () => {
     expect(patched).toContain(
-      "    noteFontsApplying(wasm.prepareDeclaredFontEnvironment('canvas2d').then(changed => {\n",
+      '    noteFontsApplying(wasm.prepareDeclaredFontEnvironment(canvasView.getRenderBackend()).then(changed => {\n',
     )
     expect(patched).toContain(
       "    }).catch(error => console.warn('[LocalFonts] View refresh failed:', error)));\n",
     )
-    expect(patched).not.toContain("void wasm.prepareDeclaredFontEnvironment('canvas2d')")
+    expect(patched).not.toContain(
+      'void wasm.prepareDeclaredFontEnvironment(canvasView.getRenderBackend())',
+    )
   })
 
   it('keeps CRLF sources working, fails when the text is gone, and is in the studio build', () => {
@@ -740,7 +643,7 @@ describe('rhwp font file reads patch', () => {
     '      const index = nextIndex;',
     '      nextIndex += 1;',
     '      const fontData = fontDataList[index];',
-    "      records[index] = makeLocalFontRecord(fontData, await readSfntFontNames(fontData), 'local-font-access');",
+    "      records[index] = makeLocalFontRecord(fontData, await readSfntFontNames(fontData), 'local-font-access', aliasFor);",
     '    }',
     '  };',
     '',
@@ -753,6 +656,10 @@ describe('rhwp font file reads patch', () => {
     )
     expect(patched).toContain('const hostNames = await readHostFontNames(fontDataList);')
     expect(patched).toContain('if (hostNames) {')
+    // through the one alias pass the studio makes for the whole list
+    expect(patched).toContain(
+      "return normalizeLocalFontRecords(records, 'local-font-access', aliasFor);",
+    )
     expect(patched).toContain(
       '  let nextIndex = 0;\n  const readsFile = fontFilesToRead(fontDataList);\n  const worker = ',
     )
@@ -760,7 +667,7 @@ describe('rhwp font file reads patch', () => {
 
   it('lists a font it does not read by the names the PC gave', () => {
     expect(patched).toContain(
-      "makeLocalFontRecord(fontData, readsFile(index) ? await readSfntFontNames(fontData) : emptySfntFontNames(), 'local-font-access');",
+      "makeLocalFontRecord(fontData, readsFile(index) ? await readSfntFontNames(fontData) : emptySfntFontNames(), 'local-font-access', aliasFor);",
     )
     expect(patched).not.toContain('fontData, await readSfntFontNames(fontData),')
   })
@@ -888,7 +795,6 @@ describe('rhwp clipboard objects patch', () => {
     '  const items = clipboardData?.items;',
     '  if (items) {',
     '    // 스냅샷으로 삽입 (Undo 지원)',
-    '        if (p.parentParaIndex !== undefined) return undefined;',
     '        if (!parsed.ok) return undefined;',
     '      if (isNestedCellPosition(p)) {',
     '        result = wasm.pasteHtmlInCellByPath(',
@@ -902,9 +808,8 @@ describe('rhwp clipboard objects patch', () => {
     '      }',
   ].join('\n')
 
-  it('keep the caret in its cell when Hangul’s model is not pasted there', () => {
+  it('leave the caret where it is when Hangul’s model is refused', () => {
     const patched = applyPatch('studio-clipboard-objects', keyboard)
-    expect(patched).toContain('        if (p.parentParaIndex !== undefined) return null;')
     expect(patched).toContain(
       '        if (!parsed.ok) return hasSelection ? this.cursor.getPosition() : null;',
     )
@@ -998,6 +903,7 @@ describe('the studio source the build fetched', () => {
     'rhwp-studio',
   )
   const files = [
+    'index.html',
     'src/main.ts',
     'src/embed/protocol.ts',
     'src/core/canvas-metric-session.ts',
@@ -1020,8 +926,10 @@ describe('the studio source the build fetched', () => {
     'src/command/commands/format.ts',
     'src/command/commands/insert.ts',
     'src/command/commands/table.ts',
+    'src/command/commands/view.ts',
     'src/command/shortcut-map.ts',
     'src/ui/hyperlink-dialog.ts',
+    'src/ui/options-dialog.ts',
     'src/ui/table-cell-props-dialog.ts',
     'src/ui/style-dialog.ts',
     'src/ui/para-shape-dialog.ts',
@@ -1054,8 +962,8 @@ describe('the studio source the build fetched', () => {
     'names nothing its file does not declare or import',
     () => {
       for (const file of files) {
-        // a style sheet names no script binding
-        if (file.endsWith('.css')) continue
+        // a style sheet and the page name no script binding
+        if (!file.endsWith('.ts')) continue
         const names = STUDIO_PATCHES.filter((name) => patchTargets(name, file))
         if (names.length === 0 || !existsSync(file)) continue
         const before = readFileSync(file, 'utf8')
@@ -1089,6 +997,23 @@ describe('the studio source the build fetched', () => {
       const item = `      { type: 'command', commandId: '${EASY_WORDS_COMMAND}' },`
       expect(after('getTableContextMenuItems')).toBe(item)
       expect(after('getDefaultContextMenuItems')).toBe(item)
+    },
+  )
+
+  // the app's panel is the one place memos are read and written (decision 0072)
+  it.skipIf(!existsSync(studio))(
+    'leaves no way to the studio’s own memo list, cards or menus',
+    () => {
+      for (const file of files) {
+        const names = STUDIO_PATCHES.filter((name) => patchTargets(name, file))
+        const after = names.reduce(
+          (code, name) => applyPatch(name, code),
+          readFileSync(file, 'utf8'),
+        )
+        expect(after, file).not.toMatch(
+          /insert:memo-here|view:memo-|memoCommand|installMemoMarkers|compose: '(insert|update|remove)'/,
+        )
+      }
     },
   )
 
@@ -1224,7 +1149,8 @@ describe('rhwp Hangul-key patches', () => {
       'function applyTableInsertRowColumn() {',
       '  switch (mode) {',
       "          case 'row-below':",
-      '            wasm.insertTableRow(pos.sectionIndex, pos.parentParaIndex!, pos.controlIndex!, cellInfo.row, true);',
+      '            if (nested) wasm.insertTableRowByPath(pos.sectionIndex, pos.parentParaIndex!, pos.cellPath!, cellInfo.row, true);',
+      '            else wasm.insertTableRow(pos.sectionIndex, pos.parentParaIndex!, pos.controlIndex!, cellInfo.row, true);',
       '            break;',
       '  }',
       '}',
@@ -1234,19 +1160,7 @@ describe('rhwp Hangul-key patches', () => {
       "    label: t('command.table.insertRowBelow.registryLabel'),",
       '    canExecute: inTable,',
       '    execute(services) {',
-      '      const ih = services.getInputHandler();',
-      '      if (!ih) return;',
-      '      const pos = ih.getCursorPosition();',
-      '      if (pos.parentParaIndex === undefined || pos.controlIndex === undefined || pos.cellIndex === undefined) return;',
-      '      const cellInfo = services.wasm.getCellInfo(pos.sectionIndex, pos.parentParaIndex, pos.controlIndex, pos.cellIndex);',
-      '      safeTableOp(() => ih.executeOperation({',
-      "        kind: 'snapshot',",
-      "        operationType: 'insertTableRow',",
-      '        operation: (wasm) => {',
-      '          wasm.insertTableRow(pos.sectionIndex, pos.parentParaIndex!, pos.controlIndex!, cellInfo.row, true);',
-      '          return pos;',
-      '        },',
-      "      }), '줄 추가');",
+      "      applyTableInsertRowColumn(services, 'row-below', 1);",
       '    },',
       '  },',
       '];',
@@ -1258,8 +1172,9 @@ describe('rhwp Hangul-key patches', () => {
       'const afterRow = cellInfo.row + Math.max(1, cellInfo.rowSpan || 1) - 1 + i;',
     )
     expect(patched).toContain('wasm.mergeTableCells(')
+    expect(patched).toContain('wasm.mergeTableCellsByPath(')
     expect(patched).toContain('      insertRowBelow(services);')
-    expect(patched).not.toContain('safeTableOp(() => ih.executeOperation({')
+    expect(patched).not.toContain('applyTableInsertRowColumn(services')
   })
 
   it('hand the equal-size stubs to the app’s own equalizer', () => {
@@ -1406,9 +1321,9 @@ describe('the table/cell properties dialog on a cell block', () => {
       "import { t as i18nText } from '../i18n/index.ts';",
       '',
       '    const applyProps = () => {',
-      '      this.wasm.setCellProperties(sec, ppi, ci, this.cellIdx, newCellProps as Partial<CellProperties>);',
-      '      this.wasm.setTableProperties(sec, ppi, ci, newTableProps as Partial<TableProperties>);',
-      '    };',
+      '      const { cellPath } = this.tableCtx;',
+      '      if ((cellPath?.length ?? 0) > 1) {',
+      '        this.wasm.setCellPropertiesByPath(sec, ppi, cellPath!, this.cellIdx, newCellProps as Partial<CellProperties>);',
       '',
     ].join('\n')
     const patched = applyPatch('studio-hancom-cell-props-block', source)
@@ -1419,8 +1334,9 @@ describe('the table/cell properties dialog on a cell block', () => {
       '      hancomBlockCellProps(this, newCellProps);\n' +
         '      keepUntouchedLengths(newCellProps, this.cellProps);\n' +
         '      keepUntouchedLengths(newTableProps, this.tableProps);\n' +
-        '      this.wasm.setCellProperties(sec, ppi, ci, this.cellIdx, newCellProps as Partial<CellProperties>);\n' +
-        '      this.wasm.setTableProperties(',
+        '      const { cellPath } = this.tableCtx;\n' +
+        '      if ((cellPath?.length ?? 0) > 1) {\n' +
+        '        this.wasm.setCellPropertiesByPath(',
     )
     // after the border/fill patch, which rewrites the lines just above
     const order = STUDIO_PATCHES.indexOf('studio-hancom-cell-props-block')
@@ -1444,7 +1360,7 @@ describe('the table/cell properties dialog on a cell block', () => {
       "    if (this.mode === 'table' && this.borderTarget === 'table' && this.borderEdits) {",
       "    if (this.mode === 'table' && this.bgTarget === 'table' && this.bgColorRadio) {",
       '    const applyProps = () => {',
-      '      this.wasm.setCellProperties(sec, ppi, ci, this.cellIdx, newCellProps as Partial<CellProperties>);',
+      '      const { cellPath } = this.tableCtx;',
     ].join('\n')
     const patched = applyPatch('studio-table-props-border-bg', source)
     const start = patched.indexOf('function ieumKeepUnchangedTableLook(')
@@ -1829,6 +1745,7 @@ describe('rhwp hyperlink open patches', () => {
     '      web: uri => {',
     '        const url = new URL(uri);',
     "        if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password) return false;",
+    '        if (openDesktopWebLink(window, url.href)) return true;',
     "        const opened = window.open('about:blank', '_blank');",
     "        if (!opened) { showToast({ message: '팝업이 차단되었습니다. 이 사이트의 팝업을 허용해 주세요.' }); return false; }",
     '        opened.opener = null; opened.location.replace(url.href); return true;',
@@ -1839,10 +1756,12 @@ describe('rhwp hyperlink open patches', () => {
   const dialogSource = [
     '        const url = webHyperlinkUrl(this.uriInput.value);',
     "        if (!url) throw new Error('http:// 또는 https://로 시작하는 웹 주소를 입력해 주세요.');",
-    "        const opened = window.open('about:blank', '_blank');",
-    "        if (!opened) throw new Error('팝업이 차단되었습니다. 이 사이트의 팝업을 허용해 주세요.');",
-    '        opened.opener = null;',
-    '        opened.location.replace(url);',
+    '        if (!openDesktopWebLink(window, url)) {',
+    "          const opened = window.open('about:blank', '_blank');",
+    "          if (!opened) throw new Error('팝업이 차단되었습니다. 이 사이트의 팝업을 허용해 주세요.');",
+    '          opened.opener = null;',
+    '          opened.location.replace(url);',
+    '        }',
     "        this.error.textContent = '';",
   ].join('\n')
 
@@ -1888,22 +1807,14 @@ describe('rhwp hyperlink open patches', () => {
 
 describe('rhwp hyperlink bookmark navigation patch', () => {
   const snippet = [
-    '    for (const link of context.links as HyperlinkInfo[]) {',
-    '      if (!self.wasm.classifyHyperlinkDestination(link.uri)) continue;',
-    '    }',
-    '    const destination = self.wasm.classifyHyperlinkDestination(current.link.uri);',
+    '    const destination = linkDestination(self.wasm, current.link);',
     '    if (!destination) return;',
     '    const generation = self.wasm.documentGeneration;',
   ].join('\n')
 
-  it('recognizes ?bookmark links, resolves exact raw names before decode fallback, scrolls caret, and skips visited purple color', () => {
+  it('resolves exact raw names before decode fallback, scrolls caret, and skips visited purple color', () => {
     const patched = applyPatch('studio-hyperlink-bookmark', snippet)
-    expect(patched).toContain(
-      "const isBookmarkLink = Boolean(link.bookmark) || link.uri.startsWith('?');",
-    )
-    expect(patched).toContain(
-      'if (!isBookmarkLink && !self.wasm.classifyHyperlinkDestination(link.uri)) continue;',
-    )
+    expect(patched).toContain('const rawName = current.link.bookmark ?? destination.uri.slice(1);')
     expect(patched).toContain("if (destination.kind === 'documentAnchor') {")
     expect(patched).toContain('bookmarks.find((item: any) => item.name === rawName)')
     expect(patched).toContain('bookmarks.find((item: any) => item.name === decodedName)')
@@ -2293,7 +2204,9 @@ describe('rhwp mobile typing perf patches', () => {
       '  canvasMetricDocument() { return { selectCanvasMetrics: () => false }; }',
       '  _documentGeneration = 1;',
       '  canvasFontGeneration = 0;',
+      '  preparedWebCanvasFonts: unknown;',
       '  invalidateCanvasMetrics(): void {',
+      '    this.preparedWebCanvasFonts = undefined;',
       '    this.pageHostFontRequests = undefined;',
       '    this.canvasMetrics.invalidate();',
       '    this.canvasMetricDocument()?.selectCanvasMetrics(false);',
@@ -2586,7 +2499,7 @@ describe('rhwp behind-text hit-test and multi-object delete patches', () => {
     const bridgeSource = [
       "  getPageControlLayout(pageNum: number): { controls: import('./types').ControlLayoutItem[] } {",
       "    if (!this.doc) throw new Error('문서가 로드되지 않았습니다');",
-      '    return JSON.parse(this.doc.getPageControlLayout(pageNum));',
+      '    return this.screenQueryCache.controls(this.doc, pageNum);',
       '  }',
     ].join('\n')
     const patchedBridge = applyPatch('studio-page-text-layout-bridge', bridgeSource)

@@ -1,8 +1,7 @@
 /**
  * The Hangul-key commands on a table inside a cell or a text box, run on the real engine through
  * the services nestedTableCommand hands them (studio-plugin/hancom-keys.mjs): Ctrl+Enter's row,
- * Tab in the last cell, Ctrl+Backspace's row deletion and W (equal widths) change the inner table
- * only. The tables above keep their grid, sizes and text, and the edited file saves as .hwp and
+ * Ctrl+Backspace's row deletion and W (equal widths) change the inner table only. The tables above keep their grid, sizes and text, and the edited file saves as .hwp and
  * .hwpx and opens again with the edited grid. A body table still takes the flat calls.
  *
  * The bridge here stands in for the studio's WasmBridge (core/wasm-bridge.ts): the engine's calls
@@ -16,7 +15,6 @@ import init, { HwpDocument } from '@rhwp/core'
 import {
   equalizeTableCells,
   hancomCommands,
-  innerTableTabRow,
   insertRowBelow,
   nestedTableCommand,
 } from '../studio-plugin/hancom-keys.mjs'
@@ -98,7 +96,7 @@ function bridgeOf(doc: HwpDocument): Record<string, (...args: unknown[]) => unkn
           ]
           list = [a, b, c, range.startRow, range.startCol, range.endRow, range.endCol, props]
         }
-        if (OBJECT_ARGS.test(prop)) {
+        if (OBJECT_ARGS.test(prop) || prop.endsWith('ByPath')) {
           list = list.map((arg) =>
             arg !== null && typeof arg === 'object' ? JSON.stringify(arg) : arg,
           )
@@ -226,32 +224,6 @@ describe.each(TARGETS)('$name', (t) => {
     expect(surroundings(doc, t)).toEqual(around)
     expect((position().cellPath as Step[]).slice(0, -1)).toEqual(t.last.slice(0, -1))
     expectSavedAs(doc, t, after)
-  })
-
-  it('adds a row on Tab in the last cell and goes to its first cell, as Hangul does', () => {
-    const doc = fixture(t.file)
-    const before = dims(doc, t.para, inner)
-    const around = surroundings(doc, t)
-    const { ih, position } = editorAt(doc, t.para, t.last, t.textBox)
-    expect(innerTableTabRow(ih)).toBe(true)
-    expect(dims(doc, t.para, inner).rowCount).toBe(before.rowCount + 1)
-    expect(surroundings(doc, t)).toEqual(around)
-    const caret = position()
-    const cell = (caret.cellPath as Step[])[t.last.length - 1]
-    const info = JSON.parse(doc.getCellInfoByPath(0, t.para, JSON.stringify(caret.cellPath))) as {
-      row: number
-      col: number
-    }
-    expect(info).toMatchObject({ row: before.rowCount, col: 0 })
-    expect(caret.cellIndex).toBe(cell.cellIndex)
-  })
-
-  it('leaves Tab to the studio in a cell that is not the last', () => {
-    const doc = fixture(t.file)
-    const first = [...t.last.slice(0, -1), step(t.last[t.last.length - 1].controlIndex, 0)]
-    const { ih } = editorAt(doc, t.para, first, t.textBox)
-    expect(innerTableTabRow(ih)).toBe(false)
-    expect(dims(doc, t.para, inner)).toEqual(dims(fixture(t.file), t.para, inner))
   })
 
   it('deletes the caret’s row of the inner table, and keeps its last row', () => {

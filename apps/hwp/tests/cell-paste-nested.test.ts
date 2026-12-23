@@ -77,12 +77,17 @@ function bridgeOf(doc: HwpDocument) {
       parse(doc.getTableDimensionsByPath(s, p, path)),
     getCellInfoByPath: (s: number, p: number, path: string) =>
       parse(doc.getCellInfoByPath(s, p, path)),
-    mergeTableCellsByPath: (...a: [number, number, string, number, number, number, number]) =>
-      parse(doc.mergeTableCellsByPath(...a)),
-    setCellPropertiesByPath: (s: number, p: number, path: string, i: number, props: object) =>
-      parse(doc.setCellPropertiesByPath(s, p, path, i, J(props))),
-    setTablePropertiesByPath: (s: number, p: number, path: string, props: object) =>
-      parse(doc.setTablePropertiesByPath(s, p, path, J(props))),
+    // the studio takes these paths as they are and writes them out itself
+    mergeTableCellsByPath: (
+      s: number,
+      p: number,
+      path: unknown[],
+      ...range: [number, number, number, number]
+    ) => parse(doc.mergeTableCellsByPath(s, p, J(path), ...range)),
+    setCellPropertiesByPath: (s: number, p: number, path: unknown[], i: number, props: object) =>
+      parse(doc.setCellPropertiesByPath(s, p, J(path), i, J(props))),
+    setTablePropertiesByPath: (s: number, p: number, path: unknown[], props: object) =>
+      parse(doc.setTablePropertiesByPath(s, p, J(path), J(props))),
     pasteHtmlInCellByPath: (s: number, p: number, path: string, offset: number, html: string) =>
       doc.pasteHtmlInCellByPath(s, p, path, offset, html),
     mergeParagraphInCellByPath: (s: number, p: number, path: string) =>

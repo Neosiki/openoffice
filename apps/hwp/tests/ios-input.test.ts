@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import {
   caretKey,
   iosCaretMoved,
+  iosMirrorEnds,
   iosOwnsComposition,
   iosOwnsKey,
   iosTextInput,
@@ -74,6 +75,20 @@ function makeStudio(text: string, caret: number, ios: boolean | typeof UPSTREAM)
     cursor,
     doc: text,
     edits: 0,
+    /** The history: each record is one undo step. */
+    records: [] as { at: number; text: string }[],
+    /** The studio's end of its iOS typing (input-handler-text.ts v0.9.3), with the hook in it. */
+    finishIOSInput() {
+      const anchor = ih._iosAnchor
+      if (!anchor) return
+      iosMirrorEnds(ih)
+      const typed = ih._iosPrevText
+      ih._iosAnchor = null
+      ih._iosLength = 0
+      ih._iosPrevText = ''
+      textarea.value = ''
+      if (typed) ih.records.push({ at: anchor.charOffset, text: typed })
+    },
     canInsertTextInFormMode: () => true,
     prepareClickHereInputPosition: () => null,
     resetRawTextMutationEffects() {},
@@ -351,6 +366,61 @@ describe('typing on iOS', () => {
     expect(caretKey(s.ih)).toBe(before)
     s.ih.cursor.pos = { ...cell(2), cellIndex: 6 }
     expect(caretKey(s.ih)).not.toBe(before)
+  })
+})
+
+describe('undo of what was typed on iOS', () => {
+  it('records the text of one place as one step when the caret leaves it', () => {
+    const s = makeStudio(START, START.length, true)
+    s.typeWol()
+    s.add(' ', 32)
+    s.add('1', 49)
+    expect(s.ih.records).toEqual([])
+    s.tap(0)
+    expect(s.ih.records).toEqual([{ at: START.length, text: '월 1' }])
+    s.add('2', 50)
+    // a toolbar button or undo: the studio ends the typing itself
+    s.ih.finishIOSInput()
+    expect(s.ih.records.at(-1)).toEqual({ at: 0, text: '2' })
+    expect(s.textarea.value).toBe('')
+    // and what comes next is new text, not the old div's
+    s.add('3', 51)
+    expect(s.doc).toBe(`23${START}월 1`)
+  })
+
+  it('leaves out what the div held from before the caret moved', () => {
+    const s = makeStudio(START, START.length, true)
+    s.typeWol()
+    s.ih.cursor.moveTo(cell(0))
+    s.add('1', 49)
+    s.ih.finishIOSInput()
+    expect(s.ih.records).toEqual([{ at: 0, text: '1' }])
+    s.add('월', 49)
+    expect(s.doc).toBe(`1월${START}월`)
+  })
+
+  it('records nothing for text that was typed and erased again', () => {
+    const s = makeStudio(START, START.length, true)
+    s.add('1', 49)
+    s.backspace()
+    s.tap(0)
+    expect(s.ih.records).toEqual([])
+  })
+
+  it('ends the typing before a Backspace over a selection goes to the studio', () => {
+    const s = makeStudio(START, START.length, true)
+    s.add('1', 49)
+    // selected, and not drawn yet
+    s.ih.cursor.hasSelection = () => true
+    expect(iosOwnsKey(s.ih, { key: 'Backspace' })).toBe(false)
+    expect(s.ih._iosAnchor).toBeNull()
+    expect(s.ih.records).toEqual([{ at: START.length, text: '1' }])
+  })
+
+  it('takes a space the div holds as a no-break space for a space', () => {
+    const s = makeStudio(START, START.length, true)
+    s.setValue('1\u00a0')
+    expect(s.doc).toBe(`${START}1 `)
   })
 })
 

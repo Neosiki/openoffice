@@ -73,7 +73,10 @@ function createRealBridge(doc: HwpDocument) {
   let active = doc
   const callJson = (method: string, ...args: unknown[]) =>
     parseJsonResult(
-      (active as unknown as Record<string, (...a: unknown[]) => unknown>)[method](...args),
+      (active as unknown as Record<string, (...a: unknown[]) => unknown>)[method](
+        // the studio's bridge takes a cell path as it is and hands the engine its JSON
+        ...args.map((arg) => (Array.isArray(arg) ? JSON.stringify(arg) : arg)),
+      ),
     )
 
   const bridge = {

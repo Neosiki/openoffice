@@ -67,7 +67,9 @@ function bridgeOf(doc: HwpDocument) {
       const call = (doc as unknown as Record<string, unknown>)[String(name)]
       if (typeof call !== 'function') return undefined
       return (...args: unknown[]) => {
-        const answer = call.apply(doc, args)
+        // the studio's bridge takes a cell path as it is and hands the engine its JSON
+        const list = args.map((arg) => (Array.isArray(arg) ? JSON.stringify(arg) : arg))
+        const answer = call.apply(doc, list)
         return typeof answer === 'string' && /^[[{]/.test(answer) ? JSON.parse(answer) : answer
       }
     },
@@ -469,18 +471,24 @@ describe('the studio-cell-block-lines patch', () => {
     expect(STUDIO_PATCHES).toContain('studio-cell-block-lines')
   })
 
-  it.skipIf(!existsSync(file))('hands the block to the module in all three commands', () => {
-    const source = STUDIO_PATCHES.filter((name) => patchTargets(name, file)).reduce(
-      (code, name) => applyPatch(name, code),
-      readFileSync(file, 'utf8'),
-    )
-    expect(source).toContain(
-      `import { deleteCellBlockLines, splitCellBlock } from '${HANCOM_KEYS_MODULE}';`,
-    )
-    expect(source).toContain('if (deleteCellBlockLines(services, mode)) {')
-    expect(source).toContain("if (deleteCellBlockLines(services, 'row')) return;")
-    expect(source).toContain("if (deleteCellBlockLines(services, 'col')) return;")
-    expect(source).toContain('splitCellBlock(wasm, tableCtx, range, nRows, mCols, equalHeight);')
-    expect(source).not.toContain('wasm.splitTableCellsInRange(')
-  })
+  it.skipIf(!existsSync(file))(
+    'hands the block to the module in the dialogs and both commands',
+    () => {
+      const source = STUDIO_PATCHES.filter((name) => patchTargets(name, file)).reduce(
+        (code, name) => applyPatch(name, code),
+        readFileSync(file, 'utf8'),
+      )
+      expect(source).toContain(
+        `import { deleteCellBlockLines, splitCellBlock } from '${HANCOM_KEYS_MODULE}';`,
+      )
+      expect(source).toContain('if (deleteCellBlockLines(services, mode)) {')
+      // both delete commands go through the function the block test is in
+      expect(source).toContain("applyTableDeleteRowColumn(services, 'row');")
+      expect(source).toContain("applyTableDeleteRowColumn(services, 'col');")
+      expect(source).toContain(
+        'splitCellBlock(wasm, { sec, ppi, ci }, range, nRows, mCols, equalHeight);',
+      )
+      expect(source).not.toContain('wasm.splitTableCellsInRange')
+    },
+  )
 })
