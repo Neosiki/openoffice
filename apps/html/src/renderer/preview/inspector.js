@@ -1608,6 +1608,7 @@
       if (e.key === 'F5') {
         e.preventDefault()
         e.stopPropagation()
+        if (mode === 'browse') flushSlides()
         const command =
           mode === 'browse'
             ? 'present'
@@ -1683,7 +1684,11 @@
         }
       }
       if (mode !== 'inspect') {
-        if (e.key === 'Escape') post({ type: 'gx:keyCommand', command: 'escape' })
+        if (e.key === 'Escape') {
+          // ending the show reloads the page at the slide last reported
+          flushSlides()
+          post({ type: 'gx:keyCommand', command: 'escape' })
+        }
         return
       }
       const onDeck = !inField && !!deckSlides()
@@ -2694,6 +2699,12 @@
   }
   const scheduleSlides = (delay = 150) => {
     if (slideTimer === null) slideTimer = window.setTimeout(reportSlides, delay)
+  }
+  /** a turn still waiting to be reported goes out now, ahead of a message the host acts on */
+  const flushSlides = () => {
+    if (slideTimer === null) return
+    window.clearTimeout(slideTimer)
+    reportSlides()
   }
   // a deck turns its slides through classes and styles; the inspector's own boxes do not count
   new window.MutationObserver((records) => {
