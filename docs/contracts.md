@@ -62,6 +62,14 @@
 - `--update`는 닿는 원본을 다시 읽어 계산한 값을 수식의 저장된 값(`<v>`)에만 쓴다. 수식은 그대로이고, 닿지 않는 연결은 예전 값을 둔다. `--break <1부터 센 번호들>`은 그 연결을 끊는다. 수식은 저장된 값이 되고 연결 파트를 지우며, 남은 연결의 번호를 다시 매긴다. 둘을 함께 주면 종료 코드 1, `invalid_argument`.
 - 쓰는 두 옵션은 `sheet apply`와 같은 파일 규칙(`--out`, `--force`, 허용 폴더, 앱에 열린 파일)을 따른다.
 
+**엑셀 다시 계산(`sheet recalc`).** `sheet recalc <file.xlsx> [--out <경로>] [--force]`는 모든 수식을 PC 안의 계산기로 다시 계산해 저장된 값(`<v>`)에만 쓴다. 수식 글은 그대로다.
+
+- `detail`은 `formulas`, `recalculated`, `errors`(오류 이름별 `시트!A1` 목록), `uncomputed`, `disagreed`, `spills`다. 파일에 값이 있는데 계산기가 오류를 내면 파일의 값을 두고 `disagreed`에 적는다.
+- 경고 코드는 `formulas_not_computed`, `engine_disagrees`, `spills_not_refreshed`다. 수식이 오류를 내도 종료 코드는 0이다. 1904 날짜 체계 문서는 종료 코드 3, `unsupported`다.
+- `--dry-run`은 받지 않는다. 거절하지도 않으니 함께 주면 그대로 쓴다.
+
+**시트 메모(`sheet read --notes`, MCP `notes`).** `detail.notes[]`는 `{ sheet, address, author, text }`이고, 대화형 메모에는 `id`·`date`·`done`이, 답글에는 `parentId`가 더 온다.
+
 ## PDF 명령
 
 `pdf read`, `pdf images`, `pdf status`와 `convert`는 PC 안에서 끝난다. `pdf ai-read`와 `pdf translate`는 아래 "AI를 부르는 PDF 명령"의 규칙을 따른다.
@@ -295,6 +303,7 @@ draw.io 다이어그램(`.drawio`, `.dio`, `.drawio.svg`, `.drawio.png`)을 읽�
 
 - 표준 입출력으로 같은 명령들을 도구로 내놓는다. `--http <포트>`를 주면 Streamable HTTP로 내놓는다(`--host`, `--token`).
 - 표준 입출력과 이 PC 주소의 HTTP `/mcp`에서 `2026-07-28` 리비전의 `server/discover`와 이전 리비전의 `initialize`를 모두 받는다. 새 HTTP 요청은 요청별 메타데이터를 보내고 세션 ID를 쓰지 않는다. 이전 HTTP는 세션을 열어 계속 쓴다. 다른 기기에서 접속하도록 연 HTTP에서는 이전 리비전을 쓴다.
+- HTTP `/mcp`에 깨진 JSON을 보내면 400과 JSON-RPC 오류 `-32700`을 답한다.
 - MCP 스킬 확장(`io.modelcontextprotocol/skills`)을 지원하는 클라이언트는 서버에서 HWPX 편집(`ieumoffice-hwpx`)과 PPTX 만들기 및 확인(`ieumoffice-pptx`) 스킬을 찾을 수 있다. `skills/list`와 `skills/get`은 각 파일의 URI, SHA-256, UTF-8 바이트 수를 알려 준다. `resources/read`로 `skill://ieumoffice-hwpx/SKILL.md` 또는 `skill://ieumoffice-pptx/SKILL.md`의 본문을 읽는다. 확장을 지원하지 않는 클라이언트에서는 설치형 `ieumoffice` 스킬과 기존 MCP 도구를 쓴다. [MCP 스킬 확장 규격](https://modelcontextprotocol.io/extensions/skills/overview)
 - 등록 예: `claude mcp add --transport stdio ieumoffice -- ieumoffice mcp`. `ieumoffice mcp install <에이전트|all>`이 각 에이전트의 설정 파일에 `ieumoffice` 항목만 쓴다. 같은 이름의 항목이 다른 프로그램을 가리키면 `occupied`로 알리고 `--force` 없이는 건드리지 않는다.
 - 도구는 명령 동사마다 하나다(`docs_read`, `docs_apply`, `hwp_read`, `hwp_apply`, `diagram_read`, `diagram_apply`, `create_drawio`, `map_read`, `map_apply`, `map_create`, `sheet_apply`, `slides_render`, `convert`, `read_url`, `pdf_read`, `pdf_images`, `pdf_ai_read`, `pdf_translate`, `pdf_status`, `epub_translate`, `epub_status` 등). 매개변수는 명령의 옵션 목록에서 그대로 나온다(`allow-paid`는 `allow_paid`, `no-cover`는 `no_cover`). 두 표면이 어긋나지 않는다. `diagram_read`·`diagram_apply`·`convert`의 `page`는 다이어그램 쪽의 id나 이름(글자)이고, `create_drawio`의 `mermaid`는 Mermaid 글 그대로다.
