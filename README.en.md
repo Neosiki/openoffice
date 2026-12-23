@@ -84,6 +84,11 @@ The author's own account, in Korean, is at
   on this PC only and sends nothing to the internet.
   Visio files (`.vsdx`) are imported as new diagrams. Export to PNG, SVG or
   PDF, printing, and drawing from Mermaid in the AI panel.
+- **Images**: opens photos and pictures (PNG, JPEG, WebP, GIF, BMP) to crop them,
+  correct light and color, add text, arrows and numbers, and rub out what should
+  not be there. It finds the faces in your photos and covers them, many photos at
+  once; the faces are found on your PC. Ask in the AI panel and the AI uses the
+  same tools. Saves as PNG, JPEG or WebP.
 - **Voice notes**: record a meeting or an interview, or open a sound file, and
   the app writes down who said what and when, on this PC. Recording is done by a
   small program of its own, so it goes on when the window is closed or the app

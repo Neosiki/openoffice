@@ -2,7 +2,7 @@
 
 ## 한 프로그램으로 배포되는 여러 조각
 
-설치되는 것은 Electron 프로그램 하나다. 그 안에 껍데기 앱 하나와 편집기들(워드, 엑셀, 파워포인트, PDF, 마크다운, HTML, 마인드맵, 한글, 전자책, 다이어그램, 화이트보드)이 들어 있고, 편집기들은 화면과 무관한 공용 패키지(문서 엔진, AI 연결부)를 가져다 쓴다.
+설치되는 것은 Electron 프로그램 하나다. 그 안에 껍데기 앱 하나와 편집기들(워드, 엑셀, 파워포인트, PDF, 마크다운, HTML, 마인드맵, 한글, 전자책, 다이어그램, 화이트보드, 이미지, 녹음 노트)이 들어 있고, 편집기들은 화면과 무관한 공용 패키지(문서 엔진, AI 연결부)를 가져다 쓴다.
 
 ```
 apps/shell      껍데기 앱. 창, 탭, 홈 화면, 설정, 첫 실행 안내, 자동 업데이트, 파일 색인과 지식 자료 검색,
@@ -29,6 +29,8 @@ apps/diagram    다이어그램(.drawio) 편집기. 빌드 때 받은 draw.io �
                 파일 형식·읽기 표·연산은 packages/drawio-model이 맡는다(결정 0103)
 apps/whiteboard 화이트보드(.whiteboard) 편집기. React/SVG 캔버스, Excalidraw 가져오기, PDF 쪽 배경, 발표 모드, AI 패널.
                 문서 모델·ZIP 저장·편집 계획·선언형 템플릿·Excalidraw 변환은 packages/whiteboard-engine(Rust WASM)이 맡는다
+apps/image      이미지(PNG·JPEG·WebP·GIF·BMP) 뷰어와 편집기(결정 0245). 화면은 워커에서 도는
+                packages/image-engine에 명령을 보내고, 뒷단은 파일 읽기·쓰기만 하고 픽셀을 풀지 않는다
 apps/voice      녹음 노트(.voicenote) 편집기(결정 0260, 0261). 녹음은 따로 뜨는 프로그램이,
                 글로 옮기기는 packages/speech가 한다
 packages/ai-provider   제공자 목록, 제공자 선택 규칙, 구독 프로그램 실행부, 키 방식 제공자 연결
@@ -53,6 +55,8 @@ packages/drawio-model  다이어그램 파일 모델(형식 판정·원본 꺼�
 packages/whiteboard-engine
                        화이트보드 핵심 엔진(Rust WebAssembly, 미리 빌드해 `pkg/`에 둠). `.whiteboard` ZIP 안전 관문·
                        미지 필드/항목 보존 저장·일괄 편집 계획·선언형 템플릿 배치·마크다운 개요 추출·Excalidraw 가져오기를 맡는다
+packages/image-engine  사진·그림 편집 엔진(Rust WebAssembly, 미리 빌드해 `pkg/`에 둠). 레이어, 편집 명령, 되돌리기, 필터,
+                       얼굴 찾기, 그림 파일 읽기·쓰기를 맡는다. 사람의 클릭과 AI의 도구가 같은 명령을 보낸다
 packages/voice-note    녹음 노트 파일과 고치기(ZIP 읽기·쓰기, 글·화자·메모 연산, 열린 노트 하나의 저장 규칙, 문서·자막·AI에 줄 글).
                        PC와 모바일이 함께 쓴다
 packages/voice-recorder

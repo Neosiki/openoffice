@@ -87,7 +87,8 @@ test('the associations belong to the app the package starts', () => {
 // The icon the installer shows for an extension: the `icon` of its entry in
 // electron-builder.cjs (or voice-packaging.cjs, which adds .voicenote), or the
 // DefaultIcon of the ProgId installer.nsh writes for it (.odt has no
-// electron-builder entry).
+// electron-builder entry, and those of pictures are made from a table). One
+// ProgId may stand for several extensions: all pictures share one.
 function installerIcons() {
   const builder =
     read('../apps/shell/electron-builder.cjs') + read('../apps/shell/voice-packaging.cjs')
@@ -101,10 +102,15 @@ function installerIcons() {
     const progIdIcon = new RegExp(
       `Classes\\\\\\$\\{${progId[1]}\\}\\\\DefaultIcon" "" "\\$INSTDIR\\\\resources\\\\([a-z0-9]+)\\.ico"`,
     ).exec(nsis)?.[1]
-    const ext = new RegExp(
-      `Classes\\\\\\.([a-z0-9]+)\\\\OpenWithProgids" "\\$\\{${progId[1]}\\}"`,
-    ).exec(nsis)?.[1]
-    if (ext && progIdIcon && !icons.has(ext)) icons.set(ext, progIdIcon)
+    const extensions = nsis.matchAll(
+      new RegExp(
+        `WriteReg\\w+ SHELL_CONTEXT "Software\\\\Classes\\\\\\.([a-z0-9]+)\\\\OpenWithProgids" "\\$\\{${progId[1]}\\}"`,
+        'g',
+      ),
+    )
+    for (const [, ext] of extensions) {
+      if (progIdIcon && !icons.has(ext)) icons.set(ext, progIdIcon)
+    }
   }
   return icons
 }

@@ -1,6 +1,6 @@
 # 이미지 뷰어와 편집기 계획
 
-상태: **1판 구현됨, 배포는 더 시험한 뒤**(2026-12-19, 결정 [0249](../tracking/decisions/0249-image-editor-trial.md)). 설치본에서는 꺼져 있고 개발 실행에서만 열린다. 시험이 끝나면 앱에 기본으로 넣는다(결정 [0254](../tracking/decisions/0254-video-editor-add-on.md)). 시험할 것과 켜는 순서는 8장에 있다. 방향은 결정 기록 [0245](../tracking/decisions/0245-image-editor.md)에 있다.
+상태: **1판 구현됨, 0.14.4부터 배포**(2026-12-23, 결정 [0265](../tracking/decisions/0265-image-editor-released.md)). 앱에 기본으로 들어간다(결정 [0254](../tracking/decisions/0254-video-editor-add-on.md)). 사람이 더 확인할 것은 8장에 있다. 방향은 결정 기록 [0245](../tracking/decisions/0245-image-editor.md)에 있다.
 
 ## 1. 무엇을 만드나
 
@@ -114,9 +114,9 @@ AI는 따로 붙는 기능이 아니다. 사람의 클릭과 AI의 요청이 같
 
 그림 생성(2026-12-19, Antigravity, 결정 0248): 2400×1600 풍경 사진에 열기구를 그려 넣고, 하늘에 걸친 나뭇가지 둘을 지우고 하늘로 채웠다. 새로 그린 곳의 색과 밝기가 주변과 이어졌고 이음매가 눈에 띄지 않았다. 한 장에 25~40초쯤 걸린다. ChatGPT 유료 요금제와 키로 만드는 길은 이 PC에서 확인하지 못했다.
 
-## 8. 배포하기 전에
+## 8. 사람이 더 확인할 것
 
-아래를 채운 뒤 저장소 주인이 배포를 정한다. 시험 기간도 저장소 주인이 정한다.
+2026-12-23에 저장소 주인이 0.14.4에 넣기로 정했다(결정 0265). 아래는 그때 아직 하지 않은 확인이라 배포한 뒤에 이어서 본다.
 
 **직접 써 보며 확인할 것**
 
@@ -135,7 +135,7 @@ AI는 따로 붙는 기능이 아니다. 사람의 클릭과 AI의 요청이 같
 
 구글의 그림 서버가 꽉 차면(503) 그려 넣지 못한다. 앱은 까닭을 알리고 사진을 그대로 둔다.
 
-**켜는 순서**
+**켜는 순서**(2026-12-23에 이 순서로 켰다. 도움말의 `held/`는 다음에 켤 편집기가 쓰도록 남겼다. Store 목록 `AppxManifest.xml`에도 이미지 항목을 더했다)
 
 1. `apps/image/release.json`의 `released`를 `true`로, `apps/shell/build/installer.nsh`의 `!define GENOFFICE_IMAGE_RELEASED` 주석을 푼다. 둘이 어긋나면 `file-associations.test.ts`가 실패한다.
 2. `apps/shell/src/renderer/src/i18n/help/held/`의 `image.*.md` 22개를 `topics/`로 옮기고 `help-registry.ts`에서 `heldBodies`를 없앤다. `file-ops.*.md`의 파일 종류에 이미지를 더한다.

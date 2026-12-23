@@ -46,10 +46,10 @@ Quy tắc: phần mở rộng được giữ tự động; ký tự không hợp
 
 ## In
 
-Tệp ▸ In (⌘P/ctrl+P) mở cửa sổ in có xem trước trực tiếp trong mọi trình chỉnh sửa — Docs, Sheets, Slides, PDF, Markdown, Hangul, HTML, Mind Map, Diagram và Whiteboard. Khi giữ nguyên bố cục trang và chọn hộp thoại in hệ thống, việc in hoạt động như trước.
+Tệp ▸ In (⌘P/ctrl+P) mở cửa sổ in có xem trước trực tiếp trong mọi trình chỉnh sửa — Docs, Sheets, Slides, PDF, Markdown, Hangul, HTML, Mind Map, Diagram, Whiteboard và Image. Khi giữ nguyên bố cục trang và chọn hộp thoại in hệ thống, việc in hoạt động như trước.
 
 - **Đích xuất (máy in, PDF, hình ảnh)**: chọn máy in đã cài, **Lưu thành PDF**, **Lưu thành hình ảnh** hoặc **Hộp thoại in hệ thống** trong cùng một danh sách. Lưu ảnh hỗ trợ PNG và JPG (Cao 90%, Trung bình 80%, Tệp nhỏ 65%), xuất thành từng tệp đánh số hoặc gộp một tệp ZIP cho tài liệu nhiều trang. PDF bị giới hạn quyền sẽ tắt cả lưu PDF và lưu ảnh nhưng vẫn cho phép in.
-- **Xem trước khi in trực tiếp**: cả 10 trình chỉnh sửa đều có bản xem trước trước khi xuất. Khi bố cục, thang độ xám, hình mờ hoặc đầu trang/chân trang làm thay đổi mặt in, bản xem trước sẽ dựng mặt in thực tế theo nhu cầu cùng điều hướng trang, thu phóng và chuyển sang sơ đồ bố cục.
+- **Xem trước khi in trực tiếp**: cả 11 trình chỉnh sửa đều có bản xem trước trước khi xuất. Khi bố cục, thang độ xám, hình mờ hoặc đầu trang/chân trang làm thay đổi mặt in, bản xem trước sẽ dựng mặt in thực tế theo nhu cầu cùng điều hướng trang, thu phóng và chuyển sang sơ đồ bố cục.
 - **Bố cục**: chọn Một trang mỗi tờ, Nhiều trang mỗi tờ (2, 4, 6, 9 hoặc 16, tùy chọn viền trang), Sách nhỏ (đóng gáy trái hoặc phải), Áp phích (cột × hàng, phần chồng mép, đường cắt và nhãn tọa độ mảnh) hoặc Nhãn dán (mỗi nhãn một trang hoặc lặp lại, ô bắt đầu, mẫu A4 hay kích thước tùy chỉnh).
 - **Tỷ lệ, hướng giấy, mặt in và thứ tự**: chọn Kích thước thực (100%), Vừa khổ giấy, Chỉ thu nhỏ trang quá khổ hoặc Tỷ lệ tùy chỉnh (10%–400%), cùng hướng Tự động, Dọc hoặc Ngang. Chỉ mặt lẻ, chỉ mặt chẵn và thứ tự đảo ngược được tính theo các mặt in cuối cùng.
 - **Hình mờ, đầu trang/chân trang, thang độ xám và độ phân giải**: thêm hình mờ chữ hoặc ảnh cùng 6 ô đầu/chân trang (tiêu đề, ngày, số trang hoặc văn bản tự nhập) chỉ áp dụng khi in mà không sửa tài liệu gốc. Thang độ xám và DPI (Tự động, 150, 300 hoặc 600 dpi) điều chỉnh chất lượng ảnh.
