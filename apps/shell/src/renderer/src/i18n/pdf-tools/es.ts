@@ -384,7 +384,7 @@ export const es = {
     'Los nombres también se encuentran sin el apellido y cuando un salto de línea los parte. Puede quedar alguno sin encontrar, así que revise cada hallazgo antes de crear los archivos.',
   piiGivenName: 'Sin apellido',
   piiDoubtfulNote:
-    'Nombres sin marcar porque pueden ser palabras comunes: {n}. Lea el texto de alrededor y elija.',
+    'Lugares sin marcar porque pueden no ser datos personales: {n}. Lea el texto de alrededor y elija.',
   piiFind: 'Buscar',
   piiFinding: 'Buscando datos personales… archivo {fileDone}/{fileTotal} · página {done}/{total}',
   piiCancelFind: 'Dejar de buscar',

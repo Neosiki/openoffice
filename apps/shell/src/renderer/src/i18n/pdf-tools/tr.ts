@@ -379,7 +379,7 @@ export const tr = {
     'Adlar soyadı olmadan ve satır sonuyla bölündüğünde de bulunur. Bazı yerler gözden kaçabilir; dosyaları oluşturmadan önce her bulguyu gözden geçirin.',
   piiGivenName: 'Soyadı yok',
   piiDoubtfulNote:
-    '{n} ad, sıradan bir sözcük olabileceği için işaretlenmedi. Çevresindeki metni okuyup seçin.',
+    '{n} yer, kişisel bilgi olmayabileceği için işaretlenmedi. Çevresindeki metni okuyup seçin.',
   piiFind: 'Ara',
   piiFinding: 'Kişisel bilgiler aranıyor… dosya {fileDone}/{fileTotal} · sayfa {done}/{total}',
   piiCancelFind: 'Aramayı durdur',

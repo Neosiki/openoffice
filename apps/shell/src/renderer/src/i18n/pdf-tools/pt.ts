@@ -382,7 +382,7 @@ export const pt = {
     'Os nomes também são encontrados sem o sobrenome e quando uma quebra de linha os divide. Algum ponto pode escapar, então reveja cada achado antes de criar os arquivos.',
   piiGivenName: 'Sem sobrenome',
   piiDoubtfulNote:
-    'Nomes deixados desmarcados porque podem ser palavras comuns: {n}. Leia o texto ao redor e escolha.',
+    'Lugares deixados desmarcados porque podem não ser dados pessoais: {n}. Leia o texto ao redor e escolha.',
   piiFind: 'Procurar',
   piiFinding: 'Procurando dados pessoais… arquivo {fileDone}/{fileTotal} · página {done}/{total}',
   piiCancelFind: 'Parar de procurar',

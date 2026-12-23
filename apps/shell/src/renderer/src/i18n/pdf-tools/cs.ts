@@ -376,7 +376,7 @@ export const cs = {
     'Jména se najdou i bez příjmení a také když je rozdělí konec řádku. Některá místa mohou uniknout, proto před vytvořením souborů projděte každý nález.',
   piiGivenName: 'Bez příjmení',
   piiDoubtfulNote:
-    'Počet jmen ponechaných bez zaškrtnutí, protože mohou být běžnými slovy: {n}. Přečtěte si okolní text a vyberte.',
+    'Počet míst ponechaných bez zaškrtnutí, protože nemusí jít o osobní údaje: {n}. Přečtěte si okolní text a vyberte.',
   piiFind: 'Hledat',
   piiFinding: 'Hledání osobních údajů… soubor {fileDone}/{fileTotal} · strana {done}/{total}',
   piiCancelFind: 'Zastavit hledání',
