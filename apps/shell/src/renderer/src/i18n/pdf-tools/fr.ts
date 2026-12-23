@@ -392,7 +392,7 @@ export const fr = {
     'Les noms sont aussi trouvés sans le nom de famille et lorsqu’un retour à la ligne les coupe. Certains endroits peuvent échapper à la recherche : vérifiez chaque résultat avant de créer les fichiers.',
   piiGivenName: 'Sans nom de famille',
   piiDoubtfulNote:
-    'Noms laissés décochés, car ils peuvent être des mots courants : {n}. Lisez le texte autour et choisissez.',
+    'Endroits laissés décochés, car ce ne sont peut-être pas des données personnelles : {n}. Lisez le texte autour et choisissez.',
   piiFind: 'Rechercher',
   piiFinding:
     'Recherche des données personnelles… fichier {fileDone}/{fileTotal} · page {done}/{total}',

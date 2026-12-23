@@ -389,7 +389,7 @@ export const nl = {
     'Namen worden ook zonder achternaam gevonden en wanneer een regeleinde ze splitst. Er kan iets gemist worden, dus loop elke vondst na voordat u de bestanden maakt.',
   piiGivenName: 'Zonder achternaam',
   piiDoubtfulNote:
-    'Namen die niet zijn aangevinkt omdat het gewone woorden kunnen zijn: {n}. Lees de tekst eromheen en kies.',
+    'Plaatsen die niet zijn aangevinkt omdat het misschien geen persoonsgegevens zijn: {n}. Lees de tekst eromheen en kies.',
   piiFind: 'Zoeken',
   piiFinding: 'Persoonsgegevens zoeken… bestand {fileDone}/{fileTotal} · pagina {done}/{total}',
   piiCancelFind: 'Zoeken stoppen',

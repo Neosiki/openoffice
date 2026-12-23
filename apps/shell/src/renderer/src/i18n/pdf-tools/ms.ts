@@ -383,7 +383,7 @@ export const ms = {
     'Nama juga ditemui tanpa nama keluarga dan apabila dipisahkan oleh baris baharu. Sesetengah tempat mungkin terlepas, jadi semak setiap penemuan sebelum mencipta fail.',
   piiGivenName: 'Tanpa nama keluarga',
   piiDoubtfulNote:
-    '{n} nama dibiarkan tidak bertanda kerana mungkin perkataan biasa. Baca teks di sekelilingnya dan pilih.',
+    '{n} tempat dibiarkan tidak bertanda kerana mungkin bukan data peribadi. Baca teks di sekelilingnya dan pilih.',
   piiFind: 'Cari',
   piiFinding: 'Mencari data peribadi… fail {fileDone}/{fileTotal} · halaman {done}/{total}',
   piiCancelFind: 'Hentikan carian',

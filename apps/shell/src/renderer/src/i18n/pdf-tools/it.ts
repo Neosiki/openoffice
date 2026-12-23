@@ -386,7 +386,7 @@ export const it = {
     'I nomi vengono trovati anche senza il cognome e quando un a capo li divide. Qualche punto può sfuggire, quindi controlla ogni risultato prima di creare i file.',
   piiGivenName: 'Senza cognome',
   piiDoubtfulNote:
-    'Nomi lasciati senza spunta perché potrebbero essere parole comuni: {n}. Leggi il testo intorno e scegli.',
+    'Punti lasciati senza spunta perché potrebbero non essere dati personali: {n}. Leggi il testo intorno e scegli.',
   piiFind: 'Cerca',
   piiFinding: 'Ricerca dei dati personali… file {fileDone}/{fileTotal} · pagina {done}/{total}',
   piiCancelFind: 'Interrompi la ricerca',

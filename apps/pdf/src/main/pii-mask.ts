@@ -84,7 +84,7 @@ export interface PiiCandidate {
   term?: string
   /** A roster name without its surname (`하늘이는`). */
   givenName?: boolean
-  /** Reads as an ordinary word as well: the review table lists it unticked. */
+  /** May well be an ordinary word, or a number of another kind: the review table lists it unticked. */
   doubtful?: boolean
 }
 
@@ -402,7 +402,13 @@ function pageCandidates(
     // A label next to a roster name (`성명: 김하늘`) is the same person: the roster's
     // span wins, or that person would get one marker here and another everywhere else.
     if (span.kind === 'name' && overlapsAny(span, rosterNames)) continue
-    spans.push({ kind: span.kind, start: span.start, end: span.end, weak: false })
+    spans.push({
+      kind: span.kind,
+      start: span.start,
+      end: span.end,
+      weak: span.doubtful === true,
+      ...(span.doubtful ? { doubtful: true } : {}),
+    })
   }
 
   for (const span of roster) {

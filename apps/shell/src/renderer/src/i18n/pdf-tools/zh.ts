@@ -359,7 +359,7 @@ export const zh = {
   piiRosterImport: '从文件导入',
   piiLimitNote: '姓名省略姓氏，或被换行拆开时，也会找到。仍可能有遗漏，创建文件前请逐处确认。',
   piiGivenName: '无姓氏',
-  piiDoubtfulNote: '有 {n} 处名字可能是普通词语，因此没有勾选。请看前后文字再选择。',
+  piiDoubtfulNote: '有 {n} 处可能不是个人信息，因此没有勾选。请看前后文字再选择。',
   piiFind: '查找',
   piiFinding: '正在查找个人信息… 文件 {fileDone}/{fileTotal} · 第 {done}/{total} 页',
   piiCancelFind: '停止查找',

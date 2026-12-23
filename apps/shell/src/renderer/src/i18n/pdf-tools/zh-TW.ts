@@ -360,7 +360,7 @@ export const zhTW = {
   piiRosterImport: '從檔案匯入',
   piiLimitNote: '姓名省略姓氏，或被換行拆開時，也會找到。仍可能有遺漏，建立檔案前請逐處確認。',
   piiGivenName: '無姓氏',
-  piiDoubtfulNote: '有 {n} 處名字可能是一般詞語，因此沒有勾選。請看前後文字再選擇。',
+  piiDoubtfulNote: '有 {n} 處可能不是個人資訊，因此沒有勾選。請看前後文字再選擇。',
   piiFind: '尋找',
   piiFinding: '正在尋找個人資訊… 檔案 {fileDone}/{fileTotal} · 第 {done}/{total} 頁',
   piiCancelFind: '停止尋找',
