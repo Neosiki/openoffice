@@ -12,18 +12,17 @@ Subject: [PATCH] =?UTF-8?q?Ported=20onto=20devel=207d06d5c70:=20dropped=20?=
 MIME-Version: 1.0
 Content-Type: text/plain; charset=UTF-8
 Content-Transfer-Encoding: 8bit
-
 ---
- .../commands/object_ops/common.rs             | 112 ++++++++++++++++++
- src/wasm_api.rs                               |  27 +++++
+ src/document_core/commands/object_ops/common.rs | 112 ++++++++++++++++++++++++
+ src/wasm_api.rs                                 |  27 ++++++
  2 files changed, 139 insertions(+)
 
 diff --git a/src/document_core/commands/object_ops/common.rs b/src/document_core/commands/object_ops/common.rs
-index d5f261764..edee7923a 100644
+index 35c7f8b4b3..b59ea8af61 100644
 --- a/src/document_core/commands/object_ops/common.rs
 +++ b/src/document_core/commands/object_ops/common.rs
-@@ -631,3 +631,115 @@ impl crate::document_core::DocumentCore {
-         )))
+@@ -888,3 +888,115 @@ impl crate::document_core::DocumentCore {
+         Ok((text_offset, insert_idx))
      }
  }
 +
@@ -139,10 +138,10 @@ index d5f261764..edee7923a 100644
 +    }
 +}
 diff --git a/src/wasm_api.rs b/src/wasm_api.rs
-index a1395eb98..f8bd7be8e 100644
+index 0d5b910815..c0658d9a96 100644
 --- a/src/wasm_api.rs
 +++ b/src/wasm_api.rs
-@@ -3144,6 +3144,33 @@ impl HwpDocument {
+@@ -3588,6 +3588,33 @@ impl HwpDocument {
          .map_err(|e| e.into())
      }
  
@@ -176,6 +175,3 @@ index a1395eb98..f8bd7be8e 100644
      /// 다단 설정 변경
      /// column_type: 0=일반, 1=배분, 2=평행
      /// same_width: 0=다른 너비, 1=같은 너비
--- 
-2.52.0.windows.1
-

@@ -6,7 +6,6 @@
  * cells:
  * - Clicking inside a selected floating text box without dragging enters text
  *   editing at the clicked point instead of keeping object selection locked.
- * - Inserting a new text box places the caret inside it immediately.
  * - Double-click and Enter enter editing for shapes, groups, and in-cell text
  *   boxes only when a text box actually exists.
  * - Border detection scales its tolerance down for thin single-line boxes and
@@ -225,39 +224,6 @@ export function finishPendingTextBoxEnter(ih, state) {
   ih.emitCursorFormatState?.()
   ih.textarea?.focus()
   return true
-}
-
-/**
- * Enter text editing immediately after drawing a new text box (matching
- * Hancom Hangul). Returns true if text editing started, false to fall back to
- * object selection.
- */
-export function enterCreatedTextBox(ih, sec, paraIdx, controlIdx) {
-  try {
-    const targetPath = [{ controlIndex: controlIdx, cellIndex: 0, cellParaIndex: 0 }]
-    const count = ih.wasm.getCellParagraphCountByPath(sec, paraIdx, JSON.stringify(targetPath))
-    if (!count || count <= 0) return false
-    ih.cursor.clearSelection()
-    ih.cursor.moveTo({
-      sectionIndex: sec,
-      paragraphIndex: 0,
-      charOffset: 0,
-      parentParaIndex: paraIdx,
-      controlIndex: controlIdx,
-      cellIndex: 0,
-      cellParaIndex: 0,
-      cellPath: targetPath,
-      isTextBox: true,
-    })
-    ih.cursor.resetPreferredX()
-    ih.active = true
-    ih.updateCaret()
-    ih.emitCursorFormatState?.()
-    ih.textarea?.focus()
-    return true
-  } catch {
-    return false
-  }
 }
 
 /**

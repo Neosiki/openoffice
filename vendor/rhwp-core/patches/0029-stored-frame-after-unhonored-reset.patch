@@ -48,18 +48,18 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 # Conflicts:
 #	src/renderer/typeset/state.rs
 ---
- src/renderer/layout.rs                        | 52 +++++++++++----
- src/renderer/typeset.rs                       | 64 +++++++++++++++++++
- src/renderer/typeset/state.rs                 | 15 +++++
+ src/renderer/layout.rs                        | 68 +++++++++++++++++++--------
+ src/renderer/typeset.rs                       | 64 +++++++++++++++++++++++++
+ src/renderer/typeset/state.rs                 | 15 ++++++
  src/renderer/typeset/table/block/prepare.rs   |  5 ++
- src/renderer/typeset/table/block/whole_fit.rs |  3 +
- 5 files changed, 126 insertions(+), 13 deletions(-)
+ src/renderer/typeset/table/block/whole_fit.rs |  3 ++
+ 5 files changed, 135 insertions(+), 20 deletions(-)
 
 diff --git a/src/renderer/layout.rs b/src/renderer/layout.rs
-index 97d32c86d..bb2a09ded 100644
+index 3be1af4cdf..dfcb01af0b 100644
 --- a/src/renderer/layout.rs
 +++ b/src/renderer/layout.rs
-@@ -17355,26 +17355,52 @@ impl LayoutEngine {
+@@ -19539,27 +19539,55 @@ impl LayoutEngine {
          // (예: -1796 HU = 4294965500u32) 도 통과시킴. signed 비교로 정정.
          let pt_y_start = if let Some(para) = paragraphs.get(para_index) {
              if let Some(Control::Table(t)) = para.controls.get(control_index) {
@@ -87,30 +87,39 @@ index 97d32c86d..bb2a09ded 100644
 +                            )
 +                        });
                  if !is_continuation {
--                    if let Some(stored_top) =
--                        native_hwp5_internal_reset_rowbreak_first_fragment_saved_top(
--                            self.profile.get().hwp5_stored_pagination_layout(),
+-                    if let Some(stored_top) = native_hwp5_internal_reset_rowbreak_opening_frame(
+-                        self.profile.get().hwp5_stored_pagination_layout(),
+-                        para,
+-                        para_index.checked_sub(1).and_then(|i| paragraphs.get(i)),
+-                        paragraphs.get(para_index + 1),
+-                        t,
+-                        col_area,
+-                        styles,
+-                        self.dpi,
+-                    )
+-                    .map(|frame| frame.top)
+-                    .or_else(|| {
+-                        self.native_text_frame_first_fragment_saved_top(
 -                            para,
 -                            para_index.checked_sub(1).and_then(|i| paragraphs.get(i)),
--                            paragraphs.get(para_index + 1),
 -                            t,
 -                            col_area,
--                            self.dpi,
+-                            styles,
 -                        )
--                        .or_else(|| {
--                            self.native_text_frame_first_fragment_saved_top(
+-                    }) {
 +                    if let Some(stored_top) = stored_frame_is_current_column
 +                        .then(|| {
-+                            native_hwp5_internal_reset_rowbreak_first_fragment_saved_top(
++                            native_hwp5_internal_reset_rowbreak_opening_frame(
 +                                self.profile.get().hwp5_stored_pagination_layout(),
-                                 para,
-                                 para_index.checked_sub(1).and_then(|i| paragraphs.get(i)),
++                                para,
++                                para_index.checked_sub(1).and_then(|i| paragraphs.get(i)),
 +                                paragraphs.get(para_index + 1),
-                                 t,
-                                 col_area,
--                                styles,
++                                t,
++                                col_area,
++                                styles,
 +                                self.dpi,
-                             )
++                            )
++                            .map(|frame| frame.top)
 +                            .or_else(|| {
 +                                self.native_text_frame_first_fragment_saved_top(
 +                                    para,
@@ -120,16 +129,17 @@ index 97d32c86d..bb2a09ded 100644
 +                                    styles,
 +                                )
 +                            })
-                         })
++                        })
 +                        .flatten()
-                     {
++                    {
                          stored_top
-                     } else if !t.common.treat_as_char
+                     } else if crate::renderer::float_placement::stored_coanchored_square_suffix(
+                         para, t,
 diff --git a/src/renderer/typeset.rs b/src/renderer/typeset.rs
-index b6d1f1bb2..e46e5222f 100755
+index f8ff5beef9..2d08840d31 100755
 --- a/src/renderer/typeset.rs
 +++ b/src/renderer/typeset.rs
-@@ -2676,6 +2676,70 @@ pub(in crate::renderer::typeset) fn stored_vpos_overflow_defers_paragraph(
+@@ -2946,6 +2946,70 @@ pub(in crate::renderer::typeset) fn stored_vpos_overflow_defers_paragraph(
      hosts_table && overflows_body_narrowly && next < own
  }
  
@@ -201,10 +211,10 @@ index b6d1f1bb2..e46e5222f 100755
  ///
  /// 기존 [`paragraph_saved_vpos_reset_starts_new_page_after`] 는 단일 단에서 `nv == 0`
 diff --git a/src/renderer/typeset/state.rs b/src/renderer/typeset/state.rs
-index ec26fb949..9fd4fc16d 100644
+index 1edaa300a2..b87db384c2 100644
 --- a/src/renderer/typeset/state.rs
 +++ b/src/renderer/typeset/state.rs
-@@ -1123,6 +1123,21 @@ impl TypesetState {
+@@ -1311,6 +1311,21 @@ impl TypesetState {
          })
      }
  
@@ -227,10 +237,10 @@ index ec26fb949..9fd4fc16d 100644
      pub(super) fn begin_atomic_overflow_paragraph(&mut self, para_idx: usize) {
          match self
 diff --git a/src/renderer/typeset/table/block/prepare.rs b/src/renderer/typeset/table/block/prepare.rs
-index e8922577b..10ac5c380 100644
+index d57e6ca4d0..238aa7d80a 100644
 --- a/src/renderer/typeset/table/block/prepare.rs
 +++ b/src/renderer/typeset/table/block/prepare.rs
-@@ -1879,6 +1879,11 @@ impl TypesetEngine {
+@@ -2356,6 +2356,11 @@ impl TypesetEngine {
                          (saved_top <= st.current_height && saved_top < table_available)
                              .then_some(saved_top)
                      })
@@ -243,10 +253,10 @@ index e8922577b..10ac5c380 100644
              next_para_stored_top: paragraphs_all.get(para_idx + 1).and_then(|next| {
                  let seg = next
 diff --git a/src/renderer/typeset/table/block/whole_fit.rs b/src/renderer/typeset/table/block/whole_fit.rs
-index 5be05fe06..dede0fd52 100644
+index f5d79aa5d6..e5f73976f2 100644
 --- a/src/renderer/typeset/table/block/whole_fit.rs
 +++ b/src/renderer/typeset/table/block/whole_fit.rs
-@@ -267,10 +267,13 @@ impl TypesetEngine {
+@@ -268,10 +268,13 @@ impl TypesetEngine {
          host_spacing_before: f64,
          styles: &crate::renderer::style_resolver::ResolvedStyleSet,
      ) -> Option<crate::renderer::float_placement::ParagraphFloatPlacement> {
@@ -260,6 +270,3 @@ index 5be05fe06..dede0fd52 100644
          {
              return None;
          }
--- 
-2.52.0.windows.1
-

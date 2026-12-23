@@ -130,7 +130,30 @@ function tableState(doc: HwpDocument, para: number, path: Step[]) {
 }
 
 const aboveState = (doc: HwpDocument, f: Fixture) =>
-  f.above.map((path) => tableState(doc, f.para, path))
+  f.above.map((path) => {
+    const state = tableState(doc, f.para, path)
+    // the declared height follows the inner table's (see declaredHeights)
+    const { tableHeight: _, ...table } = state.table
+    return { ...state, table }
+  })
+
+/** The height each table declares, the tables above first and the edited one last. */
+const declaredHeights = (doc: HwpDocument, f: Fixture): number[] =>
+  [...f.above, f.path].map(
+    (path) => JSON.parse(doc.getTablePropertiesByPath(0, f.para, json(path))).tableHeight,
+  )
+
+/**
+ * Hangul writes a new height (sz) to the edited table and to every table that holds it, by
+ * what the content of their rows changed, and leaves the cells' own heights (cellSz) alone.
+ * The engine does so since rhwp v0.9.3 (#9146).
+ */
+function expectHeightsFollow(before: number[], after: number[], by: 'grew' | 'shrank') {
+  const change = after.map((height, index) => height - before[index])
+  expect(change.every((value) => (by === 'grew' ? value > 0 : value < 0))).toBe(true)
+  // rounding of the measured rows aside, the outer tables change by what the inner one did
+  for (const value of change) expect(Math.abs(value - change.at(-1)!)).toBeLessThanOrEqual(20)
+}
 
 const cellProps = (doc: HwpDocument, f: Fixture, cell: number) =>
   JSON.parse(doc.getCellPropertiesByPath(0, f.para, json(f.path), cell))
@@ -162,6 +185,7 @@ describe.each(FIXTURES)('a table $name', (f) => {
   it('takes rows added after and before a row, in one undo step, the tables above unchanged', () => {
     const { plugin, steps, doc } = open(bytesOf(f.file))
     const above = aboveState(doc(), f)
+    const heights = declaredHeights(doc(), f)
     const before = plugin.readTable(f.table)
     if (!before.ok) throw new Error('unreadable')
     const result = plugin.addTableLines(f.table, 'rows', 1, 'after', 2)
@@ -180,6 +204,7 @@ describe.each(FIXTURES)('a table $name', (f) => {
       first: 1,
     })
     expect(aboveState(doc(), f)).toEqual(above)
+    expectHeightsFollow(heights, declaredHeights(doc(), f), 'grew')
     // the new rows are empty; the old ones are where they were, moved down
     const after = plugin.readTable(f.table)
     if (!after.ok) throw new Error('unreadable')
@@ -217,6 +242,7 @@ describe.each(FIXTURES)('a table $name', (f) => {
     const above = aboveState(doc(), f)
     const before = plugin.readTable(f.table)
     if (!before.ok) throw new Error('unreadable')
+    const heights = declaredHeights(doc(), f)
     const second = before.cells.filter((cell) => cell.row === 2).map((cell) => cell.text)
     const result = plugin.removeTableLines(f.table, 'rows', 2, 1)
     expect(result).toMatchObject({ ok: true, table: f.table, rows: before.rows - 1, count: 1 })
@@ -228,6 +254,7 @@ describe.each(FIXTURES)('a table $name', (f) => {
       cols: before.cols - 1,
     })
     expect(aboveState(doc(), f)).toEqual(above)
+    expectHeightsFollow(heights, declaredHeights(doc(), f), 'shrank')
     expect(plugin.removeTableLines(f.table, 'columns', 1, 1)).toEqual({
       ok: false,
       reason: 'would_empty',

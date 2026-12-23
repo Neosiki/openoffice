@@ -22,16 +22,16 @@ paraHead 구간은 원본 뿌리 요소의 선언으로 접두사를 풀어 표�
 안의 이름공간 선언, 접두사 붙은 속성이 있으면 구간을 버리고 모델로 다시 쓴다.
 parameters 자식은 모두 문단 이름공간이라 hp:로 쓴다.
 ---
- src/parser/hwpx/header.rs  |  36 ++++++++-
- src/parser/hwpx/section.rs |  47 +++++++++--
- src/parser/hwpx/utils.rs   | 159 +++++++++++++++++++++++++++++++++++++
+ src/parser/hwpx/header.rs  |  36 +++++++++-
+ src/parser/hwpx/section.rs |  47 ++++++++++++--
+ src/parser/hwpx/utils.rs   | 159 +++++++++++++++++++++++++++++++++++++++++++++
  3 files changed, 235 insertions(+), 7 deletions(-)
 
 diff --git a/src/parser/hwpx/header.rs b/src/parser/hwpx/header.rs
-index 125e548e9..426a4b86d 100644
+index 5de6c02903..acde05c13c 100644
 --- a/src/parser/hwpx/header.rs
 +++ b/src/parser/hwpx/header.rs
-@@ -2209,7 +2209,8 @@ fn parse_bullet_hwpx(
+@@ -2132,7 +2132,8 @@ fn parse_bullet_hwpx(
          }
  
          if inner_end >= inner_start && inner_end <= xml.len() {
@@ -41,7 +41,7 @@ index 125e548e9..426a4b86d 100644
          }
      }
  
-@@ -2321,7 +2322,8 @@ fn parse_numbering(
+@@ -2244,7 +2245,8 @@ fn parse_numbering(
          // 무손실 splice 용 원본 paraHead 구간 보존(7수준 모델로 표현 못하는
          // 8~10수준/checkable/형식문자열 포함). 경계가 깨졌으면 보존하지 않는다.
          if inner_end >= inner_start && inner_end <= xml.len() {
@@ -51,7 +51,7 @@ index 125e548e9..426a4b86d 100644
          }
      }
  
-@@ -2798,6 +2800,36 @@ mod tests {
+@@ -2721,6 +2723,36 @@ mod tests {
          );
      }
  
@@ -89,10 +89,10 @@ index 125e548e9..426a4b86d 100644
      fn bullet_para_head_align_useinstwidth_survive_roundtrip_via_raw_splice() {
          // [#2790] 종전 parse_bullet_hwpx 는 char/useImage 만 읽고 <hh:paraHead> 를
 diff --git a/src/parser/hwpx/section.rs b/src/parser/hwpx/section.rs
-index 2f953c2c8..56359be66 100644
+index 769632f77b..285516113a 100644
 --- a/src/parser/hwpx/section.rs
 +++ b/src/parser/hwpx/section.rs
-@@ -6398,7 +6398,10 @@ fn parse_field_parameters(
+@@ -6578,7 +6578,10 @@ fn parse_field_parameters(
              Ok(Event::Start(ref ce)) => {
                  let cname = ce.name();
                  let local = local_name(cname.as_ref());
@@ -104,7 +104,7 @@ index 2f953c2c8..56359be66 100644
                  raw.push('<');
                  raw.push_str(&tag);
                  for attr in ce.attributes().flatten() {
-@@ -6434,7 +6437,8 @@ fn parse_field_parameters(
+@@ -6614,7 +6617,8 @@ fn parse_field_parameters(
                  let cname = ce.name();
                  let local = local_name(cname.as_ref());
                  raw.push('<');
@@ -114,7 +114,7 @@ index 2f953c2c8..56359be66 100644
                  for attr in ce.attributes().flatten() {
                      raw.push(' ');
                      raw.push_str(&String::from_utf8_lossy(attr.key.as_ref().as_bytes()));
-@@ -6511,9 +6515,8 @@ fn parse_field_parameters(
+@@ -6691,9 +6695,8 @@ fn parse_field_parameters(
                  // 임의 깊이 중첩(listParam 안의 stringParam 등)에서도 균형 잡힌 XML 을
                  // 재조립하도록, 단일 open_param 추적 대신 End 이벤트 자신의 정규화 이름으로 닫는다.
                  // 종전엔 open_param 이 마지막 Start 로 덮여, 바깥 태그의 닫는 태그가 누락됐다.
@@ -126,7 +126,7 @@ index 2f953c2c8..56359be66 100644
                  raw.push('>');
                  if local == b"stringParam" {
                      in_command = false;
-@@ -9503,6 +9506,40 @@ mod tests {
+@@ -9703,6 +9706,40 @@ mod tests {
          assert_eq!(field.memo_index, 2);
      }
  
@@ -168,10 +168,10 @@ index 2f953c2c8..56359be66 100644
      fn parse_field_parameters_reassembles_nested_params_balanced() {
          // 중첩 파라미터(listParam 안의 stringParam). 종전엔 open_param 이 마지막 Start 로
 diff --git a/src/parser/hwpx/utils.rs b/src/parser/hwpx/utils.rs
-index d7c0877c7..1d98a09c4 100644
+index 86d527ff66..139f21af5a 100644
 --- a/src/parser/hwpx/utils.rs
 +++ b/src/parser/hwpx/utils.rs
-@@ -228,3 +228,162 @@ mod tests {
+@@ -268,3 +268,162 @@ mod tests {
          assert_eq!(parse_hatch_style(""), None);
      }
  }
@@ -334,6 +334,3 @@ index d7c0877c7..1d98a09c4 100644
 +    out.push_str(rest);
 +    Some(if changed { out } else { span.to_string() })
 +}
--- 
-2.52.0.windows.1
-

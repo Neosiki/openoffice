@@ -64,42 +64,44 @@ engine saved without note lines. Typing a sentence and deleting it again
 gives back the opened layout.
 
 Co-Authored-By: Claude Code <noreply@anthropic.com>
+
+Ported onto v0.9.3 (d29161a12): a paragraph whose lines stop at a stored page start inside it (#9593) is refilled too, also on a page a table opened. HWPX tables are compared by their declared height before the body goes back to where it was opened.
 ---
- src/diagnostics/ir_field_sweep.rs             |   1 +
- src/document_core/commands/document.rs        |   1 +
- src/document_core/commands/text_editing.rs    |  18 +-
- .../text_editing/stored_vertical_frame.rs     |  41 +
- src/document_core/hwp5_edit_session.rs        | 118 ++-
- src/document_core/hwpx_edit_sync.rs           |   6 +-
- src/document_core/mod.rs                      |   6 +
- src/document_core/page_restarts.rs            | 938 ++++++++++++++++++
- src/document_core/queries/rendering.rs        |   4 +
- src/document_core/tac_host_rows.rs            | 244 ++++-
- src/model/paragraph.rs                        |   6 +
- src/renderer/composer/line_breaking.rs        |  18 +
- src/renderer/typeset/paragraph/overflow.rs    |   6 +-
- src/renderer/typeset/paragraph/scan.rs        |   6 +-
- src/renderer/typeset/state.rs                 |   1 +
- 15 files changed, 1384 insertions(+), 30 deletions(-)
- create mode 100644 src/document_core/page_restarts.rs
+ src/diagnostics/ir_field_sweep.rs                  |   1 +
+ src/document_core/commands/document.rs             |   1 +
+ src/document_core/commands/text_editing.rs         |  20 +-
+ .../commands/text_editing/stored_vertical_frame.rs |  41 +
+ src/document_core/hwp5_edit_session.rs             | 123 ++-
+ src/document_core/hwpx_edit_sync.rs                |  41 +-
+ src/document_core/mod.rs                           |   6 +
+ src/document_core/page_restarts.rs                 | 938 +++++++++++++++++++++
+ src/document_core/queries/rendering.rs             |   4 +
+ src/document_core/tac_host_rows.rs                 | 313 ++++++-
+ src/model/paragraph.rs                             |   6 +
+ src/renderer/composer/line_breaking.rs             |  24 +
+ src/renderer/typeset/paragraph/overflow.rs         |   6 +-
+ src/renderer/typeset/paragraph/scan.rs             |   6 +-
+ src/renderer/typeset/state.rs                      |   1 +
+ tests/cases/edited_page_start_inside_paragraph.rs  |  46 +
+ 16 files changed, 1544 insertions(+), 33 deletions(-)
 
 diff --git a/src/diagnostics/ir_field_sweep.rs b/src/diagnostics/ir_field_sweep.rs
-index 030ac16ae6b..b87f99602e0 100644
+index 6cd6c4cebb..f70a56617d 100644
 --- a/src/diagnostics/ir_field_sweep.rs
 +++ b/src/diagnostics/ir_field_sweep.rs
-@@ -667,6 +667,7 @@ fn sweep_paragraph(base: &str, a: &Paragraph, b: &Paragraph, out: &mut Divergenc
-         cell_vpos_reset: _,
-         stored_flow_shifted: _,
+@@ -676,6 +676,7 @@ fn sweep_paragraph(base: &str, a: &Paragraph, b: &Paragraph, out: &mut Divergenc
+         cell_lines_edited: _,
+         created_table_cell: _,
          joined_page_start: _,
 +        stale_page_start: _,
          // 행 메트릭의 출처와 계산한 번호는 직렬화 원문에 없는 파생값이다.
          layout_space_metrics: _,
          hwp3_saved_space_corrections: _,
 diff --git a/src/document_core/commands/document.rs b/src/document_core/commands/document.rs
-index 90180d8edd7..1d543b90018 100644
+index 0abc90c2d9..1f0851ee3f 100644
 --- a/src/document_core/commands/document.rs
 +++ b/src/document_core/commands/document.rs
-@@ -523,6 +523,7 @@ impl DocumentCore {
+@@ -641,6 +641,7 @@ impl DocumentCore {
              file_name: String::new(),
              active_field: None,
              para_offset: Vec::new(),
@@ -108,19 +110,21 @@ index 90180d8edd7..1d543b90018 100644
              hml_metadata,
              #[cfg(feature = "pdf-import")]
 diff --git a/src/document_core/commands/text_editing.rs b/src/document_core/commands/text_editing.rs
-index ba14e33937a..652cb06af98 100644
+index 93d46460bf..54caa88427 100644
 --- a/src/document_core/commands/text_editing.rs
 +++ b/src/document_core/commands/text_editing.rs
-@@ -26,7 +26,7 @@ use crate::renderer::pagination::PageItem;
+@@ -26,7 +26,9 @@ use crate::renderer::pagination::PageItem;
  use crate::renderer::style_resolver::ResolvedStyleSet;
  
  mod stored_vertical_frame;
--use stored_vertical_frame::{StoredPageContinuation, StoredVerticalFrame};
-+use stored_vertical_frame::{StoredPageContinuation, StoredPageRows, StoredVerticalFrame};
+-use stored_vertical_frame::{StoredFloatPageBreak, StoredPageContinuation, StoredVerticalFrame};
++use stored_vertical_frame::{
++    StoredFloatPageBreak, StoredPageContinuation, StoredPageRows, StoredVerticalFrame,
++};
  
  /// 복사와 같은 경계로 지울 개체를 먼저 검증하여 실패 시 원문을 지킨다.
  fn boundary_controls_to_delete(
-@@ -971,6 +971,7 @@ impl DocumentCore {
+@@ -1137,6 +1139,7 @@ impl DocumentCore {
          self.dirty_paragraphs = std::mem::take(&mut staged.dirty_paragraphs);
          self.para_column_map = std::mem::take(&mut staged.para_column_map);
          self.para_offset = std::mem::take(&mut staged.para_offset);
@@ -128,7 +132,7 @@ index ba14e33937a..652cb06af98 100644
          self.pending_pagination_job = None;
          self.deferred_pagination_descriptor = None;
          self.invalidate_page_tree_cache();
-@@ -2128,6 +2129,16 @@ impl DocumentCore {
+@@ -2577,6 +2580,16 @@ impl DocumentCore {
          } else {
              None
          };
@@ -145,7 +149,7 @@ index ba14e33937a..652cb06af98 100644
          let area = ParagraphBox::body_for_style(column_width, para_style, self.dpi);
          let para = &mut self.document.sections[section_idx].paragraphs[para_idx];
          if continuation.is_none()
-@@ -2146,8 +2157,11 @@ impl DocumentCore {
+@@ -2595,8 +2608,11 @@ impl DocumentCore {
              &self.styles,
              self.dpi,
          );
@@ -159,10 +163,10 @@ index ba14e33937a..652cb06af98 100644
      }
  
 diff --git a/src/document_core/commands/text_editing/stored_vertical_frame.rs b/src/document_core/commands/text_editing/stored_vertical_frame.rs
-index 31e96301246..368e6d75170 100644
+index 5cf697b7f8..5fab27ff20 100644
 --- a/src/document_core/commands/text_editing/stored_vertical_frame.rs
 +++ b/src/document_core/commands/text_editing/stored_vertical_frame.rs
-@@ -12,6 +12,47 @@ pub(super) struct StoredPageContinuation {
+@@ -21,6 +21,47 @@ pub(super) struct StoredPageContinuation {
      flow: Option<PlainFlow>,
  }
  
@@ -211,7 +215,7 @@ index 31e96301246..368e6d75170 100644
      width: i32,
      column_start: i32,
 diff --git a/src/document_core/hwp5_edit_session.rs b/src/document_core/hwp5_edit_session.rs
-index 193053ccec4..7d8cb0413f8 100644
+index 193053ccec..41ce51dcd6 100644
 --- a/src/document_core/hwp5_edit_session.rs
 +++ b/src/document_core/hwp5_edit_session.rs
 @@ -7,6 +7,7 @@
@@ -322,7 +326,7 @@ index 193053ccec4..7d8cb0413f8 100644
              return false;
          }
          if self.hwp5_edit_session.saved_body_vpos.is_empty() {
-@@ -813,14 +845,20 @@ impl DocumentCore {
+@@ -813,14 +845,25 @@ impl DocumentCore {
                          .filter(|m| {
                              m.session_rows.grown > 0
                                  || !measured_rows_match_baseline(m, self.dpi)
@@ -334,6 +338,11 @@ index 193053ccec4..7d8cb0413f8 100644
 -                                        self.table_pages(section_idx, m.para_index, m.control_index)
 -                                            != orig
 -                                    })
++                                || self.hwpx_table_height_moved(
++                                    section_idx,
++                                    m.para_index,
++                                    m.control_index,
++                                )
 +                                // 본문도 표 높이도 연 때와 같으면 표의 쪽 수가 다른 것은 아직
 +                                // 되돌리지 않은 줄 자리 탓이다.
 +                                || (!body_back_to_open
@@ -351,7 +360,7 @@ index 193053ccec4..7d8cb0413f8 100644
                          })
                          .map(|m| m.para_index)
                          .min()
-@@ -838,8 +876,16 @@ impl DocumentCore {
+@@ -838,8 +881,16 @@ impl DocumentCore {
                  .saved_body_vpos
                  .get(&section_idx)
                  .map(|map| {
@@ -370,7 +379,7 @@ index 193053ccec4..7d8cb0413f8 100644
                          .filter(|&pi| restore_limit.is_none_or(|limit| pi < limit))
                          .collect()
                  })
-@@ -850,15 +896,23 @@ impl DocumentCore {
+@@ -850,15 +901,23 @@ impl DocumentCore {
              let mut section_changed = false;
              let mut dirty_paras: Vec<usize> = Vec::new();
              if let Some(section) = self.document.sections.get_mut(section_idx) {
@@ -397,7 +406,7 @@ index 193053ccec4..7d8cb0413f8 100644
                              || para.line_segs.len() != saved.vpos.len()
                          {
                              continue;
-@@ -878,6 +932,22 @@ impl DocumentCore {
+@@ -878,6 +937,22 @@ impl DocumentCore {
                              para.joined_page_start = saved.joined_page_start;
                              para_changed = true;
                          }
@@ -421,10 +430,10 @@ index 193053ccec4..7d8cb0413f8 100644
                              section_changed = true;
                              dirty_paras.push(pi);
 diff --git a/src/document_core/hwpx_edit_sync.rs b/src/document_core/hwpx_edit_sync.rs
-index 7d0568197c4..1243cbe2d36 100644
+index 7d0568197c..4ebe2344e7 100644
 --- a/src/document_core/hwpx_edit_sync.rs
 +++ b/src/document_core/hwpx_edit_sync.rs
-@@ -384,7 +384,11 @@ impl DocumentCore {
+@@ -384,23 +384,33 @@ impl DocumentCore {
                  continue;
              };
              if orig_first < prev_orig_end {
@@ -437,11 +446,66 @@ index 7d0568197c4..1243cbe2d36 100644
                  break;
              }
              let orig_end = source_flow_end(para);
++            let ladder_rewinds = para
++                .line_segs
++                .windows(2)
++                .any(|lines| lines[1].vertical_pos < lines[0].vertical_pos);
+             let Some(src) = para.source_line_seg_vertical_pos.as_mut() else {
+                 continue;
+             };
+             let rewind = (1..src.len())
+                 .find(|&i| src[i] < src[i - 1])
+                 .unwrap_or(src.len());
+-            // recalculate_section_vpos 는 문단 안의 모든 줄에 delta 를 더한다.
+-            // 문단 내부 되감김 줄(예: [65988, 68228, 0, 2240])에서 source 만 끊으면
++            // recalculate_section_vpos 는 줄 사다리가 문단 안에서 되감기지 않으면 모든 줄에
++            // delta 를 더하고, 되감기면 그 줄 앞에서 멈춘다(#9593). source 도 똑같이 옮긴다.
++            // 사다리는 이어졌는데 source 만 되감김 줄(예: [65988, 68228, 0, 2240])에서 끊으면
+             // 재열기 시 document.rs:1717 이 옛 0 원점을 복원해 가짜 쪽 경계를 만든다
+             // (issue5820#body). 이동 뒤에도 음수가 되지 않으면 전체 줄을 함께 옮겨
+             // 편집·되돌리기 양쪽에서 recalculate_section_vpos 와 정확히 일치시킨다.
+             let shift_all = rewind == src.len()
+-                || (flow_delta > 0 || src[rewind].saturating_add(flow_delta) >= 0);
++                || (!ladder_rewinds
++                    && (flow_delta > 0 || src[rewind].saturating_add(flow_delta) >= 0));
+             if shift_all {
+                 for pos in src.iter_mut() {
+                     *pos = pos.saturating_add(flow_delta);
+@@ -417,6 +427,29 @@ impl DocumentCore {
+         }
+     }
+ 
++    /// 편집한 HWPX 본문 표의 선언 높이가 열 때와 다른가. HWPX 표의 측정은 기준 행 높이를 남기지
++    /// 않으므로(`baseline_row_heights`), 연 때로 돌아왔는지는 선언 높이로 본다.
++    pub(crate) fn hwpx_table_height_moved(
++        &self,
++        section_idx: usize,
++        para_idx: usize,
++        control_idx: usize,
++    ) -> bool {
++        let table = self
++            .document
++            .sections
++            .get(section_idx)
++            .and_then(|section| section.paragraphs.get(para_idx))
++            .and_then(|para| para.controls.get(control_idx));
++        let Some(Control::Table(table)) = table else {
++            return false;
++        };
++        self.hwpx_edit_session
++            .body_table_origins
++            .get(&TableTextReflowKey::from_table(table))
++            .is_some_and(|origin| table.common.height != origin.original_stored_height)
++    }
++
+     /// 편집한 HWPX 본문 표의 live 선언 높이와 호스트 줄(저장 TAC 줄 또는 미저장 합성 줄)을
+     /// 저장본과 같게 맞춘다. `sync_hwpx_float_frame` 이 처리하지 않은 편집 표에 대해 실행한다.
+     pub(crate) fn sync_hwpx_body_table_live(
 diff --git a/src/document_core/mod.rs b/src/document_core/mod.rs
-index 8f3d4994ea1..f468dc62b0a 100644
+index bee91d0556..2f7f9c8c8e 100644
 --- a/src/document_core/mod.rs
 +++ b/src/document_core/mod.rs
-@@ -34,6 +34,7 @@ mod hwpx_edit_sync;
+@@ -49,6 +49,7 @@ mod hwpx_edit_sync;
  mod loaded_frame_restore;
  mod table_reflow_owners;
  mod column_starts;
@@ -449,7 +513,7 @@ index 8f3d4994ea1..f468dc62b0a 100644
  mod tac_host_rows;
  pub use canvas_metric_requests::{
      CanvasHangulFaceReply, CanvasHangulFaceRequest, CanvasMetricBatch, CanvasMetricReply,
-@@ -378,6 +379,10 @@ pub struct DocumentCore {
+@@ -479,6 +480,10 @@ pub struct DocumentCore {
      /// 구역별 문단 인덱스 오프셋 (삽입=+N, 삭제=-N, 페이지네이션 수렴 감지용)
      /// paginate() 후 리셋.
      pub(crate) para_offset: Vec<i32>,
@@ -460,7 +524,7 @@ index 8f3d4994ea1..f468dc62b0a 100644
      /// 원본 파일 형식 — 저장 시 형식 분기용
      pub(crate) source_format: crate::parser::FileFormat,
      /// HML 입력에서만 유지되는 버전·인코딩·손실 진단.
-@@ -686,6 +691,7 @@ impl DocumentCore {
+@@ -916,6 +921,7 @@ impl DocumentCore {
              file_name: String::new(),
              active_field: None,
              para_offset: Vec::new(),
@@ -470,7 +534,7 @@ index 8f3d4994ea1..f468dc62b0a 100644
              #[cfg(feature = "pdf-import")]
 diff --git a/src/document_core/page_restarts.rs b/src/document_core/page_restarts.rs
 new file mode 100644
-index 00000000000..2d4bbf08c31
+index 0000000000..2d4bbf08c3
 --- /dev/null
 +++ b/src/document_core/page_restarts.rs
 @@ -0,0 +1,938 @@
@@ -1413,10 +1477,10 @@ index 00000000000..2d4bbf08c31
 +    }
 +}
 diff --git a/src/document_core/queries/rendering.rs b/src/document_core/queries/rendering.rs
-index 291d37fa6d0..5b9a4fc7b4e 100644
+index 6a6a9e8c1b..dc607e45e7 100644
 --- a/src/document_core/queries/rendering.rs
 +++ b/src/document_core/queries/rendering.rs
-@@ -4777,6 +4777,7 @@ impl DocumentCore {
+@@ -5327,6 +5327,7 @@ impl DocumentCore {
              self.para_offset.push(0);
          }
          self.para_offset[section_idx] += 1;
@@ -1424,7 +1488,7 @@ index 291d37fa6d0..5b9a4fc7b4e 100644
      }
  
      /// composed 벡터에서 문단 항목을 제거한다 (문단 병합/삭제 후).
-@@ -4812,6 +4813,7 @@ impl DocumentCore {
+@@ -5362,6 +5363,7 @@ impl DocumentCore {
              self.para_offset.push(0);
          }
          self.para_offset[section_idx] -= 1;
@@ -1432,7 +1496,7 @@ index 291d37fa6d0..5b9a4fc7b4e 100644
      }
  
      pub(crate) fn table_text_reflowed_path_exists(
-@@ -5315,6 +5317,7 @@ impl DocumentCore {
+@@ -5871,6 +5873,7 @@ impl DocumentCore {
          for offset in &mut self.para_offset {
              *offset = 0;
          }
@@ -1440,7 +1504,7 @@ index 291d37fa6d0..5b9a4fc7b4e 100644
          self.deferred_pagination_descriptor = None;
          self.invalidate_page_tree_cache();
          self.body_page_field_error = None;
-@@ -6308,6 +6311,7 @@ impl DocumentCore {
+@@ -7156,6 +7159,7 @@ impl DocumentCore {
          for off in &mut self.para_offset {
              *off = 0;
          }
@@ -1449,7 +1513,7 @@ index 291d37fa6d0..5b9a4fc7b4e 100644
          let issue2424_cleanup_elapsed = issue2424_cleanup_started
              .map(|started| started.elapsed())
 diff --git a/src/document_core/tac_host_rows.rs b/src/document_core/tac_host_rows.rs
-index 919f8c2ac78..8834a0f8422 100644
+index 5dc15d96fa..c43ea33c38 100644
 --- a/src/document_core/tac_host_rows.rs
 +++ b/src/document_core/tac_host_rows.rs
 @@ -5,6 +5,7 @@
@@ -1460,7 +1524,7 @@ index 919f8c2ac78..8834a0f8422 100644
  use crate::document_core::DocumentCore;
  use crate::model::control::Control;
  use crate::model::document::Document;
-@@ -38,11 +39,33 @@ impl DocumentCore {
+@@ -39,11 +40,33 @@ impl DocumentCore {
      pub(crate) fn tac_host_row_candidates(&self) -> BeforePagination {
          BeforePagination {
              tables: self.changed_tables(),
@@ -1495,7 +1559,7 @@ index 919f8c2ac78..8834a0f8422 100644
      /// 편집한 HWP5 문서의 구역마다 쪽 맨 앞에서 시작하는 문단. 그 밖의 문서는 비어 있다.
      fn page_start_paragraphs(&self) -> Vec<Vec<usize>> {
          let profile = self.effective_layout_profile();
-@@ -75,6 +98,193 @@ impl DocumentCore {
+@@ -76,6 +99,262 @@ impl DocumentCore {
          changed
      }
  
@@ -1528,7 +1592,8 @@ index 919f8c2ac78..8834a0f8422 100644
 +        while let Some((section_idx, para_idx)) = pending.next() {
 +            if self.on_single_column_page(section_idx, para_idx)
 +                && self.flagged_page_start_is_stale(section_idx, para_idx)
-+                && self.restart_pages_from_stored_lines(section_idx, para_idx)
++                && (self.restart_pages_from_stored_lines(section_idx, para_idx)
++                    || self.join_page_start_inside(section_idx, para_idx))
 +            {
 +                for (section_idx, para_idx) in pending {
 +                    self.document.sections[section_idx].paragraphs[para_idx].stale_page_start =
@@ -1538,6 +1603,74 @@ index 919f8c2ac78..8834a0f8422 100644
 +            }
 +        }
 +        false
++    }
++
++    /// 표 조각으로 열린 쪽은 저장 줄로 다시 채울 수 없다(`page_first_line`). 그런 쪽에서 시작해 다음
++    /// 쪽으로 이어지던 문단은, 앞 줄이 올라가 다음 줄이 들어갈 자리가 생겼으면 문단 안의 옛 쪽
++    /// 시작을 앞 줄에 잇는다. 넘치는 줄은 쪽 나누기가 다시 넘긴다.
++    fn join_page_start_inside(&mut self, section_idx: usize, para_idx: usize) -> bool {
++        let Some((line, delta)) = self.page_start_inside_with_room(section_idx, para_idx) else {
++            return false;
++        };
++        let para = &mut self.document.sections[section_idx].paragraphs[para_idx];
++        self.hwp5_edit_session
++            .record_body_para_once(section_idx, para_idx, para);
++        let end = para.line_segs.len();
++        for seg in &mut para.line_segs[line..] {
++            seg.vertical_pos = seg.vertical_pos.saturating_add(delta);
++        }
++        shift_source_positions(para, line..end, delta);
++        para.stored_flow_shifted = true;
++        let paragraphs = &mut self.document.sections[section_idx].paragraphs;
++        let shifted = shift_following(paragraphs, para_idx + 1, None, None, delta);
++        self.document.sections[section_idx].raw_stream = None;
++        self.mark_section_dirty(section_idx);
++        self.mark_paragraph_dirty(section_idx, para_idx);
++        for index in shifted {
++            self.mark_paragraph_dirty(section_idx, index);
++        }
++        true
++    }
++
++    /// 앞 쪽에 다음 줄이 들어갈 자리가 남은, 문단 안의 저장 쪽 시작: (줄, 앞 줄에 이을 이동량).
++    fn page_start_inside_with_room(
++        &self,
++        section_idx: usize,
++        para_idx: usize,
++    ) -> Option<(usize, i32)> {
++        let para = self
++            .document
++            .sections
++            .get(section_idx)?
++            .paragraphs
++            .get(para_idx)?;
++        let line = first_rewind(para, 0);
++        let before = para.line_segs.get(line.checked_sub(1)?)?;
++        let now = para.line_segs.get(line)?;
++        let pages = &self.pagination.get(section_idx)?.pages;
++        let index = pages
++            .iter()
++            .position(|page| page_first_line(page) == Some((para_idx, line)))?;
++        let previous = pages.get(index.checked_sub(1)?)?;
++        let [column] = previous.column_contents.as_slice() else {
++            return None;
++        };
++        let notes = if previous.footnotes.is_empty() {
++            0.0
++        } else {
++            previous.layout.footnote_area.height
++        };
++        let room = previous.layout.body_area.height - notes - column.used_height;
++        if crate::renderer::hwpunit_to_px(now.line_height, self.dpi) > room {
++            return None;
++        }
++        let advance =
++            crate::renderer::composer::line_flow_advance_hu(before, para.controls.is_empty());
++        let delta = before
++            .vertical_pos
++            .saturating_add(advance)
++            .saturating_sub(now.vertical_pos);
++        (delta > 0).then_some((line, delta))
 +    }
 +
 +    /// 표시한 저장 쪽 시작이 지금 쪽 나누기에서 낡았는가. 쪽 시작이 아니게 됐거나, 바로 앞 쪽이
@@ -1689,7 +1822,7 @@ index 919f8c2ac78..8834a0f8422 100644
      /// 앞 문단 끝보다 위에서 시작하는 문단(저장 쪽 시작)과 같은 흐름의 뒤 문단을 앞 문단 끝에 잇는다.
      fn join_page_start(&mut self, section_idx: usize, para_idx: usize) -> bool {
          let profile = self.effective_layout_profile();
-@@ -386,6 +596,10 @@ impl DocumentCore {
+@@ -387,6 +666,10 @@ impl DocumentCore {
              );
          }
          changed |= self.restore_hwp5_body_vpos_if_baseline();
@@ -1700,7 +1833,7 @@ index 919f8c2ac78..8834a0f8422 100644
          changed
      }
  
-@@ -1365,6 +1579,7 @@ fn shift_following_recording(
+@@ -1501,6 +1784,7 @@ fn shift_following_recording(
              continue;
          };
          if previous_end.is_some_and(|end| first.vertical_pos < end) {
@@ -1708,7 +1841,7 @@ index 919f8c2ac78..8834a0f8422 100644
              break;
          }
          let rewound = match (source_position(next, 0), previous_source_end) {
-@@ -1453,6 +1668,32 @@ fn page_start_paragraph(page: &PageContent) -> Option<usize> {
+@@ -1589,6 +1873,32 @@ fn page_start_paragraph(page: &PageContent) -> Option<usize> {
      }
  }
  
@@ -1741,7 +1874,7 @@ index 919f8c2ac78..8834a0f8422 100644
  /// 저장 줄이 앞 문단 흐름에 이어 있으면 (첫 줄 vpos, 앞 문단 끝).
  fn continues_previous(paragraphs: &[Paragraph], para_idx: usize) -> Option<(i32, i32)> {
      let first = paragraphs.get(para_idx)?.line_segs.first()?;
-@@ -1621,6 +1862,7 @@ fn shift_flow_paragraphs_recording(
+@@ -1757,6 +2067,7 @@ fn shift_flow_paragraphs_recording(
              continue;
          };
          if previous_end.is_some_and(|end| first.vertical_pos < end) {
@@ -1750,10 +1883,10 @@ index 919f8c2ac78..8834a0f8422 100644
          }
          record(index, para);
 diff --git a/src/model/paragraph.rs b/src/model/paragraph.rs
-index 6483db0ceaa..25bbdfc1028 100644
+index 8db41cfbc6..33c12d700f 100644
 --- a/src/model/paragraph.rs
 +++ b/src/model/paragraph.rs
-@@ -210,6 +210,11 @@ pub struct Paragraph {
+@@ -235,6 +235,11 @@ pub struct Paragraph {
      /// 놓이면 되돌린다(세션 상태, 저장하지 않는다).
      #[serde(skip)]
      pub joined_page_start: Option<i32>,
@@ -1762,22 +1895,22 @@ index 6483db0ceaa..25bbdfc1028 100644
 +    /// 세션 상태, 저장하지 않는다.
 +    #[serde(skip)]
 +    pub stale_page_start: bool,
-     /// [#7436] 번호·개요 문단의 번호 문자열(본문과의 거리 공백 포함).
+     /// [#7436] 번호·개요·글머리표 문단의 해소된 머리 문자열과 속성.
      ///
-     /// 번호는 문서 순서의 계수기에서 정해지는데, 줄 나눔은 문단 하나만 보고 줄을 채운다.
-@@ -2534,6 +2539,7 @@ impl Paragraph {
-             // 갈라진 문단은 앞 문단의 새 저장 줄에 이어 계산된다.
-             stored_flow_shifted: false,
+     /// 쪽 나누기 전에 문서 순서로 계산한다
+@@ -3103,6 +3108,7 @@ impl Paragraph {
+             cell_lines_edited: false,
+             created_table_cell: self.created_table_cell,
              joined_page_start: None,
 +            stale_page_start: false,
              layout_cell_grid: None,
              // 새로 계산된 줄은 `char_offsets` 와 같은 HWP5 축에서 나오므로 보정이 없다 (#5961).
              hwpx_axis_shift: 0,
 diff --git a/src/renderer/composer/line_breaking.rs b/src/renderer/composer/line_breaking.rs
-index 3f07461075f..bd5f301b89e 100755
+index e3648f57cc..ce2ef92087 100644
 --- a/src/renderer/composer/line_breaking.rs
 +++ b/src/renderer/composer/line_breaking.rs
-@@ -7505,6 +7505,24 @@ fn recalculate_section_vpos_with(
+@@ -8544,6 +8544,24 @@ fn recalculate_section_vpos_with(
          let is_reset = is_original_lineseg
              && !is_ignored(pi)
              && prev_stored_bound.is_some_and(|bound| current_start < bound);
@@ -1800,10 +1933,37 @@ index 3f07461075f..bd5f301b89e 100755
 +            }
 +        }
  
-         let delta = if is_reset {
-             // 단/쪽 리셋 경계 — 저장 좌표 유지.
+         // [#9620] 편집한 문단의 저장 첫 줄이 앞 자리차지 표의 바깥 상자 끝이면
+         // 그 끝이 글줄 원점을 소유한다. 표 호스트의 줄 전진량만으로 다시 이으면
+@@ -8650,6 +8668,7 @@ fn recalculate_section_vpos_with(
+                 paragraphs[pi].stored_flow_shifted = true;
+             }
+             let mut saved_line_end = None;
++            let mut stopped_inside = false;
+             let text_only = paragraphs[pi].controls.is_empty();
+             for seg in &mut paragraphs[pi].line_segs {
+                 // [#9593] 바뀌지 않은 문단이 여러 쪽에 걸치면 첫 쪽의 이동량만
+@@ -8660,6 +8679,7 @@ fn recalculate_section_vpos_with(
+                     && saved_line_end.is_some_and(|end| seg.vertical_pos < end)
+                 {
+                     tail_delta = 0;
++                    stopped_inside = true;
+                     break;
+                 }
+                 saved_line_end = Some(
+@@ -8668,6 +8688,10 @@ fn recalculate_section_vpos_with(
+                 );
+                 seg.vertical_pos = seg.vertical_pos.saturating_add(delta);
+             }
++            // 앞 줄이 움직였으니 이 문단 안의 저장 쪽 시작도 낡았다. 쪽 나누기 뒤에 다시 채운다.
++            if stopped_inside && keeps_omitted_spacing {
++                paragraphs[pi].stale_page_start = true;
++            }
+         }
+ 
+         // 다음 문단의 시작 vpos 계산 (이동 후 end = 저장 end + delta)
 diff --git a/src/renderer/typeset/paragraph/overflow.rs b/src/renderer/typeset/paragraph/overflow.rs
-index d464d2180ed..ca4528b6d39 100644
+index d464d2180e..ca4528b6d3 100644
 --- a/src/renderer/typeset/paragraph/overflow.rs
 +++ b/src/renderer/typeset/paragraph/overflow.rs
 @@ -17,6 +17,8 @@ pub(in crate::renderer::typeset) struct OverflowPage {
@@ -1827,7 +1987,7 @@ index d464d2180ed..ca4528b6d39 100644
      let font_drift_tail =
          !para.text.trim().is_empty() && fmt.line_heights.len() >= 2 && !stored_tail_outside_body;
 diff --git a/src/renderer/typeset/paragraph/scan.rs b/src/renderer/typeset/paragraph/scan.rs
-index 9c087fc1859..ded144c2ba8 100644
+index 9c087fc185..ded144c2ba 100644
 --- a/src/renderer/typeset/paragraph/scan.rs
 +++ b/src/renderer/typeset/paragraph/scan.rs
 @@ -167,11 +167,15 @@ pub(in crate::renderer::typeset) fn scan_lines(
@@ -1848,10 +2008,10 @@ index 9c087fc1859..ded144c2ba8 100644
                      dpi,
                  );
 diff --git a/src/renderer/typeset/state.rs b/src/renderer/typeset/state.rs
-index 9fd4fc16d80..5ec4e1ebea0 100644
+index b87db384c2..ce76a475cc 100644
 --- a/src/renderer/typeset/state.rs
 +++ b/src/renderer/typeset/state.rs
-@@ -969,6 +969,7 @@ impl TypesetState {
+@@ -1157,6 +1157,7 @@ impl TypesetState {
              current_height: self.data.current_height,
              has_items: !self.data.current_items.is_empty(),
              body_height: self.base_available_height(),
@@ -1859,6 +2019,55 @@ index 9fd4fc16d80..5ec4e1ebea0 100644
              body_area_height: self.data.layout.body_area.height,
              hwp3_layout: self.data.profile.hwp3_layout(),
              // 변환 계보의 호환 profile로 실제 저장 줄 상자를 제외하지 않는다.
--- 
-2.52.0.windows.1
-
+diff --git a/tests/cases/edited_page_start_inside_paragraph.rs b/tests/cases/edited_page_start_inside_paragraph.rs
+new file mode 100644
+index 0000000000..8a22699902
+--- /dev/null
++++ b/tests/cases/edited_page_start_inside_paragraph.rs
+@@ -0,0 +1,46 @@
++//! 앞 글을 지우면, 두 쪽에 걸친 문단 안의 옛 쪽 시작도 앞 쪽의 빈자리로 올라온다.
++//!
++//! 저장 줄의 되감김은 한/글이 그 자리에서 쪽을 넘긴 기록이다. 앞 줄이 움직인 뒤에도 남기면
++//! 지운 만큼 자리가 비고, 넘친 줄만 담은 쪽이 그대로 남는다.
++
++#![cfg(not(target_arch = "wasm32"))]
++
++use rhwp::document_core::DocumentCore;
++
++fn load(sample: &str) -> DocumentCore {
++    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join(sample);
++    DocumentCore::from_bytes(&std::fs::read(path).expect("재현물 읽기")).expect("문서 로드")
++}
++
++/// 문단의 글을 모두 지우고 다음 문단을 붙인다.
++fn remove_paragraph(core: &mut DocumentCore, para: usize) {
++    let length = core.document().sections[0].paragraphs[para]
++        .text
++        .chars()
++        .count();
++    core.delete_text_native(0, para, 0, length).expect("지우기");
++    core.merge_paragraph_native(0, para + 1).expect("합치기");
++}
++
++fn expect_same_when_reopened(core: &DocumentCore, pages: u32) {
++    assert_eq!(core.page_count(), pages);
++    let saved = core.export_hwp_native().expect("저장");
++    let reopened = DocumentCore::from_bytes(&saved).expect("다시 열기");
++    assert_eq!(reopened.page_count(), pages, "다시 연 문서의 쪽 수");
++}
++
++#[test]
++fn a_paragraph_split_across_pages_moves_up_on_a_text_page() {
++    let mut core = load("samples/footnote-01.hwp");
++    assert_eq!(core.page_count(), 6);
++    remove_paragraph(&mut core, 20);
++    expect_same_when_reopened(&core, 5);
++}
++
++#[test]
++fn a_paragraph_split_across_pages_moves_up_on_a_page_a_table_opened() {
++    let mut core = load("samples/issue5701/1270000-202200012_slice_p76_rewound_host.hwp");
++    assert_eq!(core.page_count(), 3);
++    remove_paragraph(&mut core, 12);
++    expect_same_when_reopened(&core, 2);
++}

@@ -18,11 +18,10 @@ that already rewind, sections that are saved from their original bytes, the firs
 column of a zone that starts mid-page (its origin comes from the zone above) and
 HWPX are left as they are.
 ---
- src/document_core/column_starts.rs     | 166 +++++++++++++++++++++++++
+ src/document_core/column_starts.rs     | 166 +++++++++++++++++++++++++++++++++
  src/document_core/commands/document.rs |   4 +
  src/document_core/mod.rs               |   1 +
  3 files changed, 171 insertions(+)
- create mode 100644 src/document_core/column_starts.rs
 
 diff --git a/src/document_core/column_starts.rs b/src/document_core/column_starts.rs
 new file mode 100644
@@ -197,41 +196,42 @@ index 0000000000..244361fe24
 +        .map(|l| l.vertical_pos)
 +}
 diff --git a/src/document_core/commands/document.rs b/src/document_core/commands/document.rs
-index 487d179e49..bc57ee449b 100644
+index 507b065e2f..644ba0ff72 100644
 --- a/src/document_core/commands/document.rs
 +++ b/src/document_core/commands/document.rs
-@@ -3000,8 +3000,10 @@ impl DocumentCore {
-         let grows_tables = grown_tables.iter().any(Option::is_some);
-         let page_starts = self.shifted_page_starts();
+@@ -3453,9 +3453,11 @@ impl DocumentCore {
          let cache_updates = self.managed_line_cache_updates();
+         let has_hf_field_markers =
+             super::header_footer_ops::has_header_footer_field_markers(&self.document);
 +        let column_starts = self.unrewound_column_starts();
          if !grows_tables
              && page_starts.is_empty()
+             && nested_starts.is_empty()
 +            && column_starts.is_empty()
              && self.render_normalization.text_reflowed_tables.is_empty()
              && cache_updates.is_empty()
-             && !super::numbering_export::has_numbering_restarts(&self.document)
-@@ -3014,6 +3016,7 @@ impl DocumentCore {
+             && !has_hf_field_markers
+@@ -3475,6 +3477,7 @@ impl DocumentCore {
+         self.prune_edit_orphaned_bin_data(&mut snapshot, true);
          grown_table_heights::apply_grown_table_heights(&mut snapshot, &grown_tables);
-         super::numbering_export::lower_numbering_restarts(&mut snapshot);
          self.write_page_starts(&mut snapshot, &page_starts);
 +        Self::write_column_starts(&mut snapshot, &column_starts);
+         Self::write_nested_row_page_starts(&mut snapshot, &nested_starts);
          self.writeback_reflowed_table_frames(&mut snapshot);
-         crate::serializer::serialize_document(&snapshot)
-             .map_err(|e| HwpError::RenderError(e.to_string()))
-@@ -3419,6 +3422,7 @@ impl DocumentCore {
+         // [#9871] 머리말/꼬리말 필드 마커도 adapter 저장(`try_prepare_hwp_export_snapshot`)과
+@@ -3962,6 +3965,7 @@ impl DocumentCore {
          Self::apply_managed_line_cache_updates(&mut snapshot, cache_updates);
          grown_table_heights::apply_grown_table_heights(&mut snapshot, &grown_tables);
          self.write_page_starts(&mut snapshot, &self.shifted_page_starts());
 +        Self::write_column_starts(&mut snapshot, &self.unrewound_column_starts());
-         self.writeback_reflowed_table_frames_with_storage(&mut snapshot, storage)?;
-         let _report = try_convert_if_hwpx_source(&mut snapshot, self.source_format, storage)?;
-         super::header_footer_ops::lower_header_footer_field_markers(
+         Self::write_nested_row_page_starts(
+             &mut snapshot,
+             &self.nested_row_page_starts_with_storage(storage)?,
 diff --git a/src/document_core/mod.rs b/src/document_core/mod.rs
-index a1b9276f8b..e97929b46c 100644
+index c9f64f6d82..4d8272d109 100644
 --- a/src/document_core/mod.rs
 +++ b/src/document_core/mod.rs
-@@ -33,6 +33,7 @@ mod hwp5_edit_session;
+@@ -48,6 +48,7 @@ mod hwp5_edit_session;
  mod hwpx_edit_sync;
  mod loaded_frame_restore;
  mod table_reflow_owners;
@@ -239,6 +239,3 @@ index a1b9276f8b..e97929b46c 100644
  mod tac_host_rows;
  pub use canvas_metric_requests::{CanvasMetricBatch, CanvasMetricReply, CanvasMetricRequest};
  pub use host_font_environment::{
--- 
-2.52.0.windows.1
-

@@ -3,19 +3,20 @@ From: pblsketch <239486537+pblsketch@users.noreply.github.com>
 Date: Sat, 19 Dec 2026 19:11:58 +0900
 Subject: [PATCH] feat(crypto): read legacy HWP5 EncryptVersion 0 DES streams
 
+Ported onto v0.9.3 (d29161a12): the version is passed to the bounded reader of v0.9.3.
 ---
- crates/rhwp-password-crypto/src/lib.rs | 151 +++++++++++++++
+ crates/rhwp-password-crypto/src/lib.rs | 151 ++++++++++++++++++++
  src/cli/metadata/help/mod.rs           |   2 +-
  src/cli/metadata/help/public.rs        |   2 +-
  src/cli/queries/diagnostics.rs         |   7 +-
  src/document_core/commands/document.rs |   3 +-
- src/parser/crypto.rs                   | 100 +++++++++-
- src/parser/mod.rs                      | 243 ++++++++++++++++++++++---
+ src/parser/crypto.rs                   | 100 +++++++++++++-
+ src/parser/mod.rs                      | 243 +++++++++++++++++++++++++++++----
  src/wasm_api.rs                        |   3 +-
  8 files changed, 471 insertions(+), 40 deletions(-)
 
 diff --git a/crates/rhwp-password-crypto/src/lib.rs b/crates/rhwp-password-crypto/src/lib.rs
-index 24dd9212c20..4e9dc7dc9c0 100644
+index 610177e1cb..b0adc58918 100644
 --- a/crates/rhwp-password-crypto/src/lib.rs
 +++ b/crates/rhwp-password-crypto/src/lib.rs
 @@ -31,9 +31,25 @@ use zip::{CompressionMethod, ZipArchive, ZipWriter};
@@ -104,7 +105,7 @@ index 24dd9212c20..4e9dc7dc9c0 100644
  /// HWP5 EncryptVersion 4 stream을 암호화한다.
  pub fn encrypt_hwp5_stream(plaintext: &[u8], password: &[u8]) -> Vec<u8> {
      hwp5_transform(plaintext, password, true)
-@@ -259,6 +328,15 @@ pub fn is_hwp3_password_protected(input: &[u8]) -> Result<bool, PasswordCryptoEr
+@@ -330,6 +399,15 @@ pub fn is_hwp3_password_protected(input: &[u8]) -> Result<bool, PasswordCryptoEr
      Ok(hwp3_read_u16(input, HWP3_PASSWORD_FLAG_OFFSET)? != 0)
  }
  
@@ -120,7 +121,7 @@ index 24dd9212c20..4e9dc7dc9c0 100644
  /// HWP3의 UTF-16LE 비밀번호→DES 키 유도를 재현한다.
  pub fn derive_hwp3_legacy_des_key(password: &str) -> [u8; 8] {
      let mut rolling = [0_u8; 7];
-@@ -1069,4 +1147,77 @@ mod tests {
+@@ -1140,4 +1218,77 @@ mod tests {
              ]
          );
      }
@@ -199,7 +200,7 @@ index 24dd9212c20..4e9dc7dc9c0 100644
 +    }
  }
 diff --git a/src/cli/metadata/help/mod.rs b/src/cli/metadata/help/mod.rs
-index faf102a758d..62c7ca83493 100644
+index faf102a758..62c7ca8349 100644
 --- a/src/cli/metadata/help/mod.rs
 +++ b/src/cli/metadata/help/mod.rs
 @@ -16,7 +16,7 @@ pub(crate) fn print_help() {
@@ -212,7 +213,7 @@ index faf102a758d..62c7ca83493 100644
      println!("                              --password 값은 프로세스 목록에 노출될 수 있음");
      println!();
 diff --git a/src/cli/metadata/help/public.rs b/src/cli/metadata/help/public.rs
-index b4b4e555c94..41bd352056c 100644
+index 442a664752..032e10aae5 100644
 --- a/src/cli/metadata/help/public.rs
 +++ b/src/cli/metadata/help/public.rs
 @@ -9,7 +9,7 @@ pub(super) fn print() {
@@ -225,7 +226,7 @@ index b4b4e555c94..41bd352056c 100644
      println!("                              --password 값은 프로세스 목록에 노출될 수 있음");
      println!();
 diff --git a/src/cli/queries/diagnostics.rs b/src/cli/queries/diagnostics.rs
-index 5a1f3e0f56d..59786c6ec07 100644
+index 5a1f3e0f56..59786c6ec0 100644
 --- a/src/cli/queries/diagnostics.rs
 +++ b/src/cli/queries/diagnostics.rs
 @@ -987,12 +987,12 @@ pub(crate) fn dump_raw_records(args: &[String]) -> i32 {
@@ -258,10 +259,10 @@ index 5a1f3e0f56d..59786c6ec07 100644
              Ok(d) => d,
              Err(e) => {
 diff --git a/src/document_core/commands/document.rs b/src/document_core/commands/document.rs
-index dd3e6cc5e96..48f9b972f28 100644
+index 53b9329dd8..0abc90c2d9 100644
 --- a/src/document_core/commands/document.rs
 +++ b/src/document_core/commands/document.rs
-@@ -186,7 +186,8 @@ impl DocumentCore {
+@@ -220,7 +220,8 @@ impl DocumentCore {
  
      /// 비밀번호로 보호된 HWP/HWPX 파일을 비밀번호와 함께 로드한다.
      ///
@@ -272,7 +273,7 @@ index dd3e6cc5e96..48f9b972f28 100644
      /// 반환된다. 암호화되지 않은 HWPX는 기존 파서 경로로 열린다.
      pub fn from_bytes_with_password(
 diff --git a/src/parser/crypto.rs b/src/parser/crypto.rs
-index b977d2143b0..4dcc2c5cfec 100644
+index b977d2143b..4dcc2c5cfe 100644
 --- a/src/parser/crypto.rs
 +++ b/src/parser/crypto.rs
 @@ -10,8 +10,12 @@ use super::cfb_reader::{decompress_stream, decompress_stream_limited, CfbError};
@@ -417,10 +418,10 @@ index b977d2143b0..4dcc2c5cfec 100644
  pub fn decrypt_viewtext_section(
      section_data: &[u8],
 diff --git a/src/parser/mod.rs b/src/parser/mod.rs
-index de8faea4585..4d887c0340a 100644
+index cba9938d1b..b2de5a804a 100644
 --- a/src/parser/mod.rs
 +++ b/src/parser/mod.rs
-@@ -338,7 +338,8 @@ pub fn parse_hwp(data: &[u8]) -> Result<Document, ParseError> {
+@@ -349,7 +349,8 @@ pub fn parse_hwp(data: &[u8]) -> Result<Document, ParseError> {
  
  /// 비밀번호로 보호된 HWP 파일을 비밀번호와 함께 파싱한다.
  ///
@@ -430,7 +431,7 @@ index de8faea4585..4d887c0340a 100644
  /// `ParseError::CryptoError(CryptoError::WrongPassword)` 가 반환된다. 비밀번호가
  /// 필요 없는 일반/배포용 문서에 비밀번호를 전달해도 결과는 동일하다(무시됨).
  pub fn parse_hwp_with_password(data: &[u8], password: &[u8]) -> Result<Document, ParseError> {
-@@ -347,7 +348,7 @@ pub fn parse_hwp_with_password(data: &[u8], password: &[u8]) -> Result<Document,
+@@ -358,7 +359,7 @@ pub fn parse_hwp_with_password(data: &[u8], password: &[u8]) -> Result<Document,
  
  fn validate_password_encryption(file_header: &header::FileHeader) -> Result<(), ParseError> {
      if file_header.flags.encrypted
@@ -439,7 +440,7 @@ index de8faea4585..4d887c0340a 100644
      {
          return Err(ParseError::CryptoError(
              crypto::CryptoError::UnsupportedScheme {
-@@ -434,6 +435,7 @@ fn parse_hwp_with_cfb(
+@@ -445,6 +446,7 @@ fn parse_hwp_with_cfb(
      validate_password_encryption(&file_header)?;
  
      let encrypted = file_header.flags.encrypted;
@@ -447,7 +448,7 @@ index de8faea4585..4d887c0340a 100644
      // 비밀번호 암호 문서인데 비밀번호가 없으면 열 수 없다.
      // 비밀번호가 제공되지 않은 경우 기존과 동일하게 EncryptedDocument 에러로
      // 호출자가 비밀번호 입력을 유도할 수 있게 한다.
-@@ -447,19 +449,21 @@ fn parse_hwp_with_cfb(
+@@ -458,19 +460,21 @@ fn parse_hwp_with_cfb(
  
      // 3. DocInfo 파싱 (비밀번호 암호 문서: raw 읽기 → 복호화)
      //
@@ -472,7 +473,7 @@ index de8faea4585..4d887c0340a 100644
          )
          .map_err(ParseError::CryptoError)?
      } else {
-@@ -501,6 +505,7 @@ fn parse_hwp_with_cfb(
+@@ -528,6 +532,7 @@ fn parse_hwp_with_cfb(
          compressed,
          distribution,
          encrypted,
@@ -480,15 +481,15 @@ index de8faea4585..4d887c0340a 100644
          password,
          &mut decompression_budget,
          &doc_info,
-@@ -516,6 +521,7 @@ fn parse_hwp_with_cfb(
+@@ -543,6 +548,7 @@ fn parse_hwp_with_cfb(
          &doc_info.bin_data_list,
          compressed,
          encrypted,
 +        encrypt_version,
          password,
      );
-     let extra_streams = collect_extra_streams(
-@@ -523,6 +529,7 @@ fn parse_hwp_with_cfb(
+     let mut extra_streams = collect_extra_streams(
+@@ -550,6 +556,7 @@ fn parse_hwp_with_cfb(
          &doc_info.bin_data_list,
          &bin_data_content,
          encrypted,
@@ -496,7 +497,7 @@ index de8faea4585..4d887c0340a 100644
          password,
      );
  
-@@ -827,13 +834,20 @@ fn decode_viewtext_paragraph_stream(
+@@ -858,13 +865,20 @@ fn decode_viewtext_paragraph_stream(
      password: &[u8],
      compressed: bool,
      output_limit: usize,
@@ -518,7 +519,7 @@ index de8faea4585..4d887c0340a 100644
          Ok(decoded) => Ok(starts_with_paragraph_header(&decoded).then_some(decoded)),
          Err(crypto::CryptoError::WrongPassword) => Ok(None),
          Err(error) => Err(ParseError::CryptoError(error)),
-@@ -858,6 +872,7 @@ fn parse_sections_strict(
+@@ -933,6 +947,7 @@ fn parse_sections_strict(
      compressed: bool,
      distribution: bool,
      encrypted: bool,
@@ -526,15 +527,15 @@ index de8faea4585..4d887c0340a 100644
      password: Option<&[u8]>,
      decompression_budget: &mut Hwp5DocumentOpenDecompressionBudget,
      doc_info: &crate::model::document::DocInfo,
-@@ -880,6 +895,7 @@ fn parse_sections_strict(
+@@ -956,6 +971,7 @@ fn parse_sections_strict(
                  password.unwrap(),
                  compressed,
                  section_output_limit,
 +                encrypt_version,
              )?;
              match rendered {
-                 Some(decoded) => decoded,
-@@ -887,11 +903,12 @@ fn parse_sections_strict(
+                 Some(decoded) => {
+@@ -966,11 +982,12 @@ fn parse_sections_strict(
                      let raw = cfb
                          .read_body_text_section_raw_limited(i, section_raw_limit)
                          .map_err(ParseError::CfbError)?;
@@ -548,7 +549,7 @@ index de8faea4585..4d887c0340a 100644
                      )
                      .map_err(ParseError::CryptoError)?
                  }
-@@ -961,6 +978,7 @@ fn parse_hwp_with_lenient(
+@@ -1060,6 +1077,7 @@ fn parse_hwp_with_lenient(
      validate_password_encryption(&file_header)?;
  
      let encrypted = file_header.flags.encrypted;
@@ -556,7 +557,7 @@ index de8faea4585..4d887c0340a 100644
      if encrypted && password.is_none() {
          return Err(ParseError::EncryptedDocument);
      }
-@@ -976,11 +994,12 @@ fn parse_hwp_with_lenient(
+@@ -1075,11 +1093,12 @@ fn parse_hwp_with_lenient(
          let raw = lenient
              .read_stream_raw_limited("DocInfo", doc_info_raw_limit)
              .map_err(ParseError::CfbError)?;
@@ -570,15 +571,15 @@ index de8faea4585..4d887c0340a 100644
          )
          .map_err(ParseError::CryptoError)?
      } else {
-@@ -1022,6 +1041,7 @@ fn parse_hwp_with_lenient(
+@@ -1126,6 +1145,7 @@ fn parse_hwp_with_lenient(
                  password.unwrap(),
                  compressed,
                  section_output_limit,
 +                encrypt_version,
              )?;
              match rendered {
-                 Some(decoded) => decoded,
-@@ -1029,11 +1049,12 @@ fn parse_hwp_with_lenient(
+                 Some(decoded) => {
+@@ -1136,11 +1156,12 @@ fn parse_hwp_with_lenient(
                      let raw = lenient
                          .read_body_text_section_raw_limited(i, section_raw_limit)
                          .map_err(ParseError::CfbError)?;
@@ -592,7 +593,7 @@ index de8faea4585..4d887c0340a 100644
                      )
                      .map_err(ParseError::CryptoError)?
                  }
-@@ -1087,6 +1108,7 @@ fn parse_hwp_with_lenient(
+@@ -1209,6 +1230,7 @@ fn parse_hwp_with_lenient(
          &doc_info.bin_data_list,
          encrypted,
          compressed,
@@ -600,7 +601,7 @@ index de8faea4585..4d887c0340a 100644
          password,
      );
  
-@@ -1174,8 +1196,9 @@ fn bin_data_stream_is_compressed(
+@@ -1301,8 +1323,9 @@ fn bin_data_stream_is_compressed(
      compression: crate::model::bin_data::BinDataCompression,
      document_compressed: bool,
      encrypted: bool,
@@ -611,7 +612,7 @@ index de8faea4585..4d887c0340a 100644
          document_compressed
      } else {
          bin_data_should_compress(compression, document_compressed)
-@@ -1187,8 +1210,16 @@ fn decode_encrypted_stream_limited(
+@@ -1314,8 +1337,16 @@ fn decode_encrypted_stream_limited(
      password: &[u8],
      compressed: bool,
      max_bytes: usize,
@@ -629,7 +630,7 @@ index de8faea4585..4d887c0340a 100644
  }
  
  /// LenientCfbReader로 BinData 로드
-@@ -1197,6 +1228,7 @@ fn load_bin_data_content_lenient(
+@@ -1324,6 +1355,7 @@ fn load_bin_data_content_lenient(
      bin_data_list: &[crate::model::bin_data::BinData],
      encrypted: bool,
      compressed: bool,
@@ -637,7 +638,7 @@ index de8faea4585..4d887c0340a 100644
      password: Option<&[u8]>,
  ) -> Vec<BinDataContent> {
      use crate::model::bin_data::BinDataType;
-@@ -1221,17 +1253,18 @@ fn load_bin_data_content_lenient(
+@@ -1348,17 +1380,18 @@ fn load_bin_data_content_lenient(
          };
          let storage_name = format!("BIN{:04X}.{}", bd.storage_id, ext);
          let stream_compressed =
@@ -658,7 +659,7 @@ index de8faea4585..4d887c0340a 100644
                      ) {
                          Ok(d) => d,
                          Err(e) => {
-@@ -1464,7 +1497,8 @@ pub fn parse_document_with_metadata(data: &[u8]) -> Result<ParsedDocument, Parse
+@@ -1591,7 +1624,8 @@ pub fn parse_document_with_metadata(data: &[u8]) -> Result<ParsedDocument, Parse
  
  /// 포맷 자동 감지 후 비밀번호와 함께 파싱한다.
  ///
@@ -668,7 +669,7 @@ index de8faea4585..4d887c0340a 100644
  /// 비밀번호가 틀리면 암호 불일치/손상 오류를 반환한다. 암호화되지 않은 HWPX는 기존
  /// 파서 결과를 그대로 반환한다.
  pub fn parse_document_with_metadata_password(
-@@ -1605,7 +1639,7 @@ pub fn parse_document(data: &[u8]) -> Result<Document, ParseError> {
+@@ -1732,7 +1766,7 @@ pub fn parse_document(data: &[u8]) -> Result<Document, ParseError> {
  /// 포맷 자동 감지 후 비밀번호와 함께 공통 IR만 반환한다.
  ///
  /// 비암호 문서와 다른 지원 포맷에서는 비밀번호를 무시한다. 암호화된 HWP5의
@@ -677,7 +678,7 @@ index de8faea4585..4d887c0340a 100644
  /// 암호 본문, HWPX는 ODF AES-256-CBC/PBKDF2 패키지를 지원한다.
  pub fn parse_document_with_password(data: &[u8], password: &[u8]) -> Result<Document, ParseError> {
      parse_document_with_metadata_password(data, password).map(|parsed| parsed.document)
-@@ -1788,6 +1822,7 @@ fn collect_extra_streams(
+@@ -1915,6 +1949,7 @@ fn collect_extra_streams(
      bin_data_list: &[crate::model::bin_data::BinData],
      bin_data_content: &[BinDataContent],
      encrypted: bool,
@@ -685,7 +686,7 @@ index de8faea4585..4d887c0340a 100644
      password: Option<&[u8]>,
  ) -> Vec<(String, Vec<u8>)> {
      let all_streams = cfb.list_streams();
-@@ -1832,7 +1867,12 @@ fn collect_extra_streams(
+@@ -1959,7 +1994,12 @@ fn collect_extra_streams(
          if let Ok(mut data) = cfb.read_stream_raw(path) {
              if encrypted && (path.starts_with("/Scripts/") || path.starts_with("/BinData/")) {
                  if let Some(password) = password {
@@ -699,7 +700,7 @@ index de8faea4585..4d887c0340a 100644
                  }
              }
              extra.push((path.clone(), data));
-@@ -1878,6 +1918,8 @@ struct Hwp5BinResolver {
+@@ -2006,6 +2046,8 @@ struct Hwp5BinResolver {
      compressed_streams: std::collections::HashMap<String, bool>,
      /// 비밀번호 암호 문서 여부 (FileHeader encrypted 플래그)
      encrypted: bool,
@@ -708,7 +709,7 @@ index de8faea4585..4d887c0340a 100644
      /// 비밀번호 바이트. 지연 로딩이 파싱 이후 렌더 시점에 스트림을 읽으므로
      /// 리졸버가 바이트를 소유해야 한다.
      password: Option<Vec<u8>>,
-@@ -1900,11 +1942,12 @@ impl Hwp5BinResolver {
+@@ -2028,11 +2070,12 @@ impl Hwp5BinResolver {
          if self.encrypted {
              let pwd = self.password.as_deref().unwrap_or(&[]);
              let compressed = self.compressed_streams.get(key).copied().unwrap_or(false);
@@ -722,22 +723,22 @@ index de8faea4585..4d887c0340a 100644
              )
              .ok()
          } else {
-@@ -1980,7 +2023,13 @@ impl crate::model::bin_data::BinDataResolver for Hwp5BinResolver {
-         let mut bytes = if self.encrypted {
+@@ -2063,7 +2106,13 @@ impl Hwp5BinResolver {
+         if self.encrypted {
              let password = self.password.as_deref().unwrap_or(&[]);
              let compressed = self.compressed_streams.get(key).copied().unwrap_or(false);
--            decode_encrypted_stream_limited(&raw, password, compressed, max_bytes)?
-+            decode_encrypted_stream_limited(
-+                &raw,
+-            bytes = decode_encrypted_stream_limited(&bytes, password, compressed, max_bytes)?;
++            bytes = decode_encrypted_stream_limited(
++                &bytes,
 +                password,
 +                compressed,
 +                max_bytes,
 +                self.encrypt_version,
-+            )?
-         } else {
-             match cfb_reader::decompress_stream_limited(&raw, max_bytes) {
-                 Ok(data) => data,
-@@ -1999,8 +2048,9 @@ impl crate::model::bin_data::BinDataResolver for Hwp5BinResolver {
++            )?;
+         }
+         if self.ole_streams.contains(key) && bytes.len() >= 12 {
+             let cfb_magic = [0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1];
+@@ -2128,8 +2177,9 @@ impl crate::model::bin_data::BinDataResolver for Hwp5BinResolver {
  
      /// [#2550] 저장된 형태 그대로의 바이트 — 압축 해제 없이 반환한다.
      ///
@@ -749,7 +750,7 @@ index de8faea4585..4d887c0340a 100644
      /// 그대로 들어 있다 — 저장 경로가 이 바이트를 그대로 기록하면 왕복 무손실이다.
      fn resolve_raw(&self, key: &str) -> Option<crate::model::bin_data::StoredBinData> {
          let raw = {
-@@ -2018,8 +2068,9 @@ impl crate::model::bin_data::BinDataResolver for Hwp5BinResolver {
+@@ -2147,8 +2197,9 @@ impl crate::model::bin_data::BinDataResolver for Hwp5BinResolver {
          };
          let bytes = if self.encrypted {
              let password = self.password.as_deref().unwrap_or(&[]);
@@ -761,7 +762,7 @@ index de8faea4585..4d887c0340a 100644
          } else {
              raw
          };
-@@ -2048,10 +2099,14 @@ impl crate::model::bin_data::BinDataResolver for Hwp5BinResolver {
+@@ -2177,10 +2228,14 @@ impl crate::model::bin_data::BinDataResolver for Hwp5BinResolver {
  
          let stream_compressed = self.compressed_streams.get(key).copied().unwrap_or(false);
          let (plain, len) = if self.encrypted {
@@ -778,7 +779,7 @@ index de8faea4585..4d887c0340a 100644
              let len = if stream_compressed {
                  match cfb_reader::decompressed_len_capped(
                      &plain,
-@@ -2107,6 +2162,7 @@ fn load_bin_data_content(
+@@ -2236,6 +2291,7 @@ fn load_bin_data_content(
      bin_data_list: &[crate::model::bin_data::BinData],
      compressed: bool,
      encrypted: bool,
@@ -786,7 +787,7 @@ index de8faea4585..4d887c0340a 100644
      password: Option<&[u8]>,
  ) -> Vec<BinDataContent> {
      use crate::model::bin_data::BinDataType;
-@@ -2127,7 +2183,12 @@ fn load_bin_data_content(
+@@ -2256,7 +2312,12 @@ fn load_bin_data_content(
              }
              compressed_streams.insert(
                  storage_name,
@@ -800,7 +801,7 @@ index de8faea4585..4d887c0340a 100644
              );
          }
      }
-@@ -2139,6 +2200,7 @@ fn load_bin_data_content(
+@@ -2269,6 +2330,7 @@ fn load_bin_data_content(
                  ole_streams,
                  compressed_streams,
                  encrypted,
@@ -808,7 +809,7 @@ index de8faea4585..4d887c0340a 100644
                  password: password.map(|p| p.to_vec()),
              })),
              Err(e) => {
-@@ -2174,7 +2236,7 @@ fn load_bin_data_content(
+@@ -2304,7 +2366,7 @@ fn load_bin_data_content(
          };
          let storage_name = format!("BIN{:04X}.{}", bd.storage_id, ext);
          let stream_compressed =
@@ -817,7 +818,7 @@ index de8faea4585..4d887c0340a 100644
  
          // [Task #2263] 스트림 존재만 확인하고(압축 해제 없이) 지연 등록한다.
          //
-@@ -2202,11 +2264,12 @@ fn load_bin_data_content(
+@@ -2332,11 +2394,12 @@ fn load_bin_data_content(
                  // 암호 문서: 복호화+압축해제. 그 외: 압축 해제 시도 (실패 시 원본).
                  let mut decompressed = if encrypted {
                      let pwd = password.unwrap();
@@ -831,7 +832,7 @@ index de8faea4585..4d887c0340a 100644
                      ) {
                          Ok(d) => d,
                          Err(e) => {
-@@ -3565,15 +3628,137 @@ mod tests {
+@@ -3633,15 +3696,137 @@ mod tests {
          let encrypted = crypto::encrypt_password_stream_for_test(&compressed, PASSWORD);
  
          assert!(
@@ -972,10 +973,10 @@ index de8faea4585..4d887c0340a 100644
      fn test_password_encrypted_uncompressed_hwp_detects_wrong_password() {
          const PASSWORD: &[u8] = b"uncompressed-password";
 diff --git a/src/wasm_api.rs b/src/wasm_api.rs
-index 80882ecd1d5..d5e5553d660 100644
+index 55cd8ea7fe..05d29ca12e 100644
 --- a/src/wasm_api.rs
 +++ b/src/wasm_api.rs
-@@ -775,7 +775,8 @@ impl HwpDocument {
+@@ -940,7 +940,8 @@ impl HwpDocument {
  
      /// 비밀번호로 보호된 HWP/HWPX 파일을 비밀번호와 함께 로드한다.
      ///
@@ -985,6 +986,3 @@ index 80882ecd1d5..d5e5553d660 100644
      /// 구버전/비압축 HWP3 암호화와 DRM은 지원하지 않는다.
      /// 비밀번호가 틀린 경우 JS 측에서 잡을 수 있도록 에러 메시지에
      /// "비밀번호가 일치하지 않"이 포함된 `JsValue` 를 반환한다.
--- 
-2.52.0.windows.1
-

@@ -72,6 +72,7 @@ const PINNED_COMMITS = {
   'devel-7d06d5c70': '7d06d5c706f1d89f1662e739abf2b1b25d2a98e4',
   'v0.9.0': 'c9095c5f67632e6721e800ccc7fb43ea49d26682',
   'v0.9.1': '981ce66b4183b13c1a3b5907e04a8969c8c42034',
+  'v0.9.3': 'd29161a12171a8dab4982089752b25414fd2bd4f',
 }
 /**
  * Only what the build reads. The repository also carries gigabytes of sample
@@ -87,6 +88,8 @@ const SPARSE_PATTERNS = [
   '!/rhwp-studio/public/fonts',
   '!/rhwp-studio/public/samples',
   '/npm/hwpctrl-ocx/src/',
+  // the password-save contract the studio shares with the embed SDK
+  '/npm/editor/',
   // modules the studio shares with the other rhwp front ends (forms, PDF import)
   '/rhwp-shared/',
   // the advance widths of the enclosed-character glyphs; the fonts beside it stay out

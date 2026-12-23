@@ -2,8 +2,9 @@
  * A table inside a table's cell (at any depth) and a table inside a text box take the table keys,
  * menus and dialogs as a body table does: only that table changes, the tables above keep their
  * grid, widths and text, one Ctrl+Z puts the document back and Ctrl+Shift+Z does it again, and the
- * caret stays in the inner table. The commands that cannot reach an inner table yet still leave
- * the document alone and say why. Saved as .hwp and .hwpx the edited document opens again with
+ * caret stays in the inner table. 표 나누기 parts the inner table in its cell and 표 붙이기 joins it
+ * again. The commands that cannot reach an inner table yet still leave the document alone and say
+ * why. Saved as .hwp and .hwpx the edited document opens again with
  * the edited grid.
  *
  * Fixtures (apps/hwp/tests/fixtures): nested-form.hwp (Hangul's 교과협의록 form, a 6×2 table in a
@@ -218,9 +219,11 @@ async function installProbe(frame: Frame): Promise<void> {
           const fx = call.fx
           const pos = ih.cursor.getPosition() as { cellPath?: Step[] }
           const ref = ih.cursor.getSelectedTableRef() as { cellPath?: Step[] } | null
-          // the inner table's own fill (a bridge without the path call reads as none)
-          const props = (services.wasm.getTablePropertiesByPath?.(0, fx.para, J(fx.inner)) ??
-            {}) as Record<string, unknown>
+          // the inner table's own fill; the studio's call takes the path itself, not its JSON
+          const props = services.wasm.getTablePropertiesByPath(0, fx.para, fx.inner) as Record<
+            string,
+            unknown
+          >
           window.__e2eOut = {
             inner: table(services, fx.para, fx.inner, true),
             innerFill: `${String(props.fillType)}${String(props.fillColor ?? '')}`,
@@ -248,7 +251,9 @@ async function probe<T = unknown>(frame: Frame, call: ProbeCall): Promise<T> {
     const studio = (window as unknown as { rhwpStudio: StudioLike }).rhwpStudio
     window.__e2eCall = c
     window.__e2eOut = undefined
-    studio.automation.execute('ext:e2e-nested-edit')
+    const result = studio.automation.execute('ext:e2e-nested-edit') as { ok: boolean }
+    // the studio answers a command that threw; without this a broken probe reads as undefined
+    if (!result.ok) throw new Error(`probe ${c.op}: ${JSON.stringify(result)}`)
     return window.__e2eOut as T
   }, call)
 }
@@ -360,6 +365,19 @@ function inInner(path: Step[] | null, fx: Fixture): boolean {
   )
 }
 
+/** Whether a cell path is the first cell of another table in the cell that holds the inner table. */
+function inBackTable(path: Step[] | null, fx: Fixture): boolean {
+  if (!path || path.length !== fx.inner.length || inInner(path, fx)) return false
+  const n = fx.inner.length
+  const holder = path[n - 2]
+  return (
+    path.slice(0, n - 2).every((s, i) => JSON.stringify(s) === JSON.stringify(fx.inner[i])) &&
+    holder.controlIndex === fx.inner[n - 2].controlIndex &&
+    holder.cellIndex === fx.inner[n - 2].cellIndex &&
+    path[n - 1].cellIndex === 0
+  )
+}
+
 /** Dimensions of tables in a saved file, read with the engine build the editor runs. */
 async function savedDims(file: string, para: number, paths: Step[][]): Promise<unknown[]> {
   const core = pathToFileURL(join(REPO_ROOT, 'vendor/rhwp-core/rhwp.js')).href
@@ -388,8 +406,11 @@ interface Case {
   act: (frame: Frame, hwp: Page, fx: Fixture) => Promise<void>
   /** What the input did to the inner table. */
   check: (before: State, after: State, fx: Fixture) => void
-  /** Where the caret goes: in a cell of the inner table, or on a block or the table selected. */
-  after?: 'caret' | 'block' | 'object'
+  /**
+   * Where the caret goes: in a cell of the inner table, on a block or the table selected, or in
+   * the first cell of the table split off below it.
+   */
+  after?: 'caret' | 'block' | 'object' | 'back'
 }
 
 const caret =
@@ -665,13 +686,12 @@ const EQUALIZE: Case[] = [
   },
 ]
 
+/** The cells of the rows from `from` on, as a table that starts there has them. */
+const rowsFrom = (cells: CellState[], from: number) =>
+  cells.filter((c) => c.row >= from).map((c) => ({ ...c, row: c.row - from }))
+
 /** The commands that still cannot reach an inner table. */
 const REFUSED: { name: string; place: (fx: Fixture) => ProbeCall; act: Case['act'] }[] = [
-  {
-    name: 'table:split',
-    place: caret(0),
-    act: async (frame) => void (await command(frame, 'table:split')),
-  },
   {
     name: 'table:thousand-sep',
     place: caret(0),
@@ -738,6 +758,10 @@ for (const fx of FIXTURES_UNDER_TEST) {
         const where = c.after ?? 'caret'
         if (where === 'object') {
           expect.soft(inInner(after.object, fx), `${c.name}: selection`).toBe(true)
+        } else if (where === 'back') {
+          expect
+            .soft(inBackTable(after.caret, fx), `${c.name}: caret ${JSON.stringify(after.caret)}`)
+            .toBe(true)
         } else {
           expect
             .soft(inInner(after.caret, fx), `${c.name}: caret ${JSON.stringify(after.caret)}`)
@@ -777,6 +801,51 @@ for (const fx of FIXTURES_UNDER_TEST) {
       await probe(frame, uneven.place(fx))
       await uneven.act(frame, hwp, fx)
       for (const c of EQUALIZE) await runCase(c)
+
+      // 표 나누기 from the second row: the rows from there on are a table of their own below, in the
+      // same cell; 표 붙이기 joins the two again, and each is one undo step
+      const whole = await state(frame, fx)
+      const { rowCount, colCount } = whole.inner.dims
+      let backCaret: Step[] = []
+      await runCase(
+        {
+          name: 'table:split from the second row',
+          place: caret(whole.inner.cells.findIndex((c) => c.row === 1 && c.col === 0)),
+          act: async (frame2) => {
+            expect(await command(frame2, 'table:split')).toMatchObject({ ok: true })
+          },
+          check: (before, after) => {
+            expect(after.inner.dims).toMatchObject({ rowCount: 1, colCount })
+            expect(after.inner.cells).toEqual(before.inner.cells.filter((c) => c.row === 0))
+            backCaret = after.caret!
+          },
+          after: 'back',
+        },
+        true,
+      )
+      const split = await state(frame, fx)
+      const back = [...backCaret.slice(0, -1), step(backCaret[backCaret.length - 1].controlIndex)]
+      const below = await state(frame, { ...fx, inner: back })
+      expect(below.inner.dims).toMatchObject({ rowCount: rowCount - 1, colCount })
+      expect(below.inner.cells).toEqual(rowsFrom(whole.inner.cells, 1))
+      await runCase({
+        name: 'table:attach on the front table',
+        place: caret(0),
+        act: async (frame2) => {
+          expect(await command(frame2, 'table:attach')).toMatchObject({ ok: true })
+        },
+        check: (_before, after) => {
+          expect(after.inner).toEqual(whole.inner)
+        },
+      })
+      expect(document(await state(frame, fx))).toEqual(document(split))
+      await undo()
+      expect(document(await state(frame, fx)), 'the split undone').toEqual(document(whole))
+      // from the first row there is nothing to split off, as in a body table
+      await probe(frame, { op: 'caret', fx, cell: 0 })
+      await command(frame, 'table:split')
+      await hwp.waitForTimeout(300)
+      expect(document(await state(frame, fx)), 'split from the first row').toEqual(document(whole))
 
       // the commands that cannot reach the inner table yet leave the document alone and say why
       for (const r of REFUSED) {

@@ -22,10 +22,10 @@ shortcut.hwp renders the same on all 7 pages.
  3 files changed, 12 insertions(+), 2 deletions(-)
 
 diff --git a/src/renderer/layout.rs b/src/renderer/layout.rs
-index 4bd6f01e43..7ea4d0fe71 100644
+index 9ff2b3c2a6..f20e00709a 100644
 --- a/src/renderer/layout.rs
 +++ b/src/renderer/layout.rs
-@@ -7495,7 +7495,9 @@ impl LayoutEngine {
+@@ -8410,7 +8410,9 @@ impl LayoutEngine {
                              })
                              .unwrap_or(false)
                      };
@@ -37,10 +37,10 @@ index 4bd6f01e43..7ea4d0fe71 100644
                              p.controls.iter().find_map(|c| match c {
                                  Control::Table(t)
 diff --git a/src/renderer/mod.rs b/src/renderer/mod.rs
-index 64ade761b0..29935d2bec 100644
+index bc432d7f41..b42c72d66e 100644
 --- a/src/renderer/mod.rs
 +++ b/src/renderer/mod.rs
-@@ -3298,6 +3298,13 @@ pub(crate) fn parallel_blank_tail_spacing_excess_px(
+@@ -3832,6 +3832,13 @@ pub(crate) fn parallel_blank_tail_spacing_excess_px(
      hwpunit_to_px(excess_hu, dpi)
  }
  
@@ -55,10 +55,10 @@ index 64ade761b0..29935d2bec 100644
  pub(crate) fn single_tac_header_tail_px(table_height_hu: u32, margin_top_hu: i16, dpi: f64) -> f64 {
      (hwpunit_to_px(table_height_hu.min(i32::MAX as u32) as i32, dpi)
 diff --git a/src/renderer/typeset/section/columns.rs b/src/renderer/typeset/section/columns.rs
-index 33051682f3..a597bfad66 100644
+index 1fa092db5c..371a5d10e7 100644
 --- a/src/renderer/typeset/section/columns.rs
 +++ b/src/renderer/typeset/section/columns.rs
-@@ -165,7 +165,8 @@ impl TypesetEngine {
+@@ -207,7 +207,8 @@ impl TypesetEngine {
                                  && matches!(
                                      t.common.text_wrap,
                                      crate::model::shape::TextWrap::TopAndBottom
@@ -68,6 +68,3 @@ index 33051682f3..a597bfad66 100644
                          {
                              if paragraphs[pi].line_segs.len() > 1 {
                                  Some(crate::renderer::partial_tac_header_tail_px(
--- 
-2.52.0.windows.1
-

@@ -313,6 +313,10 @@ describe('HWP dialog design system', () => {
       '.tcp-border-preview-wrap .tcp-dir-btn | border-radius,background,color',
       '.tcp-border-preview-wrap .tcp-dir-btn:hover | background,border-color',
       '.pp-dialog .dialog-body | flex',
+      // only the word `.active` is shared: our rules name the dialogs' own tabs and buttons, not the
+      // toolbar's style list, nor the memo submenu (which this app takes out of the page)
+      '.style-picker-list button.active | background',
+      '.md-memo-sub .md-item:is(:hover, .active):not(:disabled) | background',
     ])
 
     const overridden: string[] = []

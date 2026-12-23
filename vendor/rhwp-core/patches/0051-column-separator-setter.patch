@@ -47,22 +47,21 @@ colLine 이 DASH 인 한컴산 SO-SUEOP.hwpx 의 네 쪽(43~46)만 파선에서 
 #	src/renderer/layout.rs
 #	src/renderer/layout/shape_layout.rs
 ---
- src/document_core/commands/text_editing.rs |  85 +++++
+ src/document_core/commands/text_editing.rs |  85 ++++++
  src/parser/hwpx/section.rs                 |  10 +-
  src/renderer/layout.rs                     |  19 +-
  src/renderer/layout/shape_layout.rs        |  15 +-
  src/serializer/hwpx/section.rs             |   4 +-
  src/serializer/hwpx/table.rs               |   4 +-
  src/wasm_api.rs                            |  24 +-
- tests/cases/column_separator_setter.rs     | 409 +++++++++++++++++++++
+ tests/cases/column_separator_setter.rs     | 409 +++++++++++++++++++++++++++++
  8 files changed, 552 insertions(+), 18 deletions(-)
- create mode 100644 tests/cases/column_separator_setter.rs
 
 diff --git a/src/document_core/commands/text_editing.rs b/src/document_core/commands/text_editing.rs
-index a11a5300c..1c4150fdc 100644
+index 63083d4a97..e50316daaa 100644
 --- a/src/document_core/commands/text_editing.rs
 +++ b/src/document_core/commands/text_editing.rs
-@@ -4830,6 +4830,91 @@ impl DocumentCore {
+@@ -5551,6 +5551,91 @@ impl DocumentCore {
          Ok("{\"ok\":true}".to_string())
      }
  
@@ -155,10 +154,10 @@ index a11a5300c..1c4150fdc 100644
      pub fn merge_paragraph_native(
          &mut self,
 diff --git a/src/parser/hwpx/section.rs b/src/parser/hwpx/section.rs
-index 56359be66..710c51262 100644
+index 285516113a..8caad9cfdf 100644
 --- a/src/parser/hwpx/section.rs
 +++ b/src/parser/hwpx/section.rs
-@@ -2042,8 +2042,10 @@ fn parse_hwpx_line_type(value: &str) -> u8 {
+@@ -2143,8 +2143,10 @@ fn parse_hwpx_line_type(value: &str) -> u8 {
      match value {
          "NONE" => 0,
          "SOLID" => 1,
@@ -171,7 +170,7 @@ index 56359be66..710c51262 100644
          "DASH_DOT" => 4,
          "DASH_DOT_DOT" => 5,
          "LONG_DASH" => 6,
-@@ -10829,8 +10831,8 @@ mod tests {
+@@ -11029,8 +11031,8 @@ mod tests {
      fn test_task1124_col_line_type_and_width_mapping() {
          assert_eq!(parse_hwpx_line_type("NONE"), 0);
          assert_eq!(parse_hwpx_line_type("SOLID"), 1);
@@ -183,10 +182,10 @@ index 56359be66..710c51262 100644
          assert_eq!(parse_hwpx_line_type("DASH_DOT_DOT"), 5);
          assert_eq!(parse_hwpx_line_type("LONG_DASH"), 6);
 diff --git a/src/renderer/layout.rs b/src/renderer/layout.rs
-index 1caa2a3ab..3465daa88 100644
+index 76b8823d05..176b8ed81c 100644
 --- a/src/renderer/layout.rs
 +++ b/src/renderer/layout.rs
-@@ -7142,13 +7142,15 @@ impl LayoutEngine {
+@@ -8021,13 +8021,15 @@ impl LayoutEngine {
              .column_contents
              .iter()
              .any(|column| column.column_index > 0);
@@ -208,10 +207,10 @@ index 1caa2a3ab..3465daa88 100644
              } else {
                  Vec::new()
              };
-@@ -7304,6 +7306,11 @@ impl LayoutEngine {
-                 if zone_layout.column_areas.len() >= 2 && zone_layout.separator_type > 0 {
-                     prev_zone_layout_for_sep = Some(zone_layout.clone());
-                     prev_zone_sep_y_start = current_zone_start_y.max(zone_layout.body_area.y);
+@@ -8207,6 +8209,11 @@ impl LayoutEngine {
+                             }
+                         }
+                     }
 +                    if col_content.zone_y_offset <= 0.0 {
 +                        if let Some(bottom) = page_head_bottom {
 +                            prev_zone_sep_y_start = prev_zone_sep_y_start.max(bottom);
@@ -221,10 +220,10 @@ index 1caa2a3ab..3465daa88 100644
                      prev_zone_layout_for_sep = None;
                  }
 diff --git a/src/renderer/layout/shape_layout.rs b/src/renderer/layout/shape_layout.rs
-index 3dda7d38c..ba6fe87d9 100644
+index 11032b028a..28c47e5855 100644
 --- a/src/renderer/layout/shape_layout.rs
 +++ b/src/renderer/layout/shape_layout.rs
-@@ -5710,15 +5710,20 @@ impl LayoutEngine {
+@@ -6182,15 +6182,20 @@ impl LayoutEngine {
          frames
      }
  
@@ -246,7 +245,7 @@ index 3dda7d38c..ba6fe87d9 100644
  
          for col_content in column_contents {
              for item in &col_content.items {
-@@ -5792,6 +5797,12 @@ impl LayoutEngine {
+@@ -6283,6 +6288,12 @@ impl LayoutEngine {
                  if shape_y > threshold_y {
                      continue;
                  }
@@ -259,7 +258,7 @@ index 3dda7d38c..ba6fe87d9 100644
                  if let Some(existing) = result.iter_mut().find(|(pi, _)| *pi == *para_index) {
                      if bottom_y > existing.1 {
                          existing.1 = bottom_y;
-@@ -5802,7 +5813,7 @@ impl LayoutEngine {
+@@ -6293,7 +6304,7 @@ impl LayoutEngine {
              }
          }
  
@@ -269,10 +268,10 @@ index 3dda7d38c..ba6fe87d9 100644
  
      /// 개체가 단 영역과 수평으로 겹치는지 확인
 diff --git a/src/serializer/hwpx/section.rs b/src/serializer/hwpx/section.rs
-index 99d5224cf..93fb4145e 100644
+index 46a83b1d03..cae1f09235 100644
 --- a/src/serializer/hwpx/section.rs
 +++ b/src/serializer/hwpx/section.rs
-@@ -3841,8 +3841,8 @@ where
+@@ -3989,8 +3989,8 @@ where
  /// `parse_hwpx_line_type` 역매핑 (colLine type).
  fn col_line_type_str(t: u8) -> &'static str {
      match t {
@@ -284,7 +283,7 @@ index 99d5224cf..93fb4145e 100644
          5 => "DASH_DOT_DOT",
          6 => "LONG_DASH",
 diff --git a/src/serializer/hwpx/table.rs b/src/serializer/hwpx/table.rs
-index 40caeeb45..aa8ea6543 100644
+index 40caeeb451..aa8ea65436 100644
 --- a/src/serializer/hwpx/table.rs
 +++ b/src/serializer/hwpx/table.rs
 @@ -2022,14 +2022,14 @@ mod tests {
@@ -305,10 +304,10 @@ index 40caeeb45..aa8ea6543 100644
              xml
          );
 diff --git a/src/wasm_api.rs b/src/wasm_api.rs
-index 175c88e5a..e76318756 100644
+index db38c8c0b9..01c3e32389 100644
 --- a/src/wasm_api.rs
 +++ b/src/wasm_api.rs
-@@ -1826,8 +1826,17 @@ impl HwpDocument {
+@@ -2107,8 +2107,17 @@ impl HwpDocument {
              crate::model::page::ColumnType::Parallel => 2,
          };
          Ok(format!(
@@ -328,7 +327,7 @@ index 175c88e5a..e76318756 100644
          ))
      }
  
-@@ -3203,6 +3212,17 @@ impl HwpDocument {
+@@ -3647,6 +3656,17 @@ impl HwpDocument {
          .map_err(|e| e.into())
      }
  
@@ -348,7 +347,7 @@ index 175c88e5a..e76318756 100644
      /// para_idx의 텍스트가 para_idx-1에 결합되고 para_idx는 삭제된다.
 diff --git a/tests/cases/column_separator_setter.rs b/tests/cases/column_separator_setter.rs
 new file mode 100644
-index 000000000..3bb2ff751
+index 0000000000..3bb2ff7515
 --- /dev/null
 +++ b/tests/cases/column_separator_setter.rs
 @@ -0,0 +1,409 @@
@@ -761,6 +760,3 @@ index 000000000..3bb2ff751
 +        assert!(doc.set_column_separator_native(0, json).is_err(), "{json}");
 +    }
 +}
--- 
-2.52.0.windows.1
-

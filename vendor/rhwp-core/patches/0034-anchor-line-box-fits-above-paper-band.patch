@@ -41,10 +41,10 @@ paper-topbottom-box-stale-ladder.hwpx 는 그대로 2쪽, 2쪽 글줄 18. 위 �
  2 files changed, 15 insertions(+), 2 deletions(-)
 
 diff --git a/src/renderer/typeset.rs b/src/renderer/typeset.rs
-index 41017fc6e..78a957f01 100644
+index 1eaa3197d8..c6cea69359 100644
 --- a/src/renderer/typeset.rs
 +++ b/src/renderer/typeset.rs
-@@ -7155,6 +7155,7 @@ impl TypesetEngine {
+@@ -7991,6 +7991,7 @@ impl TypesetEngine {
  /// `flow_y` 와 돌려주는 값은 단 상단 기준 px 이다. 이미 개체 아래면 `None`.
  pub(crate) fn topbottom_float_anchor_flow_bottom(
      para: &Paragraph,
@@ -52,7 +52,7 @@ index 41017fc6e..78a957f01 100644
      anchor_text_height: f64,
      flow_y: f64,
      col: &crate::renderer::page_layout::LayoutRect,
-@@ -7226,7 +7227,10 @@ pub(crate) fn topbottom_float_anchor_flow_bottom(
+@@ -8062,7 +8063,10 @@ pub(crate) fn topbottom_float_anchor_flow_bottom(
          .filter_map(float_common)
          .find(|common| matches!(common.text_wrap, TextWrap::TopAndBottom))
          .map(|common| geometry(common).1);
@@ -65,10 +65,10 @@ index 41017fc6e..78a957f01 100644
      }
      Some(bottom - col.y)
 diff --git a/src/renderer/typeset/section/flow.rs b/src/renderer/typeset/section/flow.rs
-index cafc7d9ce..3b69792d3 100644
+index 3f5f7fbe67..33c20bafb7 100644
 --- a/src/renderer/typeset/section/flow.rs
 +++ b/src/renderer/typeset/section/flow.rs
-@@ -269,9 +269,18 @@ impl TypesetEngine {
+@@ -356,9 +356,18 @@ impl TypesetEngine {
                              .sum::<f64>()
                      })
                      .unwrap_or(f64::MAX);
@@ -88,6 +88,3 @@ index cafc7d9ce..3b69792d3 100644
                      st.current_height,
                      &column,
                      &st.layout.body_area,
--- 
-2.52.0.windows.1
-

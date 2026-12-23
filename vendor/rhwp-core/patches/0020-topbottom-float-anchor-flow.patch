@@ -36,26 +36,28 @@ Content-Transfer-Encoding: 8bit
 IeumOffice patch onto v0.8.7 (not proposed upstream yet).
 
 Ported onto devel 7d06d5c70: devel's #7696 band (`register_page_anchored_topbottom_band`) already starts the paragraphs after the anchor below the box, but it leaves the anchor's own line inside the box and has no stale-boundary rules, so the app's Hancom-checked fixture split 33/17 lines instead of 32/18. Kept all three parts. The anchor alignment now also records its start in devel's `page_band_flow_starts`, because devel's paint no longer jumps the anchor itself (`shape_reserved`) and otherwise drew the title lines 15.6px above the typeset place. The stale-boundary override follows devel's `!saved_object_frame_reset` guard in whole_fit.rs. The HeightCursor exception joins devel's reworked `skip_prededuct` list. Same files otherwise.
+
+Ported onto v0.9.3 (d29161a12): the flow start of the anchor is recorded as record_anchor_flow_start; upstream now has a record_page_band_flow_start of its own.
 ---
- src/renderer/height_cursor.rs                 |  10 +
+ src/renderer/height_cursor.rs                 |  10 ++
  src/renderer/layout.rs                        |  14 ++
- src/renderer/typeset.rs                       | 218 ++++++++++++++++++
+ src/renderer/typeset.rs                       | 218 ++++++++++++++++++++++++++
  src/renderer/typeset/paragraph/split_entry.rs |   7 +-
  src/renderer/typeset/paragraph/whole_fit.rs   |   6 +-
- src/renderer/typeset/section/flow.rs          |  48 ++++
+ src/renderer/typeset/section/flow.rs          |  48 ++++++
  src/renderer/typeset/section/stored_reset.rs  |   7 +-
- src/renderer/typeset/section/vpos.rs          |  27 +++
+ src/renderer/typeset/section/vpos.rs          |  27 ++++
  src/renderer/typeset/state.rs                 |   2 +
- src/renderer/typeset/state/commands.rs        |  11 +
+ src/renderer/typeset/state/commands.rs        |  11 ++
  src/renderer/typeset/state/data.rs            |   5 +
  src/renderer/typeset/state/transition.rs      |   1 +
  12 files changed, 350 insertions(+), 6 deletions(-)
 
 diff --git a/src/renderer/height_cursor.rs b/src/renderer/height_cursor.rs
-index c58870c91..0f28212af 100644
+index e2adac210f..ed643f1272 100644
 --- a/src/renderer/height_cursor.rs
 +++ b/src/renderer/height_cursor.rs
-@@ -277,6 +277,9 @@ pub(crate) struct HeightCursor {
+@@ -391,6 +391,9 @@ pub(crate) struct HeightCursor {
      /// 간격을 그리는 문단 경로를 타지 않으므로 `vpos_corrected_end_y` 의 `sb_N` 사전 차감
      /// 대상이 아니다. layout 만 세운다.
      pub curr_item_is_table_fragment: bool,
@@ -65,7 +67,7 @@ index c58870c91..0f28212af 100644
      /// [#7665] 미주 흐름에서 **미주의 첫 문단**(렌더가 번호 장식을 붙이는 문단, 조판 `ep_idx == 0`)
      /// 인 전역 문단 번호. 새 문항 제목 판정은 이 소유 경계로 한다 — 첫 문단이 「문」 으로
      /// 시작하는지(번호 장식 `문1)` 의 대리값)로 읽으면 같은 미주 안 `문서…` 본문도 제목이 된다.
-@@ -353,6 +356,7 @@ impl HeightCursor {
+@@ -467,6 +470,7 @@ impl HeightCursor {
              trimmed_prev_spacing_before_px: 0.0,
              session_edited: false,
              curr_item_is_table_fragment: false,
@@ -73,7 +75,7 @@ index c58870c91..0f28212af 100644
              endnote_note_first_paras: Default::default(),
              endnote_tail_leading_hu: Default::default(),
              seed_lazy_base_from_next_stored: false,
-@@ -1832,8 +1836,14 @@ impl HeightCursor {
+@@ -2080,8 +2084,14 @@ impl HeightCursor {
              && paragraphs.get(item_para).is_some_and(|current| {
                  rebuilt_ladder_omits_spacing_before(prev_para, current, curr_sb, self.dpi)
              });
@@ -89,10 +91,10 @@ index c58870c91..0f28212af 100644
              || table_host_line_is_top_after_table_host;
          // This rebuilt axis omits paragraph-before bands already consumed by
 diff --git a/src/renderer/layout.rs b/src/renderer/layout.rs
-index 40799e4fe..aab3bbc7e 100644
+index 69c7b2fba6..442405fc7b 100644
 --- a/src/renderer/layout.rs
 +++ b/src/renderer/layout.rs
-@@ -8646,6 +8646,18 @@ impl LayoutEngine {
+@@ -9732,6 +9732,18 @@ impl LayoutEngine {
          );
          hcursor.suppress_hwpx_stale_forward = self.profile.get().hwpx_stored_layout();
          hcursor.stored_equation_reflow = self.profile.get().hwp5_container();
@@ -111,20 +113,20 @@ index 40799e4fe..aab3bbc7e 100644
          // 쪽 첫 문단(제목 표 host 포함)이 제목 표 아래에서 시작하면 그 문단도 저장 위치
          // (쪽 원점 + 첫 vpos)에 둔다.
          if page_square_preserves_source_origin {
-@@ -9380,6 +9392,8 @@ impl LayoutEngine {
+@@ -10609,6 +10621,8 @@ impl LayoutEngine {
                  };
                  hcursor.curr_item_is_table_fragment =
                      matches!(item, PageItem::PartialTable { .. }) && !opening_host_owns_lead;
 +                hcursor.stale_stored_page_boundaries =
 +                    stale_topbottom_anchor.is_some_and(|anchor| item_para > anchor);
-                 if !hcursor.bind_stored_frame_successor(
+                 if let Some(start) = hcursor.bind_stored_frame_successor(
                      y_offset,
                      item_para,
 diff --git a/src/renderer/typeset.rs b/src/renderer/typeset.rs
-index b25bad7f6..b6d1f1bb2 100755
+index 80f4dfe21d..f8ff5beef9 100755
 --- a/src/renderer/typeset.rs
 +++ b/src/renderer/typeset.rs
-@@ -7025,6 +7025,137 @@ impl TypesetEngine {
+@@ -7861,6 +7861,137 @@ impl TypesetEngine {
      }
  }
  
@@ -262,7 +264,7 @@ index b25bad7f6..b6d1f1bb2 100755
  /// Task #321: 단일 문단의 컨트롤에서 body-wide TopAndBottom 표/도형이 차지하는 높이 계산.
  ///
  /// col 1+ advance 시 current_height 시작값으로 사용하여 layout의 `body_wide_reserved`
-@@ -7238,6 +7369,93 @@ mod issue_3780_line_advance_oob {
+@@ -8074,6 +8205,93 @@ mod issue_3780_line_advance_oob {
  mod tests {
      use crate::renderer::float_placement::native_empty_host_rowbreak_line_advance_hu;
  
@@ -357,7 +359,7 @@ index b25bad7f6..b6d1f1bb2 100755
      fn fullpage_image_single_page_policy_requires_strict_majority() {
          assert!(!super::has_majority_fullpage_images(0, 0));
 diff --git a/src/renderer/typeset/paragraph/split_entry.rs b/src/renderer/typeset/paragraph/split_entry.rs
-index 44ca45bad..a52818b65 100644
+index 7b78042ba1..48eb08c764 100644
 --- a/src/renderer/typeset/paragraph/split_entry.rs
 +++ b/src/renderer/typeset/paragraph/split_entry.rs
 @@ -17,6 +17,7 @@ pub(in crate::renderer::typeset) struct SplitEntryPage<'a> {
@@ -368,7 +370,7 @@ index 44ca45bad..a52818b65 100644
  }
  
  pub(in crate::renderer::typeset) struct SplitEntryFit {
-@@ -154,8 +155,10 @@ pub(in crate::renderer::typeset) fn inspect_entry(
+@@ -162,8 +163,10 @@ pub(in crate::renderer::typeset) fn inspect_entry(
      // [compat 2024] near-top 저장 리셋(stored_whole_para_reset)도 2022 쪽
      // 경계 신호다 — 앵커 줄 회수가 있고 첫 줄(빈 문단은 0)이 회수 보너스로
      // 들어가면 덮는다 (reset-trigger/되감김과 같은 규칙, 제3의 경계 지점).
@@ -382,7 +384,7 @@ index 44ca45bad..a52818b65 100644
          && page.current_height < available
          && {
 diff --git a/src/renderer/typeset/paragraph/whole_fit.rs b/src/renderer/typeset/paragraph/whole_fit.rs
-index 0aadf1d78..8548b1a60 100644
+index 9fc6c57887..72b956f42d 100644
 --- a/src/renderer/typeset/paragraph/whole_fit.rs
 +++ b/src/renderer/typeset/paragraph/whole_fit.rs
 @@ -54,6 +54,7 @@ pub(in crate::renderer::typeset) struct WholeFitPage<'a> {
@@ -393,7 +395,7 @@ index 0aadf1d78..8548b1a60 100644
  }
  
  pub(super) struct WholeFitEvidence {
-@@ -302,10 +303,11 @@ pub(super) fn inspect(
+@@ -359,10 +360,11 @@ pub(super) fn inspect(
      // [compat 2024] 앵커 줄 회수분이 있거나 앞선 경계를 이미 덮은 상태에서
      // 이 문단의 첫 줄이 (회수 보너스 포함) 들어가면 저장 되감김(=2022 조판의
      // 쪽 경계)을 덮는다. 회수도 선행 덮음도 없으면 종전 동작 그대로.
@@ -408,10 +410,10 @@ index 0aadf1d78..8548b1a60 100644
              // 빈 문단 need=0 / 실문단 첫 줄 (위 reset-trigger 와 같은 규칙).
              let need: f64 = if !para_has_visible_text(para) && para.controls.is_empty() {
 diff --git a/src/renderer/typeset/section/flow.rs b/src/renderer/typeset/section/flow.rs
-index c911ee9d1..cafc7d9ce 100644
+index b6273b605c..3f5f7fbe67 100644
 --- a/src/renderer/typeset/section/flow.rs
 +++ b/src/renderer/typeset/section/flow.rs
-@@ -254,6 +254,54 @@ impl TypesetEngine {
+@@ -341,6 +341,54 @@ impl TypesetEngine {
                  st.record_stored_column_origin(Some((0, 0.0)));
                  st.record_vpos_origin_provenance(true);
              }
@@ -459,7 +461,7 @@ index c911ee9d1..cafc7d9ce 100644
 +                    let start = bottom.min(anchor_stays_on_page);
 +                    st.align_flow_to(start);
 +                    // 그리는 쪽도 앵커 문단을 같은 시작에서 그린다(#7696 의 밴드 시작과 같은 통로).
-+                    st.record_page_band_flow_start(para_idx, start);
++                    st.record_anchor_flow_start(para_idx, start);
 +                    st.mark_vpos_ladder_dirty();
 +                }
 +            }
@@ -467,10 +469,10 @@ index c911ee9d1..cafc7d9ce 100644
                  st.current_items.last().and_then(|item| match item {
                      PageItem::Table {
 diff --git a/src/renderer/typeset/section/stored_reset.rs b/src/renderer/typeset/section/stored_reset.rs
-index 927ebb39f..5ebd0bdbb 100644
+index e4f63cbc8f..1b37dd527d 100644
 --- a/src/renderer/typeset/section/stored_reset.rs
 +++ b/src/renderer/typeset/section/stored_reset.rs
-@@ -427,8 +427,11 @@ impl TypesetEngine {
+@@ -452,8 +452,11 @@ impl TypesetEngine {
                  // 통째로 못 들어가면 일반 분할 경로가 첫 줄부터 채운다(한글
                  // 2024 의 fresh 흐름과 같은 결정). 회수도 선행 덮음도 없는
                  // 문서/쪽에서는 종전 동작 그대로.
@@ -485,10 +487,10 @@ index 927ebb39f..5ebd0bdbb 100644
                          // 여백으로 흘려도 되는 존재라 need=0, 실문단은 첫 줄
                          // (통째로 못 들어가면 일반 분할이 첫 줄부터 채운다 —
 diff --git a/src/renderer/typeset/section/vpos.rs b/src/renderer/typeset/section/vpos.rs
-index db04024fa..3c684d17b 100644
+index 3b7c7e1888..cc9e05f0ff 100644
 --- a/src/renderer/typeset/section/vpos.rs
 +++ b/src/renderer/typeset/section/vpos.rs
-@@ -58,6 +58,7 @@ impl TypesetEngine {
+@@ -101,6 +101,7 @@ impl TypesetEngine {
              stored_boundary_spacing_before: 0.0,
              session_edited: self.profile.get().session_edited(),
              curr_item_is_table_fragment: false,
@@ -496,7 +498,7 @@ index db04024fa..3c684d17b 100644
              // 본문 조판: 미주 제목 갈래는 `suppress_large_forward_jump` 아래에서만 발화한다.
              endnote_note_first_paras: Default::default(),
              endnote_tail_leading_hu: Default::default(),
-@@ -213,6 +214,32 @@ impl TypesetEngine {
+@@ -267,6 +268,32 @@ impl TypesetEngine {
          {
              y = y.max(st.current_height - hc.stored_boundary_spacing_before);
          }
@@ -530,10 +532,10 @@ index db04024fa..3c684d17b 100644
          // fresh 재계산 성장분을 낡은 기계 v0 가 되돌리지 못하게 한다(전방만 허용).
          // [#2279 OMIT-sa] spacing-누락 문서군은 합성(비저장) base 사다리도 동일 —
 diff --git a/src/renderer/typeset/state.rs b/src/renderer/typeset/state.rs
-index 0a7ae4acf..ec26fb949 100644
+index f7ee774b3b..1edaa300a2 100644
 --- a/src/renderer/typeset/state.rs
 +++ b/src/renderer/typeset/state.rs
-@@ -804,6 +804,7 @@ impl TypesetState {
+@@ -992,6 +992,7 @@ impl TypesetState {
              body_height: self.base_available_height(),
              visible_float_exclusions: &self.data.visible_float_exclusions,
              hangul2024_reclaimed: self.data.hangul2024_reclaimed,
@@ -541,7 +543,7 @@ index 0a7ae4acf..ec26fb949 100644
          }
      }
  
-@@ -949,6 +950,7 @@ impl TypesetState {
+@@ -1137,6 +1138,7 @@ impl TypesetState {
              body_height: self.base_available_height(),
              stored_ladder_spacing_omitted: self.data.stored_ladder_spacing_omitted,
              hangul2024_reclaimed: self.data.hangul2024_reclaimed,
@@ -550,10 +552,10 @@ index 0a7ae4acf..ec26fb949 100644
      }
  
 diff --git a/src/renderer/typeset/state/commands.rs b/src/renderer/typeset/state/commands.rs
-index 68f209bc2..dd4608144 100644
+index 36e30754a5..1a2a2b53ab 100644
 --- a/src/renderer/typeset/state/commands.rs
 +++ b/src/renderer/typeset/state/commands.rs
-@@ -1122,6 +1122,17 @@ impl TypesetState {
+@@ -1211,6 +1211,17 @@ impl TypesetState {
  }
  
  impl TypesetState {
@@ -561,7 +563,7 @@ index 68f209bc2..dd4608144 100644
 +        self.data.stale_stored_page_boundaries = true;
 +    }
 +    /// 앵커 문단이 측정에서 확정한 시작(단 상단 기준 px). 그리는 쪽이 같은 시작을 쓴다.
-+    pub(in crate::renderer::typeset) fn record_page_band_flow_start(
++    pub(in crate::renderer::typeset) fn record_anchor_flow_start(
 +        &mut self,
 +        para_index: usize,
 +        start: f64,
@@ -572,10 +574,10 @@ index 68f209bc2..dd4608144 100644
          self.data.hangul2024_reclaimed += height;
      }
 diff --git a/src/renderer/typeset/state/data.rs b/src/renderer/typeset/state/data.rs
-index fe5f1f9b0..0f55e6b55 100644
+index b55fa3063d..00c9c4a385 100644
 --- a/src/renderer/typeset/state/data.rs
 +++ b/src/renderer/typeset/state/data.rs
-@@ -52,6 +52,11 @@ pub(in crate::renderer::typeset) struct StateView {
+@@ -56,6 +56,11 @@ pub(in crate::renderer::typeset) struct StateView {
      /// 되감김 쪽-경계 신호를 재적합으로 덮을 자격 판정에 쓴다 — 회수가 없던
      /// 쪽에서는 되감김 신호를 그대로 존중해 여타 문서 동작을 바꾸지 않는다.
      pub(in crate::renderer::typeset) hangul2024_reclaimed: f64,
@@ -588,10 +590,10 @@ index fe5f1f9b0..0f55e6b55 100644
      /// place 적합을 우회해 쪽 하단 여백으로 흘린다(이웃 빈 문단까지 흘리면
      /// 2024 보다 한 문단 과적재, idx22 실측).
 diff --git a/src/renderer/typeset/state/transition.rs b/src/renderer/typeset/state/transition.rs
-index 52f0ff59f..23fda9012 100644
+index 3cec44d126..cb2a84368d 100644
 --- a/src/renderer/typeset/state/transition.rs
 +++ b/src/renderer/typeset/state/transition.rs
-@@ -28,6 +28,7 @@ impl TypesetState {
+@@ -29,6 +29,7 @@ impl TypesetState {
                  prev_body_bottom_vpos: None,
                  flow_underrun: 0.0,
                  hangul2024_reclaimed: 0.0,
@@ -599,6 +601,3 @@ index 52f0ff59f..23fda9012 100644
                  hangul2024_spill_para: None,
                  stored_ladder_spacing_omitted: false,
                  omit_fresh_recalc_doc: false,
--- 
-2.52.0.windows.1
-

@@ -21,16 +21,16 @@ Content-Transfer-Encoding: 8bit
 문단 하나에 그림 하나인 칸의 저장 줄에만 쓴다. 저장된 칸·표 높이가 묶음을 담지 못하면 종전대로다.
 저장 바이트는 그대로다.
 ---
- src/renderer/float_placement.rs     | 53 +++++++++++++++++++++++++++++
- src/renderer/height_measurer.rs     | 10 ++++++
- src/renderer/layout/table_layout.rs | 34 +++++++++++++++++-
+ src/renderer/float_placement.rs     | 53 +++++++++++++++++++++++++++++++++++++
+ src/renderer/height_measurer.rs     | 10 +++++++
+ src/renderer/layout/table_layout.rs | 34 +++++++++++++++++++++++-
  3 files changed, 96 insertions(+), 1 deletion(-)
 
 diff --git a/src/renderer/float_placement.rs b/src/renderer/float_placement.rs
-index da31b187..a9934645 100644
+index e1e7655fbd..f14bc7c3cd 100644
 --- a/src/renderer/float_placement.rs
 +++ b/src/renderer/float_placement.rs
-@@ -11244,6 +11244,59 @@ pub(crate) fn stored_cell_pushed_line_block_extent_hu(paragraphs: &[Paragraph])
+@@ -13778,6 +13778,59 @@ pub(crate) fn stored_cell_pushed_line_block_extent_hu(paragraphs: &[Paragraph])
      }
  }
  
@@ -91,10 +91,10 @@ index da31b187..a9934645 100644
  pub(crate) fn stored_cell_block_align_shift(
      align: crate::model::table::VerticalAlign,
 diff --git a/src/renderer/height_measurer.rs b/src/renderer/height_measurer.rs
-index f14ce929..d4dec12c 100644
+index 3eb0f8e620..74d769183c 100644
 --- a/src/renderer/height_measurer.rs
 +++ b/src/renderer/height_measurer.rs
-@@ -5348,6 +5348,11 @@ let body_height=match nested_body_heights
+@@ -5914,6 +5914,11 @@ let body_height=match nested_body_heights
                      crate::renderer::float_placement::stored_cell_pushed_line_block_extent_hu(
                          &cell.paragraphs,
                      )
@@ -106,7 +106,7 @@ index f14ce929..d4dec12c 100644
                      .or_else(|| {
                          crate::renderer::float_placement::stored_plain_closed_cell_ink_height(
                              cell, table,
-@@ -5921,6 +5926,11 @@ let body_height=match nested_body_heights
+@@ -6467,6 +6472,11 @@ let body_height=match nested_body_heights
                      crate::renderer::float_placement::stored_cell_pushed_line_block_extent_hu(
                          &cell.paragraphs,
                      )
@@ -119,10 +119,10 @@ index f14ce929..d4dec12c 100644
                          crate::renderer::float_placement::stored_plain_closed_cell_ink_height(
                              cell, table,
 diff --git a/src/renderer/layout/table_layout.rs b/src/renderer/layout/table_layout.rs
-index c621c140..cd27d3c8 100644
+index b27ec68730..3e9d28aa67 100644
 --- a/src/renderer/layout/table_layout.rs
 +++ b/src/renderer/layout/table_layout.rs
-@@ -9420,6 +9420,31 @@ impl LayoutEngine {
+@@ -10333,6 +10333,31 @@ content_cell_y + pad_top + match cell.vertical_align {
                                  let aligned_visual_h =
                                      picture_box.map_or(pic_h + bottom_caption_h, |frame| frame.height);
                                  let content_top = content_cell_y + pad_top;
@@ -154,7 +154,7 @@ index c621c140..cd27d3c8 100644
                                  // [#5731] 셀-valign 강제(#2071)는 그림이 셀의 첫 콘텐츠일 때의
                                  // 계약이다(그때 저장 vpos=0 이라 흐름 배치와 일치). 캡션·다른
                                  // 그림이 앞서는 다문단 셀에서 한글은 앵커 문단의 저장 lineseg
-@@ -9511,7 +9536,9 @@ impl LayoutEngine {
+@@ -10467,7 +10492,9 @@ content_cell_y + pad_top + match cell.vertical_align {
                                                  && matches!(pp.common.vert_rel_to, VertRelTo::Para)))
                                      })
                                      .count();
@@ -165,7 +165,7 @@ index c621c140..cd27d3c8 100644
                                      // 블록 extent = 각 문단 저장 vpos + 그 문단 float 그림
                                      // 높이의 최댓값. text_y_start 의 센터링은 저장 extent
                                      // 신뢰(trust_stored_cell_flow)가 그림 높이를 담지 않는
-@@ -24224,6 +24251,11 @@ impl LayoutEngine {
+@@ -26940,6 +26967,11 @@ content_cell_y + pad_top + match cell.vertical_align {
          }
          // [#8756] 자기 앵커 줄을 민 칸 자리차지 표의 내용은 저장 끝까지다(측정과 같은 순서).
          crate::renderer::float_placement::stored_cell_pushed_line_block_extent_hu(&cell.paragraphs)
@@ -177,6 +177,3 @@ index c621c140..cd27d3c8 100644
              .or_else(|| {
                  crate::renderer::float_placement::stored_plain_closed_cell_ink_height(cell, table)
              })
--- 
-2.52.0.windows.1
-

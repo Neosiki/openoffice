@@ -640,6 +640,14 @@ function cellInlineObjectOffsets(doc, listId, { sec, para, path }, chars) {
     if (width === 1) continue
     const anchor = hasFields ? characterAt(stops[i]) : i
     if (!Number.isInteger(anchor) || anchor < 0 || anchor > chars.length) return null
+    // a character outside the basic plane (an emoji, a rare hanja) takes two places
+    if (
+      width === 2 &&
+      chars[anchor - 1]?.length === 2 &&
+      (!hasFields || characterAt(stops[i - 1]) < anchor)
+    ) {
+      continue
+    }
     if (
       width === 8 &&
       chars[anchor - 1] === '\t' &&

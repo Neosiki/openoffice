@@ -28,25 +28,25 @@ sync_tac_host_rows 가 그 문단의 글자처럼 취급 표를 지금 측정 �
 글을 지우는 경로는 고치기 전부터 맞았다(866.2px, 64,964HU).
 ---
  src/document_core/commands/document.rs   |  2 ++
- src/document_core/commands/formatting.rs | 28 ++++++++++++++++++++++++
+ src/document_core/commands/formatting.rs | 28 ++++++++++++++++++++++++++++
  src/document_core/mod.rs                 |  4 ++++
  src/document_core/queries/rendering.rs   |  1 +
- src/document_core/tac_host_rows.rs       | 18 +++++++++++++++
+ src/document_core/tac_host_rows.rs       | 18 ++++++++++++++++++
  5 files changed, 53 insertions(+)
 
 diff --git a/src/document_core/commands/document.rs b/src/document_core/commands/document.rs
-index adf5277c5..a4225b0a2 100644
+index b3e8478e69..654308c66a 100644
 --- a/src/document_core/commands/document.rs
 +++ b/src/document_core/commands/document.rs
-@@ -503,6 +503,7 @@ impl DocumentCore {
-             loaded_unreferenced_bin_data: std::collections::BTreeSet::new(),
+@@ -621,6 +621,7 @@ impl DocumentCore {
+             loaded_unreferenced_bin_data: Default::default(),
              batch_mode: false,
              pending_cell_format_vpos: false,
 +            pending_format_tac_host_rows: Vec::new(),
              event_log: Vec::new(),
              overflow_links_cache: RefCell::new(HashMap::new()),
              snapshot_store: Vec::new(),
-@@ -2856,6 +2857,7 @@ impl DocumentCore {
+@@ -3307,6 +3308,7 @@ impl DocumentCore {
  
          self.document = document;
          self.pending_cell_format_vpos = false;
@@ -55,10 +55,10 @@ index adf5277c5..a4225b0a2 100644
          self.render_normalization.text_reflowed_tables.clear();
          self.bump_bin_data_epoch();
 diff --git a/src/document_core/commands/formatting.rs b/src/document_core/commands/formatting.rs
-index 3e97767fd..73bd31d50 100644
+index 58461c466f..d3b41820ec 100644
 --- a/src/document_core/commands/formatting.rs
 +++ b/src/document_core/commands/formatting.rs
-@@ -1427,6 +1427,30 @@ impl DocumentCore {
+@@ -1428,6 +1428,30 @@ impl DocumentCore {
          }
      }
  
@@ -89,7 +89,7 @@ index 3e97767fd..73bd31d50 100644
      /// 글자 서식 적용 (네이티브) — 셀 내 문단
      pub fn apply_char_format_in_cell_native(
          &mut self,
-@@ -1492,6 +1516,7 @@ impl DocumentCore {
+@@ -1493,6 +1517,7 @@ impl DocumentCore {
                  cell_para_idx,
              );
              self.mark_cell_control_dirty(sec_idx, parent_para_idx, control_idx);
@@ -97,7 +97,7 @@ index 3e97767fd..73bd31d50 100644
              // [#7265] 리플로우가 이 문단의 줄 수·높이를 바꿨으면 **후속 문단의 사다리도**
              // 다시 세워야 한다. 종전에는 이 표시가 없어 글자 크기를 키우면 문단이 두 줄이
              // 되는데 다음 문단은 옛 vpos 에 남아 글자가 포개졌다.
-@@ -1733,6 +1758,7 @@ impl DocumentCore {
+@@ -1734,6 +1759,7 @@ impl DocumentCore {
          }
          self.pending_cell_format_vpos = true;
          self.mark_cell_control_dirty(sec_idx, parent_para_idx, control_idx);
@@ -105,7 +105,7 @@ index 3e97767fd..73bd31d50 100644
          self.document.sections[sec_idx].raw_stream = None;
          self.rebuild_section_deferred_in_batch(sec_idx);
          self.event_log.push(DocumentEvent::CharFormatChanged {
-@@ -2078,6 +2104,7 @@ impl DocumentCore {
+@@ -2107,6 +2133,7 @@ impl DocumentCore {
                  cell_idx,
                  cell_para_idx,
              );
@@ -113,7 +113,7 @@ index 3e97767fd..73bd31d50 100644
          }
  
          // [#6639] 배치 중에는 셀별로 모으고, 스타일 갱신 뒤 조각마다 한 번 재배치한다.
-@@ -2173,6 +2200,7 @@ impl DocumentCore {
+@@ -2202,6 +2229,7 @@ impl DocumentCore {
              cell_idx,
              cell_para_idx,
          );
@@ -122,10 +122,10 @@ index 3e97767fd..73bd31d50 100644
          self.mark_cell_control_dirty(sec_idx, parent_para_idx, control_idx);
          self.document.sections[sec_idx].raw_stream = None;
 diff --git a/src/document_core/mod.rs b/src/document_core/mod.rs
-index fcf9d8de2..7b2576634 100644
+index b515303e30..461e424f48 100644
 --- a/src/document_core/mod.rs
 +++ b/src/document_core/mod.rs
-@@ -328,6 +328,9 @@ pub struct DocumentCore {
+@@ -429,6 +429,9 @@ pub struct DocumentCore {
      pub(crate) batch_mode: bool,
      /// 셀 문단 서식으로 무효화된 vpos. RowBreak 조각별 첫 변경부터 한 번만 갱신한다.
      pub(crate) pending_cell_format_vpos: bool,
@@ -135,8 +135,8 @@ index fcf9d8de2..7b2576634 100644
      /// 이벤트 로그 (Command 실행 시 누적)
      pub(crate) event_log: Vec<DocumentEvent>,
      /// 글상자 오버플로우 연결 캐시 (섹션별, 지연 계산)
-@@ -651,6 +654,7 @@ impl DocumentCore {
-             loaded_unreferenced_bin_data: std::collections::BTreeSet::new(),
+@@ -881,6 +884,7 @@ impl DocumentCore {
+             loaded_unreferenced_bin_data: Default::default(),
              batch_mode: false,
              pending_cell_format_vpos: false,
 +            pending_format_tac_host_rows: Vec::new(),
@@ -144,22 +144,22 @@ index fcf9d8de2..7b2576634 100644
              overflow_links_cache: RefCell::new(HashMap::new()),
              snapshot_store: Vec::new(),
 diff --git a/src/document_core/queries/rendering.rs b/src/document_core/queries/rendering.rs
-index 1b879fbeb..82264eda8 100644
+index 94c2ebe6f7..21a7e4c488 100644
 --- a/src/document_core/queries/rendering.rs
 +++ b/src/document_core/queries/rendering.rs
-@@ -4993,6 +4993,7 @@ impl DocumentCore {
+@@ -5548,6 +5548,7 @@ impl DocumentCore {
      /// 만들면 같은 패스 안에서 옛 값이 섞인다.
      pub(crate) fn rebuild_derived_state(&mut self) {
          self.pending_cell_format_vpos = false;
 +        self.pending_format_tac_host_rows.clear();
+         crate::renderer::equation::document_alignment::prepare(&mut self.document);
          self.rebuild_resolved_styles();
          self.rebuild_embedded_exact_font_sources();
-         self.recompose_all_with_horizontal_shaping();
 diff --git a/src/document_core/tac_host_rows.rs b/src/document_core/tac_host_rows.rs
-index 1438b8453..f87ea94fe 100644
+index e6df29a1b5..13683e25ef 100644
 --- a/src/document_core/tac_host_rows.rs
 +++ b/src/document_core/tac_host_rows.rs
-@@ -52,12 +52,30 @@ impl DocumentCore {
+@@ -53,12 +53,30 @@ impl DocumentCore {
                  }
              }
          }
@@ -190,6 +190,3 @@ index 1438b8453..f87ea94fe 100644
          let rounding = crate::renderer::hwpunit_to_px(ROUNDING_HU as i32, self.dpi);
          let mut changed = false;
          for &(section_idx, para_idx, control_idx, previous) in candidates {
--- 
-2.50.1 (Apple Git-155)
-

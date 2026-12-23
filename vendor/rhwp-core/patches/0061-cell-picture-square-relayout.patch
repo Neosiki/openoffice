@@ -10,19 +10,21 @@ Port of IeumOffice patch 0055 (0.9.0-ieum.32) onto rhwp v0.9.1 + patches 0001..0
 - Default cell pictures released from treatAsChar to HorzRelTo::Column with restrictInPage (flow_with_text) enabled, leaving cellSz untouched so sync_tac_host_rows can adjust the host row.
 - Include cell_first_para_float_lead in cell paragraph height and first-line vertical offset when the first line is pushed below a paragraph-relative Square/Tight/Through object.
 - Anchor floating objects in v0.9.1 cell_flow_objects_bottom_height / calc_cell_flow_objects_bottom_height at flow_start + before.flow_before instead of before.occupied_before() so the float lead is not counted twice below the object itself.
+
+Ported onto v0.9.3 (d29161a12): cell widths come from CellReflowMetrics.
 ---
- .../commands/object_ops/table.rs              | 185 +++++++++++++++++-
- src/renderer/cell_paragraph_spacing.rs        |   6 +
- src/renderer/height_measurer.rs               |   4 +-
- src/renderer/layout/table_layout.rs           |  28 ++-
- src/renderer/mod.rs                           |  54 +++++
- 5 files changed, 264 insertions(+), 13 deletions(-)
+ src/document_core/commands/object_ops/table.rs | 186 +++++++++++++++++++++++--
+ src/renderer/cell_paragraph_spacing.rs         |   6 +
+ src/renderer/height_measurer.rs                |   4 +-
+ src/renderer/layout/table_layout.rs            |  28 +++-
+ src/renderer/mod.rs                            |  54 +++++++
+ 5 files changed, 265 insertions(+), 13 deletions(-)
 
 diff --git a/src/document_core/commands/object_ops/table.rs b/src/document_core/commands/object_ops/table.rs
-index cacb243be..524a67555 100644
+index 2baaf65061..2dff5dccc5 100644
 --- a/src/document_core/commands/object_ops/table.rs
 +++ b/src/document_core/commands/object_ops/table.rs
-@@ -235,6 +235,130 @@ impl DocumentCore {
+@@ -239,6 +239,131 @@ impl DocumentCore {
              .saturating_add(padding_top.max(0) as u32)
              .saturating_add(padding_bottom.max(0) as u32)
      }
@@ -41,7 +43,7 @@ index cacb243be..524a67555 100644
 +        let Some(&(_, _, host)) = path.last() else {
 +            return;
 +        };
-+        let Some((cell_width, pad_left, pad_right)) =
++        let Some(metrics) =
 +            self.resolve_innermost_cell_metrics(section_idx, parent_para_idx, path)
 +        else {
 +            return;
@@ -93,9 +95,10 @@ index cacb243be..524a67555 100644
 +        let styles = self.resolve_render_styles();
 +        let dpi = self.dpi;
 +        // `reflow_cell_paragraph_by_path` 와 같은 칸 내용 폭(px)이다.
-+        let width = (crate::renderer::hwpunit_to_px(cell_width, dpi)
-+            - crate::renderer::hwpunit_to_px(pad_left as i32, dpi)
-+            - crate::renderer::hwpunit_to_px(pad_right as i32, dpi))
++        let width = crate::renderer::hwpunit_to_px(
++            metrics.width.saturating_sub(metrics.horizontal_padding),
++            dpi,
++        )
 +        .max(0.0);
 +        let mut band_end = None;
 +        if let Ok(paras) = self.get_cell_paragraphs_mut_by_path(section_idx, parent_para_idx, path)
@@ -153,7 +156,7 @@ index cacb243be..524a67555 100644
      fn sync_direct_owner_cell_for_picture(
          section: &mut crate::model::document::Section,
          parent_para_idx: usize,
-@@ -1743,7 +1867,7 @@ impl DocumentCore {
+@@ -1803,7 +1928,7 @@ impl DocumentCore {
          inner_control_idx: usize,
          props_json: &str,
      ) -> Result<String, HwpError> {
@@ -162,23 +165,29 @@ index cacb243be..524a67555 100644
  
          let path = Self::parse_cell_path_json(cell_path_json)?;
          let restrict_change = json_bool(props_json, "restrictInPage");
-@@ -1752,7 +1876,7 @@ impl DocumentCore {
-             restrict_enabled_by_this_call || json_i32(props_json, "horzOffset").is_some();
-         let clamp_vert =
+@@ -1814,7 +1939,7 @@ impl DocumentCore {
              restrict_enabled_by_this_call || json_i32(props_json, "vertOffset").is_some();
+         let caption_styles = self.resolve_render_styles();
+         let (dpi, hwp3_layout) = (self.dpi, self.document.layout_profile().hwp3_layout());
 -        let caption_changed = {
 +        let (caption_changed, flow_changed, released_beside_text) = {
              let section = self.document.sections.get_mut(section_idx).ok_or_else(|| {
                  HwpError::RenderError(format!("구역 인덱스 {} 범위 초과", section_idx))
              })?;
-@@ -1772,8 +1896,35 @@ impl DocumentCore {
-                 }
-             };
-             let had_caption = pic.caption.is_some();
+@@ -1841,6 +1966,9 @@ impl DocumentCore {
+             if let Some(locked) = locked {
+                 pic.set_locked(locked);
+             }
 +            // [ieum 0061] 글자처럼 취급·배치·크기가 바뀌면 칸 문단의 줄도 달라진다.
 +            let flow_before = super::picture::picture_band_geometry(&pic.common);
 +            let was_tac = pic.common.treat_as_char;
              let caption_created = Self::apply_picture_props_inner(pic, props_json);
+             super::picture::reflow_picture_caption_if_width_changed(
+                 pic,
+@@ -1849,7 +1977,31 @@ impl DocumentCore {
+                 dpi,
+                 hwp3_layout,
+             );
 -            caption_created || (had_caption && pic.caption.is_none())
 +            let released = was_tac && !pic.common.treat_as_char;
 +            if released {
@@ -208,7 +217,7 @@ index cacb243be..524a67555 100644
          };
          if caption_changed {
              crate::parser::assign_auto_numbers(&mut self.document);
-@@ -1787,14 +1938,28 @@ impl DocumentCore {
+@@ -1863,14 +2015,28 @@ impl DocumentCore {
              clamp_horz,
              clamp_vert,
          )?;
@@ -245,7 +254,7 @@ index cacb243be..524a67555 100644
          self.invalidate_page_tree_cache();
          let outer_table_ctrl = path.first().unwrap().0;
 diff --git a/src/renderer/cell_paragraph_spacing.rs b/src/renderer/cell_paragraph_spacing.rs
-index c7239109c..3eb2446da 100644
+index 533e29db7f..cd61d9cf9e 100644
 --- a/src/renderer/cell_paragraph_spacing.rs
 +++ b/src/renderer/cell_paragraph_spacing.rs
 @@ -64,6 +64,12 @@ pub(crate) fn paragraph_before(
@@ -262,10 +271,10 @@ index c7239109c..3eb2446da 100644
          flow_before,
          stored_lead,
 diff --git a/src/renderer/height_measurer.rs b/src/renderer/height_measurer.rs
-index 9e2186444..33e6a1458 100644
+index c35f43306b..fb1635d7b8 100644
 --- a/src/renderer/height_measurer.rs
 +++ b/src/renderer/height_measurer.rs
-@@ -2351,7 +2351,9 @@ impl HeightMeasurer {
+@@ -2657,7 +2657,9 @@ impl HeightMeasurer {
                      .map_or(0.0, |s| s.spacing_before),
                  self.dpi,
              );
@@ -277,10 +286,10 @@ index 9e2186444..33e6a1458 100644
              // 글자처럼 취급한 개체 하나만 든 글자 없는 문단은 그 개체가 곧 줄이다.
              // 공백·여러 개체가 섞인 줄은 줄 구성이 따로 정하므로 세지 않는다.
 diff --git a/src/renderer/layout/table_layout.rs b/src/renderer/layout/table_layout.rs
-index 982d5745b..69e3a3d4c 100644
+index 84d59a5d5b..83b5f1839d 100644
 --- a/src/renderer/layout/table_layout.rs
 +++ b/src/renderer/layout/table_layout.rs
-@@ -3717,7 +3717,9 @@ impl LayoutEngine {
+@@ -4012,7 +4012,9 @@ impl LayoutEngine {
                      .map_or(0.0, |s| s.spacing_before),
                  self.dpi,
              );
@@ -291,7 +300,7 @@ index 982d5745b..69e3a3d4c 100644
              flow_start += heights[pi];
              // 글자처럼 취급한 개체 하나만 든 글자 없는 문단은 그 개체가 곧 줄이다.
              // 공백·여러 개체가 섞인 줄은 줄 구성이 따로 정하므로 세지 않는다.
-@@ -8261,6 +8263,25 @@ impl LayoutEngine {
+@@ -8965,6 +8967,25 @@ impl LayoutEngine {
              } else {
                  0.0
              };
@@ -317,7 +326,7 @@ index 982d5745b..69e3a3d4c 100644
              let allow_first_para_lead = first_para_lead_px > 0.0;
              // 저장 앵커가 정한 자리도 쌓인 그림 아래 글줄 위치보다 위일 수는 없다.
              // 쌓인 그림 때문에 실제로 내려간 문단만 고친다(다른 문단의 앵커는 그대로).
-@@ -8415,7 +8436,10 @@ impl LayoutEngine {
+@@ -9186,7 +9207,10 @@ impl LayoutEngine {
                      composed_for_layout,
                      styles,
                      &inner_area,
@@ -330,10 +339,10 @@ index 982d5745b..69e3a3d4c 100644
                      end_line,
                      section_index,
 diff --git a/src/renderer/mod.rs b/src/renderer/mod.rs
-index 2bb7e0f94..64ade761b 100644
+index ef9be0b101..bc432d7f41 100644
 --- a/src/renderer/mod.rs
 +++ b/src/renderer/mod.rs
-@@ -1999,6 +1999,60 @@ pub(crate) fn cell_first_para_stored_lead(
+@@ -2183,6 +2183,60 @@ pub(crate) fn cell_first_para_stored_lead(
      spacing_before_px.min(vpos)
  }
  
@@ -394,6 +403,3 @@ index 2bb7e0f94..64ade761b 100644
  /// 셀 안의 단일 단 정의는 글자·개체를 그리거나 세로 흐름을 전진하지 않는다.
  /// 원본 셀의 단 정의와 필드/링크 표식은 본문 글줄에 별도 상자를 추가하지 않는다.
  /// 필드 결과는 문단 텍스트가 소유하며, 원본 제어 주소는 그대로 보존한다.
--- 
-2.52.0.windows.1
-

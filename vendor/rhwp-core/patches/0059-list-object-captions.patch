@@ -1,6 +1,6 @@
 diff --git a/src/document_core/queries/caption_query.rs b/src/document_core/queries/caption_query.rs
 new file mode 100644
-index 000000000..ce7a78533
+index 0000000000..ce7a78533c
 --- /dev/null
 +++ b/src/document_core/queries/caption_query.rs
 @@ -0,0 +1,511 @@
@@ -516,21 +516,22 @@ index 000000000..ce7a78533
 +    }
 +}
 diff --git a/src/document_core/queries/mod.rs b/src/document_core/queries/mod.rs
-index c7ad51a4d..6c885d032 100644
+index d31ff82511..3a70f56a68 100644
 --- a/src/document_core/queries/mod.rs
 +++ b/src/document_core/queries/mod.rs
-@@ -1,5 +1,6 @@
+@@ -1,6 +1,7 @@
  mod body_page_fields;
  mod bookmark_query;
+ pub use bookmark_query::{parse_bookmark_place, BookmarkHeaderFooter, BookmarkPlace};
 +mod caption_query;
  mod cursor_nav;
  mod cursor_rect;
  pub(crate) mod doc_tree_nav;
 diff --git a/src/wasm_api.rs b/src/wasm_api.rs
-index 81a7bde5a..a78c5e0bf 100644
+index b68a18adc3..06377a6ed0 100644
 --- a/src/wasm_api.rs
 +++ b/src/wasm_api.rs
-@@ -10722,6 +10722,16 @@ impl HwpDocument {
+@@ -12098,6 +12098,16 @@ impl HwpDocument {
          self.core.get_bookmarks_native().map_err(|e| e.into())
      }
  

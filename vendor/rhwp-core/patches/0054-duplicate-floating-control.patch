@@ -20,15 +20,15 @@ Content-Transfer-Encoding: 8bit
 같은 이미지 자료를 쓴다. 글자처럼 취급한 개체, 그림·도형이 아닌 컨트롤, 셀·글상자 안의
 개체는 거절한다.
 ---
- .../commands/object_ops/picture.rs            | 87 +++++++++++++++++++
- src/wasm_api.rs                               | 23 +++++
+ src/document_core/commands/object_ops/picture.rs | 87 ++++++++++++++++++++++++
+ src/wasm_api.rs                                  | 23 +++++++
  2 files changed, 110 insertions(+)
 
 diff --git a/src/document_core/commands/object_ops/picture.rs b/src/document_core/commands/object_ops/picture.rs
-index d987c534c..8453a0f3d 100644
+index 497c67b608..5328bfe696 100644
 --- a/src/document_core/commands/object_ops/picture.rs
 +++ b/src/document_core/commands/object_ops/picture.rs
-@@ -2042,6 +2042,93 @@ impl DocumentCore {
+@@ -2084,6 +2084,93 @@ impl DocumentCore {
              para_idx, new_ctrl_idx, logical_after
          )))
      }
@@ -121,12 +121,12 @@ index d987c534c..8453a0f3d 100644
 +    }
  }
  
- #[cfg(test)]
+ /// 그림 캡션 글 폭. 캡션이 없으면 None이다.
 diff --git a/src/wasm_api.rs b/src/wasm_api.rs
-index e76318756..aa9979aba 100644
+index 01c3e32389..5b3a99d5b9 100644
 --- a/src/wasm_api.rs
 +++ b/src/wasm_api.rs
-@@ -5562,6 +5562,29 @@ impl HwpDocument {
+@@ -6763,6 +6763,29 @@ impl HwpDocument {
          .map_err(|e| e.into())
      }
  
@@ -156,6 +156,3 @@ index e76318756..aa9979aba 100644
      /// Shape z-order 변경
      /// operation: "front" | "back" | "forward" | "backward"
      /// 반환: `{"ok":true,"zOrder":N,"moves":[{"ppi","ci","before","after"}...]}`
--- 
-2.52.0.windows.1
-

@@ -49,6 +49,9 @@ function studioText() {
   modules['../core/text-newlines'] = load('core/text-newlines')
   modules['./input-edit-invalidation'] = load('engine/input-edit-invalidation')
   modules['./command'] = load('engine/command')
+  // whether the caret still ends the composed letters is the studio's cursor's own comparison
+  modules['./cell-block-format'] = load('engine/cell-block-format')
+  modules['./cursor'] = load('engine/cursor')
   const text = load('engine/input-handler-text')
   modules['./input-handler-text'] = text
   // The event must make it through the listener, including its compositionend data.
@@ -171,7 +174,8 @@ describe.skipIf(!existsSync(src))('desktop Hangul composition in an HWP table ce
     ['Windows syllable only at commit', 'Win32', 'ㅏ', 'ㅏ', '하', 'ㅏ', '하'],
     ['Windows intentional vowel', 'Win32', 'ㅏ', 'ㅏ', 'ㅏ', 'ㅏ', 'ㅏ'],
     ['Windows different vowel', 'Win32', 'ㅏ', '허', '허', 'ㅏ', 'ㅏ'],
-    ['unchanged Linux input', 'Linux x86_64', 'ㅏ', '하', '하', 'ㅏ', 'ㅏ'],
+    // the studio's own fix (upstream #10395) goes by the letters alone, on every platform
+    ['Linux syllable during input', 'Linux x86_64', 'ㅏ', '하', '하', '하', '하'],
   ])('%s', (_name, platform, value, data, final, preview, result) => {
     vi.stubGlobal('navigator', { platform, maxTouchPoints: 0 })
     doc = new HwpDocument(bytes)

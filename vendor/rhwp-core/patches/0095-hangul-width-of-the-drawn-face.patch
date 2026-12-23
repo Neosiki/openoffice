@@ -24,18 +24,20 @@ Content-Transfer-Encoding: 8bit
 - 이미 잰 글꼴에 새 음절이 들어오면 그 글꼴의 가장 흔한 폭을 쓰고, 64 자가 쌓일 때만 다시 묻는다.
   음절 하나를 칠 때마다 문서 전체를 다시 조판하지 않는다.
 - 인쇄용(portable) 조판과 저장 바이트는 그대로다.
+
+Ported onto v0.9.3 (d29161a12): Hangul counts in canvas_metrics_cover_body_paragraph.
 ---
- src/document_core/canvas_metric_requests.rs | 434 +++++++++++++++++++-
- src/document_core/canvas_metrics.rs         |  50 ++-
+ src/document_core/canvas_metric_requests.rs | 445 ++++++++++++++++++++++++++--
+ src/document_core/canvas_metrics.rs         |  50 +++-
  src/document_core/mod.rs                    |   5 +-
- src/renderer/layout/text_measurement.rs     |  20 +
- src/renderer/supplemental_metrics.rs        | 104 ++++-
+ src/renderer/layout/text_measurement.rs     |  20 ++
+ src/renderer/supplemental_metrics.rs        | 104 ++++++-
  src/wasm_api/canvas_metrics.rs              |  32 ++
  tests/common/passthrough_exemptions.rs      |   6 +
- 7 files changed, 624 insertions(+), 27 deletions(-)
+ 7 files changed, 635 insertions(+), 27 deletions(-)
 
 diff --git a/src/document_core/canvas_metric_requests.rs b/src/document_core/canvas_metric_requests.rs
-index c293088b..31ea0bea 100644
+index 70ed03e1f1..e85ca61227 100644
 --- a/src/document_core/canvas_metric_requests.rs
 +++ b/src/document_core/canvas_metric_requests.rs
 @@ -6,13 +6,15 @@ use crate::renderer::{
@@ -130,7 +132,7 @@ index c293088b..31ea0bea 100644
  }
  
  impl CanvasMetricRequestCache {
-@@ -175,6 +227,7 @@ struct Collector<'a> {
+@@ -169,6 +221,7 @@ struct Collector<'a> {
      core: &'a DocumentCore,
      cache: &'a mut CanvasMetricRequestCache,
      entries: BTreeMap<String, (CanvasMetricRequest, TextStyle)>,
@@ -138,7 +140,7 @@ index c293088b..31ea0bea 100644
      work: usize,
      bytes: usize,
  }
-@@ -211,11 +264,32 @@ impl Collector<'_> {
+@@ -205,11 +258,32 @@ impl Collector<'_> {
          Ok(())
      }
  
@@ -171,10 +173,10 @@ index c293088b..31ea0bea 100644
 +            BTreeMap::new();
          let mut local_seen = HashSet::new();
          let mut local_bytes = 0usize;
-         for line in compose_paragraph_for_metric_requests(para).lines {
-@@ -232,12 +306,21 @@ impl Collector<'_> {
+         for line in compose_paragraph_for_metric_requests(para, &self.core.styles).lines {
+@@ -225,12 +299,21 @@ impl Collector<'_> {
+                 let mut style = run.text_style(&self.core.styles);
                  style.supplemental_metrics = None;
-                 // only a tab's decision needs the advances, and a tab is never asked for
                  let decisions = char_width_decisions_without_advances(&run.text, &style);
 +                let mut run_hangul = BTreeSet::new();
                  let mut index = 0;
@@ -194,7 +196,7 @@ index c293088b..31ea0bea 100644
                      if count != 1
                          || !accepts_prepared_glyph_advance(decision.width_source)
                          || decision.dash_leader
-@@ -279,9 +362,27 @@ impl Collector<'_> {
+@@ -278,9 +361,27 @@ impl Collector<'_> {
                          style.clone(),
                      ));
                  }
@@ -223,7 +225,7 @@ index c293088b..31ea0bea 100644
      }
  
      fn paragraphs(&mut self, paragraphs: &[Paragraph], depth: usize) -> Result<(), MetricError> {
-@@ -289,26 +390,20 @@ impl Collector<'_> {
+@@ -288,26 +389,20 @@ impl Collector<'_> {
              self.budget(1 + para.text.len() + para.controls.len(), depth)?;
              if let Some(fingerprint) = plain_paragraph_metric_fingerprint(para) {
                  if let Some(cached) = self.cache.plain_paragraphs.get(&fingerprint) {
@@ -255,7 +257,30 @@ index c293088b..31ea0bea 100644
              }
              for control in &para.controls {
                  match control {
-@@ -382,6 +477,7 @@ impl DocumentCore {
+@@ -428,12 +523,22 @@ impl DocumentCore {
+             core: self,
+             cache: &mut cache,
+             entries: BTreeMap::new(),
++            hangul: BTreeMap::new(),
+             work: 0,
+             bytes: 0,
+         };
+         if collector.paragraphs(std::slice::from_ref(para), 0).is_err() {
+             return false;
+         }
++        // A face nobody has measured yet needs the whole-document path. New syllables of a
++        // measured face take its common width until enough of them gather.
++        if self.canvas_metrics.as_ref().is_some_and(|session| {
++            collector.hangul.keys().any(|key| {
++                !session.knows_hangul_face(key) && !session.absent_hangul_faces.contains(key)
++            })
++        }) {
++            return false;
++        }
+         collector.entries.values().all(|(request, style)| {
+             // Collector accepted only single-scalar clusters.
+             request
+@@ -457,6 +562,7 @@ impl DocumentCore {
                  core: self,
                  cache: &mut cache,
                  entries: BTreeMap::new(),
@@ -263,7 +288,7 @@ index c293088b..31ea0bea 100644
                  work: 0,
                  bytes: 0,
              };
-@@ -401,10 +497,10 @@ impl DocumentCore {
+@@ -476,10 +582,10 @@ impl DocumentCore {
                      break;
                  }
              }
@@ -275,12 +300,13 @@ index c293088b..31ea0bea 100644
 +        let (entries, hangul) = collect_result?;
          let requests = entries.values().map(|(r, _)| r.clone()).collect();
          let source = self.canvas_metric_source_revision();
-         let session = self.canvas_metrics.as_mut().unwrap();
-@@ -413,13 +509,90 @@ impl DocumentCore {
-             .checked_add(1)
+         // Ticket numbers cross the WASM boundary as JavaScript numbers.
+@@ -490,13 +596,91 @@ impl DocumentCore {
+             .filter(|ticket| *ticket <= MAX_SAFE_TICKET)
              .ok_or(MetricError::LimitExceeded)?;
-         let revision = session.next_request;
+         self.last_canvas_metric_ticket = revision;
 -        self.canvas_metrics.as_mut().unwrap().pending = Some(PendingCanvasRequests {
++        let session = self.canvas_metrics.as_mut().unwrap();
 +        let mut pending_hangul = Vec::new();
 +        for (key, (style, used)) in hangul {
 +            if session.absent_hangul_faces.contains(&key) {
@@ -369,7 +395,7 @@ index c293088b..31ea0bea 100644
      }
  
      pub fn register_canvas_metric_replies(
-@@ -466,8 +639,36 @@ impl DocumentCore {
+@@ -543,8 +727,36 @@ impl DocumentCore {
                  reply.measured_advance_px,
              )?);
          }
@@ -408,7 +434,7 @@ index c293088b..31ea0bea 100644
          Ok(changed)
      }
  
-@@ -479,3 +680,192 @@ impl DocumentCore {
+@@ -556,3 +768,192 @@ impl DocumentCore {
          )
      }
  }
@@ -602,7 +628,7 @@ index c293088b..31ea0bea 100644
 +    }
 +}
 diff --git a/src/document_core/canvas_metrics.rs b/src/document_core/canvas_metrics.rs
-index 32c375ad..acb59688 100644
+index 4d3aa25b73..1f57418df9 100644
 --- a/src/document_core/canvas_metrics.rs
 +++ b/src/document_core/canvas_metrics.rs
 @@ -1,11 +1,12 @@
@@ -620,16 +646,16 @@ index 32c375ad..acb59688 100644
  };
  
  use super::DocumentCore;
-@@ -17,6 +18,8 @@ pub(crate) struct CanvasMetricSession {
+@@ -16,6 +17,8 @@ pub(crate) struct CanvasMetricSession {
+     enabled: bool,
      pub(super) pending: Option<super::canvas_metric_requests::PendingCanvasRequests>,
-     pub(super) next_request: u64,
      pub(super) request_cache: super::canvas_metric_requests::CanvasMetricRequestCache,
 +    /// 호스트가 이 PC 에 없다고 답한 글꼴. 같은 글꼴 세대에서는 다시 묻지 않는다.
 +    pub(super) absent_hangul_faces: BTreeSet<HangulFaceKey>,
  }
  
  impl CanvasMetricSession {
-@@ -24,6 +27,30 @@ impl CanvasMetricSession {
+@@ -33,6 +36,30 @@ impl CanvasMetricSession {
          self.enabled.then(|| self.store.snapshot()).flatten()
      }
  
@@ -660,15 +686,15 @@ index 32c375ad..acb59688 100644
      pub(crate) fn invalidate_request_cache(&mut self) {
          self.request_cache.clear();
      }
-@@ -57,6 +84,7 @@ impl DocumentCore {
+@@ -65,6 +92,7 @@ impl DocumentCore {
+             enabled: false,
              pending: None,
-             next_request: 0,
              request_cache: Default::default(),
 +            absent_hangul_faces: BTreeSet::new(),
          }); // dropping the old owner invalidates retained TextStyles too
          self.styles.supplemental_metrics = None;
          if was_active {
-@@ -71,6 +99,20 @@ impl DocumentCore {
+@@ -79,6 +107,20 @@ impl DocumentCore {
          &mut self,
          context: MetricContext,
          entries: Vec<SupplementalMetric>,
@@ -689,7 +715,7 @@ index 32c375ad..acb59688 100644
      ) -> Result<bool, MetricError> {
          if self.batch_mode {
              return Err(MetricError::EditInProgress);
-@@ -80,7 +122,9 @@ impl DocumentCore {
+@@ -88,7 +130,9 @@ impl DocumentCore {
              .as_mut()
              .ok_or(MetricError::ContextMismatch)?;
          let before = session.store.snapshot();
@@ -701,10 +727,10 @@ index 32c375ad..acb59688 100644
          let changed = match (&before, &after) {
              (Some(a), Some(b)) => !Arc::ptr_eq(a, b),
 diff --git a/src/document_core/mod.rs b/src/document_core/mod.rs
-index be4af4b2..8f3d4994 100644
+index 07589ed50e..bee91d0556 100644
 --- a/src/document_core/mod.rs
 +++ b/src/document_core/mod.rs
-@@ -35,7 +35,10 @@ mod loaded_frame_restore;
+@@ -50,7 +50,10 @@ mod loaded_frame_restore;
  mod table_reflow_owners;
  mod column_starts;
  mod tac_host_rows;
@@ -717,10 +743,10 @@ index be4af4b2..8f3d4994 100644
      DeclaredFontFallbackRequest, ObservedFontFallback, ObservedFontSource,
  };
 diff --git a/src/renderer/layout/text_measurement.rs b/src/renderer/layout/text_measurement.rs
-index 04388da7..83be1aab 100644
+index 021884a5df..01a42e1451 100644
 --- a/src/renderer/layout/text_measurement.rs
 +++ b/src/renderer/layout/text_measurement.rs
-@@ -2668,12 +2668,32 @@ fn char_width_decision_with_hft_tracking<'a>(
+@@ -3273,12 +3273,32 @@ fn measure_scalar_advance<'a>(
      } else {
          None
      };
@@ -754,7 +780,7 @@ index 04388da7..83be1aab 100644
          (base_width_raw, width_source)
      };
 diff --git a/src/renderer/supplemental_metrics.rs b/src/renderer/supplemental_metrics.rs
-index cfb90213..4ccac86d 100644
+index cfb90213b6..4ccac86d33 100644
 --- a/src/renderer/supplemental_metrics.rs
 +++ b/src/renderer/supplemental_metrics.rs
 @@ -24,6 +24,78 @@ pub(crate) fn accepts_prepared_glyph_advance(width_source: &str) -> bool {
@@ -904,10 +930,10 @@ index cfb90213..4ccac86d 100644
          Ok(())
      }
 diff --git a/src/wasm_api/canvas_metrics.rs b/src/wasm_api/canvas_metrics.rs
-index 59af3ebd..d1a24edf 100644
+index f9b1df2c3e..e07a96e357 100644
 --- a/src/wasm_api/canvas_metrics.rs
 +++ b/src/wasm_api/canvas_metrics.rs
-@@ -50,6 +50,38 @@ impl HwpDocument {
+@@ -69,6 +69,38 @@ impl HwpDocument {
          .map_err(|e| JsValue::from_str(&format!("Canvas metrics: {e:?}")))
      }
  
@@ -947,10 +973,10 @@ index 59af3ebd..d1a24edf 100644
      pub fn select_canvas_metrics_js(&mut self, enabled: bool) -> Result<bool, JsValue> {
          self.select_canvas_metrics(enabled)
 diff --git a/tests/common/passthrough_exemptions.rs b/tests/common/passthrough_exemptions.rs
-index c6457897..06184013 100644
+index e8a93fe148..7b96bc14be 100644
 --- a/tests/common/passthrough_exemptions.rs
 +++ b/tests/common/passthrough_exemptions.rs
-@@ -223,6 +223,12 @@ const EXEMPT: &[(&str, &str, Exempt, &str)] = &[
+@@ -277,6 +277,12 @@ const EXEMPT: &[(&str, &str, Exempt, &str)] = &[
          Exempt::SessionState,
          "#7084: 요청 세대·descriptor 검증 후 렌더 전용 측정 snapshot을 등록한다. 원문·원본 스트림은 변경하지 않으며 실패 원자성과 정상 IR 보존을 issue_7084_canvas_metric_session에서 검사한다.",
      ),
@@ -963,6 +989,3 @@ index c6457897..06184013 100644
      (
          "canvas_metrics.rs",
          "begin_canvas_metric_session",
--- 
-2.52.0.windows.1
-

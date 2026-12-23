@@ -37,13 +37,13 @@ devel 의 나머지 경로는 그대로다. 0026 의 `rows_below_dropped_rows_ar
 
 Ported onto devel 7d06d5c70: replaces 0026's serializer-side `HwpxRows` with a change to devel's row-grid projection; only the cell-zone-on-dropped-row case differs from devel.
 ---
- src/model/table_row_grid.rs                   | 19 +++++--
- src/serializer/hwpx/table.rs                  | 51 +++++++++++++++++++
- ...ssue_7998_pdf_retained_border_structure.rs | 43 ++++++++++++++--
+ src/model/table_row_grid.rs                        | 19 ++++++--
+ src/serializer/hwpx/table.rs                       | 51 ++++++++++++++++++++++
+ .../issue_7998_pdf_retained_border_structure.rs    | 43 +++++++++++++++---
  3 files changed, 104 insertions(+), 9 deletions(-)
 
 diff --git a/src/model/table_row_grid.rs b/src/model/table_row_grid.rs
-index ec0744499..41e8d6c40 100644
+index ec07444990..41e8d6c40f 100644
 --- a/src/model/table_row_grid.rs
 +++ b/src/model/table_row_grid.rs
 @@ -133,14 +133,20 @@ where
@@ -87,7 +87,7 @@ index ec0744499..41e8d6c40 100644
          projected
              .rebuild_row_sizes_with_storage(storage)
 diff --git a/src/serializer/hwpx/table.rs b/src/serializer/hwpx/table.rs
-index 55cad145e..40caeeb45 100644
+index 55cad145e0..40caeeb451 100644
 --- a/src/serializer/hwpx/table.rs
 +++ b/src/serializer/hwpx/table.rs
 @@ -2056,4 +2056,55 @@ mod tests {
@@ -147,7 +147,7 @@ index 55cad145e..40caeeb45 100644
 +    }
  }
 diff --git a/tests/cases/issue_7998_pdf_retained_border_structure.rs b/tests/cases/issue_7998_pdf_retained_border_structure.rs
-index afd5bd045..99f6fce9f 100644
+index 00eaf12271..cec9f116ed 100644
 --- a/tests/cases/issue_7998_pdf_retained_border_structure.rs
 +++ b/tests/cases/issue_7998_pdf_retained_border_structure.rs
 @@ -1796,6 +1796,12 @@ fn row_projection_rejects_ambiguous_ids_and_physical_holes() {
@@ -207,6 +207,3 @@ index afd5bd045..99f6fce9f 100644
  }
  
  fn topology_scope_load() -> (DocumentCore, usize) {
--- 
-2.52.0.windows.1
-

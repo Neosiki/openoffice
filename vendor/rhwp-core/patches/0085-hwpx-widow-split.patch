@@ -1,8 +1,8 @@
 diff --git a/src/renderer/typeset/paragraph.rs b/src/renderer/typeset/paragraph.rs
-index 6dd8d5e..5eccd9a 100644
+index 1d475e155c..6cea39a1bb 100644
 --- a/src/renderer/typeset/paragraph.rs
 +++ b/src/renderer/typeset/paragraph.rs
-@@ -446,6 +446,29 @@ pub(super) fn place_split_paragraph_with_storage<S: crate::storage::Storage>(
+@@ -526,6 +526,29 @@ pub(super) fn place_split_paragraph_with_storage<S: crate::storage::Storage>(
              }
          }
          let avail_for_lines = fragment_avail;
@@ -33,7 +33,7 @@ index 6dd8d5e..5eccd9a 100644
              end_line,
              cumulative,
 diff --git a/src/renderer/typeset/paragraph/split.rs b/src/renderer/typeset/paragraph/split.rs
-index dcee19d..a411a95 100644
+index dcee19dab4..a411a95881 100644
 --- a/src/renderer/typeset/paragraph/split.rs
 +++ b/src/renderer/typeset/paragraph/split.rs
 @@ -13,6 +13,37 @@ pub(in crate::renderer::typeset) struct SplitBoundary {

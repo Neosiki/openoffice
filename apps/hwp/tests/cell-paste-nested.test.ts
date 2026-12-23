@@ -77,12 +77,17 @@ function bridgeOf(doc: HwpDocument) {
       parse(doc.getTableDimensionsByPath(s, p, path)),
     getCellInfoByPath: (s: number, p: number, path: string) =>
       parse(doc.getCellInfoByPath(s, p, path)),
-    mergeTableCellsByPath: (...a: [number, number, string, number, number, number, number]) =>
-      parse(doc.mergeTableCellsByPath(...a)),
-    setCellPropertiesByPath: (s: number, p: number, path: string, i: number, props: object) =>
-      parse(doc.setCellPropertiesByPath(s, p, path, i, J(props))),
-    setTablePropertiesByPath: (s: number, p: number, path: string, props: object) =>
-      parse(doc.setTablePropertiesByPath(s, p, path, J(props))),
+    // the studio takes these paths as they are and writes them out itself
+    mergeTableCellsByPath: (
+      s: number,
+      p: number,
+      path: unknown[],
+      ...range: [number, number, number, number]
+    ) => parse(doc.mergeTableCellsByPath(s, p, J(path), ...range)),
+    setCellPropertiesByPath: (s: number, p: number, path: unknown[], i: number, props: object) =>
+      parse(doc.setCellPropertiesByPath(s, p, J(path), i, J(props))),
+    setTablePropertiesByPath: (s: number, p: number, path: unknown[], props: object) =>
+      parse(doc.setTablePropertiesByPath(s, p, J(path), J(props))),
     pasteHtmlInCellByPath: (s: number, p: number, path: string, offset: number, html: string) =>
       doc.pasteHtmlInCellByPath(s, p, path, offset, html),
     mergeParagraphInCellByPath: (s: number, p: number, path: string) =>
@@ -297,11 +302,10 @@ describe('a cell look attribute from elsewhere', () => {
 
 describe('the engine refusal the plugins recognise', () => {
   it('names drawn borders in words both plugins look for', () => {
-    const patch = readFileSync(
-      join(dirname(require.resolve('@rhwp/core')), 'patches', '0055-nested-table-path-calls.patch'),
-      'utf8',
-    )
-    const message = /const DRAWN_BORDERS: &str = "([^"]+)"/.exec(patch)?.[1] ?? ''
+    // the words are the engine's own since rhwp v0.9.3 (#9146): read them from its build
+    const wasm = readFileSync(join(dirname(require.resolve('@rhwp/core')), 'rhwp_bg.wasm'))
+    const at = wasm.indexOf('칸 테두리를 개체로 그린')
+    const message = at < 0 ? '' : wasm.subarray(at, at + 60).toString('utf8')
     expect(message).toContain('칸 테두리를 개체로 그린') // agent-plugin's DRAWN_BORDERS_REFUSAL
     expect(/경로\[|개체로 그린|캡션/.test(message)).toBe(true) // hancom-keys' INNER_TABLE_REFUSAL
   })

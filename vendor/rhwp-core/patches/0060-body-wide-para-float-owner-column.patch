@@ -17,44 +17,65 @@ it out when laying out that column, compute body-wide table geometry with
 absolute_table_vertical_geometry so outer top/bottom margins are included,
 and include column-0 first-paragraph VertRelTo::Para head objects in
 page_head_bottom so the column separator starts below the head table.
+
+Ported onto v0.9.3 (d29161a12): the owner column filter keeps the stored top-and-bottom advance v0.9.3 reads.
 ---
- src/renderer/layout.rs                      |   8 +-
- src/renderer/layout/shape_layout.rs         |  72 +++++---
- tests/cases/body_wide_para_float_columns.rs | 190 ++++++++++++++++++++
- 3 files changed, 242 insertions(+), 28 deletions(-)
- create mode 100644 tests/cases/body_wide_para_float_columns.rs
+ src/renderer/layout.rs                      |  21 ++-
+ src/renderer/layout/shape_layout.rs         |  52 +++++---
+ tests/cases/body_wide_para_float_columns.rs | 190 ++++++++++++++++++++++++++++
+ 3 files changed, 245 insertions(+), 18 deletions(-)
 
 diff --git a/src/renderer/layout.rs b/src/renderer/layout.rs
-index 3465daa8..f5946775 100644
+index 176b8ed81c..94ae26c318 100644
 --- a/src/renderer/layout.rs
 +++ b/src/renderer/layout.rs
-@@ -7328,6 +7328,12 @@ impl LayoutEngine {
+@@ -8203,7 +8203,7 @@ impl LayoutEngine {
+                             if para.controls.iter().any(|control| matches!(control,
+                                 Control::Table(table) if stored_leading_topbottom_advance(paragraphs, owner, table).is_some()))
+                             {
+-                                if let Some((_, bottom)) = body_wide_reserved.iter().find(|(pi, _)| *pi == owner) {
++                                if let Some((_, bottom, _)) = body_wide_reserved.iter().find(|(pi, _, _)| *pi == owner) {
+                                     prev_zone_sep_y_start = prev_zone_sep_y_start.max(*bottom);
+                                 }
+                             }
+@@ -8231,6 +8231,23 @@ impl LayoutEngine {
                  *col_area_base
              };
  
 +            let col_body_wide_reserved: Vec<(usize, f64)> = body_wide_reserved
 +                .iter()
-+                .filter(|&&(_, _, para_rel_owner)| para_rel_owner != Some(col_content_idx))
++                .filter(|&&(pi, _, para_rel_owner)| {
++                    // 저장 줄이 예약 끝을 증명하는 머리 표는 `build_single_column` 이 소유 단에서
++                    // 그 전진량으로 직접 놓는다(`stored_leading_topbottom_advance`).
++                    para_rel_owner != Some(col_content_idx)
++                        || paragraphs.get(pi).is_some_and(|para| {
++                            para.controls.iter().any(|control| {
++                                matches!(control, Control::Table(table)
++                                    if stored_leading_topbottom_advance(paragraphs, pi, table)
++                                        .is_some())
++                            })
++                        })
++                })
 +                .map(|&(pi, bottom_y, _)| (pi, bottom_y))
 +                .collect();
 +
              let (col_node, y_offset, body_content_bottom) = self.build_single_column(
                  tree,
                  paper_images,
-@@ -7343,7 +7349,7 @@ impl LayoutEngine {
+@@ -8246,7 +8263,7 @@ impl LayoutEngine {
                  &col_area,
                  outline_numbering_id,
                  wrap_around_paras,
 -                &body_wide_reserved,
 +                &col_body_wide_reserved,
+                 None,
              );
  
-             // [Task #874 Case 5] solo-single zone (1단 ColumnDef + 1 paragraph) leaving 시
 diff --git a/src/renderer/layout/shape_layout.rs b/src/renderer/layout/shape_layout.rs
-index ba6fe87d..8733ab5b 100644
+index 46a39e920d..a915b2a245 100644
 --- a/src/renderer/layout/shape_layout.rs
 +++ b/src/renderer/layout/shape_layout.rs
-@@ -5711,21 +5711,33 @@ impl LayoutEngine {
+@@ -6183,21 +6183,33 @@ impl LayoutEngine {
      }
  
      /// 다단 레이아웃에서 body_area 전체에 걸치는 TopAndBottom 개체의 예약 높이 계산.
@@ -94,7 +115,7 @@ index ba6fe87d..8733ab5b 100644
              for item in &col_content.items {
                  let (para_index, control_index) = match item {
                      super::super::pagination::PageItem::Shape {
-@@ -5755,7 +5767,7 @@ impl LayoutEngine {
+@@ -6227,7 +6239,7 @@ impl LayoutEngine {
                  if let Some(bottom) = crate::renderer::float_placement::stored_square_top_band(
                      para, ctrl, body_area, self.dpi,
                  ) {
@@ -103,45 +124,32 @@ index ba6fe87d..8733ab5b 100644
                      continue;
                  }
                  if !matches!(common.text_wrap, TextWrap::TopAndBottom) || common.treat_as_char {
-@@ -5767,24 +5779,20 @@ impl LayoutEngine {
-                     continue;
-                 }
-                 let (bottom_y, shape_y) = if let Control::Table(table) = ctrl {
--                    if matches!(common.vert_rel_to, VertRelTo::Page | VertRelTo::Paper) {
+@@ -6258,11 +6270,11 @@ impl LayoutEngine {
+                                     self.dpi,
+                                 ),
+                         )
+-                    } else if matches!(common.vert_rel_to, VertRelTo::Page | VertRelTo::Paper) {
 -                        let (ref_y, ref_h) = if common.vert_rel_to == VertRelTo::Page {
 -                            (body_area.y, body_area.height)
 -                        } else {
--                            (0.0, self.current_page_height.get())
--                        };
--                        let (top, bottom) =
--                            crate::renderer::float_placement::absolute_table_vertical_geometry(
--                                table,
--                                ref_y,
--                                ref_h,
--                                hwpunit_to_px(common.height as i32, self.dpi),
--                                self.dpi,
--                            );
--                        (bottom, top)
-+                    let (ref_y, ref_h) = if common.vert_rel_to == VertRelTo::Paper {
-+                        (0.0, self.current_page_height.get())
-                     } else {
++                    } else {
++                        let (ref_y, ref_h) = if common.vert_rel_to == VertRelTo::Paper {
+                             (0.0, self.current_page_height.get())
++                        } else {
++                            (body_area.y, body_area.height)
+                         };
+                         let (top, bottom) =
+                             crate::renderer::float_placement::absolute_table_vertical_geometry(
+@@ -6273,8 +6285,6 @@ impl LayoutEngine {
+                                 self.dpi,
+                             );
+                         (bottom, top)
+-                    } else {
 -                        self.calc_shape_bottom_y(ctrl, common, body_area, body_area)
--                    }
-+                        (body_area.y, body_area.height)
-+                    };
-+                    let (top, bottom) =
-+                        crate::renderer::float_placement::absolute_table_vertical_geometry(
-+                            table,
-+                            ref_y,
-+                            ref_h,
-+                            hwpunit_to_px(common.height as i32, self.dpi),
-+                            self.dpi,
-+                        );
-+                    (bottom, top)
+                     }
                  } else {
                      self.calc_shape_bottom_y(ctrl, common, body_area, body_area)
-                 };
-@@ -5797,18 +5805,28 @@ impl LayoutEngine {
+@@ -6288,18 +6298,28 @@ impl LayoutEngine {
                  if shape_y > threshold_y {
                      continue;
                  }
@@ -175,7 +183,7 @@ index ba6fe87d..8733ab5b 100644
          }
 diff --git a/tests/cases/body_wide_para_float_columns.rs b/tests/cases/body_wide_para_float_columns.rs
 new file mode 100644
-index 00000000..8cc8ec9a
+index 0000000000..8cc8ec9ae1
 --- /dev/null
 +++ b/tests/cases/body_wide_para_float_columns.rs
 @@ -0,0 +1,190 @@
@@ -369,6 +377,3 @@ index 00000000..8cc8ec9a
 +    assert_eq!(g.separators.len(), 1);
 +    assert!((g.separators[0].1 - reserved_bottom).abs() < 0.01);
 +}
--- 
-2.52.0.windows.1
-

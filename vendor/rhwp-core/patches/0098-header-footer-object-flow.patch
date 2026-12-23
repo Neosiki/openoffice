@@ -28,14 +28,16 @@ lays a header or footer out like a small body.
   makes it, and the right tab of the "number + file name" layouts is
   written in the doubled unit the tab table uses. It ended in the middle
   of the line before.
+
+Ported onto v0.9.3 (d29161a12): keeps reflow_header_footer_bands and stored_picture_band_line of v0.9.3 for the paragraphs they cover.
 ---
- .../commands/header_footer_ops.rs             |   9 +-
- src/renderer/layout/header_footer_layout.rs   | 694 +++++++++++++++---
- src/renderer/layout/paragraph_layout.rs       |  32 +-
- 3 files changed, 648 insertions(+), 87 deletions(-)
+ src/document_core/commands/header_footer_ops.rs |   9 +-
+ src/renderer/layout/header_footer_layout.rs     | 776 ++++++++++++++++++++----
+ src/renderer/layout/paragraph_layout.rs         |  32 +-
+ 3 files changed, 686 insertions(+), 131 deletions(-)
 
 diff --git a/src/document_core/commands/header_footer_ops.rs b/src/document_core/commands/header_footer_ops.rs
-index d0044371..f2d54710 100644
+index cfe8a33428..db421abc5e 100644
 --- a/src/document_core/commands/header_footer_ops.rs
 +++ b/src/document_core/commands/header_footer_ops.rs
 @@ -161,6 +161,8 @@ impl DocumentCore {
@@ -47,7 +49,7 @@ index d0044371..f2d54710 100644
                  ..Default::default()
              }))
          };
-@@ -1429,7 +1431,9 @@ impl DocumentCore {
+@@ -1441,7 +1443,9 @@ impl DocumentCore {
                  raw_data: None,
                  attr: 0,
                  tabs: vec![TabItem {
@@ -58,7 +60,7 @@ index d0044371..f2d54710 100644
                      tab_type: 1, // 오른쪽 정렬 탭
                      fill_type: 0,
                  }],
-@@ -1481,6 +1485,9 @@ impl DocumentCore {
+@@ -1493,6 +1497,9 @@ impl DocumentCore {
      }
  }
  
@@ -66,13 +68,13 @@ index d0044371..f2d54710 100644
 +const LIST_ATTR_ALIGN_BOTTOM: u32 = 2 << 21;
 +
  // A parsed page field owns one placeholder character and the rest of its HWP slot.
- fn header_footer_page_fields(para: &Paragraph) -> Vec<(usize, usize, u32, char)> {
+ fn header_footer_page_fields(para: &Paragraph) -> Vec<(usize, char)> {
      para.control_source_positions()
 diff --git a/src/renderer/layout/header_footer_layout.rs b/src/renderer/layout/header_footer_layout.rs
-index d0f96d01..58840aaa 100644
+index 7e21f8c80b..f64013d897 100644
 --- a/src/renderer/layout/header_footer_layout.rs
 +++ b/src/renderer/layout/header_footer_layout.rs
-@@ -46,16 +46,19 @@ impl LayoutEngine {
+@@ -126,16 +126,19 @@ impl LayoutEngine {
                          )
                      })
              });
@@ -98,7 +100,7 @@ index d0f96d01..58840aaa 100644
          // 정렬 기준은 **문서가 선언한 밴드 높이**(HWPX subList `textHeight`)다.
          // 공유 `layout.footer_area` 는 아래 여백까지 품고 있고(그 rect 는 쪽 계산에도
          // 쓰여 건드리면 쪽수가 흔들린다 — issue_1733 등 8핀 실측), 한글의 세로 정렬은
-@@ -128,8 +131,73 @@ impl LayoutEngine {
+@@ -209,8 +212,73 @@ impl LayoutEngine {
              }
              + stored_mixed_footer_leading;
          let frame = self.header_footer_frame(area, is_header);
@@ -172,10 +174,19 @@ index d0f96d01..58840aaa 100644
              // 테이블 컨트롤이 있으면 테이블 렌더링
              let has_table = para.controls.iter().any(|c| matches!(c, Control::Table(_)));
              let has_shape = para.controls.iter().any(|c| matches!(c, Control::Shape(_)));
-@@ -137,6 +205,31 @@ impl LayoutEngine {
+@@ -218,44 +286,68 @@ impl LayoutEngine {
                  .controls
                  .iter()
                  .any(|c| matches!(c, Control::Picture(_)));
+-            let mut reflowed_with_bands =
+-                if crate::renderer::para_has_no_stored_line_segs(&source_paragraphs[i])
+-                    && para_has_visible_text(para)
+-                    && para.controls.iter().any(header_footer_topbottom_band)
+-                    && para.controls.iter().all(|control| match control {
+-                        Control::Picture(pic) => {
+-                            !pic.common.treat_as_char
+-                                && matches!(
+-                                    pic.common.text_wrap,
 +            if header_footer_line_mixes_objects(para) {
 +                y_offset = self.layout_header_footer_mixed_line(
 +                    tree,
@@ -201,10 +212,75 @@ index d0f96d01..58840aaa 100644
 +                );
 +                continue;
 +            }
-             if has_table
-                 && para.controls.iter().all(|control| {
-                     !matches!(control, Control::Table(table) if !table.common.treat_as_char)
-@@ -243,17 +336,52 @@ impl LayoutEngine {
++            let mut reflowed_with_bands = if carved.is_none()
++                && crate::renderer::para_has_no_stored_line_segs(&source_paragraphs[i])
++                && para_has_visible_text(para)
++                && para.controls.iter().any(header_footer_topbottom_band)
++                && para.controls.iter().all(|control| match control {
++                    Control::Picture(pic) => {
++                        !pic.common.treat_as_char
++                            && matches!(
++                                pic.common.text_wrap,
++                                TextWrap::BehindText | TextWrap::InFrontOfText
++                            )
++                    }
++                    Control::Shape(shape) => {
++                        !shape.common().treat_as_char
++                            && (header_footer_topbottom_band(control)
++                                || matches!(
++                                    shape.common().text_wrap,
+                                     TextWrap::BehindText | TextWrap::InFrontOfText
+-                                )
+-                        }
+-                        Control::Shape(shape) => {
+-                            !shape.common().treat_as_char
+-                                && (header_footer_topbottom_band(control)
+-                                    || matches!(
+-                                        shape.common().text_wrap,
+-                                        TextWrap::BehindText | TextWrap::InFrontOfText
+-                                    ))
+-                        }
+-                        _ => crate::renderer::composer::control_is_width_neutral_marker(control),
+-                    })
+-                {
+-                    Some(self.reflow_header_footer_bands(
+-                        tree,
+-                        area_node,
+-                        hf_paragraphs,
+-                        i,
+-                        styles,
+-                        area,
+-                        &frame,
+-                        paragraph_origin_y,
+-                        bin_data_content,
+-                        is_header,
+-                    ))
+-                } else {
+-                    None
+-                };
++                                ))
++                    }
++                    _ => crate::renderer::composer::control_is_width_neutral_marker(control),
++                }) {
++                Some(self.reflow_header_footer_bands(
++                    tree,
++                    area_node,
++                    hf_paragraphs,
++                    i,
++                    styles,
++                    area,
++                    &frame,
++                    paragraph_origin_y,
++                    bin_data_content,
++                    is_header,
++                ))
++            } else {
++                None
++            };
+             let (para, mut placed_shapes) = match reflowed_with_bands.as_mut() {
+                 Some((paragraph, shapes)) => (&*paragraph, Some(shapes)),
+                 None => (para, None),
+@@ -366,20 +458,56 @@ impl LayoutEngine {
                              frame_origin,
                              Self::standalone_table_char_border_fill(Some(para), t.as_ref(), styles),
                          );
@@ -238,7 +314,6 @@ index d0f96d01..58840aaa 100644
 +                        usize::MAX - i,
 +                        None,
 +                        None,
-+                        None,
 +                    );
 +                }
              } else if has_picture {
@@ -249,10 +324,15 @@ index d0f96d01..58840aaa 100644
                      // 공존할 수 있다. 그림 출력이 해당 줄의 글자 출력을 대신하지 않는다.
 -                    // 그림의 y 누적은 다음 그림 배치용이므로, 인라인 필드는 원래
 -                    // 문단 기준선(text_y)에서 따로 레이아웃한다.
--                    let text_y = y_offset;
+-                    let mut text_y = y_offset;
+                     // 저장 줄이 그림 띠만큼 밀려 있으면 한/글은 그림을 문단 원점에 두고
+                     // 그 줄을 띠 아래에 놓았다. 음수 세로 오프셋은 원점 위로 올리지 않는다.
+                     let stored_band = stored_picture_band_line(source_paragraphs, i);
 +                    // 그림은 모두 문단 원점에서 재고, 글은 자리차지 그림이 있을 때만 그 아래에
 +                    // 놓는다. 글앞으로·글뒤로·어울림 그림은 다음 문단을 밀지 않는다.
-+                    let text_y = if has_visible_text {
++                    let text_y = if let Some((band_hu, _)) = stored_band {
++                        paragraph_origin_y + hwpunit_to_px(band_hu, self.dpi)
++                    } else if has_visible_text {
 +                        bands.below(paragraph_origin_y, first_line_height)
 +                    } else {
 +                        paragraph_origin_y
@@ -260,7 +340,7 @@ index d0f96d01..58840aaa 100644
                      // 머리말/꼬리말 내 Picture: header/footer area 기준 배치
                      for (ci, ctrl) in para.controls.iter().enumerate() {
                          if let Control::Picture(pic) = ctrl {
-@@ -313,84 +441,40 @@ impl LayoutEngine {
+@@ -456,42 +584,21 @@ impl LayoutEngine {
                                      styles,
                                  );
                              }
@@ -268,6 +348,11 @@ index d0f96d01..58840aaa 100644
 -                            y_offset += pic_h;
                          }
                      }
+-                    if let Some((band_hu, line_advance_hu)) = stored_band {
+-                        // 줄 상자는 글자가 없어도 띠 아래에서 저장 높이와 줄 간격을 차지한다.
+-                        text_y += hwpunit_to_px(band_hu, self.dpi);
+-                        y_offset = text_y + hwpunit_to_px(line_advance_hu, self.dpi);
+-                    }
 -                    let has_page_auto_number = para.controls.iter().any(|ctrl| {
 -                        matches!(
 -                            ctrl,
@@ -292,32 +377,38 @@ index d0f96d01..58840aaa 100644
 -                            usize::MAX - i,
 -                            None,
 -                            None,
--                            None,
 -                        );
 -                        y_offset = y_offset.max(text_end);
 -                    }
--                } else {
--                    // TAC Picture: layout_paragraph에서 인라인 배치
++                    y_offset = self.layout_paragraph(
++                        tree,
++                        area_node,
++                        para,
++                        Some(&comp),
++                        styles,
++                        text_area,
++                        text_y,
++                        0,
++                        usize::MAX - i,
++                        None,
++                        None,
++                    );
+                 } else {
+                     // TAC Picture: layout_paragraph에서 인라인 배치
                      y_offset = self.layout_paragraph(
-                         tree,
-                         area_node,
+@@ -500,7 +607,7 @@ impl LayoutEngine {
                          para,
                          Some(&comp),
                          styles,
 -                        area,
--                        y_offset,
 +                        text_area,
-+                        text_y,
+                         y_offset,
                          0,
                          usize::MAX - i,
-                         None,
--                        Some(bin_data_content),
--                        None, // 머리말/꼬리말 컨텍스트 — wrap zone 무관
-+                        None,
-+                        None,
-                     );
--                }
--            } else if has_shape {
+@@ -520,35 +627,6 @@ impl LayoutEngine {
+                     ));
+                 }
+             } else if has_shape {
 -                // [#5802] 글자처럼 취급(TAC) 도형은 paragraph_layout 이 inline 좌표를
 -                // 등록해야 layout_shape 가 그린다 — 미등록 TAC 는 #476 가드가 조용히
 -                // 스킵한다. 머리말/꼬리말 문단은 종전에 layout_shape 만 불러, 쪽번호
@@ -331,43 +422,36 @@ index d0f96d01..58840aaa 100644
 -                let hf_shape_section = usize::MAX;
 -                if has_tac_shape {
 -                    let comp = self.compose_header_footer_paragraph(para, page_number, styles);
--                    self.layout_paragraph(
-+                } else {
-+                    // TAC Picture: layout_paragraph에서 인라인 배치
-+                    y_offset = self.layout_paragraph(
-                         tree,
-                         area_node,
-                         para,
-                         Some(&comp),
-                         styles,
+-                    // 인라인 도형이 든 줄도 다음 문단의 시작 위치를 결정한다.
+-                    // 같은 문단의 부동 도형은 아래에서 원래 문단 시작점에 배치한다.
+-                    y_offset = self.layout_paragraph(
+-                        tree,
+-                        area_node,
+-                        para,
+-                        Some(&comp),
+-                        styles,
 -                        area,
-+                        text_area,
-                         y_offset,
+-                        y_offset,
 -                        hf_shape_section,
 -                        i,
-+                        0,
-+                        usize::MAX - i,
-                         None,
-                         Some(bin_data_content),
+-                        Some(bin_data_content),
 -                        None,
-+                        None, // 머리말/꼬리말 컨텍스트 — wrap zone 무관
-                     );
-                 }
-+            } else if has_shape {
+-                    );
+-                }
                  // Shape 컨트롤 렌더링 (머리말/꼬리말 내 글상자 등)
                  // 머리말·꼬리말의 Paper/Page 개체도 이 틀 안에서 오프셋을 잰다.
                  // 그림의 배치 계약과 같으며, 본문의 물리 용지 원점을 전달하면
-@@ -405,7 +489,7 @@ impl LayoutEngine {
-                             hf_paragraphs,
-                             i,
-                             ci,
--                            if has_tac_shape { hf_shape_section } else { 0 },
-+                            0,
-                             styles,
-                             area,
-                             &frame,
-@@ -419,24 +503,28 @@ impl LayoutEngine {
-                         );
+@@ -566,7 +644,7 @@ impl LayoutEngine {
+                                 hf_paragraphs,
+                                 i,
+                                 ci,
+-                                if has_tac_shape { hf_shape_section } else { 0 },
++                                0,
+                                 styles,
+                                 area,
+                                 &frame,
+@@ -581,23 +659,28 @@ impl LayoutEngine {
+                         }
                      }
                  }
 -                // 텍스트도 함께 렌더링 (TAC 도형 경로는 위에서 이미 문단을 레이아웃함)
@@ -384,14 +468,14 @@ index d0f96d01..58840aaa 100644
 -                        0,
 -                        usize::MAX - i,
 -                        None,
--                        None,
 -                        None, // 머리말/꼬리말 컨텍스트 — wrap zone 무관
 -                    );
 -                }
 +                // 글이 없는 문단도 한 줄을 차지한다. 줄을 건너뛰면 다음 문단이 이 도형의
 +                // 글 위에 겹쳐 그려진다.
 +                let comp = self.compose_header_footer_paragraph(para, page_number, styles);
-+                let line_y = if has_visible_text {
++                // 재조판한 문단은 줄이 이미 띠를 피해 있으므로 원점에서 시작한다.
++                let line_y = if placed_shapes.is_none() && has_visible_text {
 +                    bands.below(paragraph_origin_y, first_line_height)
 +                } else {
 +                    paragraph_origin_y
@@ -407,13 +491,12 @@ index d0f96d01..58840aaa 100644
 +                    0,
 +                    usize::MAX - i,
 +                    None,
-+                    None,
 +                    None, // 머리말/꼬리말 컨텍스트 — wrap zone 무관
 +                );
              } else {
                  // 일반 텍스트 문단 레이아웃 (필드 마커 치환 포함)
                  let comp = self.compose_header_footer_paragraph(para, page_number, styles);
-@@ -446,7 +534,7 @@ impl LayoutEngine {
+@@ -607,7 +690,7 @@ impl LayoutEngine {
                      para,
                      Some(&comp),
                      styles,
@@ -422,7 +505,7 @@ index d0f96d01..58840aaa 100644
                      y_offset,
                      0,
                      usize::MAX - i,
-@@ -483,6 +571,8 @@ impl LayoutEngine {
+@@ -687,6 +770,8 @@ impl LayoutEngine {
              }
              // 한컴은 머리말·꼬리말 틀을 넘친 문단도 본문 위에 겹쳐 그린다. 넘친 문단을 버리지 않는다.
          }
@@ -431,8 +514,8 @@ index d0f96d01..58840aaa 100644
          let local_composed: Vec<_> = hf_paragraphs
              .iter()
              .map(|para| self.compose_header_footer_paragraph(para, page_number, styles))
-@@ -509,6 +599,296 @@ impl LayoutEngine {
-         self.border_box_override.set(parent_border_override);
+@@ -795,6 +880,295 @@ impl LayoutEngine {
+         (para, parent.children.split_off(first_node))
      }
  
 +    /// 글자처럼 놓인 도형, 또는 표와 그림·도형·수식이 한 글줄에 섞인 문단을 본문처럼 한 줄로 놓는다.
@@ -475,7 +558,6 @@ index d0f96d01..58840aaa 100644
 +            line_y,
 +            section_key,
 +            index,
-+            None,
 +            Some(bin_data_content),
 +            None,
 +        );
@@ -725,12 +807,12 @@ index d0f96d01..58840aaa 100644
 +        })
 +    }
 +
-     /// 저장 줄이 없는 TAC 표는 본문과 같은 상자·줄 소속·점유 결과를 사용한다.
-     /// 글자용 합성 기준선으로 표 상단을 다시 추측하지 않는다. 필드 치환과
+     /// 줄을 다시 나눠야 하는 TAC 표는 본문과 같은 상자·줄 소속·점유 결과를 사용한다.
+     /// 누름틀 경계는 폭을 차지하지 않고 입력된 글자는 본문 폭을 쓴다. 쪽 번호 치환과
      /// 그림·도형의 머리말 전용 주소는 각자의 기존 소비 경로에 남긴다.
-@@ -677,3 +1057,147 @@ impl LayoutEngine {
-         Some((x, top))
-     }
+@@ -1116,3 +1490,147 @@ fn header_footer_anchor_line_offset_hu(para: &Paragraph, control_index: usize) -
+         .unwrap_or(first);
+     i32::try_from(i64::from(line.vertical_pos) - origin).ok()
  }
 +
 +/// 자리차지 개체가 비워 둔 세로 구간들. 머리말·꼬리말 글줄은 이 구간을 건너 놓인다.
@@ -877,10 +959,10 @@ index d0f96d01..58840aaa 100644
 +    }
 +}
 diff --git a/src/renderer/layout/paragraph_layout.rs b/src/renderer/layout/paragraph_layout.rs
-index adaae5f2..c03ca9f9 100755
+index 210b79cac0..7fb5a36e39 100755
 --- a/src/renderer/layout/paragraph_layout.rs
 +++ b/src/renderer/layout/paragraph_layout.rs
-@@ -11893,7 +11893,37 @@ impl LayoutEngine {
+@@ -13479,7 +13479,37 @@ impl LayoutEngine {
                                  let om_l = hwpunit_to_px(t.outer_margin_left as i32, self.dpi);
                                  let om_top = hwpunit_to_px(t.outer_margin_top as i32, self.dpi);
                                  let table_x = img_x + om_l;
@@ -919,6 +1001,3 @@ index adaae5f2..c03ca9f9 100755
                                  if let Some(bdc) = bin_data_content {
                                      let (nested_depth, nested_ctx) =
                                          inline_table_context::child_context(
--- 
-2.52.0.windows.1
-

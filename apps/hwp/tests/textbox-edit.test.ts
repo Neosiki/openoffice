@@ -10,7 +10,6 @@ import {
 } from '../scripts/rhwp-patches.mjs'
 import { nestedTableAt } from '../studio-plugin/hancom-keys.mjs'
 import {
-  enterCreatedTextBox,
   enterTextBoxOnDblClick,
   enterTextBoxOnEnterKey,
   finishPendingTextBoxEnter,
@@ -206,7 +205,7 @@ describe('textbox-edit helpers', () => {
     expect(ih.textarea.focus).toHaveBeenCalledTimes(1)
   })
 
-  it('enters text editing immediately for newly created text boxes and Enter/double-click on in-cell shapes', () => {
+  it('enters text editing on Enter and double-click on in-cell shapes', () => {
     const moveTo = vi.fn()
     const ih = {
       wasm: {
@@ -241,17 +240,6 @@ describe('textbox-edit helpers', () => {
         isTextBox: true,
       })),
     }
-
-    expect(enterCreatedTextBox(ih, 0, 0, 1)).toBe(true)
-    expect(moveTo).toHaveBeenLastCalledWith(
-      expect.objectContaining({
-        sectionIndex: 0,
-        parentParaIndex: 0,
-        controlIndex: 1,
-        isTextBox: true,
-        cellPath: [{ controlIndex: 1, cellIndex: 0, cellParaIndex: 0 }],
-      }),
-    )
 
     const inCellRef = {
       sec: 0,

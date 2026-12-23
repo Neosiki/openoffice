@@ -19,10 +19,12 @@ quiz broke its columns early (Hangul ignores the stored positions and lays it ou
 - set_column_def_at rewraps only its zone.
 - Style, paragraph-shape and character-shape edits measure the paragraph's zone.
 - getColumnDefAt(section, para) reads the columns of the zone a paragraph is in.
+
+Ported onto v0.9.3 (d29161a12): follows the renamed reflow helpers of v0.9.3.
 ---
- src/document_core/commands/column_zone.rs | 20 +++++-
- src/document_core/commands/formatting.rs  | 77 ++++++++++++++++++++---
- src/wasm_api.rs                           | 34 +++++++---
+ src/document_core/commands/column_zone.rs | 20 ++++++--
+ src/document_core/commands/formatting.rs  | 77 +++++++++++++++++++++++++++----
+ src/wasm_api.rs                           | 34 +++++++++++---
  3 files changed, 112 insertions(+), 19 deletions(-)
 
 diff --git a/src/document_core/commands/column_zone.rs b/src/document_core/commands/column_zone.rs
@@ -65,10 +67,10 @@ index 2dd7439d0e..6dd7447044 100644
          Ok(format!("{{\"ok\":true,\"para\":{}}}", para_idx))
      }
 diff --git a/src/document_core/commands/formatting.rs b/src/document_core/commands/formatting.rs
-index 0f51fe0f93..33ade00d72 100644
+index 004d6e04df..e2cf5fe115 100644
 --- a/src/document_core/commands/formatting.rs
 +++ b/src/document_core/commands/formatting.rs
-@@ -99,6 +99,7 @@ pub(super) fn cell_para_shape_affects_vpos(
+@@ -120,6 +120,7 @@ pub(super) fn cell_para_shape_affects_vpos(
  fn body_paragraph_box_for_para_shape(
      core: &DocumentCore,
      sec_idx: usize,
@@ -76,7 +78,7 @@ index 0f51fe0f93..33ade00d72 100644
      para_shape_id: u16,
      styles: &ResolvedStyleSet,
  ) -> ParagraphBox {
-@@ -106,7 +107,8 @@ fn body_paragraph_box_for_para_shape(
+@@ -127,7 +128,8 @@ fn body_paragraph_box_for_para_shape(
          return ParagraphBox::content(0..1);
      };
      let page_def = &section.section_def.page_def;
@@ -86,7 +88,7 @@ index 0f51fe0f93..33ade00d72 100644
      let layout = PageLayoutInfo::from_page_def(page_def, &column_def, core.dpi);
      let col_width = layout
          .column_areas
-@@ -1232,7 +1234,8 @@ impl DocumentCore {
+@@ -1235,7 +1237,8 @@ impl DocumentCore {
              let styles = self.resolve_render_styles();
              let section = &self.document.sections[sec_idx];
              let page_def = &section.section_def.page_def;
@@ -96,7 +98,7 @@ index 0f51fe0f93..33ade00d72 100644
              let layout = PageLayoutInfo::from_page_def(page_def, &column_def, self.dpi);
              let col_width = layout
                  .column_areas
-@@ -1309,7 +1312,8 @@ impl DocumentCore {
+@@ -1312,7 +1315,8 @@ impl DocumentCore {
          let available_box = {
              let section = &self.document.sections[sec_idx];
              let page_def = &section.section_def.page_def;
@@ -106,7 +108,7 @@ index 0f51fe0f93..33ade00d72 100644
              let layout = PageLayoutInfo::from_page_def(page_def, &column_def, self.dpi);
              let col_width = layout
                  .column_areas
-@@ -1866,7 +1870,8 @@ impl DocumentCore {
+@@ -1885,7 +1889,8 @@ impl DocumentCore {
              let styles = self.resolve_render_styles();
              let section = &self.document.sections[sec_idx];
              let page_def = &section.section_def.page_def;
@@ -116,7 +118,7 @@ index 0f51fe0f93..33ade00d72 100644
              let layout = PageLayoutInfo::from_page_def(page_def, &column_def, self.dpi);
              let col_width = layout
                  .column_areas
-@@ -1949,7 +1954,8 @@ impl DocumentCore {
+@@ -1968,7 +1973,8 @@ impl DocumentCore {
          let available_box = {
              let section = &self.document.sections[sec_idx];
              let page_def = &section.section_def.page_def;
@@ -126,16 +128,16 @@ index 0f51fe0f93..33ade00d72 100644
              let layout = PageLayoutInfo::from_page_def(page_def, &column_def, self.dpi);
              let col_width = layout
                  .column_areas
-@@ -2561,7 +2567,7 @@ impl DocumentCore {
+@@ -2590,7 +2596,7 @@ impl DocumentCore {
          };
          let styles = self.resolve_render_styles();
          let paragraph_box =
 -            body_paragraph_box_for_para_shape(self, sec_idx, para_shape_id, &styles);
 +            body_paragraph_box_for_para_shape(self, sec_idx, para_idx, para_shape_id, &styles);
+         let stored_end = paragraph_flow_end(&self.document.sections[sec_idx].paragraphs[para_idx]);
          if let Some(para) = self
              .document
-             .sections
-@@ -2591,13 +2597,57 @@ impl DocumentCore {
+@@ -2662,13 +2668,57 @@ impl DocumentCore {
      /// 분할 1줄 그대로인 꼬리말이 본문을 절반으로 좁힌 뒤에도 렌더에서 386.7px 로 본문
      /// 오른쪽 끝(396.9px) 안에 들어온다 (samples/hwp3-sample19-hwp5.hwp).
      pub(crate) fn reflow_body_paragraphs_in_section(&mut self, sec_idx: usize) {
@@ -195,7 +197,7 @@ index 0f51fe0f93..33ade00d72 100644
              // 영역 폭에서 그 문단의 좌우 여백을 빼는 일은
              // `ParagraphBox::body_for_style` 하나가 소유한다 — 여기서 같은 뺄셈을
              // 다시 하면 본문 상자의 주인이 둘이 된다. 폭이 남지 않는 문단은
-@@ -2610,9 +2660,18 @@ impl DocumentCore {
+@@ -2681,9 +2731,18 @@ impl DocumentCore {
              para.line_segs.clear();
              reflow_line_segs(para, paragraph_box, &styles, dpi);
          }
@@ -216,10 +218,10 @@ index 0f51fe0f93..33ade00d72 100644
  
      /// 이 구역의 본문 문단이 접히는 폭 (px) — 단이 나뉘어 있으면 첫 단 폭, 아니면 본문 상자 폭.
 diff --git a/src/wasm_api.rs b/src/wasm_api.rs
-index 3cfbd86010..e686ee5f29 100644
+index c439df24a8..7ae8f22306 100644
 --- a/src/wasm_api.rs
 +++ b/src/wasm_api.rs
-@@ -1819,13 +1819,36 @@ impl HwpDocument {
+@@ -2100,13 +2100,36 @@ impl HwpDocument {
              .sections
              .get(section_idx as usize)
              .ok_or_else(|| JsValue::from_str("구역 인덱스 범위 초과"))?;
@@ -258,7 +260,7 @@ index 3cfbd86010..e686ee5f29 100644
              concat!(
                  "{{\"columnCount\":{},\"columnType\":{},\"sameWidth\":{},\"spacing\":{},",
                  "\"separatorType\":{},\"separatorWidth\":{},\"separatorColor\":\"{}\"}}",
-@@ -1837,7 +1860,7 @@ impl HwpDocument {
+@@ -2118,7 +2141,7 @@ impl HwpDocument {
              col_def.separator_type,
              col_def.separator_width,
              crate::document_core::helpers::color_ref_to_css(col_def.separator_color),
@@ -267,7 +269,7 @@ index 3cfbd86010..e686ee5f29 100644
      }
  
      /// 문서 정보를 JSON 문자열로 반환한다.
-@@ -3549,10 +3572,7 @@ impl HwpDocument {
+@@ -4087,10 +4110,7 @@ impl HwpDocument {
                  .get(section_idx as usize)
                  .and_then(|section| section.paragraphs.get(para_idx as usize))
                  .ok_or_else(|| {
@@ -279,6 +281,3 @@ index 3cfbd86010..e686ee5f29 100644
                  })?
          } else {
              let path = DocumentCore::parse_cell_path(path_json)?;
--- 
-2.52.0.windows.1
-

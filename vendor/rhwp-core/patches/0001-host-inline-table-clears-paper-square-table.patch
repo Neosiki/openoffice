@@ -29,15 +29,15 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 
 Ported onto devel 7d06d5c70: upstream merged #8121 reworked (#8388) only for hosts whose controls are all page-square/TAC tables (inline-flow rows, `supports_page_square_table_rows`); hosts that also carry a picture or other control still take the TAC table path and devel drew their TAC one row below the host line, over the following content. Kept only that missing part: `host_page_anchored_square_exclusions` moved to state/transition.rs and reuses devel's `page_anchored_square_table_exclusion` (the float_placement.rs helper is already in devel); the typeset.rs block is unchanged.
 ---
- src/renderer/typeset.rs                  | 25 +++++++++++++++++
- src/renderer/typeset/state/transition.rs | 35 ++++++++++++++++++++++++
+ src/renderer/typeset.rs                  | 25 +++++++++++++++++++++++
+ src/renderer/typeset/state/transition.rs | 35 ++++++++++++++++++++++++++++++++
  2 files changed, 60 insertions(+)
 
 diff --git a/src/renderer/typeset.rs b/src/renderer/typeset.rs
-index a22d4d64d..295b06829 100755
+index bca2ae8a02..dbbdfdee63 100755
 --- a/src/renderer/typeset.rs
 +++ b/src/renderer/typeset.rs
-@@ -4776,6 +4776,31 @@ impl TypesetEngine {
+@@ -5216,6 +5216,31 @@ impl TypesetEngine {
              placement.clearance = (placement.y - column.y - natural_top).max(0.0);
              placement
          });
@@ -70,10 +70,10 @@ index a22d4d64d..295b06829 100755
          // 회피 프레임에서 수용한 원본 개체 줄은 본체·바깥여백·뒤 간격을
          // 하나의 끝점으로 발행한다. 저장 줄 상한이 이 공간을 회수하거나
 diff --git a/src/renderer/typeset/state/transition.rs b/src/renderer/typeset/state/transition.rs
-index 45e43e7b0..52f0ff59f 100644
+index 02fa6f2b2a..3cec44d126 100644
 --- a/src/renderer/typeset/state/transition.rs
 +++ b/src/renderer/typeset/state/transition.rs
-@@ -698,6 +698,41 @@ impl TypesetState {
+@@ -881,6 +881,41 @@ impl TypesetState {
          frame.page_anchored_square_table_exclusion(table)
      }
  
@@ -115,6 +115,3 @@ index 45e43e7b0..52f0ff59f 100644
      /// 본문 항목 외에 이 쪽에서 실제 방출할 개체·어울림도 단의 내용이다.
      /// 일반 전환과 문서 끝 확정이 같은 소유 판정을 사용한다.
      pub(in crate::renderer::typeset) fn has_column_content(&self) -> bool {
--- 
-2.52.0.windows.1
-

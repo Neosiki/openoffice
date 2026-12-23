@@ -334,11 +334,12 @@ describe('findMatches — scopes and reading order', () => {
   it('keeps a match at the exact start of a split cell continuation on the new page', () => {
     const doc = makeDoc(['', ''])
     doc.pasteHtml(0, 1, 0, '<table><tr><td>' + '가'.repeat(2600) + '</td></tr></table>')
+    // 2 splits inside a cell; with 1 Hangul keeps a cell whole, and so does rhwp v0.9.3 (#10496)
     doc.setTableProperties(
       0,
       1,
       0,
-      JSON.stringify({ treatAsChar: false, pageBreak: 1, textWrap: 'TopAndBottom' }),
+      JSON.stringify({ treatAsChar: false, pageBreak: 2, textWrap: 'TopAndBottom' }),
     )
     const first = JSON.parse(doc.getPageTextLayout(1)).runs.find(
       (r: { cellIdx?: number; text: string }) => r.cellIdx === 0 && r.text,
