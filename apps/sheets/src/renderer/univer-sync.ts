@@ -6403,6 +6403,9 @@ export function fontTextStyleOf(s: IStyleData | null | undefined): IStyleData {
 /// Guards the float underflow in size * (shrunk / measured): 9 * (6/9)
 /// is 5.999…, which must floor to 6, not 5.
 function scaledFontSize(size: number, scale: number): number {
+  // Without shrink-to-fit, keep the file's fractional size through editing
+  // and save; rounding here would permanently change a rich-text run.
+  if (scale === 1) return size
   return Math.max(1, Math.floor(size * scale + 1e-6))
 }
 
