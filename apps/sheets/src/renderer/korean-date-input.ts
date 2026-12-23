@@ -34,6 +34,7 @@ import {
 
 import { getSystemShortDate } from '@genoffice/xlsx-gateway/shared/short-date'
 import { getLang } from './i18n/locale'
+import { DATE_1904_OFFSET } from './numfmt-fix'
 import type { UniverRuntime } from './univer-state'
 
 const HANGUL_WEEKDAY = '(?:일|월|화|수|목|금|토)'
@@ -77,7 +78,10 @@ function parseParts(text: string, today: Date): KoreanDateParts | null {
 
 /// Applies to the app's Korean UI only; other languages keep Univer's input
 /// behavior. The returned handle belongs in the tab's cleanup list.
-export function installKoreanDateInput(runtime: UniverRuntime): { dispose(): void } {
+export function installKoreanDateInput(
+  runtime: UniverRuntime,
+  isDate1904?: () => boolean,
+): { dispose(): void } {
   const injector = runtime.univer.__getInjector()
   const instances = injector.get(IUniverInstanceService)
   const numfmtService = injector.get(INumfmtService)
@@ -91,6 +95,9 @@ export function installKoreanDateInput(runtime: UniverRuntime): { dispose(): voi
       const workbook = instances.getUnit<Workbook>(params.unitId, UniverInstanceType.UNIVER_SHEET)
       const worksheet = workbook?.getSheetBySheetId(params.subUnitId)
       if (!worksheet) return none
+      // The parser returns 1900-system serials, but the model and saved file
+      // retain the active workbook's epoch (the display adds this offset back).
+      const dateOffset = isDate1904?.() === true ? DATE_1904_OFFSET : 0
 
       const converted: IObjectMatrixPrimitiveType<ICellData> = {}
       const formatCells: { row: number; col: number; pattern: string }[] = []
@@ -113,7 +120,7 @@ export function installKoreanDateInput(runtime: UniverRuntime): { dispose(): voi
           const serial = parseKoreanDateText(cell.v)
           if (serial === null) continue
           converted[rowIndex] ??= {}
-          converted[rowIndex][colIndex] = { v: serial, t: CellValueType.NUMBER }
+          converted[rowIndex][colIndex] = { v: serial - dateOffset, t: CellValueType.NUMBER }
           convertedAny = true
           // Keep an explicit number format the user already chose; General
           // (or no format) gets the same short date Excel applies on input.

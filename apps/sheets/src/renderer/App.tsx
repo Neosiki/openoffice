@@ -3219,7 +3219,10 @@ export function App({
     })
     // Korean cell entries such as 2026년 10월 29일 become real dates, matching
     // Excel's input behavior (Univer's parser only knows numeric date forms).
-    const koreanDateInputDisposable = installKoreanDateInput(runtime)
+    const koreanDateInputDisposable = installKoreanDateInput(
+      runtime,
+      () => lazyWorkbookRef.current?.file.date1904 === true,
+    )
     // Rule-management panels show what each rule actually does: list options /
     // source range, CF formula text, ⚠ on #REF! dead rules.
     const ruleDetailDisposable = installRuleDetail(runtime)
