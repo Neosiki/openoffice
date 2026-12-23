@@ -2555,18 +2555,15 @@ describe('columns and breaks', () => {
     expect(pages[0]).not.toContain('5.')
     expect(pages[1]).toContain('5.셋째항목6.넷째항목')
 
+    // 1 goes back to the list before the restart, as Hangul's "이전 번호 목록에 이어" does
+    // (rhwp v0.9.3, #10073): 1, 2, then 5, then 3
     doc().setNumberingRestart(0, 4, 1, 0)
     expect(plugin.insertBreak('넷째 항목', null, 'page')).toMatchObject({ ok: true })
     for (const bytes of [doc().exportHwp(), doc().exportHwpx()]) {
       const reopened = new HwpDocument(bytes)
       const pages = drawnPages(reopened)
-      expect(pages.join('')).toContain('5.셋째항목6.넷째항목')
+      expect(pages.join('')).toContain('5.셋째항목3.넷째항목')
     }
-    // the engine tells what a paragraph carries only in the answer of a join
-    doc().insertPageBreak(0, 4, 0)
-    expect(JSON.parse(doc().mergeParagraph(0, 4)).removedParaMeta.numbering_restart).toBe(
-      'ContinuePrevious',
-    )
   })
 
   it('leaves a paragraph that holds a mark of its place as it is', () => {
@@ -4032,7 +4029,7 @@ describe('what a change leaves on the pages', () => {
     expect([map.spans, map.past]).toEqual([[], []])
   })
 
-  it('names a heading that ends a page while its text starts the next one', () => {
+  it('names no heading at a page foot once it is kept with its text: the two move together', () => {
     const { plugin } = open(blank(lines(70)))
     const foot = plugin.pageLayout().map.pages[0]
     if (!('last' in foot) || !('text' in foot.last)) throw new Error('page 1 ends with no text')
@@ -4041,38 +4038,32 @@ describe('what a change leaves on the pages', () => {
       styles: [{ name: '머리', format: {}, keepWithNext: true }],
       apply: [{ style: '머리', find: foot.last.text }],
     })
-    expect(plugin.pageLayout().map.alone).toEqual([
-      { page: 1, kind: 'line', text: foot.last.text, style: '머리', nextPage: 2, kept: true },
-    ])
+    // "keep with next" is laid out as Hangul does it since rhwp v0.9.3 (#8521, Hangul 2020 PDF)
+    const { map } = plugin.pageLayout()
+    expect(map.pages[1]).toMatchObject({ first: { text: foot.last.text } })
+    expect(map.alone).toEqual([])
   })
 
-  it('looks past empty lines after a lone line, and calls a caption only what is one', () => {
+  it('finds no lone line where a kept line went to the next page with what follows it', () => {
     const { plugin } = open(blank([...lines(40), '□ 머리 제목', '', ...lines(20, '다음 줄')]))
     plugin.styleParagraphs({
       styles: [{ name: '머리', format: {}, keepWithNext: true }],
       apply: [{ style: '머리', find: '□ 머리 제목' }],
     })
     const { map } = plugin.pageLayout()
-    expect(map.pages[1]).toMatchObject({ first: { text: '다음 줄 1' } })
-    expect(map.alone).toEqual([
-      { page: 1, kind: 'line', text: '□ 머리 제목', style: '머리', nextPage: 2, kept: true },
-    ])
+    // the kept line took the empty line after it, its next paragraph, along to the new page
+    expect(map.pages[1]).toMatchObject({ first: { text: '□ 머리 제목' } })
+    expect(map.alone).toEqual([])
     const before = open(blank([...lines(36), '이용자 수는 아래와 같다']))
     before.plugin.insertTable('이용자 수는 아래와 같다', null, 'after', rows(10), false)
     before.plugin.styleParagraphs({
       styles: [{ name: '앞줄', format: {}, keepWithNext: true }],
       apply: [{ style: '앞줄', find: '이용자 수는 아래와 같다' }],
     })
-    expect(before.plugin.pageLayout().map.alone).toEqual([
-      {
-        page: 1,
-        kind: 'line',
-        text: '이용자 수는 아래와 같다',
-        style: '앞줄',
-        nextPage: 2,
-        kept: true,
-      },
-    ])
+    // and a line kept with a table goes with it; before the table it is no caption either way
+    const withTable = before.plugin.pageLayout().map
+    expect(withTable.pages[1]).toMatchObject({ first: { text: '이용자 수는 아래와 같다' } })
+    expect(withTable.alone).toEqual([])
   })
 
   it('keeps a kept line apart from its text only when the empty line after it stays on its page', () => {
