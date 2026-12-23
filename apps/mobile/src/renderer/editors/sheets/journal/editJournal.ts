@@ -316,7 +316,24 @@ function installJournalListener(
               })
             }
           } else if (info && typeof info === 'object') {
+            const rows = runtime.univerAPI
+              .getActiveWorkbook()
+              ?.getSheetBySheetId(params.subUnitId)
+              ?.getSheet()
+              .getRowManager()
             for (let line = start; line <= end; line += 1) {
+              if (info[line] === 0) {
+                // Undoing an auto-fit sends no height: the save writes the
+                // row's own height again, not the fit it replaces.
+                const pixels = rows?.getRow(line)?.h
+                recordStructuralOp(state.editJournal, params.subUnitId, {
+                  kind: sizeKind,
+                  start: line,
+                  end: line,
+                  size: typeof pixels === 'number' && pixels > 0 ? toFileSize(pixels) : null,
+                })
+                continue
+              }
               if (info[line] !== 1) continue
               recordStructuralOp(state.editJournal, params.subUnitId, {
                 kind: sizeKind,
@@ -562,6 +579,13 @@ function installJournalListener(
     if (merge) {
       for (const range of params.ranges ?? []) {
         if (range.endRow < range.startRow || range.endColumn < range.startColumn) continue
+        if (
+          merge === 'merge-cells' &&
+          range.endRow === range.startRow &&
+          range.endColumn === range.startColumn
+        ) {
+          continue
+        }
         recordStructuralOp(state.editJournal, params.subUnitId, {
           kind: merge,
           range: {

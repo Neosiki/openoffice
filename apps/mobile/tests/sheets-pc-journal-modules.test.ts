@@ -29,6 +29,8 @@ describe('the desktop code behind the phone edit journal', () => {
     // 2026-12-06: the desktop added dashboard sync calls in this listener (filter cells after
     // a value edit, chart refs after a sheet rename). They follow live charts, so the phone
     // journal carries nothing over; the recording itself is unchanged.
+    // 2026-12-23: a one-cell merge is not recorded, and undoing an auto-fit records the row's
+    // own height (upstream #3192, #3253). Both are carried over.
     expect(
       blockDigest(
         'App.tsx',
@@ -36,7 +38,7 @@ describe('the desktop code behind the phone edit journal', () => {
         'const structuralDisposable =',
       ),
       'App.tsx journalDisposable',
-    ).toBe('526b2e8a58b4a17a17f3558b21ea5245af83d10f40e93a40d2d76ccf4a7ef396')
+    ).toBe('782c42ced4511e315128ecb7a45cf9b0917ebc5d6f21cdc8d5ac72d9bd5497af')
     expect(
       blockDigest(
         'App.tsx',
