@@ -148,6 +148,18 @@ export async function savedCell(
   return type && type !== 'n' ? `${type}:${value}` : value
 }
 
+/** `<f>` of a cell in the saved file; null without one. */
+export async function savedFormula(
+  bytes: Buffer,
+  sheetNumber: number,
+  address: string,
+): Promise<string | null> {
+  const zip = await JSZip.loadAsync(bytes)
+  const xml = (await zip.file(`xl/worksheets/sheet${sheetNumber}.xml`)?.async('text')) ?? ''
+  const cell = new RegExp(`<c\\b[^>]*\\br="${address}"[^>]*>([\\s\\S]*?)</c>`).exec(xml)
+  return /<f>([\s\S]*?)<\/f>/.exec(cell?.[1] ?? '')?.[1]?.replace(/&amp;/g, '&') ?? null
+}
+
 /** Whether the file asks Excel to calculate everything when it opens. */
 export async function calculatesOnOpen(bytes: Buffer): Promise<boolean> {
   const zip = await JSZip.loadAsync(bytes)
@@ -194,6 +206,9 @@ function stubBrowser(): void {
 /** Which engine calculates the open workbook: the grid's, or the sidecar's (cached values on screen). */
 export type CalculatedBy = 'grid' | 'closure' | 'sidecar'
 
+export type PastedCell =
+  { v: number | string } | { f: string; si: string } | { si: string; f?: undefined }
+
 export interface SaveSession {
   readonly api: DesktopApi
   readonly runtime: UniverRuntime
@@ -203,6 +218,8 @@ export interface SaveSession {
   readonly sent: unknown[][]
   /** Commits a cell the way the grid does (SetRangeValues), with the journal and recalculation hooks of App.tsx. */
   type(sheetName: string, address: string, value: number | string | null): void
+  /** Writes cells as a paste does: one mutation, followers of a shared formula by its id only. */
+  paste(sheetName: string, cells: Record<string, PastedCell>): void
   /** On-screen model value. */
   shown(sheetName: string, address: string): unknown
   save(quiet?: boolean): Promise<SaveOutcome>
@@ -244,6 +261,7 @@ export async function openForSave(
   const { startFullLoad } = await import('../src/renderer/full-load')
   const { journalSuppression } = await import('../src/renderer/univer-state')
   const { handleSave } = await import('../src/renderer/save-actions')
+  const { sharedFormulaResolverFor } = await import('../src/renderer/shared-formula-journal')
 
   const container = document.body.appendChild(document.createElement('div'))
   container.id = 'univer-container'
@@ -313,7 +331,12 @@ export async function openForSave(
     if (journalSuppression.active || event.id !== 'sheet.mutation.set-range-values') return
     if ((event.options as { fromFormula?: boolean } | undefined)?.fromFormula) return
     const params = event.params as { subUnitId: string; cellValue: unknown }
-    recordSetRangeValues(state.editJournal, params.subUnitId, params.cellValue)
+    recordSetRangeValues(
+      state.editJournal,
+      params.subUnitId,
+      params.cellValue,
+      sharedFormulaResolverFor(runtime, params.subUnitId),
+    )
     sync.queueFormulaRecalc(runtime, ref, setMessage)
   })
   if (calculatedBy === 'grid') await startFullLoad(runtime, ref, setMessage)
@@ -344,6 +367,21 @@ export async function openForSave(
           subUnitId: sheet.getSheetId(),
           range: { startRow: row, endRow: row, startColumn: column, endColumn: column },
           value: formula ? { f: value, v: null, p: null } : { v: value, f: null, p: null },
+        })
+    },
+    paste(sheetName, cells) {
+      const cellValue: Record<number, Record<number, unknown>> = {}
+      for (const [address, cell] of Object.entries(cells)) {
+        const { row, column } = parseAddress(address)
+        ;(cellValue[row] ??= {})[column] = 'si' in cell ? { ...cell, v: null } : cell
+      }
+      runtime.univer
+        .__getInjector()
+        .get(ICommandService)
+        .syncExecuteCommand('sheet.mutation.set-range-values', {
+          unitId: univerAPI.getActiveWorkbook()!.getId(),
+          subUnitId: sheetNamed(sheetName).getSheetId(),
+          cellValue,
         })
     },
     shown(sheetName, address) {

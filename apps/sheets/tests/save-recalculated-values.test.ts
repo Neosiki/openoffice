@@ -87,6 +87,7 @@ import {
   calculatesOnOpen,
   openForSave,
   savedCell,
+  savedFormula,
   type CalculatedBy,
   type FixtureSheet,
   type SaveSession,
@@ -235,6 +236,84 @@ describe('the recalculation answer', () => {
         { column: 1, boolean: true, isFormula: true },
         { column: 2, number: 10, isFormula: true },
       ])
+    },
+    TIMEOUT,
+  )
+})
+
+describe('a new workbook, saved at once', () => {
+  const EMPTY: FixtureSheet[] = [['Sheet1', {}]]
+  /** Far below the 30 s a save gives up after: an ordinary save never comes near it. */
+  const SOON = 10_000
+
+  it(
+    'keeps the shifted formulas of a tiled paste, with their results',
+    async () => {
+      const book = await open(EMPTY, 'grid')
+      book.type('Sheet1', 'A1', 10)
+      book.type('Sheet1', 'C1', '=A1&"-x"')
+      // row 3's formula follows row 2's: the paste gives its id and no text
+      book.paste('Sheet1', {
+        A2: { v: 11 },
+        A3: { v: 12 },
+        C2: { f: '=A2&"-x"', si: 'pasted' },
+        C3: { si: 'pasted' },
+      })
+      const started = Date.now()
+      expect(await book.save()).toMatchObject({ ok: true })
+      expect(Date.now() - started).toBeLessThan(SOON)
+      const bytes = book.bytes()
+      expect(await savedFormula(bytes, 1, 'C2')).toBe('A2&"-x"')
+      expect(await savedFormula(bytes, 1, 'C3')).toBe('A3&"-x"')
+      expect(await savedCell(bytes, 1, 'C1')).toBe('str:10-x')
+      expect(await savedCell(bytes, 1, 'C2')).toBe('str:11-x')
+      expect(await savedCell(bytes, 1, 'C3')).toBe('str:12-x')
+      expect(book.messages.at(-1)).toBe(t('appSaved'))
+    },
+    TIMEOUT,
+  )
+
+  it.each<[string, (book: SaveSession) => unknown]>([
+    ['text without any formula', () => {}],
+    [
+      'an undone formula',
+      async (book) => {
+        book.type('Sheet1', 'C1', '=A1*2')
+        await book.runtime.univerAPI.undo()
+      },
+    ],
+    [
+      'an undone and redone formula',
+      async (book) => {
+        book.type('Sheet1', 'C1', '=A1*2')
+        await book.runtime.univerAPI.undo()
+        await book.runtime.univerAPI.redo()
+      },
+    ],
+    [
+      'a deleted formula',
+      (book) => {
+        book.type('Sheet1', 'C1', '=1+1')
+        book.type('Sheet1', 'C1', null)
+      },
+    ],
+    [
+      'a circular reference',
+      (book) => {
+        book.type('Sheet1', 'C1', '=D1+1')
+        book.type('Sheet1', 'D1', '=C1+1')
+      },
+    ],
+  ])(
+    'does not wait long after %s',
+    async (_what, edit) => {
+      const book = await open(EMPTY, 'grid')
+      book.type('Sheet1', 'A1', 10)
+      await edit(book)
+      const started = Date.now()
+      expect(await book.save()).toMatchObject({ ok: true })
+      expect(Date.now() - started).toBeLessThan(SOON)
+      expect(book.messages.at(-1)).toBe(t('appSaved'))
     },
     TIMEOUT,
   )
