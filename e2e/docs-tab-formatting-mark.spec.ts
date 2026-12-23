@@ -8,10 +8,11 @@ import { mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { launchShell, closeAndSaveVideo, waitForPageWithUrl } from './helpers'
-import { docxWith, para } from './docs-objects-fixture'
+import { buildDocx } from '../packages/docx-engine/tests/helpers/build-docx'
 
 const VIDEO_DIR = 'docs-tab-formatting-mark'
 
+const para = (t: string) => `<w:p><w:r><w:t>${t}</w:t></w:r></w:p>`
 const TAB = '<w:r><w:tab/></w:r>'
 const run = (t: string) => `<w:r><w:t xml:space="preserve">${t}</w:t></w:r>`
 const BODY =
@@ -22,8 +23,7 @@ const BODY =
   '<w:tbl><w:tblGrid><w:gridCol w:w="4000"/><w:gridCol w:w="4000"/></w:tblGrid><w:tr>' +
   `<w:tc><w:p>${run('Cell')}${TAB}${run('tabbed')}</w:p></w:tc>` +
   `<w:tc>${para('Plain cell')}</w:tc></w:tr></w:tbl>` +
-  para('Closing paragraph') +
-  '<w:sectPr><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="1440" w:right="1440" w:bottom="1440" w:left="1440" w:header="720" w:footer="720" w:gutter="0"/></w:sectPr>'
+  para('Closing paragraph')
 
 /** each tab's box and mark, and each paragraph's box, as laid out now */
 const tabLayout = (page: Page) =>
@@ -44,7 +44,7 @@ test('formatting marks draw an arrow on every tab without moving the text', asyn
   test.setTimeout(180_000)
   const dir = realpathSync(mkdtempSync(join(tmpdir(), 'genoffice-e2e-tabmark-')))
   const docPath = join(dir, 'tabs.docx')
-  writeFileSync(docPath, await docxWith(BODY))
+  writeFileSync(docPath, await buildDocx({ bodyXml: BODY }))
   const launched = await launchShell({
     onboardingSeen: true,
     videoDir: VIDEO_DIR,
