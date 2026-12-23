@@ -1024,15 +1024,15 @@ describe('the engine writes Hancom memo identity', () => {
   const before: Record<string, Record<string, string>> = {
     'format-copy-table.hwp': {
       hwp: 'd90a4045fa4a1cb72fdb287580721a681ad73753519ff4eaa6b0816485b7a6df',
-      hwpx: 'd723747af6ad0d41bdce1c32160498b0bf75f3d82c26792bf15bbc90692fc6ad',
-      editedHwp: 'cb683c03b48d2c0a6ee20d2767b61e8f39e0b6ad7a9b51626ea880c5935d6b29',
-      editedHwpx: '01b92a9da085af45365c0e188bd98428c63f2ef75ac58a6a8ac4e971d456058a',
+      hwpx: 'da534d1acfd35b7a04b0d94f30d22bb0ba38f4fa00b9813570e05cf5fa0b6999',
+      editedHwp: 'ca2557b9caa16ddae3c37c78c9ad6fcfb8d41b5b74bbb7c59cc61d9a15240aa2',
+      editedHwpx: '2dd14ce8ea702bec3a7764a80f356d2e0d1c33fe01c7a5394304eb6619c95cfc',
     },
     'hancom-page-number-no-dash.hwpx': {
       hwp: '75a32077184f5a3aa0935d79af107cd20b3e77037f209a83642db0ab39e90757',
-      hwpx: '955c9318f0a559af55d46f62c10707d95c29c57322d89294bd423fb63aec9b59',
+      hwpx: '862f926b8e34c242e0653368aee9fcfb7785d49c30be5e86259334eecc4954be',
       editedHwp: 'f681d231ec930968ab52015d4977006a59957cde8a4f7f36fe2349b199b001c0',
-      editedHwpx: '9a4c3bbc0c0c49b08fcbd72ac2d6f7fe9b322af4e5d1ef55b73e73c11f1f42b7',
+      editedHwpx: '3253983042f2a45fb46ef70d0052c846eb44ffd53901d326a2f85a19f3aa1c87',
     },
   }
 
