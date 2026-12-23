@@ -68,7 +68,7 @@ export const ar = {
   drivePickerWorking: 'جارٍ جلب الملفات…',
   driveTrainingTitle: 'قبل استخدام ملفات Drive مع الذكاء الاصطناعي',
   driveTrainingBody:
-    'لا تسمح Google بإرسال ملفات Drive إلى خدمة ذكاء اصطناعي تستخدمها لتدريب نماذجها. قد تستخدم الخطط الشخصية في Claude وChatGPT وCodex محادثاتك للتدريب ما لم توقف ذلك: في Claude من الإعدادات → الخصوصية، وفي ChatGPT من الإعدادات → عناصر التحكم في البيانات → “Improve the model for everyone”. لا يدرّب مزوّدو مفاتيح API نماذجهم على بيانات API افتراضيًا. لا تُعطى ملفات Drive أبدًا لاتصالات الذكاء الاصطناعي المجانية.',
+    'لا تسمح Google بإرسال ملفات Drive إلى خدمة ذكاء اصطناعي تستخدمها لتدريب نماذجها. قد تستخدم الخطط الشخصية في Claude وChatGPT وCodex وAntigravity محادثاتك للتدريب ما لم توقف ذلك: في Claude من الإعدادات → الخصوصية، وفي ChatGPT من الإعدادات → عناصر التحكم في البيانات → “Improve the model for everyone”، وفي Antigravity من Settings → Account → “Enable Telemetry”. لا يدرّب مزوّدو مفاتيح API نماذجهم على بيانات API افتراضيًا. لا تُعطى ملفات Drive أبدًا لاتصالات الذكاء الاصطناعي المجانية.',
   driveTrainingAck: 'أوقفت تدريب النماذج في حسابات الذكاء الاصطناعي التي أستخدمها مع ملفات Drive',
   driveFailTraining: 'حدّد أولًا عنصر تدريب النماذج أعلاه.',
 } satisfies Record<keyof typeof zh, string>

@@ -70,7 +70,7 @@ export const nl = {
   drivePickerWorking: 'Bestanden ophalen…',
   driveTrainingTitle: 'Voordat je Drive-bestanden met AI gebruikt',
   driveTrainingBody:
-    'Google staat niet toe dat Drive-bestanden naar een AI-dienst gaan die ze gebruikt om zijn modellen te trainen. Persoonlijke abonnementen van Claude, ChatGPT en Codex kunnen je chats gebruiken voor training, tenzij je dat uitzet: in Claude onder Instellingen → Privacy, in ChatGPT onder Instellingen → Gegevensbeheer → “Improve the model for everyone”. Aanbieders met een API-sleutel trainen standaard niet op API-gegevens. Gratis AI-verbindingen krijgen nooit Drive-bestanden.',
+    'Google staat niet toe dat Drive-bestanden naar een AI-dienst gaan die ze gebruikt om zijn modellen te trainen. Persoonlijke abonnementen van Claude, ChatGPT, Codex en Antigravity kunnen je chats gebruiken voor training, tenzij je dat uitzet: in Claude onder Instellingen → Privacy, in ChatGPT onder Instellingen → Gegevensbeheer → “Improve the model for everyone”, in Antigravity onder Settings → Account → “Enable Telemetry”. Aanbieders met een API-sleutel trainen standaard niet op API-gegevens. Gratis AI-verbindingen krijgen nooit Drive-bestanden.',
   driveTrainingAck: 'Modeltraining staat uit in de AI-accounts die ik met Drive-bestanden gebruik',
   driveFailTraining: 'Vink eerst hierboven het item over modeltraining aan.',
 } satisfies Record<keyof typeof zh, string>

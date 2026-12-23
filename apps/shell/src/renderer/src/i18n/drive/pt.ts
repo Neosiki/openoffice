@@ -71,7 +71,7 @@ export const pt = {
   drivePickerWorking: 'Buscando arquivos…',
   driveTrainingTitle: 'Antes de usar arquivos do Drive com IA',
   driveTrainingBody:
-    'O Google não permite que arquivos do Drive vão para um serviço de IA que os use para treinar seus modelos. Os planos pessoais do Claude, ChatGPT e Codex podem usar suas conversas para treinamento, a menos que você desative isso: no Claude, em Configurações → Privacidade; no ChatGPT, em Configurações → Controles de dados → “Melhorar o modelo para todos”. Provedores com chave de API não treinam com dados da API por padrão. Conexões de IA gratuitas nunca recebem arquivos do Drive.',
+    'O Google não permite que arquivos do Drive vão para um serviço de IA que os use para treinar seus modelos. Os planos pessoais do Claude, ChatGPT, Codex e Antigravity podem usar suas conversas para treinamento, a menos que você desative isso: no Claude, em Configurações → Privacidade; no ChatGPT, em Configurações → Controles de dados → “Melhorar o modelo para todos”; no Antigravity, em Settings → Account → “Enable Telemetry”. Provedores com chave de API não treinam com dados da API por padrão. Conexões de IA gratuitas nunca recebem arquivos do Drive.',
   driveTrainingAck:
     'O treinamento de modelos está desativado nas contas de IA que uso com arquivos do Drive',
   driveFailTraining: 'Primeiro marque o item sobre treinamento de modelos acima.',

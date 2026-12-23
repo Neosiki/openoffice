@@ -68,7 +68,7 @@ export const tr = {
   drivePickerWorking: 'Dosyalar alınıyor…',
   driveTrainingTitle: 'Drive dosyalarını AI ile kullanmadan önce',
   driveTrainingBody:
-    'Google, Drive dosyalarının bunları modellerini eğitmek için kullanan bir AI hizmetine gitmesine izin vermez. Kişisel Claude, ChatGPT ve Codex planları, siz kapatmadığınız sürece sohbetlerinizi eğitim için kullanabilir: Claude’da Ayarlar → Gizlilik bölümünden, ChatGPT’de Ayarlar → Veri kontrolleri → “Modeli herkes için geliştir” bölümünden. API anahtarı sağlayıcıları varsayılan olarak API verileriyle eğitim yapmaz. Ücretsiz AI bağlantılarına hiçbir zaman Drive dosyası verilmez.',
+    'Google, Drive dosyalarının bunları modellerini eğitmek için kullanan bir AI hizmetine gitmesine izin vermez. Kişisel Claude, ChatGPT, Codex ve Antigravity planları, siz kapatmadığınız sürece sohbetlerinizi eğitim için kullanabilir: Claude’da Ayarlar → Gizlilik bölümünden, ChatGPT’de Ayarlar → Veri kontrolleri → “Modeli herkes için geliştir” bölümünden, Antigravity’de Settings → Account → “Enable Telemetry” bölümünden. API anahtarı sağlayıcıları varsayılan olarak API verileriyle eğitim yapmaz. Ücretsiz AI bağlantılarına hiçbir zaman Drive dosyası verilmez.',
   driveTrainingAck: 'Drive dosyalarıyla kullandığım AI hesaplarında model eğitimi kapalı',
   driveFailTraining: 'Önce yukarıdaki model eğitimiyle ilgili öğeyi işaretleyin.',
 } satisfies Record<keyof typeof zh, string>

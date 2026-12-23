@@ -8,6 +8,7 @@
 2. 阅读 **在 AI 中使用云端硬盘文件之前** 的说明，在与云端硬盘文件一起使用的 AI 账号中关闭模型训练，然后勾选该项。
    - Claude：在 Claude 的 **设置 ▸ 隐私** 中关闭模型训练。
    - ChatGPT 和 Codex：在 ChatGPT 的 **设置 ▸ 数据控制** 中关闭 **为所有人改进模型**。
+   - Antigravity：在 Antigravity 应用的 **Settings ▸ Account** 中关闭 **Enable Telemetry**。在 Antigravity CLI 中输入 `/config`，关闭同一项。只有开启该项才能使用的模型，请不要与云端硬盘文件一起使用。
    - API 密钥提供方默认不会用 API 数据进行训练。
    - 不会向免费 AI 连接（OpenRouter 免费模型、Gemini）发送云端硬盘文件。
 3. 点击 **连接 Google 云端硬盘**。浏览器会打开 Google 登录页面。登录并允许访问。

@@ -68,7 +68,7 @@ export const vi = {
   drivePickerWorking: 'Đang lấy tệp…',
   driveTrainingTitle: 'Trước khi dùng tệp Drive với AI',
   driveTrainingBody:
-    'Google không cho phép gửi tệp Drive đến dịch vụ AI dùng chúng để huấn luyện mô hình. Gói cá nhân của Claude, ChatGPT và Codex có thể dùng cuộc trò chuyện của bạn để huấn luyện nếu bạn không tắt: trong Claude ở Cài đặt → Quyền riêng tư, trong ChatGPT ở Cài đặt → Kiểm soát dữ liệu → “Improve the model for everyone”. Nhà cung cấp dùng khóa API mặc định không huấn luyện trên dữ liệu API. Kết nối AI miễn phí không bao giờ được nhận tệp Drive.',
+    'Google không cho phép gửi tệp Drive đến dịch vụ AI dùng chúng để huấn luyện mô hình. Gói cá nhân của Claude, ChatGPT, Codex và Antigravity có thể dùng cuộc trò chuyện của bạn để huấn luyện nếu bạn không tắt: trong Claude ở Cài đặt → Quyền riêng tư, trong ChatGPT ở Cài đặt → Kiểm soát dữ liệu → “Improve the model for everyone”, trong Antigravity ở Settings → Account → “Enable Telemetry”. Nhà cung cấp dùng khóa API mặc định không huấn luyện trên dữ liệu API. Kết nối AI miễn phí không bao giờ được nhận tệp Drive.',
   driveTrainingAck: 'Tôi đã tắt huấn luyện mô hình trong các tài khoản AI dùng với tệp Drive',
   driveFailTraining: 'Hãy đánh dấu mục về huấn luyện mô hình ở trên trước.',
 } satisfies Record<keyof typeof zh, string>

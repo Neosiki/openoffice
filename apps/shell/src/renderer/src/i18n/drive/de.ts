@@ -75,7 +75,7 @@ export const de = {
   drivePickerWorking: 'Dateien werden abgerufen…',
   driveTrainingTitle: 'Bevor Sie Drive-Dateien mit KI verwenden',
   driveTrainingBody:
-    'Google erlaubt nicht, dass Drive-Dateien an einen KI-Dienst gehen, der damit seine Modelle trainiert. Private Claude-, ChatGPT- und Codex-Tarife können Ihre Chats zum Training verwenden, wenn Sie das nicht ausschalten: in Claude unter Einstellungen → Datenschutz, in ChatGPT unter Einstellungen → Datenkontrollen → „Das Modell für alle verbessern“. Anbieter mit API-Schlüssel trainieren standardmäßig nicht mit API-Daten. Kostenlose KI-Verbindungen erhalten nie Drive-Dateien.',
+    'Google erlaubt nicht, dass Drive-Dateien an einen KI-Dienst gehen, der damit seine Modelle trainiert. Private Claude-, ChatGPT-, Codex- und Antigravity-Tarife können Ihre Chats zum Training verwenden, wenn Sie das nicht ausschalten: in Claude unter Einstellungen → Datenschutz, in ChatGPT unter Einstellungen → Datenkontrollen → „Das Modell für alle verbessern“, in Antigravity unter Settings → Account → „Enable Telemetry“. Anbieter mit API-Schlüssel trainieren standardmäßig nicht mit API-Daten. Kostenlose KI-Verbindungen erhalten nie Drive-Dateien.',
   driveTrainingAck:
     'Das Modelltraining ist in den KI-Konten, die ich mit Drive-Dateien nutze, ausgeschaltet',
   driveFailTraining: 'Haken Sie zuerst oben den Punkt zum Modelltraining an.',

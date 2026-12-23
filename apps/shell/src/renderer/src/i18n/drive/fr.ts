@@ -70,7 +70,7 @@ export const fr = {
   drivePickerWorking: 'Récupération des fichiers…',
   driveTrainingTitle: 'Avant d’utiliser des fichiers Drive avec l’IA',
   driveTrainingBody:
-    'Google n’autorise pas l’envoi de fichiers Drive à un service d’IA qui s’en sert pour entraîner ses modèles. Les abonnements personnels Claude, ChatGPT et Codex peuvent utiliser vos conversations pour l’entraînement si vous ne le désactivez pas : dans Claude, sous Paramètres → Confidentialité ; dans ChatGPT, sous Paramètres → Gestion des données → « Améliorer le modèle pour tous ». Les fournisseurs à clé API n’entraînent pas leurs modèles sur les données de l’API par défaut. Les connexions d’IA gratuites ne reçoivent jamais de fichiers Drive.',
+    'Google n’autorise pas l’envoi de fichiers Drive à un service d’IA qui s’en sert pour entraîner ses modèles. Les abonnements personnels Claude, ChatGPT, Codex et Antigravity peuvent utiliser vos conversations pour l’entraînement si vous ne le désactivez pas : dans Claude, sous Paramètres → Confidentialité ; dans ChatGPT, sous Paramètres → Gestion des données → « Améliorer le modèle pour tous » ; dans Antigravity, sous Settings → Account → « Enable Telemetry ». Les fournisseurs à clé API n’entraînent pas leurs modèles sur les données de l’API par défaut. Les connexions d’IA gratuites ne reçoivent jamais de fichiers Drive.',
   driveTrainingAck:
     'L’entraînement des modèles est désactivé dans les comptes d’IA que j’utilise avec des fichiers Drive',
   driveFailTraining: 'Cochez d’abord l’élément sur l’entraînement des modèles ci-dessus.',

@@ -41,3 +41,13 @@
 - 앱이 만든 드라이브 고르기 창과 그 미리 불러오기(preload)·화면이 사라졌다.
 - 결정 0033의 연결·저장·충돌 처리·토큰 보관·AI 도구의 읽기 전용과 바깥 도구 차단은 그대로다.
 - 남은 틈: 드라이브에서 연 문서를 무료 연결로 고치는 일은 막지 않는다. 편집기의 보내기 경로는 문서가 드라이브에서 왔는지 모른다. `docs/tracking/findings.md`에 적었다.
+
+## 덧붙임 (2026-12-23): Antigravity의 끄는 자리
+
+구독 제공자에 Antigravity가 든 뒤(결정 0170)에도 안내에는 Claude·ChatGPT·Codex만 있었다. 안내, 도움말, `PRIVACY.md`에 Antigravity를 더했다. Google 문서로 확인한 것은 다음과 같다(2026-12-23에 읽음).
+
+- 앱: Settings → Account의 "Enable Telemetry". 켜져 있으면 주고받은 내용을 모아 Antigravity와 그것을 뒷받침하는 모델의 평가·개발·개선에 쓴다(`antigravity.google/docs/settings`).
+- CLI: `/config`의 "Enable Telemetry". 선택은 설정 파일이 아니라 계정에 저장되고, 업무용 계정에서는 늘 꺼져 있다(같은 문서의 CLI 탭).
+- 끄더라도 서비스 제공, 의견 처리, 안전 유지에는 계속 쓴다. 일부 외부 모델은 이 항목을 켜야 쓸 수 있다(`antigravity.google/terms`).
+
+메뉴 이름은 Google 문서에 있는 영어 그대로 적는다. 확인 문구와 `driveTrainingAck`는 바꾸지 않았다. 문구가 처음부터 "드라이브 파일과 함께 쓰는 AI 계정" 전부를 가리켜 뜻이 그대로이기 때문이다.

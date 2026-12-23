@@ -8,6 +8,7 @@ Seçtiğiniz Drive dosyalarını GenOffice içinde açıp düzenlemek için Goog
 2. **Drive dosyalarını AI ile kullanmadan önce** bölümünü okuyun, Drive dosyalarıyla kullandığınız AI hesaplarında model eğitimini kapatın, sonra o öğeyi işaretleyin.
    - Claude: Claude’un **Ayarlar ▸ Gizlilik** bölümünde model eğitimini kapatın.
    - ChatGPT ve Codex: ChatGPT’nin **Ayarlar ▸ Veri kontrolleri** bölümünde **Modeli herkes için geliştir** seçeneğini kapatın.
+   - Antigravity: Antigravity uygulamasının **Settings ▸ Account** bölümünde **Enable Telemetry** seçeneğini kapatın. Antigravity CLI’da `/config` yazıp aynı seçeneği kapatın. Yalnızca bu seçenek açıkken çalışan modelleri Drive dosyalarıyla kullanmayın.
    - API anahtarı sağlayıcıları API verilerini varsayılan olarak eğitim için kullanmaz.
    - Ücretsiz AI bağlantılarına (OpenRouter ücretsiz modelleri, Gemini) hiçbir zaman Drive dosyası verilmez.
 3. **Google Drive’a bağlan** düğmesine basın. Tarayıcınızda Google’ın oturum açma sayfası açılır. Oturum açın ve erişime izin verin.

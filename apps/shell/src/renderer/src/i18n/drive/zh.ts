@@ -60,7 +60,7 @@ export const zh = {
   drivePickerWorking: '正在获取文件…',
   driveTrainingTitle: '在 AI 中使用云端硬盘文件之前',
   driveTrainingBody:
-    'Google 不允许将云端硬盘文件发送给会用这些文件训练模型的 AI 服务。Claude、ChatGPT 和 Codex 的个人套餐如果不关闭相关设置，可能会将你的对话用于训练：在 Claude 中前往 设置 → 隐私，在 ChatGPT 中前往 设置 → 数据控制 → “为所有人改进模型”。API 密钥提供方默认不会用 API 数据进行训练。不会向免费 AI 连接发送云端硬盘文件。',
+    'Google 不允许将云端硬盘文件发送给会用这些文件训练模型的 AI 服务。Claude、ChatGPT、Codex 和 Antigravity 的个人套餐如果不关闭相关设置，可能会将你的对话用于训练：在 Claude 中前往 设置 → 隐私，在 ChatGPT 中前往 设置 → 数据控制 → “为所有人改进模型”，在 Antigravity 中前往 Settings → Account → “Enable Telemetry”。API 密钥提供方默认不会用 API 数据进行训练。不会向免费 AI 连接发送云端硬盘文件。',
   driveTrainingAck: '我已在与云端硬盘文件一起使用的 AI 账号中关闭模型训练',
   driveFailTraining: '请先勾选上方关于模型训练的项目。',
 }
