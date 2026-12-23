@@ -984,6 +984,8 @@ function blockAttrs(
   // never snaps, including the line="0" opt-out form), multiples scale
   if ((lineRule === 'exact' && lineRawTwips) || lineRule === 'atLeast') {
     classes.push('doc-lh-fixed')
+    // an exact rule is a hard line pitch: no run may grow it (styles.css)
+    if (lineRule === 'exact') classes.push('doc-lh-exact')
     attrs['class'] = classes.join(' ')
   } else {
     const mult =
@@ -2709,7 +2711,13 @@ const STRAY_LINE_PROPS = new Set([
   '--doc-grid-pitch',
   'font-size',
 ])
-const STRAY_LINE_CLASSES = new Set(['doc-lh-fixed', 'doc-nosnap', 'sp-auto-b', 'sp-auto-a'])
+const STRAY_LINE_CLASSES = new Set([
+  'doc-lh-fixed',
+  'doc-lh-exact',
+  'doc-nosnap',
+  'sp-auto-b',
+  'sp-auto-a',
+])
 
 function strayLineCss(spec: DomSpec, strayAttrs: Record<string, string>): string {
   const attrs = spec[1] as Record<string, string>
@@ -7199,6 +7207,7 @@ export const TextboxParagraph = Node.create({
     if (node.content.size === 0 && !marker) classes.push('doc-textbox-para-empty')
     if ((lineRule === 'exact' && lineRawTwips) || lineRule === 'atLeast')
       classes.push('doc-lh-fixed')
+    if (lineRule === 'exact' && lineRawTwips) classes.push('doc-lh-exact')
     if (node.attrs.snapToGrid === false) classes.push('doc-nosnap')
     const attrs: Record<string, string> = { class: classes.join(' ') }
     if (node.attrs.styleId) attrs['data-style'] = String(node.attrs.styleId)

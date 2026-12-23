@@ -30,6 +30,7 @@ import type {
   PPrDirty,
 } from './types'
 import { escapeXmlText, escapeXmlAttr } from './xml-utils'
+import { schemeClrWithAlpha } from './scheme-color'
 import { hasRedactExtIn, redactExtXml, syncRedactExt } from './redaction-xml'
 
 type BulletModel = NonNullable<Paragraph['bullet']>
@@ -435,7 +436,7 @@ function patchRunProps(runXml: string, run: TextRun): string {
     // lumMod/alpha modifiers stays linked to the theme); colorInherited = the rPr has
     // no solidFill at all → same deal, don't bake the resolved color in
     if (run.color && !run.colorFollowsTheme && !run.colorInherited) {
-      runXml = patchRunColor(runXml, run.color)
+      runXml = patchRunColor(runXml, run.color, run.colorNodeXml)
     }
     // Font: patch/inject <a:latin>/<a:ea> only when the user actually changed it.
     // latinFont/eaFont/fontImplicit present = font untouched → keep original bytes
@@ -725,9 +726,13 @@ function patchRunFont(runXml: string, family: string): string {
   return out.slice(0, at) + block + out.slice(at)
 }
 
-function patchRunColor(runXml: string, color: string): string {
+function patchRunColor(runXml: string, color: string, nodeXml?: string): string {
   const hex = hex6(color)
-  const fill = `<a:solidFill><a:srgbClr val="${hex}"/></a:solidFill>`
+  // A theme pick replaces the fill with its schemeClr node, keeping the alpha of an existing solid run colour.
+  const linked = nodeXml?.startsWith('<a:schemeClr') ? nodeXml : undefined
+  const fill = linked
+    ? `<a:solidFill>${linked}</a:solidFill>`
+    : `<a:solidFill><a:srgbClr val="${hex}"/></a:solidFill>`
   const rPr = ownRPr(runXml)
   if (!rPr) return runXml
   if (rPr.selfClosing) {
@@ -741,9 +746,12 @@ function patchRunColor(runXml: string, color: string): string {
   if (existing) {
     const existingXml = runXml.slice(existing.start, existing.end)
     // solidFill/srgbClr keeps its modifiers (alpha…) and only changes val
-    const patched = /^<a:solidFill>\s*<a:srgbClr\b/.test(existingXml)
-      ? existingXml.replace(/(<a:srgbClr\b[^>]*?\bval=")[^"]*(")/, `$1${hex}$2`)
-      : fill
+    const patched =
+      !linked && /^<a:solidFill>\s*<a:srgbClr\b/.test(existingXml)
+        ? existingXml.replace(/(<a:srgbClr\b[^>]*?\bval=")[^"]*(")/, `$1${hex}$2`)
+        : linked
+          ? `<a:solidFill>${schemeClrWithAlpha(linked, existing.name === 'a:solidFill' ? /<a:alpha\b[^>]*\/>/.exec(existingXml)?.[0] : undefined)}</a:solidFill>`
+          : fill
     return runXml.slice(0, existing.start) + patched + runXml.slice(existing.end)
   }
   const at = children.find((c) => c.name === 'a:ln')?.end ?? innerStart
@@ -1131,7 +1139,8 @@ export interface GradientFillPatch {
   fillTo?: { l: number; t: number; r: number; b: number }
 }
 
-export type FillPatch = 'none' | string | GradientFillPatch | { rawFillXml: string }
+export type FillPatch =
+  'none' | string | GradientFillPatch | { rawFillXml: string } | { schemeClrXml: string }
 
 function gsLstXml(stops: GradientFillPatch['stops']): string {
   // srgbClrXml keeps an #RRGGBBAA stop's alpha as <a:alpha>
@@ -1160,6 +1169,9 @@ function gradPathKind(patch: GradientFillPatch): 'circle' | 'rect' | 'shape' | u
 
 function buildFillXml(fill: FillPatch): string {
   if (typeof fill === 'object' && 'rawFillXml' in fill) return fill.rawFillXml
+  if (typeof fill === 'object' && 'schemeClrXml' in fill) {
+    return `<a:solidFill>${fill.schemeClrXml}</a:solidFill>`
+  }
   if (typeof fill === 'object') {
     const kind = gradPathKind(fill)
     return `<a:gradFill rotWithShape="1">${gsLstXml(fill.stops)}${
@@ -1184,10 +1196,16 @@ function patchFillNodeXml(existingXml: string, existingName: string, fill: FillP
     // An 8-digit color carries an explicit alpha (FF = explicitly opaque); a 6-digit
     // color is a plain color change and keeps the original alpha.
     if (fill.replace(/^#/, '').length >= 8) return `<a:solidFill>${srgbClrXml(fill)}</a:solidFill>`
-    const alpha = /<a:alpha\s[^>]*\/>/.exec(existingXml)?.[0]
+    const alpha = /<a:alpha\b[^>]*\/>/.exec(existingXml)?.[0]
     return alpha
       ? `<a:solidFill><a:srgbClr val="${hex6(fill)}">${alpha}</a:srgbClr></a:solidFill>`
       : `<a:solidFill><a:srgbClr val="${hex6(fill)}"/></a:solidFill>`
+  }
+  if (typeof fill === 'object' && 'schemeClrXml' in fill) {
+    // A theme pick on a solid fill keeps its transparency, as a hex pick does
+    const alpha =
+      existingName === 'a:solidFill' ? /<a:alpha\b[^>]*\/>/.exec(existingXml)?.[0] : undefined
+    return `<a:solidFill>${schemeClrWithAlpha(fill.schemeClrXml, alpha)}</a:solidFill>`
   }
   if (typeof fill === 'object' && !('rawFillXml' in fill) && existingName === 'a:gradFill') {
     return patchGradFillXml(existingXml, fill)

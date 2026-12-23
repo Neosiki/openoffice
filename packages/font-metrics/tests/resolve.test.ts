@@ -151,6 +151,8 @@ describe('lineFactorOf', () => {
     expect(lineFactorOf(data.faces['malgun gothic'])).toBe(1.7291)
     expect(lineFactorOf(data.faces.simsun)).toBe(1.3)
     expect(lineFactorOf(data.faces['ms gothic'])).toBe(1.3)
+    // a Latin face keeps the font's own precision: 1.1499 lays a 12pt double line half a Blink unit short
+    expect(lineFactorOf({ ...data.faces.calibri, hheaTotal: 2355 / 2048 })).toBe(2355 / 2048)
   })
 })
 

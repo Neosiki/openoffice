@@ -35,6 +35,7 @@ import {
   type ParagraphFormatPatch,
   type TextBody,
   type TextElement,
+  resolveSchemePick,
 } from '@genoffice/pptx-engine'
 import type { EditParagraph } from '../types'
 import {
@@ -49,6 +50,7 @@ import {
   register,
   requireFinite,
   requireHexColor,
+  requireSchemeColor,
   requireLinkTarget,
   resolveElement,
   resolveGroup,
@@ -284,10 +286,19 @@ register({
     }
     const font = op.font as {
       color?: unknown
+      colorScheme?: unknown
       fontSizePt?: unknown
       fontSizeStep?: unknown
       highlight?: unknown
       letterSpacingPt?: unknown
+    }
+    if (font.colorScheme !== undefined) {
+      requireSchemeColor(font.colorScheme, 'setFont', 'font.colorScheme')
+      if (font.color !== undefined) {
+        throw new GuidedError(
+          'op "setFont": pass "font.color" or "font.colorScheme", not both; a theme color\'s shade is worked out from the slide\'s theme.',
+        )
+      }
     }
     if (font.color !== undefined) requireHexColor(font.color, 'setFont', 'font.color')
     if (font.highlight != null) requireHexColor(font.highlight, 'setFont', 'font.highlight')
@@ -328,7 +339,19 @@ register({
     resolveElement(ctx, op)
   },
   apply(op, ctx): OpRecord {
-    const { fontSizeStep, ...font } = op.font as ElementFontPatch & { fontSizeStep?: FontSizeStep }
+    const { fontSizeStep, ...picked } = op.font as ElementFontPatch & {
+      fontSizeStep?: FontSizeStep
+    }
+    const font: ElementFontPatch = picked.colorScheme
+      ? {
+          ...picked,
+          color: resolveSchemePick(
+            ctx.opened.archive,
+            resolveSlide(ctx, op).slide,
+            picked.colorScheme,
+          ),
+        }
+      : picked
     const sizeMap = fontSizeStep
       ? (pt: number | undefined) => applyFontSizeStep(pt ?? DEFAULT_FONT_SIZE_PT, fontSizeStep)
       : undefined

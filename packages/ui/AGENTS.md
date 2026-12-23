@@ -84,6 +84,7 @@
 - 문자열은 `createI18n`을 거치므로 사전 안의 `GenOffice`는 출력에서 제품명으로 바뀐다. 사전은 원본의 표기를 유지한다.
 - CSS는 컴포넌트가 스스로 import한다(`ai-subscription.css`, `ai-usage.css`). 새 클래스는 `ai-sub-` 접두사를 쓴다. 에디터가 따로 import해야 하는 CSS는 `package.json`의 `exports`에 올린 것뿐이다.
 - 브랜드 로고는 두 테마에서 공식 색을 유지한다(크롬이 아니라 브랜드 자산). 단색 로고는 `currentColor`를 써서 어두운 테마에서 읽히게 한다.
+- `Markdown`은 답 안의 LaTeX 수식(`$…$`, `\(…\)`, `$$…$$`, `\[…\]`)을 KaTeX로 그린다(원본 #3257). KaTeX가 거절하거나 아직 닫히지 않은 수식은 쓴 글자 그대로 남고, 값(`$5 and $10`)과 셸 변수는 수식으로 보지 않는다. KaTeX 스타일은 이 부품이 가져오므로, 이 패키지를 esbuild로 직접 묶는 시험은 `.woff`·`.woff2`·`.ttf` loader가 필요하다. 시험: `tests/markdown-math.test.ts`.
 
 ## 로컬 AI (결정 0067)
 

@@ -50,6 +50,7 @@ import {
   type SlideTransitionKind,
   type StrokePatch,
 } from './generate'
+import { schemeClrNodeXml, type SchemeColorSpec } from './scheme-color'
 import {
   buildTableXml,
   nextCNvPrId,
@@ -64,7 +65,8 @@ import { elementSpid } from './animation'
 import { stripStaleEmbeddedFonts } from './embedded-fonts'
 import { pruneDanglingContentTypeOverrides } from './resource-cleanup'
 import { ensureCreationId, matchesElementRef } from './identity'
-import { listMasterParts, parseMasterPart } from './master-edit'
+import { isMasterPartPath, listMasterParts, parseMasterPart, partTheme } from './master-edit'
+import { resolveColorNode } from './color'
 import type {
   Paragraph,
   TextRun,
@@ -84,7 +86,13 @@ import type {
 } from './types'
 import { patchTableStyleXml, ensureTableStyleXml, type TableStyleEdit } from './table-edit'
 import {
+  CHART_REL_TYPE,
   buildChartSpaceXml,
+  cloneChartPart,
+  cloneSlideChartParts,
+  isChartRelType,
+  relTarget,
+  retargetRelationshipTarget,
   writeChartWorkbook,
   type NewChartKind,
   type NewChartOptions,
@@ -99,6 +107,7 @@ import {
   materializeSlideBundle,
   type SlideBundle,
 } from './slide-transfer'
+import { appendRelationship } from './notes'
 import { moveSlide } from './sections'
 import { MODEL3D_REL_TYPE, syncModel3dFrame } from './model3d'
 import { cleanupSupersededSlideResources, removePartWithOwnedResources } from './resource-cleanup'
@@ -182,6 +191,12 @@ export {
   type SlideTransitionKind,
   type StrokePatch,
 } from './generate'
+export {
+  LINKABLE_SCHEME_SLOTS,
+  schemeClrNodeXml,
+  schemeFillXml,
+  type SchemeColorSpec,
+} from './scheme-color'
 export {
   addElement,
   addPicture,
@@ -1138,6 +1153,18 @@ export function setSlideBgGraphicsHidden(opened: OpenedPptx, slide: Slide, hidde
   else delete slide.decorations
 }
 
+/** The theme a slide's colours resolve against, with its colour map in place. */
+function slideOwnTheme(archive: PackageArchive, slidePath: string): Theme | undefined {
+  const chain = archive.resolveSlideChain(slidePath)
+  const themeXml = chain.themePath ? archive.readText(chain.themePath) : null
+  if (!themeXml) return undefined
+  const read = (path: string | undefined) =>
+    (path ? archive.readText(path) : undefined) ?? undefined
+  const theme = slideTheme(archive, slidePath, parseTheme(themeXml))
+  theme.clrMap = parseClrMap(read(chain.masterPath), read(chain.layoutPath), read(slidePath))
+  return theme
+}
+
 /** Layout/master inheritance bundle for one slide (theme + placeholder maps + part media rels). */
 function slideInheritanceCtx(archive: PackageArchive, slidePath: string) {
   const chain = archive.resolveSlideChain(slidePath)
@@ -1673,6 +1700,38 @@ export function setElementEffects(slide: Slide, elementId: string, patch: Effect
   return true
 }
 
+/** A theme-linked solid fill: written as a schemeClr node, shown as the slide's theme resolves it. */
+export type SchemeFillPatch = SchemeColorSpec
+
+/** The #RRGGBB a theme pick shows on this slide: its slot through the colour map, then the shade. */
+export function resolveSchemePick(
+  archive: PackageArchive,
+  slide: Slide,
+  spec: SchemeColorSpec,
+): string {
+  schemeClrNodeXml(spec)
+  const theme = isMasterPartPath(slide.path)
+    ? partTheme(archive, slide.path)
+    : slideOwnTheme(archive, slide.path)
+  const mod = (v: number | undefined) => (v === undefined ? undefined : { '@_val': String(v) })
+  const hex = resolveColorNode(
+    {
+      'a:schemeClr': {
+        '@_val': spec.scheme,
+        'a:lumMod': mod(spec.lumMod),
+        'a:lumOff': mod(spec.lumOff),
+      },
+    },
+    theme,
+  )
+  if (!hex) throw new Error(`the theme of this slide has no colour for "${spec.scheme}"`)
+  return hex.slice(0, 7).toUpperCase()
+}
+
+export function isSchemeFillPatch(fill: unknown): fill is SchemeFillPatch {
+  return typeof fill === 'object' && fill !== null && 'scheme' in fill
+}
+
 /**
  * Shape fill (top-level or one-level group child). The XML patch is baked into
  * the owning fragment so a dropped picture fill can immediately release its
@@ -1682,7 +1741,7 @@ export function setElementFill(
   opened: OpenedPptx,
   slide: Slide,
   elementId: string,
-  fill: string | GradientFillPatch,
+  fill: string | GradientFillPatch | SchemeFillPatch,
   opts: { groupId?: string } = {},
 ): boolean {
   let grp: GroupElement | undefined
@@ -1702,8 +1761,16 @@ export function setElementFill(
     if (!el || (el.type !== 'text' && el.type !== 'shape')) return false
   }
 
-  const model =
-    typeof fill === 'string'
+  // A theme-linked pick writes a schemeClr (refused up front when the slot or a
+  // modifier is out of range); every other pick writes what it always did.
+  const patch: FillPatch = isSchemeFillPatch(fill) ? { schemeClrXml: schemeClrNodeXml(fill) } : fill
+  const prev = ((child ?? el) as TextElement | undefined)?.fill
+  // the written node keeps the alpha of a solid fill it replaces, so the model does too
+  const keptAlpha =
+    prev?.type === 'solid' && /^#[0-9a-f]{8}$/i.test(prev.color) ? prev.color.slice(7) : ''
+  const model = isSchemeFillPatch(fill)
+    ? { type: 'solid' as const, color: resolveSchemePick(opened.archive, slide, fill) + keptAlpha }
+    : typeof fill === 'string'
       ? fill === 'none'
         ? { type: 'none' as const }
         : { type: 'solid' as const, color: fill }
@@ -1719,13 +1786,13 @@ export function setElementFill(
         })()
   const previousXml = patchSlideXml(slide)
   if (grp && child) {
-    if (!patchGroupChildXml(grp, child, (xml) => patchElementFill(xml, fill))) return false
+    if (!patchGroupChildXml(grp, child, (xml) => patchElementFill(xml, patch))) return false
     ;(child as TextElement).fill = model
   } else if (el) {
     el.anchor.originalXml = patchAnchorXml(
       el,
       patchedElementXml(el),
-      (x) => patchElementFill(x, fill),
+      (x) => patchElementFill(x, patch),
       true,
     )
     ;(el as TextElement).fill = model
@@ -2045,6 +2112,8 @@ export function duplicateSlide(
     const cleaned = srcRels.replace(/<Relationship\s[^>]*\/notesSlide"[^>]*\/>/g, '')
     archive.entries.set(relsPathFor(newPath), Buffer.from(cleaned, 'utf8'))
   }
+  // charts and their embedded workbooks are edited in place: the copy gets parts of its own
+  cloneSlideChartParts(archive, newPath)
 
   const slide = registerNewSlide(opened, sourceIndex, newPath)
   if (!slide) return null
@@ -3037,20 +3106,8 @@ export function editChartElement(
 
   // Find the chart part path (looked up from the slide rels)
   const { archive } = opened
-  const relsPath = relsPathFor(slide.path)
-  const rels = archive.readText(relsPath)
-  if (!rels) return false
-
-  // Find the r:id in originalXml
-  const rIdInFrame = /r:id=["']([^"']+)["']/.exec(el.anchor.originalXml)
-  if (!rIdInFrame) return false
-  const rId = rIdInFrame[1]!
-
-  // Find the chart part path in the rels
-  const relRe = new RegExp(`Id=["']${escapeRegex(rId)}["'][^>]*Target=["']([^"']+)["']`)
-  const relMatch = relRe.exec(rels)
-  if (!relMatch) return false
-  const chartPath = resolveTarget(slide.path, relMatch[1]!)
+  const chartPath = ensureOwnedChartPart(opened, slide, chartEl)
+  if (!chartPath) return false
 
   // Read existing chart data (used to fill unspecified fields)
   const existing = chartEl.chart
@@ -3234,6 +3291,68 @@ function escapeRegex(s: string): string {
   return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 }
 
+/** The chart part a chart frame on `slide` points at */
+function chartPartPath(opened: OpenedPptx, slide: Slide, frameXml: string): string | undefined {
+  const rels = opened.archive.readText(relsPathFor(slide.path))
+  const rId = /r:id=["']([^"']+)["']/.exec(frameXml)?.[1]
+  if (!rels || !rId) return undefined
+  const target = new RegExp(`Id=["']${escapeRegex(rId)}["'][^>]*Target=["']([^"']+)["']`).exec(rels)
+  return target ? resolveTarget(slide.path, target[1]!) : undefined
+}
+
+/**
+ * Copy-on-write for legacy decks whose chart part is still referenced by another slide
+ * or frame: clones the chart part (plus its embedded workbook/style parts) before mutating.
+ */
+function ensureOwnedChartPart(
+  opened: OpenedPptx,
+  slide: Slide,
+  el: ChartElement,
+): string | undefined {
+  const { archive } = opened
+  const oldRid = /r:id=["']([^"']+)["']/.exec(el.anchor.originalXml)?.[1]
+  const chartPath = chartPartPath(opened, slide, el.anchor.originalXml)
+  if (!oldRid || !chartPath) return chartPath
+
+  let sharedElsewhere = false
+  for (const s of opened.deck.slides) {
+    for (const rel of archive.readRels(s.path).values()) {
+      if (s.path === slide.path && rel.id === oldRid) continue
+      if (rel.targetMode !== 'External' && resolveTarget(s.path, rel.target) === chartPath) {
+        sharedElsewhere = true
+        break
+      }
+    }
+    if (sharedElsewhere) break
+  }
+
+  const chartRidRe = new RegExp(
+    `<(?:c|cx):chart\\b[^>]*\\br:id=["']${escapeRegex(oldRid)}["']`,
+    'g',
+  )
+  let sameSlideRefs = 0
+  for (const e of slide.elements) {
+    const matches = e.anchor.originalXml.match(chartRidRe)
+    if (matches) sameSlideRefs += matches.length
+  }
+  if (!sharedElsewhere && sameSlideRefs <= 1) return chartPath
+
+  const cloned = cloneChartPart(archive, chartPath)
+  if (!cloned) return chartPath
+
+  if (sameSlideRefs <= 1) {
+    return retargetRelationshipTarget(archive, slide.path, oldRid, cloned) ? cloned : chartPath
+  }
+
+  const relType = archive.readRels(slide.path).get(oldRid)?.type ?? CHART_REL_TYPE
+  const newRid = appendRelationship(archive, slide.path, relType, relTarget(slide.path, cloned))
+  el.anchor.originalXml = el.anchor.originalXml.replace(
+    new RegExp(`(<(?:c|cx):chart\\b[^>]*\\br:id=)(["'])${escapeRegex(oldRid)}\\2`),
+    (_, prefix: string, q: string) => `${prefix}${q}${newRid}${q}`,
+  )
+  return cloned
+}
+
 /** Read a chart element's current data (for dialog echo-back). */
 export function getChartElementData(
   slide: Slide,
@@ -3274,6 +3393,8 @@ export interface ElementFontPatch {
   underline?: boolean
   /** #RRGGBB (explicit color: clears theme-link/inheritance flags) */
   color?: string
+  /** A theme-linked pick, written as a schemeClr node; `color` must be its `resolveSchemePick` value. */
+  colorScheme?: SchemeColorSpec
   /** Text highlight #RRGGBB; null removes it */
   highlight?: string | null
   /** Letter spacing in points (negative = tighter); null or 0 = normal spacing */
@@ -3283,11 +3404,20 @@ export interface ElementFontPatch {
 /** Per-run size rewrite (relative grow/shrink); undefined = the run inherits its size. */
 export type FontSizeMap = (pt: number | undefined) => number
 
+function checkFontColorScheme(patch: ElementFontPatch): void {
+  if (!patch.colorScheme) return
+  if (typeof patch.color !== 'string' || !/^#?[0-9a-f]{6}$/i.test(patch.color)) {
+    throw new Error('colorScheme needs color, its resolveSchemePick value')
+  }
+  schemeClrNodeXml(patch.colorScheme)
+}
+
 function applyFontPatch(
   paragraphs: Paragraph[],
   patch: ElementFontPatch,
   sizeMap?: FontSizeMap,
 ): void {
+  const colorNodeXml = patch.colorScheme ? schemeClrNodeXml(patch.colorScheme) : undefined
   for (const p of paragraphs) {
     // Empty paragraph (e.g. a blank table cell): leave an empty marker run so the
     // format persists and text typed later inherits it
@@ -3340,6 +3470,7 @@ function applyFontPatch(
         delete r.colorFollowsTheme
         delete r.colorInherited
         delete r.colorNodeXml
+        if (colorNodeXml) r.colorNodeXml = colorNodeXml
       }
       if (patch.highlight !== undefined) {
         if (patch.highlight) r.highlight = patch.highlight
@@ -3361,6 +3492,7 @@ export function setElementFont(
   patch: ElementFontPatch,
   sizeMap?: FontSizeMap,
 ): boolean {
+  checkFontColorScheme(patch)
   const el = slide.elements.find((e) => e.id === elementId)
   if (!el) return false
   const apply = (paragraphs: Paragraph[]) => applyFontPatch(paragraphs, patch, sizeMap)
@@ -4362,15 +4494,29 @@ export function pasteElements(
     Object.assign(bundledParts, item.parts ?? {})
     Object.assign(bundledCT, item.contentTypes ?? {})
   }
+  const existing = new Set(archive.entries.keys())
   const pathMap = Object.keys(bundledParts).length
     ? importClipboardParts(archive, bundledParts, bundledCT)
     : null
+  // A pasted chart (and its embedded workbook/style parts) never shares a part with
+  // an existing chart or another pasted item: editChartElement mutates it in place.
+  const claimedCharts = new Set<string>()
+  const ownChartPart = (type: string, landed: string): string => {
+    if (!isChartRelType(type)) return landed
+    const target =
+      existing.has(landed) || claimedCharts.has(landed)
+        ? (cloneChartPart(archive, landed) ?? landed)
+        : landed
+    claimedCharts.add(target)
+    return target
+  }
 
   let nextId = nextCNvPrId(slide)
   const xmls = items.map((item) => {
     let xml = item.xml
     for (const rel of item.rels) {
-      const landed = rel.external ? rel.target : (pathMap?.get(rel.target) ?? rel.target)
+      const imported = rel.external ? rel.target : (pathMap?.get(rel.target) ?? rel.target)
+      const landed = rel.external ? imported : ownChartPart(rel.type, imported)
       const key = `${rel.type} ${landed}`
       let rid = byKey.get(key)
       if (!rid) {
@@ -4832,6 +4978,7 @@ export function setGroupChildFont(
   patch: ElementFontPatch,
   sizeMap?: FontSizeMap,
 ): boolean {
+  checkFontColorScheme(patch)
   const found = findGroupChild(slide, groupId, childId)
   const child = found?.child
   if (!child || (child.type !== 'text' && child.type !== 'shape')) return false

@@ -62,6 +62,7 @@ import {
   type SectionGeom,
   type TableRowBox,
 } from '../src/renderer/pagination'
+import { tileBoxes } from '../src/renderer/pagination-lines'
 import { rowFillAttrs } from '../src/renderer/editor/pagination-gaps'
 import { bodyWindowHeight, verticalPageCss } from '../src/renderer/components/PaginationPreview'
 
@@ -274,6 +275,31 @@ describe('lineBreakBoundaries', () => {
 
   it('overlapping ink keeps the ink-top cut (never below the next line start)', () => {
     expect(lineBreakBoundaries([ln(0, 24), ln(22, 46)])).toEqual([22])
+  })
+})
+
+describe('tileBoxes', () => {
+  it('tiles a text area of n strut-high lines at the line tops, whatever the ink', () => {
+    // 2355/64 px double lines whose Times New Roman ink sits 0.9px above the
+    // centre, the next-to-last stretched by a subscript (its boundary 0.6px low):
+    // the ink midpoints would have made the first line 1px short
+    const L = 2355 / 64
+    const b = [L - 0.898, 2 * L - 0.898, 3 * L + 0.6]
+    const boxes = tileBoxes(b, 4 * L, L)
+    expect(boxes.map((x) => x.height)).toEqual([L, L, L, L])
+    expect(boxes.map((x) => x.offsetInBlock)).toEqual([0, L, 2 * L, 3 * L])
+  })
+
+  it('tiles an exact paragraph by its pitch when a larger run reaches above its line', () => {
+    // three exact 14pt lines with a 20pt run each: the ink midpoints sit 10px high
+    const P = 56 / 3
+    expect(tileBoxes([8.7, 27.3], 56, P, true).map((b) => b.height)).toEqual([P, P, P])
+    expect(tileBoxes([8.7, 27.3], 56, P)[0]!.height).toBeCloseTo(8.7)
+  })
+
+  it('keeps the sampled tiling when the area is not n line heights', () => {
+    // a taller first line (a picture) makes the area one pixel more than 3 x 20
+    expect(tileBoxes([21, 41], 61, 20)).toEqual(tileBoxes([21, 41], 61))
   })
 })
 

@@ -10,9 +10,11 @@ import {
   deleteElement as engineDeleteElement,
   editGroupChildStroke,
   findGroupChild,
+  isSchemeFillPatch,
   setElementFill,
   strokePatchToModel,
   type GradientFillPatch,
+  type SchemeFillPatch,
   type StrokePatch,
   type TextElement,
 } from '@genoffice/pptx-engine'
@@ -22,6 +24,7 @@ import {
   requireFinite,
   requireGradientStops,
   requireHexColor,
+  requireSchemeColor,
   resolveElement,
   resolveGroup,
   resolveGroupChildId,
@@ -50,13 +53,15 @@ register({
   validate(op, ctx) {
     if (typeof op.fill === 'string') {
       if (op.fill !== 'none') requireHexColor(op.fill, 'setFill', 'fill')
+    } else if (isSchemeFillPatch(op.fill)) {
+      requireSchemeColor(op.fill, 'setFill', 'fill')
     } else if (typeof op.fill === 'object' && op.fill !== null) {
       const grad = op.fill as { stops?: unknown; angle?: unknown }
       requireGradientStops(grad.stops, 'setFill')
       if (grad.angle !== undefined) requireFinite(grad.angle, 'setFill', 'angle')
     } else {
       throw new GuidedError(
-        'op "setFill" needs "fill": "none", a "#RRGGBB" color, or a gradient patch object.',
+        'op "setFill" needs "fill": "none", a "#RRGGBB" color, a gradient patch object, or a theme color { scheme, lumMod?, lumOff? }.',
       )
     }
     if (op.group) {
@@ -67,7 +72,7 @@ register({
     resolveElement(ctx, op, { types: ['text', 'shape'], allowPart: true })
   },
   apply(op, ctx): OpRecord {
-    const fill = op.fill as string | GradientFillPatch
+    const fill = op.fill as string | GradientFillPatch | SchemeFillPatch
     if (op.group) {
       const { index, slide } = resolveSlide(ctx, op)
       const groupId = resolveGroup(op, index, slide.elements)

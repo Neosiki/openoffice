@@ -239,9 +239,20 @@
 }
 
 /* Night reading mode: invert rendered page bitmaps only, matching .pdf-scroll.pdf-night */
-.pdf-grid.pdf-night .pdf-grid-box canvas,
+.pdf-grid.pdf-night .pdf-grid-box canvas:not(.pdf-night-images),
 .pdf-grid.pdf-night .pdf-thumb-livepreview {
   filter: invert(1) hue-rotate(180deg);
+}
+
+.pdf-grid-box canvas.pdf-night-images {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.pdf-grid-box canvas.pdf-night-images[hidden] {
+  display: none;
 }
 
 .app.pdf-presenting .pdf-grid {

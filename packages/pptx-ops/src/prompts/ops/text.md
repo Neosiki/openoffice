@@ -58,22 +58,23 @@ Related: `setFont` (restyle without changing the words), `setTableCell` (table c
 
 ### setFont
 
-`{font:{fontFamily?,fontSizePt?,fontSizeStep?,bold?,italic?,underline?,strike?,color?,highlight?,letterSpacingPt?}} — merges onto every run of the element`
+`{font:{fontFamily?,fontSizePt?,fontSizeStep?,bold?,italic?,underline?,strike?,color?,colorScheme?,highlight?,letterSpacingPt?}} — merges onto every run of the element`
 
 Applies the given properties to every run of the element (or every cell of a
 table) and leaves everything else untouched. Use it for "make the title blue
 and bold" style requests; use `setText` when the words change.
 
-| Field                                | Type        | Notes                                          |
-| ------------------------------------ | ----------- | ---------------------------------------------- |
-| font.fontFamily                      | string      | Omit to keep the theme font (recommended)      |
-| font.fontSizePt                      | number > 0  | Points                                         |
-| font.fontSizeStep                    | {dir, mode} | Relative per run: 'ladder' rung or 'point' ±1  |
-| font.bold, italic, underline, strike | boolean     | Only the keys you pass change                  |
-| font.color                           | `"#RRGGBB"` | Explicit color; clears theme-color inheritance |
-| font.highlight                       | `"#RRGGBB"` | Text highlight; `null` removes it              |
-| font.letterSpacingPt                 | number      | Character spacing in points; `0` is normal     |
-| group                                | string      | Only for a direct child of a group             |
+| Field                                | Type                         | Notes                                                                                                                                                                                               |
+| ------------------------------------ | ---------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| font.fontFamily                      | string                       | Omit to keep the theme font (recommended)                                                                                                                                                           |
+| font.fontSizePt                      | number > 0                   | Points                                                                                                                                                                                              |
+| font.fontSizeStep                    | {dir, mode}                  | Relative per run: 'ladder' rung or 'point' ±1                                                                                                                                                       |
+| font.bold, italic, underline, strike | boolean                      | Only the keys you pass change                                                                                                                                                                       |
+| font.color                           | `"#RRGGBB"`                  | Explicit color; clears theme-color inheritance                                                                                                                                                      |
+| font.colorScheme                     | `{scheme, lumMod?, lumOff?}` | Links the color to a theme slot (`bg1`, `tx1`, `bg2`, `tx2`, `accent1` .. `accent6`, `lumMod`/`lumOff` 0..100000); instead of `font.color`, never beside it: the shade comes from the slide's theme |
+| font.highlight                       | `"#RRGGBB"`                  | Text highlight; `null` removes it                                                                                                                                                                   |
+| font.letterSpacingPt                 | number                       | Character spacing in points; `0` is normal                                                                                                                                                          |
+| group                                | string                       | Only for a direct child of a group                                                                                                                                                                  |
 
 ```json
 {

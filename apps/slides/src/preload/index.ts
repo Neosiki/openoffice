@@ -573,6 +573,11 @@ const api: SlidesApi = {
     ipcRenderer.on('slides:audience-nav', listener)
     return () => ipcRenderer.removeListener('slides:audience-nav', listener)
   },
+  onPresenterAudienceChanged: (handler: (hasAudience: boolean) => void) => {
+    const listener = (_e: IpcRendererEvent, hasAudience: boolean) => handler(hasAudience)
+    ipcRenderer.on('slides:presenter-audience-changed', listener)
+    return () => ipcRenderer.removeListener('slides:presenter-audience-changed', listener)
+  },
   // ── Generate hand-off (spec 8.5): take the request left for this tab; report a run that started with it ──
   takeGenerateHandoff: () => ipcRenderer.invoke('slides:handoff-take'),
   reportGenerateRunStarted: (attachedPaths: string[]) =>

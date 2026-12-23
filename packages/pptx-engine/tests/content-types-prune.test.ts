@@ -83,6 +83,7 @@ describe('pruneDanglingContentTypeOverrides on save', () => {
       '<Override PartName="/ppt/slides/slide1.xml" ContentType="application/vnd.openxmlformats-officedocument.presentationml.slide+xml"/>' +
       '<Override PartName="/ppt/slides/SLIDE1.XML" ContentType="application/vnd.openxmlformats-officedocument.presentationml.slide+xml"/>' +
       '<Override PartName="/ppt/media/my%20note.xml" ContentType="application/xml"/>' +
+      '<Override PartName="/ppt/media/q&amp;a.xml" ContentType="application/xml"/>' +
       '<Override PartName="/ppt/slideMasters/slideMaster2.xml" ContentType="application/vnd.openxmlformats-officedocument.presentationml.slideMaster+xml"/>' +
       '</Types>'
 
@@ -114,6 +115,7 @@ describe('pruneDanglingContentTypeOverrides on save', () => {
         '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/slideLayout" Target="../slideLayouts/slideLayout1.xml"/>' +
         '</Relationships>',
       'ppt/media/my note.xml': '<note/>',
+      'ppt/media/q&a.xml': '<note/>',
     })
 
     const opened = await openPptx(bytes)
@@ -124,6 +126,7 @@ describe('pruneDanglingContentTypeOverrides on save', () => {
     expect(savedCt).toContain('/ppt/slides/slide1.xml')
     expect(savedCt).not.toContain('/ppt/slides/SLIDE1.XML')
     expect(savedCt).toContain('/ppt/media/my%20note.xml')
+    expect(savedCt).toContain('/ppt/media/q&amp;a.xml')
     expect(savedCt).not.toContain('/ppt/slideMasters/slideMaster2.xml')
   })
 

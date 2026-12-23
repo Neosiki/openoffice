@@ -389,6 +389,7 @@ export function PageGrid({
                       rotationDelta={rotDelta(origIdx)}
                       visible={isVisible}
                       rasterW={rasterW}
+                      nightMode={nightMode}
                     />
                   )}
                   {isVisible && renderPageOverlay?.(origIdx, contentW)}

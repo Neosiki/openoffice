@@ -368,8 +368,15 @@ function cellPadResetDecls(d: StyleDisplay | undefined, dd: ParaBorderSides | un
   return out
 }
 
+/** text runs an exact line rule takes out of the line box (styles.css .doc-lh-exact):
+ *  a run laid out as a box of its own and the rows of combined characters keep theirs */
+const EXACT_RUN = "span[data-doc-style]:not([data-ea-vert], [style*='inline-block'])"
+
 export function docStyleCss(parsed: ParsedDocFull): string {
   const rules: string[] = []
+  // paragraphs that take a line rule other than the document's own from a style
+  // or a table style: a document-level exact rule must not reach their runs
+  const ownLineScopes: string[] = []
   const listGroups = listGroupSelectors(parsed)
   const liCollapse = (item: string, side: 'before' | 'after', important = ''): void => {
     for (const g of listGroups) {
@@ -837,6 +844,7 @@ export function docStyleCss(parsed: ParsedDocFull): string {
       const normalLh = cssLineHeight(normal?.lineRule, normal?.lineRawTwips, normal?.lineSpacing)
       if (psLh && !normalLh) {
         decls.push(`line-height:${psLh}`)
+        if (ps?.lineRule !== 'exact') ownLineScopes.push(`${sel} :is(td, th) *`)
         // --doc-line-max reads the multiple from this var
         const psMult = cssAutoLineMult(ps?.lineRule, ps?.lineRawTwips, ps?.lineSpacing)
         if (psMult) decls.push(`--doc-line-mult:${psMult}`)
@@ -978,6 +986,8 @@ export function docStyleCss(parsed: ParsedDocFull): string {
       ? cssLeadTop(lineSrc.lineRule, lineSrc.lineRawTwips, lineSrc.lineSpacing)
       : null
     if (styleLeadTop) decls.push(`--doc-lead-top:${styleLeadTop}`)
+    if (styleLh && lineSrc?.lineRule !== 'exact')
+      ownLineScopes.push(`[data-style="${CSS.escape(info.styleId)}"]`)
     const styleCap = lineSrc ? cssExactLineCap(lineSrc.lineRule, lineSrc.lineRawTwips) : null
     if (styleCap) decls.push(`--doc-lh-cap:${styleCap}`)
     // grid span snapping scales by the style's multiple (an explicit single
@@ -1000,10 +1010,14 @@ export function docStyleCss(parsed: ParsedDocFull): string {
     // auto multiple out of their full-height line box (breakOnlyLineH)
     // (atLeast includes the line="0" natural-height form, like extensions.ts)
     if (d.lineRule === 'exact' && d.lineRawTwips) {
-      // An exact rule is a hard cap: every run sits on the fixed line box.
+      // An exact rule is a hard cap: no run may grow the line, the same as
+      // styles.css .doc-lh-exact (genoffice#2798). A direct auto rule (inline
+      // --doc-line-mult) lets its runs grow the line again
       decls.push('--doc-line-fixed:1')
+      const exactPara = `.doc-page [data-style="${CSS.escape(info.styleId)}"]:not(.doc-lh-fixed):not([style*="--doc-line-mult"])`
       rules.push(
         `.doc-page [data-style="${CSS.escape(info.styleId)}"]:not(.doc-lh-fixed) span { line-height:inherit }`,
+        `${exactPara} ${EXACT_RUN} { line-height:0 }`,
       )
     } else if (d.lineRule === 'atLeast') {
       // A minimum rule is not a cap: let each run keep its natural font-relative
@@ -1154,6 +1168,23 @@ export function docStyleCss(parsed: ParsedDocFull): string {
     rules.push(`.doc-page .doc-link:has(${h}) { color:inherit;text-decoration:none }`)
     rules.push(`.doc-page :is(${tocScopes}) ${h} { color:inherit;text-decoration:none }`)
     darkRules.push(`.page-dark .doc-page :is(${tocScopes}) ${h} { color:inherit }`)
+  }
+  // an exact rule from Normal or docDefaults holds the same pitch as a direct or
+  // style-level one (styles.css .doc-lh-exact, genoffice#2798) on every paragraph
+  // that inherits it: not a direct rule (doc-lh-fixed, inline --doc-line-mult),
+  // not a style or table style with a line rule of its own
+  {
+    const docLine = cssLineHeight(normal?.lineRule, normal?.lineRawTwips, normal?.lineSpacing)
+      ? normal
+      : cssLineHeight(dd?.lineRule, dd?.lineRawTwips, dd?.lineSpacing)
+        ? dd
+        : undefined
+    if (docLine?.lineRule === 'exact' && docLine.lineRawTwips) {
+      const own = ownLineScopes.length ? `:not(${ownLineScopes.join(', ')})` : ''
+      rules.push(
+        `.doc-page :is(p, h1, h2, h3, h4, h5, h6, .doc-li, .doc-textbox-para):not(.doc-lh-fixed):not([style*="--doc-line-mult"])${own} ${EXACT_RUN} { line-height:0 }`,
+      )
+    }
   }
   // a raised or lowered run never lifts its line in Word (an endnote reference
   // on an 18pt grid kept 18pt lines that grew to 21pt here). Both style

@@ -1988,6 +1988,8 @@ export interface SlidesApi {
   onShowInk: (handler: (ev: ShowInkEvent) => void) => () => void
   /** Presenter: subscribe to navigation actions sent back by the audience window */
   onAudienceNav: (handler: (action: AudienceNavAction) => void) => () => void
+  /** Presenter: notified when the external audience window connects or disconnects (display hot-plug) */
+  onPresenterAudienceChanged: (handler: (hasAudience: boolean) => void) => () => void
   // ── Generate hand-off (spec 8.5): the request the shell's "make" window left for this new tab ──
   /** Take the request left for this tab, once: null when there is none or it was already taken (a reload) */
   takeGenerateHandoff?: () => Promise<{
