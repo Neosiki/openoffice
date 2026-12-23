@@ -449,4 +449,7 @@ export const hi = {
   piiStatusFailed: 'नहीं ढूँढ सके',
   piiAddMoreFiles: 'और फ़ाइलें जोड़ें',
   piiNewJob: 'नया काम',
+  piiOneFile: 'यह टूल एक बार में एक ही PDF लेता है। केवल एक फ़ाइल जोड़ें।',
+  piiOneFileOpen:
+    'यह टूल एक बार में एक ही PDF पर काम करता है। दूसरी फ़ाइल जोड़ने से पहले “नया काम” दबाएँ।',
 } satisfies Record<keyof typeof zh, string>

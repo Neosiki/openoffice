@@ -450,4 +450,7 @@ export const tr = {
   piiStatusFailed: 'Başarısız',
   piiAddMoreFiles: 'Dosya ekle',
   piiNewJob: 'Yeni iş',
+  piiOneFile: 'Bu araç tek seferde yalnızca bir PDF alır. Yalnızca bir dosya ekleyin.',
+  piiOneFileOpen:
+    'Bu araç tek seferde bir PDF ile çalışır. Başka bir dosya eklemeden önce “Yeni iş” düğmesine basın.',
 } satisfies Record<keyof typeof zh, string>

@@ -434,4 +434,6 @@ export const th = {
   piiStatusFailed: 'ค้นไม่สำเร็จ',
   piiAddMoreFiles: 'เพิ่มไฟล์',
   piiNewJob: 'งานใหม่',
+  piiOneFile: 'เครื่องมือนี้รับ PDF ได้ครั้งละหนึ่งไฟล์เท่านั้น โปรดเพิ่มเพียงไฟล์เดียว',
+  piiOneFileOpen: 'เครื่องมือนี้ทำงานกับ PDF ครั้งละหนึ่งไฟล์ โปรดกด “งานใหม่” ก่อนเพิ่มไฟล์อื่น',
 } satisfies Record<keyof typeof zh, string>

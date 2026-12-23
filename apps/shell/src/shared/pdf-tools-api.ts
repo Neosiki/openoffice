@@ -113,6 +113,7 @@ export interface PdfPickResult {
 export type PdfToolError =
   | 'no-input'
   | 'need-two'
+  | 'one-file'
   | 'missing'
   | 'too-large'
   | 'range'
@@ -319,7 +320,7 @@ export interface PdfPiiFindRequest {
 export type PdfPiiFindReply =
   | { ok: true; state: PdfPiiState }
   | { ok: false; canceled: true }
-  | { ok: false; error: 'no-input' | 'missing' | 'busy' | 'failed' }
+  | { ok: false; error: 'no-input' | 'one-file' | 'missing' | 'busy' | 'failed' }
 
 export type PdfPiiRevealReply =
   { ok: true; values: { id: string; value: string }[] } | { ok: false; error: 'not-found' }
@@ -386,7 +387,10 @@ export interface PdfPiiRunFileOutcome {
 export type PdfPiiRunReply =
   | { ok: true; files: PdfPiiRunFileOutcome[] }
   | { ok: false; canceled: true }
-  | { ok: false; error: 'no-input' | 'busy' | 'failed' | 'none-chosen' | 'not-found' }
+  | {
+      ok: false
+      error: 'no-input' | 'one-file' | 'busy' | 'failed' | 'none-chosen' | 'not-found'
+    }
 
 export type PdfPiiUnmaskReply =
   { ok: true; text: string; unknown: number } | { ok: false; error: 'no-session' }

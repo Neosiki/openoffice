@@ -25,7 +25,7 @@ Các thẻ trong nhóm **Trong trình chỉnh sửa PDF** mở tệp PDF đã ch
 ## Cần biết
 
 - Không thể lưu đè lên tệp nguồn hoặc tệp đang mở có thay đổi chưa lưu.
-- Bạn có thể kéo và thả tệp trực tiếp vào cửa sổ. Các công cụ một PDF còn hỗ trợ **Chế độ hàng loạt** để xử lý nhiều PDF vào cùng một thư mục đầu ra (trừ Tách PDF).
+- Bạn có thể kéo và thả tệp trực tiếp vào cửa sổ. Các công cụ một PDF còn hỗ trợ **Chế độ hàng loạt** để xử lý nhiều PDF vào cùng một thư mục đầu ra (trừ Tách PDF và Che thông tin cá nhân).
 - Khi thêm PDF có mật khẩu, hãy nhập mật khẩu ngay trong bảng công cụ để mở khóa bản sao không mã hóa cho tác vụ này. Tệp không biết mật khẩu sẽ không thể mở.
 - **Giảm dung lượng** hiển thị phân bổ dung lượng (ảnh, phông chữ, luồng, siêu dữ liệu) và hỗ trợ mức nén sẵn, kích thước mục tiêu, thang xám, tối ưu web và xóa siêu dữ liệu.
 - **Sắp xếp trang** cho phép sắp xếp lại, xoay, nhân bản, xóa hoặc chèn trang trắng bằng hình thu nhỏ, cũng như ghép trang từ nhiều tệp PDF.
@@ -42,7 +42,7 @@ Các thẻ trong nhóm **Trong trình chỉnh sửa PDF** mở tệp PDF đã ch
 
 - Chọn loại cần tìm và mức khớp. Những tên xuất hiện không kèm nhãn, chẳng hạn ở đầu trang, hãy đưa vào **Tên cần che** trước.
 - Tên tiếng Hàn trong danh sách cũng được tìm thấy khi không có họ và khi bị ngắt dòng hoặc khoảng trắng chia tách. Những tên cũng là từ thông thường, như 지원 hay 하늘, được hiện mà không đánh dấu, kèm phần chữ xung quanh để bạn quyết định. Tên chỉ có một âm tiết không được tìm riêng.
-- **Tìm** đi qua từng trang của từng tệp. Tệp không đọc được sẽ ở lại trạng thái lỗi và các tệp khác tiếp tục.
+- Công cụ này chỉ xử lý một PDF mỗi lần. **Tìm** đi qua từng trang của tệp; nhấn **Việc mới** trước khi thêm tệp khác.
 - Bảng kiểm tra hiện trang, loại, giá trị và ghi chú. Tên và địa chỉ được đánh dấu **Cần kiểm tra**. **Xem giá trị** mở từng giá trị, còn **Toàn bộ giá trị này** chọn hoặc bỏ chọn mọi chỗ có giá trị đó.
 - Không có gì bị che tự động: chỉ những gì còn được chọn mới bị xóa. **Đánh dấu thêm** cho phép kéo một hình chữ nhật quanh chỗ mà tìm kiếm bỏ sót.
 - PDF đã che không thể hoàn tác, và tệp văn bản thay mỗi giá trị bằng một dấu như `{{성명1}}`. Bảng đối chiếu chỉ nằm trong bộ nhớ cho đến khi bạn nhấn **Lưu bảng đối chiếu** và không bao giờ được ghi cạnh kết quả.

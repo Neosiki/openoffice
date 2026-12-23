@@ -25,7 +25,7 @@ Die Karten unter **Im PDF-Editor** öffnen das gewählte PDF in einem Editor-Tab
 ## Gut zu wissen
 
 - Eine Quelldatei oder eine geöffnete Datei mit ungespeicherten Änderungen kann nicht überschrieben werden.
-- Dateien lassen sich per Drag-and-drop direkt ins Fenster ziehen. Werkzeuge für einzelne PDFs unterstützen zudem **Stapelverarbeitung**, um mehrere PDFs in einen Zielordner zu verarbeiten (außer PDF aufteilen).
+- Dateien lassen sich per Drag-and-drop direkt ins Fenster ziehen. Werkzeuge für einzelne PDFs unterstützen zudem **Stapelverarbeitung**, um mehrere PDFs in einen Zielordner zu verarbeiten (außer PDF aufteilen und Personenbezogene Daten schwärzen).
 - Wenn Sie ein passwortgeschütztes PDF hinzufügen, geben Sie das Passwort direkt im Werkzeug ein, um für diesen Vorgang eine unverschlüsselte Kopie freizuschalten. Dateien ohne bekanntes Passwort lassen sich nicht öffnen.
 - **Verkleinern** zeigt die Speicherverteilung (Bilder, Schriften, Ströme, Metadaten) und unterstützt Stufen, Zielgröße, Graustufen, Web-Optimierung sowie das Entfernen von Metadaten.
 - **Seiten organisieren** ermöglicht das Umsortieren, Drehen, Duplizieren, Löschen und Einfügen leerer Seiten per Miniaturansicht sowie das Kombinieren mehrerer PDFs.
@@ -42,7 +42,7 @@ Die Karten unter **Im PDF-Editor** öffnen das gewählte PDF in einem Editor-Tab
 
 - Wählen Sie die gesuchten Arten und die Übereinstimmung. Namen ohne Beschriftung, etwa in einer Kopfzeile, gehören zuerst in **Zu schwärzende Namen**.
 - Koreanische Namen aus der Liste werden auch ohne Familiennamen gefunden und wenn ein Zeilenumbruch oder Leerzeichen sie trennen. Namen, die zugleich gewöhnliche Wörter sind, etwa 지원 oder 하늘, erscheinen nicht angekreuzt mit dem umgebenden Text, damit Sie entscheiden können. Ein einsilbiger Vorname wird nicht allein gesucht.
-- **Suchen** geht jede Seite jeder Datei durch. Eine Datei, die nicht gelesen werden kann, bleibt als fehlgeschlagen stehen, die anderen laufen weiter.
+- Es wird immer nur ein PDF bearbeitet. **Suchen** geht jede Seite der Datei durch; klicken Sie auf **Neue Aufgabe**, bevor Sie eine andere hinzufügen.
 - Die Prüftabelle zeigt Seite, Art, Wert und Hinweis. Namen und Adressen sind als **Zu prüfen** gekennzeichnet. **Wert zeigen** zeigt einen Wert, **Dieser Wert komplett** markiert oder entfernt jede Stelle mit diesem Wert.
 - Nichts wird von selbst geschwärzt: nur was markiert bleibt, wird entfernt. Mit **Mehr markieren** ziehen Sie ein Rechteck über alles, was die Suche übersehen hat.
 - Das geschwärzte PDF lässt sich nicht zurücknehmen, und die Textdatei ersetzt jeden Wert durch eine Marke wie `{{성명1}}`. Die Zuordnungstabelle bleibt im Arbeitsspeicher, bis Sie **Zuordnungstabelle speichern** drücken, und wird nie neben den Ergebnissen angelegt.

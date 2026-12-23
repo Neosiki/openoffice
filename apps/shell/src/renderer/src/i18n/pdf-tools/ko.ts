@@ -441,4 +441,6 @@ export const ko = {
   piiStatusFailed: '찾지 못함',
   piiAddMoreFiles: '파일 더 넣기',
   piiNewJob: '새 작업',
+  piiOneFile: '개인정보 가리기는 한 번에 PDF 하나만 받습니다. 하나만 넣어 주세요.',
+  piiOneFileOpen: '한 번에 PDF 하나만 다룹니다. 다른 파일은 [새 작업]을 누른 뒤 넣어 주세요.',
 } satisfies Record<keyof typeof zh, string>

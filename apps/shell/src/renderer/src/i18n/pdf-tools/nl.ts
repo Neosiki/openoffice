@@ -462,4 +462,7 @@ export const nl = {
   piiStatusFailed: 'Mislukt',
   piiAddMoreFiles: 'Meer bestanden toevoegen',
   piiNewJob: 'Nieuwe taak',
+  piiOneFile: 'Dit hulpmiddel bewerkt één pdf tegelijk. Voeg maar één bestand toe.',
+  piiOneFileOpen:
+    'Dit hulpmiddel bewerkt één pdf tegelijk. Klik op ‘Nieuwe taak’ voordat u een ander bestand toevoegt.',
 } satisfies Record<keyof typeof zh, string>

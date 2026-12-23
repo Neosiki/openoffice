@@ -456,4 +456,7 @@ export const ms = {
   piiStatusFailed: 'Gagal',
   piiAddMoreFiles: 'Tambah fail',
   piiNewJob: 'Kerja baharu',
+  piiOneFile: 'Alat ini hanya menerima satu PDF pada satu masa. Tambah satu fail sahaja.',
+  piiOneFileOpen:
+    'Alat ini mengendalikan satu PDF pada satu masa. Tekan “Kerja baharu” sebelum menambah fail lain.',
 } satisfies Record<keyof typeof zh, string>

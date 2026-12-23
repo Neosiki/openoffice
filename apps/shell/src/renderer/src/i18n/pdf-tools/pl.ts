@@ -456,4 +456,7 @@ export const pl = {
   piiStatusFailed: 'Nie udało się',
   piiAddMoreFiles: 'Dodaj więcej plików',
   piiNewJob: 'Nowe zadanie',
+  piiOneFile: 'To narzędzie zaczernia dane w jednym pliku PDF naraz. Dodaj tylko jeden plik.',
+  piiOneFileOpen:
+    'To narzędzie pracuje na jednym pliku PDF naraz. Zanim dodasz inny plik, kliknij „Nowe zadanie”.',
 } satisfies Record<keyof typeof zh, string>

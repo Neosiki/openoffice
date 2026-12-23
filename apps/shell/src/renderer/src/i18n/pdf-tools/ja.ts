@@ -452,4 +452,7 @@ export const ja = {
   piiStatusFailed: '探せませんでした',
   piiAddMoreFiles: 'ファイルを追加',
   piiNewJob: '新しい作業',
+  piiOneFile: '個人情報の墨消しは一度に PDF 1 つだけです。ファイルを 1 つだけ追加してください。',
+  piiOneFileOpen:
+    '一度に扱える PDF は 1 つです。別のファイルは「新しい作業」を押してから追加してください。',
 } satisfies Record<keyof typeof zh, string>

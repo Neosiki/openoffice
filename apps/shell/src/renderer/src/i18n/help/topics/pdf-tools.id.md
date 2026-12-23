@@ -25,7 +25,7 @@ Kartu di kelompok **Di editor PDF** membuka PDF yang dipilih di tab editor. Pili
 ## Perlu diketahui
 
 - Anda tidak dapat menimpa file sumber atau file yang sedang terbuka dengan perubahan belum disimpan.
-- Anda dapat menyeret dan menjatuhkan file langsung ke jendela. Alat PDF tunggal juga mendukung **Mode batch** untuk memproses banyak PDF ke satu folder keluaran (kecuali Pisahkan PDF).
+- Anda dapat menyeret dan menjatuhkan file langsung ke jendela. Alat PDF tunggal juga mendukung **Mode batch** untuk memproses banyak PDF ke satu folder keluaran (kecuali Pisahkan PDF dan Redaksi data pribadi).
 - Jika Anda menambahkan PDF ber kata sandi, masukkan kata sandinya langsung di panel untuk membuka salinan tanpa enkripsi bagi tugas ini. File yang kata sandinya tidak diketahui tidak dapat dibuka.
 - **Perkecil ukuran** menampilkan rincian ruang (gambar, font, aliran, metadata) serta mendukung preset, ukuran target, skala abu-abu, optimasi web, dan penghapusan metadata.
 - **Atur halaman** memungkinkan Anda mengatur ulang, memutar, menggandakan, menghapus, atau menyisipkan halaman kosong lewat pratinjau kecil, serta menggabungkan halaman dari beberapa PDF.
@@ -42,7 +42,7 @@ Kartu di kelompok **Di editor PDF** membuka PDF yang dipilih di tab editor. Pili
 
 - Pilih jenis yang dicari dan tingkat kecocokan. Masukkan dulu nama yang muncul tanpa label, misalnya di kepala halaman, ke **Nama yang diredaksi**.
 - Nama Korea dalam daftar juga ditemukan tanpa nama keluarga dan saat terpotong pergantian baris atau spasi. Nama yang juga kata biasa, seperti 지원 atau 하늘, ditampilkan tanpa centang beserta teks di sekitarnya agar Anda bisa memutuskan. Nama depan satu suku kata tidak dicari sendiri.
-- **Cari** menelusuri setiap halaman setiap berkas. Berkas yang tidak bisa dibaca tetap tercatat gagal dan berkas lain diteruskan.
+- Alat ini mengerjakan satu PDF setiap kali. **Cari** menelusuri setiap halaman berkas itu; tekan **Pekerjaan baru** sebelum menambahkan berkas lain.
 - Tabel pemeriksaan menampilkan halaman, jenis, nilai, dan catatan. Nama dan alamat ditandai **Perlu diperiksa**. **Lihat nilai** menampilkan satu nilai, dan **Seluruh nilai ini** memilih atau membatalkan semua tempat nilai itu muncul.
 - Tidak ada yang diredaksi sendiri: hanya yang tetap terpilih yang dihapus. **Tandai lagi** memungkinkan Anda menyeret persegi di sekitar apa yang terlewat oleh pencarian.
 - PDF yang sudah diredaksi tidak bisa dikembalikan, dan berkas teks mengganti setiap nilai dengan tanda seperti `{{성명1}}`. Tabel padanan disimpan di memori sampai Anda menekan **Simpan tabel** dan tidak pernah ditulis di dekat hasil.

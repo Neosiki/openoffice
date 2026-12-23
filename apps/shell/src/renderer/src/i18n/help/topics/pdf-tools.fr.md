@@ -25,7 +25,7 @@ Les cartes du groupe **Dans l’éditeur PDF** ouvrent le PDF choisi dans un ong
 ## Bon à savoir
 
 - Vous ne pouvez pas écraser un fichier source ni un fichier ouvert comportant des modifications non enregistrées.
-- Vous pouvez glisser-déposer des fichiers directement dans la fenêtre. Les outils à PDF unique prennent aussi en charge **Mode par lot** pour traiter plusieurs PDF dans un même dossier de sortie (sauf Diviser le PDF).
+- Vous pouvez glisser-déposer des fichiers directement dans la fenêtre. Les outils à PDF unique prennent aussi en charge **Mode par lot** pour traiter plusieurs PDF dans un même dossier de sortie (sauf Diviser le PDF et Caviarder les données personnelles).
 - Si vous ajoutez un PDF protégé par mot de passe, saisissez le mot de passe sur place pour déverrouiller une copie non chiffrée pour cette tâche. Un fichier dont vous ignorez le mot de passe ne peut pas être ouvert.
 - **Réduire la taille** affiche la répartition de l’espace (images, polices, flux, métadonnées) et prend en charge les préréglages, la taille cible, les niveaux de gris, l’optimisation web et la suppression des métadonnées.
 - **Organiser les pages** permet de réordonner, pivoter, dupliquer, supprimer ou insérer des pages vierges via des miniatures, et de combiner les pages de plusieurs PDF.
@@ -42,7 +42,7 @@ Les cartes du groupe **Dans l’éditeur PDF** ouvrent le PDF choisi dans un ong
 
 - Choisissez les types à rechercher et le niveau de correspondance. Mettez d’abord les noms sans étiquette, comme dans un en-tête de page, dans **Noms à caviarder**.
 - Les noms coréens de la liste sont aussi trouvés sans le nom de famille et lorsqu’un retour à la ligne ou des espaces les coupent. Les noms qui sont aussi des mots courants, comme 지원 ou 하늘, apparaissent décochés avec le texte qui les entoure, pour que vous puissiez décider. Un prénom d’une seule syllabe n’est pas recherché seul.
-- **Rechercher** parcourt chaque page de chaque fichier. Un fichier illisible reste en échec et les autres continuent.
+- L’outil traite un seul PDF à la fois. **Rechercher** parcourt toutes les pages du fichier ; cliquez sur **Nouvelle tâche** avant d’en ajouter un autre.
 - Le tableau de vérification donne la page, le type, la valeur et une remarque. Les noms et les adresses sont marqués **À vérifier**. **Afficher la valeur** montre une valeur, et **Tout pour cette valeur** coche ou décoche tous les endroits où elle apparaît.
 - Rien n’est caviardé tout seul : seul ce qui reste coché est supprimé. **Marquer davantage** permet de tracer un rectangle sur ce que la recherche a manqué.
 - Le PDF caviardé ne peut pas être annulé, et le fichier texte remplace chaque valeur par une marque comme `{{성명1}}`. La table de correspondance reste en mémoire tant que vous n’appuyez pas sur **Enregistrer la table**, et elle n’est jamais écrite à côté des résultats.

@@ -447,4 +447,7 @@ export const vi = {
   piiStatusFailed: 'Không tìm được',
   piiAddMoreFiles: 'Thêm tệp',
   piiNewJob: 'Việc mới',
+  piiOneFile: 'Công cụ này chỉ nhận một PDF mỗi lần. Hãy thêm một tệp thôi.',
+  piiOneFileOpen:
+    'Công cụ này chỉ xử lý một PDF mỗi lần. Hãy nhấn “Việc mới” trước khi thêm tệp khác.',
 } satisfies Record<keyof typeof zh, string>

@@ -435,4 +435,6 @@ export const he = {
   piiStatusFailed: 'נכשל',
   piiAddMoreFiles: 'הוספת קבצים',
   piiNewJob: 'עבודה חדשה',
+  piiOneFile: 'הכלי הזה מקבל PDF אחד בכל פעם. הוסיפו קובץ אחד בלבד.',
+  piiOneFileOpen: 'הכלי הזה עובד על PDF אחד בכל פעם. לחצו על „עבודה חדשה” לפני הוספת קובץ אחר.',
 } satisfies Record<keyof typeof zh, string>
