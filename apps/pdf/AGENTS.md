@@ -137,6 +137,7 @@ PDF 보기·주석·편집 에디터다. 화면은 PDF.js로 그리고, 저장�
 - 문서 작업 엔진은 화면 프로세스에서 돈다. 페이지 그림은 화면이 자기 PDF.js 사본으로 그리고, 모델 호출은 AI 창과 같은 `ai:stream`으로 간다. 결과 쓰기는 `ipc-store.ts`를 거쳐 셸의 보관소로 간다. 셸은 그 창에 열린 파일에서 자기가 계산한 해시만 받아들인다.
 - `src/shared/ipc.ts`의 `structure*`·`store*` 채널 모양을 바꾸면 셸의 처리 코드(`apps/shell/src/main/pdf-structure/`)도 함께 고치고 셸을 다시 빌드한다.
 - **고급 인쇄(결정 0141)와 앱 안 양면 인쇄.** 인쇄 창은 `PrintDialog.tsx`로 옮겼고 공용 `PrintJobFields`·`usePrintJob`(프린터·매수·한 부씩 인쇄·양면 인쇄, `print-layout:printers`로 설치된 프린터 목록 조회, Windows·Linux는 기본 프린터, macOS는 시스템 인쇄 대화 상자가 기본)과 공용 쪽 배치 칸, "고른 페이지" 범위가 붙었다. 양면 인쇄는 홀짝을 고르면 꺼지고 소책자면 짧은 쪽 넘김이 되며(`useDuplexCoupling`), 쪽 배치에서 하나라도 고르면 한 부씩 인쇄가 켜진 채 고정된다. 시스템 인쇄 대화 상자를 고르고 쪽 배치에서 아무것도 고르지 않으면 `printDoc` → `printPdf`(PDF.js 그림 인쇄)가 전과 같다. 앱 안 프린터를 고르거나 쪽 배치에서 하나라도 고르면 저장된 파일에서 범위·고른 페이지를 사본으로 뽑아(주석 포함이면 `flattenAnnotsBytes`, 아니면 입력란까지 모든 주석 목록을 뺀다) `pdf:print-layout-*`로 보낸다(`src/main/print-layout.ts`). 원본 파일은 바뀌지 않는다. 결과 미리 보기도 인쇄처럼 먼저 저장한다. 권한 제한이 걸린(`/Encrypt`가 있는) 파일은 인쇄·미리 보기는 되지만 "배치한 결과를 PDF로 저장"이 없고(`PrintDialog`의 `saveRestricted`, 까닭 한 줄), 뒷단도 저장 창을 띄우기 전과 작업을 만들 때 `PDF_PRINT_SAVE_RESTRICTED`로 거절한다.
+- **어두운 보기에서 쪽 안의 사진·그림은 원래 색으로 남긴다(`night-image-overlay.ts`, 원본 #3202).** 쪽 그림은 색을 뒤집고, 그림만 다시 그린 캔버스(`.pdf-night-images`)를 위에 얹는다. 원본과 다른 점은 셋이다. 불투명한 그림이 쪽의 80% 이상을 덮으면 스캔한 쪽으로 보고 전처럼 어둡게 둔다(`coversPage`). 옆 축소판은 어둡게 하지 않으므로 여러 쪽 보기(`PageGrid`)에만 넘긴다. 두 번째 그리기도 첫 번째와 같은 주석을 숨긴다(`withHiddenAnnots`). 시험: `tests/night-image-overlay.test.ts`.
 
 ## 로컬 AI (결정 0067)
 
