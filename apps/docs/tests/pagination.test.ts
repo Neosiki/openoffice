@@ -290,6 +290,13 @@ describe('tileBoxes', () => {
     expect(boxes.map((x) => x.offsetInBlock)).toEqual([0, L, 2 * L, 3 * L])
   })
 
+  it('tiles an exact paragraph by its pitch when a larger run reaches above its line', () => {
+    // three exact 14pt lines with a 20pt run each: the ink midpoints sit 10px high
+    const P = 56 / 3
+    expect(tileBoxes([8.7, 27.3], 56, P, true).map((b) => b.height)).toEqual([P, P, P])
+    expect(tileBoxes([8.7, 27.3], 56, P)[0]!.height).toBeCloseTo(8.7)
+  })
+
   it('keeps the sampled tiling when the area is not n line heights', () => {
     // a taller first line (a picture) makes the area one pixel more than 3 x 20
     expect(tileBoxes([21, 41], 61, 20)).toEqual(tileBoxes([21, 41], 61))

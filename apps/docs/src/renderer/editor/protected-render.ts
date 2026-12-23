@@ -2095,7 +2095,7 @@ export function renderTextboxSpec(box: TextboxDisplay, opts?: { inCell?: boolean
     const pAttrs: Record<string, string> = {
       class: `doc-textbox-para${spans.length === 0 ? ' doc-textbox-para-empty' : ''}${
         fixedLh ? ' doc-lh-fixed' : ''
-      }${para.snapToGrid === false ? ' doc-nosnap' : ''}`,
+      }${para.lineRule === 'exact' && para.lineRawTwips ? ' doc-lh-exact' : ''}${para.snapToGrid === false ? ' doc-nosnap' : ''}`,
     }
     if (para.styleId) pAttrs['data-style'] = para.styleId
     if (pStyles) pAttrs.style = pStyles

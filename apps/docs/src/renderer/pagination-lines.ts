@@ -650,10 +650,13 @@ export function fillLineBoxes(
         boundaries.unshift(y)
     }
     if (boundaries.length > 0) {
+      const cs = getComputedStyle(block.el)
       block.lineBoxes = tileBoxes(
         boundaries,
         textH,
-        parseFloat(getComputedStyle(block.el).lineHeight),
+        parseFloat(cs.lineHeight),
+        // set by an exact rule only (direct, style or document level)
+        !!cs.getPropertyValue('--doc-lh-cap').trim(),
       )
       changed = true
     }
@@ -673,7 +676,12 @@ function replacedSoleLine(el: HTMLElement): boolean {
 }
 
 /** Boundary list (excluding 0) → line boxes tiling the block height (heights are adjacent-boundary diffs; the first box starts at 0) */
-export function tileBoxes(boundaries: number[], blockHeight: number, pitch?: number): LineBox[] {
+export function tileBoxes(
+  boundaries: number[],
+  blockHeight: number,
+  pitch?: number,
+  exact = false,
+): LineBox[] {
   const tops = [0, ...boundaries.filter((b) => b > 0.5 && b < blockHeight)]
   // every line box holds the block's strut, so none is shorter than its line
   // height: a text area exactly n line heights tall is n boxes of exactly that
@@ -682,13 +690,15 @@ export function tileBoxes(boundaries: number[], blockHeight: number, pitch?: num
   // 0.9px high in a 36.8px line), and a sub- or superscript stretches its
   // line's ink, so the midpoints drift from the tops; the page-bottom fit then
   // counts the lines above the cut short and keeps a line Word moves on
+  // on an exact line a larger run's ink reaches far above its line, so there the
+  // count of lines alone decides
   const n = tops.length
   if (
     pitch !== undefined &&
     pitch > 0 &&
     n > 1 &&
     Math.abs(blockHeight - n * pitch) <= UNIFORM_TILE_TOL_PX &&
-    tops.every((t, i) => Math.abs(t - i * pitch) < pitch / 2)
+    (exact || tops.every((t, i) => Math.abs(t - i * pitch) < pitch / 2))
   ) {
     const step = blockHeight / n
     return tops.map((_, i) => ({ offsetInBlock: i * step, height: step }))
