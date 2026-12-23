@@ -89,6 +89,18 @@ describe.each([0, 1])('inline object guards in section %i', (section) => {
     expect(found.ok && found.matches.map((m) => Boolean(m.spansObject))).toEqual([false, true])
     doc.free()
   })
+
+  it('replaces text next to an emoji in a cell that also holds an object', () => {
+    // the caret map gives an emoji two places since rhwp v0.9.3; it is still one letter
+    const { doc, path } = nestedCell(section, '가 A😀B 나', [0])
+    expect(replaceFindMatches(doc, { query: 'A😀B' }, '다')).toMatchObject({
+      ok: true,
+      replaced: 1,
+    })
+    const length = doc.getCellParagraphLengthByPath(section, 1, path)
+    expect(doc.getTextInCellByPath(section, 1, path, 0, length)).toBe('가 다 나')
+    doc.free()
+  })
 })
 
 it('checks only displayed table rows and guards even a replacement made before display', () => {
