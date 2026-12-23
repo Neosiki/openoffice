@@ -165,9 +165,9 @@
 ; Pictures are offered in "Open with" only, and left out of the capabilities below:
 ; they already have the viewer the person is used to.
 !define GENOFFICE_IMAGE_PROGID "IeumOffice.Image"
-; Uncomment with the release of the image editor (apps/image/release.json, decision 0249).
+; In step with apps/image/release.json (decisions 0249 and 0265).
 ; Uninstalling takes the entries away either way.
-; !define GENOFFICE_IMAGE_RELEASED
+!define GENOFFICE_IMAGE_RELEASED
 
 !macro GenOfficeRegisterOpenWithImage
   WriteRegStr SHELL_CONTEXT "Software\Classes\${GENOFFICE_IMAGE_PROGID}" "" "Image"

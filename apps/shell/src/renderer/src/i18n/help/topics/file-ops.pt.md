@@ -46,10 +46,10 @@ As regras: a extensão é preservada automaticamente; caracteres proibidos, pont
 
 ## Imprimir
 
-Arquivo ▸ Imprimir (⌘P/ctrl+P) abre uma janela de impressão com pré-visualização ao vivo em todos os editores — Docs, Sheets, Slides, PDF, Markdown, Hangul, HTML, Mind Map, Diagram e Whiteboard. Sem alterar o Layout de página e usando a caixa de diálogo do sistema, a impressão funciona como antes.
+Arquivo ▸ Imprimir (⌘P/ctrl+P) abre uma janela de impressão com pré-visualização ao vivo em todos os editores — Docs, Sheets, Slides, PDF, Markdown, Hangul, HTML, Mind Map, Diagram, Whiteboard e Image. Sem alterar o Layout de página e usando a caixa de diálogo do sistema, a impressão funciona como antes.
 
 - **Destino (impressora, PDF, imagens)**: escolha numa única lista uma impressora instalada, **Salvar como PDF**, **Salvar como imagens** ou **Diálogo de impressão do sistema**. A exportação de imagens oferece PNG e JPG (Alta 90%, Média 80%, Arquivo menor 65%), em arquivos numerados ou compactados em um ZIP. PDFs com restrições bloqueiam PDF e imagens, mantendo a impressão ativa.
-- **Pré-visualização ao vivo**: todos os dez editores exibem pré-visualização antes da saída. Quando layout, tons de cinza, marca d’água ou cabeçalhos/rodapés alteram as faces finais, a visualização renderiza sob demanda com navegação, zoom e alternância para o esquema.
+- **Pré-visualização ao vivo**: todos os onze editores exibem pré-visualização antes da saída. Quando layout, tons de cinza, marca d’água ou cabeçalhos/rodapés alteram as faces finais, a visualização renderiza sob demanda com navegação, zoom e alternância para o esquema.
 - **Layout**: escolha Uma página por folha, Várias páginas por folha (2, 4, 6, 9 ou 16, com bordas opcionais), Livreto (encadernação esquerda ou direita), Pôster (colunas × linhas, sobreposição, marcas de corte e coordenadas dos blocos) ou Etiquetas (uma página por etiqueta ou repetida, célula inicial, formatos A4 ou medidas personalizadas).
 - **Escala, orientação, lados e ordem**: selecione Tamanho real (100%), Ajustar ao papel, Reduzir páginas maiores ou Escala personalizada (10%–400%), além de orientação Automática, Retrato ou Paisagem. Apenas ímpares, apenas pares e ordem inversa contam os lados finais.
 - **Marca d’água, cabeçalhos/rodapés, tons de cinza e resolução**: adicione marca d’água de texto ou imagem e 6 posições de cabeçalho/rodapé (título, data, número da página ou texto livre) apenas na saída, sem modificar o documento. Escolha também tons de cinza e resolução (Automática, 150, 300 ou 600 dpi).

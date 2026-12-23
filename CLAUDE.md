@@ -37,7 +37,7 @@ openoffice/
 │   │   ├── editor-choice.md       ← 편집기 고르기와 AI 끄기 계획(1단계 구현됨, 2단계·관리자 정책 자리)
 │   │   ├── epub-editor.md         ← EPUB 편집기 계획(구현됨, 사람 확인 남음)
 │   │   ├── hwp-format-copy.md     ← 한글 모양 복사(서식 복사) 분석·설계(1단계 구현됨, 사람 확인 남음)
-│   │   ├── image-editor.md        ← 이미지 뷰어와 편집기 계획(1판 구현됨, 배포는 더 시험한 뒤)
+│   │   ├── image-editor.md        ← 이미지 뷰어와 편집기 계획(1판 구현됨, 0.14.4부터 배포, 사람 확인 남음)
 │   │   ├── live-split.md          ← 한 문서를 두 화면에서 함께 고치기(창 나누기) 계획(방향 확정, 한글부터)
 │   │   ├── md-to-hwp.md           ← 마크다운을 한글 문서로 옮기기 계획(1~4단계 구현됨, 사람 확인 남음)
 │   │   ├── mobile.md              ← 모바일 앱(Android·iOS, Tauri 2) 계획(1차 구현됨, 실기기 확인 남음)
@@ -74,7 +74,7 @@ openoffice/
 │   ├── epub/AGENTS.md             ← 전자책(EPUB) 편집기: 읽기, 책 화면에서 고치기, 책 번역
 │   ├── diagram/AGENTS.md          ← 다이어그램 편집기(draw.io 본체를 PC 안에서만 띄움)
 │   ├── whiteboard/AGENTS.md       ← 화이트보드 편집기(`.whiteboard`, Excalidraw 가져오기, PDF 배경)
-│   ├── image/AGENTS.md            ← 이미지 뷰어와 편집기(배포 전 시험 중, 설치본에서는 꺼짐)
+│   ├── image/AGENTS.md            ← 이미지 뷰어와 편집기(PNG·JPEG·WebP·GIF·BMP, 얼굴 가리기)
 │   ├── video/AGENTS.md            ← 영상 편집기(배포 전 시험 중, 배포되면 설정에서 추가)
 │   ├── voice/AGENTS.md            ← 녹음 노트 편집기(`.voicenote`, 녹음기와 받아쓰기)
 │   └── mobile/AGENTS.md           ← 모바일 앱(Android·iOS, Tauri 2 Mobile, 한글·마크다운·AI 도우미)

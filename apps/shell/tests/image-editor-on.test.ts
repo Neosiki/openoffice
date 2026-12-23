@@ -1,4 +1,4 @@
-/** The image editor on trial (decision 0249): an app that does not offer it treats pictures as before. */
+/** The switch of the image editor (decisions 0249 and 0265): an app that does not offer it treats pictures as before. */
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { basename, join } from 'node:path'

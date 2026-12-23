@@ -581,7 +581,7 @@ const WIN_OPEN_WITH_ONLY_EXTS = new Set([
 // product-scoped ProgIds instead ("IeumOffice.WordDocument"). The same ids are
 // spelled out in src/main/default-app.ts and build/installer.nsh.
 const winProgId = (name) => `${PRODUCT_NAME}.${name.replace(/[^A-Za-z0-9]/g, '')}`
-// On trial until this says otherwise (decision 0249): the editor's files, its Open With
+// Released (decision 0265). Where this says otherwise (decision 0249) nothing of it ships: the editor's files, its Open With
 // entries and its place in the app all follow it. build/installer.nsh repeats it.
 const IMAGE_EDITOR_RELEASED = JSON.parse(
   readFileSync(join(__dirname, '../image/release.json'), 'utf8'),

@@ -1,8 +1,8 @@
 /**
- * Whether this run offers the image editor. It is on trial (decision 0249):
- * development runs have it, an installed app does not until
- * `apps/image/release.json` says it is released. The packaging config and the
- * Windows installer read the same switch, so nothing of it ships before.
+ * Whether this run offers the image editor (decisions 0249 and 0265):
+ * development runs always have it, an installed app where
+ * `apps/image/release.json` says it is released. The packaging config reads
+ * the same switch, and the Windows installer keeps its own in step.
  *
  * Pure: `index.ts` sets the answer once at startup, before any list that
  * depends on it is built. Unset (tests), the editor is on.
