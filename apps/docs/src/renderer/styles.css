@@ -6822,7 +6822,7 @@ body.docs-crop-active .doc-protected[data-doc-protected='image'] .doc-img-wrap {
 
 /* an exact line is the rule's height whatever sits on it (Word): a capped run
    box still sits on the run's own baseline-relative centre, so a larger run's
-   box rose above the strut and grew the line (genoffice#2798). A zero box
+   box rose above the strut and grew the line (genoffice issue 2798). A zero box
    keeps the run's glyphs where they were and leaves the line to the strut.
    Text runs only (doc-style-css EXACT_RUN): a run laid out as a box of its own
    (horizontal in vertical, two lines in one, fitted text) and the stacked rows
