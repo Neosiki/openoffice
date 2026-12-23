@@ -81,6 +81,30 @@ export interface LaunchedApp {
   userDataDir: string
 }
 
+/**
+ * Makes `app.evaluate` keep its answer while the main process is busy.
+ *
+ * The inspector holds the promise of an evaluation weakly. For a callback that returns a plain
+ * value that promise is settled at once, and nothing else holds it until the microtasks run.
+ * Node evaluates in the middle of whatever JavaScript the main process is running (opening a
+ * document, say), so the microtasks wait for that to end; a garbage collection before then fails
+ * the call with "Resulting promise was garbage collected", though the callback has run. An async
+ * function that awaits keeps its promise alive until it answers, so every callback goes in one.
+ */
+export function keepEvaluateAnswers(app: ElectronApplication): ElectronApplication {
+  const evaluate = app.evaluate.bind(app) as (fn: unknown, arg?: unknown) => Promise<unknown>
+  app.evaluate = ((fn: unknown, arg?: unknown) => {
+    const call = typeof fn === 'function' ? `(${String(fn)})(...args)` : `(${String(fn)})`
+    // Playwright sends a function as its source text
+    const source = { toString: () => `async (...args) => await ${call}` }
+    return evaluate(
+      Object.assign(() => undefined, source),
+      arg,
+    )
+  }) as typeof app.evaluate
+  return app
+}
+
 export async function launchShell(options: LaunchOptions): Promise<LaunchedApp> {
   if (!existsSync(SHELL_MAIN)) {
     throw new Error(`Missing build output at ${SHELL_MAIN} — run \`npm run build:all\` first`)
@@ -147,6 +171,7 @@ export async function launchShell(options: LaunchOptions): Promise<LaunchedApp> 
             size: { width: 1280, height: 800 },
           },
   })
+  keepEvaluateAnswers(app)
   const page = await app.firstWindow()
   await waitForDocumentReady(app, page)
   return { app, page, userDataDir }

@@ -282,8 +282,12 @@ test('AI window: server button, list, approval card, skills marks, narrow window
     await shot(editor, '48-call-while-off')
 
     // 4) narrow window
-    const win = await app.browserWindow(page)
-    await win.evaluate((w) => w.setSize(760, 640))
+    const shellUrl = await page.evaluate(() => window.location.href)
+    await app.evaluate(({ BrowserWindow }, url) => {
+      const win = BrowserWindow.getAllWindows().find((w) => w.webContents.getURL() === url)
+      if (!win) throw new Error(`no window shows ${url}`)
+      win.setSize(760, 640)
+    }, shellUrl)
     await editor.waitForTimeout(1200)
     await btn.click().catch(() => {})
     await editor.waitForTimeout(500)
