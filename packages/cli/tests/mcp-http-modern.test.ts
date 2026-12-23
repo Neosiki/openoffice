@@ -313,8 +313,8 @@ describe('CLI loopback HTTP protocol negotiation', () => {
       headers: { ...rpcParams(session), 'content-type': 'application/json' },
       body: '{',
     })
-    expect(malformedLegacy.status).toBe(500)
-    expect(await malformedLegacy.json()).toEqual({ error: 'internal error' })
+    expect(malformedLegacy.status).toBe(400)
+    expect(await malformedLegacy.json()).toMatchObject({ error: { code: -32700 } })
 
     for (const [method, headers] of [
       ['server/discover', bearer],

@@ -76,7 +76,14 @@ function printCjkFonts(lang: Lang): string {
   }
 }
 
+/// Cells a Print dialog job may lay out: its preview holds the whole job's HTML.
 const MAX_PRINT_CELLS = 50_000
+
+/// Cells a PDF export may lay out. Pages build their HTML lazily and an
+/// export too large for one request goes in parts (printRequestParts), so the
+/// cap bounds the layout itself: Excel prints sheets of tens of thousands of
+/// rows (3,651 rows by 21 columns run to almost 2,000 pages).
+export const MAX_EXPORT_CELLS = 2_000_000
 
 /**
  * Univer dimension boundary: a corrupt workbook can report NaN/negative
@@ -247,6 +254,8 @@ export interface SheetPrintOptions {
   /// Print this A1 range instead of the sheet's print area (Excel's "Print Selection").
   readonly selection?: string | null
   readonly now?: Date
+  /// Cells the job may lay out; an export sent in parts allows more.
+  readonly maxCells?: number
 }
 
 /// One laid-out page before the job-wide numbering is known.
@@ -306,7 +315,8 @@ export function layoutSheetPrint(
     if (rows < 1 || columns < 1) throw new PrintError(t('appPrintNothing'))
     totalCells += rows * columns
   }
-  if (totalCells > MAX_PRINT_CELLS) throw new PrintError(t('appPrintTooLarge'))
+  if (totalCells > (options.maxCells ?? MAX_PRINT_CELLS))
+    throw new PrintError(t('appPrintTooLarge'))
 
   const sheet = worksheet.getSheet?.()
   const rowHeightPt = (row: number): number =>
@@ -370,14 +380,11 @@ export function layoutSheetPrint(
   }
   const pages = planPrintPages(plan)
 
+  // Cell values are read per page, when its body is built (genoffice#2788):
+  // printing one page of a long sheet no longer reads the whole print area.
   const areaData = areas.map((area) => {
-    const rows = area.endRow - area.startRow + 1
-    const columns = area.endColumn - area.startColumn + 1
-    const grid = worksheet.getRange(area.startRow, area.startColumn, rows, columns)
     return {
       area,
-      display: grid.getDisplayValues(),
-      raw: grid.getValues(),
       // Repeated titles print with their merges even when they sit outside
       // the print area.
       merges: mergeMaps(worksheet, {
@@ -391,29 +398,48 @@ export function layoutSheetPrint(
     }
   })
 
-  const displayAt = (data: (typeof areaData)[number], row: number, column: number): string => {
-    const { area } = data
-    if (
-      row >= area.startRow &&
-      row <= area.endRow &&
-      column >= area.startColumn &&
-      column <= area.endColumn
-    ) {
-      return data.display[row - area.startRow]?.[column - area.startColumn] ?? ''
-    }
-    return cellDisplay(worksheet, row, column)
+  /// The body cells of one page, read in one range: the page's rows and
+  /// columns of its print area. Repeated titles outside it are read per cell.
+  interface PageValues {
+    readonly page: PrintPage
+    readonly display: string[][]
+    readonly raw: unknown[][]
   }
-  const rawAt = (data: (typeof areaData)[number], row: number, column: number): unknown => {
-    const { area } = data
-    if (
-      row >= area.startRow &&
-      row <= area.endRow &&
-      column >= area.startColumn &&
-      column <= area.endColumn
-    ) {
-      return data.raw[row - area.startRow]?.[column - area.startColumn]
+  const pageValues = (page: PrintPage): PageValues => {
+    const grid = worksheet.getRange(
+      page.rowStart,
+      page.colStart,
+      page.rowEnd - page.rowStart + 1,
+      page.colEnd - page.colStart + 1,
+    )
+    return { page, display: grid.getDisplayValues(), raw: grid.getValues() }
+  }
+  const inPage = (values: PageValues, row: number, column: number): boolean =>
+    row >= values.page.rowStart &&
+    row <= values.page.rowEnd &&
+    column >= values.page.colStart &&
+    column <= values.page.colEnd
+  const inArea = (area: PrintArea, row: number, column: number): boolean =>
+    row >= area.startRow &&
+    row <= area.endRow &&
+    column >= area.startColumn &&
+    column <= area.endColumn
+  const displayAt = (values: PageValues, row: number, column: number): string =>
+    inPage(values, row, column)
+      ? (values.display[row - values.page.rowStart]?.[column - values.page.colStart] ?? '')
+      : cellDisplay(worksheet, row, column)
+  /// raw values drive number alignment inside the print area, titles there included
+  const rawAt = (
+    data: (typeof areaData)[number],
+    values: PageValues,
+    row: number,
+    column: number,
+  ): unknown => {
+    if (inPage(values, row, column)) {
+      return values.raw[row - values.page.rowStart]?.[column - values.page.colStart]
     }
-    return undefined
+    if (!inArea(data.area, row, column)) return undefined
+    return worksheet.getRange(row, column, 1, 1).getValues()[0]?.[0]
   }
 
   const styleAt = (row: number, column: number): PrintCellStyle | null =>
@@ -422,6 +448,12 @@ export function layoutSheetPrint(
   /// only the lower/right neighbour declares a border there. Page edges are
   /// painted by the cell at the edge; the heading strip supplies the outer
   /// top/left of the first row/column.
+  /// How far a cell's text may run past its own width, in points.
+  interface TextOverflow {
+    readonly ownPt: number
+    readonly leftPt: number
+    readonly rightPt: number
+  }
   interface Neighbours {
     readonly above: number | null
     readonly below: number | null
@@ -430,19 +462,21 @@ export function layoutSheetPrint(
   }
   const cell = (
     data: (typeof areaData)[number],
+    values: PageValues,
     row: number,
     column: number,
     span: string,
     heightPt: number,
     near: Neighbours,
     last: { readonly row: number; readonly column: number } = { row, column },
+    overflow?: TextOverflow,
   ): string => {
     const style = mergedEdges(
       styleAt(row, column),
       last.row === row ? null : styleAt(last.row, column),
       last.column === column ? null : styleAt(row, last.column),
     )
-    const text = displayAt(data, row, column)
+    const text = displayAt(values, row, column)
     const align = style?.vt === 1 ? 'flex-start' : style?.vt === 2 ? 'center' : 'flex-end'
     const custom = (r: number | null, c: number | null, edge: 't' | 'b' | 'l' | 'r'): boolean =>
       r !== null && c !== null && borderEdge(styleAt(r, c), edge) !== undefined
@@ -459,15 +493,25 @@ export function layoutSheetPrint(
         borderEdge(style, 'b') !== undefined || (gridlines && !custom(near.below, column, 't')),
       right: borderEdge(style, 'r') !== undefined || (gridlines && !custom(row, near.rightOf, 'l')),
     }
+    // text running over the empty cells beside it: the box widens over them
+    // and the cell lets it out, clipped at the first cell that holds a value
+    const spill = overflow
+      ? `;width:${round(overflow.ownPt + overflow.leftPt + overflow.rightPt)}pt` +
+        (overflow.leftPt > 0 ? `;margin-left:-${round(overflow.leftPt)}pt` : '')
+      : ''
+    const css = cellCss(style, rawAt(data, values, row, column), gridlines, edges)
     return (
-      `<td${span} style="${cellCss(style, rawAt(data, row, column), gridlines, edges)}">` +
-      `<div class="c" style="height:${round(heightPt)}pt;align-items:${align}"><span>${escapeHtml(text)}</span></div></td>`
+      `<td${span} style="${css}${overflow ? ';overflow:visible' : ''}">` +
+      `<div class="c" style="height:${round(heightPt)}pt;align-items:${align}${spill}"><span>${escapeHtml(text)}</span></div></td>`
     )
   }
 
-  const records: SheetPrintPageRecord[] = pages.map((page) => {
-    const data = areaData[page.area]
-    if (!data) throw new PrintError(t('appPrintNothing'))
+  if (pages.some((page) => !areaData[page.area])) throw new PrintError(t('appPrintNothing'))
+  /// One page's table and overlays, built only when the page is printed or
+  /// previewed: a selection of pages builds just those (genoffice#2788).
+  const pageBody = (page: PrintPage): string => {
+    const data = areaData[page.area]!
+    const values = pageValues(page)
     const pageRows = bodyRows({ ...data.area, startRow: page.rowStart, endRow: page.rowEnd }, plan)
     const pageColumns = bodyColumns(
       { ...data.area, startColumn: page.colStart, endColumn: page.colEnd },
@@ -498,6 +542,42 @@ export function layoutSheetPrint(
         printedRows[printedRows.indexOf(last) + 1] ?? null
       const columnAfter = (last: number): number | null =>
         allColumns[allColumns.indexOf(last) + 1] ?? null
+      // Excel prints a text value over the empty cells beside it (left-aligned
+      // text to the right, right-aligned to the left, centred to both sides)
+      // up to the first cell that holds a value; numbers, wrapped or clipped
+      // text and merged cells keep to their own box
+      const blank = allColumns.map((c) => {
+        const k = `${row}:${c}`
+        return (
+          !data.merges.covered.has(k) &&
+          !data.merges.anchors.has(k) &&
+          displayAt(values, row, c) === ''
+        )
+      })
+      const runOfBlanks = (from: number, step: 1 | -1): number => {
+        let width = 0
+        for (let i = from + step; i >= 0 && i < allColumns.length && blank[i]; i += step) {
+          width += columnWidthPt(allColumns[i] as number)
+        }
+        return width
+      }
+      const overflowAt = (column: number, index: number): TextOverflow | undefined => {
+        if (blank[index]) return undefined
+        const raw = rawAt(data, values, row, column)
+        if (typeof raw !== 'string' || raw === '') return undefined
+        const style = styleAt(row, column)
+        if (style?.tb === 2 || style?.tb === 3) return undefined
+        const right = runOfBlanks(index, 1)
+        const left = runOfBlanks(index, -1)
+        const ownPt = columnWidthPt(column)
+        const reach =
+          style?.ht === 3
+            ? { leftPt: left, rightPt: 0 }
+            : style?.ht === 2
+              ? { leftPt: Math.min(left, right), rightPt: Math.min(left, right) }
+              : { leftPt: 0, rightPt: right }
+        return reach.leftPt > 0 || reach.rightPt > 0 ? { ownPt, ...reach } : undefined
+      }
       allColumns.forEach((column, index) => {
         const key = `${row}:${column}`
         const near = {
@@ -510,7 +590,7 @@ export function layoutSheetPrint(
         if (coveredBy !== undefined) {
           const [anchorRow, anchorColumn] = coveredBy
           if (inSection.has(anchorRow) && printedColumns.has(anchorColumn)) return
-          cells.push(cell(data, row, column, '', heightPt, near))
+          cells.push(cell(data, values, row, column, '', heightPt, near))
           return
         }
         const anchor = data.merges.anchors.get(key)
@@ -525,6 +605,7 @@ export function layoutSheetPrint(
           cells.push(
             cell(
               data,
+              values,
               row,
               column,
               ` rowspan="${spannedRows.length}" colspan="${spannedColumns.length}"`,
@@ -535,7 +616,9 @@ export function layoutSheetPrint(
           )
           return
         }
-        cells.push(cell(data, row, column, '', heightPt, near))
+        cells.push(
+          cell(data, values, row, column, '', heightPt, near, undefined, overflowAt(column, index)),
+        )
       })
       return `<tr style="height:${round(heightPt)}pt">${cells.join('')}</tr>`
     }
@@ -581,8 +664,24 @@ export function layoutSheetPrint(
     const overlayLayer = overlays
       ? `<div class="ov" style="left:${round(originLeft)}pt;top:${round(originTop)}pt;width:${round(bodyWidthPt)}pt;height:${round(bodyHeightPt)}pt">${overlays}</div>`
       : ''
-    const table = `<table>${colgroup}<thead>${head.join('')}</thead><tbody>${body.join('')}</tbody></table>`
-    return { body: table + overlayLayer, page }
+    // table-layout:fixed is ignored while the table's width is auto (CSS 2.1
+    // §17.5.2): without an explicit width Chromium falls back to content-based
+    // auto layout and the colgroup's saved column widths are lost (text-bearing
+    // columns inflate, empty ones shrink). The width is the colgroup sum.
+    const tableWidthPt = round(originLeft + bodyWidthPt)
+    const table = `<table style="width:${tableWidthPt}pt">${colgroup}<thead>${head.join('')}</thead><tbody>${body.join('')}</tbody></table>`
+    return table + overlayLayer
+  }
+
+  const records: SheetPrintPageRecord[] = pages.map((page) => {
+    let body: string | undefined
+    return {
+      page,
+      get body() {
+        body ??= pageBody(page)
+        return body
+      },
+    }
   })
 
   return {
@@ -829,6 +928,71 @@ function pictureHtml(picture: HeaderFooterPictureImage, scale: number): string {
   const height = round((picture.heightPt * scale * 96) / 72)
   return `<img src="${escapeAttribute(picture.dataUrl)}" style="width:${width}px;height:${height}px">`
 }
+
+/// HTML one export request carries at most: well under the IPC cap
+/// (workbookExportPdfRequestSchema html), with room for the page frames,
+/// header/footer and stylesheet around the page bodies.
+export const MAX_EXPORT_PART_CHARS = 8_000_000
+
+/// The job as consecutive export requests, each under `maxChars` of page
+/// HTML: one request when the whole job fits, as before; otherwise runs of
+/// whole pages (a page is never split, and page numbers still count the
+/// whole job). The main process joins the parts' PDFs in order.
+export function printRequestParts(
+  documents: readonly SheetPrintDocument[],
+  fileName: string,
+  maxChars = MAX_EXPORT_PART_CHARS,
+  include: (jobPage: number) => boolean = () => true,
+): WorkbookExportPdfRequest[] {
+  // the pages the job prints, by their number in the whole job
+  let jobPage = 0
+  const sizes = documents
+    .flatMap((document) =>
+      document.pages.map((record, pageIndex) => {
+        jobPage += 1
+        const variant = pageVariant(document.headerFooter, pageIndex, jobPage)
+        return {
+          page: jobPage,
+          size: record.body.length + PAGE_FRAME_CHARS + pictureChars(document.pictures, variant),
+        }
+      }),
+    )
+    .filter(({ page }) => include(page))
+  const total = sizes.reduce((sum, { size }) => sum + size, 0)
+  if (total <= maxChars) return [printRequest(documents, fileName, include)]
+  const ranges: Array<readonly [number, number]> = []
+  let start = sizes[0]?.page ?? 1
+  let last = start
+  let filled = 0
+  for (const { page, size } of sizes) {
+    if (filled > 0 && filled + size > maxChars) {
+      ranges.push([start, last])
+      start = page
+      filled = 0
+    }
+    filled += size
+    last = page
+  }
+  ranges.push([start, last])
+  return ranges.map(([first, end]) =>
+    printRequest(documents, fileName, (page) => page >= first && page <= end && include(page)),
+  )
+}
+
+/// The header and footer pictures a page of this variant carries: each is
+/// written into every page that shows it, as a data URL.
+function pictureChars(pictures: HeaderFooterPictures, variant: PageVariant): number {
+  let chars = 0
+  for (const kind of ['header', 'footer'] as const) {
+    for (const picture of Object.values(sectionPictures(pictures, kind, variant))) {
+      chars += picture?.dataUrl.length ?? 0
+    }
+  }
+  return chars
+}
+
+/// A page's markup beyond its body (pageHtml's frame and header/footer text).
+const PAGE_FRAME_CHARS = 2_000
 
 /// The export/print request for a job: the paper of the first sheet seeds
 /// the dialog, the pages carry their own size via @page rules.

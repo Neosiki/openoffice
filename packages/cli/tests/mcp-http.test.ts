@@ -87,6 +87,27 @@ describe('genoffice mcp --http', () => {
     expect(mcp.status).toBe(401)
   })
 
+  it('returns a JSON-RPC parse error for malformed POST bodies', async () => {
+    const res = await fetch(`${handle.url}/mcp`, {
+      method: 'POST',
+      headers: {
+        ...headers,
+        accept: 'application/json, text/event-stream',
+        'content-type': 'application/json',
+      },
+      body: '{invalid json',
+    })
+    expect({
+      status: res.status,
+      contentType: res.headers.get('content-type'),
+      body: await res.json(),
+    }).toEqual({
+      status: 400,
+      contentType: 'application/json',
+      body: { jsonrpc: '2.0', error: { code: -32700, message: 'Parse error' }, id: null },
+    })
+  })
+
   it('tells the model it is remote, drops open, and makes out optional', async () => {
     expect(client.getInstructions()).toContain(`curl -T report.docx ${handle.url}/files/`)
     const { tools } = await client.listTools()
@@ -151,6 +172,19 @@ describe('genoffice mcp --http', () => {
     expect(r.content.some((c) => c.type === 'resource')).toBe(true)
     const again = await call('docs_read', { file: ok.output_url, range: '0', full: true })
     expect(again.json().detail.items[0].text).toContain('Remote')
+  })
+
+  it('merges a template without an out path and returns the file', async () => {
+    const template = await call('create_docx', { markdown: '# Hello {{name}}' })
+    expect(template.isError).toBe(false)
+
+    const merged = await call('merge', { file: template.json().output_url, data: { name: 'Ada' } })
+    expect(merged.json()).toMatchObject({
+      status: 'ok',
+      output_url: expect.stringMatching(/\.docx$/),
+    })
+    const doc = await call('docs_read', { file: merged.json().output_url, range: '0', full: true })
+    expect(doc.json().detail.items[0].text).toBe('Hello Ada')
   })
 
   it('reports an unreachable URL as a file error', async () => {
@@ -250,7 +284,16 @@ describe('remote defaults', () => {
       defaultOut(tools.get('create_pdf')!, created, ctx)
       expect(basename(String(created.out))).toBe('notes.pdf')
       const kept: Record<string, unknown> = { file: 'a.docx', out: 'b.docx' }
+      for (const extension of ['docx', 'pptx', 'xlsx']) {
+        const args: Record<string, unknown> = { file: `template.${extension}` }
+        defaultOut(tools.get('merge')!, args, ctx)
+        expect(String(args.out)).toMatch(
+          new RegExp(`[\\\\/]out-[0-9a-f]{8}[\\\\/]merged\\.${extension}$`),
+        )
+      }
       defaultOut(tools.get('docs_apply')!, kept, ctx)
+      expect(kept.out).toBe('b.docx')
+      defaultOut(tools.get('merge')!, kept, ctx)
       expect(kept.out).toBe('b.docx')
       const inPlace: Record<string, unknown> = { file: 'a.docx' }
       defaultOut(tools.get('docs_apply')!, inPlace, ctx)

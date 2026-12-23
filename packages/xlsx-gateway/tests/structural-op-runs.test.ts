@@ -173,6 +173,28 @@ describe('runs of merge and unmerge ops', () => {
     expect(applyStructuralOps(withSection, ops, SHEET)).toBe(sequential(withSection, ops))
   })
 
+  it('overlapping and single-cell merges in a run match it and leave no overlap', () => {
+    const xml = worksheet('<row r="1"/>', merges(['A1:A2', 'B5:B6']))
+    const ops: StructuralOp[] = [
+      { kind: 'merge-cells', range: area(1, 3, 0) },
+      { kind: 'merge-cells', range: area(8, 8, 3) },
+      { kind: 'merge-cells', range: { startRow: 2, endRow: 5, startColumn: 0, endColumn: 1 } },
+      { kind: 'merge-cells', range: area(0, 1, 2) },
+    ]
+    const result = applyStructuralOps(xml, ops, SHEET)
+    expect(result).toBe(sequential(xml, ops))
+    expect([...result.matchAll(/<mergeCell ref="([^"]+)"/g)].map((match) => match[1])).toEqual([
+      'A3:B6',
+      'C1:C2',
+    ])
+    const loose: StructuralOp[] = [
+      { kind: 'unmerge-cells', range: { startRow: 0, endRow: 9, startColumn: 0, endColumn: 0 } },
+      { kind: 'unmerge-cells', range: area(4, 4, 1) },
+    ]
+    expect(applyStructuralOps(xml, loose, SHEET)).toBe(sequential(xml, loose))
+    expect(applyStructuralOps(xml, loose, SHEET)).not.toContain('mergeCell')
+  })
+
   it('unmerging thousands of regions stays fast', () => {
     const refs: string[] = []
     const ops: StructuralOp[] = []

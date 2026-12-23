@@ -37,13 +37,14 @@ ieumoffice render deck.pptx --out shots/ --el e_12 [--pad 16]   # plus the page 
 ieumoffice render deck.pptx --out shots/ --grid [--cols 4] [--tile 320]   # plus <stem>-grid.png: every page on one contact sheet
 ieumoffice create --type xlsx --from table.json --out book.xlsx   # 2-D array or {sheets:[{name,rows}]}; "=..." cells are formulas
 ieumoffice create --type xlsx --from data.csv --out data.xlsx [--header] [--decimal ,]   # ISO dates become real dates; sep= lines are honoured
-ieumoffice sheet read book.xlsx [--sheet Data] [--range A1:D20] [--formats] --json   # values, formulas, sheet features; --formats adds styles, widths, heights
+ieumoffice sheet read book.xlsx [--sheet Data] [--range A1:D20] [--formats] [--notes] --json   # values, formulas, sheet features; --formats adds styles, widths, heights; --notes lists the sheet's notes and threaded comments (sheet, A1 address, author, text; threads add id, parentId, date, done)
 ieumoffice sheet apply book.xlsx --cells cells.json    # [{cell:"B2", value|formula, style?, sheet?}]
 ieumoffice sheet apply book.xlsx --ops ops.json [--dry-run]   # workbook DSL: cells, formats, charts, tables, filters, conditional formats, validation, links, notes, panes, page setup, sheets (`ieumoffice guide sheets`)
 ieumoffice sheet check book.xlsx --json                # formula errors, missing-sheet references, broken defined names, chart ranges off the data, ### columns (suggest: set_col_width), placeholder text, existing rules; exit 0
 ieumoffice sheet links book.xlsx                       # external [n] links: stored path, resolved path, reachable, source sheets
 ieumoffice sheet links book.xlsx --update              # re-read reachable sources and write the computed values as the formulas' cached <v> (formulas untouched; unreachable links keep their cache)
 ieumoffice sheet links book.xlsx --break 1,2           # break links: formulas become their cached values, the links' parts are removed and surviving links renumber
+ieumoffice sheet recalc book.xlsx --json               # recalculate every formula and write the results as their cached <v> (formulas untouched): what a workbook written by a library without values needs; reports the errors the formulas compute, and any formula the engine could not compute
 ieumoffice create --type docx --from report.md --out report.docx      # or --from fragment.html (restricted HTML)
 ieumoffice convert notes.md --to docx|html
 ieumoffice convert report.docx --to html               # the Word editor's standalone-HTML export

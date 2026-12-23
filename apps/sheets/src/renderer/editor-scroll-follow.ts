@@ -182,10 +182,9 @@ export function installEditorScrollFollow(runtime: UniverRuntime): EditorScrollF
 
   const onWheel = (event: WheelEvent) => {
     if (event.ctrlKey || event.metaKey) {
-      // Ctrl/Command + wheel is the zoom gesture: wheel-zoom.ts steps a notch
-      // while no cell is being edited and Univer handles the trackpad pinch.
-      // Re-placing the editor on every frame of that gesture fights it, so let
-      // it settle and re-place once at the end.
+      // Ctrl/Command + wheel is the zoom gesture: wheel-zoom.ts steps the
+      // notches and the trackpad pinch, and re-places the editor per step.
+      // Re-place it once more when the gesture settles.
       window.clearTimeout(zoomTimer)
       zoomTimer = window.setTimeout(schedule, 250)
       return

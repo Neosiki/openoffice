@@ -1322,6 +1322,9 @@ fn extract_cell_text(
 
     if cell_type == "b" {
         let token = v_text.trim();
+        if token.is_empty() {
+            return String::new();
+        }
         return if token == "1" || token.eq_ignore_ascii_case("true") {
             "TRUE".to_owned()
         } else {

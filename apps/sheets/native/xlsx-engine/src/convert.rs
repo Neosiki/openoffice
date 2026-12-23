@@ -1837,6 +1837,23 @@ mod tests {
     }
 
     #[test]
+    fn biff8_unicode_despite_1252_codepage() {
+        // Synthetic xlwt sheet with CODEPAGE changed from 1200 to 1252.
+        let dir = tempfile::tempdir().unwrap();
+        let target = dir.path().join("converted.xlsx");
+        let fixture = Path::new("tests/fixtures/biff8-1252.xls");
+        let original = std::fs::read(fixture).unwrap();
+        convert_to_xlsx(fixture, &target).unwrap();
+        assert_eq!(std::fs::read(fixture).unwrap(), original);
+        let mut book = open_workbook_auto(&target).unwrap();
+        assert_eq!(book.sheet_names(), ["测试Sheet"]);
+        let cells = book.worksheet_range("测试Sheet").unwrap();
+        assert_eq!(cells[(0, 0)], Data::String("中文测试".into()));
+        assert_eq!(cells[(0, 1)], Data::String("Café".into()));
+        assert_eq!(cells[(0, 2)], Data::Float(123.45));
+    }
+
+    #[test]
     fn a_biff8_workbook_that_misdeclares_its_code_page_keeps_its_text() {
         // BIFF8 strings are UTF-16 whatever the CODEPAGE record says, and
         // Excel ignores that record. Some bank exports declare 1252 there;

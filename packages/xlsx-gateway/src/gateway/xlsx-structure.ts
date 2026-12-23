@@ -4,6 +4,7 @@
 /// validations, conditional formatting). Anything that cannot be shifted
 /// safely throws — the save must fail closed rather than corrupt references.
 
+import { splitFormulaForRewrite } from '../domain/formula-shift'
 import type { WorkbookStyleEdit } from '../shared/edit-schemas'
 import { MAX_GRID_COLUMNS, MAX_GRID_ROWS } from '../shared/grid-bounds'
 import { decodeXmlText } from './xlsx-escapes'
@@ -371,30 +372,62 @@ function toRef(range: CellArea): string {
   )
 }
 
+function parseMergeArea(ref: string): CellArea | null {
+  const [startRef, endRef] = ref.split(':')
+  const start = parseA1(startRef ?? '')
+  const end = parseA1(endRef ?? startRef ?? '')
+  if (!start || !end) return null
+  return {
+    startRow: Math.min(start.row, end.row),
+    endRow: Math.max(start.row, end.row),
+    startColumn: Math.min(start.column, end.column),
+    endColumn: Math.max(start.column, end.column),
+  }
+}
+
+function isSingleCellArea(area: CellArea): boolean {
+  return area.startRow === area.endRow && area.startColumn === area.endColumn
+}
+
+const MERGE_CELL_RE = /<mergeCell\b[^>]*\bref="([^"]+)"[^>]*\/>/g
+
+function removeIntersectingMergeCells(xml: string, areas: readonly CellArea[]): string {
+  // Unmerging a sheet names every merge exactly: skip the scan for those.
+  const exact = new Set(areas.map(toRef))
+  const without = xml.replace(MERGE_CELL_RE, (full, ref: string) => {
+    if (exact.has(ref)) return ''
+    const existing = parseMergeArea(ref)
+    return existing && areas.some((area) => areasOverlap(existing, area)) ? '' : full
+  })
+  return refreshMergeCount(without)
+}
+
 function applyMergeOp(xml: string, op: Extract<StructuralOp, { range: CellArea }>): string {
   const ref = toRef(op.range)
   if (op.kind === 'unmerge-cells') {
-    const without = xml.replace(new RegExp(`<mergeCell\\b[^>]*\\bref="${ref}"[^>]*/>`), '')
-    return refreshMergeCount(without)
+    return removeIntersectingMergeCells(xml, [op.range])
   }
+  // Never emit degenerate 1x1 <mergeCell> entries.
+  if (isSingleCellArea(op.range)) return xml
+  const cleaned = removeIntersectingMergeCells(xml, [op.range])
   const element = `<mergeCell ref="${ref}"/>`
-  if (xml.includes('</mergeCells>')) {
-    return refreshMergeCount(xml.replace('</mergeCells>', () => `${element}</mergeCells>`))
+  if (cleaned.includes('</mergeCells>')) {
+    return refreshMergeCount(cleaned.replace('</mergeCells>', () => `${element}</mergeCells>`))
   }
   // Schema order places mergeCells after autoFilter (when present), which in
   // turn follows sheetData.
   const section = `<mergeCells count="1">${element}</mergeCells>`
-  const autoFilter = /<autoFilter\b[^>]*\/>|<autoFilter\b[^>]*>[\s\S]*?<\/autoFilter>/.exec(xml)
+  const autoFilter = /<autoFilter\b[^>]*\/>|<autoFilter\b[^>]*>[\s\S]*?<\/autoFilter>/.exec(cleaned)
   if (autoFilter) {
     const insertAt = autoFilter.index + autoFilter[0].length
-    return xml.slice(0, insertAt) + section + xml.slice(insertAt)
+    return cleaned.slice(0, insertAt) + section + cleaned.slice(insertAt)
   }
-  if (xml.includes('</sheetData>')) {
-    return xml.replace('</sheetData>', () => `</sheetData>${section}`)
+  if (cleaned.includes('</sheetData>')) {
+    return cleaned.replace('</sheetData>', () => `</sheetData>${section}`)
   }
   const emptySheetData = /<sheetData\s*\/>/
-  if (emptySheetData.test(xml)) {
-    return xml.replace(emptySheetData, (match) => `${match}${section}`)
+  if (emptySheetData.test(cleaned)) {
+    return cleaned.replace(emptySheetData, (match) => `${match}${section}`)
   }
   throw new StructuralShiftError('Worksheet has no sheetData element.')
 }
@@ -449,7 +482,9 @@ function patchRowAttributes(attributes: string, op: AxisAttributeOp): string {
   if ('style' in op) return attributes
   let patched = attributes
   if ('size' in op) {
-    patched = patched.replace(/\s*ht="[^"]*"/, '').replace(/\s*customHeight="[^"]*"/, '')
+    // Require leading whitespace: `\s*ht=` would match the tail of
+    // `customHeight=` and leave a malformed bare `customHeig` attribute.
+    patched = patched.replace(/\s+ht="[^"]*"/, '').replace(/\s+customHeight="[^"]*"/, '')
     if (op.size !== null) patched += ` ht="${formatSize(op.size)}" customHeight="1"`
   } else if ('level' in op) {
     patched = patched.replace(/\s*outlineLevel="[^"]*"/, '')
@@ -609,41 +644,42 @@ function applyRowAttributeRun(xml: string, run: readonly AxisAttributeOp[]): str
 /// Byte-for-byte what `applyMergeOp` over each op of a same-kind run in turn
 /// produces, without rescanning the sheet once per op.
 function applyMergeRun(xml: string, run: readonly MergeOp[]): string {
-  if (run[0]!.kind === 'merge-cells') {
-    // The first op places the section when the sheet has none; every later
-    // one appends before that same first </mergeCells>.
-    const placed = applyMergeOp(xml, run[0]!)
-    const elements = run
-      .slice(1)
-      .map((op) => `<mergeCell ref="${toRef(op.range)}"/>`)
-      .join('')
-    return refreshMergeCount(placed.replace('</mergeCells>', () => `${elements}</mergeCells>`))
-  }
-  // Each unmerge drops the first remaining element that carries its ref.
-  const pending = new Map<string, number>()
-  for (const op of run) {
-    const ref = toRef(op.range)
-    pending.set(ref, (pending.get(ref) ?? 0) + 1)
-  }
-  let ambiguous = false
-  const without = xml.replace(/<mergeCell\b[^>]*\/>/g, (element) => {
-    const refs = [...element.matchAll(/\bref="([^"]*)"/g)].map((match) => match[1]!)
-    if (refs.length !== 1) {
-      // Two ref-like attributes: which op claims it depends on op order.
-      ambiguous ||= refs.some((ref) => pending.has(ref))
-      return element
-    }
-    const left = pending.get(refs[0]!) ?? 0
-    if (left === 0) return element
-    pending.set(refs[0]!, left - 1)
-    return ''
-  })
-  if (ambiguous) {
+  const areas = run.map((op) => op.range)
+  if (run[0]!.kind === 'unmerge-cells') return removeIntersectingMergeCells(xml, areas)
+  if (areas.some(isSingleCellArea) || mergesCollide(xml, areas)) {
+    // A merge that replaces another depends on op order.
     let result = xml
     for (const op of run) result = applyMergeOp(result, op)
     return result
   }
-  return refreshMergeCount(without)
+  // The first op places the section when the sheet has none; every later
+  // one appends before that same first </mergeCells>.
+  const placed = applyMergeOp(xml, run[0]!)
+  const elements = areas
+    .slice(1)
+    .map((area) => `<mergeCell ref="${toRef(area)}"/>`)
+    .join('')
+  return refreshMergeCount(placed.replace('</mergeCells>', () => `${elements}</mergeCells>`))
+}
+
+/// Whether any new area overlaps a merge already in the sheet or another new
+/// one. Sweeps by start row, so thousands of merges stay cheap to compare.
+function mergesCollide(xml: string, areas: readonly CellArea[]): boolean {
+  const all = areas.map((area) => ({ area, added: true }))
+  for (const match of xml.matchAll(MERGE_CELL_RE)) {
+    const area = parseMergeArea(match[1]!)
+    if (area) all.push({ area, added: false })
+  }
+  all.sort((a, b) => a.area.startRow - b.area.startRow)
+  let open: typeof all = []
+  for (const entry of all) {
+    open = open.filter((other) => other.area.endRow >= entry.area.startRow)
+    for (const other of open) {
+      if ((entry.added || other.added) && areasOverlap(entry.area, other.area)) return true
+    }
+    open.push(entry)
+  }
+  return false
 }
 
 function insertEmptyRow(worksheetXml: string, rowNumber: number, attributes: string): string {
@@ -1417,7 +1453,7 @@ function axisReferences(
   qualifiedOnly: boolean,
 ): AxisReference[] {
   const references: AxisReference[] = []
-  formula.split('"').forEach((segment, index) => {
+  splitFormulaForRewrite(formula).forEach((segment, index) => {
     if (index % 2 === 1) return
     for (const match of segment.matchAll(FORMULA_REFERENCE_PATTERN)) {
       const qualifier = match[2]
@@ -2062,16 +2098,13 @@ export function shiftFormulaText(
   axis: Axis,
   qualifiedOnly = false,
 ): string {
-  // Formula string literals use "" escaping, so splitting on `"` leaves
-  // literal content in the odd-indexed segments.
-  return formula
-    .split('"')
+  return splitFormulaForRewrite(formula)
     .map((segment, index) =>
       index % 2 === 1
         ? segment
         : shiftFormulaSegment(segment, sheetName, shift, axis, qualifiedOnly),
     )
-    .join('"')
+    .join('')
 }
 
 function shiftFormulaSegment(
@@ -2161,8 +2194,7 @@ export function translateSharedFormula(
 ): string | null {
   if (rowDelta === 0 && columnDelta === 0) return formula
   let failed = false
-  const translated = formula
-    .split('"')
+  const translated = splitFormulaForRewrite(formula)
     .map((segment, index) =>
       index % 2 === 1
         ? segment
@@ -2178,7 +2210,7 @@ export function translateSharedFormula(
             },
           ),
     )
-    .join('"')
+    .join('')
   return failed ? null : translated
 }
 

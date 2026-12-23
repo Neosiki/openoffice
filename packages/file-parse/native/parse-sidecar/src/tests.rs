@@ -587,6 +587,25 @@ fn extract_xlsx_shared_strings_dates_formulas_and_empty_runs() {
 }
 
 #[test]
+fn extract_xlsx_keeps_blank_booleans_apart_from_false() {
+    let dir = tempdir().unwrap();
+    let wb = r#"<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="S" sheetId="1" r:id="rId1"/></sheets></workbook>"#;
+    let rels = r#"<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/></Relationships>"#;
+    let sheet1 = r#"<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData><row r="1"><c r="A1" t="b"><v>1</v></c><c r="B1" t="b"/><c r="C1" t="b"><v> </v></c><c r="D1" t="b"><v>0</v></c></row></sheetData></worksheet>"#;
+    let zip = build_test_zip(&[
+        TestZipEntry::deflate("xl/workbook.xml", wb.as_bytes()),
+        TestZipEntry::deflate("xl/_rels/workbook.xml.rels", rels.as_bytes()),
+        TestZipEntry::deflate("xl/worksheets/sheet1.xml", sheet1.as_bytes()),
+    ]);
+    let path = write_temp_file(dir.path(), "flags.xlsx", &zip);
+    let res = extract_file(&path, "xlsx", &ExtractOptions::default(), &AtomicBool::new(false)).unwrap();
+    match res {
+        ExtractResult::Ok { text, .. } => assert_eq!(text, "# S\nTRUE |  |  | FALSE"),
+        other => panic!("expected Ok, got {other:?}"),
+    }
+}
+
+#[test]
 fn extract_odt_paragraphs_tables_notes_and_encryption_check() {
     let dir = tempdir().unwrap();
     let mimetype = b"application/vnd.oasis.opendocument.text";
