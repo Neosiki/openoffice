@@ -307,7 +307,7 @@ function namesInSegment(
   return names
 }
 
-function hasUntrackedReference(formula: string): boolean {
+export function hasUntrackedReference(formula: string): boolean {
   // OFFSET/INDIRECT and range endpoints built from names can read cells
   // outside every A1 reference written in the formula or its name bodies.
   if (extractFunctionNames(formula).some((name) => name === 'OFFSET' || name === 'INDIRECT')) {

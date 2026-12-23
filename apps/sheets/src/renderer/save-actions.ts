@@ -33,6 +33,11 @@ import { activeCsvSheet, handleExportCsv, serializeActiveSheetCsv } from './csv-
 import type { CellState } from '@genoffice/xlsx-gateway/domain/workbook.types'
 import { verifiedFormulaValues } from './formula-values'
 import { t } from './i18n/locale'
+import {
+  editsReachFormulas,
+  refreshedFormulaValues,
+  type SaveFormulaValues,
+} from './save-formula-values'
 import { abortStagedEditsTransfer, stageEditsForSave, type StagedEdits } from './save-edits-staging'
 import { showToast } from './toast-bus'
 import { captureUndoCarry, hasPendingUndoCarry, stashUndoCarry } from './undo-carry'
@@ -170,6 +175,23 @@ export async function handleSave(
     }
     return { ok: false }
   }
+  // Results of formulas the edits reach (save-formula-values.ts). Before the
+  // journal is read: it waits for the last edit's calculation, and nothing may
+  // come between its values and the edits they belong to. The recovery copy
+  // does not wait; the app calculates it again when it is restored.
+  const runtime = ctx.univerRef.current
+  let refreshed: SaveFormulaValues | null = null
+  if (mode !== 'recovery' && runtime && editsReachFormulas(state)) {
+    if ((mode === 'save' || mode === 'save-as') && !quiet) {
+      ctx.setMessage(t('appSavingEdits', { count: journalSize(state.editJournal) }))
+    }
+    refreshed = await refreshedFormulaValues(
+      runtime,
+      state,
+      () => ctx.lazyWorkbookRef.current === state,
+    )
+    if (ctx.lazyWorkbookRef.current !== state) return { ok: false }
+  }
   const edits = toSaveEdits(state.editJournal)
   const cellsAtSave = snapshotJournalCells(state.editJournal)
   const bulkConstantFills = toSaveBulkConstantFills(state.editJournal)
@@ -263,7 +285,7 @@ export async function handleSave(
   // Journaled formulas an MCP batch saw settle (see formula-values.ts) were left
   // out above because the overlay could be stale; their values are read live here.
   const journaledValues = ctx.readCells ? verifiedFormulaValues(ctx.readCells) : []
-  const formulaValues = [...overlayValues, ...journaledValues]
+  const formulaValues = refreshed?.values ?? [...overlayValues, ...journaledValues]
   // The gateway fails closed when these additions ride with structural or
   // sheet changes (their coordinates entangle). Instead of bouncing the
   // user, hold them back and save in two sequential phases: structure
@@ -584,7 +606,7 @@ export async function handleSave(
         captureUndo,
       )
       if (!reopened) return { ok: false }
-      reportSaved(ctx, t('appSaved'), reopened, quiet)
+      reportSaved(ctx, t('appSaved'), reopened, quiet, refreshed?.complete === false)
       return {
         ok: true,
         ...(result.file.path !== undefined ? { path: result.file.path } : {}),
@@ -641,7 +663,7 @@ export async function handleSave(
       ctx.stashViewRestore(viewAtSave)
       const reopened = await reopenCarryingLateEdits(ctx, state, cellsAtSave, second.file)
       if (!reopened) return { ok: false }
-      reportSaved(ctx, t('appSavedTwoPhase'), reopened, quiet)
+      reportSaved(ctx, t('appSavedTwoPhase'), reopened, quiet, refreshed?.complete === false)
       return {
         ok: true,
         ...(second.file.path !== undefined ? { path: second.file.path } : {}),
@@ -719,11 +741,17 @@ function reportSaved(
   saved: string,
   reopened: 'clean' | 'pending' | 'lost',
   quiet: boolean,
+  staleFormulas = false,
 ): void {
   if (reopened === 'lost') return
-  const text = reopened === 'pending' ? t('appTypedWhileSaving') : saved
+  const text =
+    reopened === 'pending'
+      ? t('appTypedWhileSaving')
+      : staleFormulas
+        ? t('appSavedFormulasStale')
+        : saved
   ctx.setMessage(text)
-  if (!quiet) showToast(text, reopened === 'pending' ? 'info' : 'success')
+  if (!quiet) showToast(text, reopened === 'pending' || staleFormulas ? 'info' : 'success')
 }
 
 /// Errors thrown by main-process handlers arrive wrapped as

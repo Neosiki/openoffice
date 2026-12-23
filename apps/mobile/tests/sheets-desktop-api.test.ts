@@ -202,6 +202,44 @@ describe('the read side of the phone desktop API', () => {
     ])
   })
 
+  it('takes boolean results, which the engine marks as such (issue #1009)', async () => {
+    const { api } = apiWithSession(() => ({
+      ok: true,
+      result: {
+        cells: [
+          {
+            sheet: '대장',
+            row: 0,
+            column: 1,
+            formatted: 'TRUE',
+            boolean: true,
+            isError: false,
+            isFormula: true,
+          },
+          { sheet: '대장', row: 1, column: 1, formatted: '3', number: 3, isFormula: true },
+        ],
+      },
+    }))
+    const result = await api.recalcWorkbook({
+      sessionId: SESSION_ID,
+      edits: [],
+      reads: [
+        { sheetId: 'sheet-1', range: { startRow: 0, endRow: 1, startColumn: 1, endColumn: 1 } },
+      ],
+    })
+    expect(result.cells).toEqual([
+      {
+        sheetId: 'sheet-1',
+        row: 0,
+        column: 1,
+        formatted: 'TRUE',
+        boolean: true,
+        isFormula: true,
+      },
+      { sheetId: 'sheet-1', row: 1, column: 1, formatted: '3', number: 3, isFormula: true },
+    ])
+  })
+
   it('closeWorkbook closes the engine session, deletes the working copy and forgets the session', async () => {
     const { api, sent, engineRequests } = apiWithSession(() => ({ ok: true, result: {} }))
     await api.closeWorkbook(SESSION_ID)

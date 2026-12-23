@@ -303,6 +303,8 @@ export const nl = {
   appSaveSecondCanceled:
     'De tweede opslagfase is geannuleerd — de structuur is opgeslagen; draaitabellen/tabellen/gedefinieerde namen zijn nog niet geschreven.',
   appSavedTwoPhase: 'Opgeslagen.',
+  appSavedFormulasStale:
+    'Opgeslagen. Sommige formules konden niet opnieuw worden berekend en houden hun vorige resultaten; Excel berekent ze opnieuw bij het openen van het bestand.',
   appSaveSecondFailed:
     'De structuur is opgeslagen, maar de tweede fase (draaitabellen/tabellen/gedefinieerde namen) is mislukt: {reason}',
   appReadyInitial: 'Gereed voor een lokale, deterministische AI-opdracht.',
