@@ -135,6 +135,8 @@ fn doc(uri: &str, name: &str, writable: bool, ephemeral: bool) -> MockPickedDoc 
 fn new_service() -> (tempfile::TempDir, Arc<HostFileBridge>, MobileFileService) {
     let tmp = tempfile::tempdir().unwrap();
     let bridge = Arc::new(HostFileBridge::new());
+    // The default cache folder is shared by every test, and a new service clears it.
+    bridge.set_cache_dir(tmp.path().join("cache"));
     let svc = MobileFileService::new(tmp.path().to_path_buf(), bridge.clone()).unwrap();
     (tmp, bridge, svc)
 }
