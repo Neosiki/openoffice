@@ -11,6 +11,7 @@ import { beforeAll, describe, expect, it, vi } from 'vitest'
 import init, { HwpDocument } from '@rhwp/core'
 import {
   cellBlockCopy,
+  hancomCopyCells,
   cellGridFromHtml,
   cellGridFromText,
   hancomCellBlockKey,
@@ -337,6 +338,79 @@ describe('copying a cell block', () => {
     ])
     const width = (d: HwpDocument, i: number) => JSON.parse(d.getCellProperties(0, 1, 0, i)).width
     expect(width(again, 0)).toBe(width(doc, 0))
+  })
+
+  it('gives the menu’s Copy the same text and table as Ctrl+C', () => {
+    const doc = table('<table><tr><td>a</td><td>b</td></tr></table>')
+    const ih = handlerOn(doc, { startRow: 0, startCol: 0, endRow: 0, endCol: 1 })
+    const put: Record<string, string> = {}
+    const event = {
+      preventDefault: vi.fn(),
+      clipboardData: { setData: (type: string, value: string) => (put[type] = value) },
+    }
+    const inBlock = { ...ih, cursor: { ...ih.cursor, isInCellSelectionMode: () => true } }
+    expect(hancomCopyCells(inBlock, event)).toBe(true)
+    expect(event.preventDefault).toHaveBeenCalledOnce()
+    const copied = cellBlockCopy(ih)
+    expect(put).toEqual({ 'text/plain': copied?.text, 'text/html': copied?.html })
+    // outside a block the event is the studio's
+    const outside = { ...ih, cursor: { ...ih.cursor, isInCellSelectionMode: () => false } }
+    expect(hancomCopyCells(outside, event)).toBe(false)
+  })
+
+  describe('in a table inside a cell', () => {
+    const cellPath = [
+      { controlIndex: 0, cellIndex: 1, cellParaIndex: 0 },
+      { controlIndex: 0, cellIndex: 0, cellParaIndex: 0 },
+    ]
+    const inner = (answer: () => string, excluded: string[] = []) => ({
+      cursor: {
+        isInCellSelectionMode: () => true,
+        getCellTableContext: () => ({ sec: 0, ppi: 1, ci: 0, cellPath }),
+        getSelectedCellRange: () => ({ startRow: 0, startCol: 0, endRow: 1, endCol: 1 }),
+        getExcludedCells: () => new Set(excluded),
+      },
+      wasm: { copyTableCellRangeByPath: vi.fn(answer) },
+      performCopy: vi.fn(),
+      clearSelectedCellBlock: vi.fn(() => true),
+      updateCellSelection: vi.fn(),
+    })
+    const press = (key: 'c' | 'x', ih: unknown) =>
+      hancomCellBlockKey(ih, new KeyboardEvent('keydown', { key, ctrlKey: true }))
+
+    it('copies through the studio, which reads the cells by path', () => {
+      const ih = inner(() => '{"ok":true}')
+      expect(press('c', ih)).toBe(true)
+      expect(ih.wasm.copyTableCellRangeByPath).toHaveBeenCalledWith(
+        0,
+        1,
+        JSON.stringify(cellPath),
+        0,
+        0,
+        1,
+        1,
+      )
+      expect(ih.performCopy).toHaveBeenCalledOnce()
+      expect(ih.clearSelectedCellBlock).not.toHaveBeenCalled()
+      // and the copy event that follows is left to the studio
+      expect(hancomCopyCells(ih, { preventDefault: vi.fn(), clipboardData: {} })).toBe(false)
+    })
+
+    it('empties the cells of a cut only once they are copied', () => {
+      const done = inner(() => '{"ok":true}')
+      press('x', done)
+      expect(done.clearSelectedCellBlock).toHaveBeenCalledOnce()
+      for (const ih of [
+        inner(() => {
+          throw new Error('no such cells')
+        }),
+        inner(() => '{"ok":true}', ['0,1']),
+      ]) {
+        press('x', ih)
+        expect(ih.performCopy).not.toHaveBeenCalled()
+        expect(ih.clearSelectedCellBlock).not.toHaveBeenCalled()
+      }
+    })
   })
 
   it('copies part of a table, cutting a merged cell at the block edge', () => {

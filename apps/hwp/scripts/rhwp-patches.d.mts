@@ -7,16 +7,12 @@ export type RhwpPatchName =
   | 'studio-document-ready'
   | 'studio-hangul-faces'
   | 'studio-plugin-allow'
-  | 'studio-table-delete-at'
-  | 'studio-nested-table-delete'
   | 'studio-nested-table-cut'
   | 'studio-nested-table-command'
   | 'studio-format-copy-safety'
   | 'studio-format-copy'
   | 'studio-format-copy-state'
   | 'studio-memo-command'
-  | 'studio-memo-label-ko'
-  | 'studio-memo-label-en'
 
 export declare const APP_SCHEME: string
 export declare const PASSWORD_FLAG: 'passwordProtected'

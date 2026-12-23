@@ -313,9 +313,6 @@ export const NESTED_TABLE_EDITS = Object.freeze([
 
 /** The table commands that stay refused in a table inside a cell or a text box. */
 export const NESTED_TABLE_LATER = Object.freeze([
-  // split (Ctrl+N,A) and attach (Ctrl+N,Z)
-  'table:split',
-  'table:attach',
   'table:caption-toggle',
   // formulas and the number formats of a cell
   'table:formula',
@@ -332,7 +329,14 @@ export const NESTED_TABLE_LATER = Object.freeze([
   'ieum:table-wrap',
 ])
 
+/**
+ * Split (Ctrl+N,A) and attach (Ctrl+N,Z): the studio's own commands take the inner table by its
+ * path, so they run as they are, in a cell and in a text box. A header's table stays refused.
+ */
+export const NESTED_TABLE_NATIVE = Object.freeze(['table:split', 'table:attach'])
+
 const NESTED_TABLE_EDIT_SET = new Set(NESTED_TABLE_EDITS)
+const NESTED_TABLE_NATIVE_SET = new Set(NESTED_TABLE_NATIVE)
 const NESTED_TABLE_LATER_SET = new Set(NESTED_TABLE_LATER)
 
 /** Commands that act on a table only with the table selected as an object (a picture's own otherwise). */
@@ -467,8 +471,9 @@ const cellJson = (t, cellIdx, cellParaIdx = 0) =>
 
 /**
  * The studio's flat table calls (on the bridge) and the path calls that stand in for them on an
- * inner table, rhwp patch 0055 and the earlier path calls. Each takes the bridge, the target and
- * the flat call's arguments after (section, paragraph, control).
+ * inner table: the studio's own, and the app's sizing calls (studio-nested-table-path-calls). Each
+ * takes the bridge, the target and the flat call's arguments after (section, paragraph, control).
+ * The structure and property calls take the path itself, the older ones and the app's its JSON.
  */
 const PATH_CALLS = new Map(
   Object.entries({
@@ -482,36 +487,32 @@ const PATH_CALLS = new Map(
     getCellProperties: (b, t, cellIdx) =>
       b.getCellPropertiesByPath(t.sec, t.ppi, tableJson(t), cellIdx),
     getCellOwnProperties: (b, t, cellIdx) =>
-      b.getCellOwnPropertiesByPath(t.sec, t.ppi, tableJson(t), cellIdx),
+      b.getCellOwnPropertiesByPath(t.sec, t.ppi, t.path, cellIdx),
     getCellParagraphCount: (b, t, cellIdx) =>
       b.getCellParagraphCountByPath(t.sec, t.ppi, cellJson(t, cellIdx)),
     getCellParagraphLength: (b, t, cellIdx, para) =>
       b.getCellParagraphLengthByPath(t.sec, t.ppi, cellJson(t, cellIdx, para)),
     getTextInCell: (b, t, cellIdx, para, offset, count) =>
       b.getTextInCellByPath(t.sec, t.ppi, cellJson(t, cellIdx, para), offset, count),
-    getTableProperties: (b, t) => b.getTablePropertiesByPath(t.sec, t.ppi, tableJson(t)),
-    setTableProperties: (b, t, props) =>
-      b.setTablePropertiesByPath(t.sec, t.ppi, tableJson(t), props),
+    getTableProperties: (b, t) => b.getTablePropertiesByPath(t.sec, t.ppi, t.path),
+    setTableProperties: (b, t, props) => b.setTablePropertiesByPath(t.sec, t.ppi, t.path, props),
     setCellProperties: (b, t, cellIdx, props) =>
-      b.setCellPropertiesByPath(t.sec, t.ppi, tableJson(t), cellIdx, props),
+      b.setCellPropertiesByPath(t.sec, t.ppi, t.path, cellIdx, props),
     setCellZoneProperties: (b, t, range, props) =>
-      b.setCellZonePropertiesByPath(t.sec, t.ppi, tableJson(t), range, props),
+      b.setCellZonePropertiesByPath(t.sec, t.ppi, t.path, range, props),
     applyCellBorderFillIds: (b, t, payload) =>
-      b.applyCellBorderFillIdsByPath(t.sec, t.ppi, tableJson(t), payload),
-    insertTableRow: (b, t, row, below) =>
-      b.insertTableRowByPath(t.sec, t.ppi, tableJson(t), row, below),
+      b.applyCellBorderFillIdsByPath(t.sec, t.ppi, t.path, payload),
+    insertTableRow: (b, t, row, below) => b.insertTableRowByPath(t.sec, t.ppi, t.path, row, below),
     insertTableColumn: (b, t, col, right) =>
-      b.insertTableColumnByPath(t.sec, t.ppi, tableJson(t), col, right),
-    deleteTableRow: (b, t, row) => b.deleteTableRowByPath(t.sec, t.ppi, tableJson(t), row),
-    deleteTableColumn: (b, t, col) => b.deleteTableColumnByPath(t.sec, t.ppi, tableJson(t), col),
-    mergeTableCells: (b, t, ...range) =>
-      b.mergeTableCellsByPath(t.sec, t.ppi, tableJson(t), ...range),
-    splitTableCell: (b, t, row, col) =>
-      b.splitTableCellByPath(t.sec, t.ppi, tableJson(t), row, col),
+      b.insertTableColumnByPath(t.sec, t.ppi, t.path, col, right),
+    deleteTableRow: (b, t, row) => b.deleteTableRowByPath(t.sec, t.ppi, t.path, row),
+    deleteTableColumn: (b, t, col) => b.deleteTableColumnByPath(t.sec, t.ppi, t.path, col),
+    mergeTableCells: (b, t, ...range) => b.mergeTableCellsByPath(t.sec, t.ppi, t.path, ...range),
+    splitTableCell: (b, t, row, col) => b.splitTableCellByPath(t.sec, t.ppi, t.path, row, col),
     splitTableCellInto: (b, t, ...rest) =>
-      b.splitTableCellIntoByPath(t.sec, t.ppi, tableJson(t), ...rest),
+      b.splitTableCellIntoByPath(t.sec, t.ppi, t.path, ...rest),
     splitTableCellsInRange: (b, t, ...rest) =>
-      b.splitTableCellsInRangeByPath(t.sec, t.ppi, tableJson(t), ...rest),
+      b.splitTableCellsInRangeByPath(t.sec, t.ppi, t.path, ...rest),
     resizeTableCells: (b, t, updates) =>
       b.resizeTableCellsByPath(t.sec, t.ppi, tableJson(t), updates),
     resizeTableCell: (b, t, ...rest) =>
@@ -587,6 +588,21 @@ function pathCall(bridge, target, name, call, args) {
 }
 
 /**
+ * The studio's commands name an inner table by its path themselves (upstream #9146). They get the
+ * same two rules here as through a flat call: the last row or column stays, and a refusal is told.
+ */
+const BY_PATH_EDITS = new Map([
+  ['insertTableRowByPath', 'insertTableRow'],
+  ['insertTableColumnByPath', 'insertTableColumn'],
+  ['deleteTableRowByPath', 'deleteTableRow'],
+  ['deleteTableColumnByPath', 'deleteTableColumn'],
+  ['mergeTableCellsByPath', 'mergeTableCells'],
+  ['splitTableCellIntoByPath', 'splitTableCellInto'],
+  ['setCellPropertiesByPath', 'setCellProperties'],
+  ['setTablePropertiesByPath', 'setTableProperties'],
+])
+
+/**
  * The studio's bridge for a command on an inner table: a flat table call named with the target's
  * numbers goes to the path call for the inner table instead, a flat edit with no path call is
  * refused, and every other call is the bridge's own.
@@ -604,6 +620,13 @@ export function innerTableBridge(bridge, target) {
         return (...args) =>
           onTarget(args)
             ? pathCall(real, target, prop, call, args.slice(3))
+            : value.apply(real, args)
+      }
+      const flat = typeof prop === 'string' ? BY_PATH_EDITS.get(prop) : undefined
+      if (flat) {
+        return (...args) =>
+          args[0] === target.sec && args[1] === target.ppi && sameTable(args[2], target)
+            ? pathCall(real, target, flat, PATH_CALLS.get(flat), args.slice(3))
             : value.apply(real, args)
       }
       if (FLAT_ONLY_EDITS.has(prop)) {
@@ -669,10 +692,18 @@ function placeOnTable(view, target, pos) {
  * cell path to it (the studio's commands name a cell by `cellIndex`, a nested caret goes by its
  * path). A cell number the edit took away (the last row deleted) becomes the cell now at the
  * caret's old row and column, as the studio's own row deletion does; a paragraph or offset past
- * the cell's end comes back inside it.
+ * the cell's end comes back inside it. `handedPath` is the cell path the command was given: a
+ * position that still carries it names its cell by `cellIndex`.
  */
-function settleCaret(view, target, pos, before) {
+function settleCaret(view, target, returned, before, handedPath) {
+  let pos = returned
   if (!pos || !throughTable(pos.cellPath, target.path)) return pos
+  if (pos.cellPath !== handedPath && pos.cellPath.length === target.path.length) {
+    // a path the studio's command made itself: the flat numbers beside it are the outermost
+    // table's there, so the cell is the one the path ends at
+    const end = pos.cellPath[pos.cellPath.length - 1]
+    pos = { ...pos, cellIndex: end.cellIndex, cellParaIndex: end.cellParaIndex }
+  }
   const { sec, ppi, ci } = target
   const n = target.path.length
   const step = pos.cellPath[n - 1]
@@ -730,7 +761,7 @@ function inTableOperation(target, desc, caret) {
     const view = innerTableBridge(bridge, target)
     const before = placeOnTable(view, target, caret)
     const pos = act(view)
-    return pos === null ? null : settleCaret(view, target, pos, before)
+    return pos === null ? null : settleCaret(view, target, pos, before, caret?.cellPath)
   }
   if (desc.kind === 'snapshot') {
     return { ...desc, operation: (bridge) => run(bridge, desc.operation) }
@@ -792,7 +823,8 @@ export function innerTableServices(services, target) {
  */
 export function nestedTableCommand(commandId, services) {
   const edit = NESTED_TABLE_EDIT_SET.has(commandId)
-  if (!edit && !NESTED_TABLE_LATER_SET.has(commandId)) return null
+  const native = NESTED_TABLE_NATIVE_SET.has(commandId)
+  if (!edit && !native && !NESTED_TABLE_LATER_SET.has(commandId)) return null
   const ih = services?.getInputHandler?.()
   if (TABLE_OBJECT_ONLY.has(commandId) && !ih?.cursor?.isInTableObjectSelection?.()) return null
   const held = heldTable(ih)
@@ -800,6 +832,7 @@ export function nestedTableCommand(commandId, services) {
     tellUser(nestedTableNotice('headerFooter'))
     return false
   }
+  if (native) return null
   const target = innerTableTarget(ih)
   if (!target) return null
   if (!edit) {
@@ -817,66 +850,6 @@ function outsideScope(bridge, cellPath) {
   if (depthOf(cellPath) < 2 || innerTableOf(bridge)) return false
   // the path alone does not say whether it starts in a text box
   tellUser(nestedTableNotice('either'))
-  return true
-}
-
-/** A table's cells in reading order, each once (a cell over pages has a box on each). */
-function readingOrder(boxes) {
-  const seen = new Set()
-  const cells = []
-  for (const box of boxes) {
-    if (seen.has(box.cellIdx)) continue
-    seen.add(box.cellIdx)
-    cells.push(box)
-  }
-  return cells.sort((a, b) => (a.row !== b.row ? a.row - b.row : a.col - b.col))
-}
-
-/**
- * Tab in the last cell of a table inside a cell or a text box adds a row below it and goes to
- * the new row's first cell, as Tab does in a body table and as Hancom Hangul 2024 does there too
- * (measured 2026-11-17: the 6×2 table in a form cell, a 2×2 table two levels down and one in a
- * text box each got a row; the outer table stayed). False when the caret is not in such a last
- * cell, so the studio moves on to the next cell. One undo step.
- */
-export function innerTableTabRow(ih) {
-  const cursor = ih?.cursor
-  if (!cursor || cursor.isInCellSelectionMode?.() || cursor.isInTableObjectSelection?.()) {
-    return false
-  }
-  const target = innerTableTarget(ih)
-  if (!target) return false
-  const scoped = innerTableHandler(ih, target)
-  const view = scoped.wasm
-  const { sec, ppi, ci } = target
-  const pos = scoped.getCursorPosition()
-  try {
-    const order = readingOrder(view.getTableCellBboxes(sec, ppi, ci))
-    if (order.length === 0 || order[order.length - 1].cellIdx !== pos.cellIndex) return false
-    const info = view.getCellInfo(sec, ppi, ci, pos.cellIndex)
-    const after = info.row + Math.max(1, info.rowSpan || 1) - 1
-    scoped.executeOperation({
-      kind: 'snapshot',
-      operationType: 'insertTableRow',
-      operation: (bridge) => {
-        bridge.insertTableRow(sec, ppi, ci, after, true)
-        const next = readingOrder(bridge.getTableCellBboxes(sec, ppi, ci))
-        const cell =
-          next.find((box) => box.row === after + 1) ??
-          next.find((box) => box.row > after) ??
-          next[next.length - 1]
-        return {
-          ...pos,
-          paragraphIndex: 0,
-          charOffset: 0,
-          cellIndex: cell?.cellIdx ?? pos.cellIndex,
-          cellParaIndex: 0,
-        }
-      },
-    })
-  } catch {
-    return false
-  }
   return true
 }
 
@@ -1292,82 +1265,6 @@ export function letterOf(e) {
   const key = (e.key ?? '').toLowerCase()
   if (/^[a-z0-9]$/.test(key)) return key
   return JAMO[e.key] ?? null
-}
-
-/**
- * Keep the IME's syllable when the desktop textarea presents only its vowel. Never
- * infer a missing consonant from an earlier key. The 21 modern medial vowels
- * start at U+314F, in the same order as the 28-final groups in each syllable.
- */
-export function desktopHangulText(ih, value, data) {
-  if (!ih.isComposing || !ih.compositionAnchor || ih._isIOS || value === data) return value
-  if (
-    value?.length !== 1 ||
-    data?.length !== 1 ||
-    !/^(Mac|Win32$)/.test(globalThis.navigator?.platform)
-  ) {
-    return value
-  }
-  const syllable = data.charCodeAt(0) - 0xac00
-  if (syllable < 0 || syllable >= 11172) return value
-  return value.charCodeAt(0) === 0x314f + (Math.floor(syllable / 28) % 21) ? data : value
-}
-
-// Windows may repeat the last update before compositionend. The latter must
-// still run to record undo, even when there is no new text to lay out.
-export function isRepeatedWindowsHangul(ih, event, text) {
-  if (
-    !ih.isComposing ||
-    ih.compositionLength !== 1 ||
-    text !== ih._lastCompositionText ||
-    text !== ih.textarea.value ||
-    event?.inputType !== 'insertCompositionText' ||
-    !event.isComposing ||
-    event.data !== text ||
-    globalThis.navigator?.platform !== 'Win32' ||
-    !/^[가-힣]$/.test(text) ||
-    !ih.insertMode ||
-    ih.pendingCharShape
-  )
-    return false
-  return isAtOneLetterComposition(ih, text)
-}
-
-/**
- * Whether compositionend may swap the composed vowel for the IME's syllable: the caret
- * still ends the one letter, and that letter is still the vowel.
- */
-export function canCommitDesktopHangul(ih, last) {
-  return (
-    ih.compositionLength === 1 &&
-    !ih.compositionAnchor?.isTextBox &&
-    ih.canDeleteTextInFormMode?.(ih.compositionAnchor, 1) !== false &&
-    isAtOneLetterComposition(ih, last)
-  )
-}
-
-function isAtOneLetterComposition(ih, text) {
-  const anchor = ih.compositionAnchor
-  if (
-    !anchor ||
-    ih.compositionBodyLogical ||
-    ih.cursor.hasSelection() ||
-    ih.cursor.isInHeaderFooter() ||
-    ih.cursor.isInFootnote() ||
-    ih.cursor.isInTextBox()
-  )
-    return false
-
-  const pos = ih.cursor.getPosition()
-  const end = { ...anchor, charOffset: anchor.charOffset + 1 }
-  const samePosition =
-    anchor.parentParaIndex !== undefined
-      ? sameExactCellPosition(end, pos)
-      : pos.parentParaIndex === undefined &&
-        pos.sectionIndex === end.sectionIndex &&
-        pos.paragraphIndex === end.paragraphIndex &&
-        pos.charOffset === end.charOffset
-  return samePosition && ih.getTextAt(anchor, 1) === text
 }
 
 /** A blank that Hangul counts as an opening quote's neighbour: space, tab, no-break space. */
@@ -3010,26 +2907,16 @@ function exportedCellLooks(ih, context, cellCount) {
  * cell's text in its first slot, the slots it covers empty), as spreadsheets read it.
  * `html` is a table of the same cells with their spans, widths, lines and fills: pasted in
  * the body (here, in Hancom Hangul, in a word processor) it makes that table again, as
- * Hangul's own cell copy does. Null, with the reason told, when the cells cannot be copied.
+ * Hangul's own cell copy does. Null when the cells cannot be copied, and for a table inside a
+ * cell or a text box, which the studio copies itself (`copyInnerCellBlock`).
  */
 export function cellBlockCopy(ih) {
   const cursor = ih?.cursor
   const context = cursor?.getCellTableContext?.()
   const range = cursor?.getSelectedCellRange?.()
   if (!context || !range) return null
-  if ((context.cellPath?.length ?? 0) > 1) {
-    const inTextBox = nestedTableAt(ih) === 'textBox'
-    tellUser(
-      koreanUi
-        ? inTextBox
-          ? '글상자 안의 표는 아직 복사할 수 없습니다.'
-          : '표 안의 표는 아직 복사할 수 없습니다.'
-        : inTextBox
-          ? 'A table inside a text box cannot be copied yet.'
-          : 'A table inside a cell cannot be copied yet.',
-    )
-    return null
-  }
+  // the engine reads these cells by table, not by path; an inner table goes the studio's way
+  if ((context.cellPath?.length ?? 0) > 1) return null
   const { startRow, startCol, endRow, endCol } = range
   const rows = endRow - startRow + 1
   const cols = endCol - startCol + 1
@@ -3150,8 +3037,66 @@ function writeClipboard({ text, html }) {
   return false
 }
 
+/**
+ * The studio's copy event in a cell block, which the menu's Copy reaches too: the same text and
+ * table Ctrl+C writes. False leaves the block to the studio, whose own copy takes a table
+ * inside a cell or a text box.
+ */
+export function hancomCopyCells(ih, e) {
+  if (ih?.cursor?.isInCellSelectionMode?.() !== true || !e?.clipboardData) return false
+  const copied = cellBlockCopy(ih)
+  if (copied === null) return false
+  e.preventDefault()
+  e.clipboardData.setData('text/plain', copied.text)
+  e.clipboardData.setData('text/html', copied.html)
+  return true
+}
+
+/**
+ * A cell block of a table inside a cell or a text box: the studio's own copy, by path. The
+ * engine is asked first, since the copy event has no answer and a cut must not empty cells
+ * that were not copied.
+ */
+function copyInnerCellBlock(ih) {
+  const context = ih.cursor.getCellTableContext?.()
+  const range = ih.cursor.getSelectedCellRange?.()
+  if (!range || !ih.performCopy) return false
+  // the studio copies no block with cells taken out of it
+  if (ih.cursor.getExcludedCells?.().size > 0) return false
+  try {
+    const { startRow, startCol, endRow, endCol } = range
+    const path = JSON.stringify(context.cellPath)
+    const { sec, ppi } = context
+    const copied = answerOf(
+      ih.wasm.copyTableCellRangeByPath(sec, ppi, path, startRow, startCol, endRow, endCol),
+    )
+    if (copied?.ok !== true) return false
+    ih.performCopy()
+    return true
+  } catch {
+    return false
+  }
+}
+
 /** Ctrl+C / Ctrl+X in a cell block: the cells as text and as a table; cut also empties them. */
 function copyCellBlock(ih, cut) {
+  if ((ih.cursor.getCellTableContext?.()?.cellPath?.length ?? 0) > 1) {
+    if (!copyInnerCellBlock(ih)) {
+      const inTextBox = nestedTableAt(ih) === 'textBox'
+      tellUser(
+        koreanUi
+          ? inTextBox
+            ? '글상자 안의 표에서 고른 칸을 복사하지 못했습니다.'
+            : '표 안의 표에서 고른 칸을 복사하지 못했습니다.'
+          : inTextBox
+            ? 'The selected cells of the table inside a text box could not be copied.'
+            : 'The selected cells of the table inside a cell could not be copied.',
+      )
+      return false
+    }
+    if (cut) clearCellBlock(ih)
+    return true
+  }
   const copied = cellBlockCopy(ih)
   if (copied === null) return false
   writeClipboard(copied)
@@ -3710,12 +3655,13 @@ export function pasteCellsAsTable(ih, at, cell, table, caret) {
       const cellAt = (cellIndex) =>
         JSON.stringify([...steps, { controlIndex: ctrl, cellIndex, cellParaIndex: 0 }])
       const tableAt = cellAt(0)
+      const tablePath = JSON.parse(tableAt)
       for (const c of table.cells) {
         if (c.rowSpan > 1 || c.colSpan > 1) {
           bridge.mergeTableCellsByPath(
             sec,
             ppi,
-            tableAt,
+            tablePath,
             c.row,
             c.col,
             Math.min(table.rows, c.row + c.rowSpan) - 1,
@@ -3735,9 +3681,9 @@ export function pasteCellsAsTable(ih, at, cell, table, caret) {
         if (c.content.replace(/<[^>]*>/g, '').trim() !== '' || /<img\b/i.test(c.content))
           bridge.pasteHtmlInCellByPath(sec, ppi, cellAt(index), 0, c.content)
         if (Object.keys(c.look).length > 0)
-          bridge.setCellPropertiesByPath(sec, ppi, tableAt, index, c.look)
+          bridge.setCellPropertiesByPath(sec, ppi, tablePath, index, c.look)
       }
-      bridge.setTablePropertiesByPath(sec, ppi, tableAt, {
+      bridge.setTablePropertiesByPath(sec, ppi, tablePath, {
         outerLeft: NESTED_PASTE_MARGIN,
         outerRight: NESTED_PASTE_MARGIN,
         outerTop: NESTED_PASTE_MARGIN,
@@ -4115,7 +4061,9 @@ export function deleteCellBlockLines(services, axis) {
   const cursor = ih?.cursor
   if (!cursor?.isInCellSelectionMode?.() || cursor.isProtectedCellSelectionMode?.()) return false
   const context = cursor.getCellTableContext?.()
-  const range = cursor.getSelectedCellRange?.()
+  // the block as it was dragged: getSelectedCellRange grows it over the merged cells it touches,
+  // and with them would go lines that have a cell of their own beside the merged one
+  const range = cursor.getCellSelectionAnchorRange?.() ?? cursor.getSelectedCellRange?.()
   if (!context || !range) return false
   if (outsideScope(services.wasm, context.cellPath)) return true
   const { sec, ppi, ci } = context
@@ -4542,11 +4490,10 @@ export function equalizeTableCells(services, axis, ko, onMessage = undefined) {
       range.startCol === 0 &&
       range.endRow === dims.rowCount - 1 &&
       range.endCol === dims.colCount - 1)
-  // a part of the table: only the block's cells, as Hangul does. The studio names the block by
-  // the rows and columns of its first and last cells, so a block of merged cells chosen whole
-  // reads narrower than the cells it holds; it is sized over the range grown to them. Where the
-  // grown range takes in a cell the block did not touch, a merged cell cuts through the block:
-  // that is no rectangle of cells, and what Hangul would size then is not known
+  // a part of the table: only the block's cells, as Hangul does. The studio grows a block to the
+  // merged cells it touches (v0.9.3), so the block is already the range its cells cover. Were a
+  // merged cell still to cut through it, that is no rectangle of cells, and what Hangul would
+  // size then is not known
   const touches = (cell, area) =>
     cell.row <= area.endRow &&
     cell.row + cell.rowSpan - 1 >= area.startRow &&

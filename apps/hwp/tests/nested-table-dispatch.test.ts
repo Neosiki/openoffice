@@ -12,11 +12,13 @@ import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'no
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
+import { runInNewContext } from 'node:vm'
 import { afterAll, describe, expect, it, vi } from 'vitest'
 import {
   HANCOM_KEYS_MODULE,
   NESTED_TABLE_EDITS,
   NESTED_TABLE_LATER,
+  NESTED_TABLE_NATIVE,
   hancomCommands,
   hancomTableObjectKey,
   innerTableBridge,
@@ -186,7 +188,7 @@ describe('a table command in a table inside a cell or a text box', () => {
     const showToast = vi.fn()
     hancomCommands('ko', { showToast })
     const inBox = servicesAt({ path: IN_BOX, textBox: true })
-    expect(nestedTableCommand('table:split', inBox)).toBe(false)
+    expect(nestedTableCommand('table:formula', inBox)).toBe(false)
     expect(showToast).toHaveBeenCalledWith({
       message: '글상자 안의 표에서는 아직 할 수 없습니다.',
     })
@@ -194,6 +196,16 @@ describe('a table command in a table inside a cell or a text box', () => {
     expect(nestedTableCommand('table:formula', servicesAt({ path: NESTED }))).toBe(false)
     expect(showToast).toHaveBeenCalledWith({ message: '표 안의 표에서는 아직 할 수 없습니다.' })
     hancomCommands('en', { showToast: vi.fn() })
+  })
+
+  it('leaves split and attach to the studio, which takes the inner table by its path', () => {
+    const showToast = vi.fn()
+    hancomCommands('en', { showToast })
+    for (const id of NESTED_TABLE_NATIVE) {
+      expect(nestedTableCommand(id, servicesAt({ path: NESTED })), id).toBeNull()
+      expect(nestedTableCommand(id, servicesAt({ path: IN_BOX, textBox: true })), id).toBeNull()
+    }
+    expect(showToast).not.toHaveBeenCalled()
   })
 
   it('refuses them all on a table in a header or footer, whose text alone can be edited', () => {
@@ -204,7 +216,7 @@ describe('a table command in a table inside a cell or a text box', () => {
       getHeaderFooter: () => '{"exists":true,"paraIndex":4,"controlIndex":3}',
     }
     const path = [step(3), step(0)]
-    for (const id of REFUSED) {
+    for (const id of [...REFUSED, ...NESTED_TABLE_NATIVE]) {
       for (const where of [
         { path, object: id === 'format:object-properties' },
         { path, block: true },
@@ -279,8 +291,6 @@ describe('a table command in a table inside a cell or a text box', () => {
       expect(NESTED_TABLE_EDITS, id).toContain(id)
     }
     for (const id of [
-      'table:split',
-      'table:attach',
       'table:caption-toggle',
       'table:formula',
       'table:block-formula',
@@ -295,7 +305,9 @@ describe('a table command in a table inside a cell or a text box', () => {
     ]) {
       expect(NESTED_TABLE_LATER, id).toContain(id)
     }
-    expect(NESTED_TABLE_EDITS.filter((id) => NESTED_TABLE_LATER.includes(id))).toEqual([])
+    expect([...NESTED_TABLE_NATIVE]).toEqual(['table:split', 'table:attach'])
+    const all = [...NESTED_TABLE_EDITS, ...NESTED_TABLE_LATER, ...NESTED_TABLE_NATIVE]
+    expect(new Set(all).size).toBe(all.length)
   })
 
   it('names only commands the app registers', () => {
@@ -331,7 +343,8 @@ const TARGET = () => ({
   where: 'cell',
   told: false,
 })
-const TABLE_JSON = JSON.stringify([step(0, 3, 1), step(2)])
+const TABLE_PATH = [step(0, 3, 1), step(2)]
+const TABLE_JSON = JSON.stringify(TABLE_PATH)
 const cellJson = (cell: number, para = 0) => JSON.stringify([step(0, 3, 1), step(2, cell, para)])
 
 describe('the bridge for a table inside a cell', () => {
@@ -360,20 +373,20 @@ describe('the bridge for a table inside a cell', () => {
     view.getCellParagraphLength(0, 4, 0, 5, 2)
     view.getTextInCell(0, 4, 0, 5, 2, 0, 9)
     expect(calls.filter(([name]) => !name.startsWith('getTableDimensions'))).toEqual([
-      ['insertTableRowByPath', 0, 4, TABLE_JSON, 1, true],
-      ['insertTableColumnByPath', 0, 4, TABLE_JSON, 1, false],
-      ['deleteTableRowByPath', 0, 4, TABLE_JSON, 2],
-      ['deleteTableColumnByPath', 0, 4, TABLE_JSON, 0],
-      ['mergeTableCellsByPath', 0, 4, TABLE_JSON, 0, 0, 1, 1],
-      ['splitTableCellIntoByPath', 0, 4, TABLE_JSON, 1, 1, 2, 3, true, false],
-      ['splitTableCellsInRangeByPath', 0, 4, TABLE_JSON, 0, 0, 1, 1, 2, 2, false],
+      ['insertTableRowByPath', 0, 4, TABLE_PATH, 1, true],
+      ['insertTableColumnByPath', 0, 4, TABLE_PATH, 1, false],
+      ['deleteTableRowByPath', 0, 4, TABLE_PATH, 2],
+      ['deleteTableColumnByPath', 0, 4, TABLE_PATH, 0],
+      ['mergeTableCellsByPath', 0, 4, TABLE_PATH, 0, 0, 1, 1],
+      ['splitTableCellIntoByPath', 0, 4, TABLE_PATH, 1, 1, 2, 3, true, false],
+      ['splitTableCellsInRangeByPath', 0, 4, TABLE_PATH, 0, 0, 1, 1, 2, 2, false],
       ['getCellInfoByPath', 0, 4, cellJson(5)],
       ['getCellPropertiesByPath', 0, 4, TABLE_JSON, 5],
-      ['getCellOwnPropertiesByPath', 0, 4, TABLE_JSON, 5],
-      ['setCellPropertiesByPath', 0, 4, TABLE_JSON, 5, { fillType: 'none' }],
-      ['setCellZonePropertiesByPath', 0, 4, TABLE_JSON, { startRow: 0 }, { fillType: 'none' }],
-      ['getTablePropertiesByPath', 0, 4, TABLE_JSON],
-      ['setTablePropertiesByPath', 0, 4, TABLE_JSON, { cellSpacing: 0 }],
+      ['getCellOwnPropertiesByPath', 0, 4, TABLE_PATH, 5],
+      ['setCellPropertiesByPath', 0, 4, TABLE_PATH, 5, { fillType: 'none' }],
+      ['setCellZonePropertiesByPath', 0, 4, TABLE_PATH, { startRow: 0 }, { fillType: 'none' }],
+      ['getTablePropertiesByPath', 0, 4, TABLE_PATH],
+      ['setTablePropertiesByPath', 0, 4, TABLE_PATH, { cellSpacing: 0 }],
       ['resizeTableCellsByPath', 0, 4, TABLE_JSON, [{ cellIdx: 1, widthDelta: 300 }]],
       ['resizeTableCellByPath', 0, 4, TABLE_JSON, 1, 1, false, true],
       ['setTableCellExtentsByPath', 0, 4, TABLE_JSON, true, [{ cellIdx: 0, start: 0, end: 10 }]],
@@ -381,6 +394,32 @@ describe('the bridge for a table inside a cell', () => {
       ['getTextInCellByPath', 0, 4, cellJson(5, 2), 0, 9],
     ])
     expect(innerTableOf(view)).toMatchObject({ path: TARGET().path })
+  })
+
+  it('gives the studio’s own path calls on the inner table the same rules', () => {
+    const showToast = vi.fn()
+    hancomCommands('en', { showToast })
+    const { bridge, calls } = recordingBridge({
+      getTableDimensionsByPath: () => ({ rowCount: 1, colCount: 2, cellCount: 2 }),
+      mergeTableCellsByPath: () => {
+        throw new Error('칸 테두리를 개체로 그린 안쪽 표는 아직 고칠 수 없습니다')
+      },
+    })
+    const view = innerTableBridge(bridge, TARGET())
+    const caretPath = [step(0, 3, 1), step(2, 1)]
+    view.insertTableRowByPath(0, 4, caretPath, 0, true)
+    expect(() => view.deleteTableRowByPath(0, 4, caretPath, 0)).toThrow()
+    expect(showToast).not.toHaveBeenCalled()
+    expect(() => view.mergeTableCellsByPath(0, 4, caretPath, 0, 0, 0, 1)).toThrow()
+    expect(showToast).toHaveBeenCalledTimes(1)
+    // another table, one step up, is the bridge's own business
+    view.deleteTableRowByPath(0, 4, [step(0, 3, 1)], 0)
+    expect(calls.map(([name]) => name)).toEqual([
+      'insertTableRowByPath',
+      'getTableDimensionsByPath',
+      'mergeTableCellsByPath',
+      'deleteTableRowByPath',
+    ])
   })
 
   it('leaves calls on other tables, and calls that name no table, to the bridge', () => {
@@ -636,52 +675,29 @@ describe('the inner-table patches', () => {
     expect(patched).not.toContain('def.execute(this.services, params)')
   })
 
-  it('give the bridge the path calls of engine patch 0055', () => {
+  it('give the bridge the app’s sizing calls by path, the rest being the studio’s own', () => {
     const bridge = [
       '  getTableDimensionsByPath(sec: number, parentPara: number, pathJson: string): TableDimensions {',
       '    return {};',
       '  }',
     ].join('\n')
     const patched = applyPatch('studio-nested-table-path-calls', bridge)
-    for (const name of [
-      'insertTableRowByPath',
-      'insertTableColumnByPath',
-      'deleteTableRowByPath',
-      'deleteTableColumnByPath',
-      'mergeTableCellsByPath',
-      'splitTableCellByPath',
-      'splitTableCellIntoByPath',
-      'splitTableCellsInRangeByPath',
-      'getCellOwnPropertiesByPath',
-      'setCellPropertiesByPath',
-      'setCellZonePropertiesByPath',
-      'applyCellBorderFillIdsByPath',
-      'getTablePropertiesByPath',
-      'setTablePropertiesByPath',
-      'resizeTableCellByPath',
-      'setTableCellExtentsByPath',
-    ]) {
+    for (const name of ['resizeTableCellByPath', 'setTableCellExtentsByPath']) {
       expect(patched, name).toContain(`  ${name}(`)
       expect(patched, name).toContain(`this.doc.${name}(`)
     }
+    expect(patched).not.toContain('insertTableRowByPath')
     expect(patched.endsWith(bridge)).toBe(true)
   })
 
-  it('send Tab in an inner table’s last cell to the module, and treat a table in a text box as a table', () => {
+  it('treat a table in a text box as a table', () => {
     const keyboard = [
-      'function insertRowAfterLastTableCellByTab(this: any): boolean {',
-      '  if (isNestedCellPosition(pos)) return false;',
-      '}',
       '    if (this.cursor.isInCell() && !this.cursor.isInTextBox()) {',
       '      if (this.cursor.isInCellSelectionMode()) {',
-      '      if (this.cursor.isInCell() && !this.cursor.isInTextBox()) {',
-      '        if (e.shiftKey) {',
-      '          this.cursor.moveToCellPrev();',
     ].join('\n')
-    const patched = applyPatch('studio-nested-table-keys', keyboard)
-    expect(patched).toContain(`import { innerTableTabRow } from '${HANCOM_KEYS_MODULE}';`)
-    expect(patched).toContain('if (isNestedCellPosition(pos)) return innerTableTabRow(this);')
-    expect(patched.split('this.cursor.nestingDepth() > 1')).toHaveLength(3)
+    expect(applyPatch('studio-nested-table-keys', keyboard)).toContain(
+      'this.cursor.nestingDepth() > 1',
+    )
     const cursor = applyPatch(
       'studio-textbox-table-cell-block',
       [
@@ -690,22 +706,28 @@ describe('the inner-table patches', () => {
       ].join('\n'),
     )
     expect(cursor).toContain('(this.isInTextBox() && this.nestingDepth() < 2)')
-    const mouse = applyPatch(
-      'studio-textbox-table-context-menu',
-      '    inTable = hit.parentParaIndex !== undefined && !hit.isTextBox;',
-    )
-    expect(mouse).toContain('(!hit.isTextBox || (hit.cellPath?.length ?? 0) > 1)')
   })
 
   it('keep a selected table inside a cell from being dragged by the outer numbers', () => {
     const mouse = [
-      '    const ref = this.cursor.getSelectedTableRef();',
-      '    if (ref && e.button === 0) {',
-      '      const zoom = this.viewportManager.getZoom();',
-      '',
+      '          if (onLockedHandle ||',
+      '              (px >= bbox.x && px <= bbox.x + bbox.width &&',
+      '                py >= bbox.y && py <= bbox.y + bbox.height)) {',
     ].join('\n')
-    const patched = applyPatch('studio-nested-table-move-drag', mouse)
-    expect(patched).toContain('if (ref && e.button === 0 && (ref.cellPath?.length ?? 0) < 2) {')
+    const condition = applyPatch('studio-nested-table-move-drag', mouse)
+    const drags = (cellPath: Step[] | undefined, onLockedHandle: boolean, px: number) =>
+      runInNewContext(`let moved = false; ${condition} moved = true; } moved`, {
+        ref: { cellPath },
+        onLockedHandle,
+        px,
+        py: 5,
+        bbox: { x: 0, y: 0, width: 10, height: 10 },
+      })
+    expect(drags(undefined, false, 5)).toBe(true)
+    expect(drags(BODY, true, 20)).toBe(true)
+    expect(drags(BODY, false, 20)).toBe(false)
+    expect(drags(NESTED, false, 5)).toBe(false)
+    expect(drags(NESTED, true, 5)).toBe(false)
   })
 
   it('fail when their text is gone, and are all in the studio build', () => {
@@ -714,7 +736,6 @@ describe('the inner-table patches', () => {
       'studio-nested-table-path-calls',
       'studio-nested-table-keys',
       'studio-textbox-table-cell-block',
-      'studio-textbox-table-context-menu',
       'studio-nested-table-move-drag',
     ] as const) {
       expect(() => applyPatch(name, 'export class X {}'), name).toThrow(/rhwp patch/)

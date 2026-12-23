@@ -271,6 +271,15 @@ function dispatchCommand(ih, commandId) {
   return result !== false
 }
 
+/**
+ * The block as it was dragged. The range the studio shows grows over the merged cells the block
+ * touches, and deleting by it would take lines that have cells of their own beside a merged one.
+ */
+function draggedRange(services) {
+  const cursor = services.getInputHandler?.()?.cursor
+  return cursor?.isInCellSelectionMode?.() ? (cursor.getCellSelectionAnchorRange?.() ?? null) : null
+}
+
 function runMultiDelete(services, kind, range) {
   const commandId = kind === 'row' ? 'table:delete-row' : 'table:delete-col'
   const wrapped = nestedTableCommand(commandId, services)
@@ -463,7 +472,7 @@ export function createMobileTableStructure() {
       }
 
       case 'deleteRow': {
-        const range = stateBefore.selectionRange
+        const range = draggedRange(services) ?? stateBefore.selectionRange
         const span = range ? range.endRow - range.startRow + 1 : 1
         if (stateBefore.rowCount <= 1 || span >= stateBefore.rowCount) {
           return { ok: false, reason: 'last_row', state: stateBefore }
@@ -482,7 +491,7 @@ export function createMobileTableStructure() {
       }
 
       case 'deleteCol': {
-        const range = stateBefore.selectionRange
+        const range = draggedRange(services) ?? stateBefore.selectionRange
         const span = range ? range.endCol - range.startCol + 1 : 1
         if (stateBefore.colCount <= 1 || span >= stateBefore.colCount) {
           return { ok: false, reason: 'last_col', state: stateBefore }

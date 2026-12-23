@@ -26,6 +26,11 @@
  * and the mirror starts over, with an empty div, whenever the caret is somewhere the mirror did
  * not put it. Text the div held from before such a move is never written again.
  *
+ * The text of one mirror is one undo step. rhwp-studio v0.9.3 records its own iOS typing where that
+ * typing ends (`finishIOSInput`: a click, a key that is not typing, an edit, undo); the mirror ends
+ * there too and hands over what it typed (iosMirrorEnds). The studio's fallback does not know of a
+ * caret the plugin moved, so the mirror also ends itself when the caret has left it.
+ *
  * Everything here runs only where the studio itself decided it is on iOS (`_isIOS`, the same
  * test that made the div); PC and Android keep the studio's textarea and its paths untouched.
  */
@@ -86,8 +91,31 @@ export function endIosMirror(ih, keepDiv = false) {
   ih._iosPrevText = ''
   ih._iosRequiresFullRefresh = false
   ih._ieumIosBase = ''
+  ih._ieumIosTyped = ''
   ih._ieumIosCaret = null
   if (!keepDiv && ih.textarea && ih.textarea.value !== '') ih.textarea.value = ''
+}
+
+/**
+ * The studio ends its iOS typing (finishIOSInput): it is about to put `_iosPrevText` in the history
+ * as inserted at `_iosAnchor` and to empty the div. That text is what the mirror typed, without
+ * what the div held from before.
+ */
+export function iosMirrorEnds(ih) {
+  ih._iosPrevText = ih._ieumIosTyped ?? ''
+  ih._ieumIosBase = ''
+  ih._ieumIosTyped = ''
+  ih._ieumIosCaret = null
+}
+
+/** Ends the mirror with its text as an undo step; without one, the div's leftovers just go. */
+function finishMirror(ih) {
+  try {
+    ih.finishIOSInput?.()
+  } catch (err) {
+    console.warn('[ios-input] the typed text was not recorded for undo:', err)
+  }
+  endIosMirror(ih)
 }
 
 /**
@@ -100,14 +128,17 @@ export function iosOwnsComposition(ih) {
 
 /**
  * A key the div should handle itself: Backspace inside the text the mirror typed. Its input
- * event then takes the character out of the document. Any other key goes to the studio.
+ * event then takes the character out of the document. Any other key goes to the studio, and so does
+ * a Backspace that is not the mirror's (over a selection, or away from the typed text): the mirror
+ * ends first, because the studio would take it for one inside its own typing.
  */
 export function iosOwnsKey(ih, e) {
   if (!onIOS(ih) || e.key !== 'Backspace') return false
   if (e.ctrlKey || e.metaKey || e.altKey) return false
   if (!ih._iosAnchor || !(ih._iosLength > 0)) return false
-  if (ih.cursor.hasSelection?.()) return false
-  return ih._ieumIosCaret === caretKey(ih)
+  if (!ih.cursor.hasSelection?.() && ih._ieumIosCaret === caretKey(ih)) return true
+  finishMirror(ih)
+  return false
 }
 
 /**
@@ -119,7 +150,12 @@ export function iosCaretMoved(ih) {
   const idle = !ih._iosAnchor && !ih._ieumIosBase && !ih.textarea?.value
   if (idle) return
   if (!ih.cursor.hasSelection?.() && ih._ieumIosCaret === caretKey(ih)) return
-  endIosMirror(ih)
+  ih._ieumIosBusy = true
+  try {
+    finishMirror(ih)
+  } finally {
+    ih._ieumIosBusy = false
+  }
 }
 
 /**
@@ -130,7 +166,8 @@ export function iosCaretMoved(ih) {
 export function iosTextInput(ih, text) {
   ih._ieumIosBusy = true
   try {
-    mirror(ih, text)
+    // a contenteditable div holds a space at the end of its text as a no-break space
+    mirror(ih, text.replaceAll('\u00a0', ' '))
   } finally {
     ih._ieumIosBusy = false
   }
@@ -165,9 +202,10 @@ function mirror(ih, text) {
     } else {
       ih._iosAnchor = ih.prepareClickHereInputPosition?.() ?? cursor.getPosition()
     }
+    ih._iosRequestedOffset = ih._iosAnchor.charOffset
     ih._iosLength = 0
   }
-  const anchor = ih._iosAnchor
+  let anchor = ih._iosAnchor
   if (!ih.canInsertTextInFormMode?.(anchor)) {
     endIosMirror(ih)
     return
@@ -181,8 +219,11 @@ function mirror(ih, text) {
     ih._ieumIosCaret = caretKey(ih)
     return
   }
+  // in a header or a note the text may go in past the asked place, and the studio moves the anchor
+  anchor = ih._iosAnchor ?? anchor
   ih._iosLength = charCount(typed)
   ih._iosPrevText = text
+  ih._ieumIosTyped = typed
 
   const boundaryHandled = ih.consumeRawTextMutationBeforeCursor()
   ih._iosRequiresFullRefresh = ih._iosRequiresFullRefresh || boundaryHandled

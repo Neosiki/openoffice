@@ -71,43 +71,15 @@ export function axisLockedPoint(start, point) {
 }
 
 /**
- * Esc while a picture or drawing object is being moved or sized: the object goes back where it
- * was and the drag ends without an undo step. False when no such drag is on.
+ * Esc while a picture or drawing object is being sized: the object goes back to its size and the
+ * drag ends without an undo step. False when no such drag is on. (A move only draws an outline
+ * until it is dropped, and the studio's own Esc puts that away.)
  */
 export function cancelObjectDrag(ih) {
   if (ih?.isPictureResizeDragging && ih.pictureResizeState) {
     // the drag's journal puts back what the drag changed so far
     ih.cleanupPictureResizeDrag()
     ih.eventBus.emit('document-changed')
-    ih.renderPictureObjectSelection()
-    return true
-  }
-  if (ih?.isPictureMoveDragging && ih.pictureMoveState) {
-    const state = ih.pictureMoveState
-    const targets = state.multiRefs ?? [
-      { ...state.ref, origHorzOffset: state.origHorzOffset, origVertOffset: state.origVertOffset },
-    ]
-    if (state.totalDeltaH !== 0 || state.totalDeltaV !== 0) {
-      for (const ref of targets) {
-        ih.setObjectProperties(ref, {
-          horzOffset: ref.origHorzOffset,
-          vertOffset: ref.origVertOffset,
-        })
-      }
-      try {
-        ih.wasm.updateConnectorsInSection(targets[0].sec)
-      } catch {
-        // a section without connectors
-      }
-      ih.eventBus.emit('document-changed')
-    }
-    ih.isPictureMoveDragging = false
-    ih.pictureMoveState = null
-    ih.container.style.cursor = ''
-    if (ih.dragRafId) {
-      globalThis.cancelAnimationFrame(ih.dragRafId)
-      ih.dragRafId = 0
-    }
     ih.renderPictureObjectSelection()
     return true
   }
@@ -235,14 +207,16 @@ export function cropChange(state) {
 }
 
 /**
- * Ctrl when a move drag ends (Hangul's Ctrl+drag): the object goes back where it was, and a copy
- * is put where the drag took it, in one undo step. The copy anchors in the object's own paragraph
+ * Ctrl when a move drag ends (Hangul's Ctrl+drag): the object stays where it is, and a copy is put
+ * where the drag took it, in one undo step. The copy anchors in the object's own paragraph
  * (the engine's duplicateFloatingControl), so the text around it does not move, and it is selected.
  * One floating object of the body on one page only; false leaves the drop to the studio, which
  * moves the object.
  */
 export function copyObjectDrag(ih, e) {
   if (!(e?.ctrlKey || e?.metaKey) || !ih?.isPictureMoveDragging) return false
+  // the button may come up before the drag's last frame: the drop is where the pointer is now
+  ih.updatePictureMoveDrag(e)
   const state = ih.pictureMoveState
   if (!state || (state.totalDeltaH === 0 && state.totalDeltaV === 0)) return false
   if (state.multiRefs && state.multiRefs.length > 1) return false
@@ -252,14 +226,6 @@ export function copyObjectDrag(ih, e) {
     return false
   }
   if (typeof ih.wasm?.duplicateFloatingControl !== 'function') return false
-  const moved = {
-    horzOffset: state.origHorzOffset + state.totalDeltaH,
-    vertOffset: state.origVertOffset + state.totalDeltaV,
-  }
-  ih.setObjectProperties(ref, {
-    horzOffset: state.origHorzOffset,
-    vertOffset: state.origVertOffset,
-  })
   let copy = null
   try {
     ih.executeOperation({
@@ -281,18 +247,10 @@ export function copyObjectDrag(ih, e) {
   } catch {
     copy = null
   }
-  if (!copy) {
-    // nothing was copied: the drag stands as the move it was
-    ih.setObjectProperties(ref, moved)
-    return false
-  }
-  ih.isPictureMoveDragging = false
-  ih.pictureMoveState = null
-  ih.container.style.cursor = ''
-  if (ih.dragRafId) {
-    globalThis.cancelAnimationFrame(ih.dragRafId)
-    ih.dragRafId = 0
-  }
+  // nothing was copied: the studio drops the object there, as the move it was
+  if (!copy) return false
+  // the drag's state and its outline go, the object untouched
+  ih.cancelPictureMoveDrag()
   try {
     ih.wasm.updateConnectorsInSection(ref.sec)
   } catch {
