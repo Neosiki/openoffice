@@ -554,10 +554,17 @@ async function pasteProbe<T>(frame: Frame, call: PasteProbe): Promise<T> {
             { controlIndex: ci, cellIndex: cell, cellParaIndex: 0 },
             { controlIndex: 0, cellIndex: i, cellParaIndex: 0 },
           ]
-          let inner: HostState['inner']
+          let innerDims: TableDims | null
           try {
-            const innerDims = w.getTableDimensionsByPath(sec, ppi, J(innerAt(0))) as TableDims
-            const props = w.getTablePropertiesByPath(sec, ppi, J(innerAt(0))) as Record<
+            innerDims = w.getTableDimensionsByPath(sec, ppi, J(innerAt(0))) as TableDims
+          } catch {
+            // no table in the cell
+            innerDims = null
+          }
+          let inner: HostState['inner'] = null
+          if (innerDims) {
+            // the studio's table property calls take the path itself, not its JSON
+            const props = w.getTablePropertiesByPath(sec, ppi, innerAt(0)) as Record<
               string,
               number | boolean
             >
@@ -581,8 +588,6 @@ async function pasteProbe<T>(frame: Frame, call: PasteProbe): Promise<T> {
                 Number,
               ),
             }
-          } catch {
-            inner = null
           }
           // the boxes are page pixels; 75 HWPUNIT to the pixel
           win.__pasteOut = { dims, cells, rowHeight: boxes[cell]!.h * 75, sourceWidths, inner }
