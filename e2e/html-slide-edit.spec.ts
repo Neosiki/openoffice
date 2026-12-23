@@ -244,7 +244,10 @@ test.describe('html editor: slide editing', () => {
       await editorPage.waitForTimeout(80)
       await editorPage.mouse.move(cx, cy)
       await editorPage.mouse.down()
-      await editorPage.mouse.move(cx - 120, cy - 60, { steps: 6 })
+      // in one move: for a frame of its own process DevTools input makes up screenX/screenY from
+      // where that frame was last known to be, so once the stage scrolls under the pointer the
+      // next moves are off by the scroll. A real mouse reports its own screen position.
+      await editorPage.mouse.move(cx - 120, cy - 60)
       await expect(stage).toHaveAttribute('data-pan', 'active')
       await editorPage.mouse.up()
       await editorPage.keyboard.up('Space')
