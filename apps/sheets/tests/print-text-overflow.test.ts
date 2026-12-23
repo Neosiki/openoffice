@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 
 import type { EffectivePageSetup } from '../src/renderer/print-settings'
 import { layoutSheetPrint, type PrintWorksheet } from '../src/renderer/print-html'
+import { escapeCssLeadingDigit } from '../src/renderer/edit-journal'
 
 type Cell = string | number | ''
 /// the cell style the layout reads, as the worksheet hands it over
@@ -76,6 +77,26 @@ const body = (sheet: PrintWorksheet): string =>
 /// the style of the box that holds a cell's text (one-row sheets: box n is column n)
 const box = (html: string, column: number): string =>
   [...html.matchAll(/<div class="c" style="([^"]*)"/g)][column]?.[1] ?? ''
+
+describe('font names in printed cells', () => {
+  it.each(['0Font', '12롯데마트행복Medium', '9Brand Font'])(
+    'restores the file name %s from the canvas-only CSS escape',
+    (family) => {
+      const html = body(worksheet(['Label'], [{ ff: escapeCssLeadingDigit(family) }]))
+      expect(html).toContain(`font-family:'${family}',`)
+    },
+  )
+
+  it.each(['Malgun Gothic', '12Font'])('keeps an already unescaped family %s', (family) => {
+    expect(body(worksheet(['Label'], [{ ff: family }]))).toContain(`font-family:'${family}',`)
+  })
+
+  it('still sanitizes font names before inserting them into print CSS', () => {
+    const html = body(worksheet(['Label'], [{ ff: "\\31 2Font';color:red;/*" }]))
+    expect(html).toContain("font-family:'12Fontcolorred',")
+    expect(html).not.toContain(';color:red')
+  })
+})
 
 describe('text running over the empty cells beside it, as Excel prints it', () => {
   it('runs left-aligned text to the right, up to the first cell that holds a value', () => {

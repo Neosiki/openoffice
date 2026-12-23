@@ -11,7 +11,7 @@ import { htmlLang, type Lang } from '@genoffice/i18n'
 import { columnIndex, columnLabel } from '@genoffice/xlsx-gateway/domain/cell-address'
 
 import type { WorkbookExportPdfRequest } from '../shared/desktop-api'
-import type { HeaderFooterParts } from './edit-journal'
+import { unescapeCssLeadingDigit, type HeaderFooterParts } from './edit-journal'
 import { expandHeaderFooterCodes } from './print-hf-codes'
 import {
   bodyColumns,
@@ -1163,7 +1163,9 @@ function cellCss(
   if (style?.fs) rules.push(`font-size:${round(style.fs)}pt`)
   // a font name comes straight from styles.xml; anything outside the whitelist could
   // close the style attribute and inject markup into the exported page
-  const family = style?.ff?.replace(/[^\p{L}\p{N} \-_.]/gu, '')
+  const family = style?.ff
+    ? unescapeCssLeadingDigit(style.ff).replace(/[^\p{L}\p{N} \-_.]/gu, '')
+    : undefined
   // fallbacks mirror the body stack: an uninstalled family (e.g. Aptos)
   // must not drop to the browser's serif default in the exported page
   if (family)
