@@ -1326,6 +1326,19 @@ describe('mobile table structure: command routing and @rhwp/core engine API pari
     mobTb.bridge.doc.free()
   })
 
+  it('splits every column of a block of several rows into rows (issue #1036)', () => {
+    const { bytes, pos } = makeDocWithTable(3, 3)
+    const h = createStudioHarness(new HwpDocument(bytes), pos)
+    const run = createMobileTableStructure()
+    run(h.services, { action: 'enterCellSelect' })
+    run(h.services, { action: 'selectScope', scope: 'table' })
+    expect(run(h.services, { action: 'splitCells', rows: 2, cols: 1 }).ok).toBe(true)
+    expect(
+      h.bridge.getTableDimensions(pos.sectionIndex, pos.parentParaIndex!, pos.controlIndex!),
+    ).toMatchObject({ rowCount: 6, colCount: 3, cellCount: 18 })
+    h.bridge.doc.free()
+  })
+
   it('refuses last row/col delete, single-cell merge, 1x1 split, and multi-row deletion leaving 0 rows', () => {
     const { bytes, pos } = makeDocWithTable(2, 2)
     const h = createStudioHarness(new HwpDocument(bytes), pos)

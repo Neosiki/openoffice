@@ -158,6 +158,10 @@
  *   below the merge instead of growing it. A caret in a plain cell inside another merge
  *   keeps that cell's row, because Hangul grows the merge there.
  *
+ * studio-cell-block-lines
+ *   Deleting rows or columns with a cell block takes every one the block holds, not the
+ *   caret's alone, and splitting a block into rows splits all its columns (issue #1036).
+ *
  * studio-table-props-border-bg, studio-table-props-menu-label
  *   The studio's 표/셀 속성 dialog shows the table's border and fill tabs only with the
  *   table object selected, so from a cell (where the menu opens it) a table's own fill,
@@ -1970,6 +1974,69 @@ const PATCHES = {
           '    },',
           '  },',
         ].join('\n'),
+      },
+    ],
+  },
+  // 줄/칸 지우기 and 셀 나누기 on a cell block (issue #1036). The delete commands read the caret
+  // alone, so a block of several rows lost one; the split went through the engine's range call,
+  // which splits only the rightmost column right when it makes rows.
+  'studio-cell-block-lines': {
+    file: /[\\/]rhwp-studio[\\/]src[\\/]command[\\/]commands[\\/]table\.ts$/,
+    edits: [
+      {
+        find: "import { t } from '../../i18n/index.ts';",
+        replace:
+          "import { t } from '../../i18n/index.ts';\n" +
+          `import { deleteCellBlockLines, splitCellBlock } from '${HANCOM_KEYS_MODULE}';`,
+      },
+      {
+        find: [
+          '  mode: TableDeleteRowColumnMode,',
+          '): void {',
+          '  const ctx = currentTableCellContext(services);',
+          '  if (!ctx) return;',
+          '  const { ih, pos, cellInfo } = ctx;',
+        ].join('\n'),
+        replace: [
+          '  mode: TableDeleteRowColumnMode,',
+          '): void {',
+          '  const ctx = currentTableCellContext(services);',
+          '  if (!ctx) return;',
+          '  const { ih, pos, cellInfo } = ctx;',
+          '  if (deleteCellBlockLines(services, mode)) {',
+          '    restoreEditorFocus(ih);',
+          '    return;',
+          '  }',
+        ].join('\n'),
+      },
+      ...[
+        ['delete-row', 'deleteRow', 'row'],
+        ['delete-col', 'deleteCol', 'col'],
+      ].map(([id, label, axis]) => {
+        const head = [
+          `    id: 'table:${id}',`,
+          `    label: t('command.table.${label}.registryLabel'),`,
+          '    canExecute: inTable,',
+          '    execute(services) {',
+          '      const ih = services.getInputHandler();',
+          '      if (!ih) return;',
+        ]
+        return {
+          find: head.join('\n'),
+          replace: [...head, `      if (deleteCellBlockLines(services, '${axis}')) return;`].join(
+            '\n',
+          ),
+        }
+      }),
+      {
+        find: [
+          '              wasm.splitTableCellsInRange(',
+          '                tableCtx.sec, tableCtx.ppi, tableCtx.ci,',
+          '                range.startRow, range.startCol, range.endRow, range.endCol,',
+          '                nRows, mCols, equalHeight,',
+          '              );',
+        ].join('\n'),
+        replace: '              splitCellBlock(wasm, tableCtx, range, nRows, mCols, equalHeight);',
       },
     ],
   },
@@ -5083,6 +5150,7 @@ export const STUDIO_PATCHES = /** @type {const} */ ([
   'studio-format-copy-state',
   'studio-single-cell-resize',
   'studio-merged-row-below',
+  'studio-cell-block-lines',
   'studio-clipboard-objects',
   'studio-table-props-border-bg',
   'studio-hancom-cell-props-block',
