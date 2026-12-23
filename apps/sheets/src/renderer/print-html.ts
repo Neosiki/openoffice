@@ -942,31 +942,56 @@ export function printRequestParts(
   documents: readonly SheetPrintDocument[],
   fileName: string,
   maxChars = MAX_EXPORT_PART_CHARS,
+  include: (jobPage: number) => boolean = () => true,
 ): WorkbookExportPdfRequest[] {
-  const sizes = documents.flatMap((document) =>
-    document.pages.map((record) => record.body.length + PAGE_FRAME_CHARS),
-  )
-  const total = sizes.reduce((sum, size) => sum + size, 0)
-  if (total <= maxChars) return [printRequest(documents, fileName)]
+  // the pages the job prints, by their number in the whole job
+  let jobPage = 0
+  const sizes = documents
+    .flatMap((document) =>
+      document.pages.map((record, pageIndex) => {
+        jobPage += 1
+        const variant = pageVariant(document.headerFooter, pageIndex, jobPage)
+        return {
+          page: jobPage,
+          size: record.body.length + PAGE_FRAME_CHARS + pictureChars(document.pictures, variant),
+        }
+      }),
+    )
+    .filter(({ page }) => include(page))
+  const total = sizes.reduce((sum, { size }) => sum + size, 0)
+  if (total <= maxChars) return [printRequest(documents, fileName, include)]
   const ranges: Array<readonly [number, number]> = []
-  let start = 1
+  let start = sizes[0]?.page ?? 1
+  let last = start
   let filled = 0
-  sizes.forEach((size, index) => {
-    const page = index + 1
+  for (const { page, size } of sizes) {
     if (filled > 0 && filled + size > maxChars) {
-      ranges.push([start, page - 1])
+      ranges.push([start, last])
       start = page
       filled = 0
     }
     filled += size
-  })
-  ranges.push([start, sizes.length])
-  return ranges.map(([first, last]) =>
-    printRequest(documents, fileName, (page) => page >= first && page <= last),
+    last = page
+  }
+  ranges.push([start, last])
+  return ranges.map(([first, end]) =>
+    printRequest(documents, fileName, (page) => page >= first && page <= end && include(page)),
   )
 }
 
-/// A page's markup beyond its body (pageHtml's frame and header/footer).
+/// The header and footer pictures a page of this variant carries: each is
+/// written into every page that shows it, as a data URL.
+function pictureChars(pictures: HeaderFooterPictures, variant: PageVariant): number {
+  let chars = 0
+  for (const kind of ['header', 'footer'] as const) {
+    for (const picture of Object.values(sectionPictures(pictures, kind, variant))) {
+      chars += picture?.dataUrl.length ?? 0
+    }
+  }
+  return chars
+}
+
+/// A page's markup beyond its body (pageHtml's frame and header/footer text).
 const PAGE_FRAME_CHARS = 2_000
 
 /// The export/print request for a job: the paper of the first sheet seeds

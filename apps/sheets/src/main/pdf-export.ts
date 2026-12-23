@@ -34,6 +34,21 @@ interface PartedExport {
 }
 const partedExports = new Map<string, PartedExport>()
 
+const watchedSenders = new WeakSet<WebContents>()
+
+/// A window closed part-way through a job leaves no later part to finish or
+/// replace it: its parts go with it.
+function dropPartsWithSender(sender: WebContents): void {
+  if (watchedSenders.has(sender)) return
+  watchedSenders.add(sender)
+  const prefix = `${sender.id}:`
+  sender.once('destroyed', () => {
+    for (const key of [...partedExports.keys()]) {
+      if (key.startsWith(prefix)) partedExports.delete(key)
+    }
+  })
+}
+
 /// `presetPath`: a target the caller already authorized (Save As › PDF picked
 /// it in the Save As dialog), so no second dialog opens. A job sent in parts
 /// passes it with part 0.
@@ -77,6 +92,7 @@ export async function exportPdf(
     filePath = selection.filePath
   }
 
+  if (part) dropPartsWithSender(event.sender)
   let pdf: Buffer
   try {
     pdf = await renderHtmlPdf(request)
@@ -84,12 +100,15 @@ export async function exportPdf(
     if (part) partedExports.delete(key)
     throw error
   }
+  // the window closed while this part printed: no later part will come for it
+  if (part && part.count > 1 && event.sender.isDestroyed()) {
+    partedExports.delete(key)
+    return { canceled: true }
+  }
   if (!part || part.count === 1) {
     await atomicWriteFile(filePath, pdf)
     return { canceled: false, path: filePath }
   }
-  // a tab closed part-way leaves no parts behind
-  if (!running) event.sender.once('destroyed', () => partedExports.delete(key))
   const job = running ?? { path: filePath, parts: [] }
   job.parts.push(pdf)
   if (part.index < part.count - 1) {
