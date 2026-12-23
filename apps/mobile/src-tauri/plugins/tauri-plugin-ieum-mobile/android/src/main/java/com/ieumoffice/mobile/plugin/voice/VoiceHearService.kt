@@ -17,6 +17,7 @@ import android.os.Messenger
 import android.os.PowerManager
 import android.os.RemoteCallbackList
 import android.os.RemoteException
+import android.os.SystemClock
 import android.util.Log
 import org.json.JSONObject
 import java.io.File
@@ -53,6 +54,13 @@ class VoiceHearService : Service() {
     /** Notes that wait for the models. */
     private val pending = ArrayList<JSONObject>()
     private var shown = ""
+
+    /** The models can come so fast that every change is one too many for the notification. */
+    private val pace: NoticePace = NoticePace(
+        now = SystemClock::elapsedRealtime,
+        later = { ms -> hands.postDelayed({ pace.due() }, ms) },
+        show = { notices?.let { it.show(it.ongoing(JSONObject(shown))) } },
+    )
 
     /** The service has said itself how the last note ended. */
     @Volatile private var timeIsOver = false
@@ -235,7 +243,7 @@ class VoiceHearService : Service() {
         val now = report.toString()
         if (now != shown) {
             shown = now
-            notices?.let { it.show(it.ongoing(report)) }
+            pace.changed()
             for (i in 0 until watchers.beginBroadcast()) {
                 try {
                     watchers.getBroadcastItem(i).told("")
