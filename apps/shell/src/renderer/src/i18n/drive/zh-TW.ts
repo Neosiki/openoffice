@@ -62,7 +62,7 @@ export const zhTW = {
   drivePickerWorking: '正在取得檔案…',
   driveTrainingTitle: '在 AI 中使用雲端硬碟檔案之前',
   driveTrainingBody:
-    'Google 不允許將雲端硬碟檔案傳送給會用這些檔案訓練模型的 AI 服務。Claude、ChatGPT 和 Codex 的個人方案若未關閉相關設定，可能會將你的對話用於訓練：在 Claude 中前往 設定 → 隱私權，在 ChatGPT 中前往 設定 → 資料控管 → 「為所有人改善模型」。API 金鑰提供者預設不會用 API 資料進行訓練。免費 AI 連結一律不會收到雲端硬碟檔案。',
+    'Google 不允許將雲端硬碟檔案傳送給會用這些檔案訓練模型的 AI 服務。Claude、ChatGPT、Codex 和 Antigravity 的個人方案若未關閉相關設定，可能會將你的對話用於訓練：在 Claude 中前往 設定 → 隱私權，在 ChatGPT 中前往 設定 → 資料控管 → 「為所有人改善模型」，在 Antigravity 中前往 Settings → Account → 「Enable Telemetry」。API 金鑰提供者預設不會用 API 資料進行訓練。免費 AI 連結一律不會收到雲端硬碟檔案。',
   driveTrainingAck: '我已在與雲端硬碟檔案搭配使用的 AI 帳戶中關閉模型訓練',
   driveFailTraining: '請先勾選上方關於模型訓練的項目。',
 } satisfies Record<keyof typeof zh, string>

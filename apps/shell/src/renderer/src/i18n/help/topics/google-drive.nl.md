@@ -8,6 +8,7 @@ Koppel Google Drive om de Drive-bestanden die je kiest in GenOffice te openen en
 2. Lees **Voordat je Drive-bestanden met AI gebruikt**, zet modeltraining uit in de AI-accounts die je met Drive-bestanden gebruikt en vink dat item daarna aan.
    - Claude: zet in Claude onder **Instellingen ▸ Privacy** modeltraining uit.
    - ChatGPT en Codex: zet in ChatGPT onder **Instellingen ▸ Gegevensbeheer** de optie **Improve the model for everyone** uit.
+   - Antigravity: zet in de Antigravity-app onder **Settings ▸ Account** de optie **Enable Telemetry** uit. Typ in de Antigravity CLI `/config` en zet dezelfde optie uit. Gebruik geen Drive-bestanden met modellen die alleen werken als deze optie aanstaat.
    - Aanbieders met een API-sleutel gebruiken API-gegevens standaard niet voor training.
    - Gratis AI-verbindingen (gratis modellen van OpenRouter, Gemini) krijgen nooit Drive-bestanden.
 3. Klik op **Google Drive koppelen**. De aanmeldpagina van Google opent in je browser. Meld je aan en geef toegang.

@@ -65,7 +65,7 @@ export const he = {
   drivePickerWorking: 'מביא קבצים…',
   driveTrainingTitle: 'לפני שמשתמשים בקובצי Drive עם AI',
   driveTrainingBody:
-    'Google לא מתירה לשלוח קובצי Drive לשירות AI שמשתמש בהם כדי לאמן את המודלים שלו. תוכניות אישיות של Claude,‏ ChatGPT ו-Codex עשויות להשתמש בשיחות שלכם לאימון אם לא תכבו זאת: ב-Claude תחת הגדרות → פרטיות, ב-ChatGPT תחת הגדרות → בקרת נתונים → “Improve the model for everyone”. ספקים עם מפתח API לא מאמנים על נתוני API כברירת מחדל. חיבורי AI חינמיים אף פעם לא מקבלים קובצי Drive.',
+    'Google לא מתירה לשלוח קובצי Drive לשירות AI שמשתמש בהם כדי לאמן את המודלים שלו. תוכניות אישיות של Claude,‏ ChatGPT,‏ Codex ו-Antigravity עשויות להשתמש בשיחות שלכם לאימון אם לא תכבו זאת: ב-Claude תחת הגדרות → פרטיות, ב-ChatGPT תחת הגדרות → בקרת נתונים → “Improve the model for everyone”, ב-Antigravity תחת Settings → Account → “Enable Telemetry”. ספקים עם מפתח API לא מאמנים על נתוני API כברירת מחדל. חיבורי AI חינמיים אף פעם לא מקבלים קובצי Drive.',
   driveTrainingAck: 'אימון המודלים כבוי בחשבונות ה-AI שמשמשים אותי עם קובצי Drive',
   driveFailTraining: 'קודם סמנו למעלה את הפריט על אימון מודלים.',
 } satisfies Record<keyof typeof zh, string>

@@ -67,7 +67,7 @@ export const th = {
   drivePickerWorking: 'กำลังดึงไฟล์…',
   driveTrainingTitle: 'ก่อนใช้ไฟล์ในไดรฟ์กับ AI',
   driveTrainingBody:
-    'Google ไม่อนุญาตให้ส่งไฟล์ในไดรฟ์ไปยังบริการ AI ที่นำไฟล์ไปฝึกโมเดล แพ็กเกจส่วนตัวของ Claude, ChatGPT และ Codex อาจนำแชตของคุณไปใช้ฝึกโมเดลหากคุณไม่ปิด: ใน Claude ที่ การตั้งค่า → ความเป็นส่วนตัว ใน ChatGPT ที่ การตั้งค่า → การควบคุมข้อมูล → “Improve the model for everyone” ผู้ให้บริการแบบคีย์ API จะไม่นำข้อมูล API ไปฝึกโมเดลตามค่าเริ่มต้น การเชื่อมต่อ AI ฟรีจะไม่ได้รับไฟล์ในไดรฟ์เลย',
+    'Google ไม่อนุญาตให้ส่งไฟล์ในไดรฟ์ไปยังบริการ AI ที่นำไฟล์ไปฝึกโมเดล แพ็กเกจส่วนตัวของ Claude, ChatGPT, Codex และ Antigravity อาจนำแชตของคุณไปใช้ฝึกโมเดลหากคุณไม่ปิด: ใน Claude ที่ การตั้งค่า → ความเป็นส่วนตัว ใน ChatGPT ที่ การตั้งค่า → การควบคุมข้อมูล → “Improve the model for everyone” ใน Antigravity ที่ Settings → Account → “Enable Telemetry” ผู้ให้บริการแบบคีย์ API จะไม่นำข้อมูล API ไปฝึกโมเดลตามค่าเริ่มต้น การเชื่อมต่อ AI ฟรีจะไม่ได้รับไฟล์ในไดรฟ์เลย',
   driveTrainingAck: 'ฉันปิดการฝึกโมเดลในบัญชี AI ที่ใช้กับไฟล์ในไดรฟ์แล้ว',
   driveFailTraining: 'โปรดเลือกรายการเรื่องการฝึกโมเดลด้านบนก่อน',
 } satisfies Record<keyof typeof zh, string>

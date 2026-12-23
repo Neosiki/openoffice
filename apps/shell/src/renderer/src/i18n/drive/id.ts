@@ -68,7 +68,7 @@ export const id = {
   drivePickerWorking: 'Mengambil file…',
   driveTrainingTitle: 'Sebelum memakai file Drive dengan AI',
   driveTrainingBody:
-    'Google tidak mengizinkan file Drive dikirim ke layanan AI yang memakainya untuk melatih modelnya. Paket pribadi Claude, ChatGPT, dan Codex dapat memakai percakapan Anda untuk pelatihan kecuali Anda mematikannya: di Claude pada Pengaturan → Privasi, di ChatGPT pada Pengaturan → Kontrol data → “Improve the model for everyone”. Penyedia kunci API secara bawaan tidak melatih model dengan data API. Koneksi AI gratis tidak pernah diberi file Drive.',
+    'Google tidak mengizinkan file Drive dikirim ke layanan AI yang memakainya untuk melatih modelnya. Paket pribadi Claude, ChatGPT, Codex, dan Antigravity dapat memakai percakapan Anda untuk pelatihan kecuali Anda mematikannya: di Claude pada Pengaturan → Privasi, di ChatGPT pada Pengaturan → Kontrol data → “Improve the model for everyone”, di Antigravity pada Settings → Account → “Enable Telemetry”. Penyedia kunci API secara bawaan tidak melatih model dengan data API. Koneksi AI gratis tidak pernah diberi file Drive.',
   driveTrainingAck: 'Pelatihan model sudah dimatikan di akun AI yang saya pakai dengan file Drive',
   driveFailTraining: 'Centang dulu item tentang pelatihan model di atas.',
 } satisfies Record<keyof typeof zh, string>

@@ -8,6 +8,7 @@
 2. 閱讀 **在 AI 中使用雲端硬碟檔案之前** 的說明，在與雲端硬碟檔案搭配使用的 AI 帳戶中關閉模型訓練，然後勾選該項目。
    - Claude：在 Claude 的 **設定 ▸ 隱私權** 中關閉模型訓練。
    - ChatGPT 和 Codex：在 ChatGPT 的 **設定 ▸ 資料控管** 中關閉 **為所有人改善模型**。
+   - Antigravity：在 Antigravity 應用程式的 **Settings ▸ Account** 中關閉 **Enable Telemetry**。在 Antigravity CLI 中輸入 `/config`，關閉同一個項目。必須開啟該項目才能使用的模型，請勿與雲端硬碟檔案搭配使用。
    - API 金鑰提供者預設不會用 API 資料進行訓練。
    - 免費 AI 連結（OpenRouter 免費模型、Gemini）一律不會收到雲端硬碟檔案。
 3. 按一下 **連結 Google 雲端硬碟**。瀏覽器會開啟 Google 登入頁面。登入並允許存取。

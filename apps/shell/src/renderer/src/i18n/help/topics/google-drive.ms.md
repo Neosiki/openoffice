@@ -8,6 +8,7 @@ Sambungkan Google Drive untuk membuka fail Drive yang anda pilih dalam GenOffice
 2. Baca **Sebelum menggunakan fail Drive dengan AI**, matikan latihan model dalam akaun AI yang anda gunakan dengan fail Drive, kemudian tandakan item itu.
    - Claude: dalam **Tetapan ▸ Privasi** Claude, matikan latihan model.
    - ChatGPT dan Codex: dalam **Tetapan ▸ Kawalan data** ChatGPT, matikan **Improve the model for everyone**.
+   - Antigravity: dalam **Settings ▸ Account** aplikasi Antigravity, matikan **Enable Telemetry**. Dalam Antigravity CLI, taip `/config` dan matikan item yang sama. Jangan gunakan fail Drive dengan model yang hanya berfungsi apabila item itu dihidupkan.
    - Penyedia kunci API secara lalai tidak menggunakan data API untuk latihan.
    - Sambungan AI percuma (model percuma OpenRouter, Gemini) tidak pernah diberi fail Drive.
 3. Klik **Sambungkan Google Drive**. Halaman log masuk Google dibuka dalam pelayar. Log masuk dan benarkan akses.

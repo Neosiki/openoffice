@@ -8,6 +8,7 @@ Kết nối Google Drive để mở và chỉnh sửa trong GenOffice các tệp
 2. Đọc **Trước khi dùng tệp Drive với AI**, tắt huấn luyện mô hình trong các tài khoản AI bạn dùng với tệp Drive, rồi đánh dấu mục đó.
    - Claude: trong **Cài đặt ▸ Quyền riêng tư** của Claude, tắt huấn luyện mô hình.
    - ChatGPT và Codex: trong **Cài đặt ▸ Kiểm soát dữ liệu** của ChatGPT, tắt **Improve the model for everyone**.
+   - Antigravity: trong **Settings ▸ Account** của ứng dụng Antigravity, tắt **Enable Telemetry**. Trong Antigravity CLI, nhập `/config` rồi tắt cùng mục đó. Đừng dùng tệp Drive với các mô hình chỉ hoạt động khi mục này đang bật.
    - Nhà cung cấp dùng khóa API mặc định không dùng dữ liệu API để huấn luyện.
    - Kết nối AI miễn phí (mô hình miễn phí của OpenRouter, Gemini) không bao giờ được nhận tệp Drive.
 3. Nhấp **Kết nối Google Drive**. Trang đăng nhập của Google mở trong trình duyệt. Hãy đăng nhập và cho phép truy cập.

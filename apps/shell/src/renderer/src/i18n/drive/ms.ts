@@ -68,7 +68,7 @@ export const ms = {
   drivePickerWorking: 'Mendapatkan fail…',
   driveTrainingTitle: 'Sebelum menggunakan fail Drive dengan AI',
   driveTrainingBody:
-    'Google tidak membenarkan fail Drive dihantar kepada perkhidmatan AI yang menggunakannya untuk melatih modelnya. Pelan peribadi Claude, ChatGPT dan Codex mungkin menggunakan sembang anda untuk latihan melainkan anda mematikannya: dalam Claude di Tetapan → Privasi, dalam ChatGPT di Tetapan → Kawalan data → “Improve the model for everyone”. Penyedia kunci API secara lalai tidak melatih model dengan data API. Sambungan AI percuma tidak pernah diberi fail Drive.',
+    'Google tidak membenarkan fail Drive dihantar kepada perkhidmatan AI yang menggunakannya untuk melatih modelnya. Pelan peribadi Claude, ChatGPT, Codex dan Antigravity mungkin menggunakan sembang anda untuk latihan melainkan anda mematikannya: dalam Claude di Tetapan → Privasi, dalam ChatGPT di Tetapan → Kawalan data → “Improve the model for everyone”, dalam Antigravity di Settings → Account → “Enable Telemetry”. Penyedia kunci API secara lalai tidak melatih model dengan data API. Sambungan AI percuma tidak pernah diberi fail Drive.',
   driveTrainingAck:
     'Latihan model telah dimatikan dalam akaun AI yang saya gunakan dengan fail Drive',
   driveFailTraining: 'Tandakan dahulu item tentang latihan model di atas.',
