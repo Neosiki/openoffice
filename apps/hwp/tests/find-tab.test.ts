@@ -693,6 +693,81 @@ describe('FindTab component', () => {
     expect(container.querySelector('[data-find-stale="true"]')).toBeNull()
   })
 
+  it('blocks all three replacements after editing or clearing the query until a new search', async () => {
+    const { bridge, findMatches, replaceFindMatches } = createFakeBridge()
+    findMatches
+      .mockResolvedValueOnce({ ok: true, total: 1, matches: [makeMatch(0)] })
+      .mockResolvedValueOnce({
+        ok: true,
+        total: 1,
+        matches: [makeMatch(0, { matchText: 'Gamma' })],
+      })
+    await renderFindTab({ bridge })
+
+    const query = container.querySelector<HTMLInputElement>('[data-find-input="query"]')!
+    const replacement = container.querySelector<HTMLInputElement>('[data-find-input="replace"]')!
+    const action = (name: string) =>
+      container.querySelector<HTMLButtonElement>(`[data-find-action="${name}"]`)!
+    const buttons = ['replace-this', 'replace-selected', 'replace-all'].map(action)
+
+    await act(async () => setInputValue(query, 'Alpha'))
+    await act(async () => action('search').click())
+    await act(async () => {
+      container.querySelector<HTMLInputElement>('[data-find-row-check="0"]')!.click()
+      setInputValue(replacement, 'Beta')
+    })
+    for (const button of buttons) expect(button.disabled).toBe(false)
+
+    await act(async () => setInputValue(query, 'Gamma'))
+    for (const button of buttons) expect(button.disabled).toBe(true)
+    await act(async () => container.querySelector<HTMLButtonElement>('.find-input-clear')!.click())
+    expect(query.value).toBe('')
+    for (const button of buttons) expect(button.disabled).toBe(true)
+    await act(async () => {
+      for (const button of buttons) button.click()
+    })
+    expect(replaceFindMatches).not.toHaveBeenCalled()
+    expect(findMatches).toHaveBeenCalledTimes(1)
+
+    await act(async () => setInputValue(query, 'Gamma'))
+    await act(async () => action('search').click())
+    await act(async () => action('replace-all').click())
+    expect(replaceFindMatches).toHaveBeenCalledWith({ query: 'Gamma' }, 'Beta', 'all')
+  })
+
+  it('checks search options and formatting filters even when the query stays the same', async () => {
+    const { bridge, findMatches } = createFakeBridge()
+    findMatches.mockResolvedValue({ ok: true, total: 1, matches: [makeMatch(0)] })
+    await renderFindTab({ bridge })
+    const button = (selector: string) => container.querySelector<HTMLButtonElement>(selector)!
+    const replaceAll = button('[data-find-action="replace-all"]')
+    await act(async () => {
+      setInputValue(
+        container.querySelector<HTMLInputElement>('[data-find-input="query"]')!,
+        'Alpha',
+      )
+    })
+    await act(async () => button('[data-find-action="search"]').click())
+    expect(replaceAll.disabled).toBe(false)
+
+    await act(async () => button('[data-find-option="caseSensitive"]').click())
+    expect(replaceAll.disabled).toBe(true)
+    await act(async () => button('[data-find-action="search"]').click())
+    expect(replaceAll.disabled).toBe(false)
+
+    await act(async () => button('[data-find-action="toggle-filters"]').click())
+    await act(async () => button('[data-find-filter="bold"]').click())
+    expect(replaceAll.disabled).toBe(true)
+    await renderFindTab({ bridge, changeTick: 1 })
+    await act(async () => button('[data-find-action="stale-refresh"]').click())
+    expect(findMatches).toHaveBeenLastCalledWith({
+      query: 'Alpha',
+      caseSensitive: true,
+      charFormat: { bold: true },
+    })
+    expect(replaceAll.disabled).toBe(false)
+  })
+
   it('shows stale banner on external changeTick without auto-searching, and refreshes on click', async () => {
     const { bridge, findMatches } = createFakeBridge()
     findMatches
