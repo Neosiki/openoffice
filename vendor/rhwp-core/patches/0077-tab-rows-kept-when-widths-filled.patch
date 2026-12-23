@@ -15,24 +15,27 @@ A document now carries tab_widths_filled_after_save (not written to the file), s
 setTabWidthsFilledAfterSave. While it is set, an .hwp save keeps those lines in the body
 and table cells; headers, footers, notes, text boxes, captions and master pages, and
 HWPX, keep the rule. The mark survives undo snapshots and documents swapped in.
+
+Ported onto v0.9.3 (d29161a12): the new flag is not counted as retained bytes.
 ---
- src/document_core/commands/document.rs |  9 ++++++++
+ src/document_core/commands/document.rs |  9 +++++++++
  src/model/document.rs                  |  5 +++++
+ src/model/owned_work.rs                |  1 +
  src/parser/hwpx/mod.rs                 |  1 +
  src/parser/mod.rs                      |  2 ++
  src/parser/pdf/allocation.rs           |  1 +
  src/serializer/cfb_writer.rs           |  1 +
- src/serializer/cfb_writer/tests.rs     |  6 +++++
- src/serializer/control.rs              |  6 +++++
- src/serializer/line_cache.rs           | 31 +++++++++++++++++++++++++-
- src/wasm_api.rs                        |  7 ++++++
- 10 files changed, 68 insertions(+), 1 deletion(-)
+ src/serializer/cfb_writer/tests.rs     |  6 ++++++
+ src/serializer/control.rs              |  6 ++++++
+ src/serializer/line_cache.rs           | 34 +++++++++++++++++++++++++++++++++-
+ src/wasm_api.rs                        |  7 +++++++
+ 11 files changed, 72 insertions(+), 1 deletion(-)
 
 diff --git a/src/document_core/commands/document.rs b/src/document_core/commands/document.rs
-index bc57ee449b..c8532fe44c 100644
+index 644ba0ff72..4d678612a8 100644
 --- a/src/document_core/commands/document.rs
 +++ b/src/document_core/commands/document.rs
-@@ -2857,7 +2857,10 @@ impl DocumentCore {
+@@ -3308,7 +3308,10 @@ impl DocumentCore {
              .collect();
          let sec_count = document.sections.len();
  
@@ -43,7 +46,7 @@ index bc57ee449b..c8532fe44c 100644
          self.pending_cell_format_vpos = false;
          self.pending_format_tac_host_rows.clear();
          self.hwp5_edit_session.clear();
-@@ -3966,7 +3969,10 @@ impl DocumentCore {
+@@ -4559,7 +4562,10 @@ impl DocumentCore {
      /// 측정값**을 재사용했다.
      pub fn set_document(&mut self, doc: Document) {
          self.border_paint_store.clear();
@@ -54,22 +57,22 @@ index bc57ee449b..c8532fe44c 100644
          self.host_font_environment = None;
          self.canvas_metrics = None;
          self.render_normalization.text_reflowed_tables.clear();
-@@ -4277,7 +4283,10 @@ impl DocumentCore {
-             .position(|(sid, _, _)| *sid == id)
+@@ -4873,7 +4879,10 @@ impl DocumentCore {
+             .position(|snapshot| snapshot.id == id)
              .ok_or_else(|| HwpError::RenderError(format!("스냅샷 {} 없음", id)))?;
-         let (_, doc, text_reflowed_table_paths) = self.snapshot_store[idx].clone();
+         let snapshot = self.snapshot_store[idx].clone();
 +        // 저장 직후 탭 너비를 채우는 소비자의 표지는 문서를 바꿔 끼워도 남긴다.
 +        let tab_widths_filled_after_save = self.document.tab_widths_filled_after_save;
-         self.document = doc;
+         self.document = snapshot.document;
 +        self.document.tab_widths_filled_after_save = tab_widths_filled_after_save;
-         self.restore_text_reflowed_tables_from_snapshot(&text_reflowed_table_paths);
+         self.loaded_unreferenced_bin_data = snapshot.loaded_unreferenced_bin_data;
+         self.restore_text_reflowed_tables_from_snapshot(&snapshot.text_reflowed_tables);
          self.bump_bin_data_epoch();
-         // 문서를 통째로 갈아끼웠으므로 파생 상태는 전부 새 원본에서 다시 만든다.
 diff --git a/src/model/document.rs b/src/model/document.rs
-index 3d9f354fc5..d7c767d432 100644
+index a997f90dbc..28263d4c7a 100644
 --- a/src/model/document.rs
 +++ b/src/model/document.rs
-@@ -121,6 +121,11 @@ pub struct Document {
+@@ -137,6 +137,11 @@ pub struct Document {
      /// 메모 댓글 관계 (댓글 필드 번호, 부모 메모 필드 번호), 댓글을 단 차례.
      /// HWP `MemoExtended` 스트림·HWPX `Contents/memoExtended.xml` (`model::memo_extended`).
      pub memo_parents: Vec<(u32, u32)>,
@@ -81,11 +84,23 @@ index 3d9f354fc5..d7c767d432 100644
  }
  
  /// 미리보기 데이터 (PrvImage, PrvText 스트림)
+diff --git a/src/model/owned_work.rs b/src/model/owned_work.rs
+index 2b50d1b0a2..59e8270388 100644
+--- a/src/model/owned_work.rs
++++ b/src/model/owned_work.rs
+@@ -287,6 +287,7 @@ pub(crate) fn document_retained_bytes(
+         is_hwpx_variant: _,
+         provenance: _,
+         memo_parents,
++        tab_widths_filled_after_save: _,
+     } = document;
+     let mut meter = Meter {
+         bytes: std::mem::size_of_val(document),
 diff --git a/src/parser/hwpx/mod.rs b/src/parser/hwpx/mod.rs
-index 2da1258104..16eef698d8 100644
+index f57a9958aa..5a57aeee47 100644
 --- a/src/parser/hwpx/mod.rs
 +++ b/src/parser/hwpx/mod.rs
-@@ -887,6 +887,7 @@ pub(crate) fn parse_hwpx_with_reservation(
+@@ -1053,6 +1053,7 @@ fn parse_hwpx_package(
  
      let mut doc = Document {
          memo_parents: Vec::new(),
@@ -94,10 +109,10 @@ index 2da1258104..16eef698d8 100644
          doc_properties,
          doc_info,
 diff --git a/src/parser/mod.rs b/src/parser/mod.rs
-index de8faea458..918bc3a885 100644
+index 38688f04cc..cba9938d1b 100644
 --- a/src/parser/mod.rs
 +++ b/src/parser/mod.rs
-@@ -557,6 +557,7 @@ fn parse_hwp_with_cfb(
+@@ -586,6 +586,7 @@ fn parse_hwp_with_cfb(
  
      let mut doc = Document {
          memo_parents: Vec::new(),
@@ -105,7 +120,7 @@ index de8faea458..918bc3a885 100644
          header: model_header,
          doc_properties,
          doc_info,
-@@ -1107,6 +1108,7 @@ fn parse_hwp_with_lenient(
+@@ -1231,6 +1232,7 @@ fn parse_hwp_with_lenient(
  
      let mut doc = Document {
          memo_parents: Vec::new(),
@@ -114,7 +129,7 @@ index de8faea458..918bc3a885 100644
          doc_properties,
          doc_info,
 diff --git a/src/parser/pdf/allocation.rs b/src/parser/pdf/allocation.rs
-index 7ff5d4bc5f..74374814e1 100644
+index e733987904..39de08db7d 100644
 --- a/src/parser/pdf/allocation.rs
 +++ b/src/parser/pdf/allocation.rs
 @@ -447,6 +447,7 @@ impl Allocation<'_> {
@@ -126,10 +141,10 @@ index 7ff5d4bc5f..74374814e1 100644
          self.payload::<(u32, u32)>(memo_parents.len())?;
          self.reserve_doc_info(doc_info)?;
 diff --git a/src/serializer/cfb_writer.rs b/src/serializer/cfb_writer.rs
-index 722245d8fa..82f4de4c21 100644
+index 6f3e03d34c..1f700f8a05 100644
 --- a/src/serializer/cfb_writer.rs
 +++ b/src/serializer/cfb_writer.rs
-@@ -105,6 +105,7 @@ fn serialize_hwp_inner_with_storage<S: crate::storage::Storage>(
+@@ -106,6 +106,7 @@ fn serialize_hwp_inner_with_storage<S: crate::storage::Storage>(
  where
      S::Error: std::fmt::Display,
  {
@@ -190,10 +205,10 @@ index 9f77f952e2..7fc1ea3e17 100644
              version: HwpVersion {
                  major: 5,
 diff --git a/src/serializer/control.rs b/src/serializer/control.rs
-index 827d8d0f76..292bb5c7f3 100644
+index 8d7b58fe5a..2b124b4e0e 100644
 --- a/src/serializer/control.rs
 +++ b/src/serializer/control.rs
-@@ -702,6 +702,7 @@ pub(crate) fn try_serialize_master_page<S: crate::storage::Storage>(
+@@ -717,6 +717,7 @@ pub(crate) fn try_serialize_master_page<S: crate::storage::Storage>(
              data,
          },
      )?;
@@ -201,7 +216,7 @@ index 827d8d0f76..292bb5c7f3 100644
      super::body_text::try_serialize_paragraph_list(&master_page.paragraphs, level, records, storage)
  }
  
-@@ -1178,6 +1179,7 @@ fn try_serialize_caption<S: crate::storage::Storage>(
+@@ -1201,6 +1202,7 @@ fn try_serialize_caption<S: crate::storage::Storage>(
              data,
          },
      )?;
@@ -209,7 +224,7 @@ index 827d8d0f76..292bb5c7f3 100644
      super::body_text::try_serialize_paragraph_list(&caption.paragraphs, level, records, storage)
  }
  fn write_caption_list<W: std::io::Write>(
-@@ -1353,6 +1355,7 @@ fn serialize_footnote_endnote_list_header(
+@@ -1376,6 +1378,7 @@ fn serialize_footnote_endnote_list_header(
      });
  
      // 문단 목록 (LIST_HEADER 와 같은 레벨)
@@ -217,7 +232,7 @@ index 827d8d0f76..292bb5c7f3 100644
      serialize_paragraph_list(paragraphs, level, records);
  }
  
-@@ -2587,6 +2590,7 @@ fn try_serialize_text_box_if_present<S: crate::storage::Storage>(
+@@ -2656,6 +2659,7 @@ fn try_serialize_text_box_if_present<S: crate::storage::Storage>(
              records,
              storage,
          )?;
@@ -225,7 +240,7 @@ index 827d8d0f76..292bb5c7f3 100644
          super::body_text::try_serialize_paragraph_list(
              &text_box.paragraphs,
              level,
-@@ -3224,6 +3228,7 @@ fn serialize_list_header_with_paragraphs(
+@@ -3293,6 +3297,7 @@ fn serialize_list_header_with_paragraphs(
          data: w.into_bytes(),
      });
  
@@ -233,7 +248,7 @@ index 827d8d0f76..292bb5c7f3 100644
      serialize_paragraph_list(paragraphs, level + 1, records);
  }
  
-@@ -3259,6 +3264,7 @@ fn serialize_header_footer_list_header_with_paragraphs(
+@@ -3328,6 +3333,7 @@ fn serialize_header_footer_list_header_with_paragraphs(
      // HWP5 header/footer sub-list paragraphs are siblings of the LIST_HEADER
      // record, not one level deeper. Hancom 2020 treats the deeper
      // PARA_HEADER/PARA_TEXT pair as a damaged/modified BodyText contract.
@@ -242,7 +257,7 @@ index 827d8d0f76..292bb5c7f3 100644
  }
  
 diff --git a/src/serializer/line_cache.rs b/src/serializer/line_cache.rs
-index 90b46a08cf..28c278c38a 100644
+index e844643931..bf51baa0ca 100644
 --- a/src/serializer/line_cache.rs
 +++ b/src/serializer/line_cache.rs
 @@ -1,7 +1,36 @@
@@ -282,20 +297,23 @@ index 90b46a08cf..28c278c38a 100644
  /// 원본 저장 위치의 스냅샷은 현재 줄 수와 대응할 때만 유효하다.
  pub(super) fn source_vertical_positions(para: &Paragraph) -> Option<&[i32]> {
      para.source_line_seg_vertical_pos
-@@ -17,7 +46,7 @@ pub(super) fn can_serialize_line_partition(para: &Paragraph) -> bool {
+@@ -25,7 +54,10 @@ pub(super) fn can_serialize_line_partition(para: &Paragraph) -> bool {
      if para.stored_text_partition_is_dirty() {
          return false;
      }
--    if para.layout_space_metrics.is_empty() {
-+    if para.layout_space_metrics.is_empty() || TAB_WIDTHS_FILLED_AFTER_SAVE.with(Cell::get) {
+-    if para.source_terminal_inline_shape_line.is_some() || para.layout_space_metrics.is_empty() {
++    if para.source_terminal_inline_shape_line.is_some()
++        || para.layout_space_metrics.is_empty()
++        || TAB_WIDTHS_FILLED_AFTER_SAVE.with(Cell::get)
++    {
          return true;
      }
      !para
 diff --git a/src/wasm_api.rs b/src/wasm_api.rs
-index c671faf4fa..93ae4f350c 100644
+index 6495117c8c..e3be99d065 100644
 --- a/src/wasm_api.rs
 +++ b/src/wasm_api.rs
-@@ -1842,6 +1842,13 @@ impl HwpDocument {
+@@ -2123,6 +2123,13 @@ impl HwpDocument {
          ))
      }
  
@@ -309,6 +327,3 @@ index c671faf4fa..93ae4f350c 100644
      /// 본문 문단의 저장 줄(LINE_SEG)을 JSON 배열로 반환한다 — 읽기 전용 진단.
      /// `[{"textStart","vpos","lineHeight","lineSpacing","segmentWidth"}]`. 저장 줄이 없으면 `[]`.
      #[wasm_bindgen(js_name = getParagraphLineSegs)]
--- 
-2.52.0.windows.1
-

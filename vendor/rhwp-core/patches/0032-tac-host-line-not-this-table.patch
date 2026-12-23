@@ -34,14 +34,14 @@ devel 이 하던 일
   모두 2쪽. 이 커밋 전 rhwp: 5종 2쪽, s45~s47 3쪽. 뒤: 5종 1쪽, s45~s47 2쪽.
   samples/ 1,337건(3MB 미만)의 쪽 수·쪽마다 본문 위치 서명은 0030·0031 을 합친 전후가 같다.
 ---
- src/renderer/typeset.rs | 42 +++++++++++++++++++++++++++++++++++++++++
+ src/renderer/typeset.rs | 42 ++++++++++++++++++++++++++++++++++++++++++
  1 file changed, 42 insertions(+)
 
 diff --git a/src/renderer/typeset.rs b/src/renderer/typeset.rs
-index 62c83e809..9abe13e95 100644
+index a84f4ee8ec..2f36c96b51 100644
 --- a/src/renderer/typeset.rs
 +++ b/src/renderer/typeset.rs
-@@ -4685,6 +4685,48 @@ impl TypesetEngine {
+@@ -5105,6 +5105,48 @@ impl TypesetEngine {
          } else {
              table_height
          };
@@ -90,6 +90,3 @@ index 62c83e809..9abe13e95 100644
          // [#5699 H1] 위와 대칭인 과소 방향: 저장 lineseg 보유 문서인데 저장 th 관례
          // 기반 계상이 선언·실측 표높이 둘 다의 1/4 미만이면, 생성기 사다리가 표
          // 밴드를 계상하지 않은 자기모순이다(자치법규 서식류 균일 사다리). 실측
--- 
-2.52.0.windows.1
-

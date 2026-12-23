@@ -25,24 +25,22 @@ Ported onto devel 7d06d5c70: four parts, three ported.
 (2) Unchanged. Devel's #7608/#7661 still give one new BorderFill to every cell in setTableProperties. `create_border_fill_from_json` in devel already starts from `borderFillId`.
 (3) Devel #8149 `stored_textless_float_box_origin` covers only a host whose sole control is the table, not a section-first paragraph that also carries SectionDef/ColumnDef. So the table-only branch moved into stored_page_origin.rs. It now only returns true when it matches and otherwise falls through to devel's checks (including `float_closes_next`). Both the paint Table arm and typeset's `seed_whole_table_column_origin` use it. The seed fn and `commit_deferred_table_anchor` gained a `styles` argument for that.
 (4) Not ported. The outgrown-table flow end conflicts with devel's lane/exclusion push after empty paragraph floats: the following paragraph is pushed back to the outer box end, then its own space before is added. So the tool-written sample's next table stays 5.3px lower than Hancom; the Hancom-resaved sample matches.
+
+Ported onto v0.9.3 (d29161a12): the missing first lead moved into occupied_cell_before; the layout.rs part is gone (stored_table_column_origin checks it).
 ---
- src/document_core/commands/table_ops.rs       | 67 +++++++++++++++++--
- src/renderer/height_measurer.rs               | 46 +++++++++++--
- src/renderer/layout.rs                        | 30 +++++++--
- src/renderer/layout/table_layout.rs           | 28 +++++++-
- src/renderer/mod.rs                           | 47 +++++++++++++
- src/renderer/stored_page_origin.rs            | 61 +++++++++++++++++
- src/renderer/typeset/controls.rs              |  4 +-
- .../typeset/controls/deferred_placement.rs    |  2 +-
- src/renderer/typeset/section/post_flow.rs     |  2 +-
- src/renderer/typeset/state/stored_tac.rs      | 19 +++++-
- 10 files changed, 282 insertions(+), 24 deletions(-)
+ src/document_core/commands/table_ops.rs  | 67 +++++++++++++++++++++++++++++---
+ src/renderer/cell_paragraph_spacing.rs   | 12 +++++-
+ src/renderer/layout/table_layout.rs      | 28 ++++++++++++-
+ src/renderer/mod.rs                      | 47 ++++++++++++++++++++++
+ src/renderer/stored_page_origin.rs       | 61 +++++++++++++++++++++++++++++
+ src/renderer/typeset/state/stored_tac.rs | 15 +++++++
+ 6 files changed, 221 insertions(+), 9 deletions(-)
 
 diff --git a/src/document_core/commands/table_ops.rs b/src/document_core/commands/table_ops.rs
-index e2f2a4218..d588a2b77 100644
+index ce8b7b68e5..e44685157b 100644
 --- a/src/document_core/commands/table_ops.rs
 +++ b/src/document_core/commands/table_ops.rs
-@@ -3409,8 +3409,8 @@ impl DocumentCore {
+@@ -4158,8 +4158,8 @@ impl DocumentCore {
                  caption_changed = true;
              }
          }
@@ -53,7 +51,7 @@ index e2f2a4218..d588a2b77 100644
          let has_border_fill_change = json.contains("\"borderLeft\"")
              || json.contains("\"fillType\"")
              || json.contains("\"diagonalLine\"")
-@@ -3420,11 +3420,66 @@ impl DocumentCore {
+@@ -4169,11 +4169,66 @@ impl DocumentCore {
              || json.contains("\"diagonalColor\"")
              || json.contains("\"centerLine\"");
          if has_border_fill_change {
@@ -124,118 +122,32 @@ index e2f2a4218..d588a2b77 100644
              }
          }
  
-diff --git a/src/renderer/height_measurer.rs b/src/renderer/height_measurer.rs
-index 603613e7b..fd889679d 100644
---- a/src/renderer/height_measurer.rs
-+++ b/src/renderer/height_measurer.rs
-@@ -4252,9 +4252,28 @@ let body_height=match nested_body_heights
-                             } else { 0.0 };
-                             let para_style = styles.para_styles.get(p.para_shape_id as usize);
-                             let is_last_para = pidx + 1 == cell_para_count;
-+                            let declared_spacing_before =
-+                                para_style.map(|s| s.spacing_before).unwrap_or(0.0);
-+                            // 저장 셀 첫 문단의 위 여백은 저장 셀 높이가 품는다고 보고 저장 첫 줄
-+                            // 위치만큼만 센다. 그 선언이 첫 저장 줄조차 담지 못하면(도구가 만든
-+                            // HWPX: cellSz 200HU에 첫 줄 vpos=위 여백 700HU, 또는 vpos=0) 품은 것이
-+                            // 없다. 셀 배치는 그 여백만큼 첫 줄을 내리므로
-+                            // (`cell_first_para_missing_lead`) 높이에도 같은 값을 넣어야 마지막 줄이
-+                            // 아래 테두리를 넘지 않는다. 한글 2024도 행을 그만큼 키운다.
-+                            let declared_miss_first_lead = if pidx == 0
-+                                && !crate::renderer::para_has_no_stored_line_segs(p)
-+                            {
-+                                crate::renderer::cell_first_para_missing_lead(
-+                                    cell,
-+                                    declared_spacing_before,
-+                                    self.dpi,
-+                                )
-+                            } else {
-+                                0.0
-+                            };
-                             let spacing_before = crate::renderer::cell_paragraph_spacing::paragraph_before(
--                                p, pidx, para_style.map(|s| s.spacing_before).unwrap_or(0.0), self.dpi,
--                            ).occupied_before();
-+                                p, pidx, declared_spacing_before, self.dpi,
-+                            ).occupied_before() + declared_miss_first_lead;
-                             let spacing_after = if !is_last_para {
-                                 para_style.map(|s| s.spacing_after).unwrap_or(0.0)
-                             } else {
-@@ -5381,9 +5400,28 @@ let body_height=match nested_body_heights
-                             } else { 0.0 };
-                             let para_style = styles.para_styles.get(p.para_shape_id as usize);
-                             let is_last_para = pidx + 1 == cell_para_count;
-+                            let declared_spacing_before =
-+                                para_style.map(|s| s.spacing_before).unwrap_or(0.0);
-+                            // 저장 셀 첫 문단의 위 여백은 저장 셀 높이가 품는다고 보고 저장 첫 줄
-+                            // 위치만큼만 센다. 그 선언이 첫 저장 줄조차 담지 못하면(도구가 만든
-+                            // HWPX: cellSz 200HU에 첫 줄 vpos=위 여백 700HU, 또는 vpos=0) 품은 것이
-+                            // 없다. 셀 배치는 그 여백만큼 첫 줄을 내리므로
-+                            // (`cell_first_para_missing_lead`) 높이에도 같은 값을 넣어야 마지막 줄이
-+                            // 아래 테두리를 넘지 않는다. 한글 2024도 행을 그만큼 키운다.
-+                            let declared_miss_first_lead = if pidx == 0
-+                                && !crate::renderer::para_has_no_stored_line_segs(p)
-+                            {
-+                                crate::renderer::cell_first_para_missing_lead(
-+                                    cell,
-+                                    declared_spacing_before,
-+                                    self.dpi,
-+                                )
-+                            } else {
-+                                0.0
-+                            };
-                             let spacing_before = crate::renderer::cell_paragraph_spacing::paragraph_before(
--                                p, pidx, para_style.map(|s| s.spacing_before).unwrap_or(0.0), self.dpi,
--                            ).occupied_before();
-+                                p, pidx, declared_spacing_before, self.dpi,
-+                            ).occupied_before() + declared_miss_first_lead;
-                             let spacing_after = if !is_last_para {
-                                 para_style.map(|s| s.spacing_after).unwrap_or(0.0)
-                             } else {
-diff --git a/src/renderer/layout.rs b/src/renderer/layout.rs
-index aab3bbc7e..ef16daf55 100644
---- a/src/renderer/layout.rs
-+++ b/src/renderer/layout.rs
-@@ -8575,13 +8575,29 @@ impl LayoutEngine {
-                                     | PageItem::PartialParagraph { para_index: owner, start_line: 0, .. }
-                                 if owner == para_index)
-                         });
--                        crate::renderer::float_placement::stored_table_column_origin(
--                            paragraphs.get(*para_index)?,
--                            paragraphs.get(*para_index + 1),
--                            has_host_line,
--                            col_content.paragraph_float_placements.get(&(*para_index, *control_index)),
--                            self.dpi,
--                        )
-+                        if !has_host_line
-+                            && (self.profile.get().hwpx_stored_layout()
-+                                || self.profile.get().hwp5_stored_pagination_layout())
-+                            && !self.profile.get().session_edited()
-+                            && stored_first_margin_is_page_relative(
-+                                paragraphs.get(*para_index)?,
-+                                paragraphs.get(*para_index + 1),
-+                                styles,
-+                                self.dpi,
-+                            )
-+                        {
-+                            // 표만 든 첫 문단의 vpos 는 앞 간격이다(`stored_first_margin_is_page_relative`).
-+                            // 표는 문단 위끝에 앉으므로 쪽 원점은 0이다.
-+                            Some(0)
-+                        } else {
-+                            crate::renderer::float_placement::stored_table_column_origin(
-+                                paragraphs.get(*para_index)?,
-+                                paragraphs.get(*para_index + 1),
-+                                has_host_line,
-+                                col_content.paragraph_float_placements.get(&(*para_index, *control_index)),
-+                                self.dpi,
-+                            )
-+                        }
-                     }
-                     PageItem::Shape { para_index, .. }
-                         if (self.profile.get().hwp5_stored_pagination_layout()
+diff --git a/src/renderer/cell_paragraph_spacing.rs b/src/renderer/cell_paragraph_spacing.rs
+index 7cc2906567..533e29db7f 100644
+--- a/src/renderer/cell_paragraph_spacing.rs
++++ b/src/renderer/cell_paragraph_spacing.rs
+@@ -154,5 +154,15 @@ pub(crate) fn occupied_cell_before(
+     if before > 0.0 && nested_closing_line_fills_frame(table, cell, index, styles, dpi) {
+         return 0.0;
+     }
+-    paragraph_before(para, index, before, dpi).occupied_before()
++    // 저장 셀 첫 문단의 위 여백은 저장 셀 높이가 품는다고 보고 저장 첫 줄 위치만큼만 센다.
++    // 그 선언이 첫 저장 줄조차 담지 못하면(도구가 만든 HWPX: cellSz 200HU에 첫 줄 vpos=위 여백
++    // 700HU, 또는 vpos=0) 품은 것이 없다. 셀 배치는 그 여백만큼 첫 줄을 내리므로
++    // (`cell_first_para_missing_lead`) 높이에도 같은 값을 넣어야 마지막 줄이 아래 테두리를
++    // 넘지 않는다. 한글 2024도 행을 그만큼 키운다.
++    let declared_miss_first_lead = if index == 0 && !super::para_has_no_stored_line_segs(para) {
++        super::cell_first_para_missing_lead(cell, before, dpi)
++    } else {
++        0.0
++    };
++    paragraph_before(para, index, before, dpi).occupied_before() + declared_miss_first_lead
+ }
 diff --git a/src/renderer/layout/table_layout.rs b/src/renderer/layout/table_layout.rs
-index e53a0101f..37105da33 100644
+index e492fc2d82..21f09a3af2 100644
 --- a/src/renderer/layout/table_layout.rs
 +++ b/src/renderer/layout/table_layout.rs
-@@ -11993,6 +11993,26 @@ impl LayoutEngine {
+@@ -13158,6 +13158,26 @@ content_cell_y + pad_top + match cell.vertical_align {
              let total_content_height = stored_empty_picture_frame
                  .map(|frame| hwpunit_to_px(frame.content_height_hu, self.dpi))
                  .unwrap_or(total_content_height);
@@ -262,7 +174,7 @@ index e53a0101f..37105da33 100644
              // 행 범위의 아래쪽이 잘려도 전체 내용이 현재 셀 상자에 들어가면
              // 그 상자를 기준으로 선언된 가운데/아래 정렬을 유지한다. 짧은 병합
              // 라벨도 뒤쪽 행을 소유할 수 있으므로 행 컷만으로 내용 잘림을 추정하지 않는다.
-@@ -12154,7 +12174,8 @@ impl LayoutEngine {
+@@ -13342,7 +13362,8 @@ content_cell_y + pad_top + match cell.vertical_align {
                          + frame.paragraph_origin_offset_px(inner_height, effective_valign, self.dpi)
                  })
                  .unwrap_or(text_y_start)
@@ -272,7 +184,7 @@ index e53a0101f..37105da33 100644
              // 세로쓰기 셀
              if cell.text_direction != 0 {
                  let vert_inner_area = LayoutRect {
-@@ -12208,7 +12229,10 @@ impl LayoutEngine {
+@@ -13396,7 +13417,10 @@ content_cell_y + pad_top + match cell.vertical_align {
                          inner_height,
                          text_y_start,
                          use_top_vpos_anchor,
@@ -285,11 +197,11 @@ index e53a0101f..37105da33 100644
                          has_nested_table,
                          section_index,
 diff --git a/src/renderer/mod.rs b/src/renderer/mod.rs
-index db3c21843..2bb7e0f94 100644
+index 85a7847bb1..ef9be0b101 100644
 --- a/src/renderer/mod.rs
 +++ b/src/renderer/mod.rs
-@@ -2019,6 +2019,53 @@ pub(crate) fn cell_paragraph_has_only_text_metadata(
-     para.controls.iter().all(cell_control_is_text_metadata)
+@@ -2239,6 +2239,53 @@ pub(crate) fn cell_paragraph_is_line_box_owned(para: &crate::model::paragraph::P
+     para.controls.iter().all(cell_control_is_line_box_owned)
  }
  
 +/// 셀의 저장 높이가 첫 저장 줄의 아래끝도 담지 못하는가 — 문서 도구가 만든 HWPX는 셀
@@ -343,11 +255,11 @@ index db3c21843..2bb7e0f94 100644
  /// starts have no such frame and own the paragraph's declared before-space.
  /// Later paragraphs own that space in both paths.
 diff --git a/src/renderer/stored_page_origin.rs b/src/renderer/stored_page_origin.rs
-index 2f27de3ab..6c68fdee1 100644
+index b0503b35ac..ec43542dcb 100644
 --- a/src/renderer/stored_page_origin.rs
 +++ b/src/renderer/stored_page_origin.rs
-@@ -21,6 +21,42 @@ fn has_paragraph_float_graphic(paragraph: &Paragraph) -> bool {
-     })
+@@ -153,6 +153,42 @@ fn absorbed_picture_frame_end_px(paragraph: &Paragraph, dpi: f64) -> Option<f64>
+     )
  }
  
 +/// 문단의 첫 위아래·문단 기준(글자처럼 취급하지 않는) 표가 문단 위끝에서 차지하는
@@ -389,7 +301,7 @@ index 2f27de3ab..6c68fdee1 100644
  /// 문단 기준 자리차지 표가 소유하는 완전한 바깥 프레임의 끝.
  /// 저장 쪽 원점과 다음 문단의 전진을 확인하는 두 경로가 같은 프레임을 사용한다.
  fn paragraph_float_frame_end_hu(paragraph: &Paragraph) -> Option<i64> {
-@@ -155,6 +191,31 @@ pub(crate) fn stored_first_margin_is_page_relative(
+@@ -345,6 +381,31 @@ pub(crate) fn stored_first_margin_is_page_relative(
          .get(first.para_shape_id as usize)
          .map(|style| style.spacing_after)
          .unwrap_or(0.0);
@@ -421,82 +333,11 @@ index 2f27de3ab..6c68fdee1 100644
      // A paragraph-relative float can reserve the intervening band instead
      // of ordinary text advances. Its complete outer frame independently
      // closes the next saved line, so the first margin is still page-relative.
-diff --git a/src/renderer/typeset/controls.rs b/src/renderer/typeset/controls.rs
-index 45906d840..d5cfa7f59 100644
---- a/src/renderer/typeset/controls.rs
-+++ b/src/renderer/typeset/controls.rs
-@@ -880,7 +880,7 @@ pub(super) fn try_place_stored_tac_paragraph(
-         // 원본 저장 줄의 좌표축은 이미 확립돼 있다. 합성 줄의 확정 끝만
-         // lazy 원점으로 역산하며, 실제 저장 표 뒤 사다리는 유지한다.
-         if rebase_line_origin {
--            st.commit_deferred_table_anchor(para_idx, paragraphs);
-+            st.commit_deferred_table_anchor(para_idx, paragraphs, styles);
-             st.record_vpos_lazy_origin(lazy_origin);
-             st.mark_vpos_ladder_dirty();
-         }
-@@ -931,7 +931,7 @@ pub(super) fn try_place_stored_tac_paragraph(
-         st.commit_stored_tac_control(para_idx, placement);
-     }
-     if let Some(frame) = plan.source_frame {
--        st.commit_deferred_table_anchor(para_idx, paragraphs);
-+        st.commit_deferred_table_anchor(para_idx, paragraphs, styles);
-         st.record_vpos_page_origin(Some(frame.source_origin_hu));
-         st.record_vpos_column_anchor(frame.column_anchor_y);
-         st.record_vpos_origin_provenance(true);
-diff --git a/src/renderer/typeset/controls/deferred_placement.rs b/src/renderer/typeset/controls/deferred_placement.rs
-index ae44a3ff2..a458a8838 100644
---- a/src/renderer/typeset/controls/deferred_placement.rs
-+++ b/src/renderer/typeset/controls/deferred_placement.rs
-@@ -83,5 +83,5 @@ pub(in crate::renderer::typeset) fn place(
-         },
-     );
- 
--    st.commit_deferred_table_anchor(deferred.para_index, paragraphs);
-+    st.commit_deferred_table_anchor(deferred.para_index, paragraphs, styles);
- }
-diff --git a/src/renderer/typeset/section/post_flow.rs b/src/renderer/typeset/section/post_flow.rs
-index f8820b959..9ff4c37c2 100644
---- a/src/renderer/typeset/section/post_flow.rs
-+++ b/src/renderer/typeset/section/post_flow.rs
-@@ -357,7 +357,7 @@ impl TypesetEngine {
-                         st.record_stored_column_origin(Some((origin, 0.0)));
-                     }
-                     if para_float_table {
--                        st.seed_whole_table_column_origin(para_idx, paragraphs);
-+                        st.seed_whole_table_column_origin(para_idx, paragraphs, styles);
-                     }
-                     if let Some(frame) = accepted_tac_frame {
-                         st.record_vpos_page_origin(Some(frame.source_origin_hu));
 diff --git a/src/renderer/typeset/state/stored_tac.rs b/src/renderer/typeset/state/stored_tac.rs
-index 93479e985..5ee222788 100644
+index 9a3af947ee..63dd3f7cd9 100644
 --- a/src/renderer/typeset/state/stored_tac.rs
 +++ b/src/renderer/typeset/state/stored_tac.rs
-@@ -55,6 +55,7 @@ impl TypesetState {
-         &mut self,
-         para_index: usize,
-         paragraphs: &[Paragraph],
-+        styles: &crate::renderer::style_resolver::ResolvedStyleSet,
-     ) {
-         if self.data.col_count == 1 {
-             self.data.vpos_prev_layout_para = Some(para_index);
-@@ -95,7 +96,7 @@ impl TypesetState {
-                     // Whole paragraph-following tables keep the column's
-                     // source axis in paint. A table opening the column owns
-                     // the same initial origin as build_single_column.
--                    self.seed_whole_table_column_origin(para_index, paragraphs);
-+                    self.seed_whole_table_column_origin(para_index, paragraphs, styles);
-                 } else {
-                     self.data.vpos_page_base = None;
-                     self.data.vpos_lazy_base = None;
-@@ -113,6 +114,7 @@ impl TypesetState {
-         &mut self,
-         para_index: usize,
-         paragraphs: &[Paragraph],
-+        styles: &crate::renderer::style_resolver::ResolvedStyleSet,
-     ) {
-         if let Some(&PageItem::Table {
-             para_index: first,
-@@ -131,6 +133,21 @@ impl TypesetState {
+@@ -126,6 +126,21 @@ impl TypesetState {
                      .get(first)
                      .is_some_and(crate::renderer::typeset::para_has_visible_text);
                  self.data.vpos_page_base = paragraphs.get(first).and_then(|para| {
@@ -518,6 +359,3 @@ index 93479e985..5ee222788 100644
                      crate::renderer::float_placement::stored_table_column_origin(
                          para,
                          paragraphs.get(first + 1),
--- 
-2.52.0.windows.1
-

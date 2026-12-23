@@ -27,6 +27,8 @@ Ported onto devel 7d06d5c70: devel already passes stored_vpos_rewind_break || st
 
 # Conflicts:
 #	src/renderer/typeset/paragraph/whole_fit.rs
+
+Ported onto v0.9.3 (d29161a12): the stored-restart test joins the new tail-note and stored-line-restart exceptions.
 ---
  src/renderer/typeset/paragraph.rs           |  7 ++++++-
  src/renderer/typeset/paragraph/flow.rs      |  1 +
@@ -34,10 +36,10 @@ Ported onto devel 7d06d5c70: devel already passes stored_vpos_rewind_break || st
  3 files changed, 19 insertions(+), 2 deletions(-)
 
 diff --git a/src/renderer/typeset/paragraph.rs b/src/renderer/typeset/paragraph.rs
-index 8a141f919..602087462 100644
+index c40e651dce..d62fae9f39 100644
 --- a/src/renderer/typeset/paragraph.rs
 +++ b/src/renderer/typeset/paragraph.rs
-@@ -843,6 +843,7 @@ pub(super) fn try_place_overflow_paragraph(
+@@ -943,6 +943,7 @@ pub(super) fn try_place_overflow_paragraph(
      available: f64,
      forced_page_break_line: Option<usize>,
      stored_page_boundary_break: bool,
@@ -45,7 +47,7 @@ index 8a141f919..602087462 100644
      current_page_vpos_base: Option<i32>,
      dpi: f64,
  ) -> bool {
-@@ -858,6 +859,7 @@ pub(super) fn try_place_overflow_paragraph(
+@@ -958,6 +959,7 @@ pub(super) fn try_place_overflow_paragraph(
          available,
          forced_page_break_line,
          stored_page_boundary_break,
@@ -53,7 +55,7 @@ index 8a141f919..602087462 100644
          current_page_vpos_base,
          dpi,
          &crate::storage::Unbounded,
-@@ -879,6 +881,7 @@ pub(super) fn try_place_overflow_paragraph_with_storage<S: crate::storage::Stora
+@@ -979,6 +981,7 @@ pub(super) fn try_place_overflow_paragraph_with_storage<S: crate::storage::Stora
      available: f64,
      forced_page_break_line: Option<usize>,
      stored_page_boundary_break: bool,
@@ -61,7 +63,7 @@ index 8a141f919..602087462 100644
      current_page_vpos_base: Option<i32>,
      dpi: f64,
      storage: &S,
-@@ -934,7 +937,9 @@ pub(super) fn try_place_overflow_paragraph_with_storage<S: crate::storage::Stora
+@@ -1034,7 +1037,9 @@ pub(super) fn try_place_overflow_paragraph_with_storage<S: crate::storage::Stora
          forced_page_break_line,
          dpi,
      );
@@ -73,10 +75,10 @@ index 8a141f919..602087462 100644
          // 다음 문단이 어차피 쪽나누기로 페이지를 끝내므로, 다음 페이지 layout clamp 를
          // 막으려던 LAYOUT_DRIFT_SAFETY_PX(현재 페이지 한정) 여유는 이 경우 의미가 없다.
 diff --git a/src/renderer/typeset/paragraph/flow.rs b/src/renderer/typeset/paragraph/flow.rs
-index 3aa5ec532..a087f0bf1 100644
+index 9dd3cddd11..076190b5c8 100644
 --- a/src/renderer/typeset/paragraph/flow.rs
 +++ b/src/renderer/typeset/paragraph/flow.rs
-@@ -384,6 +384,7 @@ pub(in crate::renderer::typeset) fn place_with_storage<S: crate::storage::Storag
+@@ -386,6 +386,7 @@ pub(in crate::renderer::typeset) fn place_with_storage<S: crate::storage::Storag
          forced_page_break_line,
          // 저장 쪽 경계로 전체 fit을 거부했다면 atomic spill이 그 경계를 덮지 않는다.
          stored_vpos_rewind_break || stored_vpos_rewind_overflow_break,
@@ -85,7 +87,7 @@ index 3aa5ec532..a087f0bf1 100644
          dpi,
          storage,
 diff --git a/src/renderer/typeset/paragraph/whole_fit.rs b/src/renderer/typeset/paragraph/whole_fit.rs
-index 588f73f59..0aadf1d78 100644
+index fd4bdd0f61..9fc6c57887 100644
 --- a/src/renderer/typeset/paragraph/whole_fit.rs
 +++ b/src/renderer/typeset/paragraph/whole_fit.rs
 @@ -1,9 +1,10 @@
@@ -100,7 +102,7 @@ index 588f73f59..0aadf1d78 100644
      saved_bounds_fit_at_flow_tail, saved_flow_marks_page_last, single_line_visible_bounds_px,
      stored_rewind_boundary_matches_current_flow, stored_vpos_restarts_near_body_top,
      stored_vpos_rewinds, stored_vpos_rewinds_after, VisibleFloatExclusion,
-@@ -127,7 +128,17 @@ pub(super) fn inspect(
+@@ -172,8 +173,18 @@ pub(super) fn inspect(
                  })
              }))
              .is_some_and(|(cs, ns)| ns.vertical_pos < cs.vertical_pos);
@@ -113,11 +115,9 @@ index 588f73f59..0aadf1d78 100644
 +            .find(|seg| !is_synthetic_line_seg(seg))
 +            .zip(preceding_stored_vpos(paragraphs, para_idx))
 +            .is_some_and(|(seg, preceding)| seg.vertical_pos < preceding);
-     let saved_single_line_bottom_fits = !strict_after_empty_host_float
+     let saved_single_line_bottom_fits = saved_table_tail_note
+         || !strict_after_empty_host_float
 +        && !stored_line_restarts_above_preceding
          && forced_page_break_line.is_none()
          && !omit_untrusted_empty
          && page.col_count == 1
--- 
-2.52.0.windows.1
-

@@ -17,15 +17,15 @@ the numbers change. The first style stays first, since a deleted style's
 paragraphs go to it, and a list past 256 styles is refused because a
 paragraph stores the number in one byte.
 ---
- src/wasm_api.rs       | 44 +++++++++++++++++++++++++++++
- src/wasm_api/tests.rs | 64 +++++++++++++++++++++++++++++++++++++++++++
+ src/wasm_api.rs       | 44 +++++++++++++++++++++++++++++++++++
+ src/wasm_api/tests.rs | 64 +++++++++++++++++++++++++++++++++++++++++++++++++++
  2 files changed, 108 insertions(+)
 
 diff --git a/src/wasm_api.rs b/src/wasm_api.rs
-index a78c5e0bf..94cf981ee 100644
+index 06377a6ed0..a1e91d258f 100644
 --- a/src/wasm_api.rs
 +++ b/src/wasm_api.rs
-@@ -9057,6 +9057,50 @@ impl HwpDocument {
+@@ -10221,6 +10221,50 @@ impl HwpDocument {
          true
      }
  
@@ -77,10 +77,10 @@ index a78c5e0bf..94cf981ee 100644
      ///
      /// 문단(본문·표·글상자·머리말·주석·메모·바탕쪽·복사해 둔 문단), 덧말, 다른 스타일의 다음 스타일,
 diff --git a/src/wasm_api/tests.rs b/src/wasm_api/tests.rs
-index f6e5d631d..78dfff4fe 100644
+index 9a07f7d691..3712ee2463 100644
 --- a/src/wasm_api/tests.rs
 +++ b/src/wasm_api/tests.rs
-@@ -25347,6 +25347,70 @@ fn delete_style_invalidates_docinfo_and_sections() {
+@@ -25317,6 +25317,70 @@ fn delete_style_invalidates_docinfo_and_sections() {
      );
  }
  
@@ -151,6 +151,3 @@ index f6e5d631d..78dfff4fe 100644
  /// [#2557] 스타일 이름에 역슬래시/개행/탭이 있어도 방출 JSON 이 파싱 가능해야 한다.
  ///
  /// 종전엔 큰따옴표만 이스케이프해 깨진 JSON 이 나왔고, TS 측은 가드 없이
--- 
-2.43.0
-

@@ -27,22 +27,22 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 
 Ported onto devel 7d06d5c70: applied without conflicts; no code changes needed.
 ---
- src/renderer/layout.rs | 113 +++++++++++++++++++++++++++++++++++++++++
+ src/renderer/layout.rs | 113 +++++++++++++++++++++++++++++++++++++++++++++++++
  1 file changed, 113 insertions(+)
 
 diff --git a/src/renderer/layout.rs b/src/renderer/layout.rs
-index aabadfc2f..aa0e0d37c 100644
+index 4383ccf519..69c7b2fba6 100644
 --- a/src/renderer/layout.rs
 +++ b/src/renderer/layout.rs
-@@ -5363,6 +5363,7 @@ impl LayoutEngine {
+@@ -6224,6 +6224,7 @@ impl LayoutEngine {
              page_border_fill,
          );
          tree.root.children.push(footer_node);
 +        Self::lower_footnote_area_below_body(&mut tree.root, layout);
  
-         // composer를 거치지 않고 직접 만들어진 표 셀/머리말 TextRun까지 같은
-         // 한컴 PDF 표시 계약을 적용한다. 원문 IR과 char offset은 변경하지 않는다.
-@@ -6742,6 +6743,118 @@ impl LayoutEngine {
+         // [#6121] 셀 안 anchored 개체 ↔ 셀 본문 텍스트 페인트 순서 정합.
+         Self::settle_cell_anchored_objects(&mut tree.root);
+@@ -7612,6 +7613,118 @@ impl LayoutEngine {
          footer_node
      }
  
@@ -161,6 +161,3 @@ index aabadfc2f..aa0e0d37c 100644
      /// 쪽 번호를 렌더링한다.
      fn build_page_number(
          &self,
--- 
-2.52.0.windows.1
-

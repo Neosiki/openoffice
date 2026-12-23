@@ -20,15 +20,15 @@ setTableCellExtents를 더한다. 한 축(가로/세로)을 따라 칸들의 시
 
 Ported onto devel 7d06d5c70: applied without conflicts once 0016 was in place (the trial conflicts came from picking it without 0016); no code changes needed. setTableCellExtents is new — devel has no equivalent.
 ---
- src/document_core/commands/table_ops.rs | 356 +++++++++++++++++-------
+ src/document_core/commands/table_ops.rs | 356 ++++++++++++++++++++++----------
  src/wasm_api.rs                         |  21 ++
  2 files changed, 269 insertions(+), 108 deletions(-)
 
 diff --git a/src/document_core/commands/table_ops.rs b/src/document_core/commands/table_ops.rs
-index d588a2b77..171a2b62e 100644
+index e44685157b..c1f889b215 100644
 --- a/src/document_core/commands/table_ops.rs
 +++ b/src/document_core/commands/table_ops.rs
-@@ -4070,8 +4070,11 @@ impl DocumentCore {
+@@ -4837,8 +4837,11 @@ impl DocumentCore {
      /// 갈라진다**: 147행 3열에서 (0,0) 폭을 늘리면 열이 넷이 되고 (0,0)은 `col_span` 2,
      /// 다른 행의 1열 칸들이 `col_span` 2 가 된다(전부 실측 그대로).
      ///
@@ -42,7 +42,7 @@ index d588a2b77..171a2b62e 100644
      ///
      /// 앞선 호출이 만든 `col_span`/`row_span`은 그대로 두고 같은 줄의 다음 칸을 다시 찾아
      /// 옮긴다. 마지막 열·행(옮길 경계가 없다)과 이웃이 한 걸음(283)보다 얇은 자리는
-@@ -4094,136 +4097,273 @@ impl DocumentCore {
+@@ -4861,136 +4864,273 @@ impl DocumentCore {
  
          let table = self.get_table_mut(section_idx, parent_para_idx, control_idx)?;
          let delta = if forward { STEP } else { -STEP };
@@ -131,13 +131,13 @@ index d588a2b77..171a2b62e 100644
 +            let (s, n) = cross_of(&table.cells[i]);
 +            s < lo || s + n > hi
 +        }) {
++            return Ok(r#"{"ok":true,"moved":false}"#.to_string());
++        }
++        let thin = |i: usize, change: i64| size_of(&table.cells[i]) + change <= 0;
++        if thin(target_idx, delta) || neighbours.iter().any(|&i| thin(i, -delta)) {
              return Ok(r#"{"ok":true,"moved":false}"#.to_string());
          }
 -        for (idx, step) in [(target_idx, delta), (next_idx, -delta)] {
-+        let thin = |i: usize, change: i64| size_of(&table.cells[i]) + change <= 0;
-+        if thin(target_idx, delta) || neighbours.iter().any(|&i| thin(i, -delta)) {
-+            return Ok(r#"{"ok":true,"moved":false}"#.to_string());
-+        }
 +
 +        // 캐럿 칸의 끝과 이웃들의 시작만 움직인다.
 +        extents[target_idx].1 += delta;
@@ -211,7 +211,7 @@ index d588a2b77..171a2b62e 100644
 +                        start = i;
 +                    }
 +                    depth += 1;
-                 }
++                }
 +                '}' => {
 +                    depth -= 1;
 +                    if depth == 0 {
@@ -228,7 +228,7 @@ index d588a2b77..171a2b62e 100644
 +                        }
 +                        given.push((idx as usize, i64::from(s), i64::from(e)));
 +                    }
-+                }
+                 }
 +                _ => {}
              }
 -            let xs: Vec<u64> = bounds.into_iter().collect();
@@ -398,7 +398,7 @@ index d588a2b77..171a2b62e 100644
 +    for &(s, e) in extents {
 +        set.insert(s);
 +        set.insert(e);
-+    }
+     }
 +    let lines: Vec<i64> = set.into_iter().collect();
 +    let index = |x: i64| lines.partition_point(|&l| l < x) as u16;
 +    for (cell, &(s, e)) in table.cells.iter_mut().zip(extents) {
@@ -415,7 +415,7 @@ index d588a2b77..171a2b62e 100644
 +        table.row_count = (lines.len().max(2) - 1) as u16;
 +    } else {
 +        table.col_count = (lines.len().max(2) - 1) as u16;
-     }
++    }
 +    table.cells.sort_by_key(|c| (c.row, c.col));
 +    table.rebuild_grid();
 +    table.rebuild_row_sizes();
@@ -423,10 +423,10 @@ index d588a2b77..171a2b62e 100644
  
  /// 셀 텍스트에서 숫자를 추출한다 (콤마 제거, 공백 무시).
 diff --git a/src/wasm_api.rs b/src/wasm_api.rs
-index 179183fc8..9acfa8a38 100644
+index 02f71f319b..79522228f3 100644
 --- a/src/wasm_api.rs
 +++ b/src/wasm_api.rs
-@@ -4252,6 +4252,27 @@ impl HwpDocument {
+@@ -5448,6 +5448,27 @@ impl HwpDocument {
          .map_err(|e| e.into())
      }
  
@@ -454,6 +454,3 @@ index 179183fc8..9acfa8a38 100644
      /// 표의 위치 오프셋(vertical_offset, horizontal_offset)을 이동한다.
      ///
      /// delta_h, delta_v: HWPUNIT 단위 이동량 (양수=오른쪽/아래, 음수=왼쪽/위)
--- 
-2.52.0.windows.1
-

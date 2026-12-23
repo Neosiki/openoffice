@@ -16,50 +16,91 @@ Content-Transfer-Encoding: 8bit
 
 순서를 매길 때 그림을 도형과 함께 세우고, 바꾸기와 되돌리기 모두 그림의 z_order를 쓴다.
 표와 수식 등 다른 개체는 전처럼 거절한다.
+
+Ported onto v0.9.3 (d29161a12): pictures join the equation-aware ordering of v0.9.3.
 ---
- .../commands/object_ops/shape.rs              | 50 ++++++++++++++-----
- 1 file changed, 37 insertions(+), 13 deletions(-)
+ src/document_core/commands/object_ops/shape.rs | 57 +++++++++++++++++++-------
+ 1 file changed, 42 insertions(+), 15 deletions(-)
 
 diff --git a/src/document_core/commands/object_ops/shape.rs b/src/document_core/commands/object_ops/shape.rs
-index 12f2fb4a4..d618bd462 100644
+index f14fffb4f7..80be8843d1 100644
 --- a/src/document_core/commands/object_ops/shape.rs
 +++ b/src/document_core/commands/object_ops/shape.rs
-@@ -11,6 +11,32 @@ use crate::model::event::DocumentEvent;
+@@ -11,6 +11,25 @@ use crate::model::event::DocumentEvent;
  use crate::model::paragraph::Paragraph;
  use crate::model::shape::{Caption, CaptionDirection, CaptionVertAlign, ShapeObject};
  
-+/// The z order of an object stacked with the others of the section: a drawing object or a
++/// The placement of an object stacked with the others of the section: a drawing object or a
 +/// picture. Both draw in one order (plane, z order, path), so ordering one against the other
 +/// has to see both.
-+fn stacked_z_order(ctrl: &Control) -> Option<i32> {
++fn stacked_common(ctrl: &Control) -> Option<&crate::model::shape::CommonObjAttr> {
 +    match ctrl {
-+        Control::Shape(shape) => Some(shape.z_order()),
-+        Control::Picture(picture) => Some(picture.common.z_order),
++        Control::Shape(shape) => Some(shape.common()),
++        Control::Picture(picture) => Some(&picture.common),
 +        _ => None,
 +    }
 +}
 +
-+/// Sets the z order of a drawing object or a picture; false for any other control.
-+fn set_stacked_z_order(ctrl: &mut Control, z: i32) -> bool {
++fn stacked_common_mut(ctrl: &mut Control) -> Option<&mut crate::model::shape::CommonObjAttr> {
 +    match ctrl {
-+        Control::Shape(shape) => {
-+            shape.common_mut().z_order = z;
-+            true
-+        }
-+        Control::Picture(picture) => {
-+            picture.common.z_order = z;
-+            true
-+        }
-+        _ => false,
++        Control::Shape(shape) => Some(shape.common_mut()),
++        Control::Picture(picture) => Some(&mut picture.common),
++        _ => None,
 +    }
 +}
 +
- impl DocumentCore {
-     fn shape_caption_ref(shape: &ShapeObject) -> Option<&Caption> {
-         match shape {
-@@ -1521,12 +1547,13 @@ impl DocumentCore {
-             HwpError::RenderError(format!("구역 인덱스 {} 범위 초과", section_idx))
-         })?;
+ #[derive(Clone, Copy, Default, serde::Deserialize)]
+ #[serde(rename_all = "lowercase")]
+ enum ZOrderControlKind {
+@@ -35,7 +54,8 @@ enum ZOrderPair {
+ impl ZOrderControlKind {
+     fn matches(self, control: &Control) -> bool {
+         match (self, control) {
+-            (Self::Shape, Control::Shape(_)) => true,
++            // a picture stacks with the drawing objects under the same kind
++            (Self::Shape, Control::Shape(_) | Control::Picture(_)) => true,
+             (Self::Equation, Control::Equation(equation)) => !equation.common.treat_as_char,
+             _ => false,
+         }
+@@ -1651,17 +1671,18 @@ impl DocumentCore {
+         target: (usize, usize),
+     ) -> Result<Option<Vec<OrderedControl>>, HwpError> {
+         let section = &self.document.sections[section_idx];
+-        let Some(Control::Shape(shape)) = section
++        let Some(target_common) = section
+             .paragraphs
+             .get(target.0)
+             .and_then(|para| para.controls.get(target.1))
++            .and_then(stacked_common)
+         else {
+             return Ok(None);
+         };
+-        if shape.common().treat_as_char {
++        if target_common.treat_as_char {
+             return Ok(None);
+         }
+-        let plane = z_order_plane(shape.common().text_wrap);
++        let plane = z_order_plane(target_common.text_wrap);
+         let same_plane = |common: &crate::model::shape::CommonObjAttr| {
+             !common.treat_as_char && z_order_plane(common.text_wrap) == plane
+         };
+@@ -1715,9 +1736,11 @@ impl DocumentCore {
+                     continue;
+                 };
+                 let (kind, common) = match control {
+-                    Control::Shape(shape) => (ZOrderControlKind::Shape, shape.common()),
+                     Control::Equation(eq) => (ZOrderControlKind::Equation, &eq.common),
+-                    _ => continue,
++                    other => match stacked_common(other) {
++                        Some(common) => (ZOrderControlKind::Shape, common),
++                        None => continue,
++                    },
+                 };
+                 if same_plane(common) {
+                     controls.push(OrderedControl {
+@@ -1840,12 +1863,13 @@ impl DocumentCore {
+             );
+         }
  
 -        // 구역 내 모든 Shape의 (z_order, para_idx, ctrl_idx) 수집
 +        // 구역 내 모든 Shape·그림의 (z_order, para_idx, ctrl_idx) 수집 — 그림도 도형과 같은
@@ -69,50 +110,40 @@ index 12f2fb4a4..d618bd462 100644
              for (ci, ctrl) in para.controls.iter().enumerate() {
 -                if let Control::Shape(shape) = ctrl {
 -                    shape_infos.push((shape.z_order(), pi, ci));
-+                if let Some(z) = stacked_z_order(ctrl) {
-+                    shape_infos.push((z, pi, ci));
++                if let Some(common) = stacked_common(ctrl) {
++                    shape_infos.push((common.z_order, pi, ci));
                  }
              }
          }
-@@ -1622,13 +1649,9 @@ impl DocumentCore {
+@@ -1973,12 +1997,16 @@ impl DocumentCore {
          // z_order 변경: 대상 + 이웃
          {
              let section = &mut self.document.sections[section_idx];
 -            if let Control::Shape(shape) = &mut section.paragraphs[para_idx].controls[control_idx] {
 -                shape.common_mut().z_order = new_z;
--            }
-+            set_stacked_z_order(&mut section.paragraphs[para_idx].controls[control_idx], new_z);
++            if let Some(common) =
++                stacked_common_mut(&mut section.paragraphs[para_idx].controls[control_idx])
++            {
++                common.z_order = new_z;
+             }
              if let Some((n_pi, n_ci, n_z)) = neighbor_change {
 -                if let Control::Shape(shape) = &mut section.paragraphs[n_pi].controls[n_ci] {
 -                    shape.common_mut().z_order = n_z;
--                }
-+                set_stacked_z_order(&mut section.paragraphs[n_pi].controls[n_ci], n_z);
-             }
-         }
- 
-@@ -1676,7 +1699,7 @@ impl DocumentCore {
-                     HwpError::RenderError(format!("문단 인덱스 {} 범위 초과", pi))
-                 })?;
-                 match para.controls.get(ci) {
--                    Some(Control::Shape(_)) => {}
-+                    Some(ctrl) if stacked_z_order(ctrl).is_some() => {}
-                     _ => {
-                         return Err(HwpError::RenderError(format!(
-                             "지목 (ppi={}, ci={}) 은 Shape 가 아니다 — 기록 이후 문서가 바뀌었다",
-@@ -1695,9 +1718,10 @@ impl DocumentCore {
-                 let pi = pair["ppi"].as_u64().expect("1차에서 검증됨") as usize;
-                 let ci = pair["ci"].as_u64().expect("1차에서 검증됨") as usize;
-                 let z = pair["z"].as_i64().expect("1차에서 검증됨") as i32;
--                if let Some(Control::Shape(shape)) = section.paragraphs[pi].controls.get_mut(ci) {
--                    shape.common_mut().z_order = z;
--                    applied += 1;
-+                if let Some(ctrl) = section.paragraphs[pi].controls.get_mut(ci) {
-+                    if set_stacked_z_order(ctrl, z) {
-+                        applied += 1;
-+                    }
++                if let Some(common) =
++                    stacked_common_mut(&mut section.paragraphs[n_pi].controls[n_ci])
++                {
++                    common.z_order = n_z;
                  }
              }
-             applied
--- 
-2.52.0.windows.1
-
+         }
+@@ -2073,9 +2101,8 @@ impl DocumentCore {
+         for &ZOrderPair::Object { ppi, ci, z, .. } in pairs {
+             let control = &mut section.paragraphs[ppi as usize].controls[ci as usize];
+             let common = match control {
+-                Control::Shape(shape) => shape.common_mut(),
+                 Control::Equation(equation) => &mut equation.common,
+-                _ => unreachable!("개체 주소와 종류를 먼저 검증함"),
++                other => stacked_common_mut(other).expect("개체 주소와 종류를 먼저 검증함"),
+             };
+             common.z_order = z;
+         }

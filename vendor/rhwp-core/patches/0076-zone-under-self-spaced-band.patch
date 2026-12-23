@@ -15,17 +15,17 @@ the right column.
 
 Adds getParagraphLineSegs, a read-only query of a body paragraph's stored lines.
 ---
- src/renderer/layout.rs                  |  9 ++++--
- src/renderer/typeset/paragraph.rs       | 25 +++++++++++++++
- src/renderer/typeset/section/columns.rs | 41 ++++++++++++++++++++++++-
- src/wasm_api.rs                         | 24 +++++++++++++++
- 4 files changed, 96 insertions(+), 3 deletions(-)
+ src/renderer/layout.rs                  |  9 +++++++--
+ src/renderer/typeset/paragraph.rs       | 25 +++++++++++++++++++++++++
+ src/renderer/typeset/section/columns.rs | 27 ++++++++++++++++++++++++++-
+ src/wasm_api.rs                         | 24 ++++++++++++++++++++++++
+ 4 files changed, 82 insertions(+), 3 deletions(-)
 
 diff --git a/src/renderer/layout.rs b/src/renderer/layout.rs
-index 7ea4d0fe71..bf2fe87fad 100644
+index f20e00709a..de98bfabc6 100644
 --- a/src/renderer/layout.rs
 +++ b/src/renderer/layout.rs
-@@ -7388,8 +7388,13 @@ impl LayoutEngine {
+@@ -8303,8 +8303,13 @@ impl LayoutEngine {
                      }) && p.text.trim_start().starts_with('<')
                  })
                  .unwrap_or(false);
@@ -42,10 +42,10 @@ index 7ea4d0fe71..bf2fe87fad 100644
                  .then(|| {
                      super::blank_band::stored_blank_tail_spacing(
 diff --git a/src/renderer/typeset/paragraph.rs b/src/renderer/typeset/paragraph.rs
-index ba88f33834..6dd8d5e08c 100644
+index 0061af5f3a..1d475e155c 100644
 --- a/src/renderer/typeset/paragraph.rs
 +++ b/src/renderer/typeset/paragraph.rs
-@@ -117,6 +117,31 @@ fn record_stored_column_top_spacing_with_storage<S: crate::storage::Storage>(
+@@ -174,6 +174,31 @@ fn record_stored_column_top_spacing_with_storage<S: crate::storage::Storage>(
      dpi: f64,
      storage: &S,
  ) -> Result<(), S::Error> {
@@ -78,10 +78,10 @@ index ba88f33834..6dd8d5e08c 100644
          || (st.current_height - st.current_start_height).abs() > dpi / 7200.0
          || st.current_start_height.abs() > dpi / 7200.0
 diff --git a/src/renderer/typeset/section/columns.rs b/src/renderer/typeset/section/columns.rs
-index a597bfad66..90fa953947 100644
+index 371a5d10e7..d2bcc7d986 100644
 --- a/src/renderer/typeset/section/columns.rs
 +++ b/src/renderer/typeset/section/columns.rs
-@@ -265,13 +265,52 @@ impl TypesetEngine {
+@@ -307,10 +307,35 @@ impl TypesetEngine {
                  self.dpi,
              )
          });
@@ -108,38 +108,21 @@ index a597bfad66..90fa953947 100644
 +            0.0
 +        };
          let candidate_offset = st.current_zone_y_offset
--            + (vpos_zone_height - blank_tail_excess - header_entry_pad.unwrap_or(0.0) * 2.0)
-+            + (vpos_zone_height
-+                - blank_tail_excess
-+                - header_entry_pad.unwrap_or(0.0) * 2.0
-+                - self_spaced_band_spacing)
-                 .max(0.0)
-             + tac_band_extra
-             + st.current_zone_design_spacing_px / 2.0
-             + new_ds / 2.0
-             + solo_zone_pad;
-+        if std::env::var_os("RHWP_DIAG_ZONE").is_some() {
-+            eprintln!(
-+                "DIAG_ZONE pi={para_idx} cur_zone={:.1} vpos_zone_h={:.1} closing={:.1} band_ls={:.1} tac_extra={:.1} cur_ds={:.1} new_ds={:.1} pad={:.1} cand={:.1}",
-+                st.current_zone_y_offset,
-+                vpos_zone_height,
-+                closing_content_height,
-+                self_spaced_band_spacing,
-+                tac_band_extra,
-+                st.current_zone_design_spacing_px,
-+                new_ds,
-+                solo_zone_pad,
-+                candidate_offset
-+            );
-+        }
-         let paper_overlay_tail_overflows_page = paragraphs[para_idx].column_type
-             == ColumnBreakType::Column
-             && Self::upcoming_paper_overlay_tail_overflows_page(
+             + inline_heading_transition.map_or_else(
+                 || {
+-                    (vpos_zone_height - blank_tail_excess - header_entry_pad.unwrap_or(0.0) * 2.0)
++                    (vpos_zone_height
++                        - blank_tail_excess
++                        - header_entry_pad.unwrap_or(0.0) * 2.0
++                        - self_spaced_band_spacing)
+                         .max(0.0)
+                         + tac_band_extra
+                         + st.current_zone_design_spacing_px / 2.0
 diff --git a/src/wasm_api.rs b/src/wasm_api.rs
-index e686ee5f29..c671faf4fa 100644
+index 7ae8f22306..6495117c8c 100644
 --- a/src/wasm_api.rs
 +++ b/src/wasm_api.rs
-@@ -1842,6 +1842,30 @@ impl HwpDocument {
+@@ -2123,6 +2123,30 @@ impl HwpDocument {
          ))
      }
  
@@ -170,6 +153,3 @@ index e686ee5f29..c671faf4fa 100644
      fn column_def_json(col_def: &crate::model::page::ColumnDef) -> String {
          let col_type = match col_def.column_type {
              crate::model::page::ColumnType::Normal => 0,
--- 
-2.52.0.windows.1
-

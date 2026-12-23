@@ -64,11 +64,11 @@ Evidence (Hangul 2024 13.0.0.711 print through the official automation):
  4 files changed, 69 insertions(+), 1 deletion(-)
 
 diff --git a/src/model/document.rs b/src/model/document.rs
-index ebfd6bacb..cb833b4f4 100644
+index 67087e6db8..855c59653f 100644
 --- a/src/model/document.rs
 +++ b/src/model/document.rs
-@@ -485,6 +485,25 @@ impl Document {
-         })
+@@ -554,6 +554,25 @@ impl Document {
+             .or_else(|| self.hwpx_aux_entry(HWPX_ORIGIN_HWPX_MARKER_PATH))
      }
  
 +    /// 문서 호환 설정이 개체 아래 문단의 앞 간격을 적용하는가.
@@ -93,7 +93,7 @@ index ebfd6bacb..cb833b4f4 100644
      /// [#2403 Stage 1] 레이아웃 호환 정책 질의 표면.
      ///
      /// 계보와 실제 저장 포맷을 구분한다. HWP5의 문단 단위·저장 줄은 HWP5 계약을
-@@ -534,6 +553,7 @@ impl Document {
+@@ -603,6 +622,7 @@ impl Document {
              self.provenance.format == SourceFormat::Hwp3 && self.header.encrypted,
          )
          .with_stored_rows_before_hancom_2020(self.provenance.stored_rows_before_hancom_2020)
@@ -102,10 +102,10 @@ index ebfd6bacb..cb833b4f4 100644
          // 봉인한다(파서 seal_body_raw_provenance). 편집 명령은 raw_stream 만
          // None 으로 지우고 봉인은 남기므로, "봉인은 있는데 raw_stream 이 사라짐"
 diff --git a/src/model/provenance.rs b/src/model/provenance.rs
-index 888dbf892..87e93e2e6 100644
+index 226b7753b0..41eaf75065 100644
 --- a/src/model/provenance.rs
 +++ b/src/model/provenance.rs
-@@ -92,6 +92,9 @@ pub struct LayoutCompatibilityProfile {
+@@ -141,6 +141,9 @@ pub struct LayoutCompatibilityProfile {
      hwp5_container: bool,
      hangul2024_layout: bool,
      stored_rows_before_hancom_2020: bool,
@@ -115,7 +115,7 @@ index 888dbf892..87e93e2e6 100644
      /// 이 세션에서 편집 명령이 문서를 변조했다(native HWP5 섹션의 raw_stream 소실).
      /// 저장 시점 형상 전용 보정(선언 높이 fit-down 등)은 편집 문서에서 꺼야 한다 —
      /// 한글 편집기도 편집 중에는 측정 기반으로 재조판한다.
-@@ -119,6 +122,7 @@ impl LayoutCompatibilityProfile {
+@@ -168,6 +171,7 @@ impl LayoutCompatibilityProfile {
              hwp5_container: native_hwp5_layout,
              hangul2024_layout: false,
              stored_rows_before_hancom_2020: false,
@@ -123,7 +123,7 @@ index 888dbf892..87e93e2e6 100644
              session_edited: false,
          }
      }
-@@ -134,6 +138,20 @@ impl LayoutCompatibilityProfile {
+@@ -183,6 +187,20 @@ impl LayoutCompatibilityProfile {
          self
      }
  
@@ -145,20 +145,23 @@ index 888dbf892..87e93e2e6 100644
      /// 유도한다(native HWP5 raw_stream 소실 신호).
      pub(crate) fn with_session_edited(mut self, enabled: bool) -> Self {
 diff --git a/src/renderer/layout.rs b/src/renderer/layout.rs
-index fa079a04f..d9f59ec27 100644
+index 4bb72d522b..d41172a005 100644
 --- a/src/renderer/layout.rs
 +++ b/src/renderer/layout.rs
-@@ -17185,10 +17185,28 @@ impl LayoutEngine {
+@@ -19315,6 +19315,9 @@ impl LayoutEngine {
          // A complete stored object frame owns the successor's line origin.
          // Consume that same accepted result after painting; generic empty-host
          // line advances above must not replace it with a separate cursor.
 +        // The origin belongs to the next paragraph: while items of this host
 +        // still follow in its column (#6950 paints a text tail table before its
 +        // own lines), the host's completion consumes it instead.
-         if let Some(origin) = ctx
-             .paragraph_float_placements
+         // 글줄이 표 앞에 놓인 글 있는 호스트는 표 뒤에 자기 글줄 항목을 그린다. 그 글줄은 앵커
+         // 자리에 놓이므로, 후속 줄 원점은 글줄 항목 뒤에 다음 문단이 소비한다(성북구 148쪽
+         // 문단 1388: 제목 줄은 표 위, 다음 문단은 표 아래끝).
+@@ -19328,6 +19331,21 @@ impl LayoutEngine {
              .get(&(para_index, control_index))
              .and_then(|placement| placement.stored_successor_line_origin)
+             .filter(|_| !host_text_drawn_after)
 +            .filter(|_| {
 +                !page_content.column_contents.iter().any(|cc| {
 +                    cc.items
@@ -175,13 +178,13 @@ index fa079a04f..d9f59ec27 100644
 +                })
 +            })
          {
-             y_offset = col_area.y + origin;
-         }
+             // 뒤 문단이 문단 기준 표의 host 이면 흐름은 그 줄이 아니라 문단 윗변을 가리킨다
+             // (조판 `prepare_block_table_entry` 와 같은 값).
 diff --git a/src/renderer/typeset/table/block/entry.rs b/src/renderer/typeset/table/block/entry.rs
-index 8095ec5a5..95ab4a8a4 100644
+index e984ea5688..fb845d152f 100644
 --- a/src/renderer/typeset/table/block/entry.rs
 +++ b/src/renderer/typeset/table/block/entry.rs
-@@ -2888,7 +2888,19 @@ impl TypesetEngine {
+@@ -3414,7 +3414,19 @@ impl TypesetEngine {
                          && p.table_top + ft.effective_height <= available + below_body_slack)
                      })))
          {
@@ -200,8 +203,5 @@ index 8095ec5a5..95ab4a8a4 100644
 +                    placement.stored_successor_line_origin = Some(placement.occupied_bottom);
 +                }
                  st.record_paragraph_float_placement((para_idx, ctrl_idx), placement);
-             }
-             // RowBreak 표를 통째 수용해도 빈 호스트의 흐름 전용 하단여백은
--- 
-2.52.0.windows.1
-
+                 // 통째 들어가는 표도 같은 선행 글줄과 자리차지 띠를 공유한다.
+                 // 원본이 표 앞에 둔 후속 줄은 표를 처리하기 전에 한 번 소비한다.

@@ -15,18 +15,20 @@ A head band with no stored line now gives the spacing Hangul puts under such a t
 band is the first paragraph of the section and carries its section and column
 definitions. Typesetting and drawing use the same rule. Bands with stored lines are
 unchanged.
+
+Ported onto v0.9.3 (d29161a12): uses the trailing spacing of the host font v0.9.3 measures.
 ---
- src/renderer/height_measurer.rs         | 32 ++++++++++++++++++++
- src/renderer/layout.rs                  | 18 +++++++++--
- src/renderer/typeset/section/columns.rs | 40 +++++++++++++++++--------
- 3 files changed, 76 insertions(+), 14 deletions(-)
+ src/renderer/height_measurer.rs         | 27 ++++++++++++++++++++++
+ src/renderer/layout.rs                  | 18 +++++++++++++--
+ src/renderer/typeset/section/columns.rs | 40 +++++++++++++++++++++++----------
+ 3 files changed, 71 insertions(+), 14 deletions(-)
 
 diff --git a/src/renderer/height_measurer.rs b/src/renderer/height_measurer.rs
-index 77c7b429e3..f14ce92957 100644
+index 66c0063412..3eb0f8e620 100644
 --- a/src/renderer/height_measurer.rs
 +++ b/src/renderer/height_measurer.rs
-@@ -717,6 +717,33 @@ pub(crate) fn no_ls_tac_table_host_trailing_spacing_px(
-     reflowed_tac_table_host_trailing_spacing_px(p, styles, dpi)
+@@ -911,6 +911,33 @@ pub(crate) fn no_ls_tac_object_host_trailing_spacing_px(
+     tac_host_font_trailing_spacing_px(p, styles, dpi)
  }
  
 +/// 저장 줄 없는 머리 띠(글 없이 글자처럼 취급 표를 든 문단) 아래의 줄간격(px).
@@ -53,29 +55,17 @@ index 77c7b429e3..f14ce92957 100644
 +    {
 +        return None;
 +    }
-+    host_line_tail_spacing_px(p, styles, dpi).filter(|spacing| *spacing > 0.0)
++    tac_host_font_trailing_spacing_px(p, styles, dpi).filter(|spacing| *spacing > 0.0)
 +}
 +
  /// [#7872] 저장 줄이 있는 TAC 표 host 가 **낡은** 줄인가 — 칸 내용이 자라난 표의 점유
  /// 높이(`occupied_px`: 자란 행 합 + 바깥 위·아래 여백)가 저장 줄 높이를 넘는다.
  ///
-@@ -812,6 +839,11 @@ pub(crate) fn reflowed_tac_table_host_trailing_spacing_px(
-     {
-         return None;
-     }
-+    host_line_tail_spacing_px(p, styles, dpi)
-+}
-+
-+/// 글 없는 표 host 줄 뒤의 줄간격(px): 글자 크기로 잰 줄 높이에서 글자 크기를 뺀 값.
-+fn host_line_tail_spacing_px(p: &Paragraph, styles: &ResolvedStyleSet, dpi: f64) -> Option<f64> {
-     let fs = p
-         .char_shapes
-         .first()
 diff --git a/src/renderer/layout.rs b/src/renderer/layout.rs
-index 0d970a14c5..9d211956c4 100644
+index c76312bf85..815bc31c62 100644
 --- a/src/renderer/layout.rs
 +++ b/src/renderer/layout.rs
-@@ -7390,8 +7390,18 @@ impl LayoutEngine {
+@@ -8305,8 +8305,18 @@ impl LayoutEngine {
                  .unwrap_or(false);
              // 줄 간격을 스스로 가진 머리 띠(0072)는 한/글 2024 가 그 간격을 구역 사이에 두지
              // 않는다 — 조판(`columns.rs` 의 `self_spaced_band_spacing`)과 같은 판정이다.
@@ -96,7 +86,7 @@ index 0d970a14c5..9d211956c4 100644
              let apply_trailing_ls_subtract = prev_zone_was_solo
                  && (!last_is_tac_band || last_is_self_spaced_band)
                  && !last_is_solo_text;
-@@ -7407,6 +7417,10 @@ impl LayoutEngine {
+@@ -8322,6 +8332,10 @@ impl LayoutEngine {
                  .flatten();
              let last_para_trailing_ls = if let Some(spacing) = blank_band_tail {
                  spacing
@@ -108,10 +98,10 @@ index 0d970a14c5..9d211956c4 100644
                  last_para
                      .and_then(|p| p.line_segs.last())
 diff --git a/src/renderer/typeset/section/columns.rs b/src/renderer/typeset/section/columns.rs
-index 90fa953947..d7d7c28287 100644
+index d2bcc7d986..9c4cece3c0 100644
 --- a/src/renderer/typeset/section/columns.rs
 +++ b/src/renderer/typeset/section/columns.rs
-@@ -268,22 +268,38 @@ impl TypesetEngine {
+@@ -310,22 +310,38 @@ impl TypesetEngine {
          // 줄 간격을 스스로 가진 머리 띠(0072)의 그 간격은 구역 사이 여백이 아니다. 한/글 2024 는
          // 띠 표의 바깥 아래 여백까지 잰 뒤 구역 여백만 두고 새 구역을 시작한다(형성평가: 오른쪽
          // 단 첫 줄이 띠 줄 간격 8.4px 만큼 위 — 띠 줄 간격을 100%·250% 로 바꿔도 같은 자리).
@@ -162,6 +152,3 @@ index 90fa953947..d7d7c28287 100644
          } else {
              0.0
          };
--- 
-2.52.0.windows.1
-

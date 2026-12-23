@@ -21,15 +21,15 @@ Content-Transfer-Encoding: 8bit
  src/renderer/layout.rs                    | 13 ++++++++++++-
  src/renderer/layout/picture_footnote.rs   |  1 +
  src/renderer/layout/table_cell_content.rs |  1 +
- src/renderer/paint_order.rs               | 16 +++++++---------
+ src/renderer/paint_order.rs               | 14 ++++++++------
  src/renderer/render_tree.rs               |  5 +++++
- 5 files changed, 26 insertions(+), 10 deletions(-)
+ 5 files changed, 27 insertions(+), 7 deletions(-)
 
 diff --git a/src/renderer/layout.rs b/src/renderer/layout.rs
-index 871edd7f3..178c32deb 100644
+index 815bc31c62..c6c91391ee 100644
 --- a/src/renderer/layout.rs
 +++ b/src/renderer/layout.rs
-@@ -4751,7 +4751,18 @@ impl LayoutEngine {
+@@ -5457,7 +5457,18 @@ impl LayoutEngine {
      /// 이미지 채우기(`render_cell_background`, 문서 Control 이 아니라 셀 스타일에서
      /// 파생된 순수 장식이라 애초에 독립된 문서 위치가 없음) 로 수렴한다.
      pub(crate) fn paper_node_sort_key(node: &RenderNode) -> (u8, i32, DocPath) {
@@ -47,13 +47,13 @@ index 871edd7f3..178c32deb 100644
 +            _ => None,
 +        });
          let z_order = layer.map(|layer| layer.z_order).unwrap_or(0);
-         let doc_path = crate::renderer::render_tree::doc_path_for_node(node).unwrap_or_default();
- 
+         let doc_path =
+             crate::renderer::paint_order::document_path_for_paint(node).unwrap_or_default();
 diff --git a/src/renderer/layout/picture_footnote.rs b/src/renderer/layout/picture_footnote.rs
-index 4583bc619..abde73db9 100644
+index f2521a65ae..eb57a9a06f 100644
 --- a/src/renderer/layout/picture_footnote.rs
 +++ b/src/renderer/layout/picture_footnote.rs
-@@ -961,6 +961,7 @@ impl LayoutEngine {
+@@ -1095,6 +1095,7 @@ impl LayoutEngine {
                  contrast: picture.image_attr.contrast,
                  opacity: picture.image_attr.opacity(),
                  text_wrap: Some(picture.common.text_wrap),
@@ -62,10 +62,10 @@ index 4583bc619..abde73db9 100644
                  external_path: picture.image_attr.external_path.clone(),
                  content_inset: crate::renderer::layout::utils::picture_content_inset(picture),
 diff --git a/src/renderer/layout/table_cell_content.rs b/src/renderer/layout/table_cell_content.rs
-index f5e1a34e9..1ff04ee59 100644
+index 03444dcb53..7410924903 100644
 --- a/src/renderer/layout/table_cell_content.rs
 +++ b/src/renderer/layout/table_cell_content.rs
-@@ -1320,6 +1320,7 @@ impl LayoutEngine {
+@@ -1467,6 +1467,7 @@ impl LayoutEngine {
                                      contrast: pic.image_attr.contrast,
                                      opacity: pic.image_attr.opacity(),
                                      text_wrap: None,
@@ -74,37 +74,37 @@ index f5e1a34e9..1ff04ee59 100644
                                      header_footer_ref: None,
                                      cell_index: Some(cell_idx),
 diff --git a/src/renderer/paint_order.rs b/src/renderer/paint_order.rs
-index 076edf559..e060bf69a 100644
+index 2ea1030681..5ee923f7eb 100644
 --- a/src/renderer/paint_order.rs
 +++ b/src/renderer/paint_order.rs
-@@ -42,15 +42,13 @@ fn key(node: &RenderNode) -> (u8, i32, DocPath) {
+@@ -64,14 +64,16 @@ fn key(node: &RenderNode) -> (u8, i32, DocPath) {
          // 일반 흐름끼리는 안정 정렬로 기존 문서 순서를 유지한다.
          return (1, 0, Vec::new());
      }
--    (
--        plane,
--        node.layer.map_or(0, |layer| layer.z_order),
--        if node.layer.is_some() {
--            doc_path_for_node(node).unwrap_or_default()
--        } else {
--            Vec::new()
--        },
--    )
 +    // layer 없는 그림은 자기 z-order를 노드에 싣는다 — 도형·표와 한 순서로 겹친다.
 +    let z_order = match (&node.layer, &node.node_type) {
 +        (Some(layer), _) => layer.z_order,
 +        (None, RenderNodeType::Image(image)) => image.z_order,
 +        _ => 0,
 +    };
-+    (plane, z_order, doc_path_for_node(node).unwrap_or_default())
+     (
+         plane,
+-        node.layer.map_or(0, |layer| layer.z_order),
+-        if node.layer.is_some() {
+-            document_path_for_paint(node).unwrap_or_default()
+-        } else {
+-            Vec::new()
+-        },
++        z_order,
++        document_path_for_paint(node).unwrap_or_default(),
+     )
  }
  
- pub(crate) fn children(node: &RenderNode) -> Children<'_> {
 diff --git a/src/renderer/render_tree.rs b/src/renderer/render_tree.rs
-index a6d8d47f1..b12eea368 100644
+index a8e567adfc..b2cda35f6f 100644
 --- a/src/renderer/render_tree.rs
 +++ b/src/renderer/render_tree.rs
-@@ -1757,6 +1757,10 @@ pub struct ImageNode {
+@@ -1855,6 +1855,10 @@ pub struct ImageNode {
      /// `Some(BehindText)` / `Some(InFrontOfText)` 는 overlay layer 로 분리 후보.
      /// 기본값 `None` 은 기존 동작 유지.
      pub text_wrap: Option<TextWrap>,
@@ -115,14 +115,11 @@ index a6d8d47f1..b12eea368 100644
      /// [Task #741] 외부 file path 그림 (HWP3 spec offset 74 그림 종류 0=외부 파일,
      /// 1=OLE, 2=Embedded Image / offset 83~339 그림 파일 이름).
      /// `data` 가 `None` 이고 `external_path` 가 `Some` 인 경우 placeholder 표시
-@@ -1881,6 +1885,7 @@ impl ImageNode {
-             opacity: 1.0,
+@@ -1992,6 +1996,7 @@ impl ImageNode {
              soft_edge_radius_hu: None,
+             outer_shadow: None,
              text_wrap: None,
 +            z_order: 0,
              external_path: None,
              header_footer_ref: None,
              cell_index: None,
--- 
-2.52.0.windows.1
-

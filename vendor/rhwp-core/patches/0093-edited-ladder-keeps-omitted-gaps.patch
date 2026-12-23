@@ -20,21 +20,23 @@ Content-Transfer-Encoding: 8bit
 손대지 않은 가장 가까운 경계가 간격을 뺀 방식이면 다시 잇는 경계도 그 방식을 따른다. 편집 전
 간격이 남아 있으면 그대로 두고, 새로 생긴 경계만 이웃을 따른다. 간격을 담은 사다리는 그대로다.
 불러오기와 그리기가 줄을 채울 때 쓰는 재계산(`recalculate_loaded_section_vpos`)은 종전 규칙이다.
+
+Ported onto v0.9.3 (d29161a12): uses the section reflow start of v0.9.3.
 ---
- src/document_core/commands/document.rs        |   6 +-
- .../commands/document/tac_cache_repair.rs     |   5 +-
- src/renderer/composer.rs                      |   2 +-
- src/renderer/composer/line_breaking.rs        | 206 +++++++++++++++++-
- src/renderer/composer/tests.rs                | 103 +++++++++
- src/renderer/layout/shape_layout.rs           |   3 +-
- .../layout/shape_layout/overlay_textbox.rs    |   6 +-
- 7 files changed, 316 insertions(+), 15 deletions(-)
+ src/document_core/commands/document.rs             |   6 +-
+ .../commands/document/tac_cache_repair.rs          |   5 +-
+ src/renderer/composer.rs                           |   3 +-
+ src/renderer/composer/line_breaking.rs             | 209 ++++++++++++++++++++-
+ src/renderer/composer/tests.rs                     | 103 ++++++++++
+ src/renderer/layout/shape_layout.rs                |   3 +-
+ .../layout/shape_layout/overlay_textbox.rs         |   6 +-
+ 7 files changed, 320 insertions(+), 15 deletions(-)
 
 diff --git a/src/document_core/commands/document.rs b/src/document_core/commands/document.rs
-index c8532fe44..b702e06e0 100644
+index 4d678612a8..53b9329dd8 100644
 --- a/src/document_core/commands/document.rs
 +++ b/src/document_core/commands/document.rs
-@@ -2235,11 +2235,10 @@ impl DocumentCore {
+@@ -2675,11 +2675,10 @@ impl DocumentCore {
                  host_index = range.end.max(host_index + 1);
              }
              if let Some(start) = min_projected {
@@ -47,7 +49,7 @@ index c8532fe44..b702e06e0 100644
                      styles,
                      dpi,
                      hwp3_layout,
-@@ -2818,11 +2817,10 @@ impl DocumentCore {
+@@ -3269,11 +3268,10 @@ impl DocumentCore {
              // 의 vpos 연속성이 깨짐. paginator 의 vpos_h 기반 current_height 조정이
              // 잘못된 값으로 적용되어 페이지가 과다 분할되는 회귀의 원인.
              if let Some(start) = min_reflowed_idx {
@@ -61,7 +63,7 @@ index c8532fe44..b702e06e0 100644
                      self.dpi,
                      doc_hwp3_layout,
 diff --git a/src/document_core/commands/document/tac_cache_repair.rs b/src/document_core/commands/document/tac_cache_repair.rs
-index ea00c36bf..d0835f5c7 100644
+index 34b8d64ec1..f460ddf0fb 100644
 --- a/src/document_core/commands/document/tac_cache_repair.rs
 +++ b/src/document_core/commands/document/tac_cache_repair.rs
 @@ -124,7 +124,7 @@ pub(super) fn repair(
@@ -86,23 +88,24 @@ index ea00c36bf..d0835f5c7 100644
                  styles,
                  dpi,
 diff --git a/src/renderer/composer.rs b/src/renderer/composer.rs
-index b398f0f12..8dd5565d4 100644
+index eee8451f11..9f9b3b4ca2 100644
 --- a/src/renderer/composer.rs
 +++ b/src/renderer/composer.rs
-@@ -366,7 +366,7 @@ pub(crate) use line_breaking::{
+@@ -405,7 +405,8 @@ pub(crate) use line_breaking::{
      control_owns_body_band, is_line_end_forbidden, is_line_start_forbidden,
      layout_container_picture_band, layout_paragraph_in_frame,
      layout_paragraph_in_frame_with_storage, layout_picture_anchor_in_frame, layout_picture_band,
--    paragraph_flow_end, recalculate_section_vpos, reflow_line_segs,
-+    paragraph_flow_end, recalculate_loaded_section_vpos, recalculate_section_vpos, reflow_line_segs,
-     reflow_line_segs_after_cell_split, reflow_line_segs_after_cell_text_edit,
-     reflow_line_segs_in_stored_section, restamp_indentation, row_is_carved_from_box,
-     supports_picture_band_frame_controls, tokenize_paragraph, BreakToken, StoredLastLine,
+-    paragraph_flow_end, recalculate_section_vpos, recalculate_section_vpos_with_start,
++    paragraph_flow_end, recalculate_loaded_section_vpos, recalculate_section_vpos,
++    recalculate_section_vpos_with_start,
+     reflow_line_segs, reflow_line_segs_after_cell_split, reflow_line_segs_after_cell_text_edit,
+     reflow_line_segs_from, reflow_line_segs_in_stored_section, restamp_indentation,
+     row_is_carved_from_box, supports_picture_band_frame_controls, tokenize_paragraph, BreakToken,
 diff --git a/src/renderer/composer/line_breaking.rs b/src/renderer/composer/line_breaking.rs
-index 95e8d44d7..3f0746107 100755
+index 97cea163ab..e3648f57cc 100644
 --- a/src/renderer/composer/line_breaking.rs
 +++ b/src/renderer/composer/line_breaking.rs
-@@ -7140,6 +7140,99 @@ fn try_reflow_line_segs_impl<S: Storage>(
+@@ -8162,6 +8162,99 @@ fn try_reflow_line_segs_impl<S: Storage>(
      Ok(preserved_prefix_len > 0)
  }
  
@@ -202,7 +205,7 @@ index 95e8d44d7..3f0746107 100755
  /// 구역 내 문단들의 vertical_pos를 순차적으로 재계산한다.
  ///
  /// `start_para`부터 구역 끝까지 각 문단의 vpos를 이전 문단의 vpos_end 기준으로 재계산.
-@@ -7171,6 +7264,8 @@ fn try_reflow_line_segs_impl<S: Storage>(
+@@ -8193,6 +8286,8 @@ fn try_reflow_line_segs_impl<S: Storage>(
  ///   따위)은 점유가 아니므로 종전대로 버린다. 글자 편집은 이 점유를 바꾸지
  ///   않으므로 초과분을 보존해 잇는다(#8440 — 버리면 다음 표가 앞 표와 겹친다).
  ///   초과분이 없거나 음수면 종전대로 스타일 gap 만 쓴다.
@@ -211,7 +214,7 @@ index 95e8d44d7..3f0746107 100755
  /// - **미변조 연속 경계**: 직전 문단의 delta 를 그대로 캐리해 저장(또는 로드 합성
  ///   #927) 문단 간격을 정확히 보존한다. 스타일 gap 재유도는 저장 gap 과의
  ///   오차(px 왕복 절삭 ±1HU, 스타일-저장 불일치)를 밴드 전체에 누적시키고 로드
-@@ -7200,11 +7295,77 @@ pub(crate) fn recalculate_section_vpos(
+@@ -8250,12 +8345,81 @@ pub(crate) fn recalculate_section_vpos_with_start(
      styles: &ResolvedStyleSet,
      dpi: f64,
      is_hwp3_variant: bool,
@@ -220,7 +223,7 @@ index 95e8d44d7..3f0746107 100755
 +        paragraphs,
 +        start_para,
 +        ignore_reset_range,
-+        start_stored_end,
++        start,
 +        styles,
 +        dpi,
 +        is_hwp3_variant,
@@ -243,7 +246,10 @@ index 95e8d44d7..3f0746107 100755
 +        paragraphs,
 +        start_para,
 +        None,
-+        start_stored_end,
++        SectionReflowStart {
++            stored_end: start_stored_end,
++            retained_origin: None,
++        },
 +        styles,
 +        dpi,
 +        is_hwp3_variant,
@@ -256,12 +262,13 @@ index 95e8d44d7..3f0746107 100755
 +    paragraphs: &mut [Paragraph],
 +    start_para: usize,
 +    ignore_reset_range: Option<std::ops::Range<usize>>,
-+    start_stored_end: Option<i32>,
++    start: SectionReflowStart,
 +    styles: &ResolvedStyleSet,
 +    dpi: f64,
 +    is_hwp3_variant: bool,
 +    keeps_omitted_spacing: bool,
  ) {
+     let start_stored_end = start.stored_end;
      if paragraphs.is_empty() || start_para >= paragraphs.len() {
          return;
      }
@@ -289,7 +296,7 @@ index 95e8d44d7..3f0746107 100755
      // 문단 경계 gap (HWPUNIT) = 앞 문단 spacing_after + 뒤 문단 spacing_before.
      // recalculate_cell_paragraph_vpos 의 boundary_gaps 와 동일 산식.
      let boundary_gap = |prev: &Paragraph, curr: &Paragraph| -> i32 {
-@@ -7222,6 +7383,35 @@ pub(crate) fn recalculate_section_vpos(
+@@ -8273,6 +8437,35 @@ pub(crate) fn recalculate_section_vpos_with_start(
              crate::renderer::hwp3_variant_flow_spacing_before(spacing_before, is_hwp3_variant);
          px_to_hwpunit(spacing_after + spacing_before, dpi)
      };
@@ -323,9 +330,9 @@ index 95e8d44d7..3f0746107 100755
 +            }
 +        };
  
-     // 줄 전진량 — 로드 경로와 동일한 TAC th-관례. saturating: 조작 파일의 극단
-     // spacing/좌표로 i32 가 넘치지 않게 한다 (release wasm 은 overflow-check 가
-@@ -7330,8 +7520,19 @@ pub(crate) fn recalculate_section_vpos(
+     let seg_end = paragraph_flow_end;
+     let is_ignored = |pi: usize| {
+@@ -8390,8 +8583,19 @@ pub(crate) fn recalculate_section_vpos_with_start(
              stored_prev_end.map_or(0, |end| next_vpos - end)
          } else if para_modified || prev_modified {
              // 변조 인접 경계 — 이동 후 흐름에 스타일 여백 gap 으로 다시 잇는다.
@@ -346,7 +353,7 @@ index 95e8d44d7..3f0746107 100755
                  .unwrap_or(0);
              // [#8440] 변조 구간 바로 뒤 원본 문단: 편집 전 저장 경계에서 스타일 gap 을
              // 넘는 점유(자리차지 개체 높이)를 보존한다.
-@@ -7343,7 +7544,8 @@ pub(crate) fn recalculate_section_vpos(
+@@ -8403,7 +8607,8 @@ pub(crate) fn recalculate_section_vpos_with_start(
                          && !is_ignored(start_para)
                          && hosts_para_topbottom_object(&paragraphs[pi]) =>
                  {
@@ -357,12 +364,12 @@ index 95e8d44d7..3f0746107 100755
                          .saturating_sub(stored_end)
                          .saturating_sub(stored_gap)
 diff --git a/src/renderer/composer/tests.rs b/src/renderer/composer/tests.rs
-index 6f685ed40..f3b25f49e 100644
+index 12391da19d..38ccd7b90e 100644
 --- a/src/renderer/composer/tests.rs
 +++ b/src/renderer/composer/tests.rs
-@@ -2558,3 +2558,106 @@ fn recalculating_vpos_keeps_the_room_of_a_paragraph_without_stored_lines() {
-     assert_eq!(paragraphs[2].line_segs[0].vertical_pos, 5200);
-     assert_eq!(paragraphs[3].line_segs[0].vertical_pos, 6800);
+@@ -2595,3 +2595,106 @@ fn recalculating_vpos_keeps_the_room_of_a_paragraph_without_stored_lines() {
+     );
+     assert_eq!(positions(&range_edit), [0, 3200, 0, 3600, 5200, 6800]);
  }
 +
 +/// 문서 도구가 만든 파일은 저장 사다리에서 문단 아래 간격을 빼고 적기도 한다. 한 문단을 고친
@@ -468,10 +475,10 @@ index 6f685ed40..f3b25f49e 100644
 +    assert_eq!(first(&spaced), [0, 1500, 3353, 4853]);
 +}
 diff --git a/src/renderer/layout/shape_layout.rs b/src/renderer/layout/shape_layout.rs
-index 4cf837533..728f18c9b 100644
+index a915b2a245..1811a5f3dd 100644
 --- a/src/renderer/layout/shape_layout.rs
 +++ b/src/renderer/layout/shape_layout.rs
-@@ -3662,10 +3662,9 @@ impl LayoutEngine {
+@@ -4069,10 +4069,9 @@ impl LayoutEngine {
                  // 리셋은 공통 vpos 재계산기가 보존하며 이전 줄의 끝과 구분한다.
                  if crate::renderer::composer::paragraph_flow_end(&paragraphs[index]) != previous_end
                  {
@@ -484,12 +491,12 @@ index 4cf837533..728f18c9b 100644
                          styles,
                          self.dpi,
 diff --git a/src/renderer/layout/shape_layout/overlay_textbox.rs b/src/renderer/layout/shape_layout/overlay_textbox.rs
-index 6c1294d80..add67559d 100644
+index 67d19ace68..41617b4403 100644
 --- a/src/renderer/layout/shape_layout/overlay_textbox.rs
 +++ b/src/renderer/layout/shape_layout/overlay_textbox.rs
-@@ -2,8 +2,8 @@
- 
- use crate::model::shape::{ShapeObject, TextWrap};
+@@ -3,8 +3,8 @@
+ use crate::model::shape::{ShapeObject, SizeCriterion, TextWrap, VertAlign, VertRelTo};
+ use crate::model::table::VerticalAlign;
  use crate::renderer::composer::{
 -    compose_paragraph_in_context, paragraph_flow_end, recalculate_section_vpos, reflow_line_segs,
 -    ParagraphBox,
@@ -498,7 +505,7 @@ index 6c1294d80..add67559d 100644
  };
  use crate::renderer::style_resolver::ResolvedStyleSet;
  use crate::renderer::{hwpunit_to_px, px_to_hwpunit};
-@@ -99,7 +99,7 @@ pub(super) fn prepare(
+@@ -274,7 +274,7 @@ pub(super) fn prepare(
          }
          reflow_line_segs(&mut paragraphs[index], frame, styles, dpi);
          if paragraph_flow_end(&paragraphs[index]) != old_end {

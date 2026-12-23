@@ -1,7 +1,8 @@
 diff --git a/src/wasm_api.rs b/src/wasm_api.rs
+index 47b102ec5a..55cd8ea7fe 100644
 --- a/src/wasm_api.rs
 +++ b/src/wasm_api.rs
-@@ -3545,6 +3545,46 @@
+@@ -4068,6 +4068,46 @@ impl HwpDocument {
          .map_err(|e| e.into())
      }
  

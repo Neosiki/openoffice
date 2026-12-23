@@ -16,14 +16,14 @@ a placed table now starts no higher than its paragraph, and its end moves down w
 Of 285 sample documents one renders differently: exam_science.hwp page 2, whose
 question 9 table and the lines after it move 5.9px down, as Hangul places them.
 ---
- src/renderer/layout.rs | 27 +++++++++++++++++++++++----
- 1 file changed, 23 insertions(+), 4 deletions(-)
+ src/renderer/layout.rs | 25 +++++++++++++++++++++----
+ 1 file changed, 21 insertions(+), 4 deletions(-)
 
 diff --git a/src/renderer/layout.rs b/src/renderer/layout.rs
-index bf2fe87fad..0d970a14c5 100644
+index de98bfabc6..c76312bf85 100644
 --- a/src/renderer/layout.rs
 +++ b/src/renderer/layout.rs
-@@ -13378,14 +13378,26 @@ impl LayoutEngine {
+@@ -14939,14 +14939,26 @@ impl LayoutEngine {
              .get(&(para_index, control_index))
              .filter(|_| is_tac);
          let flow_placement = inline_placement.filter(|placement| placement.owns_vertical_frame());
@@ -52,7 +52,7 @@ index bf2fe87fad..0d970a14c5 100644
                  tac_table_y_before = y_offset;
              }
              let raw_mt = measured_tables
-@@ -14211,7 +14223,8 @@ impl LayoutEngine {
+@@ -15929,7 +15941,8 @@ impl LayoutEngine {
                  } else if let Some(placement) = flow_placement {
                      // 수용한 줄 pen이 표 원점의 소유자다. 뒤의 저장 줄·회피·캡션
                      // 폴백이 같은 원점을 다시 해석하지 않도록 이 경로에서 확정한다.
@@ -62,14 +62,10 @@ index bf2fe87fad..0d970a14c5 100644
                  } else {
                      let table_y_start =
                          if let Some((_, _, _, lane_top, _, _)) = para_float_lane_info {
-@@ -14946,7 +14959,13 @@ impl LayoutEngine {
-             }
-             // 저장 줄 계획의 pen/advance는 typeset과 동일하다. 표 하단에서 gap을
-             // 다시 추측하거나 위아래 여백을 후가산하지 않는다.
--            if let Some(end) = flow_placement.and_then(|placement| placement.advance_end) {
-+            if let Some((placement, end)) = flow_placement
-+                .and_then(|placement| placement.advance_end.map(|end| (placement, end)))
-+            {
+@@ -16751,6 +16764,10 @@ impl LayoutEngine {
+             if let Some((placement, end)) = flow_placement
+                 .and_then(|placement| placement.advance_end.map(|end| (placement, end)))
+             {
 +                // 표를 제 문단 자리로 내렸으면(위 `flow_placement_top`) 그 끝도 같이 내린다.
 +                // 아니면 뒤 문단이 내린 만큼 위에서 시작한다.
 +                let lowered = flow_placement_top(placement) - (col_area.y + placement.y);
@@ -77,6 +73,12 @@ index bf2fe87fad..0d970a14c5 100644
                  self.collect_tac_paragraph_fill(
                      para,
                      composed.get(para_index),
--- 
-2.52.0.windows.1
-
+@@ -16761,7 +16778,7 @@ impl LayoutEngine {
+                     control_index,
+                     para_y_for_table,
+                     col_area.y + end,
+-                    (!self.profile.get().session_edited()).then_some(col_area.y + placement.y),
++                    (!self.profile.get().session_edited()).then_some(flow_placement_top(placement)),
+                 );
+                 return TableControlOut {
+                     y_offset: col_area.y + end,

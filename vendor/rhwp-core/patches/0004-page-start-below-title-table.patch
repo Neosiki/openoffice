@@ -36,10 +36,10 @@ Ported onto devel 7d06d5c70: devel already has the page-origin parts through #81
  1 file changed, 22 insertions(+)
 
 diff --git a/src/renderer/typeset.rs b/src/renderer/typeset.rs
-index 295b06829..b25bad7f6 100755
+index dbbdfdee63..80f4dfe21d 100755
 --- a/src/renderer/typeset.rs
 +++ b/src/renderer/typeset.rs
-@@ -4799,6 +4799,28 @@ impl TypesetEngine {
+@@ -5239,6 +5239,28 @@ impl TypesetEngine {
                  if side_wrap_placement.is_none_or(|current| placement.y > current.y) {
                      side_wrap_placement = Some(placement);
                  }
@@ -68,6 +68,3 @@ index 295b06829..b25bad7f6 100755
              }
          }
          let clearance = side_wrap_placement.map_or(0.0, |p| p.clearance);
--- 
-2.52.0.windows.1
-

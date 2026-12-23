@@ -31,10 +31,10 @@ Content-Transfer-Encoding: 8bit
  4 files changed, 21 insertions(+), 1 deletion(-)
 
 diff --git a/src/document_core/canvas_metrics.rs b/src/document_core/canvas_metrics.rs
-index a4aea097c..7a85c88b6 100644
+index 7f198a3278..462840ebee 100644
 --- a/src/document_core/canvas_metrics.rs
 +++ b/src/document_core/canvas_metrics.rs
-@@ -118,8 +118,13 @@ impl DocumentCore {
+@@ -126,8 +126,13 @@ impl DocumentCore {
      /// Do not export positions derived from Canvas's implicit fallback to a
      /// backend that cannot paint that same source. Caller must select portable
      /// metrics (and thus rebuild pagination) before enumerating export pages.
@@ -50,22 +50,22 @@ index a4aea097c..7a85c88b6 100644
                  "Canvas2D supplemental metrics are active; select portable metrics before exporting"
                      .into(),
 diff --git a/src/document_core/commands/document.rs b/src/document_core/commands/document.rs
-index 0d9fdbbe7..b547de858 100644
+index 0e43e904fe..901a720d69 100644
 --- a/src/document_core/commands/document.rs
 +++ b/src/document_core/commands/document.rs
-@@ -477,6 +477,7 @@ impl DocumentCore {
+@@ -584,6 +584,7 @@ impl DocumentCore {
              paste_cascade_count: 0,
              show_paragraph_marks: false,
              annotate_metric_font: false,
 +            export_keeps_canvas_metrics: false,
              show_control_codes: false,
              show_transparent_borders: false,
-             dim_master_pages: false,
+             show_pictures: true,
 diff --git a/src/document_core/mod.rs b/src/document_core/mod.rs
-index d47217e2d..fcf9d8de2 100644
+index 90d1ad9e86..b515303e30 100644
 --- a/src/document_core/mod.rs
 +++ b/src/document_core/mod.rs
-@@ -258,6 +258,9 @@ pub struct DocumentCore {
+@@ -344,6 +344,9 @@ pub struct DocumentCore {
      pub(crate) show_paragraph_marks: bool,
      /// [#4709] SVG 출력에 배치 메트릭 face 주석(data-metric-font) 부착 여부 (옵트인)
      pub(crate) annotate_metric_font: bool,
@@ -75,19 +75,19 @@ index d47217e2d..fcf9d8de2 100644
      /// 조판부호 표시 여부 (개체 마커 [표]/[그림] 등, 문단부호 포함)
      pub(crate) show_control_codes: bool,
      /// 투명선 표시 여부
-@@ -624,6 +627,7 @@ impl DocumentCore {
+@@ -843,6 +846,7 @@ impl DocumentCore {
              paste_cascade_count: 0,
              show_paragraph_marks: false,
              annotate_metric_font: false,
 +            export_keeps_canvas_metrics: false,
              show_control_codes: false,
              show_transparent_borders: false,
-             dim_master_pages: false,
+             show_pictures: true,
 diff --git a/src/wasm_api.rs b/src/wasm_api.rs
-index 9acfa8a38..175c88e5a 100644
+index 79522228f3..db38c8c0b9 100644
 --- a/src/wasm_api.rs
 +++ b/src/wasm_api.rs
-@@ -1188,6 +1188,16 @@ impl HwpDocument {
+@@ -1373,6 +1373,16 @@ impl HwpDocument {
          self.annotate_metric_font = enabled;
      }
  
@@ -104,6 +104,3 @@ index 9acfa8a38..175c88e5a 100644
      /// [#4709] SVG 메트릭 face 주석 부착 여부를 반환한다.
      #[wasm_bindgen(js_name = getAnnotateMetricFont)]
      pub fn get_annotate_metric_font(&self) -> bool {
--- 
-2.52.0.windows.1
-

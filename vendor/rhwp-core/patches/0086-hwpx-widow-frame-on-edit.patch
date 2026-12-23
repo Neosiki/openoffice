@@ -1,17 +1,17 @@
 diff --git a/src/document_core/commands/text_editing.rs b/src/document_core/commands/text_editing.rs
-index 5bc5185..cb29bb1 100644
+index 0d69266c75..ad6229420f 100644
 --- a/src/document_core/commands/text_editing.rs
 +++ b/src/document_core/commands/text_editing.rs
 @@ -25,7 +25,7 @@ use crate::renderer::pagination::PageItem;
  use crate::renderer::style_resolver::ResolvedStyleSet;
  
  mod stored_vertical_frame;
--use stored_vertical_frame::StoredVerticalFrame;
-+use stored_vertical_frame::{StoredVerticalFrame, WidowContinuation};
+-use stored_vertical_frame::{StoredFloatPageBreak, StoredVerticalFrame};
++use stored_vertical_frame::{StoredFloatPageBreak, StoredVerticalFrame, WidowContinuation};
  
  /// 복사와 같은 경계로 지울 개체를 먼저 검증하여 실패 시 원문을 지킨다.
  fn boundary_controls_to_delete(
-@@ -2071,6 +2071,21 @@ impl DocumentCore {
+@@ -2517,6 +2517,21 @@ impl DocumentCore {
          // 본문: 열 상자를 그대로 넘긴다. 이 자리가 대화형 편집의 관문이고,
          // 종전에 두 끝점을 버려 `column_start=0` 을 발행했던 지점이다.
          let column_width = col_area.width;
@@ -33,7 +33,7 @@ index 5bc5185..cb29bb1 100644
          reflow_line_segs(
              &mut self.document.sections[section_idx].paragraphs[para_idx],
              ParagraphBox::body_for_style(column_width, para_style, self.dpi),
-@@ -2087,6 +2102,9 @@ impl DocumentCore {
+@@ -2533,6 +2548,9 @@ impl DocumentCore {
              &self.styles,
              self.dpi,
          );
@@ -44,15 +44,13 @@ index 5bc5185..cb29bb1 100644
  
      /// 본문 문단을 다시 짠 서식 편집 뒤에 원고지 구역이면 칸 수로 다시 나눈다.
 diff --git a/src/document_core/commands/text_editing/stored_vertical_frame.rs b/src/document_core/commands/text_editing/stored_vertical_frame.rs
-index 38fcdbe..e226a32 100644
+index 37e2f42341..e39c520f0d 100644
 --- a/src/document_core/commands/text_editing/stored_vertical_frame.rs
 +++ b/src/document_core/commands/text_editing/stored_vertical_frame.rs
-@@ -1,6 +1,80 @@
- //! 텍스트 편집이 원본 줄의 수직 프레임을 실제로 바꿨는지 확인한다.
+@@ -11,6 +11,80 @@ use crate::renderer::float_placement::{
+ use crate::renderer::pagination::{PageContent, PageItem};
+ use crate::renderer::style_resolver::ResolvedStyleSet;
  
--use crate::model::paragraph::{LineSeg, Paragraph};
-+use crate::model::paragraph::{ColumnBreakType, LineSeg, Paragraph};
-+
 +/// A plain paragraph that sent its last two rows to the next page to avoid a
 +/// widow. Reflow replaces text boundaries, but an unchanged vertical grid
 +/// still needs the page origin before the following paragraph is positioned.
@@ -126,10 +124,11 @@ index 38fcdbe..e226a32 100644
 +        }
 +    }
 +}
- 
++
  #[derive(PartialEq, Eq)]
  pub(super) struct StoredVerticalFrame {
-@@ -42,3 +116,69 @@ impl StoredVerticalFrame {
+     lines: Vec<(i32, i32, i32)>,
+@@ -378,3 +452,69 @@ impl StoredVerticalFrame {
          Self::capture(paragraph).as_ref() == Some(self)
      }
  }

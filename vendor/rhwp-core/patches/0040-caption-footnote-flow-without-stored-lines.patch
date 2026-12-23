@@ -36,22 +36,24 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 
 # Conflicts:
 #	src/document_core/commands/document.rs
+
+Ported onto v0.9.3 (d29161a12): the caption height of picture lines is upstream (135f64ed8); the helper stays for lines an older engine saved in .hwp.
 ---
- src/document_core/commands/document.rs       | 183 ++++++++++++++++++-
- src/renderer/composer.rs                     |   3 +-
- src/renderer/composer/line_breaking.rs       |  37 +++-
- src/renderer/pagination.rs                   |  20 ++
+ src/document_core/commands/document.rs       | 183 ++++++++++++++++++++++++++-
+ src/renderer/composer.rs                     |   4 +-
+ src/renderer/composer/line_breaking.rs       |  28 ++++
+ src/renderer/pagination.rs                   |  20 +++
  src/renderer/typeset/notes/footnotes/body.rs |  11 +-
- 5 files changed, 238 insertions(+), 16 deletions(-)
+ 5 files changed, 233 insertions(+), 13 deletions(-)
 
 diff --git a/src/document_core/commands/document.rs b/src/document_core/commands/document.rs
-index dd3e6cc5e..0c4c13ac8 100644
+index 75bff00d53..0e43e904fe 100644
 --- a/src/document_core/commands/document.rs
 +++ b/src/document_core/commands/document.rs
-@@ -384,15 +384,10 @@ impl DocumentCore {
-         // [#7436] 저장 줄 없는 번호 문단도 번호 폭을 뺀 상자로 줄을 나눈다 — 재조판 전에
-         // 문서 순서로 번호 문자열을 정해 둔다.
+@@ -488,15 +488,10 @@ impl DocumentCore {
          crate::renderer::layout::assign_numbering_markers(&mut document.sections, &styles);
+         // [#9379] 글꼴에 어울리는 줄 높이를 적용하지 않고 저장된 줄의 세로 치수를 먼저 고친다.
+         font_line_height::refresh_stale_font_line_heights(&mut document);
 -        Self::reflow_zero_height_paragraphs(
 -            &mut document,
 -            &styles,
@@ -62,11 +64,11 @@ index dd3e6cc5e..0c4c13ac8 100644
          // 캡션의 표시 여부·문서 계보와 별개로 글자모양은 실제 줄 상자를 정의한다.
          // 예약과 배치가 같은 구성 결과를 쓰도록 없는 캡션 줄만 보완한다.
 +        // 본문 합성보다 먼저 한다. 글자처럼 취급 그림을 든 본문 줄의 높이가 캡션 높이를
-+        // 읽는다(	ac_picture_caption_extent_hwp).
++        // 읽는다(`tac_picture_caption_extent_hwp`).
          for section in &mut document.sections {
              Self::reflow_unstored_caption_paragraphs(
                  &mut section.paragraphs,
-@@ -401,6 +396,40 @@ impl DocumentCore {
+@@ -505,6 +500,40 @@ impl DocumentCore {
                  0,
              );
          }
@@ -105,9 +107,9 @@ index dd3e6cc5e..0c4c13ac8 100644
 +            include_cell_empty,
 +        );
          Self::clear_missing_lineseg_placeholders(&mut document);
+         tac_cache_repair::repair_legacy_cell_shape_ladders(&mut document, &styles, DEFAULT_DPI)?;
          if !document.layout_profile().hwp3_native_layout() {
-             Self::project_unstored_float_bands(&mut document, &styles, DEFAULT_DPI);
-@@ -741,6 +770,7 @@ impl DocumentCore {
+@@ -871,6 +900,7 @@ impl DocumentCore {
                              );
                          }
                      }
@@ -115,7 +117,7 @@ index dd3e6cc5e..0c4c13ac8 100644
                      Self::reflow_unstored_caption_paragraphs(
                          &mut caption.paragraphs,
                          styles,
-@@ -762,6 +792,145 @@ impl DocumentCore {
+@@ -892,6 +922,145 @@ impl DocumentCore {
          }
      }
  
@@ -262,24 +264,25 @@ index dd3e6cc5e..0c4c13ac8 100644
      ///
      /// HWPX 파일에서 `<hp:lineSegArray>`가 누락된 문단은 모든 LineSeg 필드가 0으로
 diff --git a/src/renderer/composer.rs b/src/renderer/composer.rs
-index 989a48dd4..4f8205be7 100644
+index b886dd7534..fb880c78d7 100644
 --- a/src/renderer/composer.rs
 +++ b/src/renderer/composer.rs
-@@ -357,7 +357,8 @@ pub(crate) use line_breaking::{condense_space_savings_px, overflowing_space_cut}
- mod picture_anchor_projection;
+@@ -395,8 +395,8 @@ mod picture_anchor_projection;
  pub(crate) use line_breaking::{
-     control_is_square_float_object, control_is_width_neutral_marker, frame_metrics_for_line,
--    paragraph_end_font_size_px, text_word_ranges, text_word_ranges_with_storage,
-+    paragraph_end_font_size_px, tac_picture_caption_extent_hwp, text_word_ranges,
-+    text_word_ranges_with_storage,
+     can_break_after_text_token, control_is_line_content_marker, control_is_square_float_object,
+     control_is_width_neutral_marker, frame_metrics_for_line, is_footnote_text_host,
+-    line_flow_advance_hu, paragraph_end_font_size_px, text_word_ranges,
+-    text_word_ranges_with_storage, unstored_bordered_empty_row,
++    line_flow_advance_hu, paragraph_end_font_size_px, tac_picture_caption_extent_hwp,
++    text_word_ranges, text_word_ranges_with_storage, unstored_bordered_empty_row,
+     word_compat_empty_paragraph_font_size, word_compat_line_font_size,
  };
  pub mod lineseg_compare;
- 
 diff --git a/src/renderer/composer/line_breaking.rs b/src/renderer/composer/line_breaking.rs
-index bc5d84f7e..66d79cd00 100755
+index 844cf6b695..1580d0e1a9 100644
 --- a/src/renderer/composer/line_breaking.rs
 +++ b/src/renderer/composer/line_breaking.rs
-@@ -3547,13 +3547,41 @@ fn tac_shape_box_hu(shape: &crate::model::shape::ShapeObject) -> (i32, i32) {
+@@ -3870,6 +3870,34 @@ pub(super) fn tac_shape_box_hu(shape: &crate::model::shape::ShapeObject) -> (i32
      )
  }
  
@@ -314,31 +317,11 @@ index bc5d84f7e..66d79cd00 100755
  fn inline_control_line_height_hwp(para: &Paragraph) -> Option<i32> {
      para.controls
          .iter()
-         .filter_map(|ctrl| match ctrl {
--            Control::Picture(pic) if pic.common.treat_as_char => {
--                Some(super::inline_picture_occupied_size_hu(pic).1)
--            }
-+            Control::Picture(pic) if pic.common.treat_as_char => Some(
-+                super::inline_picture_occupied_size_hu(pic).1 + tac_picture_caption_extent_hwp(pic),
-+            ),
-             Control::Shape(shape) if shape.common().treat_as_char => {
-                 Some(tac_shape_box_hu(shape).1)
-             }
-@@ -3582,7 +3610,8 @@ pub(crate) fn inline_control_size_hwp_with_storage<S: crate::storage::Storage>(
-     Ok({
-         let (width, height) = match ctrl {
-             Control::Picture(pic) if pic.common.treat_as_char => {
--                super::inline_picture_occupied_size_hu(pic)
-+                let (width, height) = super::inline_picture_occupied_size_hu(pic);
-+                (width, height + tac_picture_caption_extent_hwp(pic))
-             }
-             Control::Shape(shape) if shape.common().treat_as_char => tac_shape_box_hu(shape),
-             Control::Table(table) if table.common.treat_as_char => {
 diff --git a/src/renderer/pagination.rs b/src/renderer/pagination.rs
-index 08032cd2c..f57713b60 100644
+index 48c5367280..91b5bb87c7 100644
 --- a/src/renderer/pagination.rs
 +++ b/src/renderer/pagination.rs
-@@ -73,13 +73,33 @@ pub(crate) fn reconsider_synthetic_text_page_break(
+@@ -134,13 +134,33 @@ pub(crate) fn reconsider_synthetic_text_page_break(
  }
  
  pub fn estimate_footnote_note_height(footnote: &Footnote, dpi: f64) -> f64 {
@@ -373,10 +356,10 @@ index 08032cd2c..f57713b60 100644
          }
      }
 diff --git a/src/renderer/typeset/notes/footnotes/body.rs b/src/renderer/typeset/notes/footnotes/body.rs
-index 7cb85d34c..5968920df 100644
+index b338f800a7..1e363e21e9 100644
 --- a/src/renderer/typeset/notes/footnotes/body.rs
 +++ b/src/renderer/typeset/notes/footnotes/body.rs
-@@ -469,9 +469,12 @@ impl TypesetEngine {
+@@ -470,9 +470,12 @@ impl TypesetEngine {
  }
  
  /// 저장 줄 없이 글자만 가진 각주 문단이 있는지(그릴 때 영역 폭으로 다시 접는 문단).
@@ -393,6 +376,3 @@ index 7cb85d34c..5968920df 100644
 +            })
 +    })
  }
--- 
-2.52.0.windows.1
-

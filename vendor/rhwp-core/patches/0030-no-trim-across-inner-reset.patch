@@ -42,11 +42,11 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
  1 file changed, 15 insertions(+)
 
 diff --git a/src/renderer/typeset/paragraph.rs b/src/renderer/typeset/paragraph.rs
-index 602087462..ba88f3383 100644
+index d62fae9f39..0061af5f3a 100644
 --- a/src/renderer/typeset/paragraph.rs
 +++ b/src/renderer/typeset/paragraph.rs
-@@ -62,6 +62,11 @@ fn spacing_restoration_unavailable(
-     st.vpos_ladder_dirty
+@@ -119,6 +119,11 @@ fn spacing_restoration_unavailable(
+                 || stored_column_source_exceeds_body(paragraphs, para_idx, st.base_available_height(), dpi)))
          || (st.col_count == 1 && st.vpos_page_base.or(st.vpos_lazy_base).is_none())
          || !spacing_trim_restorable(paragraphs, para_idx)
 +        // 문단 안에서 저장 사다리가 쪽 원점으로 되감기면(한/글은 거기서 쪽을 나눴다)
@@ -57,7 +57,7 @@ index 602087462..ba88f3383 100644
          || next_boundary_reverts_spacing_trim(
              st.profile.hwpx_stored_layout() && !st.profile.hwp3_layout(),
              paragraphs,
-@@ -71,6 +76,16 @@ fn spacing_restoration_unavailable(
+@@ -128,6 +133,16 @@ fn spacing_restoration_unavailable(
          )
  }
  
@@ -74,6 +74,3 @@ index 602087462..ba88f3383 100644
  fn record_stored_column_top_spacing(
      st: &mut TypesetState,
      paragraphs: &[Paragraph],
--- 
-2.52.0.windows.1
-

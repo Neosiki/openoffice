@@ -21,11 +21,10 @@ setColumnDef only changes the first column definition of a section.
   paragraph and lays the zone out in one column.
 - The first paragraph and paragraphs holding objects are refused.
 ---
- src/document_core/commands/column_zone.rs | 146 ++++++++++++++++++++++
+ src/document_core/commands/column_zone.rs | 146 ++++++++++++++++++++++++++++++
  src/document_core/commands/mod.rs         |   1 +
- src/wasm_api.rs                           |  12 ++
+ src/wasm_api.rs                           |  12 +++
  3 files changed, 159 insertions(+)
- create mode 100644 src/document_core/commands/column_zone.rs
 
 diff --git a/src/document_core/commands/column_zone.rs b/src/document_core/commands/column_zone.rs
 new file mode 100644
@@ -180,11 +179,11 @@ index 0000000000..2dd7439d0e
 +    }
 +}
 diff --git a/src/document_core/commands/mod.rs b/src/document_core/commands/mod.rs
-index ab5755bf72..afb32219fa 100644
+index 4607e54dfb..ccbe8e010f 100644
 --- a/src/document_core/commands/mod.rs
 +++ b/src/document_core/commands/mod.rs
-@@ -7,6 +7,7 @@ mod border_paint_structure;
- mod bullet_create;
+@@ -9,6 +9,7 @@ mod bullet_create;
+ mod cell_background_image;
  mod clipboard;
  mod clone_identity;
 +mod column_zone;
@@ -192,10 +191,10 @@ index ab5755bf72..afb32219fa 100644
  mod compose_controls;
  pub use compose_controls::ComposeHost;
 diff --git a/src/wasm_api.rs b/src/wasm_api.rs
-index aa8fd6eb87..3cfbd86010 100644
+index 6417189a2c..c439df24a8 100644
 --- a/src/wasm_api.rs
 +++ b/src/wasm_api.rs
-@@ -3223,6 +3223,18 @@ impl HwpDocument {
+@@ -3667,6 +3667,18 @@ impl HwpDocument {
              .map_err(|e| e.into())
      }
  
@@ -214,6 +213,3 @@ index aa8fd6eb87..3cfbd86010 100644
      /// 현재 문단을 이전 문단에 병합한다 (Backspace at start).
      ///
      /// para_idx의 텍스트가 para_idx-1에 결합되고 para_idx는 삭제된다.
--- 
-2.52.0.windows.1
-

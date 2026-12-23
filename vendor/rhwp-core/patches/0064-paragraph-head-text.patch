@@ -3,17 +3,16 @@ From: pblsketch <239486537+pblsketch@users.noreply.github.com>
 Date: Tue, 24 Nov 2026 19:45:08 +0900
 Subject: [PATCH] feat(wasm): expose the number text of numbered paragraphs
  (0057)
-
 ---
  src/wasm_api.rs | 32 ++++++++++++++++++++++++++++++++
  1 file changed, 32 insertions(+)
 
 diff --git a/src/wasm_api.rs b/src/wasm_api.rs
-index 81a7bde5a..1b3b9537b 100644
+index a1e91d258f..6417189a2c 100644
 --- a/src/wasm_api.rs
 +++ b/src/wasm_api.rs
-@@ -3518,6 +3518,38 @@ impl HwpDocument {
-         Ok(para.text.chars().count() as u32)
+@@ -4056,6 +4056,38 @@ impl HwpDocument {
+         Ok(crate::document_core::helpers::logical_paragraph_length(para) as u32)
      }
  
 +    /// 번호·개요 문단 앞에 그려지는 번호 문자열(예: `1.`, `가.`, `①`)을 반환한다.

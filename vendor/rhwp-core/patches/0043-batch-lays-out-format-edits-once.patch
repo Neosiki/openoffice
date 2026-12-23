@@ -30,38 +30,25 @@ insertFootnote, insertEndnote)는 쪽 나누기는 미뤘지만 구역 전체를
   문단만 다시 조합한다.
 - 배치 밖은 그대로다. 배치한 결과는 같은 호출을 하나씩 한 결과와 쪽 배치, 그림, HWP·HWPX
   저장 바이트가 같다.
+
+Ported onto v0.9.3 (d29161a12): reduced to table, picture and note edits. Paragraph shapes, styles and header formats batch upstream. Off while a viewport layout is being built.
 ---
- src/document_core/commands/formatting.rs      | 268 +++++++++++++++++-
- .../commands/header_footer_ops.rs             |   4 +-
- .../commands/object_ops/footnote_shape.rs     |  29 +-
- src/document_core/commands/object_ops/note.rs |  27 +-
- .../commands/object_ops/picture.rs            |   4 +-
- .../commands/object_ops/table.rs              |   2 +-
- src/document_core/commands/table_ops.rs       |   4 +-
- 7 files changed, 315 insertions(+), 23 deletions(-)
+ src/document_core/commands/formatting.rs           | 246 +++++++++++++++++++++
+ .../commands/object_ops/footnote_shape.rs          |  29 ++-
+ src/document_core/commands/object_ops/note.rs      |  27 ++-
+ src/document_core/commands/object_ops/picture.rs   |   4 +-
+ src/document_core/commands/object_ops/table.rs     |   2 +-
+ src/document_core/commands/table_ops.rs            |   2 +-
+ 6 files changed, 294 insertions(+), 16 deletions(-)
 
 diff --git a/src/document_core/commands/formatting.rs b/src/document_core/commands/formatting.rs
-index 6bd99c27a..3e97767fd 100644
+index f13a34b913..58461c466f 100644
 --- a/src/document_core/commands/formatting.rs
 +++ b/src/document_core/commands/formatting.rs
-@@ -1389,6 +1389,44 @@ impl DocumentCore {
+@@ -1404,6 +1404,30 @@ impl DocumentCore {
          }
      }
  
-+    /// [ieum] 문단 모양·스타일·머리말 서식 뮤테이터의 `rebuild_section` 꼬리.
-+    ///
-+    /// 배치 밖에서는 종전대로 구역 전체를 다시 조합하고 쪽을 나눈다. 배치 중에는 스타일
-+    /// 해석만 갱신하고, 고친 본문 문단(머리말·꼬리말 문단이면 None)의 조합과 구역의 측정·
-+    /// 쪽 나누기를 `recompose_section_at_batch_end` 처럼 `end_batch_native` 로 넘긴다.
-+    pub(crate) fn rebuild_section_at_batch_end(&mut self, sec_idx: usize, para_idx: Option<usize>) {
-+        if !self.batch_mode {
-+            self.rebuild_section(sec_idx);
-+            return;
-+        }
-+        self.rebuild_section_deferred_in_batch(sec_idx);
-+        self.recompose_section_at_batch_end(sec_idx, para_idx.as_slice());
-+    }
-+
 +    /// [ieum] 표·칸·그림·주석 뮤테이터의 `recompose_section` 꼬리.
 +    ///
 +    /// 배치 밖에서는 종전대로 구역 전체를 다시 조합한다. 배치 중에는 조합이 바뀐 문단
@@ -72,7 +59,7 @@ index 6bd99c27a..3e97767fd 100644
 +    /// 상태와 같게 하려는 것이다. 고친 문단만 다시 재면, 뒤 문단의 저장 위치가 옮겨져도 표는
 +    /// 옛 측정을 써서 그린 행 높이가 호출마다 배치한 결과와 1e-14px 단위로 달라진다.
 +    pub(crate) fn recompose_section_at_batch_end(&mut self, sec_idx: usize, paras: &[usize]) {
-+        if !self.batch_mode {
++        if !self.batch_mode || self.viewport_layout.is_some() {
 +            self.recompose_section(sec_idx);
 +            return;
 +        }
@@ -89,43 +76,7 @@ index 6bd99c27a..3e97767fd 100644
      /// 글자 서식 적용 (네이티브) — 셀 내 문단
      pub fn apply_char_format_in_cell_native(
          &mut self,
-@@ -1826,7 +1864,7 @@ impl DocumentCore {
-         }
- 
-         self.document.sections[sec_idx].raw_stream = None;
--        self.rebuild_section(sec_idx);
-+        self.rebuild_section_at_batch_end(sec_idx, Some(para_idx));
-         self.event_log.push(DocumentEvent::ParaFormatChanged {
-             section: sec_idx,
-             para: para_idx,
-@@ -1910,7 +1948,7 @@ impl DocumentCore {
-         );
- 
-         self.document.sections[sec_idx].raw_stream = None;
--        self.rebuild_section(sec_idx);
-+        self.rebuild_section_at_batch_end(sec_idx, Some(para_idx));
-         self.event_log.push(DocumentEvent::ParaFormatChanged {
-             section: sec_idx,
-             para: para_idx,
-@@ -2604,7 +2642,7 @@ impl DocumentCore {
- 
-             self.reflow_body_paragraph(sec_idx, para_idx);
-             self.document.sections[sec_idx].raw_stream = None;
--            self.rebuild_section(sec_idx);
-+            self.rebuild_section_at_batch_end(sec_idx, Some(para_idx));
-             self.event_log.push(DocumentEvent::CharFormatChanged {
-                 section: sec_idx,
-                 para: para_idx,
-@@ -2654,7 +2692,7 @@ impl DocumentCore {
- 
-         self.reflow_body_paragraph(sec_idx, para_idx);
-         self.document.sections[sec_idx].raw_stream = None;
--        self.rebuild_section(sec_idx);
-+        self.rebuild_section_at_batch_end(sec_idx, Some(para_idx));
-         self.event_log.push(DocumentEvent::ParaFormatChanged {
-             section: sec_idx,
-             para: para_idx,
-@@ -3819,3 +3857,225 @@ mod cell_reflow_width_tests {
+@@ -4313,3 +4337,225 @@ mod cell_reflow_width_tests {
          );
      }
  }
@@ -351,33 +302,11 @@ index 6bd99c27a..3e97767fd 100644
 +        );
 +    }
 +}
-diff --git a/src/document_core/commands/header_footer_ops.rs b/src/document_core/commands/header_footer_ops.rs
-index f8d7af7fc..3323a80e1 100644
---- a/src/document_core/commands/header_footer_ops.rs
-+++ b/src/document_core/commands/header_footer_ops.rs
-@@ -890,7 +890,7 @@ impl DocumentCore {
-         }
-         self.sync_master_page_edit(section_idx, apply_to);
-         self.document.sections[section_idx].raw_stream = None;
--        self.rebuild_section(section_idx);
-+        self.rebuild_section_at_batch_end(section_idx, None);
-         for (hf_para_idx, range_start, range_end) in changed_paragraphs {
-             self.event_log.push(DocumentEvent::CharFormatChanged {
-                 section: section_idx,
-@@ -1248,7 +1248,7 @@ impl DocumentCore {
- 
-         self.sync_master_page_edit(section_idx, apply_to);
-         self.document.sections[section_idx].raw_stream = None;
--        self.rebuild_section(section_idx);
-+        self.rebuild_section_at_batch_end(section_idx, None);
-         self.event_log.push(DocumentEvent::ParaFormatChanged {
-             section: section_idx,
-             para: 0,
 diff --git a/src/document_core/commands/object_ops/footnote_shape.rs b/src/document_core/commands/object_ops/footnote_shape.rs
-index e8628a674..153692da2 100644
+index 934d2320cb..5ea01ca2ef 100644
 --- a/src/document_core/commands/object_ops/footnote_shape.rs
 +++ b/src/document_core/commands/object_ops/footnote_shape.rs
-@@ -457,21 +457,30 @@ impl DocumentCore {
+@@ -479,21 +479,30 @@ impl DocumentCore {
                  // 쪽 배정 뒤 다시 센다. 지금은 모양만 맞춘다.
                  FootnoteNumbering::RestartPage => 0,
              };
@@ -419,10 +348,10 @@ index e8628a674..153692da2 100644
          }
          self.paginate_if_needed();
 diff --git a/src/document_core/commands/object_ops/note.rs b/src/document_core/commands/object_ops/note.rs
-index 4de139abf..4bd228077 100644
+index 80f29548cd..5072819c0e 100644
 --- a/src/document_core/commands/object_ops/note.rs
 +++ b/src/document_core/commands/object_ops/note.rs
-@@ -599,7 +599,7 @@ impl DocumentCore {
+@@ -606,7 +606,7 @@ impl DocumentCore {
          // 프레임 수용은 같은 저장 줄의 점유를 소비하는 pagination이 계산한다.
  
          // 리플로우 + 페이지네이션
@@ -431,7 +360,7 @@ index 4de139abf..4bd228077 100644
          self.paginate_if_needed();
          // 새 각주와 뒤 각주의 번호·모양을 구역의 각주 모양대로 맞춘다(한/글처럼 모양을 따른다).
          self.refresh_footnote_numbers(section_idx);
-@@ -735,7 +735,7 @@ impl DocumentCore {
+@@ -951,7 +951,7 @@ impl DocumentCore {
          // 대화형 편집의 관문과 같은 한 곳을 쓴다.
          self.reflow_paragraph(section_idx, para_idx);
  
@@ -440,7 +369,7 @@ index 4de139abf..4bd228077 100644
          self.paginate_if_needed();
          self.invalidate_page_tree_cache();
  
-@@ -748,6 +748,29 @@ impl DocumentCore {
+@@ -964,6 +964,29 @@ impl DocumentCore {
              para_idx, insert_idx, endnote_number
          ))
      }
@@ -471,10 +400,10 @@ index 4de139abf..4bd228077 100644
  
  #[cfg(test)]
 diff --git a/src/document_core/commands/object_ops/picture.rs b/src/document_core/commands/object_ops/picture.rs
-index 343dff567..332c7cbf1 100644
+index 779041fc98..bd8567af76 100644
 --- a/src/document_core/commands/object_ops/picture.rs
 +++ b/src/document_core/commands/object_ops/picture.rs
-@@ -662,7 +662,7 @@ impl DocumentCore {
+@@ -693,7 +693,7 @@ impl DocumentCore {
          // 리플로우
          let section = &mut self.document.sections[section_idx];
          section.raw_stream = None;
@@ -483,7 +412,7 @@ index 343dff567..332c7cbf1 100644
          self.paginate_if_needed();
          // [Task #1151 v5] page tree cache invalidate — 다른 picture/shape setter (셀 shape
          // by_path / 셀 picture by_path / header-footer picture / shape 등) 모두 호출하나
-@@ -1866,7 +1866,7 @@ impl DocumentCore {
+@@ -1918,7 +1918,7 @@ impl DocumentCore {
                      self.mark_cell_control_dirty(section_idx, para_idx, cell_path[0].0);
                  }
                  self.mark_section_dirty(section_idx);
@@ -493,10 +422,10 @@ index 343dff567..332c7cbf1 100644
                  self.invalidate_page_tree_cache();
  
 diff --git a/src/document_core/commands/object_ops/table.rs b/src/document_core/commands/object_ops/table.rs
-index 5a91bf884..cacb243be 100644
+index 09757ace1b..2baaf65061 100644
 --- a/src/document_core/commands/object_ops/table.rs
 +++ b/src/document_core/commands/object_ops/table.rs
-@@ -1794,7 +1794,7 @@ impl DocumentCore {
+@@ -1870,7 +1870,7 @@ impl DocumentCore {
              inner_control_idx,
          )?;
          section.raw_stream = None;
@@ -506,27 +435,15 @@ index 5a91bf884..cacb243be 100644
          self.invalidate_page_tree_cache();
          let outer_table_ctrl = path.first().unwrap().0;
 diff --git a/src/document_core/commands/table_ops.rs b/src/document_core/commands/table_ops.rs
-index 171a2b62e..f1684097f 100644
+index c1f889b215..482ce990b4 100644
 --- a/src/document_core/commands/table_ops.rs
 +++ b/src/document_core/commands/table_ops.rs
-@@ -1668,7 +1668,7 @@ impl DocumentCore {
-         let border_paint_undo_id =
-             self.commit_border_paint_plan((section_idx, parent_para_idx, control_idx), paint_plan);
+@@ -3804,7 +3804,7 @@ impl DocumentCore {
+         let response =
+             self.set_table_properties_edit(section_idx, parent_para_idx, control_idx, json)?;
          self.document.sections[section_idx].raw_stream = None;
 -        self.recompose_section(section_idx);
 +        self.recompose_section_at_batch_end(section_idx, &[parent_para_idx]);
          self.paginate_if_needed();
- 
-         // [#5959] self-describing 변경 기록 — TS 커맨드가 undo 때 이대로 되돌린다
-@@ -3542,7 +3542,7 @@ impl DocumentCore {
-             );
-         }
-         self.document.sections[section_idx].raw_stream = None;
--        self.recompose_section(section_idx);
-+        self.recompose_section_at_batch_end(section_idx, &[parent_para_idx]);
-         self.paginate_if_needed();
- 
-         if caption_created {
--- 
-2.52.0.windows.1
-
+         Ok(response)
+     }

@@ -3,17 +3,16 @@ From: pblsketch <239486537+pblsketch@users.noreply.github.com>
 Date: Sun, 8 Nov 2026 00:00:00 +0900
 Subject: [PATCH] Ported onto devel 7d06d5c70: applied without conflicts; no
  code changes needed.
-
 ---
- src/document_core/commands/table_ops.rs | 108 +++++++++++++-----------
- src/wasm_api.rs                         |  28 ++++++
+ src/document_core/commands/table_ops.rs | 108 +++++++++++++++++---------------
+ src/wasm_api.rs                         |  28 +++++++++
  2 files changed, 87 insertions(+), 49 deletions(-)
 
 diff --git a/src/document_core/commands/table_ops.rs b/src/document_core/commands/table_ops.rs
-index d56cfb841..e2f2a4218 100644
+index ce69bc277f..ce8b7b68e5 100644
 --- a/src/document_core/commands/table_ops.rs
 +++ b/src/document_core/commands/table_ops.rs
-@@ -4018,8 +4018,9 @@ impl DocumentCore {
+@@ -4785,8 +4785,9 @@ impl DocumentCore {
      /// 격자 재유도는 좌표로 한다 — 행마다 폭을 누적해 **경계 집합의 합집합**을 새 격자 열로
      /// 삼고, 각 칸의 `col`/`col_span` 을 제 구간이 덮는 경계 수로 다시 매긴다(세로는 대칭).
      ///
@@ -25,7 +24,7 @@ index d56cfb841..e2f2a4218 100644
      #[allow(clippy::too_many_arguments)]
      pub fn resize_table_cell_native(
          &mut self,
-@@ -4037,59 +4038,68 @@ impl DocumentCore {
+@@ -4804,59 +4805,68 @@ impl DocumentCore {
          const CELL_FLAG_JUST_RESIZED: u16 = 0x0100;
  
          let table = self.get_table_mut(section_idx, parent_para_idx, control_idx)?;
@@ -142,10 +141,10 @@ index d56cfb841..e2f2a4218 100644
          // 격자 재유도 — 경계 집합의 합집합으로 열(행)을 다시 매긴다.
          if vertical {
 diff --git a/src/wasm_api.rs b/src/wasm_api.rs
-index f8bd7be8e..179183fc8 100644
+index c0658d9a96..02f71f319b 100644
 --- a/src/wasm_api.rs
 +++ b/src/wasm_api.rs
-@@ -4224,6 +4224,34 @@ impl HwpDocument {
+@@ -5420,6 +5420,34 @@ impl HwpDocument {
          .map_err(|e| e.into())
      }
  
@@ -180,6 +179,3 @@ index f8bd7be8e..179183fc8 100644
      /// 표의 위치 오프셋(vertical_offset, horizontal_offset)을 이동한다.
      ///
      /// delta_h, delta_v: HWPUNIT 단위 이동량 (양수=오른쪽/아래, 음수=왼쪽/위)
--- 
-2.52.0.windows.1
-
