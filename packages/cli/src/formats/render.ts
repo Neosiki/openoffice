@@ -102,11 +102,12 @@ export async function renderToPngs(
         opts.only,
         opts.range,
       )
+      // an earlier image open in another program can refuse the rename (EPERM)
+      for (const f of files) renameSync(partial(f), f.path)
     } catch (err) {
       for (const f of files) rmSync(partial(f), { force: true })
       throw err
     }
-    for (const f of files) renameSync(partial(f), f.path)
     return files
   } finally {
     if (tmpPdf) rmSync(tmpPdf, { force: true })
