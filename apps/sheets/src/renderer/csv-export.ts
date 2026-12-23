@@ -3,6 +3,7 @@
 /// quoting, CRLF rows. The main process runs the loss warning + save dialog
 /// and writes UTF-8 with a BOM so Excel reopens it correctly.
 
+import { withoutFormulaPreview } from './formula-preview-suspend'
 import { MAX_CSV_EXPORT_CHARS } from '../shared/ipc-channels'
 import { settleFormulas } from './formula-settle'
 import { formulaViewSheets } from './formula-view'
@@ -86,7 +87,8 @@ export function csvFromDisplayRows(
 export function withoutFormulaView<T>(sheets: Set<string>, sheetId: string, read: () => T): T {
   const hadFormulaView = sheets.delete(sheetId)
   try {
-    return read()
+    // never the formula an open Insert Function dialog is previewing
+    return withoutFormulaPreview(read)
   } finally {
     if (hadFormulaView) sheets.add(sheetId)
   }
