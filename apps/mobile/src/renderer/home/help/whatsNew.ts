@@ -67,6 +67,20 @@ export const WHATS_NEW_ENTRIES: readonly WhatsNewEntry[] = [
     version: '1.0.7',
     itemKeys: ['homeHelpNew107IosExcel', 'homeHelpNew107Redact'],
   },
+  {
+    version: '1.0.8',
+    itemKeys: [
+      'homeHelpNew108Voice',
+      'homeHelpNew108PdfInk',
+      'homeHelpNew108Scan',
+      'homeHelpNew108PdfPages',
+      'homeHelpNew108SheetValues',
+      'homeHelpNew108Redact',
+      'homeHelpNew108Hwp',
+      'homeHelpNew108HwpSplit',
+    ],
+    androidItemKeys: ['homeHelpNew108Book'],
+  },
 ]
 
 interface ParsedVersion {

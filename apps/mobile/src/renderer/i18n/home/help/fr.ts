@@ -113,6 +113,24 @@ export const fr = {
     'Un assistant IA, désactivé au départ, qui fonctionne avec une clé API ou une connexion gratuite.',
   homeHelpNew010Mobile:
     'Partage et réception de fichiers, mode lecture pour les HWP, guide de bienvenue, gestion du stockage et écran maintenu allumé pendant la lecture.',
+  homeHelpNew108Voice:
+    'Nouveau : les notes vocales. Enregistrez une réunion ou une conversation, puis lisez qui a dit quoi. La transcription se fait sur l’appareil ; les modèles de reconnaissance vocale (environ 500 Mo) ne se téléchargent qu’une fois.',
+  homeHelpNew108PdfInk:
+    'PDF : stylo plume, stylo bille, surligneurs, gomme et lasso sont réunis dans une seule barre. Vous pouvez écrire en zoom, ajouter une marge et insérer des pages de notes.',
+  homeHelpNew108Scan:
+    'Numériser un document : les numérisations inachevées sont conservées pour que vous puissiez continuer plus tard. Après la numérisation, vous pouvez encore recadrer, changer l’ordre et choisir l’apparence.',
+  homeHelpNew108PdfPages:
+    'PDF : [Vignettes de pages] affiche de petites images des pages pour vous y déplacer.',
+  homeHelpNew108SheetValues:
+    'Excel : après la modification d’une cellule, les formules qui l’utilisent pouvaient être enregistrées avec leurs anciens résultats. C’est corrigé. Dans les grands classeurs, l’écran peut afficher les anciens résultats jusqu’à l’enregistrement.',
+  homeHelpNew108Redact:
+    'PDF : le texte d’une note placée sous une zone biffée définitivement pouvait rester dans le fichier. C’est corrigé. Si vous avez biffé une zone contenant une note, biffez à nouveau ce fichier à partir de l’original.',
+  homeHelpNew108Hwp:
+    'HWP : le texte d’un en-tête ou d’un pied de page ne se chevauche plus lorsqu’il contient une zone de texte ou un trait.',
+  homeHelpNew108HwpSplit:
+    'HWP : en fractionnant d’un coup plusieurs cellules sélectionnées d’un tableau, seules certaines l’étaient. C’est corrigé.',
+  homeHelpNew108Book:
+    'Numérisation de livre : photographiez un livre ouvert, l’application le sépare en deux pages, aplanit les pages courbées et efface les doigts.',
   homeHelpNew107IosExcel: 'iPhone et iPad : les fichiers Excel ne s’ouvraient pas. C’est corrigé.',
   homeHelpNew107Redact:
     'PDF : biffer plusieurs endroits d’une même page en une fois pouvait laisser le texte effacé dans le fichier. C’est corrigé. Biffez à nouveau ces fichiers à partir de l’original.',

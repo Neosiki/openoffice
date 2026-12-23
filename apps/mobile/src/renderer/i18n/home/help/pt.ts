@@ -113,6 +113,24 @@ export const pt = {
     'Um assistente de IA, desligado no início, que funciona com uma chave de API ou uma conexão gratuita.',
   homeHelpNew010Mobile:
     'Compartilhar e receber arquivos, modo de leitura para HWP, guia de boas-vindas, gerenciamento de armazenamento e tela ligada durante a leitura.',
+  homeHelpNew108Voice:
+    'Novidade: notas de voz. Grave uma reunião ou conversa e leia quem disse o quê. A transcrição é feita no aparelho; os modelos de fala (cerca de 500 MB) são baixados uma única vez.',
+  homeHelpNew108PdfInk:
+    'PDF: caneta-tinteiro, esferográfica, marca-textos, borracha e laço agora ficam em uma só barra. Você pode escrever ampliado, adicionar margem e inserir páginas de notas.',
+  homeHelpNew108Scan:
+    'Digitalizar documento: digitalizações inacabadas ficam guardadas para você continuar depois. Depois de digitalizar, ainda dá para recortar novamente, mudar a ordem e escolher a aparência.',
+  homeHelpNew108PdfPages:
+    'PDF: [Miniaturas de página] mostra imagens pequenas das páginas para você navegar por elas.',
+  homeHelpNew108SheetValues:
+    'Excel: depois de alterar uma célula, as fórmulas que a usam podiam ser salvas com os resultados antigos. Isso foi corrigido. Em pastas de trabalho grandes, a tela pode mostrar os resultados antigos até você salvar.',
+  homeHelpNew108Redact:
+    'PDF: o texto de uma nota sob uma área ocultada permanentemente podia permanecer no arquivo. Isso foi corrigido. Se você ocultou uma área com nota, oculte esse arquivo novamente a partir do original.',
+  homeHelpNew108Hwp:
+    'HWP: o texto do cabeçalho ou do rodapé não se sobrepõe mais quando há nele uma caixa de texto ou uma linha.',
+  homeHelpNew108HwpSplit:
+    'HWP: ao dividir de uma vez várias células selecionadas de uma tabela, só algumas eram divididas. Isso foi corrigido.',
+  homeHelpNew108Book:
+    'Digitalização de livro: fotografe um livro aberto e o aplicativo o divide em duas páginas, endireita páginas curvadas e remove os dedos.',
   homeHelpNew107IosExcel: 'iPhone e iPad: os arquivos do Excel não abriam. Isso foi corrigido.',
   homeHelpNew107Redact:
     'PDF: ao ocultar vários pontos de uma página de uma só vez, o texto apagado podia permanecer no arquivo. Isso foi corrigido. Oculte esses arquivos novamente a partir do original.',

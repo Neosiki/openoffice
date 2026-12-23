@@ -106,6 +106,24 @@ export const vi = {
   homeHelpNew010Ai: 'Trợ lý AI, tắt sẵn lúc đầu, dùng được với khóa API hoặc kết nối miễn phí.',
   homeHelpNew010Mobile:
     'Chia sẻ và nhận tệp, chế độ đọc cho HWP, hướng dẫn chào mừng, quản lý bộ nhớ, và giữ màn hình sáng khi đọc.',
+  homeHelpNew108Voice:
+    'Mới: ghi chú giọng nói. Ghi âm cuộc họp hoặc cuộc trò chuyện rồi đọc lại ai đã nói gì. Việc chuyển thành văn bản diễn ra trên thiết bị; các mô hình giọng nói (khoảng 500 MB) chỉ cần tải một lần.',
+  homeHelpNew108PdfInk:
+    'PDF: bút máy, bút bi, bút dạ quang, tẩy và dây thòng lọng nay nằm trên một thanh. Bạn có thể viết phóng to, thêm lề và chèn trang ghi chú.',
+  homeHelpNew108Scan:
+    'Quét tài liệu: bản quét dở được giữ lại để bạn làm tiếp sau. Sau khi quét, bạn vẫn có thể cắt lại, đổi thứ tự và chọn kiểu hiển thị.',
+  homeHelpNew108PdfPages:
+    'PDF: [Hình thu nhỏ trang] cho xem hình nhỏ của các trang để chuyển đến trang cần xem.',
+  homeHelpNew108SheetValues:
+    'Excel: sau khi sửa một ô, các công thức dùng ô đó có thể được lưu với kết quả cũ. Lỗi này đã được sửa. Với sổ làm việc lớn, màn hình có thể còn hiện kết quả cũ cho đến khi bạn lưu.',
+  homeHelpNew108Redact:
+    'PDF: chữ của ghi chú nằm dưới vùng đã che xóa vĩnh viễn có thể vẫn còn trong tệp. Lỗi này đã được sửa. Nếu bạn từng che xóa vùng có ghi chú, vui lòng che xóa lại tệp đó từ bản gốc.',
+  homeHelpNew108Hwp:
+    'HWP: chữ ở đầu trang hoặc chân trang không còn chồng lên nhau khi có hộp văn bản hoặc đường kẻ trong đó.',
+  homeHelpNew108HwpSplit:
+    'HWP: khi tách cùng lúc nhiều ô đã chọn trong bảng, chỉ một số ô được tách. Lỗi này đã được sửa.',
+  homeHelpNew108Book:
+    'Quét sách: chụp cuốn sách đang mở, ứng dụng sẽ tách thành hai trang, làm phẳng trang bị cong và xóa ngón tay.',
   homeHelpNew107IosExcel: 'iPhone và iPad: tệp Excel không mở được. Lỗi này đã được sửa.',
   homeHelpNew107Redact:
     'PDF: khi che xóa nhiều chỗ trên một trang cùng lúc, chữ đã xóa có thể vẫn còn trong tệp. Lỗi này đã được sửa. Vui lòng che xóa lại các tệp đó từ bản gốc.',
