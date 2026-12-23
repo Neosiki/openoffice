@@ -113,6 +113,24 @@ export const it = {
     'Un assistente IA, disattivato all’inizio, che funziona con una chiave API o una connessione gratuita.',
   homeHelpNew010Mobile:
     'Condivisione e ricezione di file, vista lettura per HWP, guida di benvenuto, gestione dell’archiviazione e schermo sempre acceso durante la lettura.',
+  homeHelpNew108Voice:
+    'Novità: le note vocali. Registra una riunione o una conversazione e leggi chi ha detto cosa. La trascrizione avviene sul dispositivo; i modelli vocali (circa 500 MB) si scaricano una sola volta.',
+  homeHelpNew108PdfInk:
+    'PDF: stilografica, penna a sfera, evidenziatori, gomma e lazo sono ora in un’unica barra. Puoi scrivere ingrandito, aggiungere un margine e inserire pagine di note.',
+  homeHelpNew108Scan:
+    'Scansiona documento: le scansioni non finite restano salvate e puoi continuarle più tardi. Dopo la scansione puoi ancora ritagliare di nuovo, cambiare l’ordine e scegliere l’aspetto.',
+  homeHelpNew108PdfPages:
+    'PDF: [Miniature pagine] mostra piccole immagini delle pagine per spostarti tra loro.',
+  homeHelpNew108SheetValues:
+    'Excel: dopo la modifica di una cella, le formule che la usano potevano essere salvate con i vecchi risultati. Il problema è risolto. Nelle cartelle di lavoro grandi lo schermo può mostrare i vecchi risultati finché non salvi.',
+  homeHelpNew108Redact:
+    'PDF: il testo di una nota sotto un’area oscurata in modo permanente poteva restare nel file. Il problema è risolto. Se hai oscurato un’area con una nota, oscura di nuovo quel file partendo dall’originale.',
+  homeHelpNew108Hwp:
+    'HWP: il testo dell’intestazione o del piè di pagina non si sovrappone più quando contiene una casella di testo o una linea.',
+  homeHelpNew108HwpSplit:
+    'HWP: dividendo insieme più celle selezionate di una tabella, se ne dividevano solo alcune. Il problema è risolto.',
+  homeHelpNew108Book:
+    'Scansione libro: fotografa un libro aperto e l’app lo divide in due pagine, spiana le pagine curve e toglie le dita.',
   homeHelpNew107IosExcel: 'iPhone e iPad: i file Excel non si aprivano. Il problema è risolto.',
   homeHelpNew107Redact:
     'PDF: oscurando più punti di una pagina in una volta, il testo cancellato poteva restare nel file. Il problema è risolto. Oscura di nuovo quei file partendo dall’originale.',

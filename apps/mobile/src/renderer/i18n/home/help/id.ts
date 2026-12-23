@@ -111,6 +111,24 @@ export const id = {
     'Asisten AI, mati pada awalnya, yang bekerja dengan kunci API atau koneksi gratis.',
   homeHelpNew010Mobile:
     'Berbagi dan menerima file, tampilan baca untuk HWP, panduan awal, pengelolaan penyimpanan, dan layar tetap menyala saat membaca.',
+  homeHelpNew108Voice:
+    'Baru: catatan suara. Rekam rapat atau percakapan, lalu baca siapa mengatakan apa. Pengubahan ke teks dilakukan di perangkat; model ucapan (sekitar 500 MB) hanya diunduh sekali.',
+  homeHelpNew108PdfInk:
+    'PDF: pena tinta, pulpen, stabilo, penghapus, dan laso kini ada dalam satu bilah. Anda bisa menulis diperbesar, menambah margin, dan menyisipkan halaman catatan.',
+  homeHelpNew108Scan:
+    'Pindai dokumen: pindaian yang belum selesai disimpan agar bisa dilanjutkan nanti. Setelah memindai, Anda masih bisa memotong ulang, mengubah urutan, dan memilih tampilan.',
+  homeHelpNew108PdfPages:
+    'PDF: [Pratinjau halaman] menampilkan gambar kecil tiap halaman untuk berpindah halaman.',
+  homeHelpNew108SheetValues:
+    'Excel: setelah sebuah sel diubah, rumus yang memakainya bisa tersimpan dengan hasil lama. Ini sudah diperbaiki. Pada buku kerja besar, layar mungkin menampilkan hasil lama sampai Anda menyimpan.',
+  homeHelpNew108Redact:
+    'PDF: teks memo di bawah area yang diredaksi permanen dapat tertinggal di dalam file. Ini sudah diperbaiki. Jika Anda pernah meredaksi area yang berisi memo, redaksi ulang file itu dari file aslinya.',
+  homeHelpNew108Hwp:
+    'HWP: teks di header atau footer tidak lagi bertumpuk jika di dalamnya ada kotak teks atau garis.',
+  homeHelpNew108HwpSplit:
+    'HWP: saat beberapa sel tabel yang dipilih dipisah sekaligus, hanya sebagian yang terpisah. Ini sudah diperbaiki.',
+  homeHelpNew108Book:
+    'Pindai buku: foto buku yang terbuka, lalu aplikasi membaginya menjadi dua halaman, meratakan halaman yang melengkung, dan menghapus jari.',
   homeHelpNew107IosExcel: 'iPhone dan iPad: file Excel tidak bisa dibuka. Ini sudah diperbaiki.',
   homeHelpNew107Redact:
     'PDF: meredaksi beberapa tempat di satu halaman sekaligus dapat menyisakan teks yang dihapus di dalam file. Ini sudah diperbaiki. Redaksi ulang file seperti itu dari file aslinya.',

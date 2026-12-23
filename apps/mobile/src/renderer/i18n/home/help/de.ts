@@ -114,6 +114,24 @@ export const de = {
     'Ein KI-Assistent, anfangs ausgeschaltet, der mit einem API-Schlüssel oder einer kostenlosen Verbindung arbeitet.',
   homeHelpNew010Mobile:
     'Dateien teilen und empfangen, Leseansicht für HWP, Einführung, Speicherverwaltung und Bildschirm bleibt beim Lesen an.',
+  homeHelpNew108Voice:
+    'Neu: Sprachnotizen. Nehmen Sie eine Besprechung oder ein Gespräch auf und lesen Sie nach, wer was gesagt hat. Das Verschriftlichen geschieht auf dem Gerät; die Sprachmodelle (etwa 500 MB) werden nur einmal geladen.',
+  homeHelpNew108PdfInk:
+    'PDF: Füller, Kugelschreiber, Textmarker, Radierer und Lasso liegen jetzt in einer Leiste. Sie können vergrößert schreiben, einen Rand hinzufügen und Notizseiten einfügen.',
+  homeHelpNew108Scan:
+    'Dokument scannen: Angefangene Scans bleiben erhalten, sodass Sie später weitermachen können. Auch nach dem Scannen lassen sich Seiten neu zuschneiden, umordnen und in der Ansicht ändern.',
+  homeHelpNew108PdfPages:
+    'PDF: Die [Seitenvorschau] zeigt kleine Bilder der Seiten, über die Sie sich durch das Dokument bewegen.',
+  homeHelpNew108SheetValues:
+    'Excel: Nach dem Ändern einer Zelle konnten Formeln, die sie verwenden, mit alten Ergebnissen gespeichert werden. Das ist behoben. In großen Arbeitsmappen zeigt der Bildschirm bis zum Speichern eventuell noch die alten Ergebnisse.',
+  homeHelpNew108Redact:
+    'PDF: Der Text einer Notiz unter einer dauerhaft geschwärzten Stelle konnte in der Datei verbleiben. Das ist behoben. Falls Sie eine Stelle mit Notiz geschwärzt haben, schwärzen Sie diese Datei bitte ausgehend vom Original erneut.',
+  homeHelpNew108Hwp:
+    'HWP: Text in Kopf- und Fußzeilen überlappt nicht mehr, wenn darin ein Textfeld oder eine Linie steht.',
+  homeHelpNew108HwpSplit:
+    'HWP: Wurden mehrere ausgewählte Tabellenzellen auf einmal geteilt, wurden nur einige davon geteilt. Das ist behoben.',
+  homeHelpNew108Book:
+    'Buchscan: Fotografieren Sie ein aufgeschlagenes Buch; die App teilt es in zwei Seiten, glättet gewölbte Seiten und entfernt Finger.',
   homeHelpNew107IosExcel:
     'iPhone und iPad: Excel-Dateien ließen sich nicht öffnen. Das ist behoben.',
   homeHelpNew107Redact:

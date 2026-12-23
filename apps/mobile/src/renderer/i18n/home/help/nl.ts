@@ -112,6 +112,24 @@ export const nl = {
     'Een AI-assistent, eerst uitgeschakeld, die werkt met een API-sleutel of een gratis verbinding.',
   homeHelpNew010Mobile:
     'Bestanden delen en ontvangen, leesweergave voor HWP, een welkomstrondleiding, opslagbeheer en het scherm aan laten tijdens het lezen.',
+  homeHelpNew108Voice:
+    'Nieuw: spraaknotities. Neem een vergadering of gesprek op en lees wie wat heeft gezegd. Het uitschrijven gebeurt op je apparaat; de spraakmodellen (ongeveer 500 MB) worden maar één keer gedownload.',
+  homeHelpNew108PdfInk:
+    'PDF: vulpen, balpen, markeerstiften, gum en lasso zitten nu in één balk. Je kunt vergroot schrijven, een marge toevoegen en notitiepagina’s invoegen.',
+  homeHelpNew108Scan:
+    'Document scannen: onvoltooide scans blijven bewaard, zodat je later verder kunt. Ook na het scannen kun je pagina’s opnieuw bijsnijden, verplaatsen en een weergave kiezen.',
+  homeHelpNew108PdfPages:
+    'PDF: [Paginaminiaturen] toont kleine afbeeldingen van de pagina’s, zodat je er snel naartoe gaat.',
+  homeHelpNew108SheetValues:
+    'Excel: na het wijzigen van een cel konden formules die deze cel gebruiken met hun oude resultaten worden opgeslagen. Dat is opgelost. In grote werkmappen kan het scherm de oude resultaten tonen totdat je opslaat.',
+  homeHelpNew108Redact:
+    'PDF: de tekst van een notitie onder een definitief weggelakt gebied kon in het bestand achterblijven. Dat is opgelost. Heb je een gebied met een notitie weggelakt, lak dat bestand dan opnieuw weg vanuit het origineel.',
+  homeHelpNew108Hwp:
+    'HWP: tekst in een kop- of voettekst overlapt niet meer als er een tekstvak of lijn in staat.',
+  homeHelpNew108HwpSplit:
+    'HWP: als je meerdere geselecteerde tabelcellen tegelijk splitste, werd maar een deel gesplitst. Dat is opgelost.',
+  homeHelpNew108Book:
+    'Boek scannen: fotografeer een opengeslagen boek en de app splitst het in twee pagina’s, maakt gebogen pagina’s vlak en haalt vingers weg.',
   homeHelpNew107IosExcel: 'iPhone en iPad: Excel-bestanden gingen niet open. Dat is opgelost.',
   homeHelpNew107Redact:
     'PDF: als meerdere plekken op één pagina tegelijk werden weggelakt, kon de gewiste tekst in het bestand achterblijven. Dat is opgelost. Lak zulke bestanden opnieuw weg vanuit het origineel.',

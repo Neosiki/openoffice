@@ -114,6 +114,24 @@ export const pl = {
     'Asystent AI, domyślnie wyłączony, który działa z kluczem API lub bezpłatnym połączeniem.',
   homeHelpNew010Mobile:
     'Udostępnianie i odbieranie plików, widok do czytania dla HWP, przewodnik powitalny, zarządzanie pamięcią i ekran, który nie gaśnie podczas czytania.',
+  homeHelpNew108Voice:
+    'Nowość: notatki głosowe. Nagraj spotkanie lub rozmowę i przeczytaj, kto co powiedział. Zapis na tekst odbywa się na urządzeniu, a modele mowy (około 500 MB) pobierają się tylko raz.',
+  homeHelpNew108PdfInk:
+    'PDF: pióro wieczne, długopis, zakreślacze, gumka i lasso są teraz na jednym pasku. Można pisać w powiększeniu, dodać margines i wstawić strony notatek.',
+  homeHelpNew108Scan:
+    'Skanowanie dokumentu: niedokończone skany są zachowywane, więc można wrócić do nich później. Po zeskanowaniu nadal można przyciąć strony ponownie, zmienić kolejność i wybrać wygląd.',
+  homeHelpNew108PdfPages:
+    'PDF: [Miniatury stron] pokazują małe obrazy stron, dzięki którym łatwo przejść do wybranej.',
+  homeHelpNew108SheetValues:
+    'Excel: po zmianie komórki formuły, które z niej korzystają, mogły zostać zapisane ze starymi wynikami. Błąd został naprawiony. W dużych skoroszytach ekran może pokazywać stare wyniki aż do zapisania.',
+  homeHelpNew108Redact:
+    'PDF: tekst notatki pod trwale zaczernionym miejscem mógł pozostać w pliku. Błąd został naprawiony. Jeśli zaczerniono miejsce z notatką, ten plik należy zredagować ponownie z oryginału.',
+  homeHelpNew108Hwp:
+    'HWP: tekst w nagłówku lub stopce nie nakłada się już, gdy jest tam pole tekstowe lub linia.',
+  homeHelpNew108HwpSplit:
+    'HWP: przy dzieleniu kilku zaznaczonych komórek tabeli naraz dzieliły się tylko niektóre. Błąd został naprawiony.',
+  homeHelpNew108Book:
+    'Skanowanie książki: po zrobieniu zdjęcia otwartej książki aplikacja dzieli ją na dwie strony, prostuje wygięte strony i usuwa palce.',
   homeHelpNew107IosExcel: 'iPhone i iPad: pliki Excel się nie otwierały. Błąd został naprawiony.',
   homeHelpNew107Redact:
     'PDF: po zaczernieniu kilku miejsc na jednej stronie naraz usunięty tekst mógł pozostać w pliku. Błąd został naprawiony. Takie pliki należy zredagować ponownie z oryginału.',

@@ -113,6 +113,24 @@ export const es = {
     'Un asistente de IA, desactivado al principio, que funciona con una clave API o una conexión gratuita.',
   homeHelpNew010Mobile:
     'Compartir y recibir archivos, vista de lectura para HWP, guía de bienvenida, gestión del almacenamiento y pantalla encendida mientras lees.',
+  homeHelpNew108Voice:
+    'Novedad: notas de voz. Graba una reunión o una conversación y lee quién dijo qué. La transcripción se hace en el dispositivo; los modelos de voz (unos 500 MB) se descargan una sola vez.',
+  homeHelpNew108PdfInk:
+    'PDF: la pluma estilográfica, el bolígrafo, los resaltadores, el borrador y el lazo están ahora en una sola barra. Puedes escribir ampliado, añadir un margen e insertar páginas de notas.',
+  homeHelpNew108Scan:
+    'Escanear documento: los escaneos sin terminar se guardan para que sigas más tarde. Después de escanear aún puedes recortar de nuevo, cambiar el orden y elegir el aspecto.',
+  homeHelpNew108PdfPages:
+    'PDF: [Miniaturas de página] muestra imágenes pequeñas de las páginas para moverte por ellas.',
+  homeHelpNew108SheetValues:
+    'Excel: tras modificar una celda, las fórmulas que la usan podían guardarse con los resultados antiguos. Ya está corregido. En libros grandes, la pantalla puede mostrar los resultados antiguos hasta que guardes.',
+  homeHelpNew108Redact:
+    'PDF: el texto de una nota situada bajo una zona censurada de forma permanente podía quedar dentro del archivo. Ya está corregido. Si censuraste una zona con una nota, vuelve a censurar ese archivo a partir del original.',
+  homeHelpNew108Hwp:
+    'HWP: el texto del encabezado o del pie de página ya no se superpone cuando hay en él un cuadro de texto o una línea.',
+  homeHelpNew108HwpSplit:
+    'HWP: al dividir a la vez varias celdas seleccionadas de una tabla, solo se dividían algunas. Ya está corregido.',
+  homeHelpNew108Book:
+    'Escaneo de libro: fotografía un libro abierto y la aplicación lo separa en dos páginas, aplana las páginas curvadas y quita los dedos.',
   homeHelpNew107IosExcel: 'iPhone y iPad: los archivos de Excel no se abrían. Ya está corregido.',
   homeHelpNew107Redact:
     'PDF: al censurar varias zonas de una página a la vez, el texto borrado podía quedar dentro del archivo. Ya está corregido. Vuelve a censurar esos archivos a partir del original.',
