@@ -67,20 +67,8 @@ describe('a press on a table in a header or footer', () => {
       [FOOTER, 3, 'FOOTER C'],
     ] as const) {
       const doc = open(TABLES)
-      // the engine's own answer cannot be written to: this is what locked the document
-      const raw = engineHit(doc, at)
-      expect(controls(raw)).toEqual([0])
-      expect(() =>
-        doc.insertTextInCell(
-          raw.sectionIndex,
-          raw.parentParaIndex,
-          raw.controlIndex,
-          raw.cellIndex,
-          raw.cellParaIndex,
-          raw.charOffset,
-          'ab',
-        ),
-      ).toThrow()
+      // the engine answers for the body alone: without the module the caret goes to a body line
+      expect(engineHit(doc, at).cellPath).toBeUndefined()
 
       const hit = press(doc, at)
       expect(controls(hit)).toEqual([control, 0])
@@ -107,8 +95,8 @@ describe('a press on a table in a header or footer', () => {
     doc.splitParagraphInHeaderFooter(0, false, 0, 0, 0)
     doc.splitParagraph(0, 0, 25)
     const made = JSON.parse(doc.createTable(0, 1, 0, 1, 1))
-    const raw = engineHit(doc, FOOTER)
-    expect([raw.parentParaIndex, raw.controlIndex]).toEqual([made.paraIdx, made.controlIdx])
+    // the footer's own number for its table is the body table's too
+    expect([made.paraIdx, made.controlIdx]).toEqual([1, 0])
     const hit = press(doc, FOOTER)
     expect(controls(hit)).toEqual([3, 0])
     const path = JSON.stringify(hit.cellPath)
@@ -117,7 +105,6 @@ describe('a press on a table in a header or footer', () => {
 
   it('goes to the last body line from empty paper, not into the footer table', () => {
     const doc = open(TABLES)
-    expect(engineHit(doc, EMPTY_PAPER).cellPath).toHaveLength(1)
     const hit = press(doc, EMPTY_PAPER)
     expect(hit.cellPath).toBeUndefined()
     expect(hit.paragraphIndex).toBe(2)
@@ -152,6 +139,33 @@ describe('a press on a table in a header or footer', () => {
         ).not.toThrow()
       }
     }
+  })
+
+  it('leaves the body to the body where a header table is drawn over the whole page', () => {
+    // a frame around the page kept in the header: its cell is under every press
+    const doc = open(TABLES)
+    const cell = { controlIndex: 2, cellIndex: 0, cellParaIndex: 0 }
+    const { height } = JSON.parse(doc.getPageInfo(0))
+    const framed = {
+      hitTestHeaderFooter: () =>
+        JSON.stringify({ hit: true, isHeader: true, sectionIndex: 0, applyTo: 0 }),
+      hitTestInHeaderFooterTarget: () =>
+        JSON.stringify({
+          hit: true,
+          sectionIndex: 0,
+          paraIndex: 0,
+          charOffset: 0,
+          parentParaIndex: 0,
+          cellPath: [cell, { controlIndex: 0, cellIndex: 0, cellParaIndex: 0 }],
+          cursorRect: { pageIndex: 0, x: 40, y: 20, height: 12 },
+        }),
+    } as unknown as HwpDocument
+    for (const at of [BODY, EMPTY_PAPER, { x: 200, y: height - 40 }]) {
+      const hit = engineHit(doc, at)
+      expect(bodyOrHeaderFooterHit(framed, 0, at.x, at.y, hit)).toBe(hit)
+    }
+    const inHeader = bodyOrHeaderFooterHit(framed, 0, 60, 24, engineHit(doc, { x: 60, y: 24 }))
+    expect(controls(inHeader)).toEqual([2, 0])
   })
 
   it('changes nothing in a document that is only pressed', () => {
