@@ -309,6 +309,36 @@ describe('slides the preview finds', () => {
     expect((window as unknown as { deckIndex: number }).deckIndex).toBe(1)
   })
 
+  it('reports the slide on show before the key that ends a presentation', async () => {
+    for (const [key, command] of [
+      ['Escape', 'escape'],
+      ['F5', 'present'],
+    ]) {
+      const { window, send, messages, slidesWhere, shown } = openPage(KEYED_DECK)
+      await slidesWhere((m) => m.count === 3)
+      // let the reports that follow the load run out: the next one is the turn's
+      await new Promise((resolve) => setTimeout(resolve, 200))
+      send({ type: 'gx:setMode', mode: 'browse' })
+      messages.length = 0
+      const press = (k: string) =>
+        window.document.body.dispatchEvent(
+          new window.KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true }),
+        )
+      press('ArrowRight')
+      // the turn is noticed at the end of the key press, as between two real ones
+      await Promise.resolve()
+      press(key)
+      expect(shown()).toEqual([1])
+      // sooner than the turn's own report would go out: the host reloads at what it knows by now
+      await new Promise((resolve) => setTimeout(resolve, 50))
+      const told = messages.filter((m) => m.type === 'gx:slides' || m.type === 'gx:keyCommand')
+      expect(told, key).toMatchObject([
+        { type: 'gx:slides', current: 1 },
+        { type: 'gx:keyCommand', command },
+      ])
+    }
+  })
+
   it('keeps the keys it hands the deck away from its own shortcuts', async () => {
     const { send, messages, slidesWhere } = openPage(KEYED_DECK)
     await slidesWhere((m) => m.count === 3)
