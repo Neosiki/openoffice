@@ -65,7 +65,8 @@ import { elementSpid } from './animation'
 import { stripStaleEmbeddedFonts } from './embedded-fonts'
 import { pruneDanglingContentTypeOverrides } from './resource-cleanup'
 import { ensureCreationId, matchesElementRef } from './identity'
-import { listMasterParts, parseMasterPart } from './master-edit'
+import { isMasterPartPath, listMasterParts, parseMasterPart, partTheme } from './master-edit'
+import { resolveColorNode } from './color'
 import type {
   Paragraph,
   TextRun,
@@ -1152,6 +1153,18 @@ export function setSlideBgGraphicsHidden(opened: OpenedPptx, slide: Slide, hidde
   else delete slide.decorations
 }
 
+/** The theme a slide's colours resolve against, with its colour map in place. */
+function slideOwnTheme(archive: PackageArchive, slidePath: string): Theme | undefined {
+  const chain = archive.resolveSlideChain(slidePath)
+  const themeXml = chain.themePath ? archive.readText(chain.themePath) : null
+  if (!themeXml) return undefined
+  const read = (path: string | undefined) =>
+    (path ? archive.readText(path) : undefined) ?? undefined
+  const theme = slideTheme(archive, slidePath, parseTheme(themeXml))
+  theme.clrMap = parseClrMap(read(chain.masterPath), read(chain.layoutPath), read(slidePath))
+  return theme
+}
+
 /** Layout/master inheritance bundle for one slide (theme + placeholder maps + part media rels). */
 function slideInheritanceCtx(archive: PackageArchive, slidePath: string) {
   const chain = archive.resolveSlideChain(slidePath)
@@ -1687,21 +1700,32 @@ export function setElementEffects(slide: Slide, elementId: string, patch: Effect
   return true
 }
 
-/**
- * A theme-linked solid fill: the slot and shade modifiers are written as a
- * schemeClr node, `color` is the resolved colour the model shows until the next read.
- */
-export interface SchemeFillPatch extends SchemeColorSpec {
-  color: string
-}
+/** A theme-linked solid fill: written as a schemeClr node, shown as the slide's theme resolves it. */
+export type SchemeFillPatch = SchemeColorSpec
 
-const RESOLVED_HEX = /^#?[0-9a-f]{6}$/i
-
-/** The resolved #RRGGBB shade a theme-linked pick must carry; refused before anything changes. */
-function assertResolvedHex(color: unknown, what: string): void {
-  if (typeof color !== 'string' || !RESOLVED_HEX.test(color)) {
-    throw new Error(`${what} needs color, the resolved #RRGGBB shade`)
-  }
+/** The #RRGGBB a theme pick shows on this slide: its slot through the colour map, then the shade. */
+export function resolveSchemePick(
+  archive: PackageArchive,
+  slide: Slide,
+  spec: SchemeColorSpec,
+): string {
+  schemeClrNodeXml(spec)
+  const theme = isMasterPartPath(slide.path)
+    ? partTheme(archive, slide.path)
+    : slideOwnTheme(archive, slide.path)
+  const mod = (v: number | undefined) => (v === undefined ? undefined : { '@_val': String(v) })
+  const hex = resolveColorNode(
+    {
+      'a:schemeClr': {
+        '@_val': spec.scheme,
+        'a:lumMod': mod(spec.lumMod),
+        'a:lumOff': mod(spec.lumOff),
+      },
+    },
+    theme,
+  )
+  if (!hex) throw new Error(`the theme of this slide has no colour for "${spec.scheme}"`)
+  return hex.slice(0, 7).toUpperCase()
 }
 
 export function isSchemeFillPatch(fill: unknown): fill is SchemeFillPatch {
@@ -1737,14 +1761,15 @@ export function setElementFill(
     if (!el || (el.type !== 'text' && el.type !== 'shape')) return false
   }
 
-  if (isSchemeFillPatch(fill)) assertResolvedHex(fill.color, 'a theme-linked fill')
   // A theme-linked pick writes a schemeClr (refused up front when the slot or a
   // modifier is out of range); every other pick writes what it always did.
   const patch: FillPatch = isSchemeFillPatch(fill) ? { schemeClrXml: schemeClrNodeXml(fill) } : fill
-  // The fill is written into the element bytes here, as for every pick; the model
-  // colour is only for display.
+  const prev = ((child ?? el) as TextElement | undefined)?.fill
+  // the written node keeps the alpha of a solid fill it replaces, so the model does too
+  const keptAlpha =
+    prev?.type === 'solid' && /^#[0-9a-f]{8}$/i.test(prev.color) ? prev.color.slice(7) : ''
   const model = isSchemeFillPatch(fill)
-    ? { type: 'solid' as const, color: fill.color.startsWith('#') ? fill.color : `#${fill.color}` }
+    ? { type: 'solid' as const, color: resolveSchemePick(opened.archive, slide, fill) + keptAlpha }
     : typeof fill === 'string'
       ? fill === 'none'
         ? { type: 'none' as const }
@@ -3368,7 +3393,7 @@ export interface ElementFontPatch {
   underline?: boolean
   /** #RRGGBB (explicit color: clears theme-link/inheritance flags) */
   color?: string
-  /** A theme-linked pick: written as a schemeClr node; `color` carries the resolved shade. */
+  /** A theme-linked pick, written as a schemeClr node; `color` must be its `resolveSchemePick` value. */
   colorScheme?: SchemeColorSpec
   /** Text highlight #RRGGBB; null removes it */
   highlight?: string | null
@@ -3379,10 +3404,11 @@ export interface ElementFontPatch {
 /** Per-run size rewrite (relative grow/shrink); undefined = the run inherits its size. */
 export type FontSizeMap = (pt: number | undefined) => number
 
-/** A theme-linked text colour needs its resolved shade and a valid slot; throws before any change. */
 function checkFontColorScheme(patch: ElementFontPatch): void {
   if (!patch.colorScheme) return
-  assertResolvedHex(patch.color, 'colorScheme')
+  if (typeof patch.color !== 'string' || !/^#?[0-9a-f]{6}$/i.test(patch.color)) {
+    throw new Error('colorScheme needs color, its resolveSchemePick value')
+  }
   schemeClrNodeXml(patch.colorScheme)
 }
 

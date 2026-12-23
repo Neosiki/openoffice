@@ -25,7 +25,6 @@ import {
   requireGradientStops,
   requireHexColor,
   requireSchemeColor,
-  requireSchemeShade,
   resolveElement,
   resolveGroup,
   resolveGroupChildId,
@@ -56,14 +55,13 @@ register({
       if (op.fill !== 'none') requireHexColor(op.fill, 'setFill', 'fill')
     } else if (isSchemeFillPatch(op.fill)) {
       requireSchemeColor(op.fill, 'setFill', 'fill')
-      requireSchemeShade((op.fill as { color?: unknown }).color, 'setFill', 'fill.color')
     } else if (typeof op.fill === 'object' && op.fill !== null) {
       const grad = op.fill as { stops?: unknown; angle?: unknown }
       requireGradientStops(grad.stops, 'setFill')
       if (grad.angle !== undefined) requireFinite(grad.angle, 'setFill', 'angle')
     } else {
       throw new GuidedError(
-        'op "setFill" needs "fill": "none", a "#RRGGBB" color, a gradient patch object, or a theme color { scheme, lumMod?, lumOff?, color }.',
+        'op "setFill" needs "fill": "none", a "#RRGGBB" color, a gradient patch object, or a theme color { scheme, lumMod?, lumOff? }.',
       )
     }
     if (op.group) {
