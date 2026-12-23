@@ -13,6 +13,7 @@ import {
   innerTableTarget,
   nestedTableAt,
   nestedTableCommand,
+  splitCellBlock,
 } from './hancom-keys.mjs'
 import { mobileClientRect } from './mobile-text-selection.mjs'
 import { coveringRange } from './table-sizes.mjs'
@@ -380,19 +381,7 @@ function runSplitCells(services, request) {
       operationType: 'splitTableCell',
       operation: (wasm) => {
         if (isMultiCell && range && tableCtx) {
-          const res = wasm.splitTableCellsInRange(
-            tableCtx.sec,
-            tableCtx.ppi,
-            tableCtx.ci,
-            range.startRow,
-            range.startCol,
-            range.endRow,
-            range.endCol,
-            nRows,
-            mCols,
-            equalHeight,
-          )
-          if (res && res.ok === false) throw new Error('failed to split cell range')
+          splitCellBlock(wasm, tableCtx, range, nRows, mCols, equalHeight)
         } else {
           const res = wasm.splitTableCellInto(
             pos.sectionIndex,

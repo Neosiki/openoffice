@@ -111,11 +111,12 @@ test.describe('sheets: tiled paste of formulas survives save', () => {
         const xml = execSync(
           `unzip -p "${join(saveDir, files[0])}" xl/worksheets/sheet1.xml`,
         ).toString()
-        // both pasted repetitions keep values and a row-shifted formula
+        // both pasted repetitions keep values and a row-shifted formula, saved
+        // with its result (#1009)
         expect(xml).toContain('<c r="A2" s="1"><v>10</v></c>')
         expect(xml).toContain('<c r="A3" s="1"><v>10</v></c>')
-        expect(xml).toMatch(/<c r="C2" s="1"><f>A2&amp;"-x"<\/f><\/c>/)
-        expect(xml).toMatch(/<c r="C3" s="1"><f>A3&amp;"-x"<\/f><\/c>/)
+        expect(xml).toContain('<c r="C2" s="1" t="str"><f>A2&amp;"-x"</f><v>10-x</v></c>')
+        expect(xml).toContain('<c r="C3" s="1" t="str"><f>A3&amp;"-x"</f><v>10-x</v></c>')
       }).toPass({ timeout: 15_000 })
     } finally {
       await closeAndSaveVideo(launched, 'sheets-paste-shared-formula-save')

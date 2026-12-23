@@ -154,6 +154,20 @@
             </uap:SupportedFileTypes>
           </uap:FileTypeAssociation>
         </uap:Extension>
+        <uap:Extension Category="windows.fileTypeAssociation">
+          <uap:FileTypeAssociation Name="ieumoffice-image">
+            <uap:DisplayName>Image</uap:DisplayName>
+            <uap:Logo>StoreAssets\FileTypes\image.png</uap:Logo>
+            <uap:SupportedFileTypes>
+              <uap:FileType>.png</uap:FileType>
+              <uap:FileType>.jpg</uap:FileType>
+              <uap:FileType>.jpeg</uap:FileType>
+              <uap:FileType>.webp</uap:FileType>
+              <uap:FileType>.gif</uap:FileType>
+              <uap:FileType>.bmp</uap:FileType>
+            </uap:SupportedFileTypes>
+          </uap:FileTypeAssociation>
+        </uap:Extension>
         <!--voice-->
         <uap:Extension Category="windows.fileTypeAssociation">
           <uap:FileTypeAssociation Name="ieumoffice-voicenote">

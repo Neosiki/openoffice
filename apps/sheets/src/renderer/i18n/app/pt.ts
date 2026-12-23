@@ -308,6 +308,8 @@ export const pt = {
   appSaveSecondCanceled:
     'A segunda fase de salvamento foi cancelada — a estrutura foi salva; Tabelas Dinâmicas/tabelas/nomes definidos ainda não foram gravados.',
   appSavedTwoPhase: 'Salvo.',
+  appSavedFormulasStale:
+    'Salvo. Algumas fórmulas não puderam ser recalculadas e mantêm os resultados anteriores; o Excel as recalcula ao abrir o arquivo.',
   appSaveSecondFailed:
     'A estrutura foi salva, mas a segunda fase (Tabelas Dinâmicas/tabelas/nomes definidos) falhou: {reason}',
   appReadyInitial: 'Pronto para um comando de IA local e determinístico.',

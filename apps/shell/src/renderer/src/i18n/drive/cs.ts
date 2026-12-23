@@ -69,7 +69,7 @@ export const cs = {
   drivePickerWorking: 'Načítání souborů…',
   driveTrainingTitle: 'Než použijete soubory z Disku s AI',
   driveTrainingBody:
-    'Google nedovoluje posílat soubory z Disku službě AI, která na nich trénuje své modely. Osobní tarify Claude, ChatGPT a Codex mohou vaše konverzace používat k trénování, pokud to nevypnete: v Claude v Nastavení → Soukromí, v ChatGPT v Nastavení → Ovládací prvky dat → „Improve the model for everyone“. Poskytovatelé s klíčem API ve výchozím stavu na datech z API netrénují. Bezplatná připojení AI soubory z Disku nikdy nedostanou.',
+    'Google nedovoluje posílat soubory z Disku službě AI, která na nich trénuje své modely. Osobní tarify Claude, ChatGPT, Codex a Antigravity mohou vaše konverzace používat k trénování, pokud to nevypnete: v Claude v Nastavení → Soukromí, v ChatGPT v Nastavení → Ovládací prvky dat → „Improve the model for everyone“, v Antigravity v Settings → Account → „Enable Telemetry“. Poskytovatelé s klíčem API ve výchozím stavu na datech z API netrénují. Bezplatná připojení AI soubory z Disku nikdy nedostanou.',
   driveTrainingAck: 'V účtech AI, které používám se soubory z Disku, je trénování modelů vypnuté',
   driveFailTraining: 'Nejdřív zaškrtněte položku o trénování modelů výše.',
 } satisfies Record<keyof typeof zh, string>

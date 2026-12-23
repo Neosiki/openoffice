@@ -359,7 +359,7 @@ export const zh = {
   piiRosterImport: '从文件导入',
   piiLimitNote: '姓名省略姓氏，或被换行拆开时，也会找到。仍可能有遗漏，创建文件前请逐处确认。',
   piiGivenName: '无姓氏',
-  piiDoubtfulNote: '有 {n} 处名字可能是普通词语，因此没有勾选。请看前后文字再选择。',
+  piiDoubtfulNote: '有 {n} 处可能不是个人信息，因此没有勾选。请看前后文字再选择。',
   piiFind: '查找',
   piiFinding: '正在查找个人信息… 文件 {fileDone}/{fileTotal} · 第 {done}/{total} 页',
   piiCancelFind: '停止查找',
@@ -420,4 +420,6 @@ export const zh = {
   piiStatusFailed: '未能查找',
   piiAddMoreFiles: '添加更多文件',
   piiNewJob: '新建任务',
+  piiOneFile: '涂黑个人信息每次只处理一个 PDF。请只添加一个文件。',
+  piiOneFileOpen: '每次只处理一个 PDF。要换其他文件，请先点击「新建任务」。',
 }

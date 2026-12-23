@@ -391,7 +391,7 @@ export const de = {
     'Namen werden auch ohne Familiennamen gefunden und wenn ein Zeilenumbruch sie trennt. Einzelne Stellen können trotzdem fehlen; sehen Sie sich jede Fundstelle an, bevor Sie die Dateien erstellen.',
   piiGivenName: 'Ohne Familiennamen',
   piiDoubtfulNote:
-    'Nicht angekreuzte Namen, die auch gewöhnliche Wörter sein können: {n}. Lesen Sie den Text davor und danach und wählen Sie aus.',
+    'Nicht angekreuzte Stellen, die vielleicht keine personenbezogenen Daten sind: {n}. Lesen Sie den Text davor und danach und wählen Sie aus.',
   piiFind: 'Suchen',
   piiFinding:
     'Personenbezogene Daten werden gesucht… Datei {fileDone}/{fileTotal} · Seite {done}/{total}',
@@ -465,4 +465,7 @@ export const de = {
   piiStatusFailed: 'Fehlgeschlagen',
   piiAddMoreFiles: 'Weitere Dateien hinzufügen',
   piiNewJob: 'Neue Aufgabe',
+  piiOneFile: 'Es wird immer nur ein PDF auf einmal geschwärzt. Fügen Sie nur eine Datei hinzu.',
+  piiOneFileOpen:
+    'Es wird immer nur ein PDF bearbeitet. Klicken Sie auf „Neue Aufgabe“, bevor Sie eine andere Datei hinzufügen.',
 } satisfies Record<keyof typeof zh, string>

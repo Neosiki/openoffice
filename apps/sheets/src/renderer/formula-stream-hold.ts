@@ -25,6 +25,7 @@ export const FORMULA_STREAM_HOLD_MS = 1000
 const FULL_RECALC_DELAY_MS = 120
 
 interface TriggerControllerInternals {
+  _waitingCommandQueue?: readonly unknown[]
   _executingDirtyData?: Record<string, unknown>
   _executionInProgressParams?: unknown
   _restartCalculation?: boolean
@@ -71,6 +72,23 @@ export function requestFullRecalcAfterStream(): void {
   if (!current) return
   current.fullRecalc = true
   current.schedule?.(FULL_RECALC_DELAY_MS)
+}
+
+/**
+ * True when no change waits for the engine: nothing in its debounce queue, no
+ * cycle under way or held back. The engine writes a cycle's results into the
+ * model before it clears the dirty ranges, so an idle engine means the grid
+ * holds the results of every edit made so far.
+ */
+export function formulaEngineIdle(runtime: UniverRuntime): boolean {
+  const state = states.get(runtime)
+  if (state && (state.fullRecalc || state.timer !== null || state.inProgress)) return false
+  const controller = runtime.univer.__getInjector().get(TriggerCalculationController) as unknown as
+    TriggerControllerInternals | undefined
+  if (!controller) return true
+  if ((controller._waitingCommandQueue?.length ?? 0) > 0) return false
+  if (controller._executionInProgressParams != null) return false
+  return !hasDirtyData(controller._executingDirtyData)
 }
 
 export function disposeFormulaStreamHold(runtime: UniverRuntime): void {

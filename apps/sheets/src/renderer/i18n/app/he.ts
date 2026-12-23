@@ -269,6 +269,8 @@ export const he = {
   appSaveSecondCanceled:
     'שלב השמירה השני בוטל — המבנה נשמר; טבלאות ציר/טבלאות/שמות מוגדרים טרם נכתבו.',
   appSavedTwoPhase: 'נשמר.',
+  appSavedFormulasStale:
+    'נשמר. חלק מהנוסחאות לא חושבו מחדש ושומרות על התוצאות הקודמות; Excel יחשב אותן מחדש בעת פתיחת הקובץ.',
   appSaveSecondFailed: 'המבנה נשמר, אך השלב השני (טבלאות ציר/טבלאות/שמות מוגדרים) נכשל: {reason}',
   appReadyInitial: 'מוכן לפקודת AI מקומית ודטרמיניסטית.',
   appAiThinking: 'ה-AI חושב…',

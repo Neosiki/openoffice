@@ -386,7 +386,7 @@ export const it = {
     'I nomi vengono trovati anche senza il cognome e quando un a capo li divide. Qualche punto può sfuggire, quindi controlla ogni risultato prima di creare i file.',
   piiGivenName: 'Senza cognome',
   piiDoubtfulNote:
-    'Nomi lasciati senza spunta perché potrebbero essere parole comuni: {n}. Leggi il testo intorno e scegli.',
+    'Punti lasciati senza spunta perché potrebbero non essere dati personali: {n}. Leggi il testo intorno e scegli.',
   piiFind: 'Cerca',
   piiFinding: 'Ricerca dei dati personali… file {fileDone}/{fileTotal} · pagina {done}/{total}',
   piiCancelFind: 'Interrompi la ricerca',
@@ -459,4 +459,7 @@ export const it = {
   piiStatusFailed: 'Non riuscito',
   piiAddMoreFiles: 'Aggiungi altri file',
   piiNewJob: 'Nuova attività',
+  piiOneFile: 'Questo strumento oscura un solo PDF alla volta. Aggiungi un solo file.',
+  piiOneFileOpen:
+    'Questo strumento lavora su un solo PDF alla volta. Premi “Nuova attività” prima di aggiungere un altro file.',
 } satisfies Record<keyof typeof zh, string>

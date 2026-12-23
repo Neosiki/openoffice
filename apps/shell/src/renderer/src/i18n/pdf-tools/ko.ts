@@ -373,7 +373,7 @@ export const ko = {
     '이름은 성을 뺀 꼴과 줄바꿈으로 나뉜 꼴까지 찾습니다. 놓치는 곳이 있을 수 있으니 만들기 전에 모두 살펴보세요.',
   piiGivenName: '성 없는 이름',
   piiDoubtfulNote:
-    '일반 낱말일 수도 있어 체크하지 않은 이름이 {n}곳 있습니다. 앞뒤 글자를 보고 고르세요.',
+    '개인정보가 아닐 수도 있어 체크하지 않은 곳이 {n}곳 있습니다. 앞뒤 글자를 보고 고르세요.',
   piiFind: '찾기',
   piiFinding: '개인정보를 찾는 중… 파일 {fileDone}/{fileTotal} · 쪽 {done}/{total}',
   piiCancelFind: '그만 찾기',
@@ -441,4 +441,6 @@ export const ko = {
   piiStatusFailed: '찾지 못함',
   piiAddMoreFiles: '파일 더 넣기',
   piiNewJob: '새 작업',
+  piiOneFile: '개인정보 가리기는 한 번에 PDF 하나만 받습니다. 하나만 넣어 주세요.',
+  piiOneFileOpen: '한 번에 PDF 하나만 다룹니다. 다른 파일은 [새 작업]을 누른 뒤 넣어 주세요.',
 } satisfies Record<keyof typeof zh, string>

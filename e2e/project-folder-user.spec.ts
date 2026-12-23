@@ -173,6 +173,10 @@ test.describe('project folder, as a first-time user', () => {
         await expect(md.getByText('안내문에 맞춰 개조식으로 정리하겠습니다.')).toBeVisible({
           timeout: 10_000,
         })
+        // a screenshot of a tab behind another one may never get its frame
+        await page
+          .locator('.tab-bar .tab-item:not(.tab-home)', { hasText: '운영 보고서 초안' })
+          .click()
         await shot(md, 'u08-md-sees-other-tab-message')
       })
 

@@ -97,6 +97,20 @@ export const zhTW = {
   homeHelpNew010Ai: 'AI 助理（預設關閉）：使用 API 金鑰或免費連線。',
   homeHelpNew010Mobile:
     '分享與接收檔案、HWP 閱讀檢視、入門導覽、儲存空間管理、閱讀時保持螢幕常亮。',
+  homeHelpNew108Voice:
+    '新增錄音筆記。錄下會議或對話後，會依說話者整理成文字。轉成文字在裝置上進行，語音辨識模型（約 500 MB）只需在第一次使用時下載一次。',
+  homeHelpNew108PdfInk:
+    'PDF：鋼筆、原子筆、螢光筆、橡皮擦與套索集中在一個工具列。可以放大書寫、加寬頁邊、插入筆記頁。',
+  homeHelpNew108Scan:
+    '文件掃描：未完成的掃描會保留，之後可以繼續拍。拍完後仍可重新裁切、調整順序、選擇外觀樣式。',
+  homeHelpNew108PdfPages: 'PDF：用 [頁面縮圖] 查看各頁的小圖並前往。',
+  homeHelpNew108SheetValues:
+    'Excel：修正了修改儲存格並儲存後，使用該儲存格的公式可能仍以舊結果存入檔案的問題。在較大的活頁簿中，儲存之前畫面上可能仍顯示舊結果。',
+  homeHelpNew108Redact:
+    'PDF：修正了永久遮蔽處的註解文字可能仍留在檔案中的問題。以前遮蔽過有註解位置的檔案，請用原始檔案重新遮蔽。',
+  homeHelpNew108Hwp: 'HWP：修正了頁首或頁尾有文字方塊或線條時文字重疊的問題。',
+  homeHelpNew108HwpSplit: 'HWP：修正了在表格中選取多個儲存格一次分割時只有部分被分割的問題。',
+  homeHelpNew108Book: '書籍掃描：拍攝攤開的書後，會分成兩頁、攤平彎曲的頁面並去除手指。',
   homeHelpNew107IosExcel: 'iPhone 與 iPad：修正了無法開啟 Excel 檔案的問題。',
   homeHelpNew107Redact:
     'PDF：修正了在同一頁一次遮蔽多處時，已刪除的文字可能仍留在檔案中的問題。以前這樣遮蔽過的檔案，請用原始檔案重新遮蔽。',

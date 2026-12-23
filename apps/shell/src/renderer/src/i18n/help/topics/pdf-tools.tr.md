@@ -25,7 +25,7 @@ Günlük PDF işleri için görev odaklı ayrı bir pencere. Sonuç her zaman ye
 ## Bilinmesi gerekenler
 
 - Bir kaynak dosyanın ya da kaydedilmemiş değişikliklerle açık bir dosyanın üzerine yazamazsınız.
-- Dosyaları doğrudan pencereye sürükleyip bırakabilirsiniz. Tek PDF araçları ayrıca birden fazla PDF’i tek çıktı klasöründe işlemek için **Toplu işlem** modunu destekler (PDF böl hariç).
+- Dosyaları doğrudan pencereye sürükleyip bırakabilirsiniz. Tek PDF araçları ayrıca birden fazla PDF’i tek çıktı klasöründe işlemek için **Toplu işlem** modunu destekler (PDF böl ve Kişisel bilgileri karart hariç).
 - Parola korumalı bir PDF eklerseniz bu görev için şifresiz bir kopyanın kilidini açmak üzere parolayı doğrudan panelde girin. Parolasını bilmediğiniz bir dosya açılamaz.
 - **Boyutu küçült** alan dağılımını (görseller, yazı tipleri, akışlar, meta veriler) gösterir; hazır düzeyler, hedef dosya boyutu, gri tonlama, web optimizasyonu ve meta veri silmeyi destekler.
 - **Sayfaları düzenle** küçük resimlerle sayfa sırasını değiştirmenize, döndürmenize, çoğaltmanıza, silmenize veya boş sayfa eklemenize ve birden fazla PDF’in sayfalarını birleştirmenize olanak tanır.
@@ -42,7 +42,7 @@ Günlük PDF işleri için görev odaklı ayrı bir pencere. Sonuç her zaman ye
 
 - Aranacak türleri ve eşleşme düzeyini seçin. Sayfa başlığı gibi etiketsiz görünen adları önce **Karartılacak adlar** listesine ekleyin.
 - Listedeki Korece adlar soyadı olmadan ve satır sonu ya da boşluklarla bölündüğünde de bulunur. 지원 veya 하늘 gibi aynı zamanda sıradan sözcük olan adlar, karar verebilmeniz için çevresindeki metinle birlikte işaretsiz gösterilir. Tek heceli bir ad tek başına aranmaz.
-- **Ara** her dosyanın her sayfasını gezer. Okunamayan bir dosya başarısız olarak kalır, diğerleri işlenmeye devam eder.
+- Araç tek seferde bir PDF ile çalışır. **Ara** dosyanın her sayfasını gezer; başka bir dosya eklemeden önce **Yeni iş** düğmesine basın.
 - Denetim tablosu sayfayı, türü, değeri ve notu gösterir. Adlar ve adresler **Denetlenmeli** olarak işaretlenir. **Değeri göster** tek bir değeri açar, **Bu değerin tümü** ise o değerin geçtiği her yeri seçer veya seçimini kaldırır.
 - Hiçbir şey kendiliğinden karartılmaz: yalnızca seçili kalanlar silinir. **Daha fazla işaretle** ile aramanın kaçırdığı bir alanın çevresine dikdörtgen çizebilirsiniz.
 - Karartılmış PDF geri alınamaz ve metin dosyası her değeri `{{성명1}}` gibi bir işaretle değiştirir. Eşleme tablosu, **Tabloyu kaydet** düğmesine basmadıkça bellekte kalır ve sonuçların yanına hiçbir zaman yazılmaz.

@@ -96,6 +96,20 @@ export const zh = {
   homeHelpNew010Ai: 'AI 助手（默认关闭）：用 API 密钥或免费连接使用。',
   homeHelpNew010Mobile:
     '分享与接收文件、HWP 阅读视图、入门引导、存储空间管理、阅读时保持屏幕常亮。',
+  homeHelpNew108Voice:
+    '新增录音笔记。录下会议或对话后，会按说话人整理成文字。转写在设备上完成，语音识别模型（约 500 MB）只需在首次使用时下载一次。',
+  homeHelpNew108PdfInk:
+    'PDF：钢笔、圆珠笔、荧光笔、橡皮擦和套索集中到一个工具栏。可以放大书写、加宽页边、插入笔记页。',
+  homeHelpNew108Scan:
+    '文档扫描：未完成的扫描会保留，之后可以继续拍。拍完后仍可重新裁剪、调整顺序、选择外观样式。',
+  homeHelpNew108PdfPages: 'PDF：用 [页面缩略图] 查看各页的小图并跳转。',
+  homeHelpNew108SheetValues:
+    'Excel：修复了修改单元格并保存后，使用该单元格的公式可能仍以旧结果存入文件的问题。在较大的工作簿中，保存之前屏幕上可能仍显示旧结果。',
+  homeHelpNew108Redact:
+    'PDF：修复了永久遮盖处的批注文字可能仍留在文件中的问题。以前遮盖过带批注位置的文件，请用原文件重新遮盖。',
+  homeHelpNew108Hwp: 'HWP：修复了页眉或页脚中有文本框或线条时文字重叠的问题。',
+  homeHelpNew108HwpSplit: 'HWP：修复了在表格中选中多个单元格一次拆分时只有部分被拆分的问题。',
+  homeHelpNew108Book: '书籍扫描：拍摄摊开的书后，会分成两页、展平弯曲的页面并去除手指。',
   homeHelpNew107IosExcel: 'iPhone 和 iPad：修复了无法打开 Excel 文件的问题。',
   homeHelpNew107Redact:
     'PDF：修复了在同一页一次遮盖多处时，已删除的文字可能仍留在文件中的问题。以前这样遮盖过的文件，请用原文件重新遮盖。',

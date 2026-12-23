@@ -25,7 +25,7 @@ De kaarten onder **In de PDF-editor** openen de gekozen PDF in een editortabblad
 ## Goed om te weten
 
 - U kunt een bronbestand of een geopend bestand met niet-opgeslagen wijzigingen niet overschrijven.
-- U kunt bestanden rechtstreeks in het venster slepen en neerzetten. Hulpmiddelen voor één PDF ondersteunen ook **Batchmodus** om meerdere PDF’s in één uitvoermap te verwerken (behalve PDF splitsen).
+- U kunt bestanden rechtstreeks in het venster slepen en neerzetten. Hulpmiddelen voor één PDF ondersteunen ook **Batchmodus** om meerdere PDF’s in één uitvoermap te verwerken (behalve PDF splitsen en Persoonsgegevens zwart maken).
 - Voegt u een met wachtwoord beveiligde PDF toe, vul het wachtwoord dan direct in om een onversleutelde kopie voor deze taak te ontgrendelen. Een bestand waarvan u het wachtwoord niet kent kan niet worden geopend.
 - **Kleiner maken** toont de ruimteverdeling (afbeeldingen, lettertypen, streams, metagegevens) en ondersteunt voorinstellingen, doelgrootte, grijstinten, weboptimalisatie en het verwijderen van metagegevens.
 - **Pagina’s ordenen** laat u pagina’s via miniaturen herschikken, draaien, dupliceren, verwijderen of lege pagina’s invoegen, en pagina’s uit meerdere PDF’s combineren.
@@ -42,7 +42,7 @@ De kaarten onder **In de PDF-editor** openen de gekozen PDF in een editortabblad
 
 - Kies de soorten en de mate van overeenkomst. Zet namen die zonder label voorkomen, zoals in een paginakop, eerst in **Namen om zwart te maken**.
 - Koreaanse namen uit de lijst worden ook zonder achternaam gevonden en wanneer een regeleinde of spaties ze splitsen. Namen die ook gewone woorden zijn, zoals 지원 of 하늘, staan niet aangevinkt in de lijst met de tekst eromheen, zodat u kunt beslissen. Een voornaam van één lettergreep wordt niet apart gezocht.
-- **Zoeken** gaat elke pagina van elk bestand langs. Een bestand dat niet gelezen kan worden blijft als mislukt staan en de andere gaan door.
+- Het hulpmiddel bewerkt één pdf tegelijk. **Zoeken** gaat elke pagina van het bestand langs; klik op **Nieuwe taak** voordat u een ander bestand toevoegt.
 - De controletabel toont pagina, soort, waarde en een opmerking. Namen en adressen zijn gemarkeerd als **Na te kijken**. **Waarde tonen** toont één waarde en **Deze waarde helemaal** vinkt elke plek met die waarde aan of uit.
 - Niets wordt vanzelf zwart gemaakt: alleen wat aangevinkt blijft, wordt verwijderd. Met **Meer markeren** sleept u een rechthoek over wat het zoeken heeft gemist.
 - Het zwartgemaakte PDF kan niet worden teruggedraaid, en het tekstbestand vervangt elke waarde door een markering zoals `{{성명1}}`. De koppeltabel blijft in het geheugen tot u op **Koppeltabel opslaan** drukt en wordt nooit naast de resultaten geschreven.

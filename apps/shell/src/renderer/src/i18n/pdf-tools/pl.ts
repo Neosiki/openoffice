@@ -383,7 +383,7 @@ export const pl = {
     'Imiona są znajdowane także bez nazwiska oraz gdy rozdziela je koniec wiersza. Coś może zostać pominięte, więc przejrzyj każde znalezisko przed utworzeniem plików.',
   piiGivenName: 'Bez nazwiska',
   piiDoubtfulNote:
-    'Imiona pozostawione bez zaznaczenia, bo mogą być zwykłymi słowami: {n}. Przeczytaj tekst wokół nich i wybierz.',
+    'Miejsca pozostawione bez zaznaczenia, bo mogą nie być danymi osobowymi: {n}. Przeczytaj tekst wokół nich i wybierz.',
   piiFind: 'Szukaj',
   piiFinding: 'Szukanie danych osobowych… plik {fileDone}/{fileTotal} · strona {done}/{total}',
   piiCancelFind: 'Zatrzymaj szukanie',
@@ -456,4 +456,7 @@ export const pl = {
   piiStatusFailed: 'Nie udało się',
   piiAddMoreFiles: 'Dodaj więcej plików',
   piiNewJob: 'Nowe zadanie',
+  piiOneFile: 'To narzędzie zaczernia dane w jednym pliku PDF naraz. Dodaj tylko jeden plik.',
+  piiOneFileOpen:
+    'To narzędzie pracuje na jednym pliku PDF naraz. Zanim dodasz inny plik, kliknij „Nowe zadanie”.',
 } satisfies Record<keyof typeof zh, string>

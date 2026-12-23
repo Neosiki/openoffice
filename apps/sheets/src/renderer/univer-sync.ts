@@ -82,6 +82,7 @@ import type {
   WorkbookFile,
   WorkbookFilterState,
   WorkbookFormulaCellsResult,
+  WorkbookRecalcResult,
   WorkbookNoteState,
   WorkbookRangeRequest,
   WorkbookRangeResult,
@@ -1508,6 +1509,17 @@ export async function loadVisibleRange(
   if (!sheet) {
     onViewportReady?.()
     return
+  }
+  // Back on a sheet whose overlay predates the last edits: its cells are
+  // loaded, so nothing below would ask for new results.
+  if (
+    !fromScroll &&
+    state.recalc?.overlay.has(sheetId) &&
+    !state.recalc.follow.has(sheetId) &&
+    !state.recalc.running &&
+    state.recalc.timer === null
+  ) {
+    queueFormulaRecalc(runtime, lazyWorkbookRef, setMessage)
   }
   // Data bounds are screen-space: structural operations shift the extent.
   const ops = state.editJournal.structuralOps.get(sheetId) ?? []
@@ -3120,7 +3132,7 @@ export function truncatedIndexRetiresEngine(state: {
 /// Formula-cell keys for one sheet, fetched once. A truncated list (>100k
 /// formulas) caches as empty — unknown coverage would recalc the wrong set;
 /// an incomplete index returns null so the next edit retries.
-async function recalcFormulaCellKeys(
+export async function recalcFormulaCellKeys(
   state: LazyWorkbookState,
   sheetId: string,
 ): Promise<ReadonlySet<number> | null> {
@@ -3132,6 +3144,8 @@ async function recalcFormulaCellKeys(
   })
   if (result.truncated) {
     state.recalc.formulaCells.set(sheetId, new Set())
+    const truncated = truncatedFormulaSheets.get(state) ?? new Set()
+    truncatedFormulaSheets.set(state, truncated.add(sheetId))
     recordCachedFormulaValues(state, sheetId, result.cells)
     if (truncatedIndexRetiresEngine(state)) state.recalc.engineOverBudget = true
     return null
@@ -3182,6 +3196,25 @@ function storeFormulaText(
   }
 }
 
+/// Sheets whose formula list came back truncated: their formula cells are
+/// cached as an empty set, which alone reads like a sheet without formulas.
+const truncatedFormulaSheets = new WeakMap<LazyWorkbookState, Set<string>>()
+
+export function formulaIndexTruncated(state: LazyWorkbookState, sheetId: string): boolean {
+  return truncatedFormulaSheets.get(state)?.has(sheetId) === true
+}
+
+/// The content edits a screen recalculation last ran with, per workbook.
+/// Journal entries are replaced, never changed, so identity tells them apart.
+const recalculatedEntries = new WeakMap<LazyWorkbookState, readonly unknown[]>()
+
+/// The value a recalculated cell holds: typed where the engine typed it.
+export function recalcCellValue(
+  cell: WorkbookRecalcResult['cells'][number],
+): string | number | boolean {
+  return cell.boolean ?? cell.number ?? cell.formatted
+}
+
 async function runFormulaRecalc(
   runtime: UniverRuntime,
   lazyWorkbookRef: { current: LazyWorkbookState | null },
@@ -3194,6 +3227,7 @@ async function runFormulaRecalc(
   const sheetId = worksheet.getSheetId()
   if (state.editJournal.sheets.added.has(sheetId)) return
   const edits: { sheetId: string; row: number; column: number; input: string }[] = []
+  const editEntries: unknown[] = []
   for (const [editSheetId, entries] of state.editJournal.cells) {
     if (isSheetRemoved(state.editJournal, editSheetId)) continue
     // A sheet added this session has no file part; formulas may reference
@@ -3208,8 +3242,19 @@ async function runFormulaRecalc(
         column: entry.column,
         input: toRecalcUserInput(entry),
       })
+      editEntries.push(entry)
     }
   }
+  // Edits made since the last run may have changed any sheet's results, not
+  // only the active one's: the others recalculate again when shown.
+  const previousEntries = recalculatedEntries.get(state) ?? []
+  if (
+    editEntries.length !== previousEntries.length ||
+    editEntries.some((entry, index) => entry !== previousEntries[index])
+  ) {
+    state.recalc.follow.clear()
+  }
+  recalculatedEntries.set(state, editEntries)
   const generation = ++state.recalc.generation
   state.recalc.running = true
   state.recalc.lastRunAt = Date.now()
@@ -3261,7 +3306,7 @@ async function runFormulaRecalc(
         continue
       }
       overlay.set(`${cell.row}:${cell.column}`, {
-        v: cell.number ?? cell.formatted,
+        v: recalcCellValue(cell),
         ...(cell.isError ? { isError: true } : {}),
       })
     }

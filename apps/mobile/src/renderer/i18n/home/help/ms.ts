@@ -113,6 +113,24 @@ export const ms = {
     'Pembantu AI, dimatikan pada mulanya, yang berfungsi dengan kunci API atau sambungan percuma.',
   homeHelpNew010Mobile:
     'Berkongsi dan menerima fail, paparan bacaan untuk HWP, panduan selamat datang, pengurusan storan, dan memastikan skrin kekal hidup semasa membaca.',
+  homeHelpNew108Voice:
+    'Baharu: nota suara. Rakam mesyuarat atau perbualan dan baca siapa berkata apa. Penukaran kepada teks dilakukan pada peranti; model pertuturan (kira-kira 500 MB) dimuat turun sekali sahaja.',
+  homeHelpNew108PdfInk:
+    'PDF: pen dakwat, pen mata bulat, penyerlah, pemadam dan laso kini berada dalam satu bar. Anda boleh menulis dengan zum, menambah jidar dan menyisipkan halaman nota.',
+  homeHelpNew108Scan:
+    'Imbas dokumen: imbasan yang belum siap disimpan supaya anda boleh menyambungnya kemudian. Selepas mengimbas, anda masih boleh memangkas semula, mengubah susunan dan memilih paparan.',
+  homeHelpNew108PdfPages:
+    'PDF: [Lakaran kenit halaman] menunjukkan gambar kecil halaman untuk anda berpindah antara halaman.',
+  homeHelpNew108SheetValues:
+    'Excel: selepas sesuatu sel diubah, formula yang menggunakannya boleh disimpan dengan hasil lama. Masalah ini telah dibaiki. Dalam buku kerja yang besar, skrin mungkin menunjukkan hasil lama sehingga anda menyimpan.',
+  homeHelpNew108Redact:
+    'PDF: teks memo di bawah kawasan yang dipadam kekal boleh tertinggal di dalam fail. Masalah ini telah dibaiki. Jika anda pernah memadam kawasan yang ada memo, sila padam semula fail itu daripada fail asal.',
+  homeHelpNew108Hwp:
+    'HWP: teks dalam pengepala atau pengaki tidak lagi bertindih apabila terdapat kotak teks atau garisan di dalamnya.',
+  homeHelpNew108HwpSplit:
+    'HWP: apabila beberapa sel jadual yang dipilih dipisah serentak, hanya sebahagian yang terpisah. Masalah ini telah dibaiki.',
+  homeHelpNew108Book:
+    'Imbas buku: ambil gambar buku yang terbuka dan aplikasi membahagikannya kepada dua halaman, meratakan halaman yang melengkung dan membuang jari.',
   homeHelpNew107IosExcel:
     'iPhone dan iPad: fail Excel tidak dapat dibuka. Masalah ini telah dibaiki.',
   homeHelpNew107Redact:

@@ -258,8 +258,11 @@ export function createOpenDocumentTools(deps: OpenDocumentsDeps): McpToolDefinit
         if (action === 'read') {
           if (!READABLE_KINDS.has(doc.kind)) {
             throw new Error(
-              `"${doc.title}" is a PDF: the pdf app is a viewer, so an open PDF has no readable ` +
-                'content through this tool',
+              doc.kind === 'image'
+                ? `"${doc.title}" is an image: open images are only listed, so it has no readable ` +
+                    'content through this tool'
+                : `"${doc.title}" is a PDF: the pdf app is a viewer, so an open PDF has no readable ` +
+                    'content through this tool',
             )
           }
           return {

@@ -111,6 +111,24 @@ export const cs = {
     'Pomocník AI, zpočátku vypnutý, který funguje s klíčem API nebo s bezplatným připojením.',
   homeHelpNew010Mobile:
     'Sdílení a přijímání souborů, zobrazení pro čtení u HWP, úvodní průvodce, správa úložiště a obrazovka, která při čtení nezhasne.',
+  homeHelpNew108Voice:
+    'Novinka: hlasové poznámky. Nahrajte schůzku nebo rozhovor a přečtěte si, kdo co řekl. Přepis probíhá v zařízení, modely řeči (asi 500 MB) se stáhnou jen jednou.',
+  homeHelpNew108PdfInk:
+    'PDF: plnicí pero, propiska, zvýrazňovače, guma a laso jsou teď v jedné liště. Můžete psát ve zvětšení, přidat okraj a vložit stránky na poznámky.',
+  homeHelpNew108Scan:
+    'Skenování dokumentu: nedokončené skeny zůstanou uložené, takže můžete pokračovat později. I po naskenování lze stránky znovu oříznout, přeuspořádat a zvolit jejich vzhled.',
+  homeHelpNew108PdfPages:
+    'PDF: [Náhledy stránek] ukazují malé obrázky stránek, mezi kterými se můžete pohybovat.',
+  homeHelpNew108SheetValues:
+    'Excel: po úpravě buňky se vzorce, které ji používají, mohly uložit se starými výsledky. Chyba je opravena. U velkých sešitů může obrazovka až do uložení ukazovat staré výsledky.',
+  homeHelpNew108Redact:
+    'PDF: text poznámky pod trvale začerněným místem mohl zůstat v souboru. Chyba je opravena. Pokud jste začernili místo s poznámkou, začerněte prosím ten soubor znovu z originálu.',
+  homeHelpNew108Hwp:
+    'HWP: text v záhlaví nebo zápatí se už nepřekrývá, když je v něm textové pole nebo čára.',
+  homeHelpNew108HwpSplit:
+    'HWP: při rozdělení více vybraných buněk tabulky najednou se rozdělily jen některé. Chyba je opravena.',
+  homeHelpNew108Book:
+    'Skenování knihy: vyfoťte otevřenou knihu a aplikace ji rozdělí na dvě stránky, narovná prohnuté stránky a odstraní prsty.',
   homeHelpNew107IosExcel: 'iPhone a iPad: soubory Excel se neotevíraly. Chyba je opravena.',
   homeHelpNew107Redact:
     'PDF: při začernění více míst na jedné stránce najednou mohl smazaný text zůstat v souboru. Chyba je opravena. Takové soubory prosím začerněte znovu z originálu.',

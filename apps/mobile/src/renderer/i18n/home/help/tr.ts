@@ -113,6 +113,24 @@ export const tr = {
     'Başta kapalı olan, API anahtarı ya da ücretsiz bir bağlantıyla çalışan bir yapay zekâ yardımcısı.',
   homeHelpNew010Mobile:
     'Dosya paylaşma ve alma, HWP için okuma görünümü, karşılama rehberi, depolama yönetimi ve okurken ekranı açık tutma.',
+  homeHelpNew108Voice:
+    'Yeni: sesli notlar. Bir toplantıyı veya konuşmayı kaydedin, kimin ne dediğini okuyun. Metne dönüştürme cihazınızda yapılır; konuşma modelleri (yaklaşık 500 MB) yalnızca bir kez indirilir.',
+  homeHelpNew108PdfInk:
+    'PDF: Dolma kalem, tükenmez kalem, vurgulayıcılar, silgi ve kement artık tek bir çubukta. Büyüterek yazabilir, kenar boşluğu ekleyebilir ve not sayfaları ekleyebilirsiniz.',
+  homeHelpNew108Scan:
+    'Belge tarama: Yarım kalan taramalar saklanır, daha sonra devam edebilirsiniz. Taradıktan sonra da yeniden kırpabilir, sırayı değiştirebilir ve görünüm seçebilirsiniz.',
+  homeHelpNew108PdfPages:
+    'PDF: [Sayfa küçük resimleri], sayfalar arasında gezinmeniz için sayfaların küçük görüntülerini gösterir.',
+  homeHelpNew108SheetValues:
+    'Excel: Bir hücre değiştirildikten sonra o hücreyi kullanan formüller eski sonuçlarıyla kaydedilebiliyordu. Bu sorun giderildi. Büyük çalışma kitaplarında ekran, siz kaydedene kadar eski sonuçları gösterebilir.',
+  homeHelpNew108Redact:
+    'PDF: Kalıcı olarak karartılan bir alanın altındaki notun metni dosyanın içinde kalabiliyordu. Bu sorun giderildi. Not bulunan bir alanı kararttıysanız o dosyayı lütfen özgün dosyadan yeniden karartın.',
+  homeHelpNew108Hwp:
+    'HWP: Üst bilgide veya alt bilgide metin kutusu ya da çizgi olduğunda metin artık üst üste binmiyor.',
+  homeHelpNew108HwpSplit:
+    'HWP: Tabloda seçilen birden çok hücre aynı anda bölündüğünde yalnızca bazıları bölünüyordu. Bu sorun giderildi.',
+  homeHelpNew108Book:
+    'Kitap tarama: Açık bir kitabın fotoğrafını çekin; uygulama onu iki sayfaya ayırır, kıvrılan sayfaları düzleştirir ve parmakları siler.',
   homeHelpNew107IosExcel: 'iPhone ve iPad: Excel dosyaları açılmıyordu. Bu sorun giderildi.',
   homeHelpNew107Redact:
     'PDF: Bir sayfada birden çok yer aynı anda karartıldığında silinen metin dosyanın içinde kalabiliyordu. Bu sorun giderildi. Bu tür dosyaları lütfen özgün dosyadan yeniden karartın.',

@@ -46,10 +46,10 @@ Reglas: la extensión se conserva automáticamente; los caracteres no permitidos
 
 ## Imprimir
 
-Archivo ▸ Imprimir (⌘P/ctrl+P) abre una ventana de impresión con vista previa en vivo en todos los editores: Docs, Sheets, Slides, PDF, Markdown, Hangul, HTML, Mind Map, Diagram y Whiteboard. Si no cambias Diseño de página y usas el diálogo del sistema, imprime igual que antes.
+Archivo ▸ Imprimir (⌘P/ctrl+P) abre una ventana de impresión con vista previa en vivo en todos los editores: Docs, Sheets, Slides, PDF, Markdown, Hangul, HTML, Mind Map, Diagram, Whiteboard y Image. Si no cambias Diseño de página y usas el diálogo del sistema, imprime igual que antes.
 
 - **Destino (impresora, PDF, imágenes)**: elige en una sola lista una impresora instalada, **Guardar como PDF**, **Guardar como imágenes** o el **Diálogo de impresión del sistema**. El guardado como imágenes admite PNG y JPG (Alta 90 %, Media 80 %, Archivo pequeño 65 %) en archivos numerados o en un ZIP único. En PDF con restricciones se desactivan PDF e imágenes, pero la impresión sigue activa.
-- **Vista previa en vivo**: los diez editores muestran una vista previa antes de imprimir o guardar. Cuando el diseño, la escala de grises, la marca de agua o los encabezados/pies cambian las caras finales, se renderizan bajo demanda con navegación, zoom y cambio al diagrama.
+- **Vista previa en vivo**: los once editores muestran una vista previa antes de imprimir o guardar. Cuando el diseño, la escala de grises, la marca de agua o los encabezados/pies cambian las caras finales, se renderizan bajo demanda con navegación, zoom y cambio al diagrama.
 - **Diseño**: elige Una página por hoja, Varias páginas por hoja (2, 4, 6, 9 o 16, con bordes opcionales), Folleto (encuadernación izquierda o derecha), Póster (columnas × filas, solapamiento, marcas de corte y etiquetas de mosaico) o Etiquetas (una página por etiqueta o repetida, celda inicial, plantillas A4 o medidas propias).
 - **Escala, orientación, caras y orden**: selecciona Tamaño real (100 %), Ajustar al papel, Reducir páginas grandes o Escala personalizada (10 %–400 %) y orientación Automática, Vertical u Horizontal. Solo impares, solo pares y orden inverso se calculan sobre las caras finales.
 - **Marca de agua, encabezados/pies, escala de grises y resolución**: añade marcas de agua de texto o imagen y 6 espacios de encabezado y pie (título, fecha, número de página o texto propio) solo para la salida, sin alterar el documento. Ajusta también escala de grises y DPI (Automático, 150, 300 o 600 dpi).

@@ -291,6 +291,8 @@ export const id = {
   appSaveSecondCanceled:
     'Fase penyimpanan kedua dibatalkan — struktur sudah tersimpan; PivotTable/tabel/nama yang ditentukan belum ditulis.',
   appSavedTwoPhase: 'Disimpan.',
+  appSavedFormulasStale:
+    'Disimpan. Beberapa rumus tidak dapat dihitung ulang dan tetap berisi hasil sebelumnya; Excel menghitungnya ulang saat file dibuka.',
   appSaveSecondFailed:
     'Struktur sudah tersimpan, tetapi fase kedua (PivotTable/tabel/nama yang ditentukan) gagal: {reason}',
   appReadyInitial: 'Siap untuk perintah AI lokal yang deterministik.',

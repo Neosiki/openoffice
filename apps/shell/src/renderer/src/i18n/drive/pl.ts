@@ -69,7 +69,7 @@ export const pl = {
   drivePickerWorking: 'Pobieranie plików…',
   driveTrainingTitle: 'Zanim użyjesz plików z Dysku z AI',
   driveTrainingBody:
-    'Google nie pozwala przekazywać plików z Dysku do usługi AI, która trenuje na nich swoje modele. Osobiste plany Claude, ChatGPT i Codex mogą używać Twoich rozmów do trenowania, jeśli tego nie wyłączysz: w Claude w Ustawienia → Prywatność, w ChatGPT w Ustawienia → Kontrola danych → „Improve the model for everyone”. Dostawcy z kluczem API domyślnie nie trenują na danych z API. Darmowe połączenia AI nigdy nie dostają plików z Dysku.',
+    'Google nie pozwala przekazywać plików z Dysku do usługi AI, która trenuje na nich swoje modele. Osobiste plany Claude, ChatGPT, Codex i Antigravity mogą używać Twoich rozmów do trenowania, jeśli tego nie wyłączysz: w Claude w Ustawienia → Prywatność, w ChatGPT w Ustawienia → Kontrola danych → „Improve the model for everyone”, w Antigravity w Settings → Account → „Enable Telemetry”. Dostawcy z kluczem API domyślnie nie trenują na danych z API. Darmowe połączenia AI nigdy nie dostają plików z Dysku.',
   driveTrainingAck:
     'Trenowanie modeli jest wyłączone na kontach AI, których używam z plikami z Dysku',
   driveFailTraining: 'Najpierw zaznacz powyżej pozycję o trenowaniu modeli.',

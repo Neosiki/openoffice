@@ -378,7 +378,7 @@ export const en = {
     'Names are also found without the surname and when a line break splits them. Some places can still be missed, so look through every hit before creating the files.',
   piiGivenName: 'No surname',
   piiDoubtfulNote:
-    '{n} names were left unticked because they may be ordinary words. Read the text around them and choose.',
+    '{n} places were left unticked because they may not be personal information. Read the text around them and choose.',
   piiFind: 'Find',
   piiFinding: 'Finding personal information… file {fileDone}/{fileTotal} · page {done}/{total}',
   piiCancelFind: 'Stop finding',
@@ -451,4 +451,7 @@ export const en = {
   piiStatusFailed: 'Failed',
   piiAddMoreFiles: 'Add more files',
   piiNewJob: 'New job',
+  piiOneFile: 'Redact personal information takes one PDF at a time. Add just one file.',
+  piiOneFileOpen:
+    'This tool works on one PDF at a time. Press “New job” before adding another file.',
 } satisfies Record<keyof typeof zh, string>

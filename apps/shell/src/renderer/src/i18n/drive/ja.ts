@@ -70,7 +70,7 @@ export const ja = {
   drivePickerWorking: 'ファイルを取得しています…',
   driveTrainingTitle: 'ドライブのファイルを AI で使う前に',
   driveTrainingBody:
-    'Google は、ドライブのファイルをモデルの学習に使う AI サービスへ送ることを認めていません。Claude、ChatGPT、Codex の個人向けプランは、オフにしない限り会話を学習に使うことがあります。Claude では 設定 → プライバシー、ChatGPT では 設定 → データコントロール → 「すべての人のためにモデルを改善する」でオフにしてください。API キーのプロバイダーは、既定では API のデータを学習に使いません。無料の AI 接続にはドライブのファイルを送りません。',
+    'Google は、ドライブのファイルをモデルの学習に使う AI サービスへ送ることを認めていません。Claude、ChatGPT、Codex、Antigravity の個人向けプランは、オフにしない限り会話を学習に使うことがあります。Claude では 設定 → プライバシー、ChatGPT では 設定 → データコントロール → 「すべての人のためにモデルを改善する」、Antigravity では Settings → Account → 「Enable Telemetry」でオフにしてください。API キーのプロバイダーは、既定では API のデータを学習に使いません。無料の AI 接続にはドライブのファイルを送りません。',
   driveTrainingAck: 'ドライブのファイルと一緒に使う AI アカウントで、モデルの学習をオフにしました',
   driveFailTraining: '先に上のモデルの学習の項目にチェックを入れてください。',
 } satisfies Record<keyof typeof zh, string>

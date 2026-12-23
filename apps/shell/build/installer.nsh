@@ -165,9 +165,9 @@
 ; Pictures are offered in "Open with" only, and left out of the capabilities below:
 ; they already have the viewer the person is used to.
 !define GENOFFICE_IMAGE_PROGID "IeumOffice.Image"
-; Uncomment with the release of the image editor (apps/image/release.json, decision 0249).
+; In step with apps/image/release.json (decisions 0249 and 0265).
 ; Uninstalling takes the entries away either way.
-; !define GENOFFICE_IMAGE_RELEASED
+!define GENOFFICE_IMAGE_RELEASED
 
 !macro GenOfficeRegisterOpenWithImage
   WriteRegStr SHELL_CONTEXT "Software\Classes\${GENOFFICE_IMAGE_PROGID}" "" "Image"
@@ -481,3 +481,263 @@ done:
   Pop $0
 FunctionEnd
 !endif
+
+; What is in the install folder goes when the app is uninstalled or updated:
+; the stock uninstaller removes the folder whole (uninstaller.nsh, RMDir /r),
+; and an update runs the uninstaller of the install that is there. A silent
+; install takes "/D=" as it is, so "/S /D=C:\" put the app at the top of a
+; drive, and its removal would take the drive's files along. Folders that others
+; share are never removed whole now, a silent install goes into a folder of its
+; own as the directory page makes sure (assistedInstaller.nsh, instFilesPre),
+; and an install that is already in such a folder is not updated, because its
+; uninstaller cannot be changed.
+
+; $R5 is 0 when ${FOLDER} is one that others share, else 1. A trailing "\" and
+; the case of letters make no difference.
+!macro GenOfficeIsUnshared FOLDER
+  Push $R2
+  Push $R3
+  Push $R4
+  Push $R6
+  StrCpy $R2 "${FOLDER}"
+  StrCpy $R3 $R2 1 -1
+  ${If} $R3 == "\"
+    StrCpy $R2 $R2 -1
+  ${EndIf}
+  ; the folder that holds the person's own: C:\Users
+  StrCpy $R4 $PROFILE
+  StrLen $R3 $R4
+  ${Do}
+    IntOp $R3 $R3 - 1
+    ${If} $R3 <= 0
+      ${ExitDo}
+    ${EndIf}
+    StrCpy $R6 $R4 1 $R3
+    ${If} $R6 == "\"
+      StrCpy $R4 $R4 $R3
+      ${ExitDo}
+    ${EndIf}
+  ${Loop}
+  StrCpy $R5 1
+  StrLen $R3 $R2
+  ; empty or a drive (C:)
+  ${If} $R3 < 4
+  ${OrIf} $R2 == $WINDIR
+  ${OrIf} $R2 == $SYSDIR
+  ${OrIf} $R2 == $PROGRAMFILES
+  ${OrIf} $R2 == $PROGRAMFILES32
+  ${OrIf} $R2 == $PROGRAMFILES64
+  ${OrIf} $R2 == $LOCALAPPDATA
+  ${OrIf} $R2 == "$LOCALAPPDATA\Programs"
+  ${OrIf} $R2 == $APPDATA
+  ${OrIf} $R2 == $PROFILE
+  ${OrIf} $R2 == $R4
+  ${OrIf} $R2 == $DESKTOP
+  ${OrIf} $R2 == $DOCUMENTS
+  ${OrIf} $R2 == $TEMP
+    StrCpy $R5 0
+  ${EndIf}
+  ; a share of the network itself (\\server\share): one "\" after the server
+  StrCpy $R3 $R2 2
+  ${If} $R3 == "\\"
+    StrCpy $R4 0
+    StrLen $R3 $R2
+    ${Do}
+      IntOp $R3 $R3 - 1
+      ${If} $R3 < 2
+        ${ExitDo}
+      ${EndIf}
+      StrCpy $R6 $R2 1 $R3
+      ${If} $R6 == "\"
+        IntOp $R4 $R4 + 1
+      ${EndIf}
+    ${Loop}
+    ${If} $R4 < 2
+      StrCpy $R5 0
+    ${EndIf}
+  ${EndIf}
+  Pop $R6
+  Pop $R4
+  Pop $R3
+  Pop $R2
+!macroend
+
+; $R5 is 1 when ${FOLDER} names the app anywhere, in any case, else 0: the rule
+; of the directory page (assistedInstaller.nsh, instFilesPre)
+!macro GenOfficeNamesApp FOLDER
+  Push $R2
+  Push $R3
+  Push $R4
+  Push $R6
+  StrCpy $R2 "${FOLDER}"
+  StrCpy $R5 0
+  StrLen $R6 "${APP_FILENAME}"
+  StrLen $R3 $R2
+  IntOp $R3 $R3 - $R6
+  ${DoWhile} $R3 >= 0
+    StrCpy $R4 $R2 $R6 $R3
+    ; StrCmp, under ==, does not look at the case
+    ${If} $R4 == "${APP_FILENAME}"
+      StrCpy $R5 1
+      ${ExitDo}
+    ${EndIf}
+    IntOp $R3 $R3 - 1
+  ${Loop}
+  Pop $R6
+  Pop $R4
+  Pop $R3
+  Pop $R2
+!macroend
+
+; $R5 is 1 when ${FOLDER} may be removed whole: it names the app and is none
+; that others share, else 0. Every folder this installer makes is such a one.
+!macro GenOfficeMayRemove FOLDER
+  Push $R0
+  Push $R1
+  ; ${FOLDER} may be $R0 itself: it is read before anything is written there
+  StrCpy $R1 "${FOLDER}"
+  !insertmacro GenOfficeIsUnshared $R1
+  StrCpy $R0 $R5
+  !insertmacro GenOfficeNamesApp $R1
+  ${If} $R0 == 0
+    StrCpy $R5 0
+  ${EndIf}
+  Pop $R1
+  Pop $R0
+!macroend
+
+!ifndef BUILD_UNINSTALLER
+  ; An install that is there is updated by running its uninstaller on its folder,
+  ; which an old uninstaller removes whole. One whose folder may not be removed
+  ; is forgotten instead: its files stay, and the new install goes into a folder
+  ; of its own below, which the new uninstaller looks after.
+  !macro GenOfficeForgetUnsafeInstall ROOT
+    ReadRegStr $R0 ${ROOT} "${INSTALL_REGISTRY_KEY}" InstallLocation
+    ReadRegStr $R1 ${ROOT} "${UNINSTALL_REGISTRY_KEY}" UninstallString
+    ${If} $R0 == ""
+    ${AndIf} $R1 != ""
+      ; the folder of "<folder>\Uninstall IeumOffice.exe" /currentuser
+      StrCpy $R0 $R1 1
+      ${If} $R0 == '"'
+        StrCpy $R0 $R1 "" 1
+        StrLen $R2 $R0
+        StrCpy $R3 0
+        ${Do}
+          ${If} $R3 >= $R2
+            ${ExitDo}
+          ${EndIf}
+          StrCpy $R4 $R0 1 $R3
+          ${If} $R4 == '"'
+            ${ExitDo}
+          ${EndIf}
+          IntOp $R3 $R3 + 1
+        ${Loop}
+        StrCpy $R0 $R0 $R3
+      ${Else}
+        StrCpy $R0 $R1
+      ${EndIf}
+      Push $R0
+      Call GetFileParent
+      Pop $R0
+    ${EndIf}
+    ${If} $R0 != ""
+      !insertmacro GenOfficeMayRemove $R0
+      ${If} $R5 == 0
+        DeleteRegValue ${ROOT} "${INSTALL_REGISTRY_KEY}" InstallLocation
+        DeleteRegValue ${ROOT} "${UNINSTALL_REGISTRY_KEY}" UninstallString
+        !ifdef UNINSTALL_REGISTRY_KEY_2
+          DeleteRegValue ${ROOT} "${UNINSTALL_REGISTRY_KEY_2}" UninstallString
+        !endif
+        ${If} $INSTDIR == $R0
+          StrCpy $INSTDIR "$R0\${APP_FILENAME}"
+        ${EndIf}
+      ${EndIf}
+    ${EndIf}
+  !macroend
+
+  !macro customInit
+    Push $R0
+    Push $R1
+    Push $R2
+    Push $R3
+    Push $R4
+    Push $R5
+    !insertmacro GenOfficeForgetUnsafeInstall HKCU
+    !insertmacro GenOfficeForgetUnsafeInstall HKLM
+    !insertmacro GenOfficeMayRemove $INSTDIR
+    ${If} $R5 == 0
+      StrCpy $R0 $INSTDIR 1 -1
+      ${If} $R0 == "\"
+        StrCpy $INSTDIR $INSTDIR -1
+      ${EndIf}
+      StrCpy $INSTDIR "$INSTDIR\${APP_FILENAME}"
+    ${EndIf}
+    ; With an install for all users, the install section reads "/D=" again
+    ; (setInstallModePerAllUsers), past what is set here: such a folder is refused.
+    ${If} ${Silent}
+    ${AndIf} $hasPerMachineInstallation == "1"
+      !insertmacro GetDParameter $R0
+      ${If} $R0 != ""
+        !insertmacro GenOfficeMayRemove $R0
+        ${If} $R5 == 0
+          MessageBox MB_OK|MB_ICONEXCLAMATION "$(uninstallFailed): $R0" /SD IDOK
+          SetErrorLevel 2
+          Quit
+        ${EndIf}
+      ${EndIf}
+    ${EndIf}
+    Pop $R5
+    Pop $R4
+    Pop $R3
+    Pop $R2
+    Pop $R1
+    Pop $R0
+  !macroend
+!endif
+
+; An uninstaller in a folder it may not remove ends before it does anything:
+; one moved to the top of a drive takes nothing, not even the registration of
+; the install it came from.
+!macro customUnInit
+  Push $R5
+  !insertmacro GenOfficeMayRemove $INSTDIR
+  ${If} $R5 == 0
+    SetErrorLevel 2
+    Quit
+  ${EndIf}
+  Pop $R5
+!macroend
+
+; The stock removal (uninstaller.nsh), but never of a folder it may not remove.
+!macro customRemoveFiles
+  Push $R5
+  !insertmacro GenOfficeMayRemove $INSTDIR
+  ${if} $R5 == 0
+    DetailPrint "Not removed, it is not the app's own: $INSTDIR"
+  ${else}
+    ${if} ${isUpdated}
+      CreateDirectory "$PLUGINSDIR\old-install"
+
+      Push ""
+      Call un.atomicRMDir
+      Pop $R0
+
+      ${if} $R0 != 0
+        DetailPrint "File is busy, aborting: $R0"
+
+        # Attempt to restore previous directory
+        Push ""
+        Call un.restoreFiles
+        Pop $R0
+
+        Abort `Can't rename "$INSTDIR" to "$PLUGINSDIR\old-install".`
+      ${endif}
+    ${endif}
+
+    # Move out of $INSTDIR so it can be removed
+    SetOutPath $TEMP
+    # Remove all files (or remaining shallow directories from the block above)
+    RMDir /r $INSTDIR
+  ${endif}
+  Pop $R5
+!macroend

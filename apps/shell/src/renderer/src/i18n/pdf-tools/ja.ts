@@ -379,7 +379,7 @@ export const ja = {
     '氏名は、姓のない形や改行で分かれた形も探します。見落としがあり得るので、作成する前に見つかった箇所をすべて確認してください。',
   piiGivenName: '姓なし',
   piiDoubtfulNote:
-    '普通の単語かもしれないためチェックを外してある名前が {n} か所あります。前後の文字を見て選んでください。',
+    '個人情報ではないかもしれないためチェックを外してある箇所が {n} か所あります。前後の文字を見て選んでください。',
   piiFind: '探す',
   piiFinding: '個人情報を探しています… ファイル {fileDone}/{fileTotal} · {done}/{total} ページ',
   piiCancelFind: '探すのをやめる',
@@ -452,4 +452,7 @@ export const ja = {
   piiStatusFailed: '探せませんでした',
   piiAddMoreFiles: 'ファイルを追加',
   piiNewJob: '新しい作業',
+  piiOneFile: '個人情報の墨消しは一度に PDF 1 つだけです。ファイルを 1 つだけ追加してください。',
+  piiOneFileOpen:
+    '一度に扱える PDF は 1 つです。別のファイルは「新しい作業」を押してから追加してください。',
 } satisfies Record<keyof typeof zh, string>

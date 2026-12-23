@@ -19,6 +19,12 @@ import { closeAndSaveVideo, launchShell, waitForPageWithUrl } from './helpers'
 const FULL_PAGE = join(__dirname, 'assets', 'hwp-full-page-table.hwp')
 const STUDIO_IFRAME = '.hwp-editor-host iframe'
 
+/**
+ * An evaluate has no timeout of its own. When one never answers, the test's timeout says nothing
+ * about where; a step's timeout, shorter than that, names the step and its line.
+ */
+const STEP = { timeout: 60_000 }
+
 interface TabsApiOnWindow {
   aiOfficeTabs: {
     list(): Promise<{ id: string; kind: string }[]>
@@ -34,6 +40,7 @@ interface StudioLike {
   }
   automation: {
     execute(id: string): unknown
+    getContext(): { isDirty: boolean }
     registerCommand(def: {
       id: string
       label: string
@@ -115,8 +122,23 @@ async function save(page: Page): Promise<void> {
   })
 }
 
+/** Whether the editor still counts the document as unsaved. */
+async function unsaved(frame: Frame): Promise<boolean> {
+  return frame.evaluate(
+    () =>
+      (window as unknown as { rhwpStudio: StudioLike }).rhwpStudio.automation.getContext().isDirty,
+  )
+}
+
 async function reopen(app: ElectronApplication, file: string): Promise<Page> {
   const shell = await shellPage(app)
+  // nobody can answer a native save prompt here: cancel it, so the check below names the open tab
+  await app.evaluate(({ dialog }) => {
+    dialog.showMessageBox = (async () => ({
+      response: 2,
+      checkboxChecked: false,
+    })) as typeof dialog.showMessageBox
+  })
   await shell.evaluate(async () => {
     const api = (window as unknown as TabsApiOnWindow).aiOfficeTabs
     const tab = (await api.list()).find((t) => t.kind === 'hwp')
@@ -151,25 +173,60 @@ test('a row added to a page-filling table saves as .hwp and opens again with the
     recordVideo: false,
   })
   try {
-    const page = await hwpPage(launched.app)
-    const frame = await studioFrame(page)
-    expect(await pageCount(frame)).toBe(1)
+    const { page, frame } = await test.step(
+      'open the document',
+      async () => {
+        const opened = await hwpPage(launched.app)
+        const studio = await studioFrame(opened)
+        expect(await pageCount(studio)).toBe(1)
+        return { page: opened, frame: studio }
+      },
+      STEP,
+    )
 
-    expect(await addRowAboveLast(frame, 45)).toMatchObject({ ok: true, rows: 46 })
-    // the last closing line goes to the next page in the editor
-    await expect.poll(() => pageCount(frame)).toBe(2)
+    await test.step(
+      'add a row',
+      async () => {
+        expect(await addRowAboveLast(frame, 45)).toMatchObject({ ok: true, rows: 46 })
+        // the last closing line goes to the next page in the editor
+        await expect.poll(() => pageCount(frame)).toBe(2)
+      },
+      STEP,
+    )
 
-    const before = await readFile(file)
-    const written = (await stat(file)).mtimeMs
-    await save(page)
-    await expect.poll(async () => (await stat(file)).mtimeMs, { timeout: 20_000 }).not.toBe(written)
-    await expect(page.locator('.hwp-notice-error')).toHaveCount(0)
-    expect(Buffer.compare(before, await readFile(file))).not.toBe(0)
+    await test.step(
+      'save',
+      async () => {
+        const before = await readFile(file)
+        const written = (await stat(file)).mtimeMs
+        await save(page)
+        await expect
+          .poll(async () => (await stat(file)).mtimeMs, { timeout: 20_000 })
+          .not.toBe(written)
+        // The file is on disk before the app takes the document for saved. Closing the tab in
+        // between asks whether to save, and the close then waits for an answer.
+        await expect.poll(() => unsaved(frame)).toBe(false)
+        await expect(page.locator('.hwp-notice-error')).toHaveCount(0)
+        expect(Buffer.compare(before, await readFile(file))).not.toBe(0)
+      },
+      STEP,
+    )
 
-    const reopened = await reopen(launched.app, file)
-    const again = await studioFrame(reopened)
-    expect(await tableRows(again)).toBe(46)
-    expect(await pageCount(again)).toBe(2)
+    const reopened = await test.step(
+      'close the tab and open the file again',
+      () => reopen(launched.app, file),
+      STEP,
+    )
+
+    await test.step(
+      'read the reopened document',
+      async () => {
+        const again = await studioFrame(reopened)
+        expect(await tableRows(again)).toBe(46)
+        expect(await pageCount(again)).toBe(2)
+      },
+      STEP,
+    )
   } finally {
     await closeAndSaveVideo(launched, 'hwp-row-insert-save')
   }

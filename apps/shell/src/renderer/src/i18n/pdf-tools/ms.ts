@@ -383,7 +383,7 @@ export const ms = {
     'Nama juga ditemui tanpa nama keluarga dan apabila dipisahkan oleh baris baharu. Sesetengah tempat mungkin terlepas, jadi semak setiap penemuan sebelum mencipta fail.',
   piiGivenName: 'Tanpa nama keluarga',
   piiDoubtfulNote:
-    '{n} nama dibiarkan tidak bertanda kerana mungkin perkataan biasa. Baca teks di sekelilingnya dan pilih.',
+    '{n} tempat dibiarkan tidak bertanda kerana mungkin bukan data peribadi. Baca teks di sekelilingnya dan pilih.',
   piiFind: 'Cari',
   piiFinding: 'Mencari data peribadi… fail {fileDone}/{fileTotal} · halaman {done}/{total}',
   piiCancelFind: 'Hentikan carian',
@@ -456,4 +456,7 @@ export const ms = {
   piiStatusFailed: 'Gagal',
   piiAddMoreFiles: 'Tambah fail',
   piiNewJob: 'Kerja baharu',
+  piiOneFile: 'Alat ini hanya menerima satu PDF pada satu masa. Tambah satu fail sahaja.',
+  piiOneFileOpen:
+    'Alat ini mengendalikan satu PDF pada satu masa. Tekan “Kerja baharu” sebelum menambah fail lain.',
 } satisfies Record<keyof typeof zh, string>

@@ -30,6 +30,11 @@ export interface PiiSpan {
   value: string
   /** Optional safe demographic hint (e.g. "1980년대·남" for RRN) that reveals no exact PII. */
   hint?: string
+  /**
+   * May well be something else (a document number after the name of a bank). A review leaves it
+   * to the person; the vault hides it all the same, since a marker can be turned back.
+   */
+  doubtful?: boolean
 }
 
 export interface DetectPiiOptions {
@@ -128,8 +133,45 @@ const CARD_RE = /(?<!\d)(?:\d{4}[-\s]\d{4}[-\s]\d{4}[-\s]\d{3,4})(?!\d)/g
 const BIZNO_RE = /(?<!\d)\d{3}-\d{2}-\d{5}(?!\d)/g
 const PHONE_RE = /(?<!\d)(?:01[016789]|02|0[3-6][1-5]|070)\s*[-.)]\s*\d{3,4}\s*[-.]\s*\d{4}(?!\d)/g
 const EMAIL_RE = /\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b/g
-const ACCOUNT_CONTEXT_RE =
-  /(?:계좌(?:번호)?|입금\s*계좌|예금\s*계좌|국민|신한|우리|하나|농협|기업|카카오뱅크|토스뱅크|새마을금고|우체국)\s*[:：|]?\s*(\d{2,6}-\d{2,6}-\d{2,7}(?:-\d{1,3})?)/g
+// Bank accounts have no checksum, so only the words before a number tell one. After the label
+// `계좌(번호)` it is an account whatever bank stands between the two; right after the name of a
+// bank alone it may be something else, which `readBankNumber` weighs.
+const ACCOUNT_NUMBER = String.raw`(\d{2,6}-\d{2,6}-\d{2,9}(?:-\d{1,6})?)(?!-?\d)`
+const ACCOUNT_GAP = String.raw`[\s:：|/,·()[\]]*`
+/** Everyday words that are short names of banks too. */
+const BANK_WORDS = '국민|신한|우리|하나|기업'
+const BANK_NAME = String.raw`[가-힣]{0,10}(?:은행|뱅크|금고|농협|수협|신협|우체국)|(?<![가-힣])(?:${BANK_WORDS})`
+const LABELLED_ACCOUNT_RE = new RegExp(
+  String.raw`계\s*좌(?:\s*번\s*호)?${ACCOUNT_GAP}(?:(?:[A-Za-z]{2,4}\s?)?(?:${BANK_NAME})${ACCOUNT_GAP})?${ACCOUNT_NUMBER}`,
+  'g',
+)
+const BANK_NUMBER_RE = new RegExp(`(${BANK_NAME})${ACCOUNT_GAP}${ACCOUNT_NUMBER}`, 'g')
+const KNOWN_BANK_RE = new RegExp(
+  `^(?:${BANK_WORDS})$|(?:농협|수협|신협|금고|우체국)$|` +
+    '(?:국민|신한|우리|하나|기업|농협|수협|산업|제일|씨티|아이엠|대구|부산|경남|광주|전북|제주)은행$|' +
+    '(?:카카오|토스|케이)뱅크$',
+)
+const NUMBER_LABEL_RE =
+  /(?:문서|접수|관리|계약|주문|승인|사건|고객|제품|등록|일련|법인)\s*번\s*호\s*[:：|]?\s*$/
+const DATE_RE = /^(?:19|20)?\d{2}-(?:0?[1-9]|1[0-2])-(?:0?[1-9]|[12]\d|3[01])$/
+const PHONE_LIKE_RE = /^0(?:2|[1-7]\d|80|50\d)-\d{3,4}-\d{4}$/
+
+/** What a hyphenated number right after the name of a bank, with no label, is taken for. */
+function readBankNumber(before: string, bank: string, number: string): 'sure' | 'doubtful' | null {
+  if (NUMBER_LABEL_RE.test(before) || LOOKALIKE_CONTEXT_RE.test(before)) return null
+  if (PHONE_LIKE_RE.test(number)) return null
+  const digits = digitsOnly(number).length
+  const looksNumberedByYear = /^(?:19|20)\d{2}-/.test(number)
+  const looksLikeBizNo = /^\d{3}-\d{2}-\d{5}$/.test(number)
+  // accounts in Korea have 10 to 16 digits
+  return KNOWN_BANK_RE.test(bank) &&
+    digits >= 10 &&
+    digits <= 16 &&
+    !looksNumberedByYear &&
+    !looksLikeBizNo
+    ? 'sure'
+    : 'doubtful'
+}
 
 // Label-adjacent values: `성명: 김민수`, `성명 | 김민수` (table row formatting from read_document/read_table)
 const NAME_LABEL_RE =
@@ -225,16 +267,26 @@ export function detectKoreanPii(text: string, options: DetectPiiOptions = {}): P
     })
   }
 
-  // 5. Bank account in financial context
-  for (const m of text.matchAll(ACCOUNT_CONTEXT_RE)) {
+  // 5. Bank account: after its label, then after the name of a bank alone
+  for (const m of text.matchAll(LABELLED_ACCOUNT_RE)) {
     const num = m[1]
-    if (!num) continue
-    const start = (m.index ?? 0) + m[0].lastIndexOf(num)
+    if (!num || DATE_RE.test(num)) continue
+    const end = (m.index ?? 0) + m[0].length
+    addNonOverlapping(spans, { kind: 'account', start: end - num.length, end, value: num })
+  }
+  for (const m of text.matchAll(BANK_NUMBER_RE)) {
+    const [whole, bank, num] = m
+    if (!bank || !num || DATE_RE.test(num)) continue
+    const from = m.index ?? 0
+    const reading = readBankNumber(text.slice(Math.max(0, from - 24), from), bank, num)
+    if (!reading) continue
+    const end = from + whole.length
     addNonOverlapping(spans, {
       kind: 'account',
-      start,
-      end: start + num.length,
+      start: end - num.length,
+      end,
       value: num,
+      ...(reading === 'doubtful' ? { doubtful: true } : {}),
     })
   }
 

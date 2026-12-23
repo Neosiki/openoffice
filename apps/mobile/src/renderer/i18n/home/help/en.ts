@@ -107,6 +107,24 @@ export const en = {
   homeHelpNew010Ai: 'An AI helper, off at first, that works with an API key or a free connection.',
   homeHelpNew010Mobile:
     'Sharing and receiving files, reading view for HWP, a welcome guide, storage management, and keeping the screen on while you read.',
+  homeHelpNew108Voice:
+    'New: voice notes. Record a meeting or a conversation and read who said what. The writing down happens on your device; the speech models (about 500 MB) are downloaded once.',
+  homeHelpNew108PdfInk:
+    'PDF: fountain pen, ballpoint, highlighters, eraser and lasso are now in one bar. You can write zoomed in, add a margin and insert note pages.',
+  homeHelpNew108Scan:
+    'Document scan: unfinished scans are kept so you can go on later. After scanning you can still re-crop, reorder and choose a look for the pages.',
+  homeHelpNew108PdfPages:
+    'PDF: [Page thumbnails] shows small pictures of the pages, so you can move around by sight.',
+  homeHelpNew108SheetValues:
+    'Excel: after an edit, the formulas that use the edited cell could be saved with their old results. This is fixed. In large workbooks the screen may show the old results until you save.',
+  homeHelpNew108Redact:
+    'PDF: the text of a note under a permanently redacted area could stay inside the file. This is fixed. If you redacted an area with a note, please redact that file again from the original.',
+  homeHelpNew108Hwp:
+    'HWP: text in a header or footer no longer overlaps when there is a text box or a line in it.',
+  homeHelpNew108HwpSplit:
+    'HWP: when you split several selected table cells at once, only some of them were split. This is fixed.',
+  homeHelpNew108Book:
+    'Book scan: take a photo of an open book and the app splits it into two pages, flattens curved pages and removes fingers.',
   homeHelpNew107IosExcel: 'iPhone and iPad: Excel files did not open. This is fixed.',
   homeHelpNew107Redact:
     'PDF: redacting several places on one page at once could leave the erased text inside the file. This is fixed. Please redact such files again from the original.',

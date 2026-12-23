@@ -257,6 +257,8 @@ export const zhTW = {
     '樞紐分析表/表格與新增工作表 + 列欄變更沒辦法一次儲存——先儲存一次結構，再新增樞紐分析表/表格。',
   appSaveSecondCanceled: '第二段儲存被取消——結構已儲存，樞紐分析表/表格/已定義名稱尚未寫入。',
   appSavedTwoPhase: '已儲存。',
+  appSavedFormulasStale:
+    '已儲存。部分公式未能重新計算，仍保留先前的結果；用 Excel 開啟時會重新計算。',
   appSaveSecondFailed: '結構已儲存，但第二段（樞紐分析表/表格/已定義名稱）失敗：{reason}',
   appReadyInitial: '就緒——可使用本機確定性 AI 命令。',
   appAiThinking: 'AI 思考中…',

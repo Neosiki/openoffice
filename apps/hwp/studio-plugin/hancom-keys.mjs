@@ -2285,7 +2285,8 @@ const CELL_BLOCK_KEYS = {
 
 /**
  * Whether a shortcut acts on every cell of a block when the block stays selected: the
- * character and paragraph formats, styles and their dialogs, and the block calculations.
+ * character and paragraph formats, styles and their dialogs, the block calculations, and
+ * deleting the block's rows or columns.
  * The studio closes the block on any other key first, so these would reach one cell only.
  */
 export function keepsCellBlock(id) {
@@ -2294,6 +2295,8 @@ export function keepsCellBlock(id) {
   return (
     id.startsWith('ieum:style-') ||
     id === 'ieum:normal-shape' ||
+    // Alt+Delete asks for rows or columns, and the block says which
+    id === 'table:delete-row-col' ||
     id === 'table:block-sum' ||
     id === 'table:block-avg' ||
     id === 'table:block-product'
@@ -2738,8 +2741,10 @@ export function hancomCellBlockKey(ih, e, shortcutOf = () => null) {
       return true
     }
   }
-  const id = shortcutOf(e)
-  if (!keepsCellBlock(id) || !ih.dispatcher) return false
+  // Ctrl+Backspace takes the block's rows, as it takes the caret's row outside a block
+  const deletesRows = e.key === 'Backspace' && e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey
+  const id = deletesRows ? 'table:delete-row' : shortcutOf(e)
+  if (!(deletesRows || keepsCellBlock(id)) || !ih.dispatcher) return false
   e.preventDefault()
   if (ih.dispatcher.isEnabled?.(id)) ih.dispatcher.dispatch(id)
   return true
@@ -4024,6 +4029,184 @@ export function insertRowBelow(services) {
     return false
   }
   return result?.ok === true
+}
+
+/**
+ * The rows (axis 'row') or columns ('col') a cell block takes, first to last: every line with a
+ * cell the block holds (`excluded`, "row,col" keys, are the cells Ctrl+click took out of it), and
+ * past the last one the lines that are nothing but the block's own merged cells there. A line
+ * with a cell of its own beside a merged one is not selected, so it is not taken.
+ */
+export function cellBlockLines(boxes, range, axis, excluded = new Set()) {
+  const rows = axis === 'row'
+  const [first, last] = rows ? [range.startRow, range.endRow] : [range.startCol, range.endCol]
+  const [from, to] = rows ? [range.startCol, range.endCol] : [range.startRow, range.endRow]
+  const at = (line, cross) => {
+    const [row, col] = rows ? [line, cross] : [cross, line]
+    return boxes.find(
+      (box) =>
+        row >= box.row &&
+        row < box.row + Math.max(1, box.rowSpan || 1) &&
+        col >= box.col &&
+        col < box.col + Math.max(1, box.colSpan || 1),
+    )
+  }
+  const crosses = Array.from({ length: to - from + 1 }, (_, i) => from + i)
+  const held = (box) => !excluded.has(`${box.row},${box.col}`)
+  const lines = []
+  for (let line = first; line <= last; line += 1) {
+    const cells = crosses.map((cross) => at(line, cross))
+    if (cells.some((box) => !box || held(box))) lines.push(line)
+  }
+  // one cell alone keeps what the command does at the caret: its first line
+  if (first === last && from === to) return lines
+  const startOf = (box) => (rows ? box.row : box.col)
+  for (let line = last + 1; ; line += 1) {
+    const cells = crosses.map((cross) => at(line, cross))
+    if (!cells.every((box) => box && startOf(box) <= last && held(box))) return lines
+    lines.push(line)
+  }
+}
+
+/** `pos` moved to the start of the cell at a row and column, or at the table's end before them. */
+function caretAtCell(wasm, at, pos, row, col) {
+  const dims = wasm.getTableDimensions(at.sec, at.ppi, at.ci)
+  const r = Math.min(row, dims.rowCount - 1)
+  const c = Math.min(col, dims.colCount - 1)
+  const hit = wasm
+    .getTableCellBboxes(at.sec, at.ppi, at.ci)
+    .find(
+      (box) =>
+        r >= box.row &&
+        r < box.row + Math.max(1, box.rowSpan || 1) &&
+        c >= box.col &&
+        c < box.col + Math.max(1, box.colSpan || 1),
+    )
+  const cellIndex = hit?.cellIdx ?? 0
+  const last = (pos.cellPath?.length ?? 0) - 1
+  return {
+    ...pos,
+    // the place on the page belongs to the cell the caret was in
+    cursorRect: undefined,
+    paragraphIndex: 0,
+    charOffset: 0,
+    cellIndex,
+    cellParaIndex: 0,
+    cellPath: pos.cellPath?.map((step, index) =>
+      index === last ? { ...step, cellIndex, cellParaIndex: 0 } : { ...step },
+    ),
+  }
+}
+
+/** Runs table edits with one page layout at the end instead of one for each. */
+const inBatch = (wasm, run) =>
+  typeof wasm.runInBatch === 'function' ? wasm.runInBatch(run) : run()
+
+/**
+ * 줄/칸 지우기 with a cell block: every row (axis 'row') or column ('col') of the block goes, from
+ * the last so the ones before keep their numbers, as one undo step that brings the block back.
+ * The studio's commands looked at the caret alone and deleted one line (issue #1036). A block
+ * over all of them is told and left alone: a table keeps its last line, and deleting the table
+ * is a command of its own. False without a block, where the studio's command takes the caret's
+ * line. A table inside a cell comes with the services that reach it (nestedTableCommand).
+ */
+export function deleteCellBlockLines(services, axis) {
+  const ih = services?.getInputHandler?.()
+  const cursor = ih?.cursor
+  if (!cursor?.isInCellSelectionMode?.() || cursor.isProtectedCellSelectionMode?.()) return false
+  const context = cursor.getCellTableContext?.()
+  const range = cursor.getSelectedCellRange?.()
+  if (!context || !range) return false
+  if (outsideScope(services.wasm, context.cellPath)) return true
+  const { sec, ppi, ci } = context
+  const rows = axis === 'row'
+  let lines
+  let total
+  try {
+    const dims = services.wasm.getTableDimensions(sec, ppi, ci)
+    total = rows ? dims.rowCount : dims.colCount
+    const boxes = services.wasm.getTableCellBboxes(sec, ppi, ci)
+    lines = cellBlockLines(boxes, range, axis, cursor.getExcludedCells?.())
+  } catch (err) {
+    console.warn('[hancom-keys] deleteCellBlockLines failed:', err)
+    return true
+  }
+  if (lines.length === 0) return true
+  if (lines.length >= total) {
+    tellUser(allLinesMessage(rows))
+    return true
+  }
+  const pos = ih.getCursorPosition()
+  const selection = cursor.captureCellSelection?.() ?? null
+  try {
+    ih.executeOperation({
+      kind: 'snapshot',
+      operationType: rows ? 'deleteTableRow' : 'deleteTableColumn',
+      operation: (wasm) => {
+        inBatch(wasm, () => {
+          for (const line of [...lines].reverse()) {
+            const result = rows
+              ? wasm.deleteTableRow(sec, ppi, ci, line)
+              : wasm.deleteTableColumn(sec, ppi, ci, line)
+            if (!result?.ok) throw new Error(`failed to delete ${axis} ${line}`)
+          }
+        })
+        return caretAtCell(wasm, context, pos, range.startRow, range.startCol)
+      },
+      selectionBefore: selection ? { mode: 'cellBlock', state: selection } : null,
+    })
+  } catch (err) {
+    console.warn('[hancom-keys] deleteCellBlockLines failed:', err)
+    return true
+  }
+  ih.exitCellSelectionMode?.()
+  return true
+}
+
+function allLinesMessage(rows) {
+  if (koreanUi) {
+    return `표의 ${rows ? '줄' : '칸'}을 모두 골랐습니다. 표를 통째로 지우려면 "표 지우기"를 쓰세요.`
+  }
+  return `Every ${rows ? 'row' : 'column'} of the table is selected. To remove the table, use Delete Table.`
+}
+
+/**
+ * 셀 나누기 of a cell block: each cell of `range` into `nRows` × `mCols`. The engine's
+ * splitTableCellsInRange goes column by column from the right, and the first column it splits
+ * into rows moves the rows below, so for the other columns it looked at the wrong rows and only
+ * the rightmost one came out whole (issue #1036). Within one row nothing moves, so the columns
+ * are split over the block first and then the rows one at a time, from the last.
+ */
+export function splitCellBlock(wasm, at, range, nRows, mCols, equalHeight) {
+  const { sec, ppi, ci } = at
+  const split = (startRow, endRow, endCol, down, across) => {
+    const result = wasm.splitTableCellsInRange(
+      sec,
+      ppi,
+      ci,
+      startRow,
+      range.startCol,
+      endRow,
+      endCol,
+      down,
+      across,
+      equalHeight,
+    )
+    if (result?.ok === false) throw new Error('failed to split the cell block')
+  }
+  if (nRows === 1 || range.startRow === range.endRow) {
+    split(range.startRow, range.endRow, range.endCol, nRows, mCols)
+    return
+  }
+  inBatch(wasm, () => {
+    let { endCol } = range
+    if (mCols > 1) {
+      const before = wasm.getTableDimensions(sec, ppi, ci).colCount
+      split(range.startRow, range.endRow, endCol, 1, mCols)
+      endCol += wasm.getTableDimensions(sec, ppi, ci).colCount - before
+    }
+    for (let row = range.endRow; row >= range.startRow; row -= 1) split(row, row, endCol, nRows, 1)
+  })
 }
 
 /**

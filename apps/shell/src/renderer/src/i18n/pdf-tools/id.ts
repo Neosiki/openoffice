@@ -383,7 +383,7 @@ export const id = {
     'Nama juga ditemukan tanpa nama keluarga dan saat terpotong pergantian baris. Beberapa tempat masih bisa terlewat, jadi periksa setiap temuan sebelum membuat berkas.',
   piiGivenName: 'Tanpa nama keluarga',
   piiDoubtfulNote:
-    '{n} nama dibiarkan tidak dicentang karena mungkin kata biasa. Baca teks di sekitarnya lalu pilih.',
+    '{n} tempat dibiarkan tidak dicentang karena mungkin bukan data pribadi. Baca teks di sekitarnya lalu pilih.',
   piiFind: 'Cari',
   piiFinding: 'Mencari data pribadi… berkas {fileDone}/{fileTotal} · halaman {done}/{total}',
   piiCancelFind: 'Hentikan pencarian',
@@ -456,4 +456,7 @@ export const id = {
   piiStatusFailed: 'Gagal',
   piiAddMoreFiles: 'Tambah berkas',
   piiNewJob: 'Pekerjaan baru',
+  piiOneFile: 'Alat ini hanya menerima satu PDF setiap kali. Tambahkan satu berkas saja.',
+  piiOneFileOpen:
+    'Alat ini mengerjakan satu PDF setiap kali. Tekan “Pekerjaan baru” sebelum menambahkan berkas lain.',
 } satisfies Record<keyof typeof zh, string>

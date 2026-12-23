@@ -389,7 +389,7 @@ export const nl = {
     'Namen worden ook zonder achternaam gevonden en wanneer een regeleinde ze splitst. Er kan iets gemist worden, dus loop elke vondst na voordat u de bestanden maakt.',
   piiGivenName: 'Zonder achternaam',
   piiDoubtfulNote:
-    'Namen die niet zijn aangevinkt omdat het gewone woorden kunnen zijn: {n}. Lees de tekst eromheen en kies.',
+    'Plaatsen die niet zijn aangevinkt omdat het misschien geen persoonsgegevens zijn: {n}. Lees de tekst eromheen en kies.',
   piiFind: 'Zoeken',
   piiFinding: 'Persoonsgegevens zoeken… bestand {fileDone}/{fileTotal} · pagina {done}/{total}',
   piiCancelFind: 'Zoeken stoppen',
@@ -462,4 +462,7 @@ export const nl = {
   piiStatusFailed: 'Mislukt',
   piiAddMoreFiles: 'Meer bestanden toevoegen',
   piiNewJob: 'Nieuwe taak',
+  piiOneFile: 'Dit hulpmiddel bewerkt één pdf tegelijk. Voeg maar één bestand toe.',
+  piiOneFileOpen:
+    'Dit hulpmiddel bewerkt één pdf tegelijk. Klik op ‘Nieuwe taak’ voordat u een ander bestand toevoegt.',
 } satisfies Record<keyof typeof zh, string>

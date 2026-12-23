@@ -44,6 +44,21 @@ describe('voice notes in the Android project', () => {
     expect(manifest).toContain('android.permission.FOREGROUND_SERVICE_DATA_SYNC')
   })
 
+  it('puts up the notification of writing down and fetching only at its pace', () => {
+    const at = 'src/main/java/com/ieumoffice/mobile/plugin/voice'
+    const service = read(ANDROID, at, 'VoiceHearService.kt')
+    // Android drops more than about five a second, and the bar stood still on a fast Wi‑Fi.
+    expect(service.match(/\.show\(/g)).toHaveLength(1)
+    expect(service).toMatch(
+      /show = \{ notices\?\.let \{ it\.show\(it\.ongoing\(JSONObject\(shown\)\)\) \} \}/,
+    )
+    expect(service).toMatch(/shown = now\s+pace\.changed\(\)/)
+    // How it ended is told apart from it, at once.
+    expect(service).toContain('notices?.ended(line.getString("why")')
+    const apart = read(ANDROID, at, 'NoticePace.kt').match(/APART_MS = ([\d_]+)L/)![1]
+    expect(Number(apart.replaceAll('_', ''))).toBeGreaterThanOrEqual(1000)
+  })
+
   it('puts a test sound in the microphone’s place in debug builds only', () => {
     const at = 'java/com/ieumoffice/mobile/plugin/voice/TestSound.kt'
     expect(read(ANDROID, 'src/release', at)).not.toMatch(/File\(|test-sound/)

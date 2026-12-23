@@ -378,7 +378,7 @@ export const vi = {
     'Tên cũng được tìm thấy khi không có họ và khi bị ngắt dòng chia đôi. Vẫn có thể bỏ sót, nên hãy xem từng chỗ trước khi tạo tệp.',
   piiGivenName: 'Không có họ',
   piiDoubtfulNote:
-    'Có {n} tên chưa được đánh dấu vì có thể là từ thông thường. Hãy đọc phần chữ xung quanh rồi chọn.',
+    'Có {n} chỗ chưa được đánh dấu vì có thể không phải thông tin cá nhân. Hãy đọc phần chữ xung quanh rồi chọn.',
   piiFind: 'Tìm',
   piiFinding: 'Đang tìm thông tin cá nhân… tệp {fileDone}/{fileTotal} · trang {done}/{total}',
   piiCancelFind: 'Dừng tìm',
@@ -447,4 +447,7 @@ export const vi = {
   piiStatusFailed: 'Không tìm được',
   piiAddMoreFiles: 'Thêm tệp',
   piiNewJob: 'Việc mới',
+  piiOneFile: 'Công cụ này chỉ nhận một PDF mỗi lần. Hãy thêm một tệp thôi.',
+  piiOneFileOpen:
+    'Công cụ này chỉ xử lý một PDF mỗi lần. Hãy nhấn “Việc mới” trước khi thêm tệp khác.',
 } satisfies Record<keyof typeof zh, string>

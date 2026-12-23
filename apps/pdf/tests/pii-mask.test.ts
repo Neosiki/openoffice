@@ -253,6 +253,21 @@ describe('findPii — detection kinds', () => {
     expect(valuesOf(candidates)).toEqual([PHONE])
   })
 
+  it('finds an account behind the name of its bank, and leaves an unsure one unticked', async () => {
+    const bytes = await koreanPage([
+      '계좌번호 국민은행 000-1200-345601',
+      '입금계좌 농협 000-1200-345602',
+      '우리은행 2026-1234-5678',
+      '하나은행 2026-12-23 방문',
+    ])
+    const accounts = (await find(bytes)).candidates.filter((c) => c.kind === 'account')
+    expect(accounts.map((c) => [c.value, c.weak, c.doubtful ?? false])).toEqual([
+      ['000-1200-345601', false, false],
+      ['000-1200-345602', false, false],
+      ['2026-1234-5678', true, true],
+    ])
+  })
+
   it('does not report the standard example values', async () => {
     const bytes = await koreanPage(['○○○ 000-0000', '홍길동', '성명: 홍길동'])
     const { candidates } = await find(bytes)
