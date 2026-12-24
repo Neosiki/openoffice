@@ -76,7 +76,12 @@ export function stripLegacyFencedDivs(body: string): string {
     const fence = /^(`{3,}|~{3,})/.exec(line.trimStart())
     if (codeFence) {
       out.push(line)
-      if (fence && fence[1][0] === codeFence[0] && fence[1].length >= codeFence.length) {
+      if (
+        fence &&
+        fence[1][0] === codeFence[0] &&
+        fence[1].length >= codeFence.length &&
+        line.trimStart().slice(fence[1].length).trim() === ''
+      ) {
         codeFence = null
       }
       continue
