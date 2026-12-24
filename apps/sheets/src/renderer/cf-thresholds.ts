@@ -282,7 +282,7 @@ export function evaluateArithmetic(expression: string): number | null {
       position += 1
       return value
     }
-    const match = /^\d+(?:\.\d+)?(?:[eE][+-]?\d+)?/.exec(source.slice(position))
+    const match = /^(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?/.exec(source.slice(position))
     if (!match) return Number.NaN
     position += match[0].length
     return Number(match[0])
