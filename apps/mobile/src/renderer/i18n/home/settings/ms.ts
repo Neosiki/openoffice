@@ -48,6 +48,7 @@ export const ms = {
   homeUpdateLatest: 'Anda menggunakan versi terkini.',
   homeUpdateUnknown: 'Tidak dapat menyemak versi baharu sekarang.',
   homeUpdateStartFailed: 'Tidak dapat membuka kedai.',
+  homeUpdateAfterRecording: 'Anda boleh mengemas kini selepas rakaman tamat.',
   homeRecentReceived: 'Fail diterima',
   homeSetStorageReceived: 'Salinan fail diterima',
   homeSetStorageClearReceived: 'Kosongkan salinan fail diterima',

@@ -47,6 +47,7 @@ export const cs = {
   homeUpdateLatest: 'Máte nejnovější verzi.',
   homeUpdateUnknown: 'Novou verzi teď nelze zkontrolovat.',
   homeUpdateStartFailed: 'Obchod se nepodařilo otevřít.',
+  homeUpdateAfterRecording: 'Aktualizovat můžete po skončení nahrávání.',
   homeRecentReceived: 'Přijatý soubor',
   homeSetStorageReceived: 'Kopie přijatých souborů',
   homeSetStorageClearReceived: 'Vymazat kopie přijatých souborů',

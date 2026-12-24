@@ -47,6 +47,7 @@ export const pl = {
   homeUpdateLatest: 'Masz najnowszą wersję.',
   homeUpdateUnknown: 'Nie można teraz sprawdzić nowej wersji.',
   homeUpdateStartFailed: 'Nie udało się otworzyć sklepu.',
+  homeUpdateAfterRecording: 'Aktualizację można uruchomić po zakończeniu nagrywania.',
   homeRecentReceived: 'Odebrany plik',
   homeSetStorageReceived: 'Kopie odebranych plików',
   homeSetStorageClearReceived: 'Wyczyść kopie odebranych plików',

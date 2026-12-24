@@ -48,6 +48,7 @@ export const pt = {
   homeUpdateLatest: 'Você está na versão mais recente.',
   homeUpdateUnknown: 'Não é possível verificar novas versões agora.',
   homeUpdateStartFailed: 'Não foi possível abrir a loja.',
+  homeUpdateAfterRecording: 'Você poderá atualizar quando a gravação terminar.',
   homeRecentReceived: 'Arquivo recebido',
   homeSetStorageReceived: 'Cópias de arquivos recebidos',
   homeSetStorageClearReceived: 'Limpar cópias de arquivos recebidos',

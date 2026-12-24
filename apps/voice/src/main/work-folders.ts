@@ -243,6 +243,10 @@ export class WorkFolders implements Folders {
     return session?.state === 'finished' ? (session.durationMs ?? null) : null
   }
 
+  readSession(name: string): Promise<string | null> {
+    return readText(this.file(name, 'session.json'))
+  }
+
   /**
    * Deletes a folder with its sound because the person said so: [Discard] after a
    * recording, or [Delete] in the list of unsaved recordings.

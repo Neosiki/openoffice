@@ -7,7 +7,7 @@
  */
 import { createHash } from 'node:crypto'
 import { createReadStream } from 'node:fs'
-import { mkdir, open, rename, rm, stat, type FileHandle } from 'node:fs/promises'
+import { mkdir, open, rename, rm, stat, statfs, type FileHandle } from 'node:fs/promises'
 import { join } from 'node:path'
 import { SpeechError } from './error'
 import { SPEECH_MODELS, type SpeechModel } from './models'
@@ -34,6 +34,19 @@ const sizeOf = (path: string): Promise<number> =>
     () => -1,
   )
 
+/**
+ * Left free beside a model. A recording may be going on, and one that finds the
+ * disk full ends.
+ */
+const ROOM_TO_SPARE = 500 * 1024 * 1024
+
+const roomOn = (dir: string): Promise<number> =>
+  statfs(dir).then(
+    ({ bavail, bsize }) => bavail * bsize,
+    // Not every disk tells. Writing finds out.
+    () => Infinity,
+  )
+
 const REMOVE = { force: true, maxRetries: 10, retryDelay: 100 }
 
 export class ModelStore {
@@ -49,6 +62,7 @@ export class ModelStore {
     private readonly older: readonly string[],
     private readonly fetch: Fetch,
     private readonly known: readonly SpeechModel[] = SPEECH_MODELS,
+    private readonly room: (dir: string) => Promise<number> = roomOn,
   ) {}
 
   /** The file of a model, or null when it is not there. */
@@ -98,7 +112,7 @@ export class ModelStore {
       if (alike.length === 0) throw new SpeechError('wrong-file', 'this is not one of the models')
       const copy = join(this.dir, PICKED)
       try {
-        await mkdir(this.dir, { recursive: true })
+        await this.needRoom(size)
         const hash = createHash('sha256')
         const out = await open(copy, 'w')
         let have = 0
@@ -135,6 +149,14 @@ export class ModelStore {
       download?.stop.abort(new DOMException('The models are deleted', 'AbortError'))
       await download?.done.catch(() => {})
       for (const file of this.filesOf(model)) await rm(file, REMOVE)
+    }
+  }
+
+  /** Makes the folder, and refuses what would leave the disk nearly full. */
+  private async needRoom(bytes: number): Promise<void> {
+    await mkdir(this.dir, { recursive: true })
+    if (bytes > 0 && (await this.room(this.dir)) < bytes + ROOM_TO_SPARE) {
+      throw new SpeechError('no-space', 'there is too little room for a model')
     }
   }
 
@@ -210,6 +232,7 @@ export class ModelStore {
           await rename(join(dir, `${model.file}.part`), part).catch(() => {})
         }
       }
+      await this.needRoom(model.bytes - Math.max(0, await sizeOf(part)))
       const places = [model.url, model.mirror].filter((url) => url !== '')
       for (const [i, url] of places.entries()) {
         try {

@@ -177,6 +177,17 @@ describe('recording', () => {
 })
 
 describe('what becomes of a recording', () => {
+  it('stays with Back as with [Later]: only the question closes, and it is written down', async () => {
+    await openApp()
+    await recorded()
+    await until(() => byId('voice-settle-later'))
+    const back = (window as unknown as Record<string, () => boolean>).__ieumSystemBack!
+    await act(async () => void back())
+    await until(() => phone.hearing)
+    expect(byId('editor-header')).not.toBeNull()
+    expect(byId('voice-home-unsaved')).toBeNull()
+  })
+
   it('stays with [Later], also when the app is begun anew', async () => {
     await openApp()
     await recorded()

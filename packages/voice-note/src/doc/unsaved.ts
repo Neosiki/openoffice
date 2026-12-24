@@ -22,8 +22,37 @@ export interface UnsavedRecording {
   addedTo: string | null
   /** Some of its sound could not be read. It is in no note, and kept as it is. */
   unread: boolean
+  /** Why its last recording ended when nobody ended it. Null: a person did, or it is not known. */
+  ended: RecordingEnd | null
   /** The name of the audio file it was made of, without its extension. Null: it was recorded. */
   name: string | null
+}
+
+/**
+ * `disk`: there was no room left. `app-absent`: the app did not come back in time.
+ * `system`: the device was shut down or the person signed out. `broken`: the
+ * recorder itself was cut off, and what it had was put in order later.
+ */
+export type RecordingEnd = 'disk' | 'app-absent' | 'system' | 'broken'
+
+const ENDS: Readonly<Record<string, RecordingEnd>> = {
+  disk: 'disk',
+  'app-absent': 'app-absent',
+  system: 'system',
+  recovered: 'broken',
+}
+
+/** @param session the text of `session.json` */
+export function endOf(session: string | null): RecordingEnd | null {
+  try {
+    const { finishReason } = JSON.parse(session ?? '{}') as { finishReason?: unknown }
+    return typeof finishReason === 'string' &&
+      Object.prototype.hasOwnProperty.call(ENDS, finishReason)
+      ? ENDS[finishReason]!
+      : null
+  } catch {
+    return null
+  }
 }
 
 /**
@@ -81,6 +110,7 @@ export class UnsavedRecordings {
         parts: group.length,
         addedTo: note.base && 'path' in note.base ? this.host.files.nameOf(note.base.path) : null,
         unread: group.some(({ note }) => note.unread === true),
+        ended: durationMs === null ? null : await this.endOfLast(group),
         name: note.audio?.[0]?.originalName?.replace(/\.[^.]*$/, '') || null,
       })
     }
@@ -122,6 +152,13 @@ export class UnsavedRecordings {
     return groups(await this.host.folders.list()).filter(
       (group) => !group.some(({ name }) => this.host.isLive(name)),
     )
+  }
+
+  /** Asked after its length: one that was cut off has its reason only once it was put in order. */
+  private async endOfLast(group: readonly WorkFolder[]): Promise<RecordingEnd | null> {
+    const last = group[group.length - 1]!
+    if (last.note.kind === 'import') return null
+    return endOf(await this.host.folders.readSession(last.name).catch(() => null))
   }
 
   private async lengthOfAll(group: readonly WorkFolder[]): Promise<number | null> {

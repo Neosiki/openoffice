@@ -46,6 +46,7 @@ export const en = {
   homeUpdateLatest: 'You have the latest version.',
   homeUpdateUnknown: 'Can’t check for a new version right now.',
   homeUpdateStartFailed: 'Couldn’t open the store.',
+  homeUpdateAfterRecording: 'You can update once the recording is over.',
   homeRecentReceived: 'Received file',
   homeSetStorageReceived: 'Received file copies',
   homeSetStorageClearReceived: 'Clear received file copies',

@@ -48,6 +48,7 @@ export const ru = {
   homeUpdateLatest: 'У вас последняя версия.',
   homeUpdateUnknown: 'Сейчас не удаётся проверить новую версию.',
   homeUpdateStartFailed: 'Не удалось открыть магазин.',
+  homeUpdateAfterRecording: 'Обновить можно после окончания записи.',
   homeRecentReceived: 'Полученный файл',
   homeSetStorageReceived: 'Копии полученных файлов',
   homeSetStorageClearReceived: 'Удалить копии полученных файлов',

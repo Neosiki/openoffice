@@ -178,6 +178,10 @@ export class PhoneFolders implements Folders {
     return (await this.look(name))?.finishedMs ?? null
   }
 
+  readSession(name: string): Promise<string | null> {
+    return this.bridge.readFolder(name, 'session.json')
+  }
+
   async discard(name: string): Promise<void> {
     await this.bridge.removeFolder(name, 'folder')
   }

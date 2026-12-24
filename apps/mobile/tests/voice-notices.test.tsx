@@ -175,6 +175,9 @@ describe('a notice of the recorder', () => {
     await turn('visible')
     await settle(1_300)
     expect(toast()).toBe('')
+    // Whoever missed it finds it at the recording.
+    await until(() => byId('voice-home-unsaved'))
+    expect(byId('voice-home-unsaved')!.textContent).toContain(DISK_FULL)
   })
 
   it('says at once why a recording ended, and not while the next one runs', async () => {

@@ -46,6 +46,7 @@ export const he = {
   homeUpdateLatest: 'יש לך את הגרסה העדכנית.',
   homeUpdateUnknown: 'אי אפשר לבדוק כרגע אם יש גרסה חדשה.',
   homeUpdateStartFailed: 'לא ניתן לפתוח את החנות.',
+  homeUpdateAfterRecording: 'אפשר לעדכן אחרי שההקלטה מסתיימת.',
   homeRecentReceived: 'קובץ שהתקבל',
   homeSetStorageReceived: 'עותקים של קבצים שהתקבלו',
   homeSetStorageClearReceived: 'ניקוי עותקים של קבצים שהתקבלו',

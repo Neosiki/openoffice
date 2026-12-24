@@ -51,8 +51,22 @@ describe('Help > check for a new version', () => {
     expect(toast.message).toBe('새 버전(1.0.1)이 나왔습니다.')
     expect(toast.action.label).toBe('업데이트')
     toast.action.onPress()
-    await Promise.resolve()
-    expect(invoke).toHaveBeenCalledWith('mobile_app_update_start', undefined)
+    await vi.waitFor(() =>
+      expect(invoke).toHaveBeenCalledWith('mobile_app_update_start', undefined),
+    )
+  })
+
+  it('does not start it while a recording runs, which it would end', async () => {
+    const { client: c, invoke } = client((command) => {
+      if (command === 'mobile_app_update_check') return { state: 'available', version: '1.0.1' }
+      return command === 'mobile_voice_state' ? { available: true, session: 'abc', news: [] } : null
+    })
+    const shown = vi.fn()
+    await checkAppUpdateNow(c, t, shown)
+    shown.mock.calls[0]![0].action.onPress()
+    await vi.waitFor(() => expect(shown).toHaveBeenCalledTimes(2))
+    expect(shown.mock.calls[1]![0].message).toBe('녹음을 마친 뒤에 업데이트할 수 있습니다.')
+    expect(invoke).not.toHaveBeenCalledWith('mobile_app_update_start', undefined)
   })
 
   it('says it is the latest, or that it cannot tell', async () => {

@@ -165,7 +165,7 @@ export class VoicePhone {
   finish(reason = 'person'): void {
     const { session, status } = this
     if (!session || !status) throw new Error('nothing is recorded')
-    this.leave(session, 'finished', status.durationMs)
+    this.leave(session, 'finished', status.durationMs, reason)
     this.session = this.status = null
     this.news.push({ type: 'finished', reason, complete: true })
     this.tell('recorder')
@@ -190,7 +190,7 @@ export class VoicePhone {
     this.tell('recorder')
   }
 
-  private leave(session: string, state: string, durationMs: number): void {
+  private leave(session: string, state: string, durationMs: number, reason = 'person'): void {
     const audio = [{ file: 'audio/0001.opus', startMs: 0, durationMs }]
     this.put(`${session}/session.json`, {
       version: 1,
@@ -199,7 +199,7 @@ export class VoicePhone {
       durationMs,
       audio: durationMs > 0 ? audio : [],
       gaps: [],
-      finishReason: 'person',
+      finishReason: reason,
     })
     const sound = new Uint8Array(durationMs > 0 ? 10_000 : 100).map((_, i) => (i * 7) % 251)
     this.files.set(`voice/sessions/${session}/audio/0001.opus`, sound)

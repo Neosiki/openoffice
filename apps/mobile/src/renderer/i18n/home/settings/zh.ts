@@ -41,6 +41,7 @@ export const zh = {
   homeUpdateLatest: '已是最新版本。',
   homeUpdateUnknown: '暂时无法检查新版本。',
   homeUpdateStartFailed: '无法打开商店。',
+  homeUpdateAfterRecording: '录音结束后即可更新。',
   homeRecentReceived: '收到的文件',
   homeSetStorageReceived: '收到的文件副本',
   homeSetStorageClearReceived: '清除收到的文件副本',
