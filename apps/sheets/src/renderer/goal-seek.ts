@@ -81,7 +81,9 @@ export async function solveGoalSeek(
       return { found: true, reached: f0, solution: x0, iterations: 1 }
     }
     // A relative nudge for the second sample; 1 covers the x0 = 0 case.
-    let x1 = x0 + Math.max(Math.abs(x0) * 0.01, 1)
+    const nudge = Math.max(Math.abs(x0) * 0.01, 1)
+    let x1 = x0 + nudge
+    if (!Number.isFinite(x1)) x1 = x0 - nudge
     let f1 = await evaluate(x1)
     let iterations = 2
     while (iterations < MAX_ITERATIONS) {
