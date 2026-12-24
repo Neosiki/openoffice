@@ -4,6 +4,7 @@
  * Extracted from App.tsx; the App component passes a DataToolsContext built
  * fresh per call so refs and state never go stale.
  */
+import { CellValueType } from '@univerjs/core'
 import { ILayoutService } from '@univerjs/preset-sheets-core'
 
 import { columnLabel } from '@genoffice/xlsx-gateway/domain/cell-address'
@@ -11,6 +12,7 @@ import {
   decodeCsvBuffer,
   isNumericCell,
   parseCsv,
+  quotedTextFormula,
   resolveImportDelimiter,
 } from '@genoffice/xlsx-gateway/gateway/csv-import'
 import type { AdvancedFilterColumn, AdvancedFilterCriteria } from './AdvancedFilterDialog'
@@ -114,6 +116,8 @@ export function importCsvText(ctx: DataToolsContext, text: string): void {
   const values = rows.map((row) =>
     Array.from({ length: columns }, (_, index) => {
       const cell = row[index] ?? ''
+      const quoted = quotedTextFormula(cell)
+      if (quoted !== null) return { v: quoted, t: CellValueType.STRING }
       return isNumericCell(cell) ? { v: Number(cell) } : { v: cell }
     }),
   )
