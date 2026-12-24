@@ -75,11 +75,11 @@ export function decodeHtmlEntities(value: string): string {
   return value.replace(/&(?:#(\d+)|#x([0-9a-fA-F]+)|([a-zA-Z]+));/g, (full, dec, hex, named) => {
     if (dec !== undefined) {
       const code = Number.parseInt(dec, 10)
-      return Number.isFinite(code) ? String.fromCodePoint(code) : full
+      return Number.isFinite(code) && code <= 0x10ffff ? String.fromCodePoint(code) : full
     }
     if (hex !== undefined) {
       const code = Number.parseInt(hex, 16)
-      return Number.isFinite(code) ? String.fromCodePoint(code) : full
+      return Number.isFinite(code) && code <= 0x10ffff ? String.fromCodePoint(code) : full
     }
     switch (named) {
       case 'amp':
