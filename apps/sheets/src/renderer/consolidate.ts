@@ -144,8 +144,17 @@ export function buildLabelMatrix(
         line.push({ v: null })
         continue
       }
-      const sumIfs = parts.map((part) => `SUMIF(${part.labelRange},${criteria},${part.valueRange})`)
-      const countIfs = parts.map((part) => `COUNTIF(${part.labelRange},${criteria})`)
+      // EXACT keeps wildcard/operator characters literal; LOWER preserves case-insensitive matching.
+      const literal = /^[<>=]|[~*?]/.test(label)
+      const matches = parts.map((part) => `--EXACT(LOWER(${part.labelRange}),LOWER(${criteria}))`)
+      const sumIfs = parts.map((part, index) =>
+        literal
+          ? `SUMPRODUCT(${matches[index]},${part.valueRange})`
+          : `SUMIF(${part.labelRange},${criteria},${part.valueRange})`,
+      )
+      const countIfs = parts.map((part, index) =>
+        literal ? `SUMPRODUCT(${matches[index]})` : `COUNTIF(${part.labelRange},${criteria})`,
+      )
       const formula =
         fn === 'sum'
           ? sumIfs.join('+')
