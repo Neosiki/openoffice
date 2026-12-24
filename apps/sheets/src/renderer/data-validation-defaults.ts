@@ -55,12 +55,16 @@ export function absoluteListSource(formula: string | undefined): ListSource | nu
   ) {
     return null
   }
+  const firstRowIndex = Number(firstRow) - 1
+  const lastRowIndex = Number(lastRow ?? firstRow) - 1
+  const firstColumnIndex = columnNumber(firstColumn)
+  const lastColumnIndex = columnNumber(lastColumn ?? firstColumn)
   return {
     sheetName: sheet?.startsWith("'") ? sheet.slice(1, -1).replaceAll("''", "'") : sheet,
-    startRow: wholeColumns ? 0 : Number(firstRow) - 1,
-    endRow: wholeColumns ? Number.POSITIVE_INFINITY : Number(lastRow ?? firstRow) - 1,
-    startColumn: columnNumber(firstColumn),
-    endColumn: columnNumber(lastColumn ?? firstColumn),
+    startRow: wholeColumns ? 0 : Math.min(firstRowIndex, lastRowIndex),
+    endRow: wholeColumns ? Number.POSITIVE_INFINITY : Math.max(firstRowIndex, lastRowIndex),
+    startColumn: Math.min(firstColumnIndex, lastColumnIndex),
+    endColumn: Math.max(firstColumnIndex, lastColumnIndex),
   }
 }
 
