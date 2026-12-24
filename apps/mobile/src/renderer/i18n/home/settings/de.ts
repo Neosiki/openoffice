@@ -48,6 +48,7 @@ export const de = {
   homeUpdateLatest: 'Sie haben die neueste Version.',
   homeUpdateUnknown: 'Neue Versionen können gerade nicht geprüft werden.',
   homeUpdateStartFailed: 'Der Store konnte nicht geöffnet werden.',
+  homeUpdateAfterRecording: 'Du kannst nach dem Ende der Aufnahme aktualisieren.',
   homeRecentReceived: 'Empfangene Datei',
   homeSetStorageReceived: 'Kopien empfangener Dateien',
   homeSetStorageClearReceived: 'Kopien empfangener Dateien löschen',

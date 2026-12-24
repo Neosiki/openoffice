@@ -46,6 +46,7 @@ export const ar = {
   homeUpdateLatest: 'لديك أحدث إصدار.',
   homeUpdateUnknown: 'يتعذر التحقق من وجود إصدار جديد الآن.',
   homeUpdateStartFailed: 'تعذر فتح المتجر.',
+  homeUpdateAfterRecording: 'يمكنك التحديث بعد انتهاء التسجيل.',
   homeRecentReceived: 'ملف مستلَم',
   homeSetStorageReceived: 'نسخ الملفات المستلمة',
   homeSetStorageClearReceived: 'مسح نسخ الملفات المستلمة',

@@ -66,6 +66,24 @@ describe('fetching', () => {
     expect(await readdir(older)).toEqual([])
   })
 
+  it('is not begun when it would leave the disk nearly full, since a recording may need it', async () => {
+    const fetch = server()
+    const spare = 500 * 1024 * 1024
+    const on = (free: number) =>
+      new ModelStore(dir, [older], fetch, [WORDS], () => Promise.resolve(free))
+    const tight = on(spare + WORDS.bytes - 1)
+    await expect(tight.get([WORDS], { signal })).rejects.toMatchObject({ code: 'no-space' })
+    const mine = join(older, 'mine.gguf')
+    await writeFile(mine, wordBytes)
+    await expect(tight.takeFile(mine, { signal })).rejects.toMatchObject({ code: 'no-space' })
+    expect(fetch).not.toHaveBeenCalled()
+
+    // Only what is still to come counts.
+    await writeFile(join(dir, 'words.gguf.part'), wordBytes.subarray(0, 300))
+    await on(spare + WORDS.bytes - 300).get([WORDS], { signal })
+    expect(await tight.missing([WORDS])).toEqual([])
+  })
+
   it('uses a model where an earlier version put it', async () => {
     const fetch = server()
     await writeFile(join(older, 'words.gguf'), wordBytes)

@@ -61,6 +61,7 @@ describe('recordings that are in no file', () => {
     bytes: 11 * 1024 * 1024,
     addedTo: null,
     unread: false,
+    ended: null,
     name: null,
   }
 
@@ -98,6 +99,18 @@ describe('recordings that are in no file', () => {
     await render(createElement(UnsavedRecordings))
     expect(host.textContent).toContain('읽지 못한 소리 있음')
     expect(host.textContent).toContain('면담')
+  })
+
+  it('say why they ended when nobody ended them', async () => {
+    const ends = ['disk', 'app-absent', 'system', 'broken', null] as const
+    api.unsaved.mockResolvedValue(ends.map((ended, i) => ({ ...entry, session: `${i}`, ended })))
+    await render(createElement(UnsavedRecordings))
+    const said = [...host.querySelectorAll('li')].map((li) => li.textContent!)
+    expect(said[0]).toContain('저장 공간이 다 차서 녹음을 마쳤습니다')
+    expect(said[1]).toContain('앱이 꺼져 있어 녹음을 마쳤습니다')
+    expect(said[2]).toContain('PC가 꺼지거나 로그아웃해 녹음을 마쳤습니다')
+    expect(said[3]).toContain('녹음이 끊겼습니다')
+    expect(said[4]).not.toMatch(/마쳤습니다|끊겼습니다/)
   })
 
   it('have a length that reads like a clock', () => {

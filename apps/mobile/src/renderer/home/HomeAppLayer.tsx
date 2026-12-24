@@ -12,7 +12,13 @@ import { useMobileLocale } from '../i18n'
 import { useAppInfo } from '../settings/sections/settingsHooks'
 import { editorLabel } from '../settings/sections/homeSettingsModel'
 import { HomeConfirmDialog } from './actions'
-import { runAppUpdate, shouldTellOnHome, updateNoticeKey, updateToast } from './appUpdate'
+import {
+  isRecording,
+  runAppUpdate,
+  shouldTellOnHome,
+  updateNoticeKey,
+  updateToast,
+} from './appUpdate'
 import { setEditorOffHandler } from './editorGate'
 import {
   markWhatsNewSeen,
@@ -284,6 +290,8 @@ export function HomeAppLayer({
     void (async () => {
       const check = await checkAppUpdate(hostRef.current.client)
       if (!shouldTellOnHome(check, getHomePrefs())) return
+      // Told the next time the app starts instead.
+      if (await isRecording(hostRef.current.client)) return
       const tell = () => {
         const host = hostRef.current
         host.showToast(

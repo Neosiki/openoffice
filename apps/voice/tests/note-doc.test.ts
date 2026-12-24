@@ -160,6 +160,26 @@ describe('a new recording', () => {
     expect(await soundsIn(place.file('회의.voicenote'))).toEqual(['first sound'])
   })
 
+  it('is listed with why it ended when nobody ended it', async () => {
+    const reasons = ['person', 'disk', 'app-absent', 'system', 'recovered', 'something new']
+    const ended = new Map<string, string | null>()
+    for (const finishReason of [undefined, ...reasons]) {
+      const session = await place.recorded({ ...(finishReason && { finishReason }) })
+      const [entry] = await place.unsaved.list()
+      ended.set(finishReason ?? 'not said', entry!.ended)
+      await place.unsaved.delete(session)
+    }
+    expect(Object.fromEntries(ended)).toEqual({
+      'not said': null,
+      person: null,
+      disk: 'disk',
+      'app-absent': 'app-absent',
+      system: 'system',
+      recovered: 'broken',
+      'something new': null,
+    })
+  })
+
   it('is listed until a person deletes it, however old it is', async () => {
     const old = new Date(Date.now() - 400 * 86_400_000)
     const session = await place.recorded({ note: { createdAt: old.toISOString() } })

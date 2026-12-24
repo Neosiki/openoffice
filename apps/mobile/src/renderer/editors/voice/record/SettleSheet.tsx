@@ -1,5 +1,5 @@
 /** A recording just ended: save it, keep it for later, or discard it. Closing the question keeps it. */
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import type { AppPlatform } from '@genoffice/mobile-bridge/home'
 import { Sheet } from '../../../components/Sheet'
 import { Button, ListRow } from '../../../ds'
@@ -26,6 +26,10 @@ export function SettleSheet({
   const [asking, setAsking] = useState(false)
   const [discarding, setDiscarding] = useState(false)
   const [failed, setFailed] = useState(false)
+  // It comes with the screen it is on, whose place in the order of Back is taken last. Opened a
+  // moment later the question is above it, and Back answers the question instead of leaving.
+  const [isOnTop, setIsOnTop] = useState(false)
+  useEffect(() => setIsOnTop(true), [])
   const added = view.unsavedSound === 'append'
   const busy = saving || discarding
 
@@ -38,7 +42,7 @@ export function SettleSheet({
   return (
     <>
       <Sheet
-        open={view.justRecorded}
+        open={view.justRecorded && isOnTop}
         title={t('voiceSettleTitle')}
         closeLabel={t('voiceLater')}
         onClose={() => !busy && void doc.keepForLater()}

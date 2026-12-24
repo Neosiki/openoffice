@@ -3,6 +3,7 @@
 // Settings > General "New version notice" is on; Help > "Check for a new version" asks at any time.
 import { checkAppUpdate, startAppUpdate, type AppUpdateCheck } from '@genoffice/mobile-bridge/home'
 import type { MobileClient } from '@genoffice/mobile-bridge/transport'
+import { voiceBridge } from '@genoffice/mobile-bridge/voice'
 import type { ToastRequest } from '../components/Toast'
 import type { MobileLocaleContextValue } from '../i18n/locale'
 
@@ -47,12 +48,24 @@ export function updateToast(
   }
 }
 
-/** Shows the store's update; tells when it cannot. */
+/** Installing an update ends the app, and on Android the recorder with it. */
+export async function isRecording(client: MobileClient): Promise<boolean> {
+  const recorder = await voiceBridge(client.transport)
+    .recorder()
+    .catch(() => null)
+  return recorder !== null && recorder.available && recorder.session !== null
+}
+
+/** Shows the store's update; tells when it cannot, or when a recording runs. */
 export async function runAppUpdate(
   client: MobileClient,
   t: Translate,
   showToast: (request: ToastRequest) => void,
 ): Promise<void> {
+  if (await isRecording(client)) {
+    showToast({ id: UPDATE_TOAST_ID, message: t('homeUpdateAfterRecording') })
+    return
+  }
   try {
     await startAppUpdate(client)
   } catch {
