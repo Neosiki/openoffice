@@ -47,6 +47,7 @@ export const vi = {
   homeUpdateLatest: 'Bạn đang dùng phiên bản mới nhất.',
   homeUpdateUnknown: 'Hiện không thể kiểm tra phiên bản mới.',
   homeUpdateStartFailed: 'Không mở được cửa hàng.',
+  homeUpdateAfterRecording: 'Bạn có thể cập nhật sau khi ghi âm xong.',
   homeRecentReceived: 'Tệp đã nhận',
   homeSetStorageReceived: 'Bản sao tệp đã nhận',
   homeSetStorageClearReceived: 'Xóa bản sao tệp đã nhận',

@@ -16,6 +16,8 @@ export interface UnsavedRecordingEntry {
   addedTo: string | null
   /** Some of its sound could not be read; it is in no note. */
   unread: boolean
+  /** why it ended when nobody ended it, or null */
+  ended: 'disk' | 'app-absent' | 'system' | 'broken' | null
   /** the name of the audio file it was made of, or null for a recording */
   name: string | null
 }

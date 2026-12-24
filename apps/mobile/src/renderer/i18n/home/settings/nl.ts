@@ -48,6 +48,7 @@ export const nl = {
   homeUpdateLatest: 'Je hebt de nieuwste versie.',
   homeUpdateUnknown: 'Kan nu niet zoeken naar een nieuwe versie.',
   homeUpdateStartFailed: 'Kan de store niet openen.',
+  homeUpdateAfterRecording: 'Je kunt bijwerken zodra de opname klaar is.',
   homeRecentReceived: 'Ontvangen bestand',
   homeSetStorageReceived: 'Kopieën van ontvangen bestanden',
   homeSetStorageClearReceived: 'Kopieën van ontvangen bestanden wissen',

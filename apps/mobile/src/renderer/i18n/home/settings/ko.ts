@@ -44,6 +44,7 @@ export const ko = {
   homeUpdateLatest: '최신 버전을 쓰고 있습니다.',
   homeUpdateUnknown: '지금은 새 버전을 확인할 수 없습니다.',
   homeUpdateStartFailed: '스토어를 열지 못했습니다.',
+  homeUpdateAfterRecording: '녹음을 마친 뒤에 업데이트할 수 있습니다.',
   homeRecentReceived: '받은 파일',
   homeSetStorageReceived: '받은 파일 사본',
   homeSetStorageClearReceived: '받은 파일 사본 지우기',

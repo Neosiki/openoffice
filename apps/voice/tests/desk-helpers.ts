@@ -126,6 +126,7 @@ export class FakeSpeech implements SpeechForNotes {
 }
 
 export interface RecordedOptions {
+  finishReason?: string
   seconds?: number
   sound?: string
   items?: NoteItem[]
@@ -170,6 +171,7 @@ export class Place {
     gaps = [],
     note = {},
     onto,
+    finishReason,
   }: RecordedOptions = {}): Promise<string> {
     const createdAt = new Date(2026, 11, 20, 14, 30).toISOString()
     const name = await this.folders.create({
@@ -185,7 +187,8 @@ export class Place {
     writeFileSync(this.folders.file(name, 'audio', '0001.opus'), sound)
     const durationMs = seconds * 1_000
     const audio = [{ file: 'audio/0001.opus', startMs: 0, durationMs }]
-    const session = { version: 1, state: 'finished', startedAt: createdAt, durationMs, audio, gaps }
+    const ended = { state: 'finished', durationMs, audio, gaps, finishReason }
+    const session = { version: 1, startedAt: createdAt, ...ended }
     writeFileSync(this.folders.file(name, 'session.json'), JSON.stringify(session))
     if (items.length > 0) this.folders.writeItems(name, items)
     return name

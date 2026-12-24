@@ -42,6 +42,7 @@ export const zhTW = {
   homeUpdateLatest: '已是最新版本。',
   homeUpdateUnknown: '目前無法檢查新版本。',
   homeUpdateStartFailed: '無法開啟商店。',
+  homeUpdateAfterRecording: '錄音結束後即可更新。',
   homeRecentReceived: '收到的檔案',
   homeSetStorageReceived: '收到的檔案副本',
   homeSetStorageClearReceived: '清除收到的檔案副本',

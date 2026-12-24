@@ -47,6 +47,7 @@ export const ja = {
   homeUpdateLatest: '最新のバージョンです。',
   homeUpdateUnknown: 'いまは新しいバージョンを確認できません。',
   homeUpdateStartFailed: 'ストアを開けませんでした。',
+  homeUpdateAfterRecording: '録音が終わってから更新できます。',
   homeRecentReceived: '受け取ったファイル',
   homeSetStorageReceived: '受け取ったファイルのコピー',
   homeSetStorageClearReceived: '受け取ったファイルのコピーを削除',

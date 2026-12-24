@@ -121,6 +121,8 @@ export interface Folders {
   soundFiles(name: string): Promise<readonly { file: string; size: number }[]>
   /** The length of a recording that ended as it should; any other has to be measured first. */
   finishedLength(name: string): Promise<number | null>
+  /** `session.json` as the recorder left it, for `endOf`. Null when there is none. */
+  readSession(name: string): Promise<string | null>
   /** Deletes a folder with its sound because the person said so. */
   discard(name: string): Promise<void>
   /** The sound is in the note file, which was read back and compared. */

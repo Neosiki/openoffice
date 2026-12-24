@@ -47,6 +47,7 @@ export const hi = {
   homeUpdateLatest: 'आपके पास नवीनतम संस्करण है।',
   homeUpdateUnknown: 'अभी नया संस्करण नहीं देखा जा सकता।',
   homeUpdateStartFailed: 'स्टोर नहीं खुल सका।',
+  homeUpdateAfterRecording: 'रिकॉर्डिंग समाप्त होने के बाद अपडेट कर सकते हैं।',
   homeRecentReceived: 'मिली फ़ाइल',
   homeSetStorageReceived: 'मिली फ़ाइलों की प्रतियाँ',
   homeSetStorageClearReceived: 'मिली फ़ाइलों की प्रतियाँ मिटाएँ',

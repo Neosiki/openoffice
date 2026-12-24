@@ -48,6 +48,7 @@ export const id = {
   homeUpdateLatest: 'Anda memakai versi terbaru.',
   homeUpdateUnknown: 'Tidak dapat memeriksa versi baru saat ini.',
   homeUpdateStartFailed: 'Tidak dapat membuka toko.',
+  homeUpdateAfterRecording: 'Anda dapat memperbarui setelah perekaman selesai.',
   homeRecentReceived: 'File diterima',
   homeSetStorageReceived: 'Salinan file diterima',
   homeSetStorageClearReceived: 'Hapus salinan file diterima',

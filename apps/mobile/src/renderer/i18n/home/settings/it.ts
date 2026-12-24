@@ -48,6 +48,7 @@ export const it = {
   homeUpdateLatest: 'Hai la versione più recente.',
   homeUpdateUnknown: 'Al momento non è possibile cercare nuove versioni.',
   homeUpdateStartFailed: 'Impossibile aprire lo store.',
+  homeUpdateAfterRecording: 'Potrai aggiornare al termine della registrazione.',
   homeRecentReceived: 'File ricevuto',
   homeSetStorageReceived: 'Copie dei file ricevuti',
   homeSetStorageClearReceived: 'Cancella le copie dei file ricevuti',

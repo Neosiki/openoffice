@@ -46,6 +46,7 @@ export const tr = {
   homeUpdateLatest: 'En son sürümü kullanıyorsunuz.',
   homeUpdateUnknown: 'Şu anda yeni sürüm denetlenemiyor.',
   homeUpdateStartFailed: 'Mağaza açılamadı.',
+  homeUpdateAfterRecording: 'Kayıt bittikten sonra güncelleyebilirsiniz.',
   homeRecentReceived: 'Alınan dosya',
   homeSetStorageReceived: 'Alınan dosya kopyaları',
   homeSetStorageClearReceived: 'Alınan dosya kopyalarını temizle',

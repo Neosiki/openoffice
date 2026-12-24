@@ -11,6 +11,13 @@ declare global {
   }
 }
 
+const ENDED = {
+  disk: 'endedDisk',
+  'app-absent': 'endedAppAbsent',
+  system: 'endedSystem',
+  broken: 'endedBroken',
+} as const satisfies Record<NonNullable<UnsavedRecordingEntry['ended']>, string>
+
 /** `4:05`, or `1:04:05` */
 export function formatLength(ms: number): string {
   const seconds = Math.floor(ms / 1000)
@@ -52,7 +59,7 @@ export function UnsavedRecordings() {
       <div className="quick-group-label">{voiceText(lang, 'unsavedTitle')}</div>
       <ul className="unsaved-recordings-list">
         {entries.map(
-          ({ session, createdAt, durationMs, bytes, addedTo, unread, name: fileName }) => {
+          ({ session, createdAt, durationMs, bytes, addedTo, unread, ended, name: fileName }) => {
             const when = new Date(createdAt).toLocaleString(dateLocale, {
               dateStyle: 'medium',
               timeStyle: 'short',
@@ -69,6 +76,7 @@ export function UnsavedRecordings() {
                     <span>{formatStoreSize(bytes, dateLocale)}</span>
                     {addedTo && <span>{voiceText(lang, 'addedTo', { name: addedTo })}</span>}
                     {unread && <span>{voiceText(lang, 'unread')}</span>}
+                    {ended && <span>{voiceText(lang, ENDED[ended])}</span>}
                   </div>
                 </div>
                 <button
