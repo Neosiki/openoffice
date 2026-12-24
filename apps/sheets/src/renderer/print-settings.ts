@@ -276,7 +276,8 @@ export function printAreasFromFormula(formula: string | undefined): string[] {
   if (formula === undefined || formula === '') return []
   const areas: string[] = []
   for (const part of splitAreas(formula)) {
-    if (/#REF!/i.test(part)) continue
+    // Error-like text inside a quoted sheet name is part of its name.
+    if (/#REF!/i.test(part.replace(/'(?:[^']|'')*'/g, ''))) continue
     const reference = plainReference(part).toUpperCase()
     if (/^[A-Z]{1,3}[0-9]{1,7}$/.test(reference)) {
       areas.push(`${reference}:${reference}`)
