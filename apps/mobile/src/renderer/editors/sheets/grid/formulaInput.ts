@@ -3,8 +3,8 @@
  * (design system 5.6: [=][Σ][( )][,][:][$], a number cell gets the numeric
  * keyboard through `inputmode`).
  */
-import { DOCS_NORMAL_EDITOR_UNIT_ID_KEY } from '@univerjs/core'
-import { IEditorService } from '@univerjs/docs-ui'
+import { DOCS_NORMAL_EDITOR_UNIT_ID_KEY, Direction, ICommandService } from '@univerjs/core'
+import { IEditorService, MoveCursorOperation } from '@univerjs/docs-ui'
 import type { UniverRuntime } from '../../../../../../sheets/src/renderer/univer-state'
 
 /** What one keyboard-bar key types into the cell editor, and how far the caret steps back. */
@@ -91,21 +91,25 @@ export function setNumericKeyboard(target: HTMLElement, numeric: boolean): void 
 /**
  * Types into the focused cell editor the way the virtual keyboard does: the
  * editor's hidden input gets a real `insertText` input event, so Univer's own
- * input handling sees an ordinary keystroke; ← keys then step the caret back.
+ * input handling sees an ordinary keystroke; the caret then steps back.
+ * Not by ← keys: in an edit that began with typing over the cell, ← closes the
+ * editor and goes to the next cell, as in Excel.
  */
-export function typeIntoCellEditor(key: Pick<FormulaKey, 'text' | 'caretBack'>): boolean {
+export function typeIntoCellEditor(
+  runtime: UniverRuntime,
+  key: Pick<FormulaKey, 'text' | 'caretBack'>,
+): boolean {
   const target = document.activeElement
   if (!(target instanceof HTMLElement)) return false
   const typed = document.execCommand('insertText', false, key.text)
-  for (let step = 0; step < key.caretBack; step += 1) {
-    target.dispatchEvent(
-      new KeyboardEvent('keydown', {
-        key: 'ArrowLeft',
-        code: 'ArrowLeft',
-        keyCode: 37,
-        bubbles: true,
-      }),
-    )
-  }
+  if (key.caretBack === 0) return typed
+  const commands = runtime.univer.__getInjector().get(ICommandService)
+  // Univer puts its caret behind the typed text a moment after this returns.
+  setTimeout(() => {
+    if (document.activeElement !== target) return
+    for (let step = 0; step < key.caretBack; step += 1) {
+      commands.syncExecuteCommand(MoveCursorOperation.id, { direction: Direction.LEFT })
+    }
+  })
   return typed
 }

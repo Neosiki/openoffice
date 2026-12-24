@@ -31,6 +31,7 @@ import { installProtectionGuard, type ProtectionGuard } from './protectionGuard'
 import { installValidationStop } from './validationStop'
 import { installViewModeGuard } from './viewModeGuard'
 import { holdKeyboardDuringLoad, installKeyboardOnlyWhileEditing } from './keyboardHold'
+import { installIosTyping } from './iosTyping'
 import type { HeaderAxis } from './headerMenu'
 import { translateMobile } from '../../../i18n'
 
@@ -108,6 +109,8 @@ export interface MobileGrid {
   refuseBusy(): void
   /** The last refusal's notice since this was asked. */
   takeNotice(): string | null
+  /** iOS is in the middle of typing into the editor's input, which must keep its focus (iosTyping.ts). */
+  typing(): boolean
   load(file: WorkbookFile): Promise<void>
   setViewMode(view: boolean): void
   /** Re-measure after the element moved or the viewport changed size. */
@@ -132,7 +135,10 @@ export function createMobileGrid(options: MobileGridOptions): MobileGrid {
   element.style.inset = '0'
   element.style.visibility = 'hidden'
   document.body.appendChild(element)
+  // before Univer, whose shortcuts listen on the window too
+  const iosTyping = installIosTyping()
   const runtime = createMobileUniver({ container: element, darkMode: options.darkMode })
+  iosTyping.attach(runtime)
   // Sheet plugins start with the first workbook unit, and the installers below
   // resolve their services; the desktop boots on a blank workbook the same way
   // (loadWorkbookSkeleton disposes it when the file arrives).
@@ -258,11 +264,12 @@ export function createMobileGrid(options: MobileGridOptions): MobileGrid {
   const keyboard = installKeyboardOnlyWhileEditing(() => cellEditing)
   const editStarted = api.addEvent(api.Event.SheetEditStarted, () => {
     cellEditing = true
-    keyboard.editingStarted()
+    keyboard.editingStarted(!iosTyping.typing())
     options.onCellEditing(true)
   })
   const editEnded = api.addEvent(api.Event.SheetEditEnded, () => {
     cellEditing = false
+    iosTyping.finish()
     options.onCellEditing(false)
   })
 
@@ -281,6 +288,7 @@ export function createMobileGrid(options: MobileGridOptions): MobileGrid {
       lastNotice = null
       return taken
     },
+    typing: iosTyping.typing,
     async load(file) {
       quietFocus?.end()
       const quiet = holdKeyboardDuringLoad(element, () => cellEditing)
@@ -311,6 +319,7 @@ export function createMobileGrid(options: MobileGridOptions): MobileGrid {
       if (disposed) return
       disposed = true
       quietFocus?.end()
+      iosTyping.dispose()
       composition.dispose()
       keyboard.dispose()
       beforeEdit.dispose()
