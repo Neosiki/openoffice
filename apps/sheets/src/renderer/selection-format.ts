@@ -153,7 +153,9 @@ export function numberFormatLabel(pattern: string): string {
   if (currency) return 'Currency'
   if (/E[+-]/i.test(bare)) return 'Scientific'
   if (/\?\/[?\d]/.test(bare)) return 'Fraction'
-  if (/[hs]/i.test(bare) && !/[yd]/i.test(bare)) return 'Time'
+  // Elapsed hours/minutes/seconds are bracketed tokens, not color/locale tags.
+  const elapsed = /\[(?:h{1,2}|m{1,2}|s{1,2})\]/i.test(pattern.replace(/\\[\s\S]|"[^"]*"/g, ''))
+  if ((elapsed || /[hs]/i.test(bare)) && !/[yd]/i.test(bare)) return 'Time'
   if (/[ymdhs]/i.test(bare)) return 'Date'
   if (bare.includes('@')) return 'Text'
   if (/[0#?]/.test(bare)) return 'Number'
