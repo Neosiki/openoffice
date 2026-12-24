@@ -196,6 +196,41 @@ const A1_COL_SPAN_RE =
 const A1_ROW_SPAN_RE =
   /(?<![\p{L}\p{N}_.$!:])(?:(?:'((?:[^']|'')+)'|([\p{L}\p{N}_.]+))!)?(\$?)([0-9]{1,7}):(\$?)([0-9]{1,7})(?![\p{L}\p{N}_.($!:])/gu
 
+/// Split protected strings/table spans without interpreting double quotes inside
+/// a single-quoted worksheet name as the start of a string literal.
+function splitClipboardFormula(formula: string, pattern: RegExp): string[] {
+  const parts: string[] = []
+  const protectedSpan = new RegExp(pattern.source, 'uy')
+  let start = 0
+  let cursor = 0
+  while (cursor < formula.length) {
+    if (formula[cursor] === "'") {
+      cursor += 1
+      while (cursor < formula.length) {
+        if (formula[cursor] === "'") {
+          cursor += 1
+          if (formula[cursor] !== "'") break
+        }
+        cursor += 1
+      }
+      continue
+    }
+    if (formula[cursor] === '"' || formula[cursor] === '[') {
+      protectedSpan.lastIndex = cursor
+      const match = protectedSpan.exec(formula)
+      if (match) {
+        parts.push(formula.slice(start, cursor), match[0])
+        cursor += match[0].length
+        start = cursor
+        continue
+      }
+    }
+    cursor += 1
+  }
+  parts.push(formula.slice(start))
+  return parts
+}
+
 function formatR1C1Axis(prefix: 'R' | 'C', abs: string, index: number, base: number): string {
   if (abs === '$') return `${prefix}${index + 1}`
   const delta = index - base
@@ -205,7 +240,7 @@ function formatR1C1Axis(prefix: 'R' | 'C', abs: string, index: number, base: num
 /// Convert an A1 formula (located at 0-based `baseRow`, `baseCol`) into R1C1
 /// notation suitable for Google Sheets' `data-sheets-formula` attribute.
 export function a1FormulaToR1C1(formula: string, baseRow: number, baseCol: number): string {
-  const segments = formula.split(SKIP_LITERAL_OR_STRUCTURED_RE)
+  const segments = splitClipboardFormula(formula, SKIP_LITERAL_OR_STRUCTURED_RE)
   return segments
     .map((segment, index) => {
       if (index % 2 === 1) return segment
@@ -317,7 +352,7 @@ function formatA1Point(
 /// Convert an R1C1 formula (e.g. Google Sheets `data-sheets-formula`) into an
 /// A1 formula anchored at 0-based `targetRow`, `targetCol`.
 export function r1c1FormulaToA1(formula: string, targetRow: number, targetCol: number): string {
-  const segments = formula.split(SKIP_LITERAL_OR_STRUCTURED_R1C1_RE)
+  const segments = splitClipboardFormula(formula, SKIP_LITERAL_OR_STRUCTURED_R1C1_RE)
   return segments
     .map((segment, index) => {
       if (index % 2 === 1) return segment
@@ -502,7 +537,7 @@ export function isOriginlessA1SafeForDefaultPaste(
   formula: string,
   availableSheetNames?: ReadonlySet<string>,
 ): boolean {
-  const segments = formula.split(SKIP_LITERAL_OR_STRUCTURED_RE)
+  const segments = splitClipboardFormula(formula, SKIP_LITERAL_OR_STRUCTURED_RE)
   for (let index = 0; index < segments.length; index += 2) {
     const segment = segments[index] ?? ''
     for (const match of segment.matchAll(A1_REF_RE)) {
