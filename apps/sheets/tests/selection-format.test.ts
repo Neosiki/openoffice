@@ -7,8 +7,21 @@ import {
   selectionFormatEquals,
   toSelectionFormat,
 } from '../src/renderer/selection-format'
+import { escapeCssLeadingDigit } from '../src/renderer/edit-journal'
+import { draftFromSelection, formatCellsCommands } from '../src/renderer/format-cells'
 
 describe('toSelectionFormat', () => {
+  it.each(['0Font', '12롯데마트행복Medium', '9Brand Font'])(
+    'shows the real font name %s rather than the canvas escape',
+    (family) => {
+      const format = toSelectionFormat({ ff: escapeCssLeadingDigit(family) }, 'General')
+      expect(format.fontFamily).toBe(family)
+      const initial = draftFromSelection(format)
+      expect(initial.family).toBe(family)
+      expect(formatCellsCommands(initial, { ...initial, family })).toEqual([])
+    },
+  )
+
   it('maps Univer style fields onto the ribbon echo', () => {
     const format = toSelectionFormat(
       {
