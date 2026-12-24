@@ -8,7 +8,7 @@ import type { WikiHeadEntry } from '../shared/ipc'
  * writes an id into another file.
  */
 
-const HEADING_RE = /^ {0,3}(#{1,6})\s+(.+?)\s*#*\s*$/
+const HEADING_RE = /^ {0,3}(#{1,6})[ \t]+(.*?)[ \t]*\r?$/
 const FENCE_RE = /^ {0,3}(`{3,}|~{3,})/
 const TRAILING_ID_RE = /(?:^|\s)\^([A-Za-z0-9-]+)\s*$/
 const LONE_ID_RE = /^\^([A-Za-z0-9-]+)\s*$/
@@ -70,8 +70,9 @@ export function parseWikiHeads(raw: string): WikiHeadEntry[] {
       // a heading line may carry its own marker; the heading is addressed
       // by its text, the marker is a block id on the heading (a heading is
       // a textblock, and both the resolver and the writer treat it so)
-      const marker = TRAILING_ID_RE.exec(heading[2]!)
-      const text = heading[2]!.replace(/\s*\^[A-Za-z0-9-]+\s*$/, '').trim()
+      const headingText = heading[2]!.replace(/(?:^|[ \t]+)#+[ \t]*$/, '')
+      const marker = TRAILING_ID_RE.exec(headingText)
+      const text = headingText.replace(/\s*\^[A-Za-z0-9-]+\s*$/, '').trim()
       if (text) {
         if (headings < MAX_HEAD_ENTRIES_PER_KIND) {
           out.push({ kind: 'heading', text, level: heading[1]!.length })
@@ -82,7 +83,7 @@ export function parseWikiHeads(raw: string): WikiHeadEntry[] {
             kind: 'block',
             id: marker[1]!,
             // marker.index sits inside the heading text, not the line
-            text: `${heading[1]} ${heading[2]!.slice(0, marker.index).trim()}`.trim(),
+            text: `${heading[1]} ${headingText.slice(0, marker.index).trim()}`.trim(),
           })
           blocks++
         }
