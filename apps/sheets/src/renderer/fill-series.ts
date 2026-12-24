@@ -195,8 +195,18 @@ export function parseSeriesNumber(
   const iso = /^(\d{4})-(\d{2})-(\d{2})$/.exec(trimmed)
   const parsed = new Date(trimmed)
   if (Number.isNaN(parsed.getTime())) return null
+  // Date accepts e.g. February 30 by rolling into March. A typed ISO date
+  // must name a real calendar day, rather than silently changing the stop.
+  if (
+    iso &&
+    (parsed.getUTCFullYear() !== Number(iso[1]) ||
+      parsed.getUTCMonth() + 1 !== Number(iso[2]) ||
+      parsed.getUTCDate() !== Number(iso[3]))
+  ) {
+    return null
+  }
   const utc = iso
-    ? Date.UTC(Number(iso[1]), Number(iso[2]) - 1, Number(iso[3]))
+    ? parsed.getTime()
     : Date.UTC(parsed.getFullYear(), parsed.getMonth(), parsed.getDate())
   return (utc - epochMs(date1904)) / DAY_MS
 }
