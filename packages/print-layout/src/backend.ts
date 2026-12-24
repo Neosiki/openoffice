@@ -4,7 +4,15 @@ export { encodePng } from './png'
 export { encodeJpeg } from './jpeg'
 export { buildStoreZip, type ZipStoreEntry } from './zip-store'
 export { applyPdfOverlays, type PdfOverlayBundle, type PdfOverlayPlacement } from './overlay'
-export { loadRasterPdfium, pdfiumWasmPath, type RasterPdfium } from './pdfium'
+export { loadRasterPdfium, pdfiumWasmPath, useSystemFonts, type RasterPdfium } from './pdfium'
+export {
+  CHINESEBIG5_CHARSET,
+  GB2312_CHARSET,
+  HANGUL_CHARSET,
+  SHIFTJIS_CHARSET,
+  type MissingFont,
+  type SystemFontSource,
+} from './system-fonts'
 export {
   AUTO_FLOOR_DPI,
   AUTO_PIXEL_BUDGET,
