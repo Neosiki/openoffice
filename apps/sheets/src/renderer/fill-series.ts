@@ -93,7 +93,10 @@ function linearFit(values: readonly number[], fallbackSlope: number): [number, n
   const n = values.length
   if (n < 2) return [values[0] ?? 0, fallbackSlope]
   const meanX = (n - 1) / 2
-  const meanY = values.reduce((sum, value) => sum + value, 0) / n
+  const sumY = values.reduce((sum, value) => sum + value, 0)
+  const meanY = Number.isFinite(sumY)
+    ? sumY / n
+    : values.reduce((mean, value) => mean + value / n, 0)
   let numerator = 0
   let denominator = 0
   values.forEach((value, index) => {
