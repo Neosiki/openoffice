@@ -362,7 +362,10 @@ export function decodeHeaderFooter(encoded: string): HeaderFooterParts | null {
       continue
     }
     const next = encoded[index + 1]
-    if (next === undefined) break
+    if (next === undefined) {
+      sections[current] += '&'
+      break
+    }
     if (next === '&') {
       sections[current] += '&&'
       index += 2
@@ -408,7 +411,7 @@ export function decodeHeaderFooter(encoded: string): HeaderFooterParts | null {
       index += 2
       continue
     }
-    sections[current] += `&${code}`
+    sections[current] += `&${next}`
     index += 2
   }
   if (sections.L === '' && sections.C === '' && sections.R === '') return null
