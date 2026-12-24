@@ -160,10 +160,10 @@ export function pushHistory(
   key: string,
   value: string,
 ): string[] {
-  const trimmed = value.trim()
   const current = loadHistory(storage, key)
-  if (trimmed === '') return current
-  const next = [trimmed, ...current.filter((entry) => entry !== trimmed)].slice(0, HISTORY_LIMIT)
+  if (value.trim() === '') return current
+  // Recalling a query or replacement must keep its exact matching semantics.
+  const next = [value, ...current.filter((entry) => entry !== value)].slice(0, HISTORY_LIMIT)
   try {
     storage?.setItem(key, JSON.stringify(next))
   } catch {
