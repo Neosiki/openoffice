@@ -3,6 +3,7 @@
 /// formulas referencing the sources, so they journal and save like any edit.
 
 import { columnLabel, parseRange } from '@genoffice/xlsx-gateway/domain/cell-address'
+import { MAX_GRID_COLUMNS, MAX_GRID_ROWS } from '@genoffice/xlsx-gateway/shared/grid-bounds'
 import { t } from './i18n/locale'
 
 export type ConsolidateFn = 'sum' | 'count' | 'average' | 'max' | 'min'
@@ -38,7 +39,9 @@ export function parseConsolidateReference(
         ? qualifier.slice(1, -1).replaceAll("''", "'")
         : qualifier
   try {
-    return { sheetName, range: parseRange(match[2]?.toUpperCase().replaceAll('$', '') ?? '') }
+    const range = parseRange(match[2]?.toUpperCase().replaceAll('$', '') ?? '')
+    if (range.endRow >= MAX_GRID_ROWS || range.endColumn >= MAX_GRID_COLUMNS) return null
+    return { sheetName, range }
   } catch {
     return null
   }
