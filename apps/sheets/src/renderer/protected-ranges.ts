@@ -6,7 +6,7 @@
 
 import { columnLabel, parseRange } from '@genoffice/xlsx-gateway/domain/cell-address'
 import type { StructuralJournalOp } from './edit-journal'
-import { fileRangeToScreenRange, fileToScreen } from './view-transform'
+import { fileRangeToScreenRange, fileRangeToScreenRanges } from './view-transform'
 
 export interface ProtectedRangeEntry {
   readonly name: string
@@ -32,47 +32,29 @@ interface Area {
   endColumn: number
 }
 
-/// The range envelope over-reads on a move-rows that partially overlaps the
-/// area (its span semantics serve viewport fetches) — for an edit whitelist
-/// that would fail open. With a move in play, rows are mapped one by one and
-/// the survivors split into contiguous runs instead.
-const EXACT_MOVE_ROW_CAP = 50_000
-
+/// Moves may leave gaps in the allowed set. Map exact row segments even for
+/// full-column ranges, while preserving the existing column-envelope semantics.
 function mapArea(area: Area, ops: readonly StructuralJournalOp[]): Area[] {
-  const hasMove = ops.some((op) => op.kind === 'move-rows')
-  if (!hasMove || area.endRow - area.startRow > EXACT_MOVE_ROW_CAP) {
-    const moved = fileRangeToScreenRange(ops, area)
-    return moved === null ? [] : [moved]
-  }
-  let probeRow: number | null = null
-  const rows: number[] = []
-  for (let row = area.startRow; row <= area.endRow; row += 1) {
-    const screen = fileToScreen(ops, 'row', row)
-    if (screen === null) continue
-    if (probeRow === null) probeRow = row
-    rows.push(screen)
-  }
-  if (probeRow === null) return []
-  // Moves never touch columns; the column span still shifts through any
-  // insert/remove-cols in the op list.
-  const columns = fileRangeToScreenRange(ops, { ...area, startRow: probeRow, endRow: probeRow })
-  if (columns === null) return []
-  rows.sort((a, b) => a - b)
-  const areas: Area[] = []
-  for (const row of rows) {
-    const last = areas[areas.length - 1]
-    if (last && row === last.endRow + 1) {
-      last.endRow = row
+  const envelope = fileRangeToScreenRange(ops, area)
+  if (envelope === null) return []
+  if (!ops.some((op) => op.kind === 'move-rows')) return [envelope]
+  // Column edits must not affect the row probe's occupancy.
+  const rowOps = ops.filter((op) => op.kind !== 'insert-cols' && op.kind !== 'remove-cols')
+  const segments = fileRangeToScreenRanges(rowOps, {
+    ...area,
+    startColumn: 0,
+    endColumn: 0,
+  }).sort((a, b) => a.startRow - b.startRow)
+  const result: Area[] = []
+  for (const segment of segments) {
+    const last = result[result.length - 1]
+    if (last && segment.startRow <= last.endRow + 1) {
+      last.endRow = Math.max(last.endRow, segment.endRow)
     } else {
-      areas.push({
-        startRow: row,
-        endRow: row,
-        startColumn: columns.startColumn,
-        endColumn: columns.endColumn,
-      })
+      result.push({ ...envelope, startRow: segment.startRow, endRow: segment.endRow })
     }
   }
-  return areas
+  return result
 }
 
 /// Maps a sqref (one or more space-separated A1 areas) through structural
