@@ -10,7 +10,7 @@ import { compareVoices } from './alike.mjs'
 import { speechFinder } from './detect.mjs'
 import { loadDetector, loadModel } from './engine.mjs'
 import { Leveller } from './level.mjs'
-import { hearNote } from './pieces.mjs'
+import { hearNote, PIECE_MS } from './pieces.mjs'
 import { PER_MS, readSound, SoundError } from './sound.mjs'
 
 /** Each feed gives back every turn so far, so a long sound is fed in large parts. */
@@ -76,9 +76,17 @@ async function findAlike({ kit, model, threads, alike, ...task }, tell) {
 }
 
 /** @param {Task} task @param {(message: Message) => void} tell */
-async function writeDown({ kit, model, threads, tool, sounds, ...task }, tell) {
-  const [loaded, detector] = await loading(Promise.all([loadModel(kit, model), loadDetector(kit)]))
-  const session = loaded.createSession({ nThreads: threads })
+async function writeDown({ kit, model, threads, atOnce, tool, sounds, ...task }, tell) {
+  // One model hears one piece at a time. A short sound is not worth loading it twice.
+  const count = Math.min(atOnce, Math.ceil((task.durationMs - task.fromMs) / PIECE_MS))
+  const [detector, ...loaded] = await loading(
+    Promise.all([
+      loadDetector(kit),
+      ...Array.from({ length: Math.max(1, count) }, () => loadModel(kit, model)),
+    ]),
+  )
+  const nThreads = Math.max(1, Math.floor(threads / loaded.length))
+  const sessions = loaded.map((one) => one.createSession({ nThreads }))
   const { language } = task
   const pieces = hearNote({
     ...task,
@@ -87,13 +95,15 @@ async function writeDown({ kit, model, threads, tool, sounds, ...task }, tell) {
       for await (const part of readSound(sounds, tool, stretch)) return part
       return new Float32Array(0)
     },
-    transcribe: (pcm) =>
-      session.run(pcm, {
-        timestamps: 'word',
-        // fillers and words said twice are left out
-        transcriptStyle: 'clean',
-        ...(language === null ? {} : { language }),
-      }),
+    transcribe: sessions.map(
+      (session) => (/** @type {Float32Array} */ pcm) =>
+        session.run(pcm, {
+          timestamps: 'word',
+          // fillers and words said twice are left out
+          transcriptStyle: 'clean',
+          ...(language === null ? {} : { language }),
+        }),
+    ),
     findSpeech: speechFinder(detector.createVadSession({ nThreads: 1 })),
     // Held to one language, the engine makes up words for a long silence. Left to itself it does not.
     skipSilence: language !== null,

@@ -259,6 +259,7 @@ export const ar = {
   voiceKindHwp: 'مستند HWP',
   voiceKindWord: 'مستند Word',
   voiceKindMarkdown: 'Markdown',
+  voiceKindText: 'نص (TXT)',
   voiceKindSubtitles: 'ترجمة مصاحبة (SRT)',
   voiceWhatToPutIn: 'تضمين',
   voicePartNames: 'الأسماء',

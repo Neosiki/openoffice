@@ -255,6 +255,7 @@ export const ko = {
   voiceKindHwp: '한글 문서',
   voiceKindWord: '워드 문서',
   voiceKindMarkdown: '마크다운',
+  voiceKindText: '텍스트(TXT)',
   voiceKindSubtitles: '자막 파일(SRT)',
   voiceWhatToPutIn: '넣을 것',
   voicePartNames: '화자 이름',

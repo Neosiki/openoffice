@@ -12,6 +12,7 @@ export const zh = {
   filesHwp: 'HWP 文档',
   filesWord: 'Word 文档',
   filesMarkdown: 'Markdown',
+  filesText: '纯文本',
   filesSubtitles: '字幕',
   replaceMsg: '“{name}”已存在。要替换吗？',
   replaceDetail: '那个文件现有的内容会丢失。',

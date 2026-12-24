@@ -14,6 +14,7 @@ export const ja = {
   filesHwp: 'HWP 文書',
   filesWord: 'Word 文書',
   filesMarkdown: 'Markdown',
+  filesText: 'テキスト',
   filesSubtitles: '字幕',
   replaceMsg: '「{name}」はすでにあります。置き換えますか？',
   replaceDetail: '今のファイルの内容は失われます。',

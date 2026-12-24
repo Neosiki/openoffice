@@ -263,6 +263,7 @@ export const ja = {
   voiceKindHwp: 'HWP 文書',
   voiceKindWord: 'Word 文書',
   voiceKindMarkdown: 'Markdown',
+  voiceKindText: 'テキスト（TXT）',
   voiceKindSubtitles: '字幕（SRT）',
   voiceWhatToPutIn: '入れるもの',
   voicePartNames: '話者の名前',

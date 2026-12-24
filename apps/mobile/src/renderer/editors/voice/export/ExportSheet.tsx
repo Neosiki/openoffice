@@ -19,6 +19,7 @@ const KINDS: readonly [
   ['hwp', 'hwpx', 'voiceKindHwp'],
   ['docx', 'docx', 'voiceKindWord'],
   ['md', 'md', 'voiceKindMarkdown'],
+  ['txt', 'txt', 'voiceKindText'],
   ['srt', 'txt', 'voiceKindSubtitles'],
   ['voicenote', 'voicenote', 'voiceKindLabel'],
 ]

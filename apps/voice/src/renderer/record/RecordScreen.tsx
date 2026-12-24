@@ -4,7 +4,7 @@ import type { LiveRecording, RecordingCommand, RecordingScreen } from '../../sha
 import { noticeMessage } from '../../shared/notices'
 import { Button } from '../components/controls'
 import { useI18n, type StringKey } from '../i18n/locale'
-import { Memos } from './Memos'
+import { Memos, NO_MEMO } from './Memos'
 import { Questions } from './Questions'
 import { Wave } from './Wave'
 
@@ -63,8 +63,7 @@ export function RecordScreen({ screen }: { screen: RecordingScreen }): ReactElem
   const live = useLive(screen)
   const { status, trouble, maySleep, appendFromMs, items } = live
   const newMicrophone = useNewMicrophone(status)
-  /** what is written and not entered yet */
-  const [memo, setMemo] = useState('')
+  const [memo, setMemo] = useState(NO_MEMO)
   const [failure, setFailure] = useState<StringKey | null>(null)
   const [finishing, setFinishing] = useState(false)
   const [retrying, setRetrying] = useState(false)
@@ -82,11 +81,12 @@ export function RecordScreen({ screen }: { screen: RecordingScreen }): ReactElem
   const mark = () => void window.voiceApi.addItem({ kind: 'mark', text: '' }).catch(memoFailed)
   const finish = async () => {
     setFinishing(true)
-    const text = memo.trim()
+    const text = memo.text.trim()
     // A memo that could not be kept is no reason to go on recording.
     if (text) {
-      await window.voiceApi.addItem({ kind: 'memo', text }).then(
-        () => setMemo((now) => (now.trim() === text ? '' : now)),
+      const atMs = memo.atMs ?? status.durationMs
+      await window.voiceApi.addItem({ kind: 'memo', text, atMs }).then(
+        () => setMemo((now) => (now.text.trim() === text ? NO_MEMO : now)),
         () => {},
       )
     }
@@ -211,8 +211,9 @@ export function RecordScreen({ screen }: { screen: RecordingScreen }): ReactElem
         <Memos
           items={items}
           fromMs={appendFromMs}
-          text={memo}
-          onText={setMemo}
+          nowMs={status.durationMs}
+          typed={memo}
+          onTyped={setMemo}
           onFailed={memoFailed}
         />
       </div>

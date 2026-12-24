@@ -41,7 +41,7 @@ Una nota de voz graba una reunión, una entrevista o una clase y la convierte en
 
 ## Crear documentos y enviar una nota
 
-- **Crear un documento** crea un documento HWP o de Word, Markdown o subtítulos, con o sin nombres, horas y apuntes.
+- **Crear un documento** crea un documento HWP o de Word, Markdown, texto o subtítulos, con o sin nombres, horas y apuntes.
 - Para dar la nota a otra persona, elige **Nota de voz** en la misma ventana. **Solo texto** deja fuera el sonido. Tu propia nota no cambia.
 - Un archivo de nota contiene el sonido, el texto y tus apuntes. Quien tenga el archivo puede escucharlo.
 - **Eliminar el sonido y conservar el texto** hace el archivo mucho más pequeño. No se puede deshacer, y ya no podrás escuchar la nota ni transcribirla de nuevo.

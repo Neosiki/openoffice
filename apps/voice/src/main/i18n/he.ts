@@ -14,6 +14,7 @@ export const he = {
   filesHwp: 'מסמכי HWP',
   filesWord: 'מסמכי Word',
   filesMarkdown: 'Markdown',
+  filesText: 'טקסט',
   filesSubtitles: 'כתוביות',
   replaceMsg: '“{name}” כבר קיים. להחליף?',
   replaceDetail: 'התוכן הנוכחי של הקובץ הזה יאבד.',

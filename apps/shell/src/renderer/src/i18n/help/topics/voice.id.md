@@ -41,7 +41,7 @@ Catatan suara merekam rapat, wawancara, atau kuliah dan mengubahnya menjadi teks
 
 ## Membuat dokumen dan mengirim catatan
 
-- **Buat dokumen** membuat dokumen HWP atau Word, Markdown, atau takarir, dengan atau tanpa nama, waktu, dan memo.
+- **Buat dokumen** membuat dokumen HWP atau Word, Markdown, teks biasa, atau takarir, dengan atau tanpa nama, waktu, dan memo.
 - Untuk memberikan catatan kepada orang lain, pilih **Catatan suara** di jendela yang sama. **Hanya teks** tidak menyertakan suara. Catatan Anda sendiri tidak berubah.
 - File catatan berisi suara, teks, dan memo Anda. Siapa pun yang memiliki file itu bisa mendengarkannya.
 - **Hapus suara, pertahankan teks** membuat file jauh lebih kecil. Ini tidak dapat diurungkan, dan setelahnya catatan tidak bisa didengarkan atau ditranskripsikan lagi.

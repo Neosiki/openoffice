@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 
-import { noteToMarkdown, noteToPlainText } from '../src/index'
+import { noteToMarkdown, noteToPlainText, noteToTextFile } from '../src/index'
 import { LABELS, item, meeting, noteOf, spoken } from './export-note'
 
 const ALL = { speakers: true, times: true, items: true }
@@ -286,5 +286,14 @@ describe('noteToPlainText', () => {
     })
     expect(noteToPlainText(note, LABELS, TEXT_ONLY)).toBe('שלום 😀\n\n네')
     expect(noteToPlainText(noteOf({}), LABELS, ALL)).toBe('')
+  })
+
+  it('has the title above it in a file', () => {
+    const note = noteOf({ turns: [spoken('a', 'x', 0, 900, '네')] })
+    expect(noteToTextFile(note, { ...LABELS, title: ' 주간\n회의 ' }, TEXT_ONLY)).toBe(
+      '주간 회의\n\n네\n',
+    )
+    expect(noteToTextFile(note, { ...LABELS, title: '' }, TEXT_ONLY)).toBe('네\n')
+    expect(noteToTextFile(noteOf({}), { ...LABELS, title: '' }, ALL)).toBe('')
   })
 })

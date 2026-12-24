@@ -41,7 +41,7 @@ Eine Sprachnotiz nimmt eine Besprechung, ein Interview oder einen Vortrag auf un
 
 ## Dokumente erstellen und eine Notiz weitergeben
 
-- **Dokument erstellen** erstellt ein HWP- oder Word-Dokument, Markdown oder Untertitel, mit oder ohne Namen, Zeiten und Memos.
+- **Dokument erstellen** erstellt ein HWP- oder Word-Dokument, Markdown, reinen Text oder Untertitel, mit oder ohne Namen, Zeiten und Memos.
 - Um die Notiz jemandem zu geben, wählen Sie im selben Fenster **Sprachnotiz**. **Nur Text** lässt den Ton weg. Ihre eigene Notiz ändert sich nicht.
 - Eine Notizdatei enthält den Ton, den Text und Ihre Memos. Wer die Datei hat, kann sie anhören.
 - **Ton löschen, Text behalten** macht die Datei viel kleiner. Das lässt sich nicht rückgängig machen, und Sie können die Notiz danach weder anhören noch neu transkribieren.

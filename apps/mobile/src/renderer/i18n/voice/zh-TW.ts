@@ -246,6 +246,7 @@ export const zhTW = {
   voiceKindHwp: 'HWP 文件',
   voiceKindWord: 'Word 文件',
   voiceKindMarkdown: 'Markdown',
+  voiceKindText: '純文字（TXT）',
   voiceKindSubtitles: '字幕（SRT）',
   voiceWhatToPutIn: '包含內容',
   voicePartNames: '說話者名字',

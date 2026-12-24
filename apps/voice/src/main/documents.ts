@@ -41,11 +41,18 @@ export interface DocumentPlace {
   isWanted(): boolean
 }
 
-const EDITOR = { hwp: 'hwp', docx: 'docs', md: 'markdown', srt: 'markdown' } as const
+const EDITOR = {
+  hwp: 'hwp',
+  docx: 'docs',
+  md: 'markdown',
+  txt: 'markdown',
+  srt: 'markdown',
+} as const
 const FILTER: Record<DocumentKind | 'voicenote', MainText> = {
   hwp: 'filesHwp',
   docx: 'filesWord',
   md: 'filesMarkdown',
+  txt: 'filesText',
   srt: 'filesSubtitles',
   voicenote: 'noteFiles',
 }

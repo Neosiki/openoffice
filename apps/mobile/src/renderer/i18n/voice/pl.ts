@@ -269,6 +269,7 @@ export const pl = {
   voiceKindHwp: 'Dokument HWP',
   voiceKindWord: 'Dokument Word',
   voiceKindMarkdown: 'Markdown',
+  voiceKindText: 'Tekst (TXT)',
   voiceKindSubtitles: 'Napisy (SRT)',
   voiceWhatToPutIn: 'Dołącz',
   voicePartNames: 'Imiona',

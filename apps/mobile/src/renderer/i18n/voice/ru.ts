@@ -271,6 +271,7 @@ export const ru = {
   voiceKindHwp: 'Документ HWP',
   voiceKindWord: 'Документ Word',
   voiceKindMarkdown: 'Markdown',
+  voiceKindText: 'Текст (TXT)',
   voiceKindSubtitles: 'Субтитры (SRT)',
   voiceWhatToPutIn: 'Включить',
   voicePartNames: 'Имена',

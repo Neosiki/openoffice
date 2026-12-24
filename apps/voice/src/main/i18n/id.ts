@@ -14,6 +14,7 @@ export const id = {
   filesHwp: 'Dokumen HWP',
   filesWord: 'Dokumen Word',
   filesMarkdown: 'Markdown',
+  filesText: 'Teks',
   filesSubtitles: 'Takarir',
   replaceMsg: '“{name}” sudah ada. Ganti?',
   replaceDetail: 'Isi file itu saat ini akan hilang.',

@@ -247,7 +247,7 @@ export type SaveResult =
   | { ok: false; why: 'failed'; error: string }
 
 /** `srt` is a file of subtitles. `hwp` stands for either of the two kinds of HWP documents. */
-export type DocumentKind = 'hwp' | 'docx' | 'md' | 'srt'
+export type DocumentKind = 'hwp' | 'docx' | 'md' | 'txt' | 'srt'
 
 export interface DocumentToMake {
   kind: DocumentKind

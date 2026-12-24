@@ -3,7 +3,8 @@ import { hearNote, hearPiece, quietEnd, runsInCircles } from '../host/pieces.mjs
 
 const RATE = 16000
 type Task = Parameters<typeof hearNote>[0]
-type Result = Awaited<ReturnType<Task['transcribe']>>
+type Engine = Extract<Task['transcribe'], (...of: never[]) => unknown>
+type Result = Awaited<ReturnType<Engine>>
 
 /** Loud sound, silent from `from` to `to` (seconds). */
 const sound = (seconds: number, quiet: [number, number][] = []) =>
@@ -222,5 +223,62 @@ describe('an engine that fails', () => {
   it('on all of a piece is an error', async () => {
     const broken = hearPiece(sound(30), () => Promise.reject(new Error('no memory')))
     await expect(broken).rejects.toThrow('no memory')
+  })
+})
+
+describe('two engines', () => {
+  const minutes = sound(400, [
+    [85, 85.4],
+    [160, 160.4],
+    [240, 240.4],
+    [320, 320.4],
+  ])
+  const wait = (ms: number) => new Promise((done) => setTimeout(done, ms))
+
+  it('give the pieces in order, and none is asked for two at once', async () => {
+    let busy = 0
+    let most = 0
+    const engine = (ms: number): Engine => {
+      let running = false
+      return async (part) => {
+        expect(running).toBe(false)
+        running = true
+        most = Math.max(most, ++busy)
+        await wait(ms)
+        busy--
+        running = false
+        return result(`long ${part.length}`, part.length / 16)
+      }
+    }
+    const alone = await run(minutes, { transcribe: engine(0) })
+    most = 0
+    const both = await run(minutes, { transcribe: [engine(30), engine(1)] })
+    expect(both.pieces).toEqual(alone.pieces)
+    expect(alone.pieces.length).toBeGreaterThan(3)
+    expect(most).toBe(2)
+  })
+
+  it('keep what was before the piece that failed', async () => {
+    const good: Engine = async (part) => {
+      await wait(20)
+      return result('good', part.length / 16)
+    }
+    const bad: Engine = () => Promise.reject(new Error('no'))
+    const given: string[] = []
+    const steps = hearNote({
+      read: async (from, to) => minutes.slice(from * 16, to * 16),
+      transcribe: [good, bad],
+      findSpeech: all,
+      skipSilence: false,
+      fromMs: 0,
+      durationMs: 400_000,
+      gaps: [],
+    })
+    await expect(
+      (async () => {
+        for await (const piece of steps) given.push(piece.text)
+      })(),
+    ).rejects.toThrow('no')
+    expect(given).toEqual(['good'])
   })
 })

@@ -41,7 +41,7 @@ export {
   type ExportLabels,
   type TimelineEntry,
 } from './export/timeline'
-export { noteToMarkdown, noteToPlainText } from './export/documents'
+export { noteToMarkdown, noteToPlainText, noteToTextFile } from './export/documents'
 export { noteToSrt } from './export/subtitles'
 export {
   checkTurnEdits,

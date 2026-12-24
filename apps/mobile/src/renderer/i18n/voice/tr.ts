@@ -263,6 +263,7 @@ export const tr = {
   voiceKindHwp: 'HWP belgesi',
   voiceKindWord: 'Word belgesi',
   voiceKindMarkdown: 'Markdown',
+  voiceKindText: 'Metin (TXT)',
   voiceKindSubtitles: 'Altyazı (SRT)',
   voiceWhatToPutIn: 'Eklenecekler',
   voicePartNames: 'Adlar',

@@ -14,6 +14,7 @@ export const pl = {
   filesHwp: 'Dokumenty HWP',
   filesWord: 'Dokumenty Word',
   filesMarkdown: 'Markdown',
+  filesText: 'Tekst',
   filesSubtitles: 'Napisy',
   replaceMsg: '„{name}” już istnieje. Zastąpić?',
   replaceDetail: 'Obecna zawartość tego pliku zostanie utracona.',

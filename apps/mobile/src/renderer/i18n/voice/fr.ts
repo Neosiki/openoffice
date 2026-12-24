@@ -279,6 +279,7 @@ export const fr = {
   voiceKindHwp: 'Document HWP',
   voiceKindWord: 'Document Word',
   voiceKindMarkdown: 'Markdown',
+  voiceKindText: 'Texte (TXT)',
   voiceKindSubtitles: 'Sous-titres (SRT)',
   voiceWhatToPutIn: 'Inclure',
   voicePartNames: 'Noms',

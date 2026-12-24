@@ -2,17 +2,19 @@
 import {
   noteToMarkdown,
   noteToSrt,
+  noteToTextFile,
   type ExportChoice,
   type ExportLabels,
   type VoiceNote,
 } from '@genoffice/voice-note'
 
-export type DocumentKind = 'hwp' | 'docx' | 'md' | 'srt'
+export type DocumentKind = 'hwp' | 'docx' | 'md' | 'txt' | 'srt'
 
 const EXTENSIONS: Record<DocumentKind, string> = {
   hwp: '.hwpx',
   docx: '.docx',
   md: '.md',
+  txt: '.txt',
   srt: '.srt',
 }
 
@@ -26,7 +28,7 @@ export function fileNameOf(title: string, kind: DocumentKind): string {
 
 /** The bytes of a document that says what `markdown` says. */
 export async function documentBytes(
-  kind: Exclude<DocumentKind, 'srt'>,
+  kind: Exclude<DocumentKind, 'srt' | 'txt'>,
   markdown: string,
 ): Promise<Uint8Array> {
   if (kind === 'md') return new TextEncoder().encode(markdown)
@@ -39,7 +41,8 @@ export const noteBytes = async (
   note: VoiceNote,
   labels: ExportLabels,
   choice: ExportChoice,
-): Promise<Uint8Array> =>
-  kind === 'srt'
-    ? new TextEncoder().encode(noteToSrt(note, labels, choice))
-    : documentBytes(kind, noteToMarkdown(note, labels, choice))
+): Promise<Uint8Array> => {
+  if (kind === 'srt') return new TextEncoder().encode(noteToSrt(note, labels, choice))
+  if (kind === 'txt') return new TextEncoder().encode(noteToTextFile(note, labels, choice))
+  return documentBytes(kind, noteToMarkdown(note, labels, choice))
+}

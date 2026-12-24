@@ -263,6 +263,7 @@ export const cs = {
   voiceKindHwp: 'Dokument HWP',
   voiceKindWord: 'Dokument Word',
   voiceKindMarkdown: 'Markdown',
+  voiceKindText: 'Text (TXT)',
   voiceKindSubtitles: 'Titulky (SRT)',
   voiceWhatToPutIn: 'Zahrnout',
   voicePartNames: 'Jména',

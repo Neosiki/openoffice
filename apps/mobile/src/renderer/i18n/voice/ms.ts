@@ -268,6 +268,7 @@ export const ms = {
   voiceKindHwp: 'Dokumen HWP',
   voiceKindWord: 'Dokumen Word',
   voiceKindMarkdown: 'Markdown',
+  voiceKindText: 'Teks (TXT)',
   voiceKindSubtitles: 'Sari kata (SRT)',
   voiceWhatToPutIn: 'Sertakan',
   voicePartNames: 'Nama',

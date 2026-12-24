@@ -19,6 +19,7 @@ const KINDS: readonly [Kind, icon: string, name: StringKey][] = [
   ['hwp', fileHwp, 'kindHwp'],
   ['docx', fileDocx, 'kindWord'],
   ['md', fileMd, 'kindMarkdown'],
+  ['txt', fileTxt, 'kindText'],
   ['srt', fileTxt, 'kindSubtitles'],
   ['voicenote', fileVoice, 'kindNote'],
 ]

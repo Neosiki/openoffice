@@ -7,19 +7,29 @@ import { Icon } from '../components/icons'
 import { useTyped } from '../components/use-typed'
 import { useI18n } from '../i18n/locale'
 
+/** What is written and not entered yet. It is about the moment in which it was begun. */
+export interface TypedMemo {
+  text: string
+  atMs: number | null
+}
+export const NO_MEMO: TypedMemo = { text: '', atMs: null }
+
 export function Memos({
   items,
   fromMs,
-  text,
-  onText,
+  nowMs,
+  typed,
+  onTyped,
   onFailed,
 }: {
   items: readonly NoteItem[]
   /** where this recording begins in its note */
   fromMs: number
-  /** What is written and not entered yet. Whoever ends the recording keeps it as well. */
-  text: string
-  onText: Dispatch<SetStateAction<string>>
+  /** how long this recording is by now */
+  nowMs: number
+  /** Whoever ends the recording keeps it as well. */
+  typed: TypedMemo
+  onTyped: Dispatch<SetStateAction<TypedMemo>>
   onFailed(): void
 }): ReactElement {
   const { t } = useI18n()
@@ -28,13 +38,13 @@ export function Memos({
   const input = useRef<HTMLInputElement>(null)
 
   const add = async () => {
-    const wanted = text.trim()
+    const wanted = typed.text.trim()
     if (!wanted || adding) return
     setAdding(true)
     try {
-      await window.voiceApi.addItem({ kind: 'memo', text: wanted })
+      await window.voiceApi.addItem({ kind: 'memo', text: wanted, atMs: typed.atMs ?? nowMs })
       // What was typed meanwhile stays.
-      onText((now) => (now.trim() === wanted ? '' : now))
+      onTyped((now) => (now.text.trim() === wanted ? NO_MEMO : now))
     } catch {
       onFailed()
     } finally {
@@ -63,8 +73,10 @@ export function Memos({
         className="vn-field"
         aria-label={t('writeMemo')}
         placeholder={t('memoHint')}
-        value={text}
-        onChange={(event) => onText(event.target.value)}
+        value={typed.text}
+        onChange={({ target: { value } }) =>
+          onTyped((now) => (value === '' ? NO_MEMO : { text: value, atMs: now.atMs ?? nowMs }))
+        }
         onCompositionStart={ime.handleCompositionStart}
         onCompositionEnd={ime.handleCompositionEnd}
         onKeyDown={(event) => {

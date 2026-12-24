@@ -251,6 +251,7 @@ export const he = {
   voiceKindHwp: 'מסמך HWP',
   voiceKindWord: 'מסמך Word',
   voiceKindMarkdown: 'Markdown',
+  voiceKindText: 'טקסט (TXT)',
   voiceKindSubtitles: 'כתוביות (SRT)',
   voiceWhatToPutIn: 'לכלול',
   voicePartNames: 'שמות',

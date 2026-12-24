@@ -14,6 +14,7 @@ export const ru = {
   filesHwp: 'Документы HWP',
   filesWord: 'Документы Word',
   filesMarkdown: 'Markdown',
+  filesText: 'Текст',
   filesSubtitles: 'Субтитры',
   replaceMsg: '«{name}» уже существует. Заменить?',
   replaceDetail: 'Нынешнее содержимое этого файла будет потеряно.',

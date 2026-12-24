@@ -28,6 +28,9 @@ vi.mock('../src/models', async (original) => {
     SPEECH_MODELS: [TRANSCRIBE_MODEL, DIARIZE_MODEL],
   }
 })
+// The same on every computer the tests run on.
+const effort = vi.hoisted(() => ({ threads: 2, atOnce: 1 }))
+vi.mock('../src/effort', () => ({ effortOf: () => effort }))
 const limit = vi.hoisted(() => ({ ms: 120_000 }))
 vi.mock('../src/alike', async (original) => ({
   ...(await original<typeof import('../src/alike')>()),
@@ -78,6 +81,7 @@ const models = async (how: { words?: object; voices?: object } = {}) => {
 beforeEach(async () => {
   pids = []
   onStart = []
+  effort.atOnce = 1
   await models()
 })
 
@@ -158,6 +162,23 @@ describe('a note', () => {
     expect(pids.some(alive)).toBe(false)
     expect(progress[0]).toBe('voices 0')
     expect(progress.at(-1)).toBe('words 200000')
+  })
+
+  it('says the same when two pieces are heard at once, each by a model of its own', async () => {
+    const job = await note(LONG, { gaps: [130_000] })
+    // every run has a number of its own in its first record
+    const [, ...one] = await hear(new Speech(setup), job)
+    const log = join(dir, 'twice.txt')
+    await models({ words: { log } })
+    effort.atOnce = 2
+    expect((await hear(new Speech(setup), job)).slice(1)).toEqual(one)
+    const [first, ...others] = (await readFile(log, 'utf8')).trim().split('\n')
+    expect(others).toEqual([first])
+
+    // Not worth it for a sound of one piece.
+    await rm(log)
+    await hear(new Speech(setup), await note([300, 300]))
+    expect((await readFile(log, 'utf8')).trim().split('\n')).toHaveLength(1)
   })
 
   it('that was cut off goes on to the same text as one that was not', async () => {

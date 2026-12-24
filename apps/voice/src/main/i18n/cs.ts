@@ -14,6 +14,7 @@ export const cs = {
   filesHwp: 'Dokumenty HWP',
   filesWord: 'Dokumenty Word',
   filesMarkdown: 'Markdown',
+  filesText: 'Text',
   filesSubtitles: 'Titulky',
   replaceMsg: 'Soubor „{name}“ už existuje. Nahradit?',
   replaceDetail: 'Současný obsah tohoto souboru se ztratí.',

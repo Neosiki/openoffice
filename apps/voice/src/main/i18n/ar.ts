@@ -14,6 +14,7 @@ export const ar = {
   filesHwp: 'مستندات HWP',
   filesWord: 'مستندات Word',
   filesMarkdown: 'Markdown',
+  filesText: 'نص',
   filesSubtitles: 'ترجمات مصاحبة',
   replaceMsg: '“{name}” موجود بالفعل. هل تريد استبداله؟',
   replaceDetail: 'سيُفقد المحتوى الحالي لذلك الملف.',

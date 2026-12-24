@@ -41,7 +41,7 @@ Een spraaknotitie neemt een vergadering, een interview of een lezing op en maakt
 
 ## Documenten maken en een notitie versturen
 
-- **Document maken** maakt een HWP- of Word-document, Markdown of ondertitels, met of zonder namen, tijden en memo's.
+- **Document maken** maakt een HWP- of Word-document, Markdown, platte tekst of ondertitels, met of zonder namen, tijden en memo's.
 - Wil je de notitie aan iemand geven, kies dan **Spraaknotitie** in hetzelfde venster. **Alleen tekst** laat het geluid weg. Je eigen notitie verandert niet.
 - In een notitiebestand zitten het geluid, de tekst en je memo's. Wie het bestand heeft, kan ernaar luisteren.
 - **Geluid verwijderen, tekst houden** maakt het bestand veel kleiner. Dit kan niet ongedaan worden gemaakt, en je kunt de notitie daarna niet meer beluisteren of opnieuw laten uitschrijven.

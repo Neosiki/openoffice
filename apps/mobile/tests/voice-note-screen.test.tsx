@@ -389,6 +389,19 @@ describe('giving it away', () => {
     expect(command('mobile_voice_note_write')).toEqual([])
   })
 
+  it('is a text file with the title above what was said', async () => {
+    await openFromComputer()
+    await press('editor-share-btn')
+    await press('voice-export-txt')
+    await press('voice-export-make')
+    await until(() => phone.shared.length === 1)
+    const [{ name, bytes }] = phone.shared as [(typeof phone.shared)[number]]
+    expect(name.endsWith('.txt')).toBe(true)
+    const said = new TextDecoder().decode(bytes)
+    expect(said.split('\n\n').length).toBeGreaterThan(1)
+    expect(said).not.toContain('**')
+  })
+
   it('stays open and says so when it was not made', async () => {
     await openFromComputer()
     phone.refuse.set('mobile_voice_build_add', 'diskFull')

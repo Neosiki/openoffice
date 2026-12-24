@@ -14,6 +14,7 @@ export const zhTW = {
   filesHwp: 'HWP 文件',
   filesWord: 'Word 文件',
   filesMarkdown: 'Markdown',
+  filesText: '純文字',
   filesSubtitles: '字幕',
   replaceMsg: '「{name}」已存在。要取代嗎？',
   replaceDetail: '那個檔案現有的內容會遺失。',
