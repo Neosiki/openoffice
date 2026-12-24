@@ -86,10 +86,17 @@ export function bandIndices(
   let start: number | null = null
   let used = 0
   let last = -1
+  const boundaries = [...breaks].sort((a, b) => a - b)
+  let nextBoundary = 0
   for (const index of indices) {
     const size = sizeOf(index)
     const open = start !== null
-    if (open && (breaks.has(index) || used + size > capacity)) {
+    let manualBreak = false
+    while (nextBoundary < boundaries.length && boundaries[nextBoundary]! <= index) {
+      if (open && boundaries[nextBoundary]! > last) manualBreak = true
+      nextBoundary += 1
+    }
+    if (open && (manualBreak || used + size > capacity)) {
       bands.push({ start: start as number, end: last })
       start = null
       used = 0
