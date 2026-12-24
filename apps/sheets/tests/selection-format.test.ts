@@ -139,6 +139,16 @@ describe('numberFormatLabel', () => {
     // [Red] must not read as a date letter; "kg" must not read as digits.
     ['[Red]0', 'Number'],
     ['0 "kg"', 'Number'],
+    // Backslash-escaped units are literal text, not format tokens.
+    ['0\\m', 'Number'],
+    ['0\\%', 'Number'],
+    ['0\\@', 'Number'],
+    ['0\\E+00', 'Number'],
+    // Real tokens still determine the category beside a literal unit.
+    ['0%\\m', 'Percentage'],
+    ['yyyy-mm-dd\\m', 'Date'],
+    ['\\$#,##0', 'Currency'],
+    ['0\\\\m', 'Date'],
   ])('%s → %s', (pattern, label) => {
     expect(numberFormatLabel(pattern)).toBe(label)
   })
