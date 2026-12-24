@@ -407,4 +407,23 @@ describe('the virtual keyboard comes only for a cell edit', () => {
     rule.dispose()
     input.remove()
   })
+
+  it('does not take the focus from an edit that typing began', async () => {
+    const { installKeyboardOnlyWhileEditing } =
+      await import('../src/renderer/editors/sheets/grid/keyboardHold')
+    const input = document.createElement('div')
+    input.contentEditable = 'true'
+    input.tabIndex = 0
+    input.dataset.uComp = 'editor'
+    document.body.appendChild(input)
+    const rule = installKeyboardOnlyWhileEditing(() => false)
+    input.focus()
+    const left = vi.fn()
+    input.addEventListener('blur', left)
+    rule.editingStarted(false)
+    expect(input.getAttribute('inputmode')).toBeNull()
+    expect(left).not.toHaveBeenCalled()
+    rule.dispose()
+    input.remove()
+  })
 })

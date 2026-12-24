@@ -72,7 +72,11 @@ function bootFormulaBar() {
   const element = document.createElement('div')
   element.className = 'm-sheets-grid-host'
   document.body.appendChild(element)
-  const grid = { element, runtime: { univer, univerAPI } } as unknown as MobileGrid
+  const grid = {
+    element,
+    runtime: { univer, univerAPI },
+    typing: () => false,
+  } as unknown as MobileGrid
   const doc = () =>
     injector
       .get(IUniverInstanceService)

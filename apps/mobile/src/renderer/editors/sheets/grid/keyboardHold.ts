@@ -62,8 +62,11 @@ export function holdKeyboardDuringLoad(
 
 /** The grid's handle on the keyboard rule (installKeyboardOnlyWhileEditing). */
 export interface KeyboardWhileEditing {
-  /** A cell edit started: the keyboard may come. */
-  editingStarted(): void
+  /**
+   * A cell edit started: the keyboard may come. Not `refocus`: the edit began with typing, so a
+   * keyboard is there already and leaving the input would cut its syllable off.
+   */
+  editingStarted(refocus?: boolean): void
   dispose(): void
 }
 
@@ -74,12 +77,12 @@ export function installKeyboardOnlyWhileEditing(isEditing: () => boolean): Keybo
   }
   document.addEventListener('focusin', onFocusIn, true)
   return {
-    editingStarted() {
+    editingStarted(refocus = true) {
       for (const input of document.querySelectorAll<HTMLElement>('[data-u-comp="editor"]')) {
         if (input.getAttribute('inputmode') !== 'none') continue
         input.removeAttribute('inputmode')
         // The virtual keyboard reads `inputmode` when the field gains focus.
-        if (document.activeElement === input) {
+        if (refocus && document.activeElement === input) {
           input.blur()
           input.focus({ preventScroll: true })
         }
