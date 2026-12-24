@@ -32,8 +32,9 @@ export function parseDocText(raw: string): DocEnvelope {
     for (;;) {
       const close = text.indexOf(`\n${FENCE}`, searchFrom)
       if (close < 0) break
-      const closeEnd = close + 1 + FENCE.length
-      // the closing fence must be a whole line: EOF or followed by a newline
+      let closeEnd = close + 1 + FENCE.length
+      while (text[closeEnd] === ' ' || text[closeEnd] === '\t') closeEnd++
+      // Only horizontal padding may follow the fence before EOF or a newline.
       if (closeEnd === text.length || text[closeEnd] === '\n') {
         let end = closeEnd
         while (text[end] === '\n') end++
@@ -51,7 +52,8 @@ export function parseDocText(raw: string): DocEnvelope {
 export function frontmatterInner(raw: string): string {
   if (!raw.startsWith(`${FENCE}\n`)) return ''
   const inner = raw.slice(FENCE.length + 1).replace(/\n+$/, '')
-  return inner.endsWith(`\n${FENCE}`) ? inner.slice(0, -(FENCE.length + 1)) : ''
+  const close = /\n---[ \t]*$/.exec(inner)
+  return close ? inner.slice(0, close.index) : ''
 }
 
 /** Rebuild a raw frontmatter block from edited inner YAML; blank input removes the block */
