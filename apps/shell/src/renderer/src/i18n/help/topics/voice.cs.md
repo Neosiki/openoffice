@@ -41,7 +41,7 @@ Hlasová poznámka nahraje schůzku, rozhovor nebo přednášku a převede je na
 
 ## Vytvoření dokumentu a odeslání poznámky
 
-- **Vytvořit dokument** vytvoří dokument HWP nebo Word, Markdown nebo titulky, se jmény, časy a zápisky, nebo bez nich.
+- **Vytvořit dokument** vytvoří dokument HWP nebo Word, Markdown, prostý text nebo titulky, se jmény, časy a zápisky, nebo bez nich.
 - Chcete-li poznámku někomu předat, zvolte ve stejném okně **Hlasová poznámka**. **Jen text** vynechá zvuk. Vaše vlastní poznámka se nezmění.
 - Soubor poznámky obsahuje zvuk, text i vaše zápisky. Kdo má soubor, může si ho poslechnout.
 - **Smazat zvuk, ponechat text** soubor výrazně zmenší. Nelze to vrátit zpět a poznámku už pak nepůjde poslouchat ani znovu přepsat.

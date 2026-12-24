@@ -41,7 +41,7 @@ Notatka głosowa nagrywa spotkanie, wywiad lub wykład i zamienia je na tekst z 
 
 ## Tworzenie dokumentów i wysyłanie notatki
 
-- **Utwórz dokument** tworzy dokument HWP lub Word, Markdown albo napisy, z imionami, czasami i zapiskami lub bez nich.
+- **Utwórz dokument** tworzy dokument HWP lub Word, Markdown, zwykły tekst albo napisy, z imionami, czasami i zapiskami lub bez nich.
 - Aby przekazać notatkę komuś innemu, wybierz **Notatka głosowa** w tym samym oknie. **Tylko tekst** pomija dźwięk. Twoja własna notatka się nie zmienia.
 - Plik notatki zawiera dźwięk, tekst i twoje zapiski. Kto ma plik, może go odsłuchać.
 - **Usuń dźwięk, zostaw tekst** znacznie zmniejsza plik. Tego nie można cofnąć, a potem nie da się już odsłuchać notatki ani transkrybować jej ponownie.

@@ -1,7 +1,8 @@
 /** Runs one step of a job in a process of its own (host/run.mjs) and passes on what it says. */
 import { constants, setPriority } from 'node:os'
 import { SpeechError } from './error'
-import type { Message, Task } from './messages'
+import { effortOf } from './effort'
+import type { Message, Task, Work } from './messages'
 
 /** The part of a child process that is needed, the same for Electron's and Node's. */
 export interface HostProcess {
@@ -53,7 +54,7 @@ export class Hosts {
    * Stopping ends the process at once; the tool it reads sound through ends
    * with it, since nobody takes what it writes.
    */
-  async run(task: Task, signal: AbortSignal, onAnswer: (answer: Answer) => void): Promise<void> {
+  async run(work: Work, signal: AbortSignal, onAnswer: (answer: Answer) => void): Promise<void> {
     signal.throwIfAborted()
     const host = this.start(this.script)
     this.running.add(host)
@@ -79,7 +80,7 @@ export class Hosts {
     )
     host.onSpawn(() => this.lower(host))
     try {
-      host.send(task)
+      host.send({ ...work, ...effortOf(this.recording) })
       await ended
     } finally {
       signal.removeEventListener('abort', stop)

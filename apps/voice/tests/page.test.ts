@@ -237,13 +237,39 @@ describe('the recording', () => {
     await key(input, { key: 'Enter', isComposing: true })
     expect(page.api.addItem).toHaveBeenCalledTimes(1)
     await key(input, { key: 'Enter' })
-    expect(page.api.addItem).toHaveBeenLastCalledWith({ kind: 'memo', text: '사진은 새로' })
+    const atMs = 65_000
+    expect(page.api.addItem).toHaveBeenLastCalledWith({ kind: 'memo', text: '사진은 새로', atMs })
     expect(input.value).toBe('')
 
     await type(input, '인쇄 부수')
     await click('녹음 마치기')
-    expect(page.api.addItem).toHaveBeenLastCalledWith({ kind: 'memo', text: '인쇄 부수' })
+    expect(page.api.addItem).toHaveBeenLastCalledWith({ kind: 'memo', text: '인쇄 부수', atMs })
     expect(page.api.command).toHaveBeenCalledWith({ type: 'finish' })
+  })
+
+  it('gives a memo the time it was begun, not the time it was entered', async () => {
+    await show(recordingOf())
+    const { screen: _screen, items: _items, ...live } = recordingOf()
+    const at = (durationMs: number) =>
+      say(() => page.status({ ...live, status: statusOf({ durationMs }) }))
+    const input = host.querySelector<HTMLInputElement>('.vn-field')!
+    await at(130_000)
+    await type(input, '사진')
+    await at(190_000)
+    await type(input, '사진은 새로')
+    await key(input, { key: 'Enter' })
+    const memo = { kind: 'memo', text: '사진은 새로', atMs: 130_000 }
+    expect(page.api.addItem).toHaveBeenLastCalledWith(memo)
+
+    // One that was given up does not leave its time to the next.
+    await type(input, '아')
+    await type(input, '')
+    await at(250_000)
+    await type(input, '인쇄 부수')
+    await at(260_000)
+    await click('녹음 마치기')
+    const next = { kind: 'memo', text: '인쇄 부수', atMs: 250_000 }
+    expect(page.api.addItem).toHaveBeenLastCalledWith(next)
   })
 
   it('keeps the words of a memo that could not be kept', async () => {
@@ -318,7 +344,9 @@ describe('the recording', () => {
     expect(page.api.command).toHaveBeenCalledWith({ type: 'resume' })
     await type(host.querySelector<HTMLInputElement>('.vn-field')!, '인쇄 부수')
     await click('여기서 마치기')
-    expect(page.api.addItem).toHaveBeenCalledWith({ kind: 'memo', text: '인쇄 부수' })
+    expect(page.api.addItem).toHaveBeenCalledWith(
+      expect.objectContaining({ kind: 'memo', text: '인쇄 부수' }),
+    )
     expect(page.api.command).toHaveBeenLastCalledWith({ type: 'finish' })
   })
 

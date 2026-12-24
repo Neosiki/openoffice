@@ -262,6 +262,7 @@ export const vi = {
   voiceKindHwp: 'Tài liệu HWP',
   voiceKindWord: 'Tài liệu Word',
   voiceKindMarkdown: 'Markdown',
+  voiceKindText: 'Văn bản (TXT)',
   voiceKindSubtitles: 'Phụ đề (SRT)',
   voiceWhatToPutIn: 'Đưa vào',
   voicePartNames: 'Tên',

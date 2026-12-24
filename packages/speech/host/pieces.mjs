@@ -7,8 +7,8 @@
  */
 import { PER_MS, RATE } from './sound.mjs'
 
-/** the most a piece has, and the end of it a quiet place is looked for in */
-const PIECE_MS = 90_000
+/** The most a piece has, and the end of it a quiet place is looked for in */
+export const PIECE_MS = 90_000
 const LOOK = 20
 /** seconds of sound judged together when looking for a quiet place */
 const HUSH = 0.3
@@ -193,11 +193,13 @@ function* smallParts(pcm, seconds) {
 }
 
 /**
- * Writes down the note from `fromMs` to its end.
+ * Writes down the note from `fromMs` to its end. As many pieces are heard at once
+ * as there are engines; where they end and what they say does not depend on it,
+ * and they are given in order.
  *
  * @param {object} task
  * @param {(fromMs: number, toMs: number) => Promise<Float32Array>} task.read
- * @param {Transcribe} task.transcribe
+ * @param {Transcribe | readonly Transcribe[]} task.transcribe one for each engine
  * @param {(pcm: Float32Array) => Promise<Span[]>} task.findSpeech the stretches worth hearing
  * @param {boolean} task.skipSilence whether only those are heard, or all of a piece that has any
  * @param {number} task.fromMs
@@ -216,6 +218,10 @@ export async function* hearNote({
   gaps,
   pieceMs = PIECE_MS,
 }) {
+  const engines = typeof transcribe === 'function' ? [transcribe] : transcribe
+  /** @type {Promise<import('@genoffice/voice-note').HeardText>[]} */
+  const begun = []
+  let count = 0
   for (let at = fromMs; at < durationMs;) {
     const stop = Math.min(durationMs, ...gaps.filter((gap) => gap > at))
     const whole = await read(at, Math.min(stop, at + pieceMs))
@@ -223,21 +229,38 @@ export async function* hearNote({
     const pcm = whole.subarray(0, (endMs - at) * PER_MS)
     const speech = await findSpeech(pcm)
     const spans = skipSilence || speech.length === 0 ? speech : [{ from: 0, to: pcm.length }]
-    const said = spans.length > 0 ? await hearPiece(together(pcm, spans), transcribe) : NOTHING
-    const back = placesIn(spans)
-    const start = at
-    const inNote = (/** @type {number} */ sample) => start + Math.round(sample / PER_MS)
-    yield {
-      kind: 'piece',
-      startMs: at,
-      endMs,
-      text: said.text,
-      words: said.words.map(({ text, from, to }) => {
-        const place = back(from, to)
-        return { text, startMs: inNote(place.from), endMs: inNote(place.to) }
-      }),
-    }
+    // The piece this engine had before has been given away by now, so it is free.
+    const piece = writtenDown(pcm, spans, at, endMs, engines[count++ % engines.length])
+    // It is waited for below; until then a failure must not count as one nobody looks at.
+    piece.catch(() => {})
+    begun.push(piece)
+    if (begun.length === engines.length) yield await /** @type {typeof piece} */ (begun.shift())
     at = endMs
+  }
+  for (const piece of begun) yield await piece
+}
+
+/**
+ * @param {Float32Array} pcm
+ * @param {readonly Span[]} spans what of it is heard
+ * @param {number} startMs
+ * @param {number} endMs
+ * @param {Transcribe} transcribe
+ * @returns {Promise<import('@genoffice/voice-note').HeardText>}
+ */
+async function writtenDown(pcm, spans, startMs, endMs, transcribe) {
+  const said = spans.length > 0 ? await hearPiece(together(pcm, spans), transcribe) : NOTHING
+  const back = placesIn(spans)
+  const inNote = (/** @type {number} */ sample) => startMs + Math.round(sample / PER_MS)
+  return {
+    kind: 'piece',
+    startMs,
+    endMs,
+    text: said.text,
+    words: said.words.map(({ text, from, to }) => {
+      const place = back(from, to)
+      return { text, startMs: inNote(place.from), endMs: inNote(place.to) }
+    }),
   }
 }
 

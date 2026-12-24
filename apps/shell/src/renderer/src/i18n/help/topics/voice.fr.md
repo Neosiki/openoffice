@@ -41,7 +41,7 @@ Une note vocale enregistre une réunion, un entretien ou un cours et le transfor
 
 ## Créer des documents et envoyer une note
 
-- **Créer un document** crée un document HWP ou Word, du Markdown ou des sous-titres, avec ou sans les noms, les heures et les mémos.
+- **Créer un document** crée un document HWP ou Word, du Markdown, du texte brut ou des sous-titres, avec ou sans les noms, les heures et les mémos.
 - Pour donner la note à quelqu'un, choisissez **Note vocale** dans la même fenêtre. **Texte seul** laisse le son de côté. Votre propre note ne change pas.
 - Un fichier de note contient le son, le texte et vos mémos. Toute personne qui a le fichier peut l'écouter.
 - **Supprimer le son, garder le texte** réduit beaucoup la taille du fichier. Cette action est irréversible, et vous ne pourrez plus écouter la note ni la transcrire à nouveau.

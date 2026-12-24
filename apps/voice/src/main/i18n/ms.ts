@@ -14,6 +14,7 @@ export const ms = {
   filesHwp: 'Dokumen HWP',
   filesWord: 'Dokumen Word',
   filesMarkdown: 'Markdown',
+  filesText: 'Teks',
   filesSubtitles: 'Sari kata',
   replaceMsg: '“{name}” sudah wujud. Gantikannya?',
   replaceDetail: 'Kandungan fail itu sekarang akan hilang.',

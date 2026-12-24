@@ -4,7 +4,6 @@
  * that goes out is the request for the models' files.
  */
 import { existsSync } from 'node:fs'
-import { availableParallelism } from 'node:os'
 import { join } from 'node:path'
 import {
   heardStart,
@@ -15,7 +14,7 @@ import {
 } from '@genoffice/voice-note'
 import { ALIKE_LIMIT_MS, alikeGroupsOf, alikePlan, PAUSE_MS } from './alike'
 import { SpeechError } from './error'
-import type { Comparison, Sound, Task } from './messages'
+import type { Comparison, Sound, Work } from './messages'
 import { DIARIZE_MODEL, speechLanguage, TRANSCRIBE_MODEL, type SpeechModel } from './models'
 import { Hosts, type StartHost } from './process'
 import { SpeechQueue } from './queue'
@@ -169,7 +168,7 @@ export class Speech {
 
   /** Never fails. Null: it did not come to an answer. */
   private async findAlike(
-    task: Omit<Task, 'step' | 'model'>,
+    task: Omit<Work, 'step' | 'model'>,
     model: string,
     stretches: readonly Stretch[],
     turn: AbortSignal,
@@ -213,8 +212,7 @@ export class Speech {
   }
 
   private taskFor({ sounds, durationMs, tool = '' }: SoundToHear, language: string | null) {
-    const threads = Math.max(1, Math.min(4, Math.floor(availableParallelism() / 2)))
-    return { kit: this.setup.kit, threads, tool, sounds: [...sounds], durationMs, language }
+    return { kit: this.setup.kit, tool, sounds: [...sounds], durationMs, language }
   }
 
   private needsEngine(): void {

@@ -14,6 +14,7 @@ export const tr = {
   filesHwp: 'HWP belgeleri',
   filesWord: 'Word belgeleri',
   filesMarkdown: 'Markdown',
+  filesText: 'Metin',
   filesSubtitles: 'Altyazılar',
   replaceMsg: '“{name}” zaten var. Değiştirilsin mi?',
   replaceDetail: 'O dosyanın şimdiki içeriği kaybolur.',

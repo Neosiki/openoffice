@@ -14,6 +14,7 @@ export const ko = {
   filesHwp: '한글 문서',
   filesWord: '워드 문서',
   filesMarkdown: '마크다운',
+  filesText: '텍스트',
   filesSubtitles: '자막',
   replaceMsg: '“{name}” 파일이 이미 있습니다. 바꿀까요?',
   replaceDetail: '바꾸면 지금 있는 파일의 내용이 사라집니다.',

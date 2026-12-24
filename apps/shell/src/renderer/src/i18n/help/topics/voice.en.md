@@ -41,7 +41,7 @@ A voice note records a meeting, an interview or a lecture and turns it into text
 
 ## Make documents, and send a note
 
-- **Make a document** makes a HWP or Word document, Markdown or subtitles, with or without names, times and memos.
+- **Make a document** makes a HWP or Word document, Markdown, plain text or subtitles, with or without names, times and memos.
 - To give the note to somebody else, choose **Voice note** in the same window. **Text only** leaves the sound out. Your own note does not change.
 - A note file holds the sound, the text and your memos. Whoever has the file can listen to it.
 - **Delete the sound, keep the text** makes the file much smaller. It cannot be undone, and you can no longer listen to the note or have it written down again.

@@ -25,6 +25,8 @@ export interface Task {
   kit: string
   model: string
   threads: number
+  /** How many pieces the step `words` hears at once. */
+  atOnce: number
   tool: string
   sounds: Sound[]
   durationMs: number
@@ -35,6 +37,9 @@ export interface Task {
   /** For the step `alike`: pairs of voices, and the clips of each voice, put together from parts. */
   alike?: { pairs: [number, number][]; clips: Record<number, Span[][]>; pauseMs: number }
 }
+
+/** What is to be done; `Hosts` adds how much of the computer it may take when it starts. */
+export type Work = Omit<Task, 'threads' | 'atOnce'>
 
 /**
  * Two voices that were heard side by side: how many milliseconds went to each

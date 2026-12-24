@@ -1320,10 +1320,11 @@ describe('what is made of a note', () => {
     expect(readFileSync(place('보고.docx'), 'utf8')).toBe('docx')
     expect(shell.openDocument).toHaveBeenLastCalledWith(place('보고.docx'))
 
-    electron.places = [place('보고.hwpx'), place('이름만')]
+    electron.places = [place('보고.hwpx'), place('이름만'), place('글')]
     await make(tab, { kind: 'hwp' })
     expect(readFileSync(place('보고.hwpx'), 'utf8')).toBe('hwpx of docx')
     expect(await make(tab, { kind: 'srt' })).toMatchObject({ fileName: '이름만.srt' })
+    expect(await make(tab, { kind: 'txt' })).toMatchObject({ fileName: '글.txt' })
     expect(await make(tab, { kind: 'md' })).toEqual({ ok: false, why: 'canceled' })
   })
 

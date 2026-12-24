@@ -14,6 +14,7 @@ export const vi = {
   filesHwp: 'Tài liệu HWP',
   filesWord: 'Tài liệu Word',
   filesMarkdown: 'Markdown',
+  filesText: 'Văn bản',
   filesSubtitles: 'Phụ đề',
   replaceMsg: '“{name}” đã tồn tại. Thay thế?',
   replaceDetail: 'Nội dung hiện có trong tệp đó sẽ mất.',

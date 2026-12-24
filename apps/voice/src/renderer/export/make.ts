@@ -2,6 +2,7 @@
 import {
   noteToMarkdown,
   noteToSrt,
+  noteToTextFile,
   type ExportChoice,
   type ExportLabels,
   type VoiceNote,
@@ -13,7 +14,7 @@ const utf8 = (text: string): Uint8Array => new TextEncoder().encode(text)
 
 /** The bytes of a document that says what `markdown` says. An HWP document begins as a Word one. */
 export const documentBytes = (
-  kind: Exclude<DocumentKind, 'srt'>,
+  kind: Exclude<DocumentKind, 'srt' | 'txt'>,
   markdown: string,
 ): Promise<Uint8Array> =>
   kind === 'md' ? Promise.resolve(utf8(markdown)) : markdownToWord(markdown)
@@ -23,7 +24,8 @@ export const noteBytes = (
   note: VoiceNote,
   labels: ExportLabels,
   choice: ExportChoice,
-): Promise<Uint8Array> =>
-  kind === 'srt'
-    ? Promise.resolve(utf8(noteToSrt(note, labels, choice)))
-    : documentBytes(kind, noteToMarkdown(note, labels, choice))
+): Promise<Uint8Array> => {
+  if (kind === 'srt') return Promise.resolve(utf8(noteToSrt(note, labels, choice)))
+  if (kind === 'txt') return Promise.resolve(utf8(noteToTextFile(note, labels, choice)))
+  return documentBytes(kind, noteToMarkdown(note, labels, choice))
+}

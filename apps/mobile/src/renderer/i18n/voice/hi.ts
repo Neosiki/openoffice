@@ -264,6 +264,7 @@ export const hi = {
   voiceKindHwp: 'HWP दस्तावेज़',
   voiceKindWord: 'Word दस्तावेज़',
   voiceKindMarkdown: 'Markdown',
+  voiceKindText: 'टेक्स्ट (TXT)',
   voiceKindSubtitles: 'उपशीर्षक (SRT)',
   voiceWhatToPutIn: 'क्या शामिल करें',
   voicePartNames: 'नाम',

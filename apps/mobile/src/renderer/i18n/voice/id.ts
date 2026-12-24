@@ -267,6 +267,7 @@ export const id = {
   voiceKindHwp: 'Dokumen HWP',
   voiceKindWord: 'Dokumen Word',
   voiceKindMarkdown: 'Markdown',
+  voiceKindText: 'Teks (TXT)',
   voiceKindSubtitles: 'Takarir (SRT)',
   voiceWhatToPutIn: 'Sertakan',
   voicePartNames: 'Nama',

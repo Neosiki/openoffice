@@ -252,6 +252,7 @@ export const th = {
   voiceKindHwp: 'เอกสาร HWP',
   voiceKindWord: 'เอกสาร Word',
   voiceKindMarkdown: 'Markdown',
+  voiceKindText: 'ข้อความ (TXT)',
   voiceKindSubtitles: 'คำบรรยาย (SRT)',
   voiceWhatToPutIn: 'สิ่งที่จะใส่',
   voicePartNames: 'ชื่อ',

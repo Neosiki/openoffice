@@ -14,6 +14,7 @@ export const th = {
   filesHwp: 'เอกสาร HWP',
   filesWord: 'เอกสาร Word',
   filesMarkdown: 'Markdown',
+  filesText: 'ข้อความ',
   filesSubtitles: 'คำบรรยาย',
   replaceMsg: 'มี “{name}” อยู่แล้ว แทนที่หรือไม่',
   replaceDetail: 'เนื้อหาปัจจุบันในไฟล์นั้นจะหายไป',

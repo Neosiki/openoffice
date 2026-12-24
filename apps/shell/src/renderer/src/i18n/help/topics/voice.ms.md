@@ -41,7 +41,7 @@ Nota suara merakam mesyuarat, temu bual atau kuliah dan menukarkannya kepada tek
 
 ## Membuat dokumen dan menghantar nota
 
-- **Buat dokumen** membuat dokumen HWP atau Word, Markdown atau sari kata, dengan atau tanpa nama, masa dan memo.
+- **Buat dokumen** membuat dokumen HWP atau Word, Markdown, teks biasa atau sari kata, dengan atau tanpa nama, masa dan memo.
 - Untuk memberikan nota kepada orang lain, pilih **Nota suara** dalam tetingkap yang sama. **Teks sahaja** tidak menyertakan bunyi. Nota anda sendiri tidak berubah.
 - Fail nota mengandungi bunyi, teks dan memo anda. Sesiapa yang mempunyai fail itu boleh mendengarnya.
 - **Padam bunyi, kekalkan teks** menjadikan fail jauh lebih kecil. Ini tidak boleh dibuat asal, dan selepas itu nota tidak boleh didengar atau ditranskripsikan semula.

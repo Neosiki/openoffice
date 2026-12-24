@@ -14,6 +14,7 @@ export const hi = {
   filesHwp: 'HWP दस्तावेज़',
   filesWord: 'Word दस्तावेज़',
   filesMarkdown: 'Markdown',
+  filesText: 'टेक्स्ट',
   filesSubtitles: 'उपशीर्षक',
   replaceMsg: '“{name}” पहले से मौजूद है। बदलें?',
   replaceDetail: 'उस फ़ाइल में अभी जो है वह मिट जाएगा।',

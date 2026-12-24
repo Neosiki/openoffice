@@ -36,6 +36,16 @@ export function noteToMarkdown(
   return blocks.length === 0 ? '' : `${blocks.join('\n\n')}\n`
 }
 
+/** A text file: the title, and below it what the clipboard gets. */
+export function noteToTextFile(
+  note: VoiceNote,
+  labels: ExportLabels,
+  choice: ExportChoice,
+): string {
+  const parts = [oneLine(labels.title), noteToPlainText(note, labels, choice)].filter(Boolean)
+  return parts.length === 0 ? '' : `${parts.join('\n\n')}\n`
+}
+
 /** For the clipboard: the same without signs, and without the title. */
 export function noteToPlainText(
   note: VoiceNote,

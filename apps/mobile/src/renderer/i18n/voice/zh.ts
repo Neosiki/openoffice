@@ -246,6 +246,7 @@ export const zh = {
   voiceKindHwp: 'HWP 文档',
   voiceKindWord: 'Word 文档',
   voiceKindMarkdown: 'Markdown',
+  voiceKindText: '纯文本（TXT）',
   voiceKindSubtitles: '字幕（SRT）',
   voiceWhatToPutIn: '包含内容',
   voicePartNames: '说话人名字',

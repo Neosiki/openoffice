@@ -274,6 +274,7 @@ export const nl = {
   voiceKindHwp: 'HWP-document',
   voiceKindWord: 'Word-document',
   voiceKindMarkdown: 'Markdown',
+  voiceKindText: 'Tekst (TXT)',
   voiceKindSubtitles: 'Ondertitels (SRT)',
   voiceWhatToPutIn: 'Opnemen in het bestand',
   voicePartNames: 'Namen',

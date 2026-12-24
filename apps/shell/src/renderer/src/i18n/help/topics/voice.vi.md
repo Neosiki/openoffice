@@ -41,7 +41,7 @@ Ghi chú giọng nói ghi lại cuộc họp, buổi phỏng vấn hoặc bài g
 
 ## Tạo tài liệu và gửi ghi chú
 
-- **Tạo tài liệu** tạo tài liệu HWP hoặc Word, Markdown hoặc phụ đề, có hoặc không có tên, thời điểm và ghi nhớ.
+- **Tạo tài liệu** tạo tài liệu HWP hoặc Word, Markdown, văn bản thuần hoặc phụ đề, có hoặc không có tên, thời điểm và ghi nhớ.
 - Để đưa ghi chú cho người khác, chọn **Ghi chú giọng nói** trong cùng cửa sổ đó. **Chỉ văn bản** bỏ âm thanh ra. Ghi chú của bạn không thay đổi.
 - Tệp ghi chú chứa âm thanh, văn bản và ghi nhớ của bạn. Ai có tệp đều nghe được.
 - **Xóa âm thanh, giữ văn bản** làm tệp nhỏ đi nhiều. Không thể hoàn tác, và sau đó không thể nghe hay chép lời lại ghi chú nữa.

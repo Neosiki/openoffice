@@ -41,7 +41,7 @@ Sesli not; bir toplantıyı, görüşmeyi veya dersi kaydeder ve konuşanları a
 
 ## Belge oluşturma ve not gönderme
 
-- **Belge oluştur**; adlar, zamanlar ve kısa notlarla veya onlarsız bir HWP veya Word belgesi, Markdown ya da altyazı oluşturur.
+- **Belge oluştur**; adlar, zamanlar ve kısa notlarla veya onlarsız bir HWP veya Word belgesi, Markdown, düz metin ya da altyazı oluşturur.
 - Notu başkasına vermek için aynı pencerede **Sesli not** seçeneğini seçin. **Yalnızca metin** sesi dışarıda bırakır. Kendi notunuz değişmez.
 - Not dosyasında ses, metin ve kısa notlarınız bulunur. Dosyaya sahip olan kişi onu dinleyebilir.
 - **Sesi sil, metni tut** dosyayı çok daha küçük yapar. Bu işlem geri alınamaz; sonrasında notu dinleyemez veya yeniden yazıya dökemezsiniz.

@@ -14,6 +14,7 @@ export const nl = {
   filesHwp: 'HWP-documenten',
   filesWord: 'Word-documenten',
   filesMarkdown: 'Markdown',
+  filesText: 'Tekst',
   filesSubtitles: 'Ondertitels',
   replaceMsg: '‘{name}’ bestaat al. Vervangen?',
   replaceDetail: 'Wat nu in dat bestand staat, gaat verloren.',
