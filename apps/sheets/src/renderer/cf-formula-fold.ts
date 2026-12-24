@@ -84,8 +84,9 @@ export function analyzeCfFormulaFold(formulaText: string): CfFoldability {
   let text = formulaText.startsWith('=') ? formulaText.slice(1) : formulaText
   // String literals ("" escapes included) and quoted sheet prefixes can
   // contain anything — remove them before scanning for references.
-  text = text.replace(/"(?:[^"]|"")*"/g, '0')
-  text = text.replace(/'(?:[^']|'')*'!?/g, '')
+  text = text.replace(/"(?:[^"]|"")*"|'(?:[^']|'')*'!?/g, (literal) =>
+    literal.startsWith("'") ? '' : '0',
+  )
   text = text.replace(/#[A-Za-z0-9/!?.]+/g, '0')
   // Structured table references / anything bracketed: unknown semantics.
   if (text.includes('[')) return none
