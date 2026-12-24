@@ -47,13 +47,24 @@ function addMonths(serial: number, months: number, date1904: boolean): number {
 }
 
 function addWeekdays(serial: number, count: number, date1904: boolean): number {
+  if (!Number.isFinite(count)) return Number.NaN
   const sign = Math.sign(count)
-  let remaining = Math.abs(count)
+  let remaining = Math.ceil(Math.abs(count))
   let current = serial
+  let skipWeeks = true
   while (remaining > 0) {
     current += sign
     const weekday = serialToDate(current, date1904).getUTCDay()
-    if (weekday !== 0 && weekday !== 6) remaining -= 1
+    if (weekday !== 0 && weekday !== 6) {
+      remaining -= 1
+      // From a weekday, every full five-day block spans exactly seven calendar days.
+      if (skipWeeks) {
+        const weeks = Math.floor(remaining / 5)
+        current += sign * weeks * 7
+        remaining -= weeks * 5
+        skipWeeks = false
+      }
+    }
   }
   return current
 }
