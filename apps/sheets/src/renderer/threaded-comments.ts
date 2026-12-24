@@ -357,10 +357,12 @@ function moveEntries<T>(
     moving.push([row, column, value])
   }
   let changed = moving.length > 0
-  for (let row = to.startRow; row <= to.endRow; row += 1) {
-    for (let column = to.startColumn; column <= to.endColumn; column += 1) {
-      changed = target.delete(cellKey(row, column)) || changed
-    }
+  // The destination may cover whole columns; visit stored entries, not empty cells.
+  for (const key of target.keys()) {
+    const [row, column] = keyOf(key).split(':').map(Number) as [number, number]
+    if (row < to.startRow || row > to.endRow) continue
+    if (column < to.startColumn || column > to.endColumn) continue
+    changed = target.delete(key) || changed
   }
   for (const [row, column, value] of moving) {
     const nextRow = row - from.startRow + to.startRow
