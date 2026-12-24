@@ -62,5 +62,6 @@ export function numberFormatCategories(lang: string = getLang()): ReadonlyArray<
 export function categoryOptionForPattern(pattern: string): string {
   const label = numberFormatLabel(pattern)
   if (label !== 'Date') return label
-  return /dddd|mmmm|aaaa/i.test(pattern) ? 'Long Date' : 'Short Date'
+  const tokens = pattern.replace(/"[^"]*"|\\.|_.|\*.|\[[^\]]*\]/g, '')
+  return /dddd|mmmm|aaaa/i.test(tokens) ? 'Long Date' : 'Short Date'
 }
