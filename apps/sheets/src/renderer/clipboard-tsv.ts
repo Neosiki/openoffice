@@ -137,10 +137,16 @@ function discreteBounds(content: CopyContent | null | undefined): CellBounds | n
   const cols = content?.discreteRange.cols
   if (!rows?.length || !cols?.length) return null
   return {
-    startRow: Math.min(...rows),
-    endRow: Math.max(...rows),
-    startColumn: Math.min(...cols),
-    endColumn: Math.max(...cols),
+    startRow: rows.reduce((minimum, row) => Math.min(minimum, row), Number.POSITIVE_INFINITY),
+    endRow: rows.reduce((maximum, row) => Math.max(maximum, row), Number.NEGATIVE_INFINITY),
+    startColumn: cols.reduce(
+      (minimum, column) => Math.min(minimum, column),
+      Number.POSITIVE_INFINITY,
+    ),
+    endColumn: cols.reduce(
+      (maximum, column) => Math.max(maximum, column),
+      Number.NEGATIVE_INFINITY,
+    ),
   }
 }
 
