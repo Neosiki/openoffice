@@ -21,6 +21,19 @@ const base: FillSeriesOptions = {
 const JAN_31_2024 = 45322
 
 describe('fillSeriesLine', () => {
+  it.each(['2026-02-30', '2025-02-29', '2024-04-31'])(
+    'rejects the invalid ISO calendar date %s instead of rolling it into another month',
+    (text) => {
+      expect(parseSeriesNumber(text, true)).toBeNull()
+      expect(parseSeriesNumber(text, true, true)).toBeNull()
+    },
+  )
+
+  it('keeps valid leap days and the workbook epoch when parsing a series date', () => {
+    expect(parseSeriesNumber('2024-02-29', true)).toBe(JAN_31_2024 + 29)
+    expect(parseSeriesNumber('2024-02-29', true, true)).toBe(JAN_31_2024 + 29 - 1462)
+  })
+
   it('linear series adds the step from the first seed only', () => {
     expect(fillSeriesLine([5, 100], 4, { ...base, step: 2 })).toEqual([5, 7, 9, 11])
   })
