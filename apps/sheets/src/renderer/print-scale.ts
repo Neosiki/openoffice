@@ -50,7 +50,12 @@ export function fitToPageScale(input: FitToPageInput): number {
     }
     scale = Math.max(scale, MIN_PRINT_SCALE)
     const overflows = (capacityPt: number): boolean =>
-      areas.some((area) => countPages([area], capacityPt) > input.fitToHeight)
+      areas.some(
+        (area) =>
+          area.repeatedHeightPt > capacityPt ||
+          area.rowHeightsPt.some((row) => area.repeatedHeightPt + row > capacityPt) ||
+          countPages([area], capacityPt) > input.fitToHeight,
+      )
     while (scale > MIN_PRINT_SCALE && overflows(input.printableHeightPt / scale)) {
       scale = Math.max(MIN_PRINT_SCALE, scale - SCALE_STEP)
     }
