@@ -54,7 +54,10 @@ export function solveRateByBisection(
   fv: number,
   type: number,
 ): number | null {
-  const residual = annuityResidual(nper, pmt, pv, fv, type)
+  // Scaling cash flows leaves the root unchanged and keeps finite residuals
+  // representable when intermediate payment/growth products would overflow.
+  const scale = Math.max(Math.abs(pmt), Math.abs(pv), Math.abs(fv)) || 1
+  const residual = annuityResidual(nper, pmt / scale, pv / scale, fv / scale, type)
   let previous: { rate: number; value: number } | null = null
   for (const rate of SCAN_POINTS) {
     const value = residual(rate)
