@@ -136,7 +136,7 @@ export function fillSeriesLine(
     values.push(...seeds.slice(1))
     while (values.length < length) {
       const next = (values[values.length - 1] ?? start) + inferred
-      if (passesStop(next, stop, inferred >= 0)) break
+      if (!Number.isFinite(next) || passesStop(next, stop, inferred >= 0)) break
       values.push(next)
     }
     return values

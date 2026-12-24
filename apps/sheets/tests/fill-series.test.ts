@@ -21,6 +21,15 @@ const base: FillSeriesOptions = {
 const JAN_31_2024 = 45322
 
 describe('fillSeriesLine', () => {
+  it.each([{ seeds: [1e308, 1.5e308] }, { seeds: [-1e308, -1.5e308] }, { seeds: [1e308, -1e308] }])(
+    'stops autofill before numeric overflow for $seeds',
+    ({ seeds }) => {
+      const options = { ...base, type: 'autofill' as const }
+      expect(fillSeriesLine(seeds, 5, options)).toEqual(seeds)
+      expect(planFillSeries([...seeds.map((value) => [value]), [null]], options)).toEqual([])
+    },
+  )
+
   it('linear series adds the step from the first seed only', () => {
     expect(fillSeriesLine([5, 100], 4, { ...base, step: 2 })).toEqual([5, 7, 9, 11])
   })
