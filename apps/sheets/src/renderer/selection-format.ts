@@ -85,7 +85,8 @@ export function toSelectionFormat(
   link: string | null = null,
 ): SelectionFormat {
   return {
-    fontFamily: style.ff ?? null,
+    // The canvas-only leading-digit escape is not part of the font's name.
+    fontFamily: style.ff?.replace(/^\\3([0-9]) /, '$1') ?? null,
     fontSize: style.fs ?? null,
     bold: style.bl === BooleanNumber.TRUE,
     italic: style.it === BooleanNumber.TRUE,
