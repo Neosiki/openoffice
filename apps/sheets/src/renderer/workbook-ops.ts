@@ -41,7 +41,13 @@ import {
   updateTableAdd,
 } from './edit-journal'
 import { planFileTableRegistrations } from './file-tables'
-import { areasIntersect, fileTableArea, liveFileTables, optionsOfTableAdd } from './table-design'
+import {
+  areasIntersect,
+  fileTableArea,
+  liveFileTables,
+  optionsOfTableAdd,
+  tableColumnSuffix,
+} from './table-design'
 import { DEFAULT_TABLE_STYLE, builtinTablePalette, tableThemeJson } from './table-styles'
 import { getLang, t } from './i18n/locale'
 import { numfmtLocaleFor } from './i18n/numfmt-locale'
@@ -96,7 +102,7 @@ export function applyAiTableAdd(
     const base = raw.length === 0 ? `Column${index + 1}` : raw
     let candidate = base
     for (let suffix = 2; used.has(candidate.toLowerCase()); suffix += 1) {
-      candidate = `${base}${suffix}`
+      candidate = tableColumnSuffix(base, suffix)
     }
     used.add(candidate.toLowerCase())
     columnNames.push(candidate)

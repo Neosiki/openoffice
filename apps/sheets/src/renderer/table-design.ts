@@ -160,6 +160,20 @@ export function resolveCreateTableRange(
   )
 }
 
+/// Reserve the suffix inside the column-name limit without cutting a surrogate pair.
+export function tableColumnSuffix(base: string, suffix: number): string {
+  const tail = String(suffix)
+  let end = Math.min(base.length, 255 - tail.length)
+  if (
+    end > 0 &&
+    end < base.length &&
+    /[\uD800-\uDBFF]/.test(base[end - 1]!) &&
+    /[\uDC00-\uDFFF]/.test(base[end]!)
+  )
+    end -= 1
+  return base.slice(0, end) + tail
+}
+
 /// Header texts → unique column names: blanks become ColumnN, repeats take a
 /// numeric suffix (case-insensitive, like Excel).
 export function uniqueColumnNames(headers: readonly unknown[]): string[] {
@@ -172,7 +186,7 @@ export function uniqueColumnNames(headers: readonly unknown[]): string[] {
     const base = text.length === 0 ? `Column${index + 1}` : text
     let candidate = base
     for (let suffix = 2; used.has(candidate.toLowerCase()); suffix += 1) {
-      candidate = `${base}${suffix}`
+      candidate = tableColumnSuffix(base, suffix)
     }
     used.add(candidate.toLowerCase())
     names.push(candidate)
