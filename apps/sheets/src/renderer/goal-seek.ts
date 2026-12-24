@@ -4,6 +4,7 @@
  * |f - target| ≤ 0.001). Each guess is a journaled setValue followed by a
  * recalc wait, so the whole run undoes like typing and works in manual mode.
  */
+import { CellValueType } from '@univerjs/core'
 import { parseAddress } from '@genoffice/xlsx-gateway/domain/cell-address'
 import { calculateNow, isManualCalculation } from './calc-options'
 import { t } from './i18n/locale'
@@ -56,7 +57,11 @@ export async function solveGoalSeek(
   // Excel's constraint too: the changing cell must hold a plain number (or
   // nothing) — a formula or text would be destroyed by the solver's writes.
   const originalRaw = changingRange.getValue()
-  if (changingRange.getFormula() || (originalRaw != null && typeof originalRaw !== 'number')) {
+  if (
+    changingRange.getFormula() ||
+    changingRange.getCellData()?.t === CellValueType.BOOLEAN ||
+    (originalRaw != null && typeof originalRaw !== 'number')
+  ) {
     throw new Error(t('appGoalSeekByCellNotNumber'))
   }
   const original = typeof originalRaw === 'number' ? originalRaw : 0
