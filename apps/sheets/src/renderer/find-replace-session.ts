@@ -13,7 +13,7 @@
  * (pinned Univer 0.25.1).
  */
 import type { IFindMatch, IFindReplaceService, IFindReplaceState } from '@univerjs/find-replace'
-import type { IRange, Nullable, Workbook } from '@univerjs/core'
+import { extractPureTextFromCell, type IRange, type Nullable, type Workbook } from '@univerjs/core'
 import { formatAddress, type RangeBounds } from '@genoffice/xlsx-gateway/domain/cell-address'
 import { scalarToText } from './lazy-find'
 
@@ -91,7 +91,9 @@ function cellContent(workbook: Workbook, sheetId: string, row: number, column: n
   const worksheet = workbook.getSheetBySheetId(sheetId)
   const cell = worksheet?.getCellRaw(row, column)
   if (!cell) return ''
-  const value = scalarToText(cell.v ?? null)
+  const value = cell.p?.body?.dataStream
+    ? extractPureTextFromCell(cell)
+    : scalarToText(cell.v ?? null)
   return value ?? cell.f ?? ''
 }
 
