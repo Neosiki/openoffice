@@ -215,10 +215,13 @@ function aggregate(name: string, values: number[], k: number | undefined): numbe
       for (const value of values) if (value > high) high = value
       return values.length === 0 ? 0 : high
     }
-    case 'AVERAGE':
-      return values.length === 0
-        ? null
-        : values.reduce((sum, value) => sum + value, 0) / values.length
+    case 'AVERAGE': {
+      if (values.length === 0) return null
+      const sum = values.reduce((total, value) => total + value, 0)
+      return Number.isFinite(sum)
+        ? sum / values.length
+        : values.reduce((mean, value) => mean + value / values.length, 0)
+    }
     case 'MEDIAN':
       return percentileInc(
         [...values].sort((a, b) => a - b),
