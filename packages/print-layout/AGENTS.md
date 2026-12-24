@@ -48,6 +48,7 @@
 - dpi `auto`는 PDF 편집기의 지금 인쇄 규칙(200dpi, 전체 화소 예산을 넘으면 150dpi까지)을 따른다. 사용자가 고른 숫자는 낮추지 않고 막지도 않는다.
 - 인쇄용 그림에서만 가로 면(너비가 높이보다 큰 면)을 시계 방향 90°로 돌린다. 미리 보기 그림과 저장 PDF는 돌리지 않는다.
 - 회색 그림 PDF는 면마다 DeviceGray 그림 하나만 든 쪽이다(글자 객체가 남지 않는다). 회색조로 인쇄할 때는 이 그림을 다시 그리지 않고 그대로 쓴다.
+- **글꼴이 들어 있지 않은 PDF의 글자는 PC에 설치된 글꼴로 그린다**(`src/system-fonts.ts`의 `installSystemFonts`, `FPDF_SetSystemFontInfo`). PDFium WebAssembly는 글꼴 폴더가 없고 대신 그릴 글꼴도 라틴 글자뿐이라, 넣어 주지 않으면 한글·한자·가나가 통째로 빠진다. 이 패키지는 글꼴 파일을 스스로 읽지 않는다. 부르는 쪽이 `useSystemFonts(찾는 함수)`로 넘기고, 넘기지 않으면 예전과 같다. 찾는 함수가 `null`을 돌려준 글꼴은 PDFium이 가진 대체 글꼴로 그린다.
 - 그림 작업은 앱에서는 작업 스레드(`packages/electron-utils/src/print-layout-worker.ts`)에서 돌고, 시험에서는 같은 함수를 호출한 스레드에서 바로 부른다.
 
 ## 테스트
@@ -60,4 +61,5 @@
 - `tests/arrange.test.ts`는 시험 안에서 pdf-lib로 인쇄 작업 PDF를 만든다. 쪽마다 가운데에 표식(`P1`…), 회전 전 왼쪽 아래 구석에 작은 표식(`Q1`…)을 글자 원점이 그 자리에 오게 쓴다. 결과는 PDF.js(`pdfjs-dist/legacy/build/pdf.mjs`)의 글자 위치로 면 수, 면 크기, 어느 칸에 어느 쪽이 있는지 판정한다. 구석 표식으로 배율과 회전을 본다.
 - PDF.js는 쪽 밖에 놓인 글자를 글자 목록에서 뺀다. 포스터 조각처럼 표식이 면 밖에 오는 경우는 "없음"을 확인한다(`expectAtOrOff`).
 - 재단선은 결과 쪽의 내용 스트림을 풀어 `m … l` 선을 읽어 확인한다(`readLines`).
+- `tests/system-fonts.test.ts`는 글꼴을 넣지 않은 PDF(`tests/helpers/missing-font.ts`)로 넘긴 글꼴이 쓰이는지, 못 찾거나 찾다가 실패해도 인쇄가 이어지는지 본다.
 - `tests/plan.test.ts`는 PDF 없이 계획과 값 검사를 본다. 소책자 순서, 칸 모양, 홀짝·역순, 까닭 코드, 라벨 규격이 종이 안에 드는지가 여기 있다.

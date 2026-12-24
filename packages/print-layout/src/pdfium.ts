@@ -2,6 +2,7 @@
 import { readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { join } from 'node:path'
+import { installSystemFonts, type FontHookPdfium, type SystemFontSource } from './system-fonts'
 
 /** The PDFium calls the rasterizer uses. */
 export interface RasterPdfium {
@@ -55,6 +56,17 @@ export function pdfiumWasmPath(): string {
 
 const loaded = new Map<string, Promise<RasterPdfium>>()
 
+let systemFonts: SystemFontSource | null = null
+
+/**
+ * Where PDFium modules loaded from now on find fonts a document does not carry.
+ * This package reads no font files itself, so the caller hands the lookup in.
+ */
+export function useSystemFonts(source: SystemFontSource | null): void {
+  systemFonts = source
+  loaded.clear()
+}
+
 /**
  * One PDFium module per wasm path and thread. The wasm bytes are read here, so
  * the bundled code does not depend on the loader finding them on its own.
@@ -62,6 +74,7 @@ const loaded = new Map<string, Promise<RasterPdfium>>()
 export function loadRasterPdfium(wasmPath: string = pdfiumWasmPath()): Promise<RasterPdfium> {
   let pending = loaded.get(wasmPath)
   if (!pending) {
+    const fonts = systemFonts
     pending = (async () => {
       const { init } = (await import('@embedpdf/pdfium')) as unknown as {
         init(overrides: object): Promise<object>
@@ -76,6 +89,7 @@ export function loadRasterPdfium(wasmPath: string = pdfiumWasmPath()): Promise<R
       }
       const m = (wrapped.pdfium ?? wrapped) as RasterPdfium & { _PDFiumExt_Init(): void }
       m._PDFiumExt_Init()
+      if (fonts) installSystemFonts(m as unknown as FontHookPdfium, fonts)
       return m
     })()
     pending.catch(() => loaded.delete(wasmPath))
