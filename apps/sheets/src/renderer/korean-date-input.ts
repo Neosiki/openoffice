@@ -34,7 +34,6 @@ import {
 
 import { getSystemShortDate } from '@genoffice/xlsx-gateway/shared/short-date'
 import { getLang } from './i18n/locale'
-import { DATE_1904_OFFSET } from './numfmt-fix'
 import type { UniverRuntime } from './univer-state'
 
 const HANGUL_WEEKDAY = '(?:일|월|화|수|목|금|토)'
@@ -78,9 +77,14 @@ function parseParts(text: string, today: Date): KoreanDateParts | null {
 
 /// Applies to the app's Korean UI only; other languages keep Univer's input
 /// behavior. The returned handle belongs in the tab's cleanup list.
+///
+/// `epochOffset` gives the days to take off the parser's 1900-system serial
+/// for the active workbook (1462 in a 1904-system one). The caller supplies
+/// it so this file, which the mobile app shares, does not pull the number
+/// format code and what it imports into that app.
 export function installKoreanDateInput(
   runtime: UniverRuntime,
-  isDate1904?: () => boolean,
+  epochOffset?: () => number,
 ): { dispose(): void } {
   const injector = runtime.univer.__getInjector()
   const instances = injector.get(IUniverInstanceService)
@@ -97,7 +101,7 @@ export function installKoreanDateInput(
       if (!worksheet) return none
       // The parser returns 1900-system serials, but the model and saved file
       // retain the active workbook's epoch (the display adds this offset back).
-      const dateOffset = isDate1904?.() === true ? DATE_1904_OFFSET : 0
+      const dateOffset = epochOffset?.() ?? 0
 
       const converted: IObjectMatrixPrimitiveType<ICellData> = {}
       const formatCells: { row: number; col: number; pattern: string }[] = []

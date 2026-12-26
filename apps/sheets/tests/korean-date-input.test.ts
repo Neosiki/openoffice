@@ -35,6 +35,7 @@ import {
 } from '../src/renderer/edit-journal'
 import { getLang, setModuleLang } from '../src/renderer/i18n/locale'
 import { installKoreanDateInput, parseKoreanDateText } from '../src/renderer/korean-date-input'
+import { DATE_1904_OFFSET } from '../src/renderer/numfmt-fix'
 import type { UniverRuntime } from '../src/renderer/univer-state'
 
 const VALID = [
@@ -145,7 +146,7 @@ describe('Korean date input in the grid', () => {
     commands = injector.get(ICommandService)
     instances = injector.get(IUniverInstanceService)
     numfmtService = injector.get(INumfmtService)
-    disposeInput = installKoreanDateInput(runtime, () => date1904).dispose
+    disposeInput = installKoreanDateInput(runtime, () => (date1904 ? DATE_1904_OFFSET : 0)).dispose
   })
 
   afterAll(() => {

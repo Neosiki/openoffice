@@ -604,7 +604,7 @@ import { handleRemoveNotePicture } from './note-picture-actions'
 import { installFormulaNullResultFix } from './formula-null-result'
 import { installKoreanDateInput } from './korean-date-input'
 import { installGraphemeDelete } from './delete-grapheme'
-import { installNumberFormatFix } from './numfmt-fix'
+import { DATE_1904_OFFSET, installNumberFormatFix } from './numfmt-fix'
 import { installIfsEmptySetFix } from './ifs-empty-set'
 import { installExcel365Aggregators } from './excel-365-aggregators'
 import { installExcel365Functions } from './excel-365-functions'
@@ -3219,9 +3219,8 @@ export function App({
     })
     // Korean cell entries such as 2026년 10월 29일 become real dates, matching
     // Excel's input behavior (Univer's parser only knows numeric date forms).
-    const koreanDateInputDisposable = installKoreanDateInput(
-      runtime,
-      () => lazyWorkbookRef.current?.file.date1904 === true,
+    const koreanDateInputDisposable = installKoreanDateInput(runtime, () =>
+      lazyWorkbookRef.current?.file.date1904 === true ? DATE_1904_OFFSET : 0,
     )
     // Rule-management panels show what each rule actually does: list options /
     // source range, CF formula text, ⚠ on #REF! dead rules.
