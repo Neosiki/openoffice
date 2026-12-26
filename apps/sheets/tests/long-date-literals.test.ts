@@ -7,6 +7,10 @@ describe('long-date category ignores display literals', () => {
     'yyyy-mm-dd "aaaa"',
     'yyyy-mm-dd \\d\\d\\d\\d',
     '[DBNum1]yyyy-mm-dd "mmmm"',
+    // a removed literal must not join the tokens around it into a long one
+    'yyyy-mm-dd dd"x"dd',
+    'yyyy-mm-dd dd[Red]dd',
+    'yyyy-mm-dd dd\\xdd',
   ])('keeps %s as Short Date', (pattern) => {
     expect(categoryOptionForPattern(pattern)).toBe('Short Date')
   })
