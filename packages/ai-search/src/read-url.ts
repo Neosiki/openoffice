@@ -284,12 +284,21 @@ function normalizeOffset(offset: unknown): number {
   return typeof offset === 'number' && Number.isFinite(offset) ? Math.max(0, Math.floor(offset)) : 0
 }
 
+/** Where a page that starts at `offset` ends: never between the two halves of one character. */
+export function readUrlPageEnd(text: string, offset: number): number {
+  const end = Math.min(text.length, offset + READ_URL_PAGE_CHARS)
+  const split =
+    end < text.length && /[\uD800-\uDBFF][\uDC00-\uDFFF]/.test(text.slice(end - 1, end + 1))
+  return split ? end - 1 : end
+}
+
 function slicePage(
   entry: { finalUrl: string; title?: string; text: string },
   offset: number,
 ): ReadUrlSuccess {
   const totalChars = entry.text.length
-  const text = offset >= totalChars ? '' : entry.text.slice(offset, offset + READ_URL_PAGE_CHARS)
+  const text =
+    offset >= totalChars ? '' : entry.text.slice(offset, readUrlPageEnd(entry.text, offset))
   const end = offset + text.length
   const truncated = end < totalChars
   return {

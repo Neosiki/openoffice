@@ -550,6 +550,19 @@ describe('readUrlTool', () => {
   })
 })
 
+describe('a long page cut at a character of two halves', () => {
+  it('starts the next part with the whole character', async () => {
+    const full = `${'x'.repeat(READ_URL_PAGE_CHARS - 1)}😀끝`
+    const { fetchImpl } = recordFetch(() => text(full))
+    const settings = settingsFile()
+    const url = 'https://8.8.8.8/emoji-at-the-cut'
+    const first = await readUrlTool(settings, url, 0, { fetchImpl })
+    expect(first).toMatchObject({ ok: true, truncated: true, nextOffset: READ_URL_PAGE_CHARS - 1 })
+    const second = await readUrlTool(settings, url, READ_URL_PAGE_CHARS - 1, { fetchImpl })
+    expect(second).toMatchObject({ ok: true, text: '😀끝', truncated: false })
+  })
+})
+
 describe('readUrlTool GitHub addresses', () => {
   const blob = (repo: string): string => `https://github.com/acme/${repo}/blob/main/docs/SKILL.md`
 
