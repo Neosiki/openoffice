@@ -750,6 +750,12 @@ describe('math', () => {
     expect(all(ch.doc, 'code').map(textOf)).toEqual(['\\frac{', '\\notacommand x'])
     expect(ch.item.properties).toContain('mathml')
   })
+
+  it('keeps the dollar signs of a formula', async () => {
+    const latex = '\\begin{aligned} \\$&= 5 \\end{aligned}'
+    const book = await build(makeTree([{ ...at(1), kind: 'math', latex }]))
+    expect(all(book.chapters[0]!.doc, 'math').map((m) => m.attrs.alttext)).toEqual([latex])
+  })
 })
 
 describe('language', () => {

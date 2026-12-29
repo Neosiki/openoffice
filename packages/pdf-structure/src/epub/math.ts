@@ -18,7 +18,7 @@ export function latexToMathMl(latex: string, display: boolean): string | null {
       strict: 'ignore',
     })
     const math = KATEX_WRAPPER.exec(html)?.[1] ?? html
-    return math.replace(/^<math /, `<math alttext="${escapeAttr(latex)}" `)
+    return math.replace(/^<math /, () => `<math alttext="${escapeAttr(latex)}" `)
   } catch {
     return null
   }
