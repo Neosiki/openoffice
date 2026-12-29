@@ -173,7 +173,24 @@ function locate(map: OpenChapter, block: ChapterBlock, offset: number): Point | 
   }
   consider(block.inner.start, [])
   walk(block.element, [], block.inner.end)
-  return best
+  return best ? snapOutOfRuby(best) : null
+}
+
+const RUBY_PARTS = new Set(['ruby', 'rt', 'rp'])
+
+/**
+ * A split or line break inside a ruby annotation would leave `<rt>` without
+ * its base. Snap to the nearer edge of the enclosing ruby (or of a lone
+ * reading element) so the annotation stays intact.
+ */
+function snapOutOfRuby(point: Point): Point {
+  const ruby =
+    [...point.open].reverse().find((el) => el.local === 'ruby') ??
+    [...point.open].reverse().find((el) => el.local === 'rt' || el.local === 'rp')
+  if (!ruby) return point
+  const open = point.open.filter((el) => !RUBY_PARTS.has(el.local))
+  if (point.pos <= ruby.startTagEnd) return { pos: ruby.start, open, cdata: false }
+  return { pos: ruby.end, open, cdata: false }
 }
 
 function plainLength(map: OpenChapter, block: ChapterBlock): number {

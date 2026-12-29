@@ -141,6 +141,16 @@ describe('split', () => {
     )
   })
 
+  it('keeps a ruby annotation together when the split falls inside it', () => {
+    const map = open(chapter('<p>漢<ruby>字<rt>ji</rt></ruby>x</p>'))
+    expect(body(edit(map, { op: 'split', blockId: 'b1', offset: 2 }).map.source)).toBe(
+      '<p>漢<ruby>字<rt>ji</rt></ruby></p><p>x</p>',
+    )
+    expect(body(edit(map, { op: 'line_break', blockId: 'b1', offset: 2 }).map.source)).toBe(
+      '<p>漢<ruby>字<rt>ji</rt></ruby><br/>x</p>',
+    )
+  })
+
   it('splits a self-closing block', () => {
     const map = open(chapter('<p class="x"/>'))
     expect(body(edit(map, { op: 'split', blockId: 'b1', offset: 0 }).map.source)).toBe(
