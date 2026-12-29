@@ -11,7 +11,7 @@
 import { mkdir, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import type { ElectronApplication, Page } from '@playwright/test'
+import { expect, type ElectronApplication, type Page } from '@playwright/test'
 
 /**
  * Scratch root: PF_E2E_ROOT, else a folder under the OS temp folder (on the
@@ -161,4 +161,43 @@ export async function queuePicks(app: ElectronApplication, picks: string[]): Pro
   await app.evaluate((_e, p) => {
     ;((globalThis as Record<string, unknown>).__pfPicks as string[]).push(...p)
   }, picks)
+}
+
+/** the page of a project's own tab, found by the project's name in its head */
+export async function projectTab(app: ElectronApplication, name: string): Promise<Page> {
+  let found: Page | undefined
+  await expect
+    .poll(
+      async () => {
+        for (const page of app.windows()) {
+          if (!page.url().includes('mode=project')) continue
+          const head = await page
+            .locator('.project-head h1')
+            .textContent({ timeout: 500 })
+            .catch(() => null)
+          if (head === name) found = page
+        }
+        return !!found
+      },
+      { message: `the tab of project ${name}`, timeout: 20_000 },
+    )
+    .toBe(true)
+  return found!
+}
+
+/** brings a project's tab to the front by its place in the tab strip of the shell's page */
+export async function showProjectTab(shell: Page, name: string): Promise<void> {
+  await shell.locator('.tab-bar .tab-item:not(.tab-home)', { hasText: name }).first().click()
+}
+
+/** one section of the settings in a project's tab */
+export async function openSection(
+  tab: Page,
+  section: '일반' | '지침' | '기억' | '파일' | '대화',
+): Promise<void> {
+  const tabs = tab.locator('.settings-tabs')
+  if (!(await tabs.isVisible())) {
+    await tab.getByRole('button', { name: '설정', exact: true }).click()
+  }
+  await tabs.getByRole('tab', { name: section, exact: true }).click()
 }

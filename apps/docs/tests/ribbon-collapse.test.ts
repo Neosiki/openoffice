@@ -8,8 +8,8 @@ import { isRibbonToggleShortcut, readRibbonCollapsed, useRibbonCollapse } from '
 const TABS = ['home', 'insert'] as const
 const LABELS = { collapse: 'Collapse', expand: 'Expand' }
 
-function Ribbon() {
-  const collapse = useRibbonCollapse('t.ribbon', LABELS)
+function Ribbon({ byDoubleClickOnly = false }) {
+  const collapse = useRibbonCollapse('t.ribbon', LABELS, { byDoubleClickOnly })
   const [tab, setTab] = useState<string>('home')
   return createElement(
     'div',
@@ -128,4 +128,26 @@ describe('ribbon collapse', () => {
     localStorage.setItem('t.ribbon', '1')
     expect(readRibbonCollapsed('t.ribbon')).toBe(true)
   })
+})
+
+it('with byDoubleClickOnly the selected tab stays put: a double-click hides the band, one press brings it back', () => {
+  localStorage.removeItem('t.ribbon')
+  document.body.innerHTML = ''
+  const host = document.body.appendChild(document.createElement('div'))
+  act(() => createRoot(host).render(createElement(Ribbon, { byDoubleClickOnly: true })))
+  const doubleClick = (id: string) => {
+    click(id)
+    click(id)
+    act(() => void $(id).dispatchEvent(new MouseEvent('dblclick', { bubbles: true })))
+  }
+  click('home')
+  expect(collapsed()).toBe(false)
+  doubleClick('home')
+  expect(collapsed()).toBe(true)
+  click('home')
+  expect(collapsed()).toBe(false)
+  doubleClick('insert')
+  expect(collapsed()).toBe(true)
+  doubleClick('insert')
+  expect(collapsed()).toBe(false)
 })

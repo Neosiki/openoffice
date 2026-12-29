@@ -35,7 +35,7 @@
 }
 
 .ai-doc-mention-picker .ai-doc-mention-group-label {
-  padding: 6px 10px 2px;
+  padding: 6px 12px 2px;
   font-weight: 600;
   color: var(--text-tertiary);
 }
@@ -47,7 +47,7 @@
   min-width: 0;
   min-height: var(--ai-doc-mention-row-height);
   box-sizing: border-box;
-  padding: 6px 10px;
+  padding: 6px 12px;
   cursor: pointer;
 }
 
@@ -77,7 +77,7 @@
 .ai-doc-mention-picker .ai-doc-mention-dir {
   flex: 1 1 auto;
   min-width: 0;
-  color: var(--text-tertiary);
+  color: var(--text-secondary);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -86,11 +86,72 @@
 .ai-doc-mention-picker .ai-doc-mention-reason {
   flex-shrink: 0;
   margin-left: auto;
-  color: var(--text-tertiary);
+  color: var(--text-secondary);
   white-space: nowrap;
 }
 
 .ai-doc-mention-picker .ai-doc-mention-more {
   border-top: 1px solid var(--border-subtle);
   color: var(--text-secondary);
+}
+
+.ai-doc-mention-picker .ai-doc-mention-check {
+  flex: none;
+  align-self: center;
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  margin: -4px -2px -4px -4px;
+}
+
+.ai-doc-mention-picker .ai-doc-mention-check::before {
+  content: '';
+  width: 12px;
+  height: 12px;
+  border: 1px solid currentColor;
+  border-radius: var(--radius-6);
+}
+
+.ai-doc-mention-picker .ai-doc-mention-row[aria-selected='true'] {
+  background: var(--accent-soft, var(--brand-accent-soft));
+}
+
+.ai-doc-mention-picker .ai-doc-mention-row[aria-selected='true'] .ai-doc-mention-name,
+.ai-doc-mention-picker .ai-doc-mention-row[aria-selected='true'] .ai-doc-mention-check,
+.ai-doc-mention-picker .ai-doc-mention-more strong {
+  color: var(--accent, var(--brand-accent));
+}
+
+.ai-doc-mention-picker .ai-doc-mention-row[aria-selected='true'] .ai-doc-mention-check::before {
+  content: '✓';
+  font-weight: 700;
+  text-align: center;
+  line-height: 12px;
+}
+
+.ai-doc-mention-picker .ai-doc-mention-row.is-active[aria-selected='true'] {
+  box-shadow: inset 0 0 0 1px var(--accent, var(--brand-accent));
+}
+
+.ai-doc-mention-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  max-height: 96px;
+  overflow: auto;
+  font-size: var(--text-caption);
+}
+
+.ai-doc-mention-chips button {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  background: var(--accent-soft, var(--brand-accent-soft));
+  color: var(--accent, var(--brand-accent));
+  border: 0;
+  border-radius: var(--radius-6);
+  padding: 4px 8px;
+  cursor: pointer;
 }

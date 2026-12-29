@@ -5,6 +5,20 @@ import { packagedResourcesDir, repoRoot } from './resources'
 import { CliError, EXIT } from './result'
 
 let installed = false
+let httpHeaderUsers = 0
+let headersRestored: Promise<void> | undefined
+
+/** Claim native Web Headers before binding, waiting for any existing mask to be removed. */
+export async function preserveHeadersForHttp(): Promise<() => void> {
+  httpHeaderUsers++
+  await headersRestored
+  let released = false
+  return () => {
+    if (released) return
+    released = true
+    httpHeaderUsers--
+  }
+}
 
 /**
  * The docs and markdown editors are ProseMirror documents; they need a DOM
@@ -86,8 +100,8 @@ async function loadJsdom(): Promise<typeof import('jsdom')> {
 }
 
 /**
- * Evaluates `load` with an inert `globalThis.Headers`, then puts the real
- * descriptor back before any other code runs.
+ * Evaluates `load` with an inert `globalThis.Headers` when no HTTP listener
+ * needs the native value, then restores the descriptor before returning.
  *
  * jsdom 28 ships its own undici copy, and that copy's cookie module reads
  * `globalThis.Headers` while it is evaluated. Node defines the global as a lazy
@@ -105,6 +119,10 @@ async function loadJsdom(): Promise<typeof import('jsdom')> {
  * time something reads it, which loads the parser only when it is really used.
  */
 export async function withInertHeaders<T>(load: () => Promise<T>): Promise<T> {
+  while (headersRestored) await headersRestored
+  // The HTTP transports already need the built-in parser. A concurrent
+  // request must be able to create and inspect headers while jsdom loads.
+  if (httpHeaderUsers > 0) return load()
   const had = Object.hasOwn(globalThis, 'Headers')
   delete (globalThis as { Headers?: unknown }).Headers
   Object.defineProperty(globalThis, 'Headers', {
@@ -112,11 +130,20 @@ export async function withInertHeaders<T>(load: () => Promise<T>): Promise<T> {
     configurable: true,
     writable: true,
   })
+  let restored!: () => void
+  headersRestored = new Promise<void>((resolve) => {
+    restored = resolve
+  })
   try {
     return await load()
   } finally {
-    if (had) Object.defineProperty(globalThis, 'Headers', lazyBuiltinHeaders())
-    else delete (globalThis as { Headers?: unknown }).Headers
+    try {
+      if (had) Object.defineProperty(globalThis, 'Headers', lazyBuiltinHeaders())
+      else delete (globalThis as { Headers?: unknown }).Headers
+    } finally {
+      headersRestored = undefined
+      restored()
+    }
   }
 }
 

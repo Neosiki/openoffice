@@ -1,0 +1,243 @@
+From: pblsketch <239486537+pblsketch@users.noreply.github.com>
+Subject: [PATCH] fix(table): move the line of an inline table with a caption (0114)
+
+The line of a table treated as a character went along with the table only when
+that had no caption. With one the line kept its height when rows were put in or
+text was written into a cell. The page is broken by those lines, so the text
+below the table ran through the bottom margin and off the page.
+
+- A caption over or under the table counts as a part of what the line holds, with
+  the gap between them. One beside the table does not, as in the measurer.
+- The height an edited table is measured at has the caption in it. It no longer
+  goes into the height of the table itself.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
+ src/document_core/commands/table_ops.rs      |    8 +++++---
+ src/document_core/commands/table_path_ops.rs |    7 +++++--
+ src/document_core/hwpx_edit_sync.rs          |    6 ++----
+ src/document_core/tac_host_rows.rs           |   79 ++++++++++++++++++++++++++++++------------------
+ 4 files changed, 73 insertions(+), 27 deletions(-)
+
+diff --git a/src/document_core/commands/table_ops.rs b/src/document_core/commands/table_ops.rs
+index ffbf460..81372d1 100644
+--- a/src/document_core/commands/table_ops.rs
++++ b/src/document_core/commands/table_ops.rs
+@@ -507,9 +507,11 @@ impl DocumentCore {
+             let paragraphs = &mut self.document.sections[section_idx].paragraphs;
+             let parent = &mut paragraphs[parent_para_idx];
+             if let Control::Table(table) = &parent.controls[control_idx] {
+-                let outer_height = i64::from(table.common.height)
+-                    + i64::from(table.outer_margin_top)
+-                    + i64::from(table.outer_margin_bottom);
++                // [ieum] 캡션이 있으면 줄은 캡션까지 담는다.
++                let outer_height = crate::document_core::tac_host_rows::tac_band_height(
++                    table,
++                    i64::from(table.common.height),
++                );
+                 let line = &mut parent.line_segs[0];
+                 if let Ok(height) = i32::try_from(outer_height) {
+                     if height > 0 && height != line.line_height {
+diff --git a/src/document_core/commands/table_path_ops.rs b/src/document_core/commands/table_path_ops.rs
+index bf34f9a..4f35572 100644
+--- a/src/document_core/commands/table_path_ops.rs
++++ b/src/document_core/commands/table_path_ops.rs
+@@ -163,9 +163,12 @@ fn host_paragraph_mut<'a>(
+     Ok(para)
+ }
+ 
+-/// 저장 줄이 따라가는 글자처럼 취급 표(캡션 없음)의 높이.
++/// 저장 줄이 따라가는 글자처럼 취급 표의 높이(캡션은 넣지 않는다).
+ fn tac_height(table: &Table) -> Option<i64> {
+-    (table.common.treat_as_char && table.caption.is_none()).then(|| i64::from(table.common.height))
++    table
++        .common
++        .treat_as_char
++        .then(|| i64::from(table.common.height))
+ }
+ 
+ /// `set_table_properties_by_path_native` 입력 JSON에서 캡션 키를 검사·제거한다.
+diff --git a/src/document_core/hwpx_edit_sync.rs b/src/document_core/hwpx_edit_sync.rs
+index 4ebe234..7a21105 100644
+--- a/src/document_core/hwpx_edit_sync.rs
++++ b/src/document_core/hwpx_edit_sync.rs
+@@ -471,7 +471,6 @@ impl DocumentCore {
+             table_key,
+             declared,
+             is_tac,
+-            has_caption,
+             size_protect,
+             host_all_synthetic,
+             has_reflowed_cells,
+@@ -489,7 +488,6 @@ impl DocumentCore {
+                     TableTextReflowKey::from_table(table),
+                     table.common.height,
+                     table.common.treat_as_char,
+-                    table.caption.is_some(),
+                     table.common.size_protect,
+                     all_synthetic_line_segs(&p.line_segs),
+                     has_reflowed_cell_text(table),
+@@ -638,10 +636,10 @@ impl DocumentCore {
+             return false;
+         }
+ 
+-        // 1) 글자처럼 취급 표(캡션 없음)가 저장 호스트 줄을 소유하면 기존 move_tac_host_row 로
++        // 1) 글자처럼 취급 표가 저장 호스트 줄을 소유하면 기존 move_tac_host_row 로
+         //    표 높이·호스트 줄·뒤 문단 vpos 를 한꺼번에 갱신한다.
+         let mut moved_host = false;
+-        if is_tac && !has_caption {
++        if is_tac {
+             let restored_linear = self.restore_hwpx_linearized_plain_reset(section_idx, para_idx);
+             if let Some(shifted) = self.move_tac_host_row_returning_shifted(
+                 section_idx,
+diff --git a/src/document_core/tac_host_rows.rs b/src/document_core/tac_host_rows.rs
+index 5633f31..5142d0b 100644
+--- a/src/document_core/tac_host_rows.rs
++++ b/src/document_core/tac_host_rows.rs
+@@ -10,8 +10,9 @@ use crate::document_core::DocumentCore;
+ use crate::model::control::Control;
+ use crate::model::document::Document;
+ use crate::model::paragraph::{LineSeg, Paragraph};
+-use crate::model::shape::{TextWrap, VertRelTo};
+-use crate::renderer::composer::{inline_control_size_hwp, paragraph_flow_end};
++use crate::model::shape::{CaptionDirection, TextWrap, VertRelTo};
++use crate::model::table::Table;
++use crate::renderer::composer::{caption_height_px, inline_control_size_hwp, paragraph_flow_end};
+ use crate::renderer::layout::control_line_seg_index;
+ use crate::renderer::pagination::{PageContent, PageItem};
+ use crate::renderer::px_to_hwpunit;
+@@ -1408,7 +1409,7 @@ impl DocumentCore {
+         }
+     }
+ 
+-    /// 글자처럼 취급 표(캡션 없음)의 지금 표 높이. 그 밖의 컨트롤은 None.
++    /// 글자처럼 취급 표의 지금 표 높이(캡션은 넣지 않는다). 그 밖의 컨트롤은 None.
+     pub(crate) fn tac_table_height(
+         &self,
+         section_idx: usize,
+@@ -1422,13 +1423,37 @@ impl DocumentCore {
+             .paragraphs
+             .get(para_idx)?;
+         match para.controls.get(control_idx)? {
+-            Control::Table(table) if table.common.treat_as_char && table.caption.is_none() => {
++            Control::Table(table) if table.common.treat_as_char => {
+                 Some(i64::from(table.common.height))
+             }
+             _ => None,
+         }
+     }
+ 
++    /// [ieum] 측정기의 `total_height`에 든 위·아래 캡션의 몫(px, 간격 포함).
++    fn measured_caption_px(&self, section_idx: usize, para_idx: usize, control_idx: usize) -> f64 {
++        let height = self
++            .measured_sections
++            .get(section_idx)
++            .and_then(|section| section.get_measured_table(para_idx, control_idx))
++            .map_or(0.0, |measured| measured.caption_height);
++        if height <= 0.0 {
++            return 0.0;
++        }
++        let spacing = self
++            .document
++            .sections
++            .get(section_idx)
++            .and_then(|section| section.paragraphs.get(para_idx))
++            .and_then(|para| para.controls.get(control_idx))
++            .and_then(|control| match control {
++                Control::Table(table) => table.caption.as_ref(),
++                _ => None,
++            })
++            .map_or(0, |caption| i32::from(caption.spacing));
++        height + crate::renderer::hwpunit_to_px(spacing, self.dpi)
++    }
++
+     /// 줄·칸 넣기·지우기가 표 높이를 `declared_before`에서 지금 높이로 다시 정한 뒤, 그 표가
+     /// 놓인 저장 줄과 뒤 문단의 vpos를 같은 차이만큼 맞춘다. 구조 편집은 표 높이를 먼저 바꾸므로
+     /// 쪽 나누기 뒤의 맞추기(옛 줄 높이 = 지금 표 높이)로는 잡히지 않는다. 저장 줄이 옛 높이로
+@@ -1475,7 +1500,8 @@ impl DocumentCore {
+         let Some(declared) = self.tac_table_height(section_idx, para_idx, control_idx) else {
+             return false;
+         };
+-        let mut content = i64::from(px_to_hwpunit(measured_px, self.dpi));
++        let caption_px = self.measured_caption_px(section_idx, para_idx, control_idx);
++        let mut content = i64::from(px_to_hwpunit(measured_px - caption_px, self.dpi));
+         let profile = self.effective_layout_profile();
+         let hwp5_track = profile.session_floor() && profile.hwp5_stored_pagination_layout();
+         let same_stored = u32::try_from(declared).ok() == Some(stored);
+@@ -1614,21 +1640,16 @@ fn move_host_row_recording(
+     let Some(Control::Table(table)) = para.controls.get(control_idx) else {
+         return None;
+     };
+-    if !table.common.treat_as_char
+-        || table.caption.is_some()
+-        || table.common.height == 0
+-        || declared <= 0
+-    {
++    if !table.common.treat_as_char || table.common.height == 0 || declared <= 0 {
+         return None;
+     }
+     // 표 외곽 상자 전체가 그 줄의 글자 높이일 때만 표가 그 저장 줄을 소유한다. 여러 개체가 한 줄에
+     // 있으면 가장 높은 것이 그 줄의 높이다.
+     let row = control_line_seg_index(para, control_idx)?;
+     let seg = para.line_segs.get(row)?;
+-    let margins = i64::from(table.outer_margin_top) + i64::from(table.outer_margin_bottom);
+     let beside = tallest_beside(para, control_idx, row);
+     let old_band = seg.text_height;
+-    let owned = (declared + margins).max(beside);
++    let owned = tac_band_height(table, declared).max(beside);
+     if seg.tag & LineSeg::TAG_IMPLEMENTATION_PROPERTY != 0
+         || old_band <= 0
+         || (i64::from(old_band) - owned).abs() > ROUNDING_HU
+@@ -1640,7 +1661,7 @@ fn move_host_row_recording(
+     }
+     let (Ok(content), Ok(new_band)) = (
+         u32::try_from(content),
+-        i32::try_from((content + margins).max(beside)),
++        i32::try_from(tac_band_height(table, content).max(beside)),
+     ) else {
+         return None;
+     };
+@@ -1686,16 +1707,38 @@ fn move_host_row_recording(
+     ))
+ }
+ 
++/// [ieum] 글자처럼 취급 표가 `height` 높이일 때 놓인 줄에서 차지하는 높이: 본체에 바깥 여백과
++/// 위·아래 캡션을 더한다. 옆 캡션은 더하지 않는다(측정기의 `total_height`와 같다).
++pub(crate) fn tac_band_height(table: &Table, height: i64) -> i64 {
++    let caption = match &table.caption {
++        Some(caption)
++            if matches!(
++                caption.direction,
++                CaptionDirection::Top | CaptionDirection::Bottom
++            ) =>
++        {
++            let dpi = crate::renderer::DEFAULT_DPI;
++            let text = i64::from(px_to_hwpunit(caption_height_px(&table.caption, dpi), dpi));
++            if text > 0 {
++                text + i64::from(caption.spacing)
++            } else {
++                0
++            }
++        }
++        _ => 0,
++    };
++    height + i64::from(table.outer_margin_top) + i64::from(table.outer_margin_bottom) + caption
++}
++
+ /// 같은 저장 줄에 있는 다른 글자처럼 취급 개체 가운데 가장 높은 것의 높이. 없으면 0이다.
+ /// 표 하나가 낮아졌다고 줄을 낮추면 옆 표가 줄 밖으로 넘쳐 다음 문단에 겹치고, 옆 표보다 낮은
+ /// 표는 커져도 줄이 그대로다.
+ fn tallest_beside(para: &Paragraph, control_idx: usize, row: usize) -> i64 {
+     let height = |control: &Control| match control {
+-        Control::Table(table) => table.common.treat_as_char.then(|| {
+-            i64::from(table.common.height)
+-                + i64::from(table.outer_margin_top)
+-                + i64::from(table.outer_margin_bottom)
+-        }),
++        Control::Table(table) => table
++            .common
++            .treat_as_char
++            .then(|| tac_band_height(table, i64::from(table.common.height))),
+         _ => inline_control_size_hwp(control).map(|(_, height)| i64::from(height)),
+     };
+     para.controls

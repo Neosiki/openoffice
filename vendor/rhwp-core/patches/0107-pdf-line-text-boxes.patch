@@ -1,0 +1,357 @@
+From: pblsketch <239486537+pblsketch@users.noreply.github.com>
+Subject: [PATCH] fix(pdf): keep unclaimed runs of one line in one text box (0107)
+
+Runs that neither a table cell nor a body paragraph claimed stayed one box each.
+The runs of one observed line now share a box when the composer sets them in the
+same place again. Different cells, layered runs, equation fonts and mixed sizes
+stay apart. The layer test of issue_8362 expects the three joined layers.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
+ src/parser/pdf/structured_lowering.rs              |  18 +-
+ src/parser/pdf/structured_lowering/body.rs         | 221 +++++++++++++++++++++
+ src/parser/pdf/table_inference.rs                  |   1 +
+ tests/cases/issue_8362_pdf_editable_paint_order.rs |  13 +-
+ tests/cases/pdf_hancom_table_text.rs               |  24 +++
+ 5 files changed, 271 insertions(+), 6 deletions(-)
+
+diff --git a/src/parser/pdf/structured_lowering.rs b/src/parser/pdf/structured_lowering.rs
+index 4499e34c61b1e91233683c1f08d0101905197f27..d2f41a5867023ff87ac5f6b9f5db12d81bf0b2b0 100644
+--- a/src/parser/pdf/structured_lowering.rs
++++ b/src/parser/pdf/structured_lowering.rs
+@@ -2790,6 +2790,18 @@ pub(super) fn lower(
+         &mut removed,
+         next_id,
+     )?;
++    let (line_frames, line_mapping) = body::lower_lines(
++        page,
++        doc,
++        &controls,
++        &span_controls,
++        &shape_ids,
++        &styles,
++        &typography,
++        &mut removed,
++        next_id,
++        grids,
++    )?;
+     // [#8362] 본문 글자보다 먼저 그린 가리는 그림은 다시 그린 본문 아래에 둔다.
+     for &i in &beneath {
+         match &mut controls[i] {
+@@ -2831,9 +2843,10 @@ pub(super) fn lower(
+         .map_err(message)?;
+     retained.extend(tables);
+     allocation
+-        .reserve(&mut retained, body_frames.len())
++        .reserve(&mut retained, body_frames.len() + line_frames.len())
+         .map_err(message)?;
+     retained.extend(body_frames);
++    retained.extend(line_frames);
+     // Logical root table indices stay stable when a trailing page fragment is
+     // removed by a cell-border command. Original z-order/coordinates are intact.
+     allocation
+@@ -2881,6 +2894,9 @@ pub(super) fn lower(
+     allocation
+         .set(&mut report, "bodyParagraphMapping", body_mapping)
+         .map_err(message)?;
++    allocation
++        .set(&mut report, "lineFrameMapping", line_mapping)
++        .map_err(message)?;
+     let mut source_typography = request_json!(allocation, {
+         "policy": "recorded glyph origins; inferred spaces independent of span boundaries; HWP integer-percent character metrics",
+         "fontRecovery": "unidentified source fonts use explicit metric-compatible fallback; original outlines remain unverified"
+diff --git a/src/parser/pdf/structured_lowering/body.rs b/src/parser/pdf/structured_lowering/body.rs
+index 730c344fa74ee658fa4bb6734e8778986b96dcc0..88f0988b0e87ed9144e475e0c56cf4aee4f8154f 100644
+--- a/src/parser/pdf/structured_lowering/body.rs
++++ b/src/parser/pdf/structured_lowering/body.rs
+@@ -593,3 +593,224 @@ pub(super) fn lower(
+         output.beneath,
+     ))
+ }
++
++/// Runs that no table cell or body paragraph claimed stay one positioned box
++/// each, and Hancom PDF writes every word and every font change as its own run:
++/// a date range in a table cell arrives as seven boxes. Put the runs of one
++/// observed line in one box. The line then selects and edits as one, each run
++/// keeps its own style, and the line keeps its place on the page. Runs of
++/// different table cells never share a box, even when the table was held back.
++pub(super) fn lower_lines(
++    page: &ExtractedPage,
++    doc: &mut Document,
++    controls: &[Control],
++    span_controls: &[Option<usize>],
++    shape_ids: &[Option<u32>],
++    styles: &SourceStyles,
++    typography: &std::cell::RefCell<Vec<Value>>,
++    removed: &mut BTreeSet<usize>,
++    next_id: &mut u32,
++    grids: &[Value],
++) -> Result<(Vec<Control>, Value), String> {
++    let allocation = Allocation(&page.import_budget);
++    let mut cells = allocation
++        .filled(page.spans.len(), None::<(usize, usize)>)
++        .map_err(message)?;
++    for (table, grid) in grids.iter().enumerate() {
++        for (cell, source) in array(&grid["cells"])?.iter().enumerate() {
++            for i in refs(&source["spanIndices"], allocation)? {
++                if let Some(slot) = cells.get_mut(i) {
++                    *slot = Some((table, cell));
++                }
++            }
++        }
++    }
++    let mut groups: BTreeMap<Option<(usize, usize)>, Vec<usize>> = BTreeMap::new();
++    for (i, span) in page.spans.iter().enumerate() {
++        let unclaimed = span_controls[i].is_some_and(|control| !removed.contains(&control));
++        if !unclaimed
++            || span.rotation_degrees != 0.0
++            || super::super::text_clip::has_nonrectangular(page.span_clips[i].as_deref())
++        {
++            continue;
++        }
++        if !groups.contains_key(&cells[i]) {
++            allocation
++                .tree_entry::<Option<(usize, usize)>, Vec<usize>>()
++                .map_err(message)?;
++        }
++        allocation
++            .push(groups.entry(cells[i]).or_default(), i)
++            .map_err(message)?;
++    }
++    let mut frames = Vec::new();
++    let (mut joined, mut kept) = (0usize, 0usize);
++    for (cell, indices) in groups {
++        for line in page.table_inference.text.lines(&indices, 0.2)? {
++            for segment in line_segments(page, &line, cell.is_some(), allocation)? {
++                let before = checkpoint(doc, typography);
++                let built = line_frame(
++                    page,
++                    doc,
++                    &segment,
++                    controls,
++                    span_controls,
++                    shape_ids,
++                    styles,
++                    typography,
++                    removed,
++                    *next_id,
++                );
++                allocation.0.check().map_err(|e| e.to_string())?;
++                let Ok(Some((frame, owned))) = built else {
++                    rollback(doc, typography, before);
++                    kept += segment.len();
++                    continue;
++                };
++                *next_id = next_id.checked_add(1).ok_or("line frame ID overflow")?;
++                allocation.push(&mut frames, frame).map_err(message)?;
++                allocation.extend_set(removed, owned).map_err(message)?;
++                joined += segment.len();
++            }
++        }
++    }
++    let report = request_json!(allocation, {"frames":frames.len(),"joinedSpans":joined,"keptSpans":kept,
++        "policy":"runs of one observed line that no table cell or body paragraph claimed share one positioned box; cells never mix"})?;
++    Ok((frames, report))
++}
++
++/// Split one baseline into the stretches that read as one line. `lines` joins
++/// everything on a baseline: inside one cell that is one line, elsewhere a wide
++/// gap is a gutter or another object. A stretch in which a run starts inside the
++/// one before it is a second layer (a shadow, a doubled stroke, an equation
++/// part), not one line of text, so its runs come back one by one.
++fn line_segments(
++    page: &ExtractedPage,
++    line: &TextLine,
++    in_cell: bool,
++    allocation: Allocation<'_>,
++) -> Result<Vec<Vec<usize>>, String> {
++    let limit = line.font * if in_cell { 3.0 } else { 1.0 };
++    let mut segments: Vec<Vec<usize>> = Vec::new();
++    let mut layered = false;
++    let mut right = f32::NEG_INFINITY;
++    let mut first = 0;
++    for &i in &line.indices {
++        let b = page.spans[i].bbox;
++        let x = b.x - page.media_box.0;
++        if segments.is_empty() || x - right > limit {
++            if layered {
++                separate(&mut segments, first, allocation)?;
++            }
++            layered = false;
++            right = f32::NEG_INFINITY;
++            first = segments.len();
++            allocation
++                .push(&mut segments, Vec::new())
++                .map_err(message)?;
++        }
++        layered |= right.is_finite() && x < right - 0.15 * line.font;
++        let last = segments.last_mut().ok_or("line has no segment")?;
++        allocation.push(last, i).map_err(message)?;
++        right = right.max(x + b.width);
++    }
++    if layered {
++        separate(&mut segments, first, allocation)?;
++    }
++    Ok(segments)
++}
++
++fn separate(
++    segments: &mut Vec<Vec<usize>>,
++    first: usize,
++    allocation: Allocation<'_>,
++) -> Result<(), String> {
++    let runs: Vec<usize> = segments.drain(first..).flatten().collect();
++    for run in runs {
++        let run = allocation.collect([run]).map_err(message)?;
++        allocation.push(segments, run).map_err(message)?;
++    }
++    Ok(())
++}
++
++/// One box for the runs of one line, or nothing when they are not plain text of
++/// one size that the common composer sets again in the same place.
++fn line_frame(
++    page: &ExtractedPage,
++    doc: &mut Document,
++    segment: &[usize],
++    controls: &[Control],
++    span_controls: &[Option<usize>],
++    shape_ids: &[Option<u32>],
++    styles: &SourceStyles,
++    typography: &std::cell::RefCell<Vec<Value>>,
++    removed: &BTreeSet<usize>,
++    id: u32,
++) -> Result<Option<(Control, BTreeSet<usize>)>, String> {
++    let allocation = Allocation(&page.import_budget);
++    // Scripts, equation parts and a large word set beside small ones keep
++    // their own boxes.
++    let (low, high) = segment
++        .iter()
++        .map(|&i| page.spans[i].font_size)
++        .fold((f32::INFINITY, 0.0_f32), |(l, h), v| (l.min(v), h.max(v)));
++    let equation = segment.iter().any(|&i| {
++        let name = page.spans[i].font_name.as_str();
++        name.contains("EQN") || name.contains("hwpEQ")
++    });
++    if segment.len() < 2 || equation || high > low * 1.3 {
++        return Ok(None);
++    }
++    let mut lines = page.table_inference.text.lines(segment, 0.2)?;
++    if lines.len() != 1 {
++        return Ok(None);
++    }
++    let owned = allocation
++        .set_from(segment.iter().filter_map(|&i| span_controls[i]))
++        .map_err(message)?;
++    let z_order = paint_order(controls, &owned, removed)?;
++    // One em of slack: the editor's font can set the same text a little wider
++    // than the PDF's, and the box must not wrap it.
++    let line = &lines[0];
++    let width = line.right - line.left + line.font;
++    let owner = Rect::new(line.left, line.top, width, (line.bottom - line.top).max(0.));
++    let proposal = ParagraphProposal {
++        status: ParagraphState::Deferred,
++        reason: allocation.string("unclaimed_line").map_err(message)?,
++        context: Vec::new(),
++        line_joins: allocation.collect([LineJoin::Start]).map_err(message)?,
++        layout: Some(ParagraphLayout {
++            alignment: TextAlignment::Left,
++            margin_left: 0.,
++            indent: 0.,
++        }),
++        span_indices: allocation.copy_slice(segment).map_err(message)?,
++        lines: std::mem::take(&mut lines),
++    };
++    let item = verified_paragraph(page, doc, &proposal, owner, shape_ids, styles, typography)?;
++    let mut common =
++        super::super::lowering::common(owner.x, item.top, width, item.bottom - item.top, id)?;
++    common.z_order = z_order;
++    let (width, height) = (common.width, common.height);
++    let shape = ShapeObject::Rectangle(RectangleShape {
++        common,
++        x_coords: [0, width as i32, width as i32, 0],
++        y_coords: [0, 0, height as i32, height as i32],
++        drawing: DrawingObjAttr {
++            shape_attr: super::super::lowering::component(width, height),
++            inst_id: id,
++            text_box: Some(TextBox {
++                max_width: width,
++                text_margin_explicit: true,
++                paragraphs: allocation.collect([item.paragraph]).map_err(message)?,
++                ..Default::default()
++            }),
++            ..Default::default()
++        },
++        ..Default::default()
++    });
++    Ok(Some((
++        Control::Shape(allocation.boxed(shape).map_err(message)?),
++        owned,
++    )))
++}
+diff --git a/src/parser/pdf/table_inference.rs b/src/parser/pdf/table_inference.rs
+index 301afc9c44d7c03ac9fb70fb60b1cd140bc76ca3..c223b94033fa5331ce3a8bebf95a634b91679561 100644
+--- a/src/parser/pdf/table_inference.rs
++++ b/src/parser/pdf/table_inference.rs
+@@ -852,6 +852,7 @@ impl Ledger {
+             "externalBoundaryPaint":lowering["externalBoundaryPaint"],
+             "paragraphMappingPolicy":lowering["paragraphMappingPolicy"],
+             "bodyParagraphMapping":lowering["bodyParagraphMapping"],
++            "lineFrameMapping":lowering["lineFrameMapping"],
+             "policy":{"axisTolerancePt":EPS,"maxGlyphs":MAX_GLYPHS,"maxClipRegions":MAX_REGIONS,
+                 "maxCandidates":MAX_CANDIDATES,"maxTiles":MAX_TILES,"maxWork":MAX_WORK,
+                 "lineBaselineEm":0.2,"inlineGapEm":0.5},
+diff --git a/tests/cases/issue_8362_pdf_editable_paint_order.rs b/tests/cases/issue_8362_pdf_editable_paint_order.rs
+index 5203f3b415576dbbdd9d18cb4974dfa1e3e63ebf..ecb995fd1d7e5f061b4000a355804954cbdae34f 100644
+--- a/tests/cases/issue_8362_pdf_editable_paint_order.rs
++++ b/tests/cases/issue_8362_pdf_editable_paint_order.rs
+@@ -217,9 +217,12 @@ fn existing_paints_beside_flow_keep_their_layer_order() {
+             })
+             .collect()
+     };
+-    assert_eq!(
+-        paint_layers(&candidate),
+-        paint_layers(&known),
+-        "본문 옆 도형과 그림의 원래 층을 보존한다"
+-    );
++    // [ieum 0107] 본문이 못 가져간 한 줄의 조각들은 글상자 하나로 묶여 마지막 조각의 층에
++    // 놓인다. 그렇게 합쳐진 층(16·76·80)만 사라지고 나머지는 모두 원래 층이다.
++    let mut expected = paint_layers(&known);
++    expected.retain(|(layer, _)| ![16, 76, 80].contains(layer));
++    expected.sort_by_key(|(layer, _)| *layer);
++    let mut layers = paint_layers(&candidate);
++    layers.sort_by_key(|(layer, _)| *layer);
++    assert_eq!(layers, expected, "본문 옆 도형과 그림의 원래 층을 보존한다");
+ }
+diff --git a/tests/cases/pdf_hancom_table_text.rs b/tests/cases/pdf_hancom_table_text.rs
+index 2103f16cc21d20f3dd986ca1383988cab33f62ed..acdb7b9c4ad93b5dda790de5f929721af98eafa2 100644
+--- a/tests/cases/pdf_hancom_table_text.rs
++++ b/tests/cases/pdf_hancom_table_text.rs
+@@ -285,3 +285,27 @@ fn bold_text_on_a_nearly_even_page_scale_is_imported() {
+     // A pen that is really flattened still has no HWP counterpart.
+     assert!(bold(0.1).is_err());
+ }
++
++/// A title drawn twice, a point apart, is two layers and not one line of text.
++#[test]
++fn a_shadow_under_a_title_keeps_its_own_box() {
++    let shadow = import(&(show(60., 220., 20., "TITLE") + &show(61., 220., 20., "TITLE")));
++    assert_eq!(box_texts(controls(&shadow)), ["TITLE", "TITLE"]);
++}
++
++/// The word across the inner line keeps the grid from being a table. Its cells
++/// still say which runs belong together: the lines on both sides share a
++/// baseline and are 5pt apart, but are not one line.
++#[test]
++fn a_held_back_table_never_joins_text_of_two_cells() {
++    let runs = show(110., 170., 10., "MMMMMMMM")
++        + &show(110., 220., 10., "AB ")
++        + &show(126., 220., 10., "CD")
++        + &show(152., 220., 10., "EF ")
++        + &show(168., 220., 10., "GH");
++    let core = import(&format!("{GRID}{runs}"));
++    assert!(tables(&core).is_empty());
++    let mut boxes = box_texts(controls(&core));
++    boxes.sort();
++    assert_eq!(boxes, ["AB CD", "EF GH", "MMMMMMMM"]);
++}

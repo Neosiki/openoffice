@@ -113,7 +113,11 @@ describe('mapRangeResultToScreen', () => {
         { startRow: 0, endRow: 1, startColumn: 0, endColumn: 1 },
         { startRow: 2, endRow: 3, startColumn: 0, endColumn: 0 },
       ],
-      hyperlinks: [{ row: 2, column: 0, target: 'https://example.com' }],
+      hyperlinks: [
+        { row: 2, column: 0, target: 'https://example.com' },
+        { row: 0, column: 0, endRow: 3, endColumn: 2, target: '#S!A1' },
+        { row: 0, column: 4, endRow: 1, endColumn: 4, target: '#S!A2' },
+      ],
       conditionalRules: [],
       autoFilter: null,
       autoFilterColumns: [],
@@ -133,7 +137,12 @@ describe('mapRangeResultToScreen', () => {
     expect(mapped.rows).toEqual([{ row: 1, height: 30, hidden: false }])
     // First merge touches the deleted row → skipped; second shifts.
     expect(mapped.merges).toEqual([{ startRow: 1, endRow: 2, startColumn: 1, endColumn: 1 }])
-    expect(mapped.hyperlinks).toEqual([{ row: 1, column: 1, target: 'https://example.com' }])
+    expect(mapped.hyperlinks).toEqual([
+      { row: 1, column: 1, target: 'https://example.com' },
+      { row: 0, column: 1, endRow: 2, endColumn: 3, target: '#S!A1' },
+      // The last row of this one was deleted: it ends on the row before.
+      { row: 0, column: 5, endRow: 0, endColumn: 5, target: '#S!A2' },
+    ])
   })
 })
 

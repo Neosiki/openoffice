@@ -88,6 +88,9 @@ export class ThreadStore {
   private author = FALLBACK_AUTHOR
   /// Called with the sheet id after every edit (journal marking).
   onChange: ((sheetId: string) => void) | null = null
+  /// Runs a change of the pane: at once, or after the save under way, whose
+  /// reopen reloads this store from the file.
+  schedule: (sheetId: string, change: () => void) => void = (_sheetId, change) => change()
 
   subscribe = (listener: Listener): (() => void) => {
     this.listeners.add(listener)
@@ -143,8 +146,10 @@ export class ThreadStore {
       text,
       replies: [],
     }
-    this.sheet(sheetId).set(cellKey(row, column), thread)
-    this.bump(sheetId)
+    this.schedule(sheetId, () => {
+      this.sheet(sheetId).set(cellKey(row, column), thread)
+      this.bump(sheetId)
+    })
     return thread
   }
 
@@ -190,12 +195,12 @@ export class ThreadStore {
   }
 
   remove(sheetId: string, row: number, column: number): CellThread | null {
-    const sheet = this.threads.get(sheetId)
     const key = cellKey(row, column)
-    const thread = sheet?.get(key) ?? null
-    if (!sheet || !thread) return null
-    sheet.delete(key)
-    this.bump(sheetId)
+    const thread = this.threads.get(sheetId)?.get(key) ?? null
+    if (!thread) return null
+    this.schedule(sheetId, () => {
+      if (this.threads.get(sheetId)?.delete(key)) this.bump(sheetId)
+    })
     return thread
   }
 
@@ -267,6 +272,24 @@ export class ThreadStore {
     if (had) this.bump(null)
   }
 
+  /// The sheet's threads before a deletion of lines and after it.
+  private readonly deletions = new WeakMap<
+    StructuralJournalOp,
+    { before: Map<string, CellThread>; after: Map<string, CellThread> | undefined }
+  >()
+
+  /// Undo of a deletion: the threads that went with the lines come back too.
+  /// `op` is the insert that undoes `deletion`.
+  undoDeletion(sheetId: string, deletion: StructuralJournalOp, op: StructuralJournalOp): void {
+    const known = this.deletions.get(deletion)
+    if (!known || this.threads.get(sheetId) !== known.after) {
+      this.applyStructuralOp(sheetId, op)
+      return
+    }
+    this.threads.set(sheetId, known.before)
+    this.bump(sheetId)
+  }
+
   /// Keeps threads on their cells through row/column inserts, deletes and
   /// whole-row moves (Univer moves the notes itself; the store mirrors it).
   applyStructuralOp(sheetId: string, op: StructuralJournalOp): void {
@@ -294,6 +317,9 @@ export class ThreadStore {
       shifted.set(cellKey(next.row, next.column), next)
     }
     if (!changed) return
+    if (op.kind === 'remove-rows' || op.kind === 'remove-cols') {
+      this.deletions.set(op, { before: sheet, after: shifted })
+    }
     this.threads.set(sheetId, shifted)
     this.bump(sheetId)
   }
@@ -304,12 +330,14 @@ export class ThreadStore {
     column: number,
     change: (thread: CellThread) => CellThread,
   ): void {
-    const sheet = this.threads.get(sheetId)
-    const key = cellKey(row, column)
-    const thread = sheet?.get(key)
-    if (!sheet || !thread) return
-    sheet.set(key, change(thread))
-    this.bump(sheetId)
+    this.schedule(sheetId, () => {
+      const sheet = this.threads.get(sheetId)
+      const key = cellKey(row, column)
+      const thread = sheet?.get(key)
+      if (!sheet || !thread) return
+      sheet.set(key, change(thread))
+      this.bump(sheetId)
+    })
   }
 
   private sheet(sheetId: string): Map<string, CellThread> {
@@ -339,22 +367,21 @@ function moveEntries<T>(
   keyOf: (key: string) => string,
   relocate: (value: T, row: number, column: number) => T | null,
 ): boolean {
+  const take = (entries: Map<string, T>, range: CellRange): [number, number, T][] => {
+    const taken: [number, number, T][] = []
+    for (const [key, value] of [...entries]) {
+      const [row, column] = keyOf(key).split(':').map(Number) as [number, number]
+      if (row < range.startRow || row > range.endRow) continue
+      if (column < range.startColumn || column > range.endColumn) continue
+      entries.delete(key)
+      taken.push([row, column, value])
+    }
+    return taken
+  }
   // Lift the moving entries first: on a same-sheet move the two maps are
   // one and the ranges may overlap.
-  const moving: [number, number, T][] = []
-  for (const [key, value] of [...source]) {
-    const [row, column] = keyOf(key).split(':').map(Number) as [number, number]
-    if (row < from.startRow || row > from.endRow) continue
-    if (column < from.startColumn || column > from.endColumn) continue
-    source.delete(key)
-    moving.push([row, column, value])
-  }
-  let changed = moving.length > 0
-  for (let row = to.startRow; row <= to.endRow; row += 1) {
-    for (let column = to.startColumn; column <= to.endColumn; column += 1) {
-      changed = target.delete(cellKey(row, column)) || changed
-    }
-  }
+  const moving = take(source, from)
+  const changed = take(target, to).length > 0 || moving.length > 0
   for (const [row, column, value] of moving) {
     const nextRow = row - from.startRow + to.startRow
     const nextColumn = column - from.startColumn + to.startColumn

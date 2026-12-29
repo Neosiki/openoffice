@@ -13,7 +13,13 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ProjectTrustAnswer } from '@genoffice/project-store'
+import { updateProjectsSettings } from '../src/main/app-settings'
 import { ProjectGuide } from '../src/main/projects/project-guide'
+import {
+  registerProjectFolderIpc,
+  type ProjectDialogs,
+  type ProjectFolderServices,
+} from '../src/main/projects/project-ipc'
 import {
   NewDocumentPlacer,
   newDocumentFolder,
@@ -33,8 +39,11 @@ let base: string
 let root: string
 let guide: ProjectGuide
 let projectId: string
+let settingsPath: string
 
-const HOME = 1
+/** the project's own tab: a project, no document */
+const TAB = 1
+const HOME = 9
 const IN_DOC = 2
 const OUT_DOC = 3
 const UNTITLED = 4
@@ -61,8 +70,9 @@ function makePlacer(): NewDocumentPlacer {
 beforeEach(async () => {
   base = realpathSync.native(mkdtempSync(join(tmpdir(), 'project-new-docs-')))
   const userData = folder('appdata', 'IeumOffice')
+  settingsPath = join(userData, 'app-settings.json')
   guide = new ProjectGuide({
-    settingsPath: join(userData, 'app-settings.json'),
+    settingsPath,
     homeDir: folder('home'),
     userData,
     defaultParentDir: () => folder('documents'),
@@ -75,7 +85,7 @@ beforeEach(async () => {
   projectId = added.project.id
   root = added.project.path
   chosen = new Map([
-    [HOME, projectId],
+    [TAB, projectId],
     [IN_DOC, projectId],
     [OUT_DOC, projectId],
     [UNTITLED, projectId],
@@ -110,9 +120,9 @@ describe('the folder rule', () => {
 })
 
 describe('placements', () => {
-  it('home goes to the top, a document inside to its folder, one outside to the top', async () => {
+  it('the project’s tab goes to the top, a document inside to its folder, one outside to the top', async () => {
     const placer = makePlacer()
-    expect(await placer.placementFor(HOME)).toEqual({ projectId, root, dir: root })
+    expect(await placer.placementFor(TAB)).toEqual({ projectId, root, dir: root })
     expect((await placer.placementFor(IN_DOC))?.dir).toBe(join(root, 'drafts'))
     expect((await placer.placementFor(OUT_DOC))?.dir).toBe(root)
     expect((await placer.placementFor(UNTITLED))?.dir).toBe(root)
@@ -123,13 +133,13 @@ describe('placements', () => {
     expect(await placer.placementFor(NO_PROJECT)).toBeNull()
     expect(await placer.writeFor(NO_PROJECT, 'x.md', Buffer.from('x'))).toBeNull()
     expect(await placer.saveDialogFolder(NO_PROJECT)).toBeNull()
-    chosen.set(HOME, 'gone')
-    expect(await placer.placementFor(HOME)).toBeNull()
+    chosen.set(TAB, 'gone')
+    expect(await placer.placementFor(TAB)).toBeNull()
   })
 
   it('a tab a create flow opened keeps its opener placement and its project', async () => {
     const placer = makePlacer()
-    const opener = placer.placementOfOpener({ kind: 'window', webContentsId: IN_DOC }, HOME)
+    const opener = placer.placementOfOpener({ kind: 'window', webContentsId: IN_DOC })
     placer.preset(NEW_TAB, opener)
     expect(await placer.presetProjectOf(NEW_TAB)).toBe(projectId)
     // the new tab's panel starts in the preset project
@@ -142,14 +152,61 @@ describe('placements', () => {
     expect(await placer.presetProjectOf(NEW_TAB)).toBeNull()
   })
 
-  it('home as the opener places at the top; no project leaves the tab as it is', async () => {
+  it('the project’s tab as the opener places at the top; no project leaves the tab as it is', async () => {
     const placer = makePlacer()
-    placer.preset(NEW_TAB, placer.placementOfOpener({ kind: 'home' }, HOME))
+    placer.preset(NEW_TAB, placer.placementOfOpener({ kind: 'window', webContentsId: TAB }))
     expect(await placer.presetProjectOf(NEW_TAB)).toBe(projectId)
-    placer.preset(7, placer.placementOfOpener({ kind: 'window', webContentsId: NO_PROJECT }, HOME))
+    placer.preset(6, placer.placementOfOpener({ kind: 'home' }))
+    expect(await placer.presetProjectOf(6)).toBeNull()
+    placer.preset(7, placer.placementOfOpener({ kind: 'window', webContentsId: NO_PROJECT }))
     expect(await placer.presetProjectOf(7)).toBeNull()
     placer.preset(8, Promise.reject(new Error('lookup failed')))
     expect(await placer.presetProjectOf(8)).toBeNull()
+  })
+})
+
+describe('home, where an older app chose a project', () => {
+  /** the request layer over the real guide, so that the stored choice could have a say */
+  function homePlacer(): NewDocumentPlacer {
+    updateProjectsSettings(settingsPath, (settings) => {
+      settings.homeProjectId = projectId
+    })
+    const ipc = registerProjectFolderIpc({
+      services: () =>
+        ({
+          guide,
+          chats: { onAppended: () => () => undefined },
+          tools: {},
+          scopes: {},
+        }) as unknown as ProjectFolderServices,
+      handle: () => undefined,
+      windowOf: (id) =>
+        id === HOME ? { kind: 'home' } : id === TAB ? { kind: 'project', projectId } : null,
+      send: () => true,
+      dialogs: {} as ProjectDialogs,
+      legacyChatFor: () => null,
+      openFolder: async () => undefined,
+      openDocument: () => null,
+      openProjectTab: () => null,
+      projectsChanged: () => undefined,
+    })
+    return new NewDocumentPlacer({
+      guide,
+      windowProject: (id) => ipc.windowProject(id),
+      documentOf: () => null,
+    })
+  }
+
+  it('places nothing in that project, however the document is made', async () => {
+    const placer = homePlacer()
+    expect(await placer.placementFor(HOME)).toBeNull()
+    expect(await placer.writeFor(HOME, 'memo.md', Buffer.from('x'))).toBeNull()
+    expect(await placer.saveDialogFolder(HOME)).toBeNull()
+    placer.preset(NEW_TAB, placer.placementOfOpener({ kind: 'home' }))
+    expect(await placer.presetProjectOf(NEW_TAB)).toBeNull()
+    expect(readdirSync(root)).not.toContain('memo.md')
+    // the same question asked in the project's tab does go there
+    expect(await placer.writeFor(TAB, 'memo.md', Buffer.from('x'))).toBe(join(root, 'memo.md'))
   })
 })
 
@@ -163,7 +220,7 @@ describe('writing', () => {
     expect(readFileSync(first!, 'utf8')).toBe('new')
     const second = await placer.writeFor(IN_DOC, 'memo.md', Buffer.from('newer'))
     expect(second).toBe(join(root, 'drafts', 'memo (3).md'))
-    expect(await placer.writeFor(HOME, 'memo.md', Buffer.from('top'))).toBe(join(root, 'memo.md'))
+    expect(await placer.writeFor(TAB, 'memo.md', Buffer.from('top'))).toBe(join(root, 'memo.md'))
   })
 
   it('takes the next name when another write wins the race for one', async () => {
@@ -176,7 +233,7 @@ describe('writing', () => {
       windowProject: async () => projectId,
       documentOf: () => null,
     })
-    expect(await placer.writeFor(HOME, 'race.md', Buffer.from('x'))).toBe(join(root, 'race (2).md'))
+    expect(await placer.writeFor(TAB, 'race.md', Buffer.from('x'))).toBe(join(root, 'race (2).md'))
   })
 
   it('refuses through the guard: no folder made, nothing written elsewhere', async () => {
@@ -201,14 +258,14 @@ describe('writing', () => {
   it('takes a file name only: a name holding a folder or a step up is refused', async () => {
     const placer = makePlacer()
     for (const name of ['drafts/a.md', '../a.md', '..', '.', '', 'a/', 'C:a.md']) {
-      await expect(placer.writeFor(HOME, name, Buffer.from('x')), name).rejects.toMatchObject({
+      await expect(placer.writeFor(TAB, name, Buffer.from('x')), name).rejects.toMatchObject({
         reason: 'bad-path',
       })
     }
     // backslash-separated names too (built here: no backslash in the source)
     const sep = String.fromCharCode(92)
     await expect(
-      placer.writeFor(HOME, ['drafts', 'a.md'].join(sep), Buffer.from('x')),
+      placer.writeFor(TAB, ['drafts', 'a.md'].join(sep), Buffer.from('x')),
     ).rejects.toMatchObject({ reason: 'bad-path' })
     expect(readdirSync(join(root, 'drafts'))).toEqual([])
     expect(readdirSync(root).filter((name) => name !== '.ieumoffice')).toEqual(['drafts'])
@@ -216,10 +273,7 @@ describe('writing', () => {
 
   it('a tab a create flow opened writes its document into its opener folder, numbered', async () => {
     const placer = makePlacer()
-    placer.preset(
-      NEW_TAB,
-      placer.placementOfOpener({ kind: 'window', webContentsId: IN_DOC }, HOME),
-    )
+    placer.preset(NEW_TAB, placer.placementOfOpener({ kind: 'window', webContentsId: IN_DOC }))
     chosen.set(NEW_TAB, projectId)
     writeFileSync(join(root, 'drafts', 'Deck.pptx'), 'old')
     const written = await placer.writeFor(NEW_TAB, 'Deck.pptx', Buffer.from('new'))

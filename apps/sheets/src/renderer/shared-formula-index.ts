@@ -34,6 +34,7 @@ export class SharedFormulaLookup {
     this.groups = groups ?? []
     let followers = 0
     for (const group of this.groups) {
+      this.explicit.set(`${group.row}:${group.column}`, group)
       if (group.range) {
         followers += spanArea(group.range) - 1
         const first = Math.floor(group.range.startRow / ROW_BUCKET)

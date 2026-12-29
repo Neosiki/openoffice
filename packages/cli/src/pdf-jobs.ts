@@ -5,21 +5,41 @@
  * from the result store. When the server ends, its jobs stop as
  * 'interrupted' and whatever they stored stays.
  */
+import { AsyncLocalStorage } from 'node:async_hooks'
 import type { DocumentJobHandle } from '../../pdf-structure/src'
 
-interface BackgroundJob {
+export interface BackgroundJob {
   handle: Pick<DocumentJobHandle<unknown>, 'cancel'>
   /** settles once the job has ended and its outputs and record are written */
   finished: Promise<unknown>
+  documentHash: string
+  /** Paths completed by this job, including files written before a later write fails. */
+  outputs?: readonly string[]
 }
 
 const jobs = new Set<BackgroundJob>()
+interface DocumentJobObserver {
+  started: (job: BackgroundJob) => void
+  read: (hash: string) => void
+}
+
+const jobObserver = new AsyncLocalStorage<DocumentJobObserver>()
+
+/** Watch only the jobs started by this call, even when other HTTP requests overlap it. */
+export function observeBackgroundJobs<T>(observer: DocumentJobObserver, invoke: () => T): T {
+  return jobObserver.run(observer, invoke)
+}
+
+export function observeDocumentRead(hash: string): void {
+  jobObserver.getStore()?.read(hash)
+}
 
 /** Keep a started job until it has finished. */
 export function trackBackgroundJob(job: BackgroundJob): void {
   jobs.add(job)
   const forget = () => jobs.delete(job)
   job.finished.then(forget, forget)
+  jobObserver.getStore()?.started(job)
 }
 
 /** Jobs this process is running in the background. */

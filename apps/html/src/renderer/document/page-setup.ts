@@ -119,8 +119,12 @@ export function pageAtScroll(
 
 /** The document says what paper it is for: it carries a page rule of its own. */
 export function declaresPaper(html: string): boolean {
-  for (const style of html.matchAll(STYLE_BLOCK))
-    if (pageRuleBodies(style[1]!.replace(CSS_COMMENT, ' ')).length) return true
+  if (!/@page\b/i.test(html)) return false
+  for (const style of html.matchAll(STYLE_BLOCK)) {
+    const raw = style[1]!
+    if (!/@page\b/i.test(raw)) continue
+    if (pageRuleBodies(raw.replace(CSS_COMMENT, ' ')).length) return true
+  }
   return false
 }
 
@@ -129,29 +133,33 @@ export function readPageSetup(html: string): PageSetup {
   let [sheetWidth, sheetHeight] = DEFAULT_SIZE
   const margin = [DEFAULT_MARGIN, DEFAULT_MARGIN, DEFAULT_MARGIN, DEFAULT_MARGIN]
   const SIDES = ['margin-top', 'margin-right', 'margin-bottom', 'margin-left']
-  for (const style of html.matchAll(STYLE_BLOCK)) {
-    const css = style[1]!.replace(CSS_COMMENT, ' ')
-    for (const body of pageRuleBodies(css)) {
-      for (const declaration of body.split(';')) {
-        const colon = declaration.indexOf(':')
-        if (colon < 0) continue
-        const prop = declaration.slice(0, colon).trim().toLowerCase()
-        const value = declaration
-          .slice(colon + 1)
-          .replace(/!\s*important\s*$/i, '')
-          .trim()
-        if (prop === 'size') {
-          const size = parseSize(value)
-          if (size) [sheetWidth, sheetHeight] = size
-        } else if (prop === 'margin') {
-          const parts = value.split(/\s+/).map(parseLength)
-          if (parts.length < 1 || parts.length > 4 || parts.some((p) => p === null || p < 0))
-            continue
-          const [top, right = top, bottom = top, left = right] = parts as number[]
-          margin.splice(0, 4, top!, right!, bottom!, left!)
-        } else if (SIDES.includes(prop)) {
-          const length = parseLength(value)
-          if (length !== null && length >= 0) margin[SIDES.indexOf(prop)] = length
+  if (/@page\b/i.test(html)) {
+    for (const style of html.matchAll(STYLE_BLOCK)) {
+      const raw = style[1]!
+      if (!/@page\b/i.test(raw)) continue
+      const css = raw.replace(CSS_COMMENT, ' ')
+      for (const body of pageRuleBodies(css)) {
+        for (const declaration of body.split(';')) {
+          const colon = declaration.indexOf(':')
+          if (colon < 0) continue
+          const prop = declaration.slice(0, colon).trim().toLowerCase()
+          const value = declaration
+            .slice(colon + 1)
+            .replace(/!\s*important\s*$/i, '')
+            .trim()
+          if (prop === 'size') {
+            const size = parseSize(value)
+            if (size) [sheetWidth, sheetHeight] = size
+          } else if (prop === 'margin') {
+            const parts = value.split(/\s+/).map(parseLength)
+            if (parts.length < 1 || parts.length > 4 || parts.some((p) => p === null || p < 0))
+              continue
+            const [top, right = top, bottom = top, left = right] = parts as number[]
+            margin.splice(0, 4, top!, right!, bottom!, left!)
+          } else if (SIDES.includes(prop)) {
+            const length = parseLength(value)
+            if (length !== null && length >= 0) margin[SIDES.indexOf(prop)] = length
+          }
         }
       }
     }

@@ -1,6 +1,6 @@
 /// Copying a slide between two decks. A bundle carries the slide's XML plus every
 /// package part it depends on (media, charts and their embedded workbooks, …) so
-/// the target deck can be a different file — or a different process.
+/// the target deck can be a different file.
 ///
 /// Two things keep this simple. Relationship ids only have to be unique inside one
 /// part's .rels, so the copied slide keeps the source's rIds verbatim and its XML
@@ -8,6 +8,8 @@
 /// a layout in the destination, which is what PowerPoint's "use destination theme"
 /// paste does.
 
+import { commentAuthorsOf, type CommentAuthors } from './comments'
+import { partBytes, sameParts, type Part } from './parts'
 import { PackageArchive, relsPathFor, resolveTarget, type Relationship } from './zip'
 import { hasContentTypeOverride, maxRelationshipIdNumber } from './xml-utils'
 
@@ -29,16 +31,16 @@ export interface SlideBundleChain {
   readonly layoutPath: string
   readonly masterPath: string
   readonly themePath?: string
-  /** the chain parts and everything they reference, base64 like `parts` */
-  readonly parts: Readonly<Record<string, string>>
+  /** the chain parts and everything they reference */
+  readonly parts: Readonly<Record<string, Part>>
   readonly contentTypes: Readonly<Record<string, string>>
 }
 
 export interface SlideBundle {
   readonly slideXml: string
   readonly rels: readonly SlideBundleRel[]
-  /** every dependency part, base64 so the bundle survives IPC and JSON */
-  readonly parts: Readonly<Record<string, string>>
+  /** every dependency part; one that is still in a file is not read for this */
+  readonly parts: Readonly<Record<string, Part>>
   /** ContentType per dependency: keyed by lower-case extension or by part path */
   readonly contentTypes: Readonly<Record<string, string>>
   /** cSld/@name of the source layout, used to find its counterpart by name */
@@ -46,7 +48,11 @@ export interface SlideBundle {
   /** source deck's slide size, so the caller can warn about a mismatch */
   readonly slideSize?: { cx: number; cy: number }
   readonly chain?: SlideBundleChain
+  /** the author lists its comments go by */
+  readonly authors?: CommentAuthors
 }
+
+const textOf = (part: Part): string => Buffer.from(partBytes(part)).toString('utf8')
 
 function extOf(path: string): string {
   const dot = path.lastIndexOf('.')
@@ -55,10 +61,12 @@ function extOf(path: string): string {
 
 function overrideContentType(ct: string | null, partPath: string): string | undefined {
   if (!ct) return undefined
-  const re = new RegExp(
-    `<Override[^>]*PartName=["']/${partPath.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}["'][^>]*ContentType=["']([^"']+)["']`,
-  )
-  return re.exec(ct)?.[1]
+  const expected = `/${partPath}`
+  for (const m of ct.matchAll(/<Override\b[^>]*>/g)) {
+    if (/\bPartName\s*=\s*(["'])(.*?)\1/.exec(m[0])?.[2] !== expected) continue
+    return /\bContentType\s*=\s*(["'])(.*?)\1/.exec(m[0])?.[2]
+  }
+  return undefined
 }
 
 function defaultContentType(ct: string | null, ext: string): string | undefined {
@@ -66,17 +74,17 @@ function defaultContentType(ct: string | null, ext: string): string | undefined 
   return new RegExp(`<Default[^>]*Extension="${ext}"[^>]*ContentType="([^"]+)"`, 'i').exec(ct)?.[1]
 }
 
-/** Walks a part's rel graph, collecting bytes + content types for everything reachable. */
+/** Walks a part's rel graph, collecting parts + content types for everything reachable. */
 export function collectPart(
   archive: PackageArchive,
   partPath: string,
-  parts: Record<string, string>,
+  parts: Record<string, Part>,
   contentTypes: Record<string, string>,
 ): void {
   if (parts[partPath]) return
-  const bytes = archive.readBytes(partPath)
-  if (!bytes) return
-  parts[partPath] = Buffer.from(bytes).toString('base64')
+  const part = archive.entries.part(partPath)
+  if (!part) return
+  parts[partPath] = part
 
   const ct = archive.readText('[Content_Types].xml')
   const override = overrideContentType(ct, partPath)
@@ -88,9 +96,9 @@ export function collectPart(
   }
 
   const relsPath = relsPathFor(partPath)
-  const relsXml = archive.readText(relsPath)
-  if (!relsXml) return
-  parts[relsPath] = Buffer.from(relsXml, 'utf8').toString('base64')
+  const rels = archive.entries.part(relsPath)
+  if (!rels) return
+  parts[relsPath] = rels
   for (const rel of archive.readRels(partPath).values()) {
     if (rel.targetMode === 'External') continue
     collectPart(archive, resolveTarget(partPath, rel.target), parts, contentTypes)
@@ -102,6 +110,9 @@ function layoutNameOf(archive: PackageArchive, layoutPath: string): string | und
   return xml ? /<p:cSld[^>]*\sname="([^"]*)"/.exec(xml)?.[1] : undefined
 }
 
+/** Where a link to another slide goes in the deck the bundle is for; none, and the relation is left out. */
+export type SlideLink = (path: string, rid: string) => string | undefined
+
 /**
  * Snapshot a slide and its dependencies. `slideXml` is passed in so callers can
  * hand over the patched (unsaved-edits-included) XML.
@@ -110,8 +121,9 @@ export function collectSlideBundle(
   archive: PackageArchive,
   slidePath: string,
   slideXml: string,
+  slideLink?: SlideLink,
 ): SlideBundle {
-  const parts: Record<string, string> = {}
+  const parts: Record<string, Part> = {}
   const contentTypes: Record<string, string> = {}
   const rels: SlideBundleRel[] = []
   let layoutName: string | undefined
@@ -128,9 +140,16 @@ export function collectSlideBundle(
       rels.push({ id: rel.id, type: rel.type, target: absolute, layout: true })
       continue
     }
+    if (slideLink && rel.type.endsWith('/slide')) {
+      const target = slideLink(absolute, rel.id)
+      if (target) rels.push({ id: rel.id, type: rel.type, target })
+      continue
+    }
     collectPart(archive, absolute, parts, contentTypes)
     rels.push({ id: rel.id, type: rel.type, target: absolute })
   }
+
+  const authors = commentAuthorsOf(archive, slidePath)
 
   let slideSize: { cx: number; cy: number } | undefined
   try {
@@ -142,7 +161,7 @@ export function collectSlideBundle(
   let chain: SlideBundleChain | undefined
   const c = archive.resolveSlideChain(slidePath)
   if (c.layoutPath && c.masterPath) {
-    const chainParts: Record<string, string> = {}
+    const chainParts: Record<string, Part> = {}
     const chainCT: Record<string, string> = {}
     // collectPart walks the rel graph: layout → master → theme + the master's other layouts + media
     collectPart(archive, c.layoutPath, chainParts, chainCT)
@@ -158,6 +177,7 @@ export function collectSlideBundle(
   return {
     slideXml,
     rels,
+    ...(authors ? { authors } : {}),
     parts,
     contentTypes,
     layoutName,
@@ -218,7 +238,7 @@ export function listLayouts(archive: PackageArchive): { path: string; name?: str
  */
 function writeParts(
   archive: PackageArchive,
-  parts: Readonly<Record<string, string>>,
+  parts: Readonly<Record<string, Part>>,
   contentTypes: Readonly<Record<string, string>>,
   reusable?: ReadonlySet<string>,
 ): Map<string, string> {
@@ -239,22 +259,25 @@ function writeParts(
     pathMap.set(sourcePath, dest)
   }
 
-  for (const [sourcePath, base64] of Object.entries(parts)) {
+  for (const [sourcePath, part] of Object.entries(parts)) {
     if (sourcePath.includes('/_rels/') || reusable?.has(sourcePath)) continue
     const targetPath = pathMap.get(sourcePath)
     if (!targetPath) continue
-    archive.entries.set(targetPath, new Uint8Array(Buffer.from(base64, 'base64')))
+    archive.entries.set(targetPath, part)
 
     const sourceRels = parts[relsPathFor(sourcePath)]
     if (!sourceRels) continue
-    let relsXml = Buffer.from(sourceRels, 'base64').toString('utf8')
+    let relsXml = textOf(sourceRels)
     // rewrite this part's own targets to wherever their parts landed
-    relsXml = relsXml.replaceAll(/Target="([^"]+)"/g, (whole, target: string) => {
-      if (/^[a-z]+:/i.test(target)) return whole
-      const absolute = resolveTarget(sourcePath, target)
-      const mapped = pathMap.get(absolute)
-      return mapped ? `Target="${escapeAttr(relative(targetPath, mapped))}"` : whole
-    })
+    relsXml = relsXml.replaceAll(
+      /Target=(["'])([^"']+)\1/g,
+      (whole, _q: string, target: string) => {
+        if (/^[a-z]+:/i.test(target)) return whole
+        const absolute = resolveTarget(sourcePath, target)
+        const mapped = pathMap.get(absolute)
+        return mapped ? `Target="${escapeAttr(relative(targetPath, mapped))}"` : whole
+      },
+    )
     archive.entries.set(relsPathFor(targetPath), new Uint8Array(Buffer.from(relsXml, 'utf8')))
   }
 
@@ -269,7 +292,7 @@ function writeParts(
  */
 function reusableParts(
   archive: PackageArchive,
-  parts: Readonly<Record<string, string>>,
+  parts: Readonly<Record<string, Part>>,
 ): Set<string> {
   const memo = new Map<string, boolean>()
   const identical = (sourcePath: string): boolean => {
@@ -277,14 +300,14 @@ function reusableParts(
     if (cached !== undefined) return cached
     memo.set(sourcePath, false) // cycle guard
     let ok = false
-    const existing = archive.readBytes(sourcePath)
-    if (existing && Buffer.from(existing).equals(Buffer.from(parts[sourcePath]!, 'base64'))) {
+    const existing = archive.entries.part(sourcePath)
+    if (existing && sameParts(existing, parts[sourcePath]!)) {
       const relsPath = relsPathFor(sourcePath)
       const bundledRels = parts[relsPath]
       const existingRels = archive.readText(relsPath)
       if (bundledRels == null) ok = existingRels == null
       else if (existingRels != null) {
-        ok = Buffer.from(bundledRels, 'base64').toString('utf8') === existingRels
+        ok = textOf(bundledRels) === existingRels
         if (ok) {
           for (const rel of archive.readRels(sourcePath).values()) {
             if (rel.targetMode === 'External') continue
@@ -315,10 +338,19 @@ function reusableParts(
  */
 export function importClipboardParts(
   archive: PackageArchive,
-  parts: Readonly<Record<string, string>>,
+  parts: Readonly<Record<string, Part>>,
   contentTypes: Readonly<Record<string, string>>,
 ): Map<string, string> {
   return writeParts(archive, parts, contentTypes, reusableParts(archive, parts))
+}
+
+/** Write dependency parts under free names (never sharing a part already in the target); source path → written path. */
+export function importSlideParts(
+  archive: PackageArchive,
+  parts: Readonly<Record<string, Part>>,
+  contentTypes: Readonly<Record<string, string>>,
+): Map<string, string> {
+  return writeParts(archive, parts, contentTypes)
 }
 
 export function materializeSlideBundle(
@@ -375,9 +407,9 @@ const PRES_PATH = 'ppt/presentation.xml'
 const MASTER_REL_TYPE =
   'http://schemas.openxmlformats.org/officeDocument/2006/relationships/slideMaster'
 
-function partText(parts: Readonly<Record<string, string>>, path: string): string | null {
-  const base64 = parts[path]
-  return base64 == null ? null : Buffer.from(base64, 'base64').toString('utf8')
+function partText(parts: Readonly<Record<string, Part>>, path: string): string | null {
+  const part = parts[path]
+  return part ? textOf(part) : null
 }
 
 /**

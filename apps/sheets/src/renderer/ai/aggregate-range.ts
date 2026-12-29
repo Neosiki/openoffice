@@ -12,8 +12,11 @@ import {
 } from '@genoffice/xlsx-gateway/domain/cell-address'
 import type { CellScalar } from '@genoffice/xlsx-gateway/domain/workbook.types'
 import { isSheetRemoved, journalEntriesInRange } from '../edit-journal'
+import { loadedSheet } from '../loaded-cells'
+import { lazySheetMeta, lazySheetScreenExtent } from '../univer-state'
+import { readSheetRangeMapped } from '../univer-sync'
 import { createRangeAggregator, type RangeAggregate } from './aggregate'
-import type { WorkbookReadContext } from './workbook-readers'
+import { effectiveLazySheetExtent, type WorkbookReadContext } from './workbook-readers'
 
 interface ConstantFill {
   readonly startRow: number
@@ -242,6 +245,10 @@ export interface AggregateRangeOptions {
    * read from the per-batch row properties so never-loaded windows count too.
    */
   skipFileHiddenRows?: boolean
+  /** Rows to leave out as well: what a filter hides in this session. */
+  isRowHidden?: (row: number) => boolean
+  /** Asked between two reads; the answer is of no use to anybody once it is false. */
+  isWanted?: () => boolean
 }
 
 export async function aggregateWorkbookRange(
@@ -298,28 +305,50 @@ export async function aggregateWorkbookRange(
   }
   const sheetId = sheetIdArg ?? activeSheetId
   if (!sheetId) return { ok: false, error: 'No workbook is open.' }
+  const worksheet = workbook?.getSheetBySheetId(sheetId)
+  const loaded = loadedSheet(state, worksheet)
+  if (loaded && worksheet) {
+    const extent = effectiveLazySheetExtent(state, worksheet) ?? { rows: 0, columns: 0 }
+    const endRow = Math.min(bounds.endRow, extent.rows - 1)
+    const endColumn = Math.min(bounds.endColumn, extent.columns - 1)
+    if (bounds.startRow > endRow || bounds.startColumn > endColumn) {
+      return {
+        ok: false,
+        error: `The range is outside the sheet data extent A1:${columnLabel(Math.max(0, extent.columns - 1))}${extent.rows}.`,
+      }
+    }
+    const width = endColumn - bounds.startColumn + 1
+    let hidden = 0
+    if (options.skipFileHiddenRows) {
+      for (let row = bounds.startRow; row <= endRow; row += 1)
+        hidden += Number(loaded.isHidden(row))
+    }
+    let counted = 0
+    for await (const { row, value } of loaded.cells({ ...bounds, endRow, endColumn })) {
+      if (hidden > 0 && loaded.isHidden(row)) continue
+      aggregator.add(value)
+      counted += 1
+    }
+    aggregator.addEmpty((endRow - bounds.startRow + 1 - hidden) * width - counted)
+    return { ok: true, aggregate: aggregator.finish(50) }
+  }
   if (isSheetRemoved(state.editJournal, sheetId)) {
     return { ok: false, error: `Unknown sheet: ${sheetId}` }
   }
-  const sheetMeta = state.file.sheets.find((candidate) => candidate.id === sheetId)
-  if (!sheetMeta) {
+  const sheetMeta = lazySheetMeta(state, sheetId)
+  // The file's lines as the sheet has them now, rows put in and taken out.
+  const fileExtent = lazySheetScreenExtent(state, sheetId)
+  if (!sheetMeta || !fileExtent) {
     return {
       ok: false,
       error:
         'aggregate_range only works on sheets that came with the file — read sheets added this session with read_range.',
     }
   }
-  if ((state.editJournal.structuralOps.get(sheetId) ?? []).length > 0) {
-    return {
-      ok: false,
-      error:
-        'aggregate_range is unavailable after row/column structural changes on this sheet in this session — save the file first, then retry.',
-    }
-  }
   // Cells and declarative fills written this session can sit below/right of
   // the file extent.
-  let extentRows = sheetMeta.rowCount
-  let extentColumns = sheetMeta.columnCount
+  let extentRows = fileExtent.rows
+  let extentColumns = fileExtent.columns
   for (const entry of state.editJournal.cells.get(sheetId)?.values() ?? []) {
     if (!entry.hasValue) continue
     extentRows = Math.max(extentRows, entry.row + 1)
@@ -342,7 +371,6 @@ export async function aggregateWorkbookRange(
       error: `The range is outside the sheet data extent A1:${columnLabel(extentColumns - 1)}${extentRows}.`,
     }
   }
-  const worksheet = workbook?.getSheetBySheetId(sheetId)
   const fillBands = buildFillBands(bulkFills, clamped)
   // Explicit content entries win over every fill; style-only entries do not.
   const journalValues = new Map<string, { row: number; column: number; value: CellScalar }>()
@@ -368,9 +396,15 @@ export async function aggregateWorkbookRange(
   }
 
   let counted = 0
-  const fileEndRow = Math.min(clamped.endRow, sheetMeta.rowCount - 1)
-  const fileEndColumn = Math.min(clamped.endColumn, sheetMeta.columnCount - 1)
+  const fileEndRow = Math.min(clamped.endRow, fileExtent.rows - 1)
+  const fileEndColumn = Math.min(clamped.endColumn, fileExtent.columns - 1)
   const hiddenRows = new Set<number>()
+  const { isRowHidden } = options
+  if (isRowHidden) {
+    for (let row = clamped.startRow; row <= clamped.endRow; row += 1) {
+      if (isRowHidden(row)) hiddenRows.add(row)
+    }
+  }
   if (clamped.startRow <= fileEndRow && clamped.startColumn <= fileEndColumn) {
     const width = fileEndColumn - clamped.startColumn + 1
     const batchRows = Math.max(1, Math.floor(18_000 / width))
@@ -390,31 +424,34 @@ export async function aggregateWorkbookRange(
         filledAreaInRange(fillBands, batchBounds) === rangeCellCount(batchBounds)
       )
         continue
+      if (options.isWanted?.() === false) return { ok: false, error: 'No longer needed.' }
       let result
       try {
-        result = await window.desktopApi.readWorkbookRange({
-          sessionId: state.file.sessionId,
-          sheetId,
-          range: batchBounds,
-        })
+        result = await readSheetRangeMapped(state, sheetId, batchBounds, sheetMeta)
       } catch (error: unknown) {
         return {
           ok: false,
           error: error instanceof Error ? error.message : 'Failed to read the range.',
         }
       }
-      if (result.indexedThroughRow === null || result.indexedThroughRow < endRow) {
+      // null: nothing of the file is in these rows.
+      if (!result) continue
+      const { indexedThroughScreen, raw, screen } = result
+      if (
+        !raw.indexingComplete &&
+        (indexedThroughScreen === null || indexedThroughScreen < endRow)
+      ) {
         return {
           ok: false,
           error: 'The range is still being indexed — retry after workbook indexing completes.',
         }
       }
       if (options.skipFileHiddenRows) {
-        for (const row of result.rows ?? []) {
+        for (const row of screen.rows ?? []) {
           if (row.hidden && row.row >= startRow && row.row <= endRow) hiddenRows.add(row.row)
         }
       }
-      for (const cell of result.cells) {
+      for (const cell of screen.cells) {
         if (
           cell.row < startRow ||
           cell.row > endRow ||

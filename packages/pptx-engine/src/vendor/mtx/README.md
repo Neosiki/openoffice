@@ -12,6 +12,15 @@ instructions). `lzcomp.ts` inflates them (adaptive Huffman over an LZ77 stream,
 optional run-length layer), `ctf.ts` rebuilds `glyf`/`loca`/`cvt ` from the
 compact table format and writes a plain sfnt with fresh checksums.
 
+Ours, not libeot's:
+
+- A block says its length in 24 bits. PowerPoint embeds longer fonts all the same
+  (함초롬바탕, Noto Sans CJK KR Bold) but cannot read them back, and draws the text
+  with a substitute font (seen with the latter). `unpackLz` refuses such a block
+  as well, so that the lines break where PowerPoint breaks them.
+- The Huffman tree is held in fewer arrays, and the points of a glyph are read
+  whole instead of bit by bit. The output is the same byte for byte.
+
 Ported files: `lzcomp/{ahuff,bitio,lzcomp,liblzcomp}.c` → `lzcomp.ts`;
 `ctf/{parseCTF,parseTTF,SFNTContainer}.c`, `triplet_encodings.c`,
 `util/stream.c` → `ctf.ts`. Compression, hdmx/VDMX reconstruction and the

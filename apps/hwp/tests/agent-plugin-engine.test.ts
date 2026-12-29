@@ -24,22 +24,24 @@ const GUIDE = '이곳을 마우스로 누르고 내용을 입력하세요.'
  * A small document built with the engine itself:
  *   제목 / 첫째 문단입니다. / 둘째 문단입니다. / [2×2 table: 구분 내용 대상 업체] / 끝 문단입니다.
  */
-function openEditor(options: { fields?: boolean; endsWithTable?: boolean } = {}) {
+function openEditor(options: { fields?: boolean; endsWithTable?: boolean; blank?: boolean } = {}) {
   let doc = HwpDocument.createEmpty()
   doc.createBlankDocument()
   // the empty fourth paragraph is where the table goes
-  const lines = ['제목', '첫째 문단입니다.', '둘째 문단입니다.', '']
-  if (!options.endsWithTable) lines.push('끝 문단입니다.')
+  const lines = options.blank ? [] : ['제목', '첫째 문단입니다.', '둘째 문단입니다.', '']
+  if (!options.endsWithTable && !options.blank) lines.push('끝 문단입니다.')
   lines.forEach((line, index) => {
     if (index > 0) doc.splitParagraph(0, index - 1, doc.getParagraphLength(0, index - 1))
     if (line) doc.insertText(0, index, 0, line)
   })
-  doc.pasteHtml(
-    0,
-    3,
-    0,
-    '<table><tr><td>구분</td><td>내용</td></tr><tr><td>대상</td><td>업체</td></tr></table>',
-  )
+  if (!options.blank) {
+    doc.pasteHtml(
+      0,
+      3,
+      0,
+      '<table><tr><td>구분</td><td>내용</td></tr><tr><td>대상</td><td>업체</td></tr></table>',
+    )
+  }
   if (options.fields) {
     // two fields nobody named, each inside a line of a form: both carry the guide text as
     // their name. A third line ends in a field.
@@ -100,6 +102,12 @@ function openEditor(options: { fields?: boolean; endsWithTable?: boolean } = {})
     steps: () => history.length,
     /** the engine's document, for what the plugin does not report */
     doc: () => doc,
+    reopen: () => {
+      const previous = doc
+      doc = new HwpDocument(previous.exportHwp())
+      previous.free()
+      emit()
+    },
     /** character formatting at a place in a body paragraph */
     chars: (para: number, offset: number) =>
       JSON.parse(doc.getCharPropertiesAt(0, para, offset)) as Record<string, unknown>,
@@ -135,6 +143,30 @@ describe('the document the tests work on', () => {
     const editor = openEditor()
     expect(editor.lines()).toEqual(ORIGINAL)
     expect(editor.tables()).toBe(1)
+  })
+})
+
+describe('the key of what the document holds', () => {
+  it('stays when a look is given again and moves when the document changes', () => {
+    const editor = openEditor()
+    const start = editor.plugin.documentDigest()
+    expect(editor.plugin.documentDigest()).toBe(start)
+    editor.plugin.formatParagraph('첫째', null, { lineSpacing: 160, size: 11 })
+    const formatted = editor.plugin.documentDigest()
+    expect(formatted).not.toBe(start)
+    // the same look again is an edit of the editor's, and leaves the document as it was
+    editor.plugin.formatParagraph('첫째', null, { lineSpacing: 160, size: 11 })
+    expect(editor.plugin.documentDigest()).toBe(formatted)
+    editor.plugin.replaceText('둘째 문단', '둘째 줄')
+    expect(editor.plugin.documentDigest()).not.toBe(formatted)
+  })
+
+  it('leaves the open document as it was', () => {
+    const editor = openEditor()
+    const before = editor.doc().exportHwp()
+    editor.plugin.documentDigest()
+    expect(editor.doc().exportHwp()).toEqual(before)
+    expect(editor.steps()).toBe(0)
   })
 })
 
@@ -209,6 +241,30 @@ describe('adding paragraphs', () => {
     const editor = openEditor()
     editor.plugin.insertParagraphs('', null, 'end', ['붙임 1부.', '끝.'])
     expect(editor.lines().slice(-3)).toEqual(['끝 문단입니다.', '붙임 1부.', '끝.'])
+  })
+
+  it('writes the first one into the empty paragraph of a new document', () => {
+    // a new document is one empty paragraph: "end" used to add after it, which left an
+    // empty first line above everything the assistant wrote
+    const editor = openEditor({ blank: true })
+    const before = editor.plugin.foreignChanges()
+    expect(
+      editor.plugin.insertParagraphs('', null, 'end', ['제목', '본문 하나', '', '본문 둘']),
+    ).toMatchObject({ ok: true, count: 4, place: { sec: 0, para: 0, offset: 0, length: 2 } })
+    const doc = editor.doc()
+    expect(doc.getParagraphCount(0)).toBe(4)
+    expect([0, 1, 2, 3].map((para) => doc.getParagraphLength(0, para))).toEqual([2, 5, 0, 4])
+    expect(editor.lines()).toEqual(['제목', '본문 하나', '본문 둘'])
+    // one step back gives the empty document again
+    expect(editor.plugin.undo(1, before)).toMatchObject({ ok: true, undone: 1 })
+    expect(editor.doc().getParagraphCount(0)).toBe(1)
+    // a document that only ends in an empty paragraph keeps that paragraph as a line
+    const written = openEditor()
+    written.plugin.insertParagraphs('', null, 'end', [''])
+    written.plugin.insertParagraphs('', null, 'end', ['끝.'])
+    const last = written.doc().getParagraphCount(0) - 1
+    expect(written.doc().getParagraphLength(0, last - 1)).toBe(0)
+    expect(written.doc().getParagraphLength(0, last)).toBe(2)
   })
 
   it('adds them after a table that ends the document, and leaves the table whole', () => {
@@ -335,16 +391,25 @@ describe('adding a table', () => {
     expect(editor.reopened()).toContain('신청서 <제출>')
   })
 
-  it('gives the cells the font of the paragraph beside it and lines around them', () => {
-    const editor = openEditor()
-    // the second paragraph in 16pt: the table put after it should not come out in 10pt
-    editor
-      .doc()
-      .applyCharFormat(0, 1, 0, editor.doc().getParagraphLength(0, 1), '{"fontSize":1600}')
-    editor.plugin.insertTable('첫째 문단', null, 'after', [['항목', '기한']])
-    const cell = JSON.parse(editor.doc().getCellCharPropertiesAt(0, 2, 0, 1, 0, 0))
+  it('gives the cells the font of the body text, not of the line beside it, and lines around them', () => {
+    const enlarge = (doc: ReturnType<ReturnType<typeof openEditor>['doc']>, para: number) =>
+      doc.applyCharFormat(0, para, 0, doc.getParagraphLength(0, para), '{"fontSize":1600}')
+    const heading = openEditor()
+    // the line the table goes after is 16pt, as a heading would be; the body is 10pt
+    enlarge(heading.doc(), 1)
+    heading.plugin.insertTable('첫째 문단', null, 'after', [['항목', '기한']])
+    const small = JSON.parse(heading.doc().getCellCharPropertiesAt(0, 2, 0, 1, 0, 0))
+    expect(small.fontSize).toBe(1000)
+    expect(JSON.parse(heading.doc().getCellParaPropertiesAt(0, 2, 0, 1, 0)).alignment).toBe('left')
+
+    const large = openEditor()
+    for (let para = 0; para < large.doc().getParagraphCount(0); para++) {
+      if (large.doc().getParagraphLength(0, para) > 0) enlarge(large.doc(), para)
+    }
+    large.plugin.insertTable('첫째 문단', null, 'after', [['항목', '기한']])
+    const cell = JSON.parse(large.doc().getCellCharPropertiesAt(0, 2, 0, 1, 0, 0))
     expect(cell.fontSize).toBe(1600)
-    const props = JSON.parse(editor.doc().getCellProperties(0, 2, 0, 0))
+    const props = JSON.parse(large.doc().getCellProperties(0, 2, 0, 0))
     expect(JSON.stringify(props)).toMatch(/border/i)
     // a row high enough for one line of that size (16pt × 1.6 + margins), in 1/100 pt
     expect(props.height).toBeGreaterThan(2500)
@@ -624,19 +689,16 @@ describe('form fields in the real engine', () => {
     expect(editor.lines().slice(-4, -2)).toEqual([`소속: ${GUIDE} (과)`, '참고'])
   })
 
-  it('rolls the whole change back when it would cost a field its value', () => {
-    // in front of a paragraph is done by splitting at its start; where the paragraph has a
-    // field the plugin does not try
+  it('adds a paragraph in front of a line with a filled field and keeps the field as it was', () => {
     const editor = openEditor({ fields: true })
     editor.plugin.fillField(1, '홍길동')
     const lines = editor.lines()
-    const steps = editor.steps()
     expect(editor.plugin.insertParagraphs('홍길동', null, 'before', ['x'])).toMatchObject({
-      ok: false,
-      reason: 'has_objects',
+      ok: true,
     })
-    expect(editor.lines()).toEqual(lines)
-    expect(editor.steps()).toBe(steps)
+    const at = lines.indexOf('성명: 홍길동 (인)')
+    expect(editor.lines()).toEqual([...lines.slice(0, at), 'x', ...lines.slice(at)])
+    expect(editor.plugin.listFields().map((field) => field.value)).toEqual(['홍길동', '', ''])
   })
 })
 
@@ -649,6 +711,128 @@ describe('adding a picture', () => {
 
   const controls = (editor: ReturnType<typeof openEditor>) =>
     (JSON.parse(editor.doc().getControls()) as { ctrlId: string }[]).length
+
+  function drawPicture(editor: ReturnType<typeof openEditor>, inCell: boolean) {
+    const doc = editor.doc()
+    const para = inCell ? 3 : 1
+    const path = JSON.stringify(inCell ? [{ controlIndex: 0, cellIndex: 0, cellParaIndex: 0 }] : [])
+    const { controlIdx: control } = JSON.parse(
+      inCell
+        ? doc.insertPictureInCell(0, para, 1, path, PNG, 7200, 3600, 1, 1, 'png', 'sample')
+        : doc.insertPicture(0, para, 1, path, PNG, 7200, 3600, 1, 1, 'png', 'sample'),
+    )
+    const properties = (source = editor.doc()) =>
+      JSON.parse(
+        inCell
+          ? source.getCellPicturePropertiesByPath(0, para, path, control)
+          : source.getPictureProperties(0, para, control),
+      )
+    return { para, control, path, properties }
+  }
+
+  it.each([false, true])('deletes and undoes a picture (in table cell: %s)', (inCell) => {
+    const editor = openEditor()
+    const { plugin } = editor
+    drawPicture(editor, inCell)
+    const before = plugin.foreignChanges()
+    const lines = editor.lines()
+    expect(plugin.listPictures().pictures).toMatchObject([{ picture: 1, table: inCell ? 1 : null }])
+    expect(plugin.deletePicture(1)).toMatchObject({ ok: true })
+    expect(editor.steps()).toBe(1)
+    expect(plugin.listPictures().count).toBe(0)
+    expect(editor.lines()).toEqual(lines)
+    expect(plugin.undo(1, before)).toMatchObject({ ok: true, undone: 1 })
+    expect(plugin.readPicture(1)).toMatchObject({ ok: true, base64: PNG.toString('base64') })
+  })
+
+  it.each([false, true])('replaces picture bytes in place (in table cell: %s)', (inCell) => {
+    const editor = openEditor()
+    const { plugin } = editor
+    const { properties, para, path, control } = drawPicture(editor, inCell)
+    const before = plugin.foreignChanges()
+    const props = properties()
+    const base64 = 'R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7'
+    const image = {
+      base64,
+      extension: 'gif' as const,
+      width: 1,
+      height: 1,
+      revision: plugin.documentRevision(),
+    }
+    expect(() => plugin.replacePicture(1, { ...image, revision: image.revision + 1 })).toThrow(
+      /changed/,
+    )
+    expect(editor.steps()).toBe(0)
+    expect(plugin.replacePicture(1, image)).toMatchObject({ ok: true })
+    expect(editor.steps()).toBe(1)
+    expect(plugin.readPicture(1)).toMatchObject({ ok: true, mime: 'image/gif', base64 })
+    expect(properties()).toEqual(props)
+    for (const bytes of [editor.doc().exportHwp(), editor.doc().exportHwpx()]) {
+      const reopened = new HwpDocument(bytes)
+      try {
+        expect(
+          Buffer.from(reopened.getControlImageData(0, para, path, control)).toString('base64'),
+        ).toBe(base64)
+      } finally {
+        reopened.free()
+      }
+    }
+    expect(plugin.undo(1, before)).toMatchObject({ ok: true, undone: 1 })
+    expect(plugin.readPicture(1)).toMatchObject({ ok: true, base64: PNG.toString('base64') })
+  })
+
+  it.each([false, true])(
+    'moves an inline picture to a body paragraph (from table cell: %s)',
+    (inCell) => {
+      const editor = openEditor()
+      const { plugin } = editor
+      const { para, path, control } = drawPicture(editor, inCell)
+      const inline = JSON.stringify({ treatAsChar: true })
+      if (inCell) editor.doc().setCellPicturePropertiesByPath(0, para, path, control, inline)
+      else editor.doc().setPictureProperties(0, para, control, inline)
+      const destination = { kind: 'inline', section: 1, paragraph: 3, offset: 2 } as const
+      // out of a cell too, without a save and a reopen first (rhwp v0.9.3)
+      if (inCell) expect(plugin.listPictures().pictures).toMatchObject([{ picture: 1, table: 1 }])
+      const before = plugin.foreignChanges()
+      const lines = editor.lines()
+      expect(plugin.listPictures().pictures[0]?.placement).toEqual({ kind: 'inline' })
+      expect(plugin.movePicture(1, destination)).toMatchObject({
+        ok: true,
+        place: { sec: 0, para: 2, offset: 2 },
+      })
+      expect(editor.steps()).toBe(1)
+      expect(editor.lines()).toEqual(lines)
+      expect(JSON.parse(editor.doc().getControlTextPositions(0, 2))).toEqual([2])
+      expect(plugin.listPictures().pictures).toMatchObject([
+        { picture: 1, table: null, near: '둘째 문단입니다.' },
+      ])
+      expect(plugin.undo(1, before)).toMatchObject({ ok: true, undone: 1 })
+      expect(JSON.parse(editor.doc().getControlTextPositions(0, 2))).toEqual([])
+      expect(plugin.listPictures().pictures).toMatchObject([
+        { picture: 1, table: inCell ? 1 : null },
+      ])
+    },
+  )
+
+  it('moves a floating picture by its offsets and refuses a paragraph destination', () => {
+    const editor = openEditor()
+    const { plugin } = editor
+    const { properties } = drawPicture(editor, false)
+    const before = plugin.foreignChanges()
+    const original = properties()
+    expect(() =>
+      plugin.movePicture(1, { kind: 'inline', section: 1, paragraph: 3, offset: 0 }),
+    ).toThrow(/floating picture/)
+    expect(editor.steps()).toBe(0)
+    expect(plugin.movePicture(1, { kind: 'floating', xMm: 25.4 })).toMatchObject({ ok: true })
+    expect(editor.steps()).toBe(1)
+    expect(properties()).toEqual({ ...original, horzOffset: 7200 })
+    expect(plugin.undo(1, before)).toMatchObject({ ok: true, undone: 1 })
+    expect(properties()).toMatchObject({
+      horzOffset: original.horzOffset,
+      vertOffset: original.vertOffset,
+    })
+  })
 
   it('puts it in a new paragraph after the anchor, as one step, and the text is unchanged', () => {
     const editor = openEditor()
@@ -709,6 +893,23 @@ describe('adding a picture', () => {
         'png',
       ),
     ).toThrow(/not a PNG/)
+    expect(editor.steps()).toBe(steps)
+  })
+
+  it('refuses an occurrence of 0 for its anchor instead of taking the first', () => {
+    const editor = openEditor()
+    const steps = editor.steps()
+    const result = editor.plugin.insertPicture(
+      '첫째 문단',
+      0,
+      'after',
+      PNG.toString('base64'),
+      240,
+      1,
+      1,
+      'png',
+    )
+    expect(result).toMatchObject({ ok: false, reason: 'no_such_occurrence' })
     expect(editor.steps()).toBe(steps)
   })
 })

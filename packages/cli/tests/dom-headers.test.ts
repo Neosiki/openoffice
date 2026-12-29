@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { withInertHeaders } from '../src/dom'
+import { preserveHeadersForHttp, withInertHeaders } from '../src/dom'
 
 /**
  * jsdom 28's own undici copy reads `globalThis.Headers` while it is evaluated,
@@ -24,6 +24,24 @@ describe('loading jsdom without the built-in WebAssembly parser', () => {
     // a plain value, not Node's lazy accessor over its bundled undici
     expect(during?.value).toBeTypeOf('function')
     expect(during?.get).toBeUndefined()
+    expectBuiltinHeaders()
+  })
+
+  it('retains the original Headers through a pending import while HTTP is active', async () => {
+    const original = globalThis.Headers
+    const release = await preserveHeadersForHttp()
+    try {
+      await withInertHeaders(async () => {
+        await Promise.resolve()
+        expect(globalThis.Headers).toBe(original)
+        expectBuiltinHeaders()
+      })
+    } finally {
+      release()
+    }
+    await withInertHeaders(async () => {
+      expect(globalThis.Headers).not.toBe(original)
+    })
     expectBuiltinHeaders()
   })
 

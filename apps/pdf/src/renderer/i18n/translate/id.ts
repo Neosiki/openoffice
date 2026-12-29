@@ -14,8 +14,10 @@ export const id = {
   trFormatEpub: 'EPUB terjemahan',
   trBilingual:
     'Dwibahasa: di Markdown dan EPUB setiap paragraf asli diikuti terjemahannya; di PDF setiap halaman terjemahan diletakkan di samping halaman aslinya',
-  trPdfEncrypted:
-    'Dokumen ini terenkripsi, jadi PDF terjemahan tidak bisa ditulis ke dalamnya. Markdown dan EPUB tetap bisa.',
+  trPdfKeepsLock:
+    'PDF terjemahan tetap memakai kata sandi dan pembatasan dokumen asli. File Markdown dan EPUB tidak memakai kata sandi.',
+  trPdfCannotLock:
+    'Perlindungan dokumen ini tidak bisa diterapkan kembali pada hasilnya, jadi PDF terjemahan tidak dibuat. Markdown dan EPUB tetap bisa.',
   trPdfScript:
     'PDF terjemahan dalam {language} tidak bisa dibuat: komponen penulis PDF tidak bisa menata aksara ini. Markdown dan EPUB tetap bisa.',
   trFormatRequired: 'Pilih setidaknya satu format.',
@@ -88,4 +90,29 @@ export const id = {
   trRestartEditedCount: '{count} paragraf disunting oleh seseorang.',
   trRestartDiscardEdited: 'Hapus juga {count} paragraf yang disunting seseorang',
   trRestartKeepEdited: 'Pertahankan paragraf yang disunting',
+  trMode: 'Jenis',
+  trModeTranslate: 'Terjemahan',
+  trModeEasy: 'Penjelasan sederhana',
+  trPdfEasy:
+    'Penjelasan sederhana lebih panjang daripada aslinya sehingga tidak muat di tempatnya. Markdown dan EPUB bisa.',
+  trEasyFormatMd: 'Markdown penjelasan sederhana',
+  trEasyFormatEpub: 'EPUB penjelasan sederhana',
+  trEasyBilingual:
+    'Asli lalu penjelasan: setiap paragraf asli diikuti penjelasan sederhananya (mati: hanya penjelasan)',
+  trEasyFileWord: 'penjelasan sederhana',
+  trEasyPickTitle: 'Simpan {format} penjelasan sederhana',
+  trConfirmEasyLanguage: 'Bahasa penjelasan: {language}',
+  trEasyConfirmDone: '{done} dari {total} blok sudah dijelaskan dan tidak akan dikirim lagi',
+  trEasyConfirmNothing:
+    'Semua blok di halaman yang dipilih sudah dijelaskan. Tidak ada yang dikirim; file ditulis dari penjelasan yang tersimpan.',
+  trEasyProviderChange:
+    'Penjelasan yang tersimpan dibuat dengan {stored}. Melanjutkan dengan {next} akan mencampur dua AI dalam satu penjelasan.',
+  trEasyStart: 'Mulai menjelaskan',
+  trEasyRestart: 'Jelaskan ulang dari awal…',
+  trEasyRestartConfirm:
+    'Hapus penjelasan sederhana dalam bahasa {language} yang tersimpan ({count} blok) dan jelaskan ulang semua blok? Penjelasan yang dihapus tidak dapat dipulihkan.',
+  trEasyRestartYes: 'Jelaskan ulang',
+  trEasyRunning: 'Menulis penjelasan sederhana dalam bahasa {language}… {done}/{total} blok',
+  trEasyDone: 'Penjelasan sederhana dalam bahasa {language} selesai ({count} blok).',
+  trResumeEasy: 'Penjelasan sederhana yang belum selesai ({language}) {percent}% — lanjutkan?',
 } satisfies Record<keyof typeof zh, string>

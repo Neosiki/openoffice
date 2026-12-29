@@ -78,7 +78,19 @@ export function wrapText(
   cssFamily: string,
   cssStyle = '',
 ): string[] {
-  const w = (s: string) => measurePt(s, fontSizePt, cssFamily, cssStyle)
+  return wrapTextMeasured(text, widthPt, (s) => measurePt(s, fontSizePt, cssFamily, cssStyle))
+}
+
+/**
+ * wrapText with the width measure handed in (PDF pt of a string): the same
+ * breaking rules for callers that measure with a face's own advances instead of
+ * a canvas (the saved annotation text box appearance, freetext-annot.ts).
+ */
+export function wrapTextMeasured(
+  text: string,
+  widthPt: number,
+  w: (s: string) => number,
+): string[] {
   const units = tokenize(text.trim())
   const lines: string[] = []
   let line = ''

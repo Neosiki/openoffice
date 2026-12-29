@@ -16,7 +16,12 @@ export const SPLIT_PANE_CHANNELS = {
   requestFocus: 'tabs:focus-pane',
   /** send: fallback focus ping from a view that gained focus */
   reportFocus: 'app:view-focused',
+  /** push: 'side' | 'stack' — split this one document inside the editor (창 나누기) */
+  documentSplit: 'app:document-split',
 } as const
+
+/** How the editor splits its own document: side by side, or one pane over the other. */
+export type DocumentSplitOrientation = 'side' | 'stack'
 
 /** Key of the bridge exposed on the editor's window object. */
 export const SPLIT_PANE_BRIDGE_KEY = 'aiOfficeSplit'
@@ -30,6 +35,11 @@ export interface SplitPaneBridge {
   requestFocus(): void
   /** fallback ping: this view gained focus */
   reportFocus(): void
+  /**
+   * called when the shell's split view was asked to split this view's own document and hands
+   * the split to the editor instead (docs/plans/live-split.md); returns unsubscribe
+   */
+  onDocumentSplit?(handler: (orientation: DocumentSplitOrientation) => void): () => void
 }
 
 export function splitPaneBridge(ipcRenderer: IpcRenderer): SplitPaneBridge {
@@ -48,6 +58,15 @@ export function splitPaneBridge(ipcRenderer: IpcRenderer): SplitPaneBridge {
     },
     reportFocus() {
       ipcRenderer.send(SPLIT_PANE_CHANNELS.reportFocus)
+    },
+    onDocumentSplit(handler) {
+      const listener = (_event: unknown, orientation: unknown) => {
+        if (orientation === 'side' || orientation === 'stack') handler(orientation)
+      }
+      ipcRenderer.on(SPLIT_PANE_CHANNELS.documentSplit, listener)
+      return () => {
+        ipcRenderer.removeListener(SPLIT_PANE_CHANNELS.documentSplit, listener)
+      }
     },
   }
 }

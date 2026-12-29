@@ -6,9 +6,13 @@ De pdf-editor heeft vijf linttabs: **Start / Annoteren / Bewerken / Pagina's / B
 
 - Linkerzijbalk: **miniaturen** (klik om te springen, het zichtbare bereik is gemarkeerd) of **overzicht** (bladwijzers, indien aanwezig).
 - Zoom: de verhoudingsknop rechtsonder; ctrl+scrollwiel verandert de zoom in stappen.
+- Zoom bij openen: **Bij openen** op het tabblad Beeld kiest de beginweergave van een pdf die u opent: aan breedte aanpassen, aan pagina aanpassen of een zoom van 50% tot 200%. Een pdf waarvan u de zoom zelf hebt gewijzigd, opent weer met die zoom.
+- De weergave verplaatsen: zet het **Handje** aan (tabbladen Start en Beeld) en sleep om de pagina alle kanten op te verplaatsen. Zolang het aan staat, selecteert slepen geen tekst en opent een gewone klik nog steeds een koppeling. Slepen met de middelste knop (scrollwiel) ingedrukt verplaatst de weergave ook zonder het hulpmiddel. Esc of een ander hulpmiddel zet het uit. Als er geen tekst is geselecteerd, zet H het aan en uit. Eén klik met de middelste knop start automatisch scrollen.
 - Draaien: per pagina of voor alle pagina's via het menu Pagina's; draaiingen worden bij opslaan teruggeschreven.
 - Zoeken: ctrl+F op volledige tekst met alle treffers gemarkeerd.
-- Versleutelde pdf's: een wachtwoordvraag (in een eigen klein venster) opent ze; het wachtwoord wordt alleen voor deze sessie gebruikt.
+- Vervangen: klik op de pijl links in de zoekbalk of druk op ctrl+H om de vervangregel te openen. **Vervangen** wijzigt het huidige resultaat en **Alles vervangen** het hele document; één keer ongedaan maken draait alles terug. Is de nieuwe tekst langer of korter, dan schuift de rest van de regel mee, maar er gaat niets naar de volgende regel. Het resultaat noemt de pagina’s waar een regel buiten het tekstgebied of over tekst ernaast kan lopen. Woorden in gescande afbeeldingen worden niet vervangen.
+- Versleutelde pdf's: een wachtwoordvraag (in een eigen klein venster) opent ze; het wachtwoord wordt alleen voor deze sessie gebruikt. Zo'n document kunt u bewerken en opslaan; bij opslaan blijft het wachtwoord behouden. Een PDF die met **Document vertalen** is vertaald, houdt hetzelfde wachtwoord en dezelfde beperkingen; Markdown- en EPUB-bestanden hebben geen wachtwoord. **Annoteren → Beveiligen** stelt het wachtwoord en wat lezers mogen in, wijzigt of verwijdert ze.
+- Kies op het tabblad **Beeld** voor **Presenteren** of druk op F5 om vanaf de eerste pagina op volledig scherm te beginnen. Ctrl+F5 begint bij de huidige pagina. Met Page Up en Page Down gaat u naar de vorige of volgende pagina. Druk op Esc om te stoppen.
 
 ## Tekst selecteren en markeren (Annoteren)
 
@@ -18,7 +22,7 @@ Probeer het op een willekeurige alinea:
 
 ![De annotatiebalk na het selecteren van tekst](img/pdf-highlight.png)
 
-2. Kies **markeren** (het gele monster opent een kleurenpalet), **onderstrepen** of **doorhalen**; **Vraag AI** stuurt de selectie met je vraag naar het AI-paneel.
+2. Kies een van de drie kleuren voor **markeren**, of **onderstrepen**, **golflijn** of **doorhalen**. Om een markeerkleur te wijzigen, klik je er met rechts op en kies je een nieuwe. Na onderstrepen, een golflijn of doorhalen opent er een rij kleuren op de balk: klik op een andere kleur om die te wijzigen, en de volgende markering krijgt ook die kleur. **Vraag AI** stuurt de selectie met je vraag naar het AI-paneel.
 3. Wil je een annotatie ongedaan maken, selecteer dan hetzelfde fragment opnieuw met slepen en klik op de al actieve knop op de balk (een schakelaar in Word-stijl), of selecteer het en druk op Verwijderen.
 
 Verwacht gedrag:
@@ -30,10 +34,10 @@ Verwacht gedrag:
 
 ## Tekengereedschappen (Annoteren)
 
-Zes gereedschappen: **inkt, rechthoek, ellips, pijl, notitie**, plus de **zwartmaakvlak** op het tabblad Annoteren.
+Tekengereedschappen: **inkt, rechthoek, ellips, lijn, pijl, notitie**, plus de **zwartmaakvlak** op het tabblad Annoteren.
 
 - Elk gereedschap is een schakelaar: klik om het te activeren; **het schakelt zichzelf uit zodra er een vorm is geplaatst** (klik nogmaals op het gereedschap om door te gaan); klikken op het actieve gereedschap schakelt het ook uit.
-- Inkt volgt de lijndikte; rechthoek, ellips en pijl sleep je uit; de kleuren komen uit het tekenpalet.
+- Inkt volgt de lijndikte; rechthoek, ellips, lijn en pijl sleep je uit; de kleuren komen uit het tekenpalet.
 - Geplaatste vormen kun je selecteren, verwijderen, slepen en (rechthoek en ellips) van grootte veranderen.
 - **Zwart maken, de hele werkstroom** (een tekstregel verbergen):
 
@@ -43,6 +47,16 @@ Zes gereedschappen: **inkt, rechthoek, ellips, pijl, notitie**, plus de **zwartm
   3. Klik op **Zwart maken toepassen** en bevestig — het resultaat is een werkexemplaar waarin de bedekte tekst en afbeeldingen fysiek zijn verwijderd (niet alleen bedekt) en dit kan niet ongedaan worden gemaakt; het oorspronkelijke document blijft ongewijzigd.
 
   Een fout gemaakt? De knop om markeringen te wissen haalt de huidige markeringen weg, zodat je opnieuw kunt tekenen.
+
+## Pen en handschrift (Annoteren)
+
+Het tabblad Annoteren heeft vier hulpmiddelen om met de hand te schrijven: **Pen ▾**, **Markeerstift uit de hand**, **Tekstvak voor aantekening** en **Gum**. De gekozen pen en instellingen worden op deze pc bewaard, en wat je schrijft komt bij het opslaan in het bestand.
+
+- **Pen**: kies bij ▾ **Vulpen** of **Balpen**, de dikte en de kleur. De vulpen wordt dikker of dunner met de druk op een tekentablet; de balpen schrijft altijd even dik.
+- **Markeerstift uit de hand**: trekt met de hand een doorschijnende lijn, los van de tekst. Houd aan het eind even stil voor een rechte lijn. Met rechtsklikken kies je kleur en dikte.
+- **Tekstvak voor aantekening**: klik op de pagina om een vak te plaatsen en typ. Je kunt lettertype, grootte, tekstkleur en vet kiezen. Sleep het vak om het te verplaatsen, sleep de rechterrand om de breedte te wijzigen en dubbelklik om de tekst te bewerken. Andere pdf-apps tonen het als aantekening en de tekst van het document verandert niet. Het is een ander hulpmiddel dan **Tekst toevoegen**, dat tekst in het document zet. Een vak met reacties kan alleen worden verplaatst of verwijderd. Als een andere app een vak bewerkt en het met een eigen lettertype opnieuw tekent, kan tekst in een niet-Latijns schrift, zoals Koreaans of Chinees, onleesbaar worden.
+- **Gum**: wist aangeraakte lijnen helemaal, ook handschrift, vormen en markeringen die al in het bestand zijn opgeslagen. Handtekeningen wist hij nooit, en markeringen met een notitie slaat hij over; klik daarop om ze te verwijderen.
+- Wis je maar enkele lijnen van handschrift uit een andere app, dan wordt de rest op de manier van deze app opnieuw getekend en kan het er iets anders uitzien.
 
 ## Plaknotities en reactiedraden
 
@@ -63,12 +77,15 @@ Zes gereedschappen: **inkt, rechthoek, ellips, pijl, notitie**, plus de **zwartm
 - **Afbeeldingshandtekening**: plaats een afbeelding als handtekening.
 - Opgeslagen handtekeningen zijn herbruikbaar.
 - **Certificaatondertekening** (tabblad Aantekenen): onderteken met een certificaat uit het systeemarchief of een .p12/.pfx-bestand; toon desgewenst de ondertekening op de pagina en certificeer desgewenst het document tegen latere wijzigingen.
-- Ondertekenen schrijft altijd een **nieuw bestand** (incrementele update — eerdere ondertekeningen blijven geldig) en opent de ondertekende kopie op zijn plek. Sla eerst op: een ondertekening dekt het bestand zoals het op schijf staat.
+- Ondertekenen schrijft altijd een **nieuw bestand** (incrementele update — eerdere ondertekeningen blijven geldig) en opent de ondertekende kopie op zijn plek. Sla eerst op: een ondertekening dekt het bestand zoals het op schijf staat. Als u een ondertekende PDF wijzigt en opslaat, wordt de handtekening ongeldig. Dat wordt vooraf gevraagd, en automatisch opslaan laat het bestand met rust. Gebruik **Opslaan als** om het ondertekende bestand te behouden.
 - Een banner boven het document somt bestaande ondertekeningen op; **Ondertekeningen bekijken** toont geldigheid, dekking en certificaatketen van elk. Intrekking (CRL/OCSP) wordt niet gecontroleerd.
 
 ## Paginabewerkingen (Pagina's)
 
 - **Draaien / verwijderen / herschikken**: sleep miniaturen om te herschikken; verwijderen vraagt bevestiging.
+- **Meerdere pagina’s tegelijk**: klik met Ctrl of Shift ingedrukt op miniaturen om meerdere pagina’s te selecteren. Delete verwijdert ze; Ctrl+C, Ctrl+X en Ctrl+V kopiëren, knippen en plakken ze. Gekopieerde pagina’s kunt u ook in een ander pdf-tabblad plakken, en het plakken wordt meteen in het bestand opgeslagen. Zijn de miniaturen gesloten, dan opent de knop aan de linkerrand van het paginagebied ze weer.
+- **Afbeeldingen als pagina’s**: sleep afbeeldingsbestanden (JPG, PNG, WebP, GIF, BMP) vanuit uw bestandsbeheer. Tussen miniaturen neergezet komen ze op die plek; op een pagina in de hoofdweergave neergezet komen ze vanaf de bovenste helft ervoor en vanaf de onderste helft erna. Elke afbeelding wordt een pagina zo groot als de pagina ernaast, liggend bij een brede afbeelding. Het resultaat wordt meteen in het bestand opgeslagen.
+- **PDF’s als pagina’s**: sleep PDF-bestanden vanuit uw bestandsbeheer en zet ze tussen miniaturen neer; alle pagina’s van elke PDF komen op die plek, in hun oorspronkelijke formaat. Meerdere bestanden tegelijk, ook PDF’s en afbeeldingen door elkaar, komen in de volgorde waarin ze zijn neergezet (een PDF met al zijn pagina’s, een afbeelding als één pagina). Een met een wachtwoord beveiligde PDF vraagt om het wachtwoord; Annuleren slaat alleen dat bestand over en de rest komt er gewoon in. Konden er bestanden niet worden toegevoegd, dan meldt een bericht hoeveel. Een PDF die u op de hoofdweergave neerzet, opent zoals vroeger in een nieuw tabblad; samen met afbeeldingen neergezet worden de afbeeldingen pagina’s en openen de PDF’s in nieuwe tabbladen. Is het geopende document alleen-lezen of met een wachtwoord beveiligd, dan wordt er niets toegevoegd en legt een bericht uit waarom. Het resultaat wordt meteen in het bestand opgeslagen, en één keer Ongedaan maken (Ctrl+Z) haalt alles weg wat die neerzetactie heeft toegevoegd.
 - **Pagina's importeren**: haal pagina's op uit een andere pdf. **Lege pagina invoegen** voegt een lege pagina toe.
 - **Pagina's vervangen** wisselt een bereik in voor pagina's uit een ander bestand; **Pagina's bijsnijden** snijdt de randen bij, met een optie om dit op alle pagina's toe te passen.
 - **Paginaformaat** schaalt elke pagina naar één en hetzelfde papierformaat; **Volgorde omkeren** draait het document van einde tot begin.
@@ -80,7 +97,9 @@ Zes gereedschappen: **inkt, rechthoek, ellips, pijl, notitie**, plus de **zwartm
 ## Exporteren en afdrukken
 
 - **Exporteren als Word… / PowerPoint… / Excel…** in het menu Bestand, of dezelfde drie via **PDF converteren** in het lintmenu — alles lokaal, geen upload. De .pptx komt eruit met één dia per pagina en de .xlsx met één werkblad per pagina. Elk ervan vraagt waar het opgeslagen moet worden.
-- **Afdrukken**: huidige volgorde en draaiingen via het systeemvenster; paginabereiken worden ondersteund.
+- **PDF naar HWP** onder **PDF converteren** op het lint maakt van de PDF een HWP-document in een nieuw HWP-tabblad. Kies **Importeren** (가져오기) in het PDF-importvenster dat het tabblad toont; het document ontstaat in dat tabblad, en bij de eerste keer opslaan wordt gevraagd waar het .hwp- of .hwpx-bestand moet komen. De PDF zelf blijft zoals hij was, en de conversie gebeurt op deze pc. Of de tekst binnenkomt als alinea's die over de pagina's lopen of als vaste tekstvakken, kiest u in de opties (환경 설정) van het HWP-tabblad, onder PDF-import.
+- Dezelfde conversie start u ook vanuit een HWP-tabblad. Kies een PDF met **Bestand** ▸ **PDF importeren…**; er opent een nieuw HWP-tabblad met hetzelfde PDF-importvenster. Het document van het tabblad waarin het menu is gebruikt, blijft zoals het was.
+- **Afdrukken**: huidige volgorde en draaiingen via het systeemvenster. Je kunt een paginabereik of de in de miniaturen gekozen pagina's afdrukken, en onder **Pagina-indeling** meerdere pagina's per vel, een boekje, grijstinten en meer kiezen.
 
 ## Opslaan
 
@@ -102,7 +121,7 @@ Zolang de annotatiebalk boven geselecteerde tekst staat, voert één toets metee
 | Enter | Het vak **Vraag AI** openen                    |
 
 - De toetsen werken hetzelfde met een Koreaanse of elke andere invoermethode. Ze worden genegeerd terwijl je in een veld typt of Ctrl of Alt ingedrukt houdt.
-- In een document dat tegen bewerken is vergrendeld (met wachtwoord), doen H, U, S en N niets en tonen ze de reden, net als de knoppen op de balk.
+- In een document dat tegen bewerken is vergrendeld (het eigenaarswachtwoord verbiedt wijzigingen), doen H, U, S en N niets en tonen ze de reden, net als de knoppen op de balk.
 
 ## Passagekaarten
 
@@ -127,6 +146,9 @@ Druk op **E** of **T**, of op de chips voor uitleggen en vertalen in het vak **V
 - **Deze pagina vertalen** (of **De rest vertalen** als een deel al klaar is) verstuurt de pagina met één klik zolang je een abonnement gebruikt; naast de knop staat naar welke AI het gaat. Bij een verbinding die per gebruik betaalt, vraagt de eerste klik in een tabblad eerst "brengt hiervoor kosten in rekening · Vertalen / Annuleren".
 - Dubbelklik op een vertaalde alinea om die te bewerken. Bewerkte alinea’s worden als platte tekst bewaard en ongewijzigd gebruikt in vertaalde pdf-, Markdown- en EPUB-bestanden. **Opnieuw vertalen** bij een alinea stuurt alleen die alinea en vraagt het eerst als je haar hebt bewerkt.
 - Beweeg je de muis over een vertaalde alinea, dan krijgt haar plek op de bronpagina een kader. Breedte en tekstgrootte van de kolom zijn instelbaar. **Alle pagina’s vertalen…** opent het venster **Document vertalen**, waarvan de indeling **Alleen bewaren (geen bestand)** de vertaling bewaart zonder een bestand te schrijven.
+- Nieuw vertaalde alinea’s zijn zin voor zin gekoppeld. Als u de muis op een vertaalde zin houdt, wordt die zin op de bronpagina gemarkeerd; op een bronzin licht de vertaling op. Waar de zin niet op de pagina te vinden is, en bij eerder vertaalde of door u bewerkte alinea’s, blijft de koppeling per alinea.
+- De balk boven de kolom wisselt tussen **Vertaling** en **Eenvoudige uitleg**. Een eenvoudige uitleg schrijft de tekst opnieuw met alledaagse woorden en korte zinnen, voor kinderen, ouderen of mensen die de taal leren; feiten, getallen en namen blijven zoals ze zijn. De keuze wordt onthouden, en wisselen verstuurt niets. Zolang de uitleg te zien is, werken de pagina- en alineaknoppen en het bewerken op de uitleg.
+- Bij de eenvoudige uitleg opent **Alle pagina’s eenvoudig uitleggen…** het venster **Document vertalen** met de soort **Eenvoudige uitleg**. Een uitleg is langer dan het origineel en kan dus geen vertaalde PDF worden; hij wordt als Markdown of EPUB geschreven. Met **Origineel en dan uitleg** aan volgt op elke oorspronkelijke alinea haar uitleg; uit bevat het bestand alleen de uitleg. De taal is eerst de taal van de interface en mag ook die van het document zijn.
 
 ## AI-markering
 

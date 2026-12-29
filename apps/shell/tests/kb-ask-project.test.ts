@@ -1,6 +1,7 @@
 /**
  * @vitest-environment jsdom
  */
+import { readFileSync } from 'node:fs'
 import { act, createElement } from 'react'
 import { createRoot } from 'react-dom/client'
 import type { Root } from 'react-dom/client'
@@ -24,16 +25,16 @@ import type {
 } from '@genoffice/project-store'
 import { projectPanelText } from '@genoffice/ui'
 import type { HomeApi } from '../src/shared/home-api'
-import { KbAskPanel } from '../src/renderer/src/KbAskPanel'
+import { KbAskPanel, type AskedProject } from '../src/renderer/src/KbAskPanel'
 import {
-  notesAfterCreate,
-  pathInsideFolder,
   askScopeFailure,
   openAskScope,
+  storedProposals,
   storedToolNotes,
   toolRecordOf,
 } from '../src/renderer/src/kb-ask-project'
 import { kbAskProjectText } from '../src/renderer/src/kb-ask-project-strings'
+import { projectTabText } from '../src/renderer/src/i18n/project-tab'
 import { LocaleProvider } from '../src/renderer/src/locale'
 import { strings } from '../src/renderer/src/strings'
 import type { SubscriptionConnection } from '../src/renderer/src/subscription-client'
@@ -41,14 +42,13 @@ import { KB_GROUP_EMPTY } from '../src/main/knowledge-base'
 import { PROJECT_UNAVAILABLE } from '../src/main/projects/project-tools'
 
 /**
- * The home ask panel with a project folder (spec 5.2, 5.3.8, 5.5). The
- * project folder bridge is a fake, as is the provider: nothing here reaches
- * Claude or Codex, and no folder is written. Covered: the picker under the
- * composer; without a project nothing is recorded and the chat stays in
- * memory; with one the run reads the folder plus the starred scope, prepares
- * the project context before the request goes out, carries the project tools
- * and records the exchange in the folder; the chat menu, a chat opened from
- * the project screen, memory lines and notices.
+ * The question panel on home and in a project's own tab (spec 5.3, 5.5, 5.6).
+ * The project folder bridge is a fake, as is the provider: nothing here reaches
+ * Claude or Codex, and no folder is written. Home has no project: nothing is
+ * recorded and the chat stays in memory. In a tab the run reads the folder plus
+ * the starred scope, prepares the project context before the request goes out,
+ * carries the project tools and records the exchange in the folder; the chat
+ * menu, a chat opened from elsewhere, memory lines and notices.
  */
 
 const actEnvironment = globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean }
@@ -102,6 +102,7 @@ let kbOpenScope: ReturnType<typeof vi.fn<(group: unknown) => Promise<string>>>
 let kbCloseScope: ReturnType<typeof vi.fn<(scope: string) => Promise<void>>>
 let kbList: ReturnType<typeof vi.fn<(scope?: string) => Promise<(typeof LEASE)[]>>>
 let starred: (typeof LEASE)[]
+let kbNewConversation: ReturnType<typeof vi.fn<() => Promise<void>>>
 let groups: string[]
 /** the order the bridge and the provider were called in */
 let calls: string[]
@@ -112,6 +113,10 @@ let contextStatus: 'ok' | 'missing'
 let kbProjectGone: boolean
 let appendedListeners: Array<(event: ProjectChatAppendedEvent) => void>
 let openChatListeners: Array<(event: ProjectChatRef) => void>
+/** what main was told of runs: true when one starts, false when it ends */
+let told: boolean[]
+/** set: the next project contexts wait for it */
+let contextGate: Promise<void> | null
 let bridge: { [K in keyof ProjectFolderApi]: ReturnType<typeof vi.fn> }
 
 beforeEach(() => {
@@ -124,12 +129,17 @@ beforeEach(() => {
   calls = []
   groups = ['Unit A']
   starred = [LEASE]
-  selection = { projectId: null, initialChatId: null }
+  // main gives a project's tab its project, whatever is asked
+  selection = { projectId: 'p1', initialChatId: null }
+  onView.mockClear()
+  onNoticeAcknowledge.mockClear()
   notices = []
   contextStatus = 'ok'
   kbProjectGone = false
   appendedListeners = []
   openChatListeners = []
+  told = []
+  contextGate = null
   aiStream = vi.fn(async () => {
     calls.push('aiStream')
   })
@@ -143,12 +153,14 @@ beforeEach(() => {
   })
   kbCloseScope = vi.fn(async () => undefined)
   kbList = vi.fn(async () => starred)
+  kbNewConversation = vi.fn(async () => undefined)
   window.aiOffice = {
     kbList,
     kbSearch: vi.fn(async () => []),
     kbRead: vi.fn(async () => ({ text: '', totalChars: 0, offset: 0 })),
     kbOpenScope,
     kbCloseScope,
+    kbNewConversation,
     starredGroups: async () => groups,
     starred: async () => ({ totalAll: 1 }),
     aiGetSettings: async () => stored,
@@ -234,9 +246,13 @@ beforeEach(() => {
     deleteChat: async () => ({ status: 'ok' }),
     readContext: async () => {
       calls.push('readContext')
+      if (contextGate) await contextGate
       return contextStatus === 'ok'
         ? { status: 'ok', context: context(notices) }
         : { status: 'missing' }
+    },
+    noteRun: async ({ active }: { active: boolean }) => {
+      told.push(active)
     },
     openScope: async () => {
       calls.push('openScope')
@@ -296,9 +312,21 @@ const settle = async (rounds = 10): Promise<void> => {
   for (let i = 0; i < rounds; i++) await new Promise((resolve) => setTimeout(resolve, 0))
 }
 
-async function renderPanel(
-  extra: { openChatRequest?: { projectId: string; chatId: string; seq: number } } = {},
-): Promise<void> {
+const onView = vi.fn<AskedProject['onView']>()
+const onNoticeAcknowledge = vi.fn()
+
+interface Rendered {
+  project?: ProjectListItem | null
+  noticeDue?: boolean
+  onOpenPath?: (path: string) => void
+}
+
+/** in the tab of PROJECT; `project: null` is home */
+async function renderPanel({
+  project = PROJECT,
+  noticeDue = false,
+  onOpenPath = vi.fn(),
+}: Rendered = {}): Promise<void> {
   await act(async () => {
     root.render(
       createElement(
@@ -307,11 +335,27 @@ async function renderPanel(
         createElement(KbAskPanel, {
           connection,
           aiSettings: stored,
-          noticeDue: false,
+          noticeDue,
           onOpenAiSettings: vi.fn(),
-          onOpenPath: vi.fn(),
-          onGoToRecents: vi.fn(),
-          ...extra,
+          onOpenPath,
+          ...(project
+            ? {
+                project: {
+                  item: project,
+                  onView,
+                  onNoticeAcknowledge,
+                  onTaken: vi.fn(),
+                  headActions: null,
+                  work: { snapshot: null, isRead: true, reload: vi.fn(), changeSettings: vi.fn() },
+                  appSettings: stored,
+                  talkAi: null,
+                  writeSettings: null,
+                  connectAsked: { count: 0, ai: 'talk' },
+                  onShow: vi.fn(),
+                  offersDraft: false,
+                },
+              }
+            : { onGoToRecents: vi.fn() }),
         }),
       ),
     )
@@ -354,55 +398,139 @@ const toolNames = (): string[] => lastRequest().tools.map((tool) => tool.name)
 const texts = (): string[] =>
   Array.from(host.querySelectorAll('.kb-ask-msg')).map((m) => m.textContent ?? '')
 
-async function chooseInPicker(selector: string): Promise<void> {
-  await click(host.querySelector('.ai-input-below .ai-project-chip'))
-  await click(host.querySelector(`.ai-input-below ${selector}`))
-}
+describe('on home', () => {
+  const home = () => renderPanel({ project: null })
+  beforeEach(() => {
+    // main never gives home a project
+    selection = { projectId: null, initialChatId: null }
+  })
 
-describe('the home ask without a project', () => {
-  it('shows the project picker under the composer, at "No project"', async () => {
-    await renderPanel()
-    const chip = host.querySelector('.ai-input-below .ai-project-chip')
-    expect(chip).not.toBeNull()
-    expect(chip!.textContent).toContain(projectPanelText('en', 'noProject'))
+  it('tells main that a conversation begins when the panel comes and ends when it goes', async () => {
+    await home()
+    expect(kbNewConversation).toHaveBeenCalledTimes(1)
+    await ask('What about pets?')
+    await answer([{ type: 'delta', text: 'Allowed.' }, { type: 'done' }])
+    expect(kbNewConversation).toHaveBeenCalledTimes(1)
+    act(() => root.render(null))
+    expect(kbNewConversation).toHaveBeenCalledTimes(2)
+  })
+
+  it('has no project to choose and no chats of one', async () => {
+    await home()
+    expect(host.querySelector('.ai-project-chip')).toBeNull()
     expect(host.querySelector('.ai-project-chat-menu')).toBeNull()
+    expect(host.querySelector('.kb-ask-headbar')!.textContent).toContain(strings.en.askTitle)
+    expect(host.querySelector<HTMLTextAreaElement>('textarea')!.placeholder).toBe(
+      strings.en.askPlaceholder,
+    )
   })
 
   it('keeps the chat in memory: nothing recorded, no project scope, no project tools', async () => {
-    await renderPanel()
+    await home()
     await ask('What about pets?')
     expect(kbOpenScope).not.toHaveBeenCalled()
     expect(bridge.readContext).not.toHaveBeenCalled()
     expect(bridge.openScope).not.toHaveBeenCalled()
-    expect(toolNames()).not.toContain('project_list_files')
+    expect(toolNames().filter((name) => name.startsWith('project_'))).toEqual([])
+    // a project's tab hands documents over instead
+    expect(toolNames()).toContain('create_document')
     await answer([{ type: 'delta', text: 'Allowed.' }, { type: 'done' }])
     expect(bridge.appendChat).not.toHaveBeenCalled()
     expect(host.querySelector('.kb-ask-nosave')!.textContent).toBe(strings.en.askNoSave)
+    // main still hears that an AI ran in this window
+    expect(told).toEqual([true, false])
+  })
+
+  it('asks one group only, as before', async () => {
+    await home()
+    await click(
+      Array.from(host.querySelectorAll('.kb-ask-scope button')).find(
+        (b) => b.textContent === 'Unit A',
+      ),
+    )
+    await ask('What about pets?')
+    expect(kbOpenScope).toHaveBeenCalledWith('Unit A')
   })
 
   it('behaves as before when the window has no project folder bridge', async () => {
     delete window.projectFolderApi
-    await renderPanel()
-    expect(host.querySelector('.ai-input-below')).toBeNull()
+    await home()
     await ask('What about pets?')
     expect(aiStream).toHaveBeenCalledTimes(1)
   })
 })
 
-describe('the home ask with a project', () => {
-  beforeEach(() => {
-    // the last home choice, kept by main
-    selection = { projectId: 'p1', initialChatId: null }
+const folderGone = projectTabText('en', 'ai', 'folderGone')
+
+const QUESTION_SURFACE = {
+  version: '1.0',
+  createSurface: {
+    surfaceId: 'evening',
+    catalogId: 'ieumoffice.com:question-card/v1',
+    components: [
+      { id: 'root', component: 'Column', children: ['title', 'when'] },
+      { id: 'title', component: 'Text', text: 'Shape the plan' },
+      {
+        id: 'when',
+        component: 'ChoicePicker',
+        label: 'When is it?',
+        variant: 'mutuallyExclusive',
+        options: [
+          { label: 'Morning', value: 'morning' },
+          { label: 'Evening', value: 'evening' },
+        ],
+        value: { '@path': '/when' },
+      },
+    ],
+    dataModel: { when: [] },
+  },
+}
+
+describe('in the tab of a project', () => {
+  it('starts with a new chat of the project, shows the chat menu, and asks nothing', async () => {
+    await renderPanel()
+    expect(bridge.newChat).toHaveBeenCalledWith({ projectId: 'p1' })
+    expect(host.querySelector('.ai-panel-header .ai-project-chat-menu')).not.toBeNull()
+    expect(host.querySelector('.ai-project-chip')).toBeNull()
+    expect(bridge.readContext).not.toHaveBeenCalled()
+    expect(bridge.setSelection).not.toHaveBeenCalled()
+    expect(aiStream).not.toHaveBeenCalled()
   })
 
-  it('starts at the last home choice with a new chat and shows the chat menu', async () => {
-    await renderPanel()
-    expect(bridge.getSelection).toHaveBeenCalled()
-    expect(bridge.newChat).toHaveBeenCalledWith({ projectId: 'p1' })
-    expect(host.querySelector('.ai-input-below .ai-project-chip')!.textContent).toContain(
-      PROJECT.name,
+  it('holds a question asked before its chat is open, and never sends it without the project', async () => {
+    let known!: (value: ProjectSelection) => void
+    bridge.getSelection.mockImplementationOnce(
+      () => new Promise<ProjectSelection>((resolve) => (known = resolve)),
     )
-    expect(host.querySelector('.kb-ask-headbar .ai-project-chat-menu')).not.toBeNull()
+    await renderPanel()
+    await ask('Summarise the plan')
+    expect(aiStream).not.toHaveBeenCalled()
+    expect(kbOpenScope).not.toHaveBeenCalled()
+    await act(async () => {
+      known(selection)
+      await settle(20)
+    })
+    expect(aiStream).toHaveBeenCalledTimes(1)
+    expect(kbOpenScope).toHaveBeenCalledWith({ group: null, projectId: 'p1' })
+    expect(bridge.appendChat).toHaveBeenCalledTimes(1)
+  })
+
+  it('sends nothing when the project left the list before its chat could open', async () => {
+    selection = { projectId: null, initialChatId: null }
+    await renderPanel()
+    await ask('Summarise the plan')
+    expect(aiStream).not.toHaveBeenCalled()
+    expect(host.querySelector('.kb-ask-error')!.textContent).toBe(folderGone)
+    expect(kbCloseScope).toHaveBeenCalledWith('kb-scope-1')
+    expect(told.at(-1)).toBe(false)
+  })
+
+  it('shows the first-connection notice in itself and sends nothing before it', async () => {
+    await renderPanel({ noticeDue: true })
+    await ask('Summarise the plan')
+    expect(aiStream).not.toHaveBeenCalled()
+    await click(host.querySelector('.ai-sub-notice button'))
+    expect(onNoticeAcknowledge).toHaveBeenCalledTimes(1)
   })
 
   it('reads the project plus All, prepares the context before the request, and offers the project tools', async () => {
@@ -475,9 +603,7 @@ describe('the home ask with a project', () => {
     expect(aiStream).not.toHaveBeenCalled()
     expect(bridge.readContext).not.toHaveBeenCalled()
     expect(bridge.appendChat).not.toHaveBeenCalled()
-    expect(host.querySelector('.kb-ask-error')!.textContent).toBe(
-      kbAskProjectText('en', 'askProjectMissing'),
-    )
+    expect(host.querySelector('.kb-ask-error')!.textContent).toBe(folderGone)
   })
 
   it('sends nothing when the project context finds the folder gone, and gives the scope back', async () => {
@@ -489,20 +615,20 @@ describe('the home ask with a project', () => {
     expect(aiStream).not.toHaveBeenCalled()
     expect(bridge.appendChat).not.toHaveBeenCalled()
     expect(kbCloseScope).toHaveBeenCalledWith('kb-scope-1')
-    expect(host.querySelector('.kb-ask-error')!.textContent).toBe(
-      kbAskProjectText('en', 'askProjectMissing'),
-    )
+    expect(host.querySelector('.kb-ask-error')!.textContent).toBe(folderGone)
   })
 
-  it('shows what the send brought up, and [View] opens the project screen there', async () => {
-    notices = [{ kind: 'memory-changed' }, { kind: 'unwritable' }]
+  it('shows what the send brought up, and [View] shows it: a section, or the documents', async () => {
+    notices = [{ kind: 'memory-changed' }, { kind: 'shared-changed' }, { kind: 'unwritable' }]
     await renderPanel()
     await ask('Summarise the plan')
     const notice = host.querySelector('[data-notice="memory-changed"]')
     expect(notice!.textContent).toContain(projectPanelText('en', 'memoryChanged'))
     expect(host.querySelector('[data-notice="unwritable"]')).not.toBeNull()
     await click(notice!.querySelector('button'))
-    expect(bridge.openProjectScreen).toHaveBeenCalledWith({ projectId: 'p1', section: 'memory' })
+    expect(onView).toHaveBeenLastCalledWith('memory')
+    await click(host.querySelector('[data-notice="shared-changed"] button'))
+    expect(onView).toHaveBeenLastCalledWith(undefined)
   })
 
   it('shows a memory line for project_remember, and [Remove] takes the entry out', async () => {
@@ -539,14 +665,18 @@ describe('the home ask with a project', () => {
     await ask('Summarise the plan')
     await answer([{ type: 'delta', text: 'It has three parts.' }, { type: 'done' }])
     expect(texts()).toHaveLength(2)
+    kbNewConversation.mockClear()
     await click(host.querySelector('.ai-project-chat-button'))
     await click(host.querySelector('.ai-project-row-new'))
     expect(bridge.newChat).toHaveBeenCalledTimes(2)
     expect(texts()).toHaveLength(0)
+    // main may forget what the chat before had read
+    expect(kbNewConversation).toHaveBeenCalledTimes(1)
   })
 
-  it('opens a chat the project screen sent here, with other editors’ tools as one line', async () => {
+  it('opens a chat the settings or an editor sent here, with other editors’ tools as one line', async () => {
     await renderPanel()
+    kbNewConversation.mockClear()
     await act(async () => {
       for (const listener of openChatListeners) listener({ projectId: 'p1', chatId: 'old-chat' })
       await settle()
@@ -557,6 +687,8 @@ describe('the home ask with a project', () => {
     expect(texts()[0]).toContain('What did we spend on paper?')
     expect(texts()[1]).toContain('About 120,000 won.')
     expect(host.querySelector('.ai-project-tool-summary')!.textContent).toContain('plan.docx')
+    // a saved chat is no new conversation: what was read in this tab still counts
+    expect(kbNewConversation).not.toHaveBeenCalled()
     // the reopened chat is the model's history for the next question
     await ask('And on ink?')
     expect(JSON.stringify(lastRequest().messages)).toContain('About 120,000 won.')
@@ -583,52 +715,80 @@ describe('the home ask with a project', () => {
     })
     expect(texts()).toEqual([expect.stringContaining('Asked in the word editor')])
   })
-})
 
-describe('choosing in the picker', () => {
-  it('a project starts its chat; "No project" brings the in-memory chat back', async () => {
+  it('records a question card call with its input and output', async () => {
     await renderPanel()
-    await ask('What about pets?')
-    await answer([{ type: 'delta', text: 'Allowed.' }, { type: 'done' }])
-    expect(texts()).toHaveLength(2)
-    await chooseInPicker('.ai-project-row-project')
-    expect(bridge.setSelection).toHaveBeenLastCalledWith({ projectId: 'p1' })
-    expect(texts()).toHaveLength(0)
-    expect(host.querySelector('.ai-project-chat-menu')).not.toBeNull()
-    await chooseInPicker('.ai-project-row-none')
-    expect(bridge.setSelection).toHaveBeenLastCalledWith({ projectId: null })
-    expect(texts()).toHaveLength(2)
-    expect(texts()[1]).toContain('Allowed.')
-    // the restored chat is the model's history again, still unrecorded
-    await ask('And cats?')
-    expect(JSON.stringify(lastRequest().messages)).toContain('Allowed.')
-    expect(bridge.appendChat).not.toHaveBeenCalled()
+    await ask('Plan the parents evening')
+    await answer([
+      { type: 'tool-call', toolCall: { id: 'q1', name: 'ask_questions', input: QUESTION_SURFACE } },
+      { type: 'done' },
+    ])
+    const card = host.querySelector<HTMLElement>('[data-testid="ai-question-card"]')
+    expect(card?.dataset.status).toBe('open')
+    const evening = Array.from(host.querySelectorAll<HTMLButtonElement>('.ai-qcard-opt')).find(
+      (button) => button.textContent?.includes('Evening'),
+    )
+    await click(evening)
+    await click(host.querySelector('.ai-qcard-btn-primary'))
+    await answer([{ type: 'delta', text: 'An evening plan.' }, { type: 'done' }])
+    const record = bridge.appendChat.mock.calls.at(-1)![0] as AppendProjectChatArgs
+    const question = record.tools?.find((tool) => tool.name === 'ask_questions')
+    expect(question).toBeDefined()
+    expect(JSON.parse(question!.input!)).toEqual(QUESTION_SURFACE)
+    expect(JSON.parse(question!.output!)).toMatchObject({
+      action: { name: 'submit', context: { answers: { when: ['evening'] } } },
+    })
   })
-})
 
-describe('what the picker could not do', () => {
-  it('says why a folder was refused (spec 5.1)', async () => {
+  it('draws a reopened chat question call and question block read-only', async () => {
+    const output = JSON.stringify({
+      version: '1.0',
+      action: {
+        name: 'submit',
+        surfaceId: 'evening',
+        sourceComponentId: 'root',
+        timestamp: '2026-11-24T09:00:00.000Z',
+        context: { answers: { when: ['morning'] }, decideForMe: [] },
+      },
+    })
+    bridge.openChat.mockImplementationOnce(async (args: ProjectChatRef) => ({
+      status: 'ok',
+      info: { title: 'Parents evening' },
+      foreign: false,
+      chatId: args.chatId,
+      messages: [
+        { seq: 1, ts: '2026-11-24T09:00:00.000Z', role: 'user', text: 'Plan it', editor: 'home' },
+        {
+          seq: 2,
+          ts: '2026-11-24T09:00:01.000Z',
+          role: 'assistant',
+          text: `Before I start.\n<a2ui-json>${JSON.stringify([QUESTION_SURFACE])}</a2ui-json>`,
+          editor: 'home',
+          tools: [
+            {
+              name: 'ask_questions',
+              summary: 'When is it?',
+              input: JSON.stringify(QUESTION_SURFACE),
+              output,
+            },
+          ],
+        },
+      ],
+    }))
     await renderPanel()
-    await chooseInPicker('.ai-project-row-add-folder')
-    expect(bridge.addFolder).toHaveBeenCalledTimes(1)
-    const line = host.querySelector('[data-problem="refused"]')
-    expect(line?.getAttribute('role')).toBe('alert')
-    expect(line?.textContent).toBe(projectPanelText('en', 'refusedProtected'))
-    // the choice stays where it was
-    expect(bridge.setSelection).not.toHaveBeenCalled()
-  })
-})
-
-describe('a chat the project screen handed over', () => {
-  it('opens it once the ask panel is shown', async () => {
-    await renderPanel({ openChatRequest: { projectId: 'p1', chatId: 'old-chat', seq: 1 } })
     await act(async () => {
+      for (const listener of openChatListeners) listener({ projectId: 'p1', chatId: 'old-chat' })
       await settle()
     })
-    expect(bridge.openChat).toHaveBeenCalledWith(
-      expect.objectContaining({ projectId: 'p1', chatId: 'old-chat' }),
-    )
-    expect(texts()[1]).toContain('About 120,000 won.')
+    const cards = Array.from(host.querySelectorAll<HTMLElement>('[data-testid="ai-question-card"]'))
+    expect(cards).toHaveLength(2)
+    expect(cards[0]!.textContent).toContain('When is it?')
+    expect(cards[0]!.textContent).toContain('Morning')
+    expect(cards[1]!.dataset.status).toBe('read-only')
+    expect(host.querySelectorAll('.ai-qcard-btn-primary')).toHaveLength(0)
+    expect(host.textContent).not.toContain('a2ui-json')
+    // the question call is a card, not a tool badge
+    expect(host.querySelectorAll('.kb-ask-tool-note')).toHaveLength(0)
   })
 })
 
@@ -649,6 +809,31 @@ describe('kb-ask-project helpers', () => {
     expect(askScopeFailure(ipc(KB_GROUP_EMPTY), null)).toBe('group-gone')
     expect(askScopeFailure(ipc(KB_GROUP_EMPTY), 'p1')).toBe('group-gone')
     expect(askScopeFailure(ipc(PROJECT_UNAVAILABLE), 'p1')).toBe('project-missing')
+  })
+
+  it('keeps the number of a proposal and nothing else of it', () => {
+    const call = {
+      id: '1',
+      name: 'project_propose_shared',
+      input: { changes: [{ name: 'Date', kind: 'date', value: '2027-03-21' }] },
+    }
+    const record = toolRecordOf(call, {
+      output: 'Proposal card-1\nProposed values:\n- Date (date): 2027-03-21',
+      summary: 'Proposed',
+    })
+    expect(record).toEqual({ name: call.name, summary: 'Proposed', output: 'Proposal card-1' })
+    const refused = toolRecordOf(call, {
+      output: 'Nothing was proposed. The value of "Date" cannot be read.',
+      summary: 'Could not propose',
+      isError: true,
+    })
+    expect(refused).toEqual({ name: call.name, summary: 'Could not propose', isError: true })
+    expect(storedProposals([record, refused, record])).toEqual(['card-1', 'card-1'])
+    expect(storedProposals(undefined)).toEqual([])
+    // the card stands for the one that went through
+    expect(
+      storedToolNotes([record, refused], { search: '', read: '', create: '' }).map((n) => n.label),
+    ).toEqual(['Could not propose'])
   })
 
   it('keeps a tool’s output only for the remember tool', () => {
@@ -688,105 +873,125 @@ describe('kb-ask-project helpers', () => {
   })
 })
 
-describe('the home ask names the chosen project (first-use fixes)', () => {
+describe('the panel names its project (first-use fixes)', () => {
   const placeholder = () => host.querySelector<HTMLTextAreaElement>('textarea')!.placeholder
 
-  it('says the project in the head, the first line and the input hint', async () => {
-    selection = { projectId: 'p1', initialChatId: null }
+  it('says the project in the first line and the input hint, also under a new name', async () => {
     await renderPanel()
-    const head = host.querySelector('.kb-ask-headbar')!.textContent!
-    expect(head).toContain(kbAskProjectText('en', 'askProjectTitle', { name: PROJECT.name }))
-    expect(head).not.toContain('Ask your knowledge base')
     expect(placeholder()).toBe(
       kbAskProjectText('en', 'askProjectStarsPlaceholder', { name: PROJECT.name }),
     )
+    await renderPanel({ project: { ...PROJECT, name: 'Yearbook' } })
     expect(host.querySelector('.kb-ask-hint')!.textContent).toBe(
-      kbAskProjectText('en', 'askProjectIntro', { name: PROJECT.name }),
+      kbAskProjectText('en', 'askProjectIntro', { name: 'Yearbook' }),
     )
+    // the chat goes on: only the name is another
+    expect(bridge.newChat).toHaveBeenCalledTimes(1)
   })
 
   it('leaves the star count out with a project and nothing starred', async () => {
-    selection = { projectId: 'p1', initialChatId: null }
     starred = []
     await renderPanel()
-    expect(host.querySelector('.kb-ask-headbar')!.textContent).not.toContain('starred files')
+    expect(host.querySelector('.kb-ask-headbar')).toBeNull()
     expect(placeholder()).toBe(
       kbAskProjectText('en', 'askProjectPlaceholder', { name: PROJECT.name }),
     )
   })
+})
 
-  it('without a project, points to the picker from the empty-stars guide and keeps its words', async () => {
-    starred = []
-    await renderPanel()
-    expect(host.querySelector('.kb-ask-hero')!.textContent).toContain(
-      kbAskProjectText('en', 'askHeroProjectHint'),
-    )
-    expect(placeholder()).toBe(strings.en.askPlaceholder)
-  })
+/** the source of one function of a panel, from its opening line to its closing brace */
+function panelSection(file: string, start: string, end = '\n  }\n'): string {
+  const src = readFileSync(new URL(file, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
+  const at = src.indexOf(start)
+  if (at < 0) throw new Error(`${start} not found in ${file}`)
+  return src.slice(at, src.indexOf(end, at))
+}
 
-  it('a document made into the project folder says where it went, opens, and needs no "save as"', async () => {
-    selection = { projectId: 'p1', initialChatId: null }
-    const created = '/work/annual-report/October minutes.md'
-    ;(window.aiOffice as unknown as Record<string, unknown>).kbCreateDocument = vi.fn(async () => ({
-      path: created,
-    }))
-    const onOpenPath = vi.fn()
-    await act(async () => {
-      root.render(
-        createElement(
-          LocaleProvider,
-          { initial: 'en' },
-          createElement(KbAskPanel, {
-            connection,
-            aiSettings: stored,
-            noticeDue: false,
-            onOpenAiSettings: vi.fn(),
-            onOpenPath,
-            onGoToRecents: vi.fn(),
-          }),
-        ),
-      )
-      await settle()
-    })
-    await ask('Make the October minutes')
-    await answer([
-      {
-        type: 'tool-call',
-        toolCall: {
-          id: 'c1',
-          name: 'create_document',
-          input: { title: 'October minutes', format: 'md', content: '# Minutes\n' },
-        },
-      },
-      { type: 'done' },
-    ])
-    await answer([{ type: 'delta', text: 'Made it.' }, { type: 'done' }])
-    const note = host.querySelector('.kb-ask-tool-note.is-done')!
-    expect(note.textContent).toContain(
-      kbAskProjectText('en', 'askSavedToProject', { name: 'October minutes.md' }),
-    )
-    expect(host.textContent).not.toContain(strings.en.askToolCreate)
-    expect(host.querySelector('.kb-ask-actions')).toBeNull()
-    await click(note.querySelector('button'))
-    expect(onOpenPath).toHaveBeenCalledWith(created)
+describe('AI question: question cards follow the conversation (a2ui spec 4)', () => {
+  it('switching chats drops the cards of the chat left and resets the one-card limit', () => {
+    const opened = panelSection('../src/renderer/src/KbAskPanel.tsx', 'const showOpenedChat = ')
+    expect(opened.match(/inlineQuestions\.resetConversation\(\)/g)).toHaveLength(1)
   })
 })
 
-describe('a created document and the project folder', () => {
-  const labels = (name: string) => `saved: ${name}`
+describe('a run that began ends', () => {
+  const stop = () => click(host.querySelector('.ai-stop-btn'))
+  const unmount = () =>
+    act(async () => {
+      root.unmount()
+      await settle()
+    })
+  const openAnother = () =>
+    act(async () => {
+      for (const listener of openChatListeners) listener({ projectId: 'p1', chatId: 'old-chat' })
+      await settle()
+    })
+  /** the next project context waits until the returned function is called */
+  const holdContext = () => {
+    let release!: () => void
+    contextGate = new Promise<void>((resolve) => (release = resolve))
+    return () =>
+      act(async () => {
+        contextGate = null
+        release()
+        await settle()
+      })
+  }
 
-  it('turns the "making" note into a done one only inside the project folder', () => {
-    const notes = [
-      { label: 'Searching', kind: 'search' as const },
-      { label: 'Making a document', kind: 'create' as const },
-    ]
-    expect(notesAfterCreate(notes, 'D:\\Work\\P\\a.md', 'd:\\work\\p', labels)).toEqual([
-      notes[0],
-      { label: 'saved: a.md', kind: 'created', path: 'D:\\Work\\P\\a.md' },
-    ])
-    expect(notesAfterCreate(notes, 'D:\\Work\\Other\\a.md', 'D:\\Work\\P', labels)).toBeNull()
-    expect(notesAfterCreate(notes, '/home/me/P/a.md', null, labels)).toBeNull()
-    expect(notesAfterCreate(notes, undefined, '/home/me/P', labels)).toBeNull()
-    expect(pathInsideFolder('/home/me/Project2/a.md', '/home/me/Project')).toBe(false)
+  it.each([
+    ['stop', stop],
+    ['another chat', openAnother],
+    ['an error', () => answer([{ type: 'error', error: 'refused' }])],
+    ['the panel going away', unmount],
+  ])('with %s', async (_name, end) => {
+    await renderPanel()
+    await ask('What changed?')
+    expect(aiStream).toHaveBeenCalledTimes(1)
+    expect(told.at(-1)).toBe(true)
+    await end()
+    expect(told.at(-1)).toBe(false)
+  })
+
+  it.each([
+    ['stop', stop],
+    ['another chat', openAnother],
+    ['the panel going away', unmount],
+  ])('a question still being prepared never starts after %s', async (_name, end) => {
+    await renderPanel()
+    const release = holdContext()
+    await ask('What changed?')
+    expect(told.at(-1)).toBe(true)
+    await end()
+    expect(told.at(-1)).toBe(false)
+    await release()
+    expect(aiStream).not.toHaveBeenCalled()
+    expect(told.at(-1)).toBe(false)
+  })
+
+  it('a question whose panel went away before its context was asked for tells nothing', async () => {
+    let opened!: (scope: string) => void
+    kbOpenScope.mockImplementation(() => new Promise<string>((resolve) => (opened = resolve)))
+    await renderPanel()
+    await ask('What changed?')
+    await unmount()
+    await act(async () => {
+      opened('kb-scope-1')
+      await settle()
+    })
+    expect(told.filter(Boolean)).toHaveLength(0)
+    expect(kbCloseScope).toHaveBeenCalledWith('kb-scope-1')
+  })
+
+  it('a stopped question does not end the one asked after it, nor close its scope', async () => {
+    await renderPanel()
+    const release = holdContext()
+    await ask('What changed?')
+    await stop()
+    contextGate = null
+    await ask('What is new?')
+    expect(aiStream).toHaveBeenCalledTimes(1)
+    await release()
+    expect(told.at(-1)).toBe(true)
+    expect(kbCloseScope).toHaveBeenCalledTimes(1)
   })
 })

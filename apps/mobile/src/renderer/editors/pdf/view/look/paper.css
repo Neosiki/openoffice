@@ -1,0 +1,116 @@
+/* The paper color the pages are looked at in. Only what is seen changes: the page previews, a save,
+   a share and a print never come through here.
+
+   Dark: whatever has the document's own colors is turned dark, each at the smallest place that
+   holds it (the page picture, the strokes' canvases, a text). Frames, handles, menus and the color
+   swatches keep the colors of the app. A highlight multiplies on white paper; its turned color has
+   to be screened onto turned paper to come out as the turned result. */
+.m-pdf-stage[data-paper='dark'] {
+  --m-pdf-night: invert(0.9) hue-rotate(180deg);
+}
+
+.m-pdf-stage[data-paper='dark'] .m-pdf-page,
+.m-pdf-stage[data-paper='dark'] :is(.m-pdf-zoom-strip, .m-pdf-zoom-area) {
+  background: var(--m-pdf-paper-dark);
+}
+
+.m-pdf-stage[data-paper='dark']
+  :is(
+    .m-pdf-page-content > canvas:not(.m-pdf-photos),
+    .m-pdf-zoom-picture-canvas,
+    .m-pdf-note-paper,
+    .m-pdf-ink-canvas,
+    .m-pdf-ink-write[data-tool],
+    .m-pdf-draw-layer,
+    .m-pdf-annot-markup,
+    .m-pdf-sign-body img,
+    .m-pdf-form-field,
+    .m-pdf-form-mark,
+    .m-pdf-text-cover,
+    .m-pdf-text-edit-preview,
+    .m-pdf-text-insert-preview,
+    .m-pdf-text-box-line,
+    .m-pdf-text-draft,
+    .m-pdf-hit,
+    .m-pdf-doc-colors
+  ) {
+  filter: var(--m-pdf-night);
+}
+
+.m-pdf-stage[data-paper='dark']
+  :is(
+    .m-pdf-ink-canvas-marks,
+    .m-pdf-ink-write[data-tool='highlighter'],
+    .m-pdf-annot-highlight,
+    .m-pdf-hit
+  ) {
+  mix-blend-mode: screen;
+}
+
+/* frames and handles on the page itself have to stand out from its paper */
+.m-pdf-stage[data-paper='dark']
+  .m-pdf-page
+  :is(
+    .m-pdf-lasso-layer,
+    .m-pdf-zoom-box,
+    .m-pdf-zoom-next,
+    .m-pdf-sign-box,
+    .m-pdf-link-pending,
+    .m-pdf-text-box,
+    .m-pdf-redact-layer
+  ) {
+  --m-accent: var(--m-pdf-accent-on-dark);
+  --m-selected-ring: var(--m-pdf-accent-on-dark);
+}
+
+/* the strip's picture lies under what is written there */
+.m-pdf-zoom-picture > .m-pdf-photos {
+  position: absolute;
+  left: 0;
+  top: 0;
+}
+
+/* Cream: one sheet of color over the page, which white paper takes on and black ink does not. */
+.m-pdf-stage[data-paper='cream'] :is(.m-pdf-page, .m-pdf-zoom-area)::after {
+  content: '';
+  position: absolute;
+  z-index: var(--m-z-page-4);
+  inset: 0;
+  background: var(--m-pdf-paper-cream);
+  mix-blend-mode: multiply;
+  pointer-events: none;
+}
+
+.m-pdf-stage[data-paper='cream'] .m-pdf-zoom-area {
+  isolation: isolate;
+}
+
+/* it lies over that sheet */
+.m-pdf-stage[data-paper='cream'] .m-pdf-text-draft {
+  background: var(--m-pdf-paper-cream);
+}
+
+/* a sample of the paper in the sheet of view options */
+.m-pdf-look-paper {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: calc(var(--m-space-8) + var(--m-space-2));
+  padding: var(--m-space-half) var(--m-space-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-6);
+  background: var(--m-pdf-paper);
+  color: var(--m-pdf-paper-ink);
+  font-size: var(--m-text-body);
+  line-height: var(--m-line-tight);
+}
+
+.m-pdf-look-paper[data-paper='cream'] {
+  background: var(--m-pdf-paper-cream);
+  color: var(--m-pdf-paper-cream-ink);
+}
+
+.m-pdf-look-paper[data-paper='dark'] {
+  background: var(--m-pdf-paper-dark);
+  color: var(--m-pdf-paper-dark-ink);
+}

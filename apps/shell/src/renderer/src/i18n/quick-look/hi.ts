@@ -4,6 +4,7 @@ export const hi = {
   windowTitle: 'त्वरित पूर्वावलोकन',
   openInEditor: 'GenOffice में खोलें',
   revealInFolder: 'फ़ोल्डर में दिखाएँ',
+  deleteFile: 'ट्रैश में भेजें',
   close: 'बंद करें',
   prevFile: 'पिछली फ़ाइल (↑)',
   nextFile: 'अगली फ़ाइल (↓)',

@@ -18,8 +18,12 @@ export interface SlidesSeedOptions {
   suggestedName?: string | undefined
   /** the crash-recovery copy the deck was restored from: later copies go to the same slot */
   recoveryId?: RecoveryIdentity | undefined
+  /** the deck that copy is of, which a large one has its pictures in */
+  recoveredFrom?: string | undefined
   /** the open password of a restored copy that was encrypted: every write re-encrypts with it */
   password?: string | undefined
+  /** the legacy format the deck was converted from (`ppt`): the tab tells the person once */
+  importedFrom?: string | undefined
 }
 
 /** queued decks by webContents id: one per new tab at most */

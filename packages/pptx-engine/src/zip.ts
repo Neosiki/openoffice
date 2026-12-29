@@ -10,8 +10,9 @@ import JSZip from 'jszip'
 import { assertZipInflatesWithinLimits } from '@genoffice/zip-gate'
 import { createHash } from 'node:crypto'
 import { XMLParser } from 'fast-xml-parser'
+import { PartMap } from './parts'
 import type { SlideSize } from './types'
-import { asXmlNode, xmlArray } from './xml-utils'
+import { asXmlNode, canonicalizeNsPrefixes, xmlArray } from './xml-utils'
 
 const relsParser = new XMLParser({
   ignoreAttributes: false,
@@ -62,9 +63,9 @@ export function assertZipWithinLimits(zip: JSZip): void {
 }
 
 export class PackageArchive {
-  private constructor(
+  constructor(
     /** Original bytes of every entry, keyed by path inside the zip */
-    readonly entries: Map<string, Uint8Array>,
+    readonly entries: PartMap,
     readonly originalHash: string,
   ) {}
 
@@ -76,12 +77,13 @@ export class PackageArchive {
     await assertZipInflatesWithinLimits(bytes, PPTX_ZIP_LIMITS)
     const zip = await JSZip.loadAsync(bytes)
     assertZipWithinLimits(zip)
-    const entries = new Map<string, Uint8Array>()
+    const entries = new PartMap()
     const names = Object.keys(zip.files)
     for (const name of names) {
       const file = zip.files[name]
       if (file.dir) continue
-      entries.set(name, await file.async('uint8array'))
+      const bytes = await file.async('uint8array')
+      entries.set(name, isXmlPart(name) ? canonicalXmlBytes(bytes) : bytes)
     }
     // The JSZip object is not kept: it pins the caller's compressed bytes (a second copy of
     // every part next to the inflated entries) and nothing reads it after this point — saves
@@ -249,6 +251,17 @@ export class PackageArchive {
     }
     return layouts[0]
   }
+}
+
+export function isXmlPart(name: string): boolean {
+  return /\.(xml|rels)$/i.test(name)
+}
+
+/** Only re-encodes when a prefix actually changed, so untouched parts stay byte-identical. */
+export function canonicalXmlBytes(bytes: Uint8Array): Uint8Array {
+  const text = Buffer.from(bytes).toString('utf8')
+  const fixed = canonicalizeNsPrefixes(text)
+  return fixed === text ? bytes : new Uint8Array(Buffer.from(fixed, 'utf8'))
 }
 
 /** 'ppt/slides/slide1.xml' → 'ppt/slides/_rels/slide1.xml.rels' */

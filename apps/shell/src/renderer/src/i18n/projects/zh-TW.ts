@@ -8,7 +8,6 @@ export const zhTW = {
   newNameLabel: '新專案名稱',
   create: '建立',
   cancel: '取消',
-  backToList: '所有專案',
   projectNameLabel: '專案名稱',
   saveName: '儲存名稱',
   renameHint: '資料夾名稱維持不變。',
@@ -70,7 +69,8 @@ export const zhTW = {
   ignoredDesc: '此清單只在這個畫面顯示。復原後 AI 會重新看到該檔案。',
   ignoredEmpty: '無。',
   restoreAria: '復原：{name}',
-  chatsDesc: '此專案中的對話。按一下即可在最後使用它的文件的 AI 面板中繼續。',
+  chatsDesc:
+    '此專案中的對話。按一下即可在最後使用它的文件的 AI 面板中繼續。沒有關聯文件的對話會在專案分頁中繼續。',
   actionFailed: '操作未完成。請再試一次。',
   loadFailed: '無法讀取專案。',
   addExistingFolder: '使用現有資料夾',

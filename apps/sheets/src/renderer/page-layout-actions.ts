@@ -6,12 +6,26 @@
  * page-layout view), everything lands in the saved file.
  */
 import { isMetafileMime, metafileToDataUrl } from '@genoffice/docx-engine/metafile'
-import type { PrinterInfo, WorkbookExportPdfRequest } from '../shared/desktop-api'
+import type { PrinterInfo, WorkbookExportPdfResult } from '../shared/desktop-api'
 import type { FWorksheet } from '@univerjs/sheets/facade'
 import type { WorkbookOperation } from '@genoffice/xlsx-gateway/domain/workbook-dsl'
 import type { ApplyOutcome } from '@genoffice/xlsx-gateway/domain/workbook.types'
 
 import { columnLabel } from '@genoffice/xlsx-gateway/domain/cell-address'
+import type {
+  ImageExportOptions,
+  PrintLayoutErrorCode,
+  PrintLayoutOptions,
+} from '@genoffice/print-layout/plan'
+import {
+  printLayoutIssueText,
+  printLayoutText,
+  type LivePreviewBatchResult,
+  type OverlayBundle,
+  type PrintLabelSpecStore,
+  type PrintLayoutPreviewRequest,
+  type PrintLayoutProgress,
+} from '@genoffice/ui'
 import {
   isSheetRemoved,
   journalSize,
@@ -21,20 +35,30 @@ import {
   type PageSetupJournalState,
 } from './edit-journal'
 import type { HeaderFooterResult } from './HeaderFooterDialog'
-import { t } from './i18n/locale'
+import { getLang, t } from './i18n/locale'
 import { effectivePageBreaks } from './page-break-preview'
+import {
+  applyPageSetupUndoMutation,
+  clonePageSetupState,
+  pushPageSetupUndo,
+} from './page-setup-undo'
 import { COLOR_SCHEMES, FONT_SCHEMES, rethemeStyles, THEME_PRESETS } from './themes'
+import { settleFormulas } from './formula-settle'
 import { startFullLoad } from './full-load'
+import { rethemeGrid } from './grid-theme'
 import { fitsFullLoad, workbookCellCounts } from './load-budget'
-import { loadVisibleRange } from './univer-sync'
+import { isLoadingRest } from './while-loading'
+import { ensureSheetFileState, loadVisibleRange, runPayloadWrapMeasuresNow } from './univer-sync'
 import {
   layoutSheetPrint,
   PrintError,
-  printRequest,
+  printRequestParts,
+  wholePrintRequest,
   type HeaderFooterPictureImage,
   type PrintWorksheet,
   type SheetPrintDocument,
 } from './print-html'
+import { findJobPageOfCell } from './print-layout-pages'
 import {
   clampTitleRows,
   resolveEffectivePageSetup,
@@ -43,7 +67,7 @@ import {
 } from './print-settings'
 import { settleVisualNodes, snapshotPrintVisuals } from './print-visuals'
 import { installedVisualFrames, type InstalledVisualFrame } from './WorkbookVisuals'
-import type { LazyWorkbookState, UniverRuntime } from './univer-state'
+import { gridHasWorkbook, type LazyWorkbookState, type UniverRuntime } from './univer-state'
 
 const PAPER_NAMES: Record<string, string> = {
   1: 'Letter',
@@ -99,19 +123,59 @@ export function handlePageLayoutCommand(ctx: PageLayoutContext, rest: string): v
   const worksheet = runtime.univerAPI.getActiveWorkbook()?.getActiveSheet()
   const sheetId = worksheet?.getSheetId()
   if (!sheetId || isSheetRemoved(state.editJournal, sheetId)) return
-  const recordDirect = (patch: PageSetupJournalState, note: string): void => {
+  const pushUndo = (
+    journalBefore: PageSetupJournalState | null,
+    effectiveBefore: PageSetupJournalState,
+    after: PageSetupJournalState,
+  ): void => {
+    pushPageSetupUndo(
+      runtime,
+      {
+        sheetId,
+        originSessionId: state.file.sessionId,
+        journalBefore,
+        effectiveBefore,
+        after,
+      },
+      (params) => {
+        const current = ctx.lazyWorkbookRef.current
+        if (!current) return false
+        const ok = applyPageSetupUndoMutation(current, params)
+        if (!ok) return false
+        ctx.setPendingEdits(journalSize(current.editJournal))
+        ctx.refreshPageBreakPreview?.()
+        return true
+      },
+    )
+  }
+  const recordDirect = (
+    patch: PageSetupJournalState,
+    note: string,
+    effectiveBefore?: PageSetupJournalState,
+  ): void => {
+    const priorEntry = state.editJournal.pageSetup.get(sheetId)
+    const journalBefore = priorEntry ? clonePageSetupState(priorEntry) : null
     recordPageSetup(state.editJournal, sheetId, patch)
+    if (effectiveBefore !== undefined) {
+      pushUndo(journalBefore, effectiveBefore, patch)
+    }
     ctx.setPendingEdits(journalSize(state.editJournal))
     ctx.setMessage(t('appPageSetupRecorded', { note }))
     ctx.refreshPageBreakPreview?.()
   }
   // Fields set_page_setup carries (fitToPage is derived by the executor);
   // breaks and print titles have no op yet and journal directly.
-  const record = (patch: PageSetupJournalState, note: string): void => {
+  const record = (
+    patch: PageSetupJournalState,
+    note: string,
+    effectiveBefore?: PageSetupJournalState,
+  ): void => {
     if (!Object.keys(patch).every((key) => PAGE_SETUP_OP_FIELDS.has(key))) {
-      recordDirect(patch, note)
+      recordDirect(patch, note, effectiveBefore)
       return
     }
+    const priorEntry = state.editJournal.pageSetup.get(sheetId)
+    const journalBefore = priorEntry ? clonePageSetupState(priorEntry) : null
     const op: WorkbookOperation = {
       op: 'set_page_setup',
       sheetId,
@@ -125,9 +189,13 @@ export function handlePageLayoutCommand(ctx: PageLayoutContext, rest: string): v
       ...(patch.printHeadings !== undefined ? { printHeadings: patch.printHeadings } : {}),
       ...(patch.printArea !== undefined ? { printArea: patch.printArea } : {}),
     }
-    void ctx
-      .runOps([op], t('appPageSetupRecorded', { note }))
-      .then((outcome) => outcome.ok && ctx.refreshPageBreakPreview?.())
+    void ctx.runOps([op], t('appPageSetupRecorded', { note })).then((outcome) => {
+      if (!outcome.ok) return
+      if (effectiveBefore !== undefined) {
+        pushUndo(journalBefore, effectiveBefore, patch)
+      }
+      ctx.refreshPageBreakPreview?.()
+    })
   }
   const separator = rest.indexOf(':')
   const key = separator === -1 ? rest : rest.slice(0, separator)
@@ -208,8 +276,21 @@ export function handlePageLayoutCommand(ctx: PageLayoutContext, rest: string): v
       )
       return
     case 'print-area': {
+      const fileSheet = state.file.sheets.find((sheet) => sheet.id === sheetId)
+      const currentSetup = resolveEffectivePageSetup(
+        prior,
+        state.sheetFilePageSetups.get(sheetId) ?? null,
+        {
+          ...(fileSheet?.printArea === undefined ? {} : { printArea: fileSheet.printArea }),
+        },
+        state.editJournal.structuralOps.get(sheetId) ?? [],
+      )
+      const effectiveBefore: PageSetupJournalState = {
+        printArea:
+          currentSetup.printAreas.length === 1 ? (currentSetup.printAreas[0] ?? null) : null,
+      }
       if (value === 'clear') {
-        record({ printArea: null }, t('appPrintAreaCleared'))
+        record({ printArea: null }, t('appPrintAreaCleared'), effectiveBefore)
         return
       }
       const range = runtime.univerAPI.getActiveWorkbook()?.getActiveRange()
@@ -222,7 +303,7 @@ export function handlePageLayoutCommand(ctx: PageLayoutContext, rest: string): v
       const area =
         `${columnLabel(startColumn)}${startRow + 1}` +
         `:${columnLabel(startColumn + range.getWidth() - 1)}${startRow + range.getHeight()}`
-      record({ printArea: area }, t('appPrintAreaNote', { area }))
+      record({ printArea: area }, t('appPrintAreaNote', { area }), effectiveBefore)
       return
     }
     case 'theme':
@@ -254,22 +335,26 @@ export function handlePageLayoutCommand(ctx: PageLayoutContext, rest: string): v
       // Live re-resolution: styles carrying theme provenance recolor now;
       // charts/CF colors follow on the save's reopen (which reparses the
       // rewritten theme part).
+      const stylesBefore = state.file.styles
       state.file.styles = rethemeStyles(
         state.file.styles,
         state.file.themeColors,
         state.file.themeFonts ?? null,
       )
-      for (const loadedSheetId of [...state.loadedRanges.keys()]) {
-        state.loadedRanges.delete(loadedSheetId)
-        state.appliedRowKeys.delete(loadedSheetId)
-      }
       ctx.setPendingEdits(journalSize(state.editJournal))
-      const active = runtime.univerAPI.getActiveWorkbook()?.getActiveSheet()
-      if (active) {
-        // Silent repaint: this reload only re-applies the re-themed styles;
-        // its async streaming progress would otherwise land after (and wipe)
-        // the theme confirmation below.
-        void loadVisibleRange(runtime, ctx.lazyWorkbookRef, active, () => undefined)
+      if (gridHasWorkbook(state)) rethemeGrid(runtime, stylesBefore, state.file.styles)
+      else {
+        for (const loadedSheetId of [...state.loadedRanges.keys()]) {
+          state.loadedRanges.delete(loadedSheetId)
+          state.appliedRowKeys.delete(loadedSheetId)
+        }
+        const active = runtime.univerAPI.getActiveWorkbook()?.getActiveSheet()
+        if (active) {
+          // Silent repaint: this reload only re-applies the re-themed styles;
+          // its async streaming progress would otherwise land after (and wipe)
+          // the theme confirmation below.
+          void loadVisibleRange(runtime, ctx.lazyWorkbookRef, active, () => undefined)
+        }
       }
       ctx.setMessage(t('appThemeApplied', { name: (colors ?? fonts)?.name ?? value }))
       return
@@ -281,8 +366,12 @@ export function handlePageLayoutCommand(ctx: PageLayoutContext, rest: string): v
         ctx.setMessage(t('appBreaksNeedIndexed'))
         return
       }
+      const effectiveBefore: PageSetupJournalState = {
+        rowBreaks: [...current.rowBreaks],
+        colBreaks: [...current.colBreaks],
+      }
       if (value === 'reset') {
-        record({ rowBreaks: [], colBreaks: [] }, t('appBreaksReset'))
+        record({ rowBreaks: [], colBreaks: [] }, t('appBreaksReset'), effectiveBefore)
         return
       }
       const range = runtime.univerAPI.getActiveWorkbook()?.getActiveRange()
@@ -309,7 +398,7 @@ export function handlePageLayoutCommand(ctx: PageLayoutContext, rest: string): v
         const colBreaks = wantColumn
           ? [...new Set([...current.colBreaks, column])].sort((a, b) => a - b)
           : current.colBreaks
-        record({ rowBreaks, colBreaks }, t('appBreakInserted'))
+        record({ rowBreaks, colBreaks }, t('appBreakInserted'), effectiveBefore)
         return
       }
       const rowBreaks = current.rowBreaks.filter((id) => !(wantRow && id === row))
@@ -321,7 +410,7 @@ export function handlePageLayoutCommand(ctx: PageLayoutContext, rest: string): v
         ctx.setMessage(t('appBreakNoneHere'))
         return
       }
-      record({ rowBreaks, colBreaks }, t('appBreakRemoved'))
+      record({ rowBreaks, colBreaks }, t('appBreakRemoved'), effectiveBefore)
       return
     }
     case 'print-titles': {
@@ -385,6 +474,11 @@ async function sheetPrintDocument(
   withVisuals: boolean,
 ): Promise<SheetPrintDocument> {
   const sheetId = worksheet.getSheetId()
+  // A sheet the viewport never visited has no captured file state, so its
+  // page setup (and manual breaks) would print with the defaults instead of
+  // the file's. Index it on demand; when that does not finish in time, the
+  // defaults print as before.
+  if (state) await ensureSheetFileState(state, sheetId, ctx.lazyWorkbookRef)
   const journal = { ...(state?.editJournal.pageSetup.get(sheetId) ?? {}), ...overrides }
   const fileSetup = state?.sheetFilePageSetups.get(sheetId) ?? null
   const fileSheet = state?.file.sheets.find((sheet) => sheet.id === sheetId)
@@ -409,7 +503,11 @@ async function sheetPrintDocument(
     worksheet.getSheetName(),
     pictures,
     snapshotPrintVisuals(document, frames),
-    { breaks: state ? effectivePageBreaks(state, sheetId) : null, selection, now },
+    {
+      breaks: state ? effectivePageBreaks(state, sheetId) : null,
+      selection,
+      now,
+    },
   )
 }
 
@@ -419,12 +517,15 @@ export interface PrintJob {
   readonly documents: readonly SheetPrintDocument[]
   readonly fileName: string
   readonly pageCount: number
+  /// 1-based job page containing the active cell, or null when outside the printed range.
+  readonly activeCellPage: number | null
 }
 
 export interface PrintOutputSettings {
   readonly deviceName: string | null
   readonly copies: number
   readonly collate: boolean
+  readonly duplex?: 'simplex' | 'longEdge' | 'shortEdge' | undefined
   /// 1-based inclusive job page range; null prints every page.
   readonly pages: { readonly from: number; readonly to: number } | null
 }
@@ -443,7 +544,74 @@ export interface PrintPreviewHost {
   /// Persists one dialog setting as a Page Layout command (`orientation:landscape`).
   applySetting(rest: string): void
   setMessage(message: string): void
+  /// The shared layout panel's route (any option on): the request `print`
+  /// sends becomes the print job, arranged in main. The in-app printer and
+  /// copies carry over; copies always print as whole sets. Null: the user
+  /// stopped the job, nothing was sent.
+  printArranged(
+    job: PrintJob,
+    output: PrintOutputSettings,
+    options: PrintLayoutOptions,
+    overlays?: OverlayBundle,
+  ): Promise<string | null>
+  /// Each arranged face as a PNG for the panel's result preview.
+  previewArranged(
+    job: PrintJob,
+    pages: PrintOutputSettings['pages'],
+    options: PrintLayoutOptions,
+    context: Parameters<PrintLayoutPreviewRequest>[1],
+  ): Promise<Uint8Array[]>
+  /// On-demand live preview faces (lazy per-face PDFium rendering).
+  previewArrangedFaces?(
+    job: PrintJob,
+    pages: PrintOutputSettings['pages'],
+    options: PrintLayoutOptions,
+    editorKey: string,
+    optionsKey: string,
+    faceIndices: number[],
+    longSidePx: number,
+    overlays: OverlayBundle | undefined,
+    signal: AbortSignal,
+  ): Promise<LivePreviewBatchResult>
+  /// Releases cached live-preview session when the dialog closes.
+  closeArrangedPreview?(): void
+  /// Asks where, then saves the arranged PDF. Null: the user stopped the job.
+  saveArrangedPdf(
+    job: PrintJob,
+    pages: PrintOutputSettings['pages'],
+    options: PrintLayoutOptions,
+    overlays?: OverlayBundle,
+  ): Promise<string | null>
+  /// Asks where, then saves arranged images (PNG/JPG/ZIP). Null: the user stopped the job.
+  saveArrangedImages?(
+    job: PrintJob,
+    pages: PrintOutputSettings['pages'],
+    options: PrintLayoutOptions,
+    image: ImageExportOptions,
+    overlays?: OverlayBundle,
+  ): Promise<string | null>
+  /// Stops this window's running layout job.
+  cancelArranged(): Promise<void>
+  /// Faces done of the running layout job; returns the unsubscribe.
+  onArrangedProgress(listener: (progress: PrintLayoutProgress) => void): () => void
+  readonly labelSpecStore: PrintLabelSpecStore
 }
+
+type LayoutFailure =
+  { ok: false; aborted: true } | { ok: false; error: string; code?: PrintLayoutErrorCode }
+
+/// A failed layout job as the error the dialog shows: the layout's own text
+/// when it names a cause, else the plain failure text.
+function layoutFailure(result: Exclude<LayoutFailure, { aborted: true }>, fallback: string): Error {
+  return new PrintError(
+    result.code === undefined
+      ? fallback
+      : printLayoutIssueText(getLang(), { code: result.code, message: result.error }),
+  )
+}
+
+const isAborted = (result: LayoutFailure): result is { ok: false; aborted: true } =>
+  'aborted' in result
 
 /// null (after a status message) when the workbook is not ready to print.
 export function createPrintPreviewHost(ctx: PageLayoutContext): PrintPreviewHost | null {
@@ -473,6 +641,16 @@ export function createPrintPreviewHost(ctx: PageLayoutContext): PrintPreviewHost
     state?.editJournal.structuralOps.get(sheetId) ?? [],
   )
   const activeRange = workbook.getActiveRange()
+  const rawActiveCell =
+    (typeof workbook.getActiveCell === 'function' ? workbook.getActiveCell() : null) ?? activeRange
+  const activeCell =
+    rawActiveCell !== null &&
+    Number.isInteger(rawActiveCell.getRow()) &&
+    rawActiveCell.getRow() >= 0 &&
+    Number.isInteger(rawActiveCell.getColumn()) &&
+    rawActiveCell.getColumn() >= 0
+      ? { row: rawActiveCell.getRow(), column: rawActiveCell.getColumn() }
+      : null
   const hasSelection =
     activeRange !== null && (activeRange.getWidth() > 1 || activeRange.getHeight() > 1)
   const selectionA1 = (): string | null => {
@@ -505,8 +683,10 @@ export function createPrintPreviewHost(ctx: PageLayoutContext): PrintPreviewHost
       const now = new Date()
       const sheets = range === 'workbook' ? printableSheets() : [worksheet]
       const documents: SheetPrintDocument[] = []
+      let activeDocumentIndex = -1
       for (const sheet of sheets) {
         const isActive = sheet.getSheetId() === sheetId
+        if (isActive) activeDocumentIndex = documents.length
         documents.push(
           await sheetPrintDocument(
             ctx,
@@ -521,28 +701,137 @@ export function createPrintPreviewHost(ctx: PageLayoutContext): PrintPreviewHost
       }
       const pageCount = documents.reduce((sum, document) => sum + document.pages.length, 0)
       if (pageCount === 0) throw new PrintError(t('appPrintNothing'))
-      return { documents, fileName: `${baseName}.pdf`, pageCount }
+      const activeCellPage = findJobPageOfCell(documents, activeDocumentIndex, activeCell)
+      return { documents, fileName: `${baseName}.pdf`, pageCount, activeCellPage }
     },
     listPrinters: () => window.desktopApi.listPrinters(),
     async print(job, output) {
-      const request = printRequest(job.documents, job.fileName, include(output.pages))
+      const request = await wholePrintRequest(job.documents, job.fileName, include(output.pages))
       const result = await window.desktopApi.printWorkbook({
         ...request,
         ...(output.deviceName === null ? {} : { deviceName: output.deviceName }),
         copies: output.copies,
         collate: output.collate,
+        ...(output.deviceName === null || output.duplex === undefined
+          ? {}
+          : { duplex: output.duplex }),
       })
       if (result.ok) return t('appPrintSent')
       return result.error === undefined ? t('appPrintCanceled') : t('appPrintFailed')
     },
     async exportPdf(job, pages) {
-      const result = await window.desktopApi.exportPdf(
-        printRequest(job.documents, job.fileName, include(pages)),
-      )
+      const { documents, fileName } = job
+      const result = await sendExportParts(ctx, { documents, fileName, include: include(pages) })
       return result.canceled ? t('appPdfCanceled') : t('appPdfExported', { path: result.path })
     },
     applySetting: (rest) => handlePageLayoutCommand(ctx, rest),
     setMessage: ctx.setMessage,
+    async printArranged(job, output, options, overlays) {
+      const result = await window.desktopApi.printLayout.print({
+        options,
+        editor: await wholePrintRequest(job.documents, job.fileName, include(output.pages)),
+        ...(overlays ? { overlays } : {}),
+        job: {
+          deviceName: output.deviceName,
+          copies: output.copies,
+          collate: true,
+          ...(output.deviceName === null || output.duplex === undefined
+            ? {}
+            : { duplex: output.duplex }),
+        },
+      })
+      if (result.ok) return result.canceled ? t('appPrintCanceled') : t('appPrintSent')
+      if (isAborted(result)) return null
+      throw layoutFailure(result, t('appPrintFailed'))
+    },
+    async previewArranged(job, pages, options, context) {
+      const bridge = window.desktopApi.printLayout
+      const stop = () => void bridge.cancel()
+      context.signal.addEventListener('abort', stop, { once: true })
+      const unsubscribe = bridge.onProgress(context.onProgress)
+      try {
+        const result = await bridge.preview({
+          options,
+          editor: await wholePrintRequest(job.documents, job.fileName, include(pages)),
+        })
+        if (result.ok) return result.faces.map((face) => face.png)
+        if (isAborted(result)) throw new DOMException('The preview was canceled', 'AbortError')
+        throw layoutFailure(result, t('appPrintFailed'))
+      } finally {
+        unsubscribe()
+        context.signal.removeEventListener('abort', stop)
+      }
+    },
+    async previewArrangedFaces(
+      job,
+      pages,
+      options,
+      editorKey,
+      optionsKey,
+      faceIndices,
+      longSidePx,
+      overlays,
+      signal,
+    ) {
+      signal.throwIfAborted()
+      const result = await window.desktopApi.printLayout.previewFaces!({
+        options,
+        editor: await wholePrintRequest(job.documents, job.fileName, include(pages)),
+        editorKey,
+        optionsKey,
+        faceIndices,
+        longSidePx,
+        ...(overlays ? { overlays } : {}),
+      })
+      if (result.ok) {
+        return {
+          totalFaces: result.totalFaces,
+          faceSizes: result.faceSizes,
+          faces: result.faces,
+        }
+      }
+      if (isAborted(result)) throw new DOMException('The preview was canceled', 'AbortError')
+      throw layoutFailure(result, t('appPrintFailed'))
+    },
+    closeArrangedPreview: () => {
+      void window.desktopApi.printLayout.closePreview?.()
+    },
+    async saveArrangedPdf(job, pages, options, overlays) {
+      const result = await window.desktopApi.printLayout.savePdf({
+        options,
+        editor: await wholePrintRequest(job.documents, job.fileName, include(pages)),
+        ...(overlays ? { overlays } : {}),
+      })
+      if (result.ok) {
+        return 'path' in result ? t('appPdfExported', { path: result.path }) : t('appPdfCanceled')
+      }
+      if (isAborted(result)) return null
+      throw layoutFailure(result, t('appPdfExportFailed'))
+    },
+    async saveArrangedImages(job, pages, options, image, overlays) {
+      const result = await window.desktopApi.printLayout.saveImages!({
+        options,
+        editor: await wholePrintRequest(job.documents, job.fileName, include(pages)),
+        image,
+        ...(overlays ? { overlays } : {}),
+      })
+      if (result.ok) {
+        return 'paths' in result
+          ? printLayoutText(getLang(), 'imagesSaved', { count: result.paths.length })
+          : t('appPdfCanceled')
+      }
+      if (isAborted(result)) return null
+      throw layoutFailure(result, t('appPdfExportFailed'))
+    },
+    cancelArranged: () => window.desktopApi.printLayout.cancel(),
+    onArrangedProgress: (listener) => window.desktopApi.printLayout.onProgress(listener),
+    labelSpecStore: {
+      load: () => window.desktopApi.printLayout.getLabelSpec(),
+      async save(spec) {
+        const result = await window.desktopApi.printLayout.setLabelSpec(spec)
+        if (!result.ok) throw new Error(result.error)
+      },
+    },
   }
 }
 
@@ -560,7 +849,8 @@ async function loadWorkbookForPrint(
   messages: { readonly notLoaded: string; readonly failed: string },
 ): Promise<boolean> {
   if (state.flags.preloadComplete) return true
-  if (!fitsFullLoad(workbookCellCounts(state.file.sheets))) {
+  const isComing: boolean = isLoadingRest(state)
+  if (!isComing && !fitsFullLoad(workbookCellCounts(state.file.sheets))) {
     ctx.setMessage(t('appPrintWorkbookTooLarge'))
     return false
   }
@@ -588,8 +878,9 @@ async function loadWorkbookForPrint(
   return true
 }
 
-/// File → Print: loads a streamed workbook first, then opens the Print
-/// dialog's host; null (after a status message) when it cannot be opened.
+/// File → Print: loads a streamed workbook and settles its formulas first,
+/// then opens the Print dialog's host; null (after a status message) when it
+/// cannot be opened.
 export async function openPrintPreviewHost(
   ctx: PageLayoutContext,
 ): Promise<PrintPreviewHost | null> {
@@ -605,15 +896,26 @@ export async function openPrintPreviewHost(
     })
     if (!loaded) return null
   }
+  await settleFormulas(ctx.univerRef.current, state?.live)
+  runPayloadWrapMeasuresNow()
+  if (ctx.lazyWorkbookRef.current !== state) return null
   return createPrintPreviewHost(ctx)
 }
 
-/// The active sheet laid out as print HTML with its Page Layout settings, or
-/// null (after a status message) when the workbook is not ready for it.
+/// The laid-out sheets an export prints, and the PDF's suggested name.
+interface ExportPdfJob {
+  readonly documents: readonly SheetPrintDocument[]
+  readonly fileName: string
+  /// The pages it prints, by their number in the whole job; all without it.
+  readonly include?: ((jobPage: number) => boolean) | undefined
+}
+
+/// The active sheet laid out with its Page Layout settings, or null (after a
+/// status message) when the workbook is not ready for it.
 async function activeSheetPrintPayload(
   ctx: PageLayoutContext,
   messages: { readonly notLoaded: string; readonly preparing: string; readonly failed: string },
-): Promise<WorkbookExportPdfRequest | null> {
+): Promise<ExportPdfJob | null> {
   const activeSheet = () => ctx.univerRef.current?.univerAPI.getActiveWorkbook()?.getActiveSheet()
   if (!activeSheet()) {
     ctx.setMessage(t('appActiveSheetUnavailable'))
@@ -621,8 +923,11 @@ async function activeSheetPrintPayload(
   }
   const state = ctx.lazyWorkbookRef.current
   if (state && !(await loadWorkbookForPrint(ctx, state, messages))) return null
+  await settleFormulas(ctx.univerRef.current, state?.live)
+  runPayloadWrapMeasuresNow()
 
-  // The load awaited: take the sheet again, it may have changed meanwhile.
+  // The load and the formula pass awaited: take the sheet again, it may have
+  // changed meanwhile.
   const worksheet = activeSheet()
   if (!worksheet) {
     ctx.setMessage(t('appActiveSheetUnavailable'))
@@ -634,25 +939,109 @@ async function activeSheetPrintPayload(
   const sheetId = worksheet.getSheetId()
   const document = await sheetPrintDocument(ctx, state, worksheet, {}, null, new Date(), true)
   if (ctx.lazyWorkbookRef.current !== state || activeSheet()?.getSheetId() !== sheetId) return null
-  return printRequest([document], `${document.fileName}.pdf`)
+  return { documents: [document], fileName: `${document.fileName}.pdf` }
+}
+
+/// Every visible, non-removed sheet laid out in order: the headless export's
+/// PDF stands for the whole file, so a chart or table on any other sheet must
+/// print too. Each sheet is made active before its layout — floating visuals
+/// install for the active sheet only — and the originally active sheet is
+/// restored afterwards.
+async function workbookPrintPayload(
+  ctx: PageLayoutContext,
+  messages: { readonly notLoaded: string; readonly preparing: string; readonly failed: string },
+): Promise<ExportPdfJob | null> {
+  const workbook = ctx.univerRef.current?.univerAPI.getActiveWorkbook()
+  if (!workbook?.getActiveSheet()) {
+    ctx.setMessage(t('appActiveSheetUnavailable'))
+    return null
+  }
+  const state = ctx.lazyWorkbookRef.current
+  if (state && !(await loadWorkbookForPrint(ctx, state, messages))) return null
+
+  // The load awaited: take the workbook again, it may have changed meanwhile.
+  const current = ctx.univerRef.current?.univerAPI.getActiveWorkbook()
+  if (!current?.getActiveSheet()) {
+    ctx.setMessage(t('appActiveSheetUnavailable'))
+    return null
+  }
+  if (ctx.lazyWorkbookRef.current !== state) return null
+
+  ctx.setMessage(messages.preparing)
+  await settleFormulas(ctx.univerRef.current, state?.live)
+  runPayloadWrapMeasuresNow()
+
+  const activeId = current.getActiveSheet()?.getSheetId()
+  const sheets = current
+    .getSheets()
+    .filter(
+      (sheet) =>
+        !sheet.isSheetHidden() && !(state && isSheetRemoved(state.editJournal, sheet.getSheetId())),
+    )
+  const now = new Date()
+  const documents: SheetPrintDocument[] = []
+  for (const sheet of sheets) {
+    if (sheet.getSheetId() !== activeId) sheet.activate()
+    if (ctx.lazyWorkbookRef.current !== state) return null
+    documents.push(await sheetPrintDocument(ctx, state, sheet, {}, null, now, true))
+  }
+  if (activeId !== undefined) current.getSheetBySheetId(activeId)?.activate()
+  const baseName = (state?.file.name ?? 'Book1').replace(/\.[^.]+$/, '')
+  return { documents, fileName: `${baseName}.pdf` }
+}
+
+/// Sends an export to the main process, part by part when it is in several: the first part
+/// opens the save dialog (or takes the target), the last one writes the joined PDF.
+async function sendExportParts(
+  { setMessage }: PageLayoutContext,
+  { documents, fileName, include }: ExportPdfJob,
+  target: { outPath?: string | undefined; saveAsPath?: string | undefined } = {},
+): Promise<WorkbookExportPdfResult> {
+  const id = crypto.randomUUID()
+  const total = documents.reduce((sum, { pages }) => sum + pages.length, 0)
+  let result: WorkbookExportPdfResult = { canceled: true }
+  let index = 0
+  for await (const part of printRequestParts(documents, fileName, undefined, include)) {
+    const alone = index === 0 && part.last
+    result = await window.desktopApi.exportPdf({
+      ...part.request,
+      ...(target.outPath ? { outPath: target.outPath } : {}),
+      // the main process takes the Save As target once: it belongs to part 0
+      ...(target.saveAsPath && index === 0 ? { saveAsPath: target.saveAsPath } : {}),
+      ...(alone ? {} : { part: { id, index, last: part.last } }),
+    })
+    if (result.canceled) break
+    if (!part.last) {
+      const done = part.pagesDone.toLocaleString()
+      setMessage(t('appPdfPages', { done, total: total.toLocaleString() }))
+    }
+    index += 1
+  }
+  return result
 }
 
 /// Lays the active sheet out as HTML with its Page Layout settings and asks
 /// the main process to render the PDF (hidden window + save dialog).
-/// `outPath` (headless export only) skips the dialog; resolves true when a
-/// PDF was written.
-export async function handleExportPdf(ctx: PageLayoutContext, outPath?: string): Promise<boolean> {
+/// `outPath` (headless export only) skips the dialog and prints every visible
+/// sheet after the formula engine has settled; resolves true when a PDF was
+/// written. `saveAsPath` (Save As › PDF) is the path the Save As dialog just
+/// returned: the active sheet goes there without a second dialog.
+export async function handleExportPdf(
+  ctx: PageLayoutContext,
+  outPath?: string,
+  saveAsPath?: string,
+): Promise<boolean> {
   try {
-    const payload = await activeSheetPrintPayload(ctx, {
+    const messages = {
       notLoaded: t('appPdfNeedsFullLoad'),
       preparing: t('appPdfRendering'),
       failed: t('appPdfExportFailed'),
-    })
+    }
+    const payload = outPath
+      ? await workbookPrintPayload(ctx, messages)
+      : await activeSheetPrintPayload(ctx, messages)
     if (!payload) return false
-    const result = await window.desktopApi.exportPdf({
-      ...payload,
-      ...(outPath ? { outPath } : {}),
-    })
+    const result = await sendExportParts(ctx, payload, { outPath, saveAsPath })
     ctx.setMessage(
       result.canceled ? t('appPdfCanceled') : t('appPdfExported', { path: result.path }),
     )

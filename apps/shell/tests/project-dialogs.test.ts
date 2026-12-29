@@ -24,6 +24,7 @@ const prompt = (over: Partial<ProjectTrustPrompt> = {}): ProjectTrustPrompt => (
   memory: null,
   agents: null,
   claude: null,
+  shared: [],
   foreignChats: [],
   ...over,
 })
@@ -85,6 +86,31 @@ describe('the trust prompt (spec 5.10)', () => {
     expect(detail).toContain('• Chat 1 (')
     expect(detail).not.toContain(`Chat ${TRUST_CHATS_SHOWN}`)
     expect(detail).toContain('…and 3 more')
+  })
+
+  it('lists the shared content by name and value, with the short form an AI would also get', () => {
+    const shared: ProjectTrustPrompt['shared'] = [
+      { name: '날짜', kind: 'date', text: '2027-03-21' },
+      { name: '장소', kind: 'text', text: '문화센터 3층 회의실', short: '문화센터' },
+      { name: '', kind: 'amount', text: '1,180,000 KRW' },
+    ]
+    const detail = trustPromptOptions('ko', prompt({ shared })).detail ?? ''
+    expect(detail).toContain(
+      '— 공통 내용 (bundle.json) —\n• 날짜: 2027-03-21\n• 장소: 문화센터 3층 회의실 (문화센터)\n• 1,180,000 KRW',
+    )
+    expect(trustPromptOptions('ko', prompt()).detail).not.toContain('bundle.json')
+    // a long list is cut like the other texts, and says so
+    const many = Array.from({ length: 100 }, (_, i) => ({
+      name: `n${i}`,
+      kind: 'text' as const,
+      text: 'x'.repeat(200),
+    }))
+    expect(trustPromptOptions('en', prompt({ shared: many })).detail).toMatch(/more characters\)/)
+  })
+
+  it('names the shared content among what the app here did not write', () => {
+    expect(trustPromptOptions('ko', prompt()).message).toContain('지침·기억·공통 내용·대화')
+    expect(trustPromptOptions('en', prompt()).message).toContain('shared content')
   })
 
   it('offers use / use without / view all / cancel, cancel being the default and the close answer', () => {

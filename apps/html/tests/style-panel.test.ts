@@ -149,6 +149,42 @@ describe('StylePanel draft peeking (crash-recovery copies)', () => {
   })
 })
 
+describe('StylePanel docked mode', () => {
+  it('drops the close button and marks the panel docked, leaving floating output unchanged', async () => {
+    const draftRef: MutableRefObject<(() => void) | null> = { current: null }
+    const onCustomCss = vi.fn()
+    container = document.createElement('div')
+    document.body.appendChild(container)
+    root = createRoot(container)
+    await act(async () => {
+      root!.render(
+        createElement(StylePanel, {
+          ...panelProps(draftRef, onCustomCss),
+          docked: true,
+        }),
+      )
+      await Promise.resolve()
+    })
+    const docked = container.querySelector('aside.hx-panel')!
+    expect(docked.classList.contains('docked')).toBe(true)
+    expect(docked.querySelector('.hx-panel-close')).toBeNull()
+    expect(docked.querySelector('.hx-panel-tag')?.textContent).toBe('<div>')
+
+    await act(async () => {
+      root!.unmount()
+      await Promise.resolve()
+    })
+    root = createRoot(container)
+    await act(async () => {
+      root!.render(createElement(StylePanel, panelProps(draftRef, onCustomCss)))
+      await Promise.resolve()
+    })
+    const floating = container.querySelector('aside.hx-panel')!
+    expect(floating.classList.contains('docked')).toBe(false)
+    expect(floating.querySelector('.hx-panel-close')).toBeTruthy()
+  })
+})
+
 describe('StylePanel text alignment', () => {
   it('offers justify and shows it as the selected value for a justified element', async () => {
     const draftRef: MutableRefObject<(() => void) | null> = { current: null }

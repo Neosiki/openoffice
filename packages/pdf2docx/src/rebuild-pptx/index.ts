@@ -3,8 +3,7 @@
  * with convertPdfToDocx (pipeline.ts) and rebuilds each page as one slide of
  * the page's size, all blocks absolutely positioned.
  *
- * Furniture (repeated headers/footers/page numbers) stays dropped: slides
- * carry no header/footer text boxes; the dedup warning still surfaces.
+ * Furniture (repeated headers/footers/page numbers) stays on every slide.
  */
 import {
   extractIrDocument,
@@ -14,6 +13,7 @@ import {
 } from '../pipeline'
 import { applyOutputFontSubstitutions } from '../rebuild/fontmap'
 import { rebuildPptx } from './rebuild'
+import { withoutLostPages } from '../extract/lost-page'
 
 export interface ConvertPptxResult {
   pptx: Uint8Array
@@ -36,7 +36,7 @@ export async function convertPdfToPptx(
   })
   // uninstalled embedded families map to metric-compatible stand-ins (P21)
   applyOutputFontSubstitutions(irPages, [])
-  const pptx = await rebuildPptx(irPages)
+  const pptx = await rebuildPptx(withoutLostPages(irPages))
   return {
     pptx,
     pages: irPages.length,

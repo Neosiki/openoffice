@@ -1,9 +1,13 @@
 import { describe, expect, it, vi } from 'vitest'
 import {
   addPicture,
+  addTable,
+  commitSaved,
   createBlankPptx,
   openPptx,
+  PartMap,
   replacePictureBytes,
+  savePptx,
   type PictureElement,
 } from '@genoffice/pptx-engine'
 import type { Session } from '../src/main/session-state'
@@ -11,11 +15,14 @@ import {
   beginHistoryBatch,
   carryHistoryForReplacement,
   endHistoryBatch,
+  markSaved,
   pushHistory,
   registerAiSnapshot,
   restoreAiSnapshot,
   restoreSnapshot,
+  sessionDirty,
   settleStaleHistoryBatch,
+  stepHistory,
   takeSnapshot,
 } from '../src/main/session-state'
 
@@ -34,10 +41,10 @@ function sessionWith(value: string): Session {
     redoStack: [],
     opened: {
       deck: {
-        slides: [{ value }],
+        slides: [{ value, elements: [] }],
         size: { cx: 1, cy: 1 },
       },
-      archive: { entries: new Map([['deck', new Uint8Array([value.length])]]) },
+      archive: { entries: new PartMap([['deck', new Uint8Array([value.length])]]) },
     },
   } as unknown as Session
 }
@@ -266,5 +273,58 @@ describe('Slides main-process history batching', () => {
         ) as PictureElement
       ).mediaRef,
     ).toBe(newMedia)
+  })
+})
+
+describe('what is saved after an undo', () => {
+  const tables = async (session: Session) =>
+    (await openPptx(await savePptx(session.opened))).deck.slides[0]!.elements.filter(
+      (el) => el.type === 'table',
+    ).length
+
+  it('is unsaved again unless it is what the file says', async () => {
+    const opened = await openPptx(await createBlankPptx())
+    const session = {
+      path: 'deck.pptx',
+      fitWidthPx: 1280,
+      undoStack: [],
+      redoStack: [],
+      opened,
+    } as unknown as Session
+    const edit = () => {
+      pushHistory(session)
+      addTable(opened, 0, { rows: 1, cols: 1, offset: { x: 0, y: 0, cx: 914400, cy: 914400 } })
+    }
+    const save = async () => {
+      const inFile = await tables(session)
+      commitSaved(opened)
+      markSaved(session, session.metaRev ?? 0)
+      return inFile
+    }
+
+    // as it was opened
+    edit()
+    expect(sessionDirty(session)).toBe(true)
+    stepHistory(session, -1)
+    expect(sessionDirty(session)).toBe(false)
+    stepHistory(session, 1)
+    expect(sessionDirty(session)).toBe(true)
+
+    expect(await save()).toBe(1)
+    edit()
+    expect(await save()).toBe(2)
+    expect(sessionDirty(session)).toBe(false)
+
+    // the state before was the file once; it is not any more
+    stepHistory(session, -1)
+    expect(sessionDirty(session)).toBe(true)
+    stepHistory(session, 1)
+    expect(sessionDirty(session)).toBe(false)
+    stepHistory(session, -1)
+    expect(await save()).toBe(1)
+    expect(sessionDirty(session)).toBe(false)
+    stepHistory(session, 1)
+    expect(sessionDirty(session)).toBe(true)
+    expect(await tables(session)).toBe(2)
   })
 })

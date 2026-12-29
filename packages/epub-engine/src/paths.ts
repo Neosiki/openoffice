@@ -51,6 +51,23 @@ export function fileNameOf(path: string): string {
   return path.slice(path.lastIndexOf('/') + 1)
 }
 
+/**
+ * The href that names the entry `to` from inside the entry `from`, percent
+ * encoded: `resolveHref(from, relativeHref(from, to))` is `to` again.
+ */
+export function relativeHref(from: string, to: string): string {
+  const base = directoryOf(normalizeZipPath(from)).split('/').slice(0, -1)
+  const target = normalizeZipPath(to).split('/')
+  let shared = 0
+  while (shared < base.length && shared < target.length - 1 && base[shared] === target[shared]) {
+    shared++
+  }
+  return [
+    ...base.slice(shared).map(() => '..'),
+    ...target.slice(shared).map(encodeURIComponent),
+  ].join('/')
+}
+
 function percentDecode(text: string): string {
   try {
     return decodeURIComponent(text)

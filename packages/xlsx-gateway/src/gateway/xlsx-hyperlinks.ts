@@ -38,6 +38,7 @@ export function applyHyperlinkEdits(
   let xml = worksheetXml
   let rels = relsXml
   let relsChanged = false
+  const emptied: string[] = []
 
   const relIdsInUse = (): Set<string> => {
     const used = new Set<string>()
@@ -84,8 +85,31 @@ export function applyHyperlinkEdits(
     return relId
   }
 
+  /// A second relationship to the same target: Excel gives each link its own.
+  const cloneRel = (relId: string): string => {
+    const source = rels?.match(
+      new RegExp(`<Relationship\\b[^>]*\\bId=["']${escapeRegExp(relId)}["'][^>]*/>`),
+    )?.[0]
+    if (rels === null || source === undefined) return relId
+    const cloneId = nextFreeRelationshipId(rels)
+    const clone = source.replace(/\bId=(["'])[^"']*\1/, () => `Id="${cloneId}"`)
+    rels = rels.replace('</Relationships>', () => `${clone}</Relationships>`)
+    relsChanged = true
+    return cloneId
+  }
+
+  xml = excludeFromRangedLinks(xml, edits, { cloneRel, dropUnusedRel: (id) => emptied.push(id) })
+  for (const relId of emptied) dropUnusedRel(relId)
+
+  const linkedRefs = new Set<string>()
+  for (const element of xml.matchAll(/<hyperlink\b[^>]*?\bref="([^"]+)"/g)) {
+    if (element[1]) linkedRefs.add(element[1])
+  }
   for (const edit of edits) {
     const ref = toA1(edit.row, edit.column)
+    // Clearing a wide range reports every cell, most without a link of its own.
+    if (edit.target === null && !linkedRefs.has(ref)) continue
+    linkedRefs.add(ref)
     const existingPattern = new RegExp(`<hyperlink\\b[^>]*?\\bref="${ref}"[^>]*/>`)
     const existing = existingPattern.exec(xml)?.[0]
     const existingRelId =
@@ -105,6 +129,107 @@ export function applyHyperlinkEdits(
   // An emptied section must go — Excel repairs `<hyperlinks/>` with no children.
   xml = xml.replace(/<hyperlinks>\s*<\/hyperlinks>/, '')
   return { worksheetXml: xml, relsXml: rels, relsChanged }
+}
+
+interface CellArea {
+  readonly startRow: number
+  readonly endRow: number
+  readonly startColumn: number
+  readonly endColumn: number
+}
+
+/// Takes the edited cells out of the links whose `ref` is a range
+/// (`ref="A4:C4"`), so an edit of one cell leaves the link on the others. A
+/// link no edit touches keeps its bytes.
+function excludeFromRangedLinks(
+  xml: string,
+  edits: readonly HyperlinkEdit[],
+  relationships: {
+    readonly cloneRel: (relId: string) => string
+    readonly dropUnusedRel: (relId: string) => void
+  },
+): string {
+  const editedColumns = new Map<number, Set<number>>()
+  for (const edit of edits) {
+    const columns = editedColumns.get(edit.row)
+    if (columns) columns.add(edit.column)
+    else editedColumns.set(edit.row, new Set([edit.column]))
+  }
+  return xml.replace(
+    /<hyperlink\b[^>]*?\bref="([A-Z]+)(\d+):([A-Z]+)(\d+)"[^>]*\/>/g,
+    (element: string, c1: string, r1: string, c2: string, r2: string) => {
+      const pieces = areasWithout(
+        {
+          startRow: Number(r1) - 1,
+          endRow: Number(r2) - 1,
+          startColumn: columnIndex(c1),
+          endColumn: columnIndex(c2),
+        },
+        editedColumns,
+      )
+      if (!pieces) return element
+      const relId = /\br:id="([^"]+)"/.exec(element)?.[1]
+      if (pieces.length === 0 && relId !== undefined) relationships.dropUnusedRel(relId)
+      return pieces
+        .map((piece, index) => {
+          const start = toA1(piece.startRow, piece.startColumn)
+          const end = toA1(piece.endRow, piece.endColumn)
+          const ref = start === end ? start : `${start}:${end}`
+          const link = element.replace(/\bref="[^"]*"/, () => `ref="${ref}"`)
+          if (index === 0) return link
+          // The first piece stays the original link; its ids are not repeated.
+          const copy = link.replace(/\s+xr:uid="[^"]*"/, '')
+          if (relId === undefined) return copy
+          const cloneId = relationships.cloneRel(relId)
+          return copy.replace(/\br:id="[^"]*"/, () => `r:id="${cloneId}"`)
+        })
+        .join('')
+    },
+  )
+}
+
+/// The area minus the edited cells as rectangles, or null when no edited cell
+/// lies in it. Works by edited row: a link may cover a million rows.
+function areasWithout(
+  area: CellArea,
+  editedColumns: ReadonlyMap<number, ReadonlySet<number>>,
+): CellArea[] | null {
+  const whole: readonly (readonly [number, number])[] = [[area.startColumn, area.endColumn]]
+  const bands: { startRow: number; endRow: number; spans: typeof whole }[] = []
+  const push = (startRow: number, endRow: number, spans: typeof whole): void => {
+    const last = bands.at(-1)
+    if (last && String(last.spans) === String(spans)) last.endRow = endRow
+    else bands.push({ startRow, endRow, spans })
+  }
+  let nextRow = area.startRow
+  for (const row of [...editedColumns.keys()].sort((a, b) => a - b)) {
+    if (row < area.startRow || row > area.endRow) continue
+    const columns = [...(editedColumns.get(row) ?? [])]
+      .filter((column) => column >= area.startColumn && column <= area.endColumn)
+      .sort((a, b) => a - b)
+    if (columns.length === 0) continue
+    if (row > nextRow) push(nextRow, row - 1, whole)
+    const spans: [number, number][] = []
+    let nextColumn = area.startColumn
+    for (const column of columns) {
+      if (column > nextColumn) spans.push([nextColumn, column - 1])
+      nextColumn = column + 1
+    }
+    if (nextColumn <= area.endColumn) spans.push([nextColumn, area.endColumn])
+    push(row, row, spans)
+    nextRow = row + 1
+  }
+  if (bands.length === 0) return null
+  if (nextRow <= area.endRow) push(nextRow, area.endRow, whole)
+  return bands.flatMap(({ startRow, endRow, spans }) =>
+    spans.map(([startColumn, endColumn]) => ({ startRow, endRow, startColumn, endColumn })),
+  )
+}
+
+function columnIndex(letters: string): number {
+  let index = 0
+  for (const letter of letters) index = index * 26 + letter.charCodeAt(0) - 64
+  return index - 1
 }
 
 function insertHyperlinkElement(xml: string, element: string): string {

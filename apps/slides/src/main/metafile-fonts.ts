@@ -150,9 +150,9 @@ export function scanMetafileFonts(bytes: Uint8Array): MetafileFontRequest[] {
 /** Every font request across the deck's metafile media parts. */
 export function listMetafileFonts(archive: PackageArchive): MetafileFontRequest[] {
   const out = new Map<string, MetafileFontRequest>()
-  for (const [path, bytes] of archive.entries) {
+  for (const path of archive.entries.keys()) {
     if (!/^ppt\/media\/[^/]+\.(emf|wmf|emz|wmz)$/i.test(path)) continue
-    for (const f of scanMetafileFonts(bytes))
+    for (const f of scanMetafileFonts(archive.readBytes(path)!))
       out.set(`${f.family.toLowerCase()}|${f.bold ? 1 : 0}${f.italic ? 1 : 0}`, f)
   }
   return [...out.values()]

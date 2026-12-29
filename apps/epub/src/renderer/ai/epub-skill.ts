@@ -18,6 +18,7 @@ import {
   chapterTitle,
   DEFAULT_BOOK_TOOL_LIMITS,
   type BookAiHost,
+  type BookPictures,
   type BookToolLimits,
   type BookToolResult,
 } from './book-tools'
@@ -27,6 +28,8 @@ export const BOOK_TOOL_NAMES = {
   readChapter: 'read_chapter',
   findText: 'find_text',
   editBlocks: 'edit_blocks',
+  generateImage: 'generate_image',
+  insertImage: 'insert_image',
   startBookTranslation: 'start_book_translation',
 } as const
 
@@ -52,6 +55,11 @@ export const EPUB_SYSTEM_PROMPT = [
   '- insert_after and delete work only on flowing blocks (p, h1–h6, li, blockquote, div). Table cells, captions and definition-list entries (td, th, figcaption, dt, dd) take only replace.',
   '- Read a block before you replace it, and change only what the user asked for. A call is one step the user can undo with Ctrl+Z; do not ask for confirmation before ordinary edits.',
   '- Read-only chapters (broken ones, fixed-layout ones) cannot be changed. A fixed-layout book cannot be changed at all, and edit_blocks is not offered for it.',
+  '',
+  '## Pictures',
+  '- generate_image makes one illustration with AI and puts it into the book right after a block; insert_image does the same with a picture file the user attached to this chat. A picture stands on its own between two blocks: name a paragraph, heading, quote or div block, never a list item or table cell. The picture is saved inside the EPUB file.',
+  "- Make a picture only when the user asks for one, one picture per call, and read the passage it illustrates first. Write alt in the book's language: a short description for readers who cannot see the picture.",
+  '- You cannot move, resize, replace or delete a picture, or change the cover.',
   '',
   '## Translating the book',
   '- Never translate the whole book, or a large part of it, in the chat or with edit_blocks. When the user wants the book (or some of its chapters) in another language, call start_book_translation with the language code, and the chapter numbers when the user named some. It only opens the book-translation window, where the user confirms the provider and the number of calls; the translation then runs as a separate job and writes a new EPUB file. It returns at once: never claim the book was translated, and never start it unasked.',
@@ -133,6 +141,59 @@ const EDIT_TOOL: AgentToolDef = {
   },
 }
 
+const PLACE_PROPERTIES = {
+  chapter: CHAPTER_PROPERTY,
+  blockId: {
+    type: 'string',
+    description: 'the block the picture goes after: a p, h1–h6, blockquote or div block',
+  },
+  alt: {
+    type: 'string',
+    description: "what the picture shows, in a few words of the book's language",
+  },
+}
+
+const GENERATE_IMAGE_TOOL: AgentToolDef = {
+  name: BOOK_TOOL_NAMES.generateImage,
+  description:
+    'Generate an illustration with AI from a text prompt and put it into the book right after a block, as one undoable step (saved inside the EPUB file). Takes up to a few minutes.',
+  inputSchema: {
+    type: 'object',
+    properties: {
+      ...PLACE_PROPERTIES,
+      prompt: { type: 'string', description: 'detailed English description of the picture' },
+      aspectRatio: {
+        type: 'string',
+        description: 'e.g. "1:1", "16:9", "4:3"; omit for the default',
+      },
+      model: {
+        type: 'string',
+        description:
+          'image model name, only when the user named a model; the app uses it if the current image route offers it, otherwise it answers with the models it can use',
+      },
+    },
+    required: ['chapter', 'blockId', 'prompt', 'alt'],
+  },
+}
+
+const INSERT_IMAGE_TOOL: AgentToolDef = {
+  name: BOOK_TOOL_NAMES.insertImage,
+  description:
+    'Put a picture file attached to this chat into the book right after a block, as one undoable step (saved inside the EPUB file).',
+  inputSchema: {
+    type: 'object',
+    properties: {
+      ...PLACE_PROPERTIES,
+      attachment: { type: 'string', description: 'exact name of the attached picture file' },
+    },
+    required: ['chapter', 'blockId', 'attachment', 'alt'],
+  },
+}
+
+/** Told while no image route can run and generate_image is not offered. */
+export const IMAGE_GEN_OFF_NOTE =
+  '\n\nNote: generate_image is currently unavailable (no image provider: no Codex or Google Antigravity subscription connected and no image API key in Settings). Do not call or promise it. If the user uses a ChatGPT plan: making images needs the Codex program signed in with the same ChatGPT account (Settings > AI > Codex); the direct ChatGPT connection in the app cannot make images because OpenAI does not allow it. Tell the user this when they ask for an image.'
+
 const TRANSLATE_TOOL: AgentToolDef = {
   name: BOOK_TOOL_NAMES.startBookTranslation,
   description:
@@ -156,11 +217,17 @@ const TRANSLATE_TOOL: AgentToolDef = {
   },
 }
 
-/** The tools offered for a book: no edit_blocks for a fixed-layout one (or while none is open). */
-export function bookToolDefs(host: BookAiHost): AgentToolDef[] {
+/** The tools offered for a book: none that change it for a fixed-layout one (or while none is open). */
+export function bookToolDefs(host: BookAiHost, imageGeneration = false): AgentToolDef[] {
   const book = host.book()
   const editable = !!book && !book.fixedLayout
-  return [...READ_TOOLS, ...(editable ? [EDIT_TOOL] : []), TRANSLATE_TOOL]
+  return [
+    ...READ_TOOLS,
+    ...(editable
+      ? [EDIT_TOOL, ...(imageGeneration ? [GENERATE_IMAGE_TOOL] : []), INSERT_IMAGE_TOOL]
+      : []),
+    TRANSLATE_TOOL,
+  ]
 }
 
 /** What the model is told about the book with every request. */
@@ -207,6 +274,9 @@ export function bookContext(host: BookAiHost): string {
 
 export interface EpubSkillDeps {
   host(): BookAiHost
+  pictures: BookPictures
+  /** live predicate: the main process says an image route can run; false hides generate_image */
+  imageGenAvailable(): boolean
   /** how much one call reads or finds (tests make them small) */
   limits?: Partial<BookToolLimits>
 }
@@ -226,6 +296,10 @@ function summaryOf(name: string, result: BookToolResult): string {
       return result.isError
         ? t('aiToolEditBlocksRefused')
         : t('aiToolEditBlocks', { count: detail.done ?? 0 })
+    case BOOK_TOOL_NAMES.generateImage:
+      return result.isError ? t('aiToolGenImage') : t('aiToolGenImageDone')
+    case BOOK_TOOL_NAMES.insertImage:
+      return result.isError ? t('aiToolInsertImage') : t('aiToolInsertImageDone')
     case BOOK_TOOL_NAMES.startBookTranslation:
       return result.isError ? t('aiToolTranslateFailed') : t('aiToolTranslate')
   }
@@ -237,12 +311,16 @@ export function createEpubSkill(deps: EpubSkillDeps): AgentSkill {
   return {
     id: 'epub',
     // the prompt names the product: the upstream name is swapped for this product's
-    systemPrompt: brandText(EPUB_SYSTEM_PROMPT, 'en'),
+    get systemPrompt() {
+      return (
+        brandText(EPUB_SYSTEM_PROMPT, 'en') + (deps.imageGenAvailable() ? '' : IMAGE_GEN_OFF_NOTE)
+      )
+    },
     get tools() {
-      return bookToolDefs(deps.host())
+      return bookToolDefs(deps.host(), deps.imageGenAvailable())
     },
     buildContext: () => bookContext(deps.host()),
-    executeTool: async (call) => {
+    executeTool: async (call, signal) => {
       const input = call.input ?? {}
       let result: BookToolResult
       switch (call.name) {
@@ -257,6 +335,12 @@ export function createEpubSkill(deps: EpubSkillDeps): AgentSkill {
           break
         case BOOK_TOOL_NAMES.editBlocks:
           result = await tools.editBlocks(input)
+          break
+        case BOOK_TOOL_NAMES.generateImage:
+          result = await tools.generateImage(input, deps.pictures, signal)
+          break
+        case BOOK_TOOL_NAMES.insertImage:
+          result = await tools.insertImage(input, deps.pictures, signal)
           break
         case BOOK_TOOL_NAMES.startBookTranslation:
           result = await tools.startTranslation(input)
