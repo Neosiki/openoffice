@@ -5,11 +5,14 @@ const EMU_PER: Record<string, number> = {
   pt: 12700,
   px: 9525,
   in: 914400,
+  inch: 914400,
+  inches: 914400,
+  '"': 914400,
   cm: 360000,
   mm: 36000,
 }
 
-const LENGTH = /^\s*(-?\d+(?:\.\d+)?)\s*(emu|twips?|pt|px|in|cm|mm)\s*$/i
+const LENGTH = /^\s*([+-]?(?:\d+(?:\.\d*)?|\.\d+))\s*(emu|twips?|pt|px|in|inch|inches|"|cm|mm)\s*$/i
 
 /**
  * Largest magnitude a parsed length may have (~35in / ~89cm in EMU).

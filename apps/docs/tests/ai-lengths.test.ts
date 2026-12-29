@@ -18,3 +18,18 @@ describe('AI length parsers', () => {
     expect(MAX_LENGTH_EMU).toBe(32_000_000)
   })
 })
+
+describe('other ways to write a length', () => {
+  it.each(['1 inch', '1inches', '1"', '1.in', '+1in', '2.54cm'])('reads %s', (text) => {
+    expect(parseTwips(text)).toBe(1440)
+  })
+
+  it('reads a fraction without its zero', () => {
+    expect(parsePoints('.5in')).toBe(36)
+    expect(parsePoints('-.5in')).toBe(-36)
+  })
+
+  it('still refuses what is no length', () => {
+    for (const text of ['.in', '1 foot', 'in', '1in1']) expect(parseEmu(text)).toBeUndefined()
+  })
+})
