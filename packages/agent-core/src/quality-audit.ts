@@ -233,7 +233,11 @@ export function auditHtmlQuality(
   const findings = auditCommonTextAndStyle(plainText, html, headingOrButtons, ctx, 'HTML')
   let seq = findings.length + 1
 
-  const withoutRoot = html.replace(/:root\s*\{[^}]*\}/gi, '')
+  // a character reference (&#8217;) and a link inside the page (#cafe) only look like colors
+  const withoutRoot = html
+    .replace(/:root\s*\{[^}]*\}/gi, '')
+    .replace(/&#x?[0-9a-f]+;?/gi, '')
+    .replace(/\s(?:xlink:)?href\s*=\s*(["'])#[^"']*\1/gi, '')
   const hexes = withoutRoot.match(/#[0-9a-f]{3,8}\b/gi) ?? []
   const maxRawHex = ctx.maxRawHexOutsideRoot ?? DEFAULT_MAX_RAW_HEX_OUTSIDE_ROOT
   if (hexes.length > maxRawHex) {
