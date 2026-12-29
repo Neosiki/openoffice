@@ -18,6 +18,8 @@ describe('parsePageRange', () => {
     expect(parsePageRange(' 8 , 3 ; 3-4 ', 10)).toEqual({ ok: true, pages: [3, 4, 8] })
     expect(parsePageRange('5-3', 10)).toEqual({ ok: true, pages: [3, 4, 5] })
     expect(parsePageRange('2–4', 10)).toEqual({ ok: true, pages: [2, 3, 4] })
+    for (const text of ['2~4', '2～4', '2〜4'])
+      expect(parsePageRange(text, 10), text).toEqual({ ok: true, pages: [2, 3, 4] })
     expect(parsePageRange('1，10', 10)).toEqual({ ok: true, pages: [1, 10] })
   })
 

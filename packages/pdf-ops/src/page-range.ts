@@ -8,8 +8,8 @@ export type PageRangeResult =
   /** syntax: not a list of numbers and ranges; outOfRange: a page outside 1..pageCount */
   | { ok: false; reason: 'empty' | 'syntax' | 'outOfRange' }
 
-/** dashes people type for a range: hyphen, en dash, em dash, full-width tilde and tilde */
-const RANGE_RE = /^(\d{1,6})\s*(?:[-‐–—~～]\s*(\d{1,6}))?$/
+/** dashes people type for a range: hyphen, en dash, em dash, tilde, full-width tilde, wave dash */
+const RANGE_RE = /^(\d{1,6})\s*(?:[-‐–—~～〜]\s*(\d{1,6}))?$/
 
 /**
  * The pages a range string names, ascending and without repeats. A reversed
