@@ -47,7 +47,9 @@ export function tokenizeFootnoteDefinition(
   // the opening regex judges the first line alone: `$` cannot see past a
   // newline, so matching the whole source would miss every definition that
   // has blocks below it
-  const open = DEF_OPEN_RE.exec(firstBreak < 0 ? src : src.slice(0, firstBreak))
+  const open = DEF_OPEN_RE.exec(
+    (firstBreak < 0 ? src : src.slice(0, firstBreak)).replace(/\r$/, ''),
+  )
   if (!open) return undefined
   const label = open[1]!
   const bodyLines: string[] = [open[2] ?? '']
@@ -59,7 +61,7 @@ export function tokenizeFootnoteDefinition(
     if (lineStart > src.length) break
     const lineEnd = src.indexOf('\n', lineStart)
     const end = lineEnd < 0 ? src.length : lineEnd
-    const line = src.slice(lineStart, end)
+    const line = src.slice(lineStart, end).replace(/\r$/, '')
     if (/^\s*$/.test(line)) {
       pendingBlanks.push(line)
       pos = end
@@ -83,7 +85,7 @@ export function tokenizeFootnoteDefinition(
   }
   return {
     type: 'footnoteDefinition',
-    raw: src.slice(0, keptEnd),
+    raw: src.slice(0, keptEnd).replace(/\r$/, ''),
     label,
     tokens: blockTokens(`${bodyLines.join('\n')}\n`),
   }
@@ -101,7 +103,7 @@ export function footnoteDefStart(src: string): number {
     const lineStart = br + 1
     const next = src.indexOf('\n', lineStart)
     const line = src.slice(lineStart, next < 0 ? undefined : next)
-    if (DEF_OPEN_RE.test(line)) return lineStart
+    if (DEF_OPEN_RE.test(line.replace(/\r$/, ''))) return lineStart
     br = next
   }
   return -1
