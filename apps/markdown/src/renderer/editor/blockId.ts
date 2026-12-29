@@ -203,8 +203,9 @@ export const BlockLink = Extension.create<BlockLinkOptions>({
     return {
       copyBlockLink:
         () =>
-        ({ state, tr, dispatch }) => {
+        ({ editor, state, tr, dispatch }) => {
           const plan = planBlockLink(state, noteNameOf(this.options.getDocumentPath()))
+          if (plan?.write && !editor.isEditable) return false
           if (!plan) {
             if (dispatch) this.options.onNothing()
             return false
