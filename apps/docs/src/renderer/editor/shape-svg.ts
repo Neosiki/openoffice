@@ -4,29 +4,9 @@
  * The shape visual is a data-URI SVG background so the box DOM stays a plain
  * div (textbox sub-editors replaceChildren() the box on mount).
  */
-import {
-  isPillPreset,
-  presetPath,
-  presetPolygon,
-} from '../../../../../packages/pptx-render/src/preset-geometry'
+import { presetPath } from '../../../../../packages/pptx-render/src/preset-geometry'
 
 const R = (v: number) => Math.round(v * 100) / 100
-
-function polygonPathD(pts: number[]): string {
-  const parts: string[] = []
-  for (let i = 0; i < pts.length; i += 2) {
-    parts.push(`${i === 0 ? 'M' : 'L'} ${R(pts[i]!)} ${R(pts[i + 1]!)}`)
-  }
-  return parts.join(' ') + ' Z'
-}
-
-function roundRectPathD(w: number, h: number, r: number): string {
-  return (
-    `M ${R(r)} 0 L ${R(w - r)} 0 A ${R(r)} ${R(r)} 0 0 1 ${R(w)} ${R(r)} L ${R(w)} ${R(h - r)} ` +
-    `A ${R(r)} ${R(r)} 0 0 1 ${R(w - r)} ${R(h)} L ${R(r)} ${R(h)} A ${R(r)} ${R(r)} 0 0 1 0 ${R(h - r)} ` +
-    `L 0 ${R(r)} A ${R(r)} ${R(r)} 0 0 1 ${R(r)} 0 Z`
-  )
-}
 
 interface ShapePaths {
   /** fill + stroke */
@@ -104,24 +84,8 @@ function linePaths(prst: string, w: number, h: number): ShapePaths | null {
 export function shapePaths(prst: string, w: number, h: number): ShapePaths | null {
   const line = linePaths(prst, w, h)
   if (line) return line
-  const poly = presetPolygon(prst, w, h)
-  if (poly) return { main: polygonPathD(poly) }
   const path = presetPath(prst, w, h)
-  if (path) return { main: path.path, fillOnly: path.fillPath, strokeOnly: path.strokePath }
-  // Alternate Process is a rounded rectangle, not a pill like Terminator
-  if (prst === 'roundRect' || prst === 'flowChartAlternateProcess')
-    return { main: roundRectPathD(w, h, Math.min(w, h) * 0.16667) }
-  if (isPillPreset(prst)) return { main: roundRectPathD(w, h, Math.min(w, h) / 2) }
-  if (prst === 'ellipse') {
-    const rx = w / 2
-    const ry = h / 2
-    return {
-      main: `M 0 ${R(ry)} A ${R(rx)} ${R(ry)} 0 1 1 ${R(w)} ${R(ry)} A ${R(rx)} ${R(ry)} 0 1 1 0 ${R(ry)} Z`,
-    }
-  }
-  if (prst === 'rect' || prst === 'flowChartProcess')
-    return { main: `M 0 0 L ${R(w)} 0 L ${R(w)} ${R(h)} L 0 ${R(h)} Z` }
-  return null
+  return path && { main: path.path, fillOnly: path.fillPath, strokeOnly: path.strokePath }
 }
 
 /** Stroke-only outline for gallery preview cells. */
@@ -142,12 +106,13 @@ export function shapeBackgroundImage(
   fillHex?: string,
   borderHex?: string,
   line?: LineRenderOpts,
+  strokeWidthPx?: number,
 ): string | null {
   const paths = isStraightLineKind(prst)
     ? straightLinePaths(prst, Math.max(8, w - 2), Math.max(8, h - 2), line)
     : shapePaths(prst, Math.max(8, w - 2), Math.max(8, h - 2))
   if (!paths) return null
-  return pathsBackgroundImage(paths, w, h, fillHex, borderHex)
+  return pathsBackgroundImage(paths, w, h, fillHex, borderHex, strokeWidthPx)
 }
 
 function pathsBackgroundImage(
@@ -156,20 +121,31 @@ function pathsBackgroundImage(
   h: number,
   fillHex?: string,
   borderHex?: string,
+  strokeWidthPx?: number,
 ): string {
   const fill = fillHex ? `#${fillHex}` : 'none'
   const stroke = borderHex ? `#${borderHex}` : 'none'
+  // authored outline width (a:ln w in px); absent keeps the historical 2 / 2.5
+  const strokeWidth = strokeWidthPx === undefined ? undefined : R(Math.max(0.5, strokeWidthPx))
   const parts: string[] = []
   if (paths.main)
-    parts.push(`<path d="${paths.main}" fill="${fill}" stroke="${stroke}" stroke-width="2"/>`)
+    parts.push(
+      `<path d="${paths.main}" fill="${fill}" stroke="${stroke}" stroke-width="${strokeWidth ?? 2}"/>`,
+    )
   if (paths.fillOnly) parts.push(`<path d="${paths.fillOnly}" fill="${fill}" stroke="none"/>`)
-  if (paths.strokeOnly)
+  // a brace or a line without a colour of its own shows in the fill's; a filled shape needs no line
+  if (paths.strokeOnly && (stroke !== 'none' || !(paths.main || paths.fillOnly)))
     parts.push(
       `<path d="${paths.strokeOnly}" fill="none" ` +
-        `stroke="${stroke === 'none' ? fill : stroke}" stroke-width="2.5"/>`,
+        `stroke="${stroke === 'none' ? fill : stroke}" stroke-width="${strokeWidth ?? 2.5}"/>`,
     )
+  // a wide stroke needs more than the historical 1px inset, or the SVG viewport
+  // clips it at the edges of the box: grow the viewBox symmetrically around it
+  const inset = strokeWidth === undefined ? 1 : Math.max(1, R(strokeWidth / 2 + 0.5))
+  const viewW = strokeWidth === undefined ? w : R(w + 2 * (inset - 1))
+  const viewH = strokeWidth === undefined ? h : R(h + 2 * (inset - 1))
   const svg =
-    `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="-1 -1 ${w} ${h}">` +
+    `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="${-inset} ${-inset} ${viewW} ${viewH}">` +
     parts.join('') +
     '</svg>'
   return `url("data:image/svg+xml,${encodeURIComponent(svg)}")`
@@ -205,6 +181,7 @@ export function custGeomBackgroundCss(
   h: number,
   fillHex?: string,
   borderHex?: string,
+  strokeWidthPx?: number,
 ): string {
   const sw = Math.max(8, w - 2)
   const sh = Math.max(8, h - 2)
@@ -213,7 +190,7 @@ export function custGeomBackgroundCss(
     fillOnly: geom.fillPath ? scaleNormPathD(geom.fillPath, sw, sh) : undefined,
     strokeOnly: geom.strokePath ? scaleNormPathD(geom.strokePath, sw, sh) : undefined,
   }
-  const image = pathsBackgroundImage(paths, w, h, fillHex, borderHex)
+  const image = pathsBackgroundImage(paths, w, h, fillHex, borderHex, strokeWidthPx)
   return `background-image:${image};background-size:100% 100%;background-repeat:no-repeat`
 }
 
@@ -225,8 +202,9 @@ export function shapeBackgroundCss(
   fillHex?: string,
   borderHex?: string,
   line?: LineRenderOpts,
+  strokeWidthPx?: number,
 ): string | null {
-  const image = shapeBackgroundImage(prst, w, h, fillHex, borderHex, line)
+  const image = shapeBackgroundImage(prst, w, h, fillHex, borderHex, line, strokeWidthPx)
   if (!image) return null
   return `background-image:${image};background-size:100% 100%;background-repeat:no-repeat`
 }

@@ -39,6 +39,7 @@ export const he = {
   cvOpenFolder: 'פתיחת התיקייה',
   cvClose: 'סגירה',
   cvWarnPageAsImage: 'עמודים שהוכנסו כתמונה כי לא ניתן היה לקרוא את הטקסט שלהם: {pages}',
+  cvWarnPageLost: 'עמודים שהושמטו כי הם חסרים בקובץ ה-PDF: {pages}',
   cvWarnScannedHint: 'עמודים סרוקים יכולים להפוך לטקסט אם קוראים אותם קודם בעזרת AI.',
   cvWarnAllPagesAsImages:
     'כל העמודים הוכנסו כתמונות. קריאת העמודים קודם בעזרת AI יכולה להפוך אותם לטקסט.',
@@ -60,6 +61,9 @@ export const he = {
   cvErrFailed: 'ההמרה נכשלה.',
   cvPageImageAlt: 'עמוד {page}',
   imgExportWholePages: 'עמודים שלמים',
+  imgExportCurrentPage: 'רק העמוד הנוכחי',
+  imgExportCurrentPageTip: 'ייצוא העמוד המוצג כקובץ PNG אחד',
+  imgExportCurrentPageJpgTip: 'ייצוא העמוד המוצג כקובץ JPG אחד',
   imgExportEmbedded: 'רק התמונות שבתוך העמודים',
   imgExportEmbeddedTip: 'שמירת התמונות שבתוך העמודים כקובצי PNG ברזולוציה המקורית',
   imgExportFolderTitle: 'תיקייה לייצוא התמונות',

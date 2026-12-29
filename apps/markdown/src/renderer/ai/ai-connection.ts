@@ -17,6 +17,8 @@ export interface AiBlockedRun {
   provider?: AiProviderId
   /** epoch milliseconds: when a used-up limit resets */
   resetsAt?: number
+  /** why free Solar stopped, on kind 'free-ai' */
+  freeCode?: string
 }
 
 /**
@@ -33,6 +35,7 @@ export function blockedRunOf(
     kind: error.kind,
     ...(error.provider ? { provider: error.provider } : {}),
     ...(typeof error.resetsAt === 'number' ? { resetsAt: error.resetsAt } : {}),
+    ...(typeof error.freeCode === 'string' ? { freeCode: error.freeCode } : {}),
   }
 }
 

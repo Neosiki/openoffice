@@ -42,6 +42,7 @@ vi.mock('../src/main/shaped-metrics', () => ({
   complexScriptOf: () => null,
   initShapedMetrics: () => {},
   gtMeasure: (t: string) => ({ width: t.length * 8 }),
+  gtVersion: () => 0,
   shapedFamily: () => null,
   shapedMeasure: () => ({ width: 0 }),
 }))
@@ -119,7 +120,7 @@ describe('slide media IPC payload', () => {
     ['slides:paste-slide', 'slides:duplicate-slides', 'slides:add-slide'].flatMap((channel) =>
       [1024, 50 * 1024 * 1024].map((size) => [channel, size] as const),
     ),
-  )('%s keeps a %i byte image outside the response', (channel, size) => {
+  )('%s keeps a %i byte image outside the response', async (channel, size) => {
     addImage(size)
     call('slides:copy-slides', { slideIndexes: [0] })
     const r = call(channel, { afterIndex: 0, sourceIndex: 0, slideIndexes: [0], fitWidthPx: FIT })
@@ -130,7 +131,7 @@ describe('slide media IPC payload', () => {
     expect(r.slides).toHaveLength(1)
     const url = (r.slides[0].nodes[0] as PictureRenderNode).dataUrl!
     expect(url.startsWith('genoffice-slide-media://')).toBe(true)
-    expect(readSlideMedia(url)?.body.byteLength).toBe(size)
+    expect((await readSlideMedia(url))?.body.byteLength).toBe(size)
   })
 
   it.each([1024, 50 * 1024 * 1024])(
@@ -424,9 +425,8 @@ describe('slide media IPC payload', () => {
       expect(merged[0]).toBe(before[0])
       expect(merged[2]).toBe(before[1])
       const picture = merged[1]!.nodes.find((n) => n.type === 'picture') as PictureRenderNode
-      expect(
-        Buffer.compare(Buffer.from(readSlideMedia(picture.dataUrl!)!.body), Buffer.from(bytes)),
-      ).toBe(0)
+      const shown = await readSlideMedia(picture.dataUrl!)
+      expect(Buffer.compare(Buffer.from(shown!.body), Buffer.from(bytes))).toBe(0)
       const undone = call('slides:undo') as RenderSlide[]
       expect(undone.map((s) => s.partPath)).toEqual(before.map((s) => s.partPath))
       const redone = call('slides:redo') as RenderSlide[]
@@ -465,13 +465,13 @@ describe('slide media IPC payload', () => {
     expect(session.undoStack).toHaveLength(1)
   })
 
-  it('prunes media absent from the archive and history while retaining rollback bytes', () => {
+  it('prunes media absent from the archive and history while retaining rollback bytes', async () => {
     addImage(1024)
     const slide = session.opened.deck.slides[0]!
     const pic = slide.elements.find((el) => el.type === 'picture') as PictureElement
     const original = makeMediaResolver(session.opened, slide.path)(pic.mediaRef!)!
     pruneMediaSources(session)
-    expect(readSlideMedia(original)).not.toBeNull()
+    expect(await readSlideMedia(original)).not.toBeNull()
     const oldPath = pic.mediaRef!
     session.undoStack.push(takeSnapshot(session))
     const replacement = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 1])
@@ -479,15 +479,15 @@ describe('slide media IPC payload', () => {
     const updated = makeMediaResolver(session.opened, slide.path)(pic.mediaRef!)!
     session.opened.archive.entries.delete(oldPath)
     pruneMediaSources(session)
-    expect(readSlideMedia(original)).not.toBeNull()
-    expect(readSlideMedia(updated)).not.toBeNull()
+    expect(await readSlideMedia(original)).not.toBeNull()
+    expect(await readSlideMedia(updated)).not.toBeNull()
     session.undoStack = []
     pruneMediaSources(session)
-    expect(readSlideMedia(original)).toBeNull()
-    expect(readSlideMedia(updated)).not.toBeNull()
+    expect(await readSlideMedia(original)).toBeNull()
+    expect(await readSlideMedia(updated)).not.toBeNull()
   })
 
-  it('gives a replaced image a new URL and restores the original URL on undo', () => {
+  it('gives a replaced image a new URL and restores the original URL on undo', async () => {
     addImage(1024)
     const slide = session.opened.deck.slides[0]!
     const pic = slide.elements.find((el) => el.type === 'picture') as PictureElement
@@ -498,12 +498,12 @@ describe('slide media IPC payload', () => {
     expect(replacePictureBytes(session.opened, slide, pic.id, replacement, 'png')).toBe(true)
     const updated = makeMediaResolver(session.opened, slide.path)(pic.mediaRef!)!
     expect(updated).not.toBe(original)
-    expect(readSlideMedia(updated)?.body.byteLength).toBe(replacement.length)
+    expect((await readSlideMedia(updated))?.body.byteLength).toBe(replacement.length)
     call('slides:undo')
     const restored = session.opened.deck.slides[0]!.elements.find(
       (el) => el.type === 'picture',
     ) as PictureElement
     expect(makeMediaResolver(session.opened, slide.path)(restored.mediaRef!)).toBe(original)
-    expect(readSlideMedia('genoffice-slide-media://archive/unknown')).toBeNull()
+    expect(await readSlideMedia('genoffice-slide-media://archive/unknown')).toBeNull()
   })
 })

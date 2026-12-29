@@ -75,7 +75,7 @@ describe('the File menus', () => {
 
   it('refreshes the menu when the tabs or the records change', () => {
     expect(index).toContain(
-      'publishOpenDocumentsIfOwner([...manager.openFilePaths(), ...detachedFilePaths()])\n      refreshDocumentLinkMenu()',
+      'publishOpenDocumentsIfOwner([...manager.openFilePaths(), ...detachedFilePaths()])\n      projectBundles.tabsChanged()\n      projectWork.tabsChanged()\n      refreshDocumentLinkMenu()',
     )
     expect(src('../src/main/document-links-shell.ts')).toContain(
       'links.onChange(() => refreshDocumentLinkMenu())',
@@ -91,7 +91,7 @@ describe('the records follow the app', () => {
   })
 
   it('the slides hook, which also fires on open, counts only a save happening now', () => {
-    const at = index.indexOf('setSlidesOpenedHook((wc, path) => {')
+    const at = index.indexOf('setSlidesOpenedHook((wc, path, how) => {')
     const hook = index.slice(at, index.indexOf('\n  })', at))
     expect(hook).toContain('noteDocumentSaved(wc, path, { mayBeOpen: true })')
   })
@@ -123,6 +123,7 @@ describe('the strings', () => {
     'zh',
     'en',
     'vi',
+    'tr',
     'ja',
     'ko',
     'fr',
@@ -152,7 +153,7 @@ describe('the strings', () => {
   const valueIn = (locale: string, key: string) =>
     block(locale).match(new RegExp(`\\n {4}${key}: '([^']*)'`))?.[1]
 
-  it('are in all 21 locales and translated', () => {
+  it('are in all 22 locales and translated', () => {
     for (const key of KEYS) {
       const english = valueIn('en', key)
       for (const locale of LOCALES) {

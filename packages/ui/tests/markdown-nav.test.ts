@@ -35,6 +35,19 @@ const click = (el: HTMLAnchorElement): void =>
   })
 
 describe('Markdown multi-scheme navs', () => {
+  it('keeps document-only syntax literal by default', () => {
+    render('> quote\n\n- [ ] task\n- [x] done\n\n[reference](https://example.com) ~~old~~\n\n---')
+    expect(host.querySelector('.ai-md')?.className).toBe('ai-md')
+    expect(host.querySelector('blockquote, input, del, hr, a')).toBeNull()
+    expect(Array.from(host.querySelectorAll('p, li'), (el) => el.textContent)).toEqual([
+      '> quote',
+      '[ ] task',
+      '[x] done',
+      '[reference](https://example.com) ~~old~~',
+      '---',
+    ])
+  })
+
   it('renders a filenav link as a clickable nav anchor and reports the href', () => {
     const onNavigate = vi.fn()
     render(`see [report.docx](${fileNavHref('/Users/me/report.docx')})`, [

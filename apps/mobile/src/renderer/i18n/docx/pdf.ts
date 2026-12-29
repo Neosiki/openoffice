@@ -1,0 +1,26 @@
+import { defineStrings } from '@genoffice/i18n'
+
+export const docxPdfStrings = defineStrings({
+  zh: { docxPdfLost: '有 {count} 个元素未能按原样放入 PDF。' },
+  en: { docxPdfLost: '{count} items could not be put in the PDF as they are.' },
+  ja: { docxPdfLost: '{count} 個の要素は PDF にそのまま入れられませんでした。' },
+  ko: { docxPdfLost: '{count}개 요소는 PDF에 똑같이 넣지 못했어요.' },
+  fr: { docxPdfLost: '{count} éléments n’ont pas pu être repris tels quels dans le PDF.' },
+  de: { docxPdfLost: '{count} Elemente konnten nicht unverändert in die PDF übernommen werden.' },
+  es: { docxPdfLost: '{count} elementos no se han podido incluir tal cual en el PDF.' },
+  th: { docxPdfLost: 'ใส่องค์ประกอบ {count} รายการลงใน PDF ให้เหมือนเดิมไม่ได้' },
+  id: { docxPdfLost: '{count} elemen tidak dapat dimasukkan ke PDF sebagaimana adanya.' },
+  ru: { docxPdfLost: 'Не удалось перенести в PDF без изменений элементов: {count}.' },
+  ar: { docxPdfLost: 'تعذّر إدراج {count} من العناصر في ملف PDF كما هي.' },
+  pt: { docxPdfLost: '{count} elementos não puderam ser incluídos no PDF tal como estão.' },
+  it: { docxPdfLost: '{count} elementi non sono stati inseriti nel PDF così come sono.' },
+  pl: { docxPdfLost: 'Elementy, których nie udało się umieścić w PDF bez zmian: {count}.' },
+  cs: { docxPdfLost: 'Prvky, které se nepodařilo vložit do PDF beze změny: {count}.' },
+  nl: { docxPdfLost: '{count} onderdelen konden niet ongewijzigd in de pdf worden opgenomen.' },
+  ms: { docxPdfLost: '{count} elemen tidak dapat dimasukkan ke dalam PDF seperti asalnya.' },
+  he: { docxPdfLost: '‏{count} רכיבים לא הוכנסו ל-PDF כפי שהם.' },
+  hi: { docxPdfLost: '{count} तत्व PDF में ज्यों के त्यों नहीं डाले जा सके।' },
+  'zh-TW': { docxPdfLost: '有 {count} 個元素無法照原樣放入 PDF。' },
+  vi: { docxPdfLost: 'Không thể đưa nguyên trạng {count} thành phần vào PDF.' },
+  tr: { docxPdfLost: '{count} öğe PDF’ye olduğu gibi eklenemedi.' },
+})

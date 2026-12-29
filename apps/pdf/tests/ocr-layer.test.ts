@@ -1,7 +1,17 @@
-import { describe, expect, it } from 'vitest'
+import { createElement } from 'react'
+import { renderToStaticMarkup } from 'react-dom/server'
+import { describe, expect, it, vi } from 'vitest'
 import type { PDFDocumentProxy } from 'pdfjs-dist'
-import { AUTO_OCR_PAGE_CAP, buildOcrPageData, runAutoOcr } from '../src/renderer/ocr-layer'
-import type { OcrPageData } from '../src/renderer/ocr-layer'
+import {
+  OcrTextLayer,
+  buildOcrPageData,
+  collectOcrBakeInserts,
+  createOcrIdleGate,
+  hasOcrBakeInserts,
+  renderPageForOcr,
+  runAutoOcr,
+} from '../src/renderer/ocr-layer'
+import type { OcrBakeCache, OcrImagePayload, OcrPageData } from '../src/renderer/ocr-layer'
 import type { PdfOcrLine } from '../src/shared/ipc'
 import { createSearchIndexCache, searchInIndex } from '../src/renderer/search'
 import type { SearchIndex, SearchIndexCache } from '../src/renderer/search'
@@ -209,15 +219,13 @@ const LINE: PdfOcrLine = { text: 'recognized', confidence: 1, box: [0.1, 0.8, 0.
 async function runPass(
   doc: PDFDocumentProxy,
   opts: {
-    fromPage?: number
-    /** The queue a continued pass walks (see `result.pending`) */
-    pending?: readonly number[]
-    limit?: number
+    fromPage?: number | (() => number)
     cache?: SearchIndexCache
     signal?: AbortSignal
     abortAfter?: (calls: number, controller: AbortController) => void
-    engine?: (calls: number) => PdfOcrLine[] | null
-    render?: () => Promise<string | null>
+    engine?: (calls: number, origIdx: number) => PdfOcrLine[] | null
+    render?: (origIdx: number) => Promise<OcrImagePayload | null>
+    beforeStep?: (signal: AbortSignal) => Promise<void>
   },
 ) {
   const controller = new AbortController()
@@ -226,25 +234,29 @@ async function runPass(
   const pages = new Map<number, OcrPageData>()
   const progress: [number, number][] = []
   let engineCalls = 0
+  let lastOrigIdx = 0
+  const fromPage = typeof opts.fromPage === 'function' ? opts.fromPage : () => opts.fromPage ?? 0
   const result = await runAutoOcr({
     doc,
     cache: opts.cache ?? createSearchIndexCache(),
-    fromPage: () => opts.fromPage ?? 0,
+    fromPage,
     signal: opts.signal ?? controller.signal,
-    ...(opts.pending === undefined ? {} : { pending: opts.pending }),
-    ...(opts.limit === undefined ? {} : { limit: opts.limit }),
     geom: () => GEOM,
-    render: opts.render ?? (async () => 'png'),
+    render: async (_doc, origIdx) => {
+      lastOrigIdx = origIdx
+      return opts.render ? opts.render(origIdx) : 'png'
+    },
     ocrPage: async () => {
       engineCalls += 1
       opts.abortAfter?.(engineCalls, controller)
-      return opts.engine ? opts.engine(engineCalls) : [LINE]
+      return opts.engine ? opts.engine(engineCalls, lastOrigIdx) : [LINE]
     },
     onPage: (origIdx, data) => {
       recognized.push(origIdx)
       pages.set(origIdx, data)
     },
     onProgress: (done, total) => progress.push([done, total]),
+    ...(opts.beforeStep ? { beforeStep: opts.beforeStep } : {}),
   })
   return { result, recognized, pages, progress, engineCalls }
 }
@@ -252,23 +264,31 @@ async function runPass(
 const span = (from: number, count: number) => Array.from({ length: count }, (_, i) => from + i)
 
 describe('runAutoOcr', () => {
-  it('stops at the page cap and reports the pages it left unrecognized', async () => {
-    // 100 scanned pages with the default cap: recognition must not run to the end
+  it('recognizes every scanned page without a fixed page cap and makes far pages searchable', async () => {
+    // 100 scanned pages: runs to completion with no 40-page cap
     const { doc } = scannedDoc(100)
-    const { result, engineCalls } = await runPass(doc, {})
-    expect(result.stop).toBe('cap')
+    const cache = createSearchIndexCache()
+    const { result, recognized, pages, engineCalls } = await runPass(doc, { cache })
+    expect(result.stop).toBe('complete')
     expect(result.total).toBe(100)
-    expect(result.done).toBe(AUTO_OCR_PAGE_CAP)
-    expect(result.remaining).toBe(100 - AUTO_OCR_PAGE_CAP)
-    expect(engineCalls).toBe(AUTO_OCR_PAGE_CAP)
+    expect(result.done).toBe(100)
+    expect(result.remaining).toBe(0)
+    expect(engineCalls).toBe(100)
+    expect(recognized).toEqual(span(0, 100))
+
+    const base = await cache.get(doc)
+    const merged: SearchIndex = base.map((entry, i) => pages.get(i)?.entry ?? entry)
+    const hits = new Set(searchInIndex(merged, 'recognized').map((m) => m.pageIndex))
+    expect(hits.has(40)).toBe(true)
+    expect(hits.has(99)).toBe(true)
   })
 
-  it('holds the cap when no page renders, so a broken file cannot run away', async () => {
-    const { doc } = scannedDoc(100)
+  it('completes once every page has been attempted even when rendering fails', async () => {
+    const { doc } = scannedDoc(10)
     const { result, engineCalls } = await runPass(doc, { render: async () => null })
-    expect(result.stop).toBe('cap')
+    expect(result.stop).toBe('complete')
     expect(result.done).toBe(0)
-    expect(result.remaining).toBe(100 - AUTO_OCR_PAGE_CAP)
+    expect(result.remaining).toBe(0)
     expect(engineCalls).toBe(0)
   })
 
@@ -303,6 +323,45 @@ describe('runAutoOcr', () => {
     expect(recognized).toEqual([2, 3, 0, 1])
   })
 
+  it('prioritizes the page the user jumps to next, continues from there, wraps around, and never duplicates', async () => {
+    const { doc } = scannedDoc(10)
+    let currentPage = 0
+    const { result, recognized, engineCalls } = await runPass(doc, {
+      fromPage: () => currentPage,
+      engine: (calls) => {
+        // After page 0 and page 1 finish, the user jumps to page 7;
+        // after page 8 finishes, the user jumps back to already-recognized page 0
+        if (calls === 2) currentPage = 7
+        if (calls === 4) currentPage = 0
+        return [LINE]
+      },
+    })
+    expect(result.stop).toBe('complete')
+    expect(result.done).toBe(10)
+    expect(result.remaining).toBe(0)
+    expect(engineCalls).toBe(10)
+    // 0, 1 -> jump to 7 -> 7, 8 -> jump to 0 (already done, next unrecognized is 2) -> 2,3,4,5,6,9
+    expect(recognized).toEqual([0, 1, 7, 8, 2, 3, 4, 5, 6, 9])
+    expect(new Set(recognized).size).toBe(10)
+  })
+
+  it('when the user jumps to a digital page, recognizes the next scanned page after it without duplicating', async () => {
+    // Pages 0, 1, 2, 4, 5 are scanned; page 3 has digital text
+    const { doc } = scannedDoc(6, [null, null, null, 'digital page with real text', null, null])
+    let currentPage = 0
+    const { result, recognized } = await runPass(doc, {
+      fromPage: () => currentPage,
+      engine: (calls) => {
+        if (calls === 1) currentPage = 3
+        return [LINE]
+      },
+    })
+    expect(result.stop).toBe('complete')
+    expect(result.total).toBe(5)
+    expect(recognized).toEqual([0, 4, 5, 1, 2])
+    expect(new Set(recognized).size).toBe(5)
+  })
+
   it('recognizes only the scanned pages of a mixed document', async () => {
     const { doc } = scannedDoc(3, [
       'a page of born-digital text here',
@@ -331,83 +390,275 @@ describe('runAutoOcr', () => {
     expect(progress[progress.length - 1]).toEqual([2, 3])
   })
 
-  it('resumes at the page the cap stopped on, so the far pages become searchable', async () => {
-    // 100 scanned pages under the 40-page cap: the pass has to be continued
-    // three times, and each continuation must pick up at the page the cap cut
-    // it on rather than at page 1, or the tail is never recognized
-    const { doc } = scannedDoc(100)
-    const cache = createSearchIndexCache()
-    const ocrPages = new Map<number, OcrPageData>()
-
-    const first = await runPass(doc, { cache })
-    expect(first.result.stop).toBe('cap')
-    expect(first.result.pending).toEqual(span(AUTO_OCR_PAGE_CAP, 100 - AUTO_OCR_PAGE_CAP))
-    expect(first.recognized).toEqual(span(0, AUTO_OCR_PAGE_CAP))
-
-    const second = await runPass(doc, { cache, pending: first.result.pending ?? [] })
-    expect(second.result.stop).toBe('cap')
-    expect(second.result.pending).toEqual(span(AUTO_OCR_PAGE_CAP * 2, 100 - AUTO_OCR_PAGE_CAP * 2))
-    expect(second.recognized).toEqual(span(AUTO_OCR_PAGE_CAP, AUTO_OCR_PAGE_CAP))
-
-    const third = await runPass(doc, { cache, pending: second.result.pending ?? [] })
-    expect(third.result.stop).toBe('complete')
-    expect(third.result.pending).toBeNull()
-    expect(third.recognized).toEqual(span(AUTO_OCR_PAGE_CAP * 2, 100 - AUTO_OCR_PAGE_CAP * 2))
-
-    // no page was paid for twice, and no page was skipped on the way round
-    const visited = [...first.recognized, ...second.recognized, ...third.recognized]
-    expect(visited).toHaveLength(100)
-    expect(new Set(visited).size).toBe(100)
-
-    // the pages past the cap are searchable once the pass has been continued
-    for (const pass of [first, second, third]) {
-      for (const [origIdx, data] of pass.pages) ocrPages.set(origIdx, data)
-    }
-    const base = await cache.get(doc)
-    const merged: SearchIndex = base.map((entry, i) => ocrPages.get(i)?.entry ?? entry)
-    const hits = new Set(searchInIndex(merged, 'recognized').map((m) => m.pageIndex))
-    expect(hits.has(AUTO_OCR_PAGE_CAP)).toBe(true)
-    expect(hits.has(99)).toBe(true)
-  })
-
-  it('continues the wrap-around order instead of re-paying for the pages it wrapped past', async () => {
-    // Reading near the end of a long scan rotates the order, so the pages after
-    // the anchor come first. A continuation that re-rotated from the current
-    // page would drop the wrapped tail and re-pay for the pages before it
-    const { doc } = scannedDoc(100)
-    const cache = createSearchIndexCache()
-    const first = await runPass(doc, { cache, fromPage: 90, limit: 40 })
-    expect(first.result.stop).toBe('cap')
-    expect(first.recognized).toEqual([...span(90, 10), ...span(0, 30)])
-
-    const second = await runPass(doc, { cache, pending: first.result.pending ?? [] })
-    expect(second.result.stop).toBe('cap')
-    expect(second.recognized).toEqual(span(30, 40))
-
-    const third = await runPass(doc, { cache, pending: second.result.pending ?? [] })
-    expect(third.result.stop).toBe('complete')
-    // 90-99 were recognized by the first pass before it wrapped, so the tail
-    // ends at 89 and they are not paid for a second time
-    expect(third.recognized).toEqual(span(70, 20))
-
-    const visited = [...first.recognized, ...second.recognized, ...third.recognized]
-    expect(visited).toHaveLength(100)
-    expect(new Set(visited).size).toBe(100)
-  })
-
-  it('stops a continued pass whose old signal was aborted in between', async () => {
-    // The cap is a pause, not a cancel, so a continuation reuses the finished
-    // pass's signal. If that signal was torn down in the meantime it is already
-    // aborted, and handing it over would cancel the pass before its first page
-    const { doc } = scannedDoc(100)
+  it('stops immediately when handed an already-aborted signal', async () => {
+    const { doc } = scannedDoc(10)
     const controller = new AbortController()
     controller.abort()
     const { result, engineCalls } = await runPass(doc, {
       signal: controller.signal,
-      pending: span(40, 60),
     })
     expect(result.stop).toBe('cancelled')
     expect(result.done).toBe(0)
+    expect(result.remaining).toBe(10)
     expect(engineCalls).toBe(0)
+  })
+
+  it('calls beforeStep before indexing and before each page, and aborts before indexing when cancelled during initial pause', async () => {
+    const { doc, extractions } = scannedDoc(3)
+    const steps: string[] = []
+    const { result, recognized } = await runPass(doc, {
+      beforeStep: async () => {
+        steps.push('pause')
+      },
+    })
+    expect(result.stop).toBe('complete')
+    expect(recognized).toEqual([0, 1, 2])
+    // 1 before cache.get + 3 before each scanned page
+    expect(steps).toHaveLength(4)
+    expect(extractions).toEqual([1, 2, 3])
+
+    // Aborting during the initial pause must skip indexing the document altogether
+    const { doc: doc2, extractions: extractions2 } = scannedDoc(5)
+    const controller = new AbortController()
+    const { result: abortedResult, engineCalls } = await runPass(doc2, {
+      signal: controller.signal,
+      beforeStep: async () => {
+        controller.abort()
+      },
+    })
+    expect(abortedResult).toEqual({ stop: 'cancelled', done: 0, total: 0, remaining: 0 })
+    expect(extractions2).toEqual([])
+    expect(engineCalls).toBe(0)
+  })
+})
+
+describe('renderPageForOcr', () => {
+  it('encodes via async PNG toBlob into raw Uint8Array and releases the canvas backing store', async () => {
+    const pngBytes = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])
+    const toDataUrlSpy = vi.fn(() => 'data:image/png;base64,SHOULD_NOT_BE_CALLED')
+    let createdCanvas: {
+      width: number
+      height: number
+      getContext: ReturnType<typeof vi.fn>
+      toBlob: ReturnType<typeof vi.fn>
+      toDataURL: ReturnType<typeof vi.fn>
+    } | null = null
+    const fillRect = vi.fn()
+    const origCreate = document.createElement.bind(document)
+    const createSpy = vi.spyOn(document, 'createElement').mockImplementation((tag: string) => {
+      if (tag === 'canvas') {
+        const fake = {
+          width: 0,
+          height: 0,
+          getContext: vi.fn(() => ({ fillStyle: '', fillRect })),
+          toBlob: vi.fn((cb: (b: Blob | null) => void, mime?: string, quality?: number) => {
+            expect(mime).toBe('image/png')
+            expect(quality).toBeUndefined()
+            expect(fake.width).toBeGreaterThan(0)
+            expect(fake.height).toBeGreaterThan(0)
+            cb({
+              size: pngBytes.byteLength,
+              arrayBuffer: async () => pngBytes.buffer.slice(0),
+            } as unknown as Blob)
+          }),
+          toDataURL: toDataUrlSpy,
+        }
+        createdCanvas = fake
+        return fake as unknown as HTMLElement
+      }
+      return origCreate(tag)
+    })
+
+    try {
+      const fakeDoc = {
+        getPage: async () => ({
+          getViewport: ({ scale }: { scale: number }) => ({
+            width: 600 * scale,
+            height: 800 * scale,
+          }),
+          render: () => ({ promise: Promise.resolve() }),
+        }),
+      } as unknown as PDFDocumentProxy
+
+      const out = await renderPageForOcr(fakeDoc, 0, GEOM)
+      expect(out).toBeInstanceOf(Uint8Array)
+      expect(Array.from(out as Uint8Array)).toEqual(Array.from(pngBytes))
+      expect(toDataUrlSpy).not.toHaveBeenCalled()
+      expect(fillRect).toHaveBeenCalledTimes(1)
+      // Canvas backing store released in finally
+      expect(createdCanvas?.width).toBe(0)
+      expect(createdCanvas?.height).toBe(0)
+    } finally {
+      createSpy.mockRestore()
+    }
+  })
+
+  it('still releases the canvas backing store when rendering fails', async () => {
+    let createdCanvas: { width: number; height: number } | null = null
+    const origCreate = document.createElement.bind(document)
+    const createSpy = vi.spyOn(document, 'createElement').mockImplementation((tag: string) => {
+      if (tag === 'canvas') {
+        const fake = {
+          width: 0,
+          height: 0,
+          getContext: () => null,
+          toBlob: vi.fn(),
+          toDataURL: vi.fn(),
+        }
+        createdCanvas = fake
+        return fake as unknown as HTMLElement
+      }
+      return origCreate(tag)
+    })
+
+    try {
+      const failingDoc = {
+        getPage: async () => ({
+          getViewport: () => ({ width: 1200, height: 1600 }),
+          render: () => ({ promise: Promise.reject(new Error('render failed')) }),
+        }),
+      } as unknown as PDFDocumentProxy
+
+      expect(await renderPageForOcr(failingDoc, 0, GEOM)).toBeNull()
+      expect(createdCanvas?.width).toBe(0)
+      expect(createdCanvas?.height).toBe(0)
+    } finally {
+      createSpy.mockRestore()
+    }
+  })
+})
+
+describe('lazy per-page cached OCR bake inserts', () => {
+  it('reuses cached inserts for unchanged pages instead of rebuilding O(N^2)', () => {
+    const p0 = buildOcrPageData([LINE], GEOM)!
+    const p1 = buildOcrPageData([LINE], GEOM)!
+    const pages = new Map<number, OcrPageData>([[0, p0]])
+    const patches = new Map<number, [number, number, number, number][]>()
+    const cache: OcrBakeCache = new Map()
+    const builtPages: number[] = []
+    const spyBuild = vi.fn((origIdx: number) => {
+      builtPages.push(origIdx)
+      return [
+        {
+          pageIndex: origIdx,
+          origin: [0, 0] as [number, number],
+          text: `p${origIdx}`,
+          fontSize: 12,
+          color: [255, 255, 255] as [number, number, number],
+          invisible: true,
+        },
+      ]
+    })
+
+    expect(hasOcrBakeInserts(pages, patches)).toBe(true)
+    const first = collectOcrBakeInserts(pages, patches, () => GEOM, cache, spyBuild)
+    expect(first.map((x) => x.text)).toEqual(['p0'])
+    expect(builtPages).toEqual([0])
+
+    // Add page 1: only page 1 is built, page 0 comes from cache
+    pages.set(1, p1)
+    const second = collectOcrBakeInserts(pages, patches, () => GEOM, cache, spyBuild)
+    expect(second.map((x) => x.text)).toEqual(['p0', 'p1'])
+    expect(builtPages).toEqual([0, 1])
+
+    // Patch covering every word on page 0: page 0 is invalidated and omitted, page 1 stays cached
+    patches.set(0, [[0, 0, 600, 800]])
+    const third = collectOcrBakeInserts(pages, patches, () => GEOM, cache, spyBuild)
+    expect(third.map((x) => x.text)).toEqual(['p1'])
+    expect(builtPages).toEqual([0, 1])
+
+    // Patch covering page 1 too: hasOcrBakeInserts becomes false
+    patches.set(1, [[0, 0, 600, 800]])
+    expect(hasOcrBakeInserts(pages, patches)).toBe(false)
+  })
+})
+
+describe('createOcrIdleGate', () => {
+  it('waits until scrolling quiets and visible page renders settle, bounded by maxRenderWaitMs', async () => {
+    let now = 1000
+    const lastScroll = 980
+    let pendingRenders = 2
+    let yielded = 0
+
+    const gate = createOcrIdleGate({
+      pendingVisibleRenders: () => pendingRenders,
+      lastScrollAt: () => lastScroll,
+      scrollQuietMs: 100,
+      maxRenderWaitMs: 200,
+      pollMs: 10,
+      now: () => {
+        now += 40
+        // Simulate scroll quieting after a couple ticks, and renders finishing right after
+        if (now > 1160) pendingRenders = 0
+        return now
+      },
+      yieldTurn: async () => {
+        yielded += 1
+      },
+    })
+
+    await gate(new AbortController().signal)
+    expect(now).toBeGreaterThanOrEqual(1160)
+    expect(yielded).toBe(1)
+
+    // Bounded wait: a stuck visible render must not stall OCR forever
+    let stuckNow = 0
+    const stuckGate = createOcrIdleGate({
+      pendingVisibleRenders: () => 1,
+      lastScrollAt: () => 0,
+      maxRenderWaitMs: 60,
+      pollMs: 5,
+      now: () => {
+        stuckNow += 30
+        return stuckNow
+      },
+      yieldTurn: async () => {},
+    })
+    await stuckGate(new AbortController().signal)
+    expect(stuckNow).toBeGreaterThanOrEqual(60)
+  })
+
+  it('wakes up immediately when aborted mid-wait', async () => {
+    const controller = new AbortController()
+    const gate = createOcrIdleGate({
+      pendingVisibleRenders: () => 1,
+      lastScrollAt: () => Date.now(),
+      scrollQuietMs: 60_000,
+      maxRenderWaitMs: 60_000,
+      pollMs: 60_000,
+      yieldTurn: async () => {},
+    })
+    const started = Date.now()
+    const pending = gate(controller.signal)
+    controller.abort()
+    await pending
+    expect(Date.now() - started).toBeLessThan(500)
+  })
+})
+
+describe('OcrTextLayer', () => {
+  it('filters words covered by scan patches while keeping data stable for memoization', () => {
+    const line: PdfOcrLine = {
+      text: 'hello world',
+      confidence: 1,
+      box: box(0.1, 0.9),
+      chars: [
+        ...[...'hello'].map((t) => ({ text: t, box: box(0.1, 0.3) })),
+        { text: ' ', box: SEPARATOR },
+        ...[...'world'].map((t) => ({ text: t, box: box(0.6, 0.9) })),
+      ],
+    }
+    const data = buildOcrPageData([line], GEOM)!
+    // Cover only the left word ("hello")
+    const html = renderToStaticMarkup(
+      createElement(OcrTextLayer, {
+        data,
+        geom: GEOM,
+        scale: 1,
+        covers: [[0, 0, 300, 800]],
+      }),
+    )
+    expect(html).not.toContain('hello')
+    expect(html).toContain('world')
   })
 })

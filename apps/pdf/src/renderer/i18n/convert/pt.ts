@@ -40,6 +40,7 @@ export const pt = {
   cvOpenFolder: 'Abrir pasta',
   cvClose: 'Fechar',
   cvWarnPageAsImage: 'Páginas inseridas como imagem porque o texto não pôde ser lido: {pages}',
+  cvWarnPageLost: 'Páginas omitidas porque não existem no arquivo PDF: {pages}',
   cvWarnScannedHint: 'Páginas digitalizadas podem virar texto se você as ler com IA antes.',
   cvWarnAllPagesAsImages:
     'Todas as páginas foram inseridas como imagens. Ler as páginas com IA antes pode transformá-las em texto.',
@@ -65,6 +66,9 @@ export const pt = {
   cvErrFailed: 'Não foi possível converter.',
   cvPageImageAlt: 'Página {page}',
   imgExportWholePages: 'Páginas inteiras',
+  imgExportCurrentPage: 'Somente a página atual',
+  imgExportCurrentPageTip: 'Exportar a página que você está vendo como um arquivo PNG',
+  imgExportCurrentPageJpgTip: 'Exportar a página que você está vendo como um arquivo JPG',
   imgExportEmbedded: 'Somente as imagens das páginas',
   imgExportEmbeddedTip:
     'Salvar as imagens inseridas nas páginas como arquivos PNG na resolução original',

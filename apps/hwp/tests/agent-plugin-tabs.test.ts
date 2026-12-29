@@ -8,7 +8,7 @@ import { dirname, join } from 'node:path'
 import { beforeAll, describe, expect, it } from 'vitest'
 import init, { HwpDocument } from '@rhwp/core'
 import { agentPlugin, type AgentPluginHost } from '../studio-plugin/agent-plugin.mjs'
-import { newTabsOf, writeTabWidths } from '../src/main/tab-widths'
+import { entryData, newTabsOf, writeTabWidths, zipEntries } from '../src/main/tab-widths'
 import type { MeasuredTab } from '../src/main/tab-widths'
 
 const require = createRequire(import.meta.url)
@@ -51,6 +51,18 @@ function open() {
   return { plugin: agentPlugin.activate(host), doc }
 }
 
+/** Each `<hp:p>` of a saved .hwpx's first section that holds a tab, innermost first. */
+function tabParagraphs(file: Uint8Array): string[] {
+  const zip = Buffer.from(file.buffer, file.byteOffset, file.byteLength)
+  const entry = zipEntries(zip)!.entries.find((e) => e.name === 'Contents/section0.xml')!
+  const xml = entryData(zip, entry)!.toString('utf8')
+  const found = new Set<string>()
+  for (let at = xml.indexOf('<hp:tab '); at >= 0; at = xml.indexOf('<hp:tab ', at + 1)) {
+    found.add(xml.slice(xml.lastIndexOf('<hp:p ', at), xml.indexOf('</hp:p>', at)))
+  }
+  return [...found]
+}
+
 const tabWidth = (doc: HwpDocument, para: number, offset: number): number => {
   const before = JSON.parse(doc.getCursorRect(0, para, offset)) as { x: number }
   const after = JSON.parse(doc.getCursorRect(0, para, offset + 1)) as { x: number }
@@ -86,6 +98,22 @@ describe('measureTabs', () => {
   it('refuses what is not a list of places', () => {
     const { plugin } = open()
     expect(() => plugin.measureTabs('tabs' as never)).toThrow()
+  })
+
+  it('keeps the lines of the tab paragraphs of the body and cells in a .hwpx save', () => {
+    const { doc } = open()
+    // as the plugin marks a document whose tabs the save measures
+    doc.setTabWidthsFilledAfterSave(true)
+    const kept = tabParagraphs(doc.exportHwpx())
+    // the two body lines and the cell line, each with its tabs
+    expect(kept).toHaveLength(3)
+    for (const paragraph of kept) expect(paragraph).toContain('<hp:linesegarray>')
+    // a document no save measures keeps the engine's rule: such a tab has no width, so its
+    // paragraph is written without lines, and Hangul lays it out again
+    doc.setTabWidthsFilledAfterSave(false)
+    for (const paragraph of tabParagraphs(doc.exportHwpx())) {
+      expect(paragraph).not.toContain('<hp:linesegarray>')
+    }
   })
 
   for (const format of ['hwp', 'hwpx'] as const) {

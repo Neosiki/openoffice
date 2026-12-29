@@ -1,0 +1,26 @@
+import type { zh } from './zh'
+
+export const tr = {
+  pdfPensBrush: 'Fırça kalem',
+  pdfPensDashed: 'Kesik çizgili kalem',
+  pdfPensMoreColors: 'Diğer renkler',
+  pdfPensMoreColorsHint: 'Seçilen renk bu kalem yuvasında kalır',
+  pdfPensRecentColors: 'Son kullanılan renkler',
+  pdfPensColorOrange: 'Turuncu',
+  pdfPensColorPurple: 'Mor',
+  pdfPensColorGray: 'Gri',
+  pdfPensColorWhite: 'Beyaz',
+  pdfPensToneDarkest: 'Çok koyu {color}',
+  pdfPensToneDark: 'Koyu {color}',
+  pdfPensToneLight: 'Açık {color}',
+  pdfPensToneLightest: 'Çok açık {color}',
+  pdfPensPaperDots: 'Noktalı',
+  pdfPensPaperCornell: 'Cornell notları',
+  pdfPensPaperStaff: 'Nota dizeği',
+  pdfPensPaperChecklist: 'Yapılacaklar',
+  pdfPensPaperWeek: 'Haftalık plan',
+  pdfPensPaperSpacing: 'Satır aralığı',
+  pdfPensPaperTone: 'Kâğıt rengi',
+  pdfPensPaperCream: 'Krem',
+  pdfPensPaperInsert: '{n}. sayfadan sonra ekle',
+} as const satisfies Record<keyof typeof zh, string>

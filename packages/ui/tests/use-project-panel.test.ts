@@ -10,7 +10,7 @@ import {
   type ProjectPanelOptions,
 } from '../src/use-project-panel'
 import type { ProjectChatEntry } from '../src/use-project-chat'
-import { chatMessage, fakeProjectBridge, flush } from './project-fake-bridge'
+import { chatMessage, contextBundle, fakeProjectBridge, flush } from './project-fake-bridge'
 
 /**
  * The shared project parts of an editor's AI panel: what shows with and
@@ -176,6 +176,25 @@ describe('useProjectPanel', () => {
     // dismissable
     act(() => problemLine()!.querySelector<HTMLButtonElement>('button')!.click())
     expect(problemLine()).toBeNull()
+  })
+
+  it('passes on whether the document hides something, and leads to changed shared content', async () => {
+    const fake = fakeProjectBridge({
+      selection: P1,
+      context: contextBundle({ notices: [{ kind: 'shared-changed' }] }),
+    })
+    render(fake.bridge, { hidesSomething: () => true })
+    await settle()
+    await act(async () => {
+      await panel!.prepareSend()
+    })
+    expect(fake.bridge.readContext).toHaveBeenCalledWith({ projectId: 'p1', hiding: true })
+    const line = host.querySelector<HTMLElement>('[data-notice="shared-changed"]')!
+    expect(line.textContent).toContain('The shared content was changed outside this app')
+    act(() => line.querySelector<HTMLButtonElement>('.ai-project-link')!.click())
+    expect(fake.bridge.openProjectScreen.mock.calls).toEqual([
+      [{ projectId: 'p1', section: undefined }],
+    ])
   })
 
   it('says a send went without the project when its folder is gone (spec 5.4)', async () => {

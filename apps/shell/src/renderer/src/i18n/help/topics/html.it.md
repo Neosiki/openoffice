@@ -10,6 +10,18 @@ L'editor HTML apre i file .html / .htm con due modalità: **anteprima** (la pagi
 - **Zoom**: ctrl+rotellina / pizzicata ridimensiona l'anteprima; ctrl+Z dentro l'anteprima annulla l'ultima modifica.
 - **Nascondi all'IA**: in modalità sorgente, clic destro su una selezione — contenuti, valori di attributo, stringhe di script — e il modello vede un segnaposto; la pagina renderizzata non cambia mai (dettagli nel capitolo del pannello IA).
 
+## Modificare le diapositive
+
+L'elenco delle diapositive a sinistra è l'indice della presentazione stessa: ogni miniatura è disegnata dalla pagina e la diapositiva mostrata è evidenziata nell'elenco.
+
+- **Spostarsi tra le diapositive**: fai clic su una miniatura, poi usa i tasti freccia (o Pag su/Pag giù, Home/Fine) per mostrare la diapositiva precedente, successiva, prima o ultima. Il focus segue l'elenco e l'elenco scorre per tenere visibile la miniatura corrente.
+- **Aggiungere, copiare ed eliminare**: fai clic destro su una miniatura (o premi Maiusc+F10 o il tasto menu) per Nuova diapositiva, Duplica, Sposta su, Sposta giù ed Elimina. Le stesse azioni hanno i tasti: Ctrl/Cmd+M o Invio aggiunge una diapositiva dopo quella corrente, Ctrl/Cmd+D la duplica, Canc o Backspace la elimina e Ctrl/Cmd+Maiusc+freccia su/giù la sposta. Puoi anche trascinare una miniatura in una nuova posizione; una linea indica dove finirà e Esc annulla il trascinamento. L'ultima diapositiva non può essere eliminata.
+- **Spostare una diapositiva ingrandita**: una diapositiva è disegnata alla sua dimensione e ridimensionata per entrare nella finestra. Dopo aver ingrandito, scorri oppure tieni premuta la barra spaziatrice (o il tasto centrale del mouse) e trascina per spostare la vista. Tenendo premuta la barra spaziatrice appare un cursore a mano; un tocco della barra spaziatrice su una pagina normale scorre ancora verso il basso.
+- **Modificare testo ed elementi**: fai doppio clic sul testo di una diapositiva per modificarlo sul posto; Invio (o Maiusc+Invio) inserisce un'interruzione di riga (`<br>`). Gli elementi si copiano, tagliano, incollano e duplicano con Ctrl/Cmd+C/X/V/D; senza nulla selezionato, il contenuto incollato va dentro la diapositiva mostrata. Il pannello degli stili si apre come colonna accanto alla diapositiva, quindi non la copre mai.
+- **Trovare e annullare**: Ctrl/Cmd+F cerca nel codice e passa alla diapositiva che contiene la corrispondenza; chiudendo la ricerca la vista torna com'era. Annulla e ripristina passano anch'essi alla diapositiva che hanno modificato.
+- **Note del relatore**: la striscia sotto la diapositiva contiene le note della diapositiva mostrata. Sono salvate nel posto che la pagina usa per le proprie note (`data-notes` o un elemento `aside.notes`, come la presentazione già impiega) e vengono confermate quando clicchi altrove o premi Ctrl/Cmd+Invio. La striscia si può comprimere e ridimensionare dal bordo superiore.
+- **Presentare**: F5 avvia la presentazione a schermo intero dalla diapositiva mostrata, Ctrl+F5 o Maiusc+F5 la presenta nella scheda, e Esc o F5 la termina. I tasti funzionano subito senza prima cliccare sulla diapositiva.
+
 ## La barra degli strumenti
 
 Fai clic su un qualsiasi elemento nell'anteprima e sopra di esso compare una barra degli strumenti:

@@ -21,6 +21,7 @@ import { getLang, t } from './i18n/locale'
 import { numfmtLocaleFor } from './i18n/numfmt-locale'
 import { ensureLazyRangeLoaded, readCopySourceDirect, type RawCopyCell } from './univer-sync'
 import {
+  gridHasWorkbook,
   lazySheetMeta,
   lazySheetScreenExtent,
   type LazyWorkbookState,
@@ -62,7 +63,7 @@ async function materializeSelection(
   kind: 'copy' | 'cut',
 ): Promise<CopyOutcome> {
   const state = lazyWorkbookRef.current
-  if (!state || state.formulaMode) return 'grid'
+  if (!state || gridHasWorkbook(state)) return 'grid'
   const workbook = runtime.univerAPI.getActiveWorkbook()
   const worksheet = workbook?.getActiveSheet()
   const selection = workbook?.getActiveRange()

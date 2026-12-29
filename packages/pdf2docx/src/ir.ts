@@ -69,6 +69,18 @@ export interface PdfChar {
   noteRef?: string
   /** link annotation covering this char: a URI, or `#_pdfpageN` for an in-document GoTo */
   href?: string
+  /** small raised or lowered text (analyze/raised.ts, Word output only): what
+   * it is, and the size of the characters beside it */
+  vertAlign?: RaisedText
+  /** in a line with letters of both directions: whether it reads from the right
+   * (analyze/rtlBase.ts) */
+  readsRtl?: boolean
+}
+
+/** A super- or subscript; Word scales it down from `basePt` by itself */
+export interface RaisedText {
+  kind: 'superscript' | 'subscript'
+  basePt: number
 }
 
 /** A run of same-styled, same-script text inside one line. */
@@ -100,6 +112,8 @@ export interface Span {
   invisible?: boolean
   /** hyperlink target — see PdfChar.href */
   href?: string
+  /** see PdfChar.vertAlign */
+  vertAlign?: RaisedText
 }
 
 export interface Line {
@@ -115,6 +129,10 @@ export interface Line {
    * intentional line break, rebuilt as <w:br/> instead of a soft join
    */
   hardBreakBefore?: boolean
+  /** begins within a Korean word of the PREVIOUS line: join the two without a space */
+  continuesWord?: true
+  /** has right-to-left letters and reads from the right as a whole (analyze/rtlBase.ts) */
+  readsRtl?: true
 }
 
 /** list-item annotation (P4): the paragraph is one item of a detected list */
@@ -440,6 +458,8 @@ export interface IrPage {
   hasStructTree: boolean
   /** why the page degraded (for warnings), e.g. 'bad-tounicode' | 'rotated' | 'vertical-text' */
   degradedReason?: string
+  /** the page object is not in the file: `degraded`, with neither blocks nor a render */
+  lost?: boolean
   /** present iff scanned or degraded */
   render?: PageRender
   /** full-page background fill color (hex RRGGBB); absent when white/none */
@@ -463,6 +483,8 @@ export interface IrPage {
    * keep it — everything is absolute there).
    */
   cards?: CardRegion[]
+  /** its lines break after any Korean syllable, also within a word (analyze/wordwrap) */
+  cutsWords?: true
   /** normalized vector shapes (absent on fallback pages) */
   shapes?: PageShapes
   /**

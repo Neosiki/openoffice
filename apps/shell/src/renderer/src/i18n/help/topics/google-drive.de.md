@@ -8,6 +8,7 @@ Verbinden Sie Google Drive, um die Drive-Dateien, die Sie auswählen, in GenOffi
 2. Lesen Sie **Bevor Sie Drive-Dateien mit KI verwenden**, schalten Sie das Modelltraining in den KI-Konten aus, die Sie mit Drive-Dateien nutzen, und haken Sie dann diesen Punkt an.
    - Claude: Schalten Sie in Claude unter **Einstellungen ▸ Datenschutz** das Modelltraining aus.
    - ChatGPT und Codex: Schalten Sie in ChatGPT unter **Einstellungen ▸ Datenkontrollen** die Option **Das Modell für alle verbessern** aus.
+   - Antigravity: Schalten Sie in der Antigravity-App unter **Settings ▸ Account** die Option **Enable Telemetry** aus. In der Antigravity CLI geben Sie `/config` ein und schalten dieselbe Option aus. Verwenden Sie Drive-Dateien nicht mit Modellen, die nur bei eingeschalteter Option funktionieren.
    - Anbieter mit API-Schlüssel verwenden API-Daten standardmäßig nicht zum Training.
    - Kostenlose KI-Verbindungen (kostenlose Modelle von OpenRouter, Gemini) erhalten nie Drive-Dateien.
 3. Klicken Sie auf **Google Drive verbinden**. Im Browser öffnet sich die Anmeldeseite von Google. Melden Sie sich an und erlauben Sie den Zugriff.
@@ -40,6 +41,8 @@ Die Anmeldung wird auf diesem PC mit der Verschlüsselung gespeichert, die Ihr B
 - Ist die genutzte KI eine kostenlose Verbindung, funktionieren weder das Anhängen aus Drive noch das Lesen von Drive durch die KI.
 - Die KI kann Drive-Dateien nicht ändern, löschen oder freigeben.
 - Sobald ein Chat aus Drive gelesene Inhalte enthält, nutzt er keine Websuche, Bildsuche, kein Lesen von Seiten per Webadresse und kein Einfügen von Bildern per Webadresse mehr. Starten Sie einen neuen Chat, um sie wieder zu nutzen.
+
+Über die Schaltfläche **Verbundene Dienste** neben dem KI-Feld können Sie den Google-Drive-Lesezugriff auch für diesen Chat umschalten. Bei deaktivierten KI-Funktionen bleibt Google Drive unter **Einstellungen ▸ Integrationen** zum Öffnen und Speichern sichtbar; nur der KI-Schalter wird ausgeblendet.
 
 ## Trennen
 

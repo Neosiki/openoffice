@@ -18,10 +18,13 @@ import {
   getMediaProviderMeta,
   getProviderAdapter,
   headlessSubscriptionOn,
+  imageProviderSelection,
   isSubscriptionProvider,
   modelLacksVision,
+  offSubscriptionStatus,
   resolveImageBackend,
   selectAiProvider,
+  subscriptionOffIn,
   type AiImageBackend,
   type AiMediaKeyProviderId,
   type AiMediaProviderConfig,
@@ -29,7 +32,9 @@ import {
   type AiSettings,
   type AiSubscriptionStatuses,
 } from '@genoffice/ai-provider'
+import { antigravityImageGenerator } from './antigravity-image-generator'
 import { codexImageGenerator } from './codex-image-generator'
+import { subscriptionStatusSettler, type AiImageSubscription } from './subscription-settler'
 
 export type AiToolCallPath = 'screen' | 'headless'
 
@@ -61,10 +66,14 @@ export function headlessSubscriptionBlocked(
  * The statuses routing may look at. A blocked headless request behaves as if
  * no subscription existed, so `ready` logins are left out; a metered login
  * stays, because whether it runs is the user's explicit selection, not the
- * headless setting.
+ * headless setting. A CLI turned off in this app reads as off whatever its
+ * status says, so no tool (Codex image generation among them) starts it.
  */
 function routingStatuses(settings: AiSettings, context: AiToolCallContext): AiSubscriptionStatuses {
-  const statuses = context.statuses ?? {}
+  const statuses: AiSubscriptionStatuses = { ...context.statuses }
+  for (const id of ['claude-code', 'codex', 'antigravity', 'copilot'] as const) {
+    if (subscriptionOffIn(settings, id)) statuses[id] = offSubscriptionStatus(id)
+  }
   if (!headlessSubscriptionBlocked(settings, context)) return statuses
   const visible: AiSubscriptionStatuses = {}
   for (const id of ['claude-code', 'chatgpt', 'codex'] as const) {
@@ -79,16 +88,66 @@ export function codexImageRouteOffered(): boolean {
   return codexImageGenerationAvailable() && codexImageGenerator() !== null
 }
 
+/**
+ * Antigravity image generation exists for this request: a generator is registered
+ * and a person is asking. The automatic-call path never gets it, whatever the
+ * subscription setting says (decision 0192: no unattended calls on that plan).
+ */
+export function antigravityImageRouteOffered(context: AiToolCallContext): boolean {
+  return context.path === 'screen' && antigravityImageGenerator() !== null
+}
+
 /** The backend a generate_image request starts on (spec: chosen once, never changed midway). */
 export function resolveImageRoute(
   settings: AiSettings,
   context: AiToolCallContext = SCREEN_TOOL_CONTEXT,
 ): AiImageBackend {
+  const statuses = routingStatuses(settings, context)
   return resolveImageBackend(settings, {
-    codex: routingStatuses(settings, context).codex,
+    codex: statuses.codex,
     codexImageAvailable: codexImageRouteOffered(),
+    antigravity: statuses.antigravity,
+    antigravityImageAvailable: antigravityImageRouteOffered(context),
   })
 }
+
+/**
+ * The subscription a generate_image request has to wait for before its route is
+ * chosen: one that comes before the backend `resolveImageRoute` would take now,
+ * and whose program has not answered its check yet. Null when nothing is waited
+ * for: a key provider the user selected, a subscription that is ready already, a
+ * process that cannot wait (the command line).
+ */
+export function imageRouteAwaits(
+  settings: AiSettings,
+  context: AiToolCallContext = SCREEN_TOOL_CONTEXT,
+): AiImageSubscription | null {
+  if (context.path !== 'screen' || !subscriptionStatusSettler()) return null
+  const statuses = routingStatuses(settings, context)
+  const offered = {
+    codex: codexImageRouteOffered(),
+    antigravity: antigravityImageRouteOffered(context),
+  }
+  const selection = imageProviderSelection(settings, true)
+  const backend = resolveImageRoute(settings, context)
+  if (backend.kind === 'key' && backend.provider === selection) return null
+  const order: AiImageSubscription[] =
+    selection === 'antigravity' ? ['antigravity', 'codex'] : ['codex', 'antigravity']
+  for (const id of order) {
+    if (backend.kind === id) return null
+    const status = statuses[id]
+    if (offered[id] && (status?.state === 'checking' || status?.rechecking)) return id
+  }
+  return null
+}
+
+/**
+ * True for everyone, so it is always said: a ChatGPT plan makes pictures only
+ * through the Codex program, because OpenAI allows no image generation on the
+ * app's direct ChatGPT connection (decision 0081).
+ */
+export const CHATGPT_PLAN_IMAGE_HINT =
+  " If the user uses a ChatGPT plan, making images needs the Codex program signed in with the same ChatGPT account (Settings > AI > Codex); the app's direct ChatGPT connection cannot make images because OpenAI does not allow it."
 
 export function imageGenerationUnavailableMessage(
   settings: AiSettings,
@@ -96,11 +155,16 @@ export function imageGenerationUnavailableMessage(
 ): string {
   const offered = codexImageRouteOffered()
   const blocked = headlessSubscriptionBlocked(settings, context)
+  const connectable = [
+    ...(offered && !blocked ? ['Codex with a subscription login'] : []),
+    ...(antigravityImageRouteOffered(context) ? ['Google Antigravity'] : []),
+  ]
   const connect =
-    offered && !blocked ? 'connect Codex with a subscription login under Settings > AI, or ' : ''
+    connectable.length > 0 ? `connect ${connectable.join(' or ')} under Settings > AI, or ` : ''
   return (
     `Image generation is unavailable: ${connect}add an image provider key under Settings > AI > Advanced.` +
     (offered && blocked ? HEADLESS_SETTING_HINT : '') +
+    CHATGPT_PLAN_IMAGE_HINT +
     ' Use image search for imagery instead.'
   )
 }

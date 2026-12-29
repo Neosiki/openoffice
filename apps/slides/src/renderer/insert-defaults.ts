@@ -21,9 +21,6 @@ export interface InsertFrame {
 }
 
 export const EQUATION_BOX_PX = Math.round(72 * PX_PER_PT)
-export const EQUATION_FONT_PT = 18
-export const EQUATION_FONT_FAMILY = 'Cambria Math'
-export const EQUATION_BODY_PR = { wrap: 'none', autoFit: 'resize' } as const
 
 /** widthPx is always the FIT_WIDTH viewport; scale = viewport px per 96 dpi px, so absolute pt sizes multiply by it */
 type SlideSize = { widthPx: number; heightPx: number; scale: number }

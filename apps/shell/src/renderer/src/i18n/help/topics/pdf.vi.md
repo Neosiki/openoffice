@@ -6,9 +6,13 @@ Trình soạn thảo PDF có năm thẻ ruy-bâng: **Trang chủ / Chú thích /
 
 - Thanh bên trái: **hình thu nhỏ** (nhấp để nhảy, vùng đang hiện được đánh dấu) hoặc **mục lục** (bookmark, nếu có).
 - Thu phóng: bộ điều khiển tỉ lệ ở góc dưới bên phải; ctrl+lăn chuột thay đổi từng bậc.
+- Mức thu phóng khi mở: mục **Khi mở** trên tab Xem chọn chế độ xem ban đầu của PDF mới mở: vừa chiều rộng, vừa trang, hoặc mức thu phóng từ 50% đến 200%. PDF nào bạn đã tự đổi mức thu phóng sẽ mở lại theo mức đó.
+- Di chuyển khung nhìn: bật **Công cụ bàn tay** (tab Trang chủ và Xem) rồi kéo để di chuyển trang theo mọi hướng. Khi bật, kéo sẽ không chọn chữ và nhấp thường vào liên kết vẫn mở liên kết. Kéo trong khi giữ nút giữa (con lăn) sẽ di chuyển khung nhìn mà không cần công cụ. Nhấn Esc hoặc chọn công cụ khác để tắt. Khi không chọn chữ nào, nhấn H để bật hoặc tắt. Nhấp nút giữa một lần để bắt đầu tự cuộn.
 - Xoay: theo từng trang hoặc tất cả các trang từ menu Trang; góc xoay được ghi lại khi lưu.
 - Tìm kiếm: ctrl+F tìm trong toàn văn, tô sáng mọi kết quả.
-- PDF có mã hóa: một lời nhắc mật khẩu (một cửa sổ nhỏ riêng) mở tệp; mật khẩu chỉ dùng cho phiên làm việc này.
+- Thay thế: nhấp vào mũi tên ở bên trái thanh tìm kiếm hoặc nhấn ctrl+H để mở hàng thay thế. **Thay thế** đổi kết quả hiện tại, **Thay thế tất cả** đổi cả tài liệu; chỉ cần hoàn tác một lần để quay lại. Nếu chữ mới có độ dài khác, phần còn lại của dòng sẽ dịch theo nhưng không xuống dòng tiếp theo. Kết quả nêu các trang có dòng có thể vượt ra ngoài vùng văn bản hoặc đè lên chữ bên cạnh. Chữ trong ảnh quét không được thay thế.
+- PDF có mã hóa: một lời nhắc mật khẩu (một cửa sổ nhỏ riêng) mở tệp; mật khẩu chỉ dùng cho phiên làm việc này. Bạn có thể sửa và lưu tài liệu như vậy; khi lưu, mật khẩu vẫn được giữ. Bản dịch PDF tạo bằng **Dịch tài liệu** giữ nguyên mật khẩu và các hạn chế đó; tệp Markdown và EPUB không có mật khẩu. **Chú thích → Bảo vệ** đặt, đổi hoặc gỡ mật khẩu và những việc người đọc được phép làm.
+- Trong thẻ **Xem**, chọn **Trình chiếu** hoặc nhấn F5 để bắt đầu từ trang đầu ở chế độ toàn màn hình. Ctrl+F5 bắt đầu từ trang hiện tại. Dùng Page Up và Page Down để chuyển đến trang trước hoặc sau. Nhấn Esc để thoát.
 
 ## Chọn văn bản và đánh dấu (Chú thích)
 
@@ -18,7 +22,7 @@ Hãy thử trên bất kỳ đoạn nào:
 
 ![Thanh chú thích sau khi chọn văn bản](img/pdf-highlight.png)
 
-2. Chọn **Tô sáng** (ô vuông vàng mở bảng màu), **Gạch chân** hoặc **Gạch ngang**; **Hỏi AI** gửi phần đã chọn kèm câu hỏi của bạn tới bảng AI.
+2. Chọn một trong ba màu **Tô sáng**, hoặc **Gạch chân**, **Gạch sóng**, **Gạch ngang**. Để đổi một màu tô sáng, nhấp chuột phải vào màu đó rồi chọn màu mới. Sau khi gạch chân, gạch sóng hoặc gạch ngang, thanh sẽ mở một hàng màu: nhấp màu khác để đổi, và lần sau cũng dùng màu đó. **Hỏi AI** gửi phần đã chọn kèm câu hỏi của bạn tới bảng AI.
 3. Để bỏ một dấu đánh, hãy kéo chọn lại đoạn văn đó rồi nhấp nút đang bật trên thanh (một nút bật/tắt kiểu Word), hoặc chọn rồi nhấn Delete.
 
 Lưu ý:
@@ -30,10 +34,10 @@ Lưu ý:
 
 ## Công cụ vẽ (Chú thích)
 
-Sáu công cụ: **Vẽ, Hình chữ nhật, Hình elip, Mũi tên, Ghi chú**, cộng với **hộp che nội dung** ở thẻ Chú thích.
+Công cụ vẽ: **Vẽ, Hình chữ nhật, Hình elip, Đường thẳng, Mũi tên, Ghi chú**, cộng với **hộp che nội dung** ở thẻ Chú thích.
 
 - Mỗi công cụ đều là một nút bật/tắt: nhấp để trang bị; **nó tự ngắm sau khi một hình được đặt xuống** (nhấp lại vào công cụ nếu muốn vẽ tiếp); nhấp vào công cụ đang bật cũng để tắt.
-- Nét vẽ bám theo độ rộng bút; hình chữ nhật/elip/mũi tên được kéo ra; màu lấy từ bảng màu vẽ.
+- Nét vẽ bám theo độ rộng bút; kéo chuột để vẽ hình chữ nhật, elip, đường thẳng hoặc mũi tên; màu lấy từ bảng màu vẽ.
 - Hình đã đặt có thể chọn, xóa, kéo, và (chữ nhật/elip) đổi kích thước.
 - **Che nội dung, quy trình đầy đủ** (để giấu một dòng văn bản):
 
@@ -43,6 +47,16 @@ Sáu công cụ: **Vẽ, Hình chữ nhật, Hình elip, Mũi tên, Ghi chú**, 
   3. Nhấp **Áp dụng che nội dung** và xác nhận — kết quả là một bản làm việc trong đó văn bản và hình ảnh bị che đã bị gỡ bỏ hẳn (không phải phủ lên) và không thể hoàn tác; tài liệu gốc hoàn toàn không đổi.
 
   Làm nhầm? Nút xóa các dấu đã đánh sẽ xoá dấu hiện tại để bạn vẽ lại.
+
+## Bút và viết tay (Chú thích)
+
+Thẻ Chú thích có bốn công cụ để viết tay: **Bút ▾**, **Bút dạ quang tay**, **Hộp văn bản chú thích** và **Tẩy**. Bút và thiết lập đã chọn được nhớ trên PC này, và những gì bạn viết được đưa vào tệp khi lưu.
+
+- **Bút**: trong ▾ chọn **Bút máy** hoặc **Bút bi**, độ dày và màu. Bút máy đổi độ dày theo lực ấn trên bảng vẽ; bút bi luôn viết cùng một độ dày.
+- **Bút dạ quang tay**: kẻ tay một đường trong suốt, không bám theo chữ. Dừng lại một chút ở cuối để đường thành thẳng. Nhấp chuột phải để chọn màu và độ dày.
+- **Hộp văn bản chú thích**: nhấp vào trang để đặt hộp rồi gõ. Có thể chọn phông chữ, cỡ chữ, màu chữ và in đậm. Kéo hộp để di chuyển, kéo cạnh phải để đổi độ rộng, và nhấp đúp để sửa chữ. Các ứng dụng PDF khác hiển thị nó như một chú thích, và chữ của tài liệu không đổi. Đây là công cụ khác với **Thêm văn bản**, công cụ đưa chữ vào tài liệu. Hộp có trả lời chỉ có thể di chuyển hoặc xóa. Nếu một ứng dụng khác sửa hộp và vẽ lại bằng phông chữ của nó, chữ tiếng Việt có dấu và chữ không phải Latinh có thể bị lỗi hiển thị.
+- **Tẩy**: xóa trọn các nét chạm vào, kể cả chữ viết, hình và phần tô sáng đã lưu trong tệp. Tẩy không bao giờ xóa chữ ký, và bỏ qua phần tô sáng có ghi chú; hãy nhấp vào đó để xóa.
+- Nếu bạn chỉ tẩy một số nét của chữ viết tay từ ứng dụng khác, phần còn lại được vẽ lại theo cách của ứng dụng này và có thể trông hơi khác.
 
 ## Ghi chú dán và chuỗi bình luận
 
@@ -63,12 +77,15 @@ Sáu công cụ: **Vẽ, Hình chữ nhật, Hình elip, Mũi tên, Ghi chú**, 
 - **Chữ ký dạng ảnh**: đặt một hình ảnh làm chữ ký.
 - Chữ ký đã lưu có thể dùng lại.
 - **Ký bằng chứng chỉ** (thẻ Ghi chú): ký với chứng chỉ từ kho hệ thống hoặc tệp .p12/.pfx; tùy chọn hiện chữ ký trên trang, và tùy chọn chứng chỉ tài liệu chống sửa đổi sau này.
-- Ký luôn ghi ra một **tệp mới** (bản cập nhật tăng dần — các chữ ký trước vẫn hợp lệ) và mở bản đã ký ngay tại chỗ. Lưu trước: chữ ký phủ tệp đúng như nó nằm trên đĩa.
+- Ký luôn ghi ra một **tệp mới** (bản cập nhật tăng dần — các chữ ký trước vẫn hợp lệ) và mở bản đã ký ngay tại chỗ. Lưu trước: chữ ký phủ tệp đúng như nó nằm trên đĩa. Thay đổi PDF đã ký rồi lưu sẽ làm chữ ký mất hiệu lực. Bạn sẽ được hỏi trước, và tính năng tự động lưu không chạm vào tệp đó. Dùng **Lưu dưới dạng** để giữ tệp đã ký.
 - Băng rôn phía trên tài liệu liệt kê các chữ ký sẵn có; **Xem chữ ký** cho thấy tính hợp lệ, phạm vi và chuỗi chứng chỉ của từng cái. Thu hồi (CRL/OCSP) không được kiểm tra.
 
 ## Thao tác trang (Trang)
 
 - **Xoay / xóa / sắp xếp lại**: kéo hình thu nhỏ để đổi thứ tự; xóa sẽ hỏi xác nhận.
+- **Nhiều trang cùng lúc**: giữ Ctrl hoặc Shift và bấm vào hình thu nhỏ để chọn nhiều trang. Delete xóa các trang đó; Ctrl+C, Ctrl+X và Ctrl+V sao chép, cắt và dán. Trang đã sao chép cũng dán được vào tab PDF khác, và thao tác dán được lưu vào tệp ngay. Nếu đã đóng hình thu nhỏ, nút ở mép trái vùng trang sẽ mở lại.
+- **Thêm hình ảnh làm trang**: kéo tệp hình ảnh (JPG, PNG, WebP, GIF, BMP) từ trình quản lý tệp. Thả giữa các hình thu nhỏ thì chèn vào đúng chỗ đó; thả lên một trang ở vùng chính thì chèn trước trang đó nếu ở nửa trên, sau trang đó nếu ở nửa dưới. Mỗi hình thành một trang có kích thước như trang bên cạnh, nằm ngang nếu hình rộng. Kết quả được lưu vào tệp ngay.
+- **Thêm PDF làm trang**: kéo tệp PDF từ trình quản lý tệp và thả vào giữa các hình thu nhỏ; mọi trang của từng PDF được chèn vào đúng chỗ đó với kích thước gốc. Thả nhiều tệp cùng lúc, kể cả PDF lẫn hình ảnh, thì chúng được chèn theo thứ tự đã thả (PDF chèn tất cả các trang, hình ảnh thành một trang). PDF có mật khẩu sẽ hỏi mật khẩu; bấm Hủy thì chỉ bỏ qua tệp đó, các tệp còn lại vẫn được chèn. Nếu có tệp không thêm được, một thông báo cho biết bao nhiêu tệp. PDF thả lên vùng chính vẫn mở trong thẻ mới như trước; nếu thả cùng hình ảnh thì hình ảnh thành trang còn PDF mở trong thẻ mới. Nếu tài liệu đang mở là chỉ đọc hoặc có mật khẩu, không có gì được thêm và một thông báo giải thích lý do. Kết quả được lưu vào tệp ngay, và một lần Hoàn tác (Ctrl+Z) gỡ bỏ mọi thứ lần thả đó đã thêm.
 - **Nhập trang**: kéo các trang từ một tệp PDF khác vào tài liệu. **Chèn trang trắng** thêm một trang trắng.
 - **Thay thế trang** thay cả một đoạn bằng các trang từ nơi khác; **Cắt xén trang** cắt bỏ phần thừa, với tùy chọn áp dụng cho tất cả các trang.
 - **Kích thước trang** đưa mọi trang về cùng một khổ giấy; **Đảo thứ tự** lật ngược tài liệu từ cuối về đầu.
@@ -80,7 +97,9 @@ Sáu công cụ: **Vẽ, Hình chữ nhật, Hình elip, Mũi tên, Ghi chú**, 
 ## Xuất và in
 
 - **Xuất dưới dạng Word… / PowerPoint… / Excel…** trong menu Tệp, hoặc lấy đúng ba mục đó từ **Chuyển đổi PDF** trên dải ruy-bâng — tất cả đều tại máy, không tải lên. Tệp .pptx ra một slide mỗi trang và tệp .xlsx ra một bảng tính mỗi trang. Mỗi mục đều hỏi lưu ở đâu.
-- **In**: qua hộp thoại hệ thống, theo thứ tự trang và góc xoay hiện tại; có thể chọn phạm vi trang.
+- **PDF sang HWP** trong **Chuyển đổi PDF** trên ruy-băng chuyển PDF thành tài liệu HWP trong một thẻ HWP mới. Chọn **Nhập** (가져오기) trong cửa sổ nhập PDF mà thẻ hiện ra; tài liệu được tạo trong thẻ đó, và lần lưu đầu tiên sẽ hỏi nơi lưu tệp .hwp hoặc .hwpx. Tệp PDF gốc được giữ nguyên, và việc chuyển đổi chạy trên máy này. Nhập nội dung thành đoạn văn chảy theo trang hay thành hộp văn bản cố định được chọn trong tùy chọn (환경 설정) của thẻ HWP, mục nhập PDF.
+- Cũng có thể bắt đầu việc chuyển đổi này từ một thẻ HWP. Chọn một tệp PDF bằng **Tệp** ▸ **Nhập PDF…**, một thẻ HWP mới sẽ mở ra cùng cửa sổ nhập PDF như trên. Tài liệu của thẻ nơi bạn dùng trình đơn được giữ nguyên.
+- **In**: qua hộp thoại hệ thống, theo thứ tự trang và góc xoay hiện tại. Có thể in một phạm vi trang hoặc các trang đã chọn trong hình thu nhỏ, và chọn trong **Bố cục trang** nhiều trang mỗi tờ, tập sách nhỏ, thang xám và hơn thế.
 
 ## Lưu
 
@@ -102,7 +121,7 @@ Trong lúc thanh chú thích đang hiện phía trên đoạn văn bản đã ch
 | Enter | Mở ô **Hỏi AI**                       |
 
 - Các phím vẫn hoạt động như vậy khi bộ gõ tiếng Hàn hay bộ gõ khác đang bật. Khi bạn đang gõ trong một ô nhập hoặc giữ Ctrl hay Alt, chúng không được coi là phím tắt.
-- Trong tài liệu bị khóa chỉnh sửa (được bảo vệ bằng mật khẩu), H, U, S và N không làm gì và hiện lý do giống các nút trên thanh.
+- Trong tài liệu bị khóa chỉnh sửa (mật khẩu chủ sở hữu cấm thay đổi), H, U, S và N không làm gì và hiện lý do giống các nút trên thanh.
 
 ## Thẻ đoạn văn
 
@@ -127,6 +146,9 @@ Nhấn **E** hoặc **T**, hoặc các nút giải thích và dịch trong ô **
 - **Dịch trang này** (hoặc **Dịch phần còn lại** khi đã dịch một phần) gửi trang đó chỉ với một lần nhấn khi bạn dùng gói đăng ký; cạnh nút có ghi tên AI nhận. Với kết nối tính phí theo mức dùng, lần nhấn đầu tiên trong mỗi thẻ sẽ hỏi trước "sẽ tính phí cho việc này · Dịch / Hủy".
 - Bấm đúp vào một đoạn đã dịch để sửa. Đoạn đã sửa được lưu dưới dạng chữ không định dạng và được dùng nguyên như vậy trong các tệp PDF, Markdown và EPUB đã dịch. **Dịch lại** ở một đoạn chỉ gửi đoạn đó, và hỏi trước nếu bạn đã sửa nó.
 - Rê chuột lên một đoạn đã dịch, vị trí của nó trên trang gốc sẽ được viền khung. Có thể chỉnh độ rộng và cỡ chữ của cột. **Dịch tất cả các trang…** mở cửa sổ **Dịch tài liệu**; định dạng **Chỉ lưu trữ (không tạo tệp)** ở đó giữ bản dịch mà không ghi tệp.
+- Các đoạn mới dịch được nối theo từng câu. Di chuột lên một câu dịch sẽ tô câu đó trên trang gốc, và di lên một câu gốc sẽ làm sáng câu dịch tương ứng. Ở chỗ không tìm được vị trí câu trên trang, cũng như các đoạn đã dịch trước đây hoặc do bạn tự sửa, liên kết vẫn theo từng đoạn.
+- Thanh phía trên cột chuyển giữa **Bản dịch** và **Giải thích dễ hiểu**. Phần giải thích dễ hiểu viết lại văn bản bằng từ ngữ thường ngày và câu ngắn, cho trẻ em, người lớn tuổi hoặc người đang học ngôn ngữ đó; dữ kiện, con số và tên riêng được giữ nguyên. Lựa chọn được ghi nhớ, và việc chuyển đổi không gửi gì cả. Khi đang hiện phần giải thích, các nút trang, nút đoạn và việc chỉnh sửa áp dụng cho phần giải thích.
+- Ở chế độ giải thích dễ hiểu, **Giải thích mọi trang cho dễ hiểu…** mở cửa sổ **Dịch tài liệu** với kiểu **Giải thích dễ hiểu**. Phần giải thích dài hơn bản gốc nên không thể thành PDF bản dịch; nó được ghi thành Markdown hoặc EPUB. Khi bật **Bản gốc rồi đến giải thích**, sau mỗi đoạn gốc là phần giải thích của đoạn đó; khi tắt, tệp chỉ có phần giải thích. Ngôn ngữ ban đầu là ngôn ngữ giao diện và có thể trùng với ngôn ngữ của tài liệu.
 
 ## Tô sáng bằng AI
 

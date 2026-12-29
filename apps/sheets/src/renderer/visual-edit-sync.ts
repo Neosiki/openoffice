@@ -6,6 +6,7 @@
  */
 import { parseRange } from '@genoffice/xlsx-gateway/domain/cell-address'
 import { chartCategoryVector, seriesOrientation } from './chart-category-vector'
+import { isSameVector } from './chart-source'
 import {
   applyChartStateEdit,
   refIntersects,
@@ -125,38 +126,30 @@ async function runChartDataSync(ctx: VisualSyncContext): Promise<void> {
   }
   // Formula cells with no value to read would bake as 0 — a journaled
   // formula on a streamed workbook, or one the engine has not evaluated yet.
-  const readValues = async (
+  const readCells = async (
     ref: string,
-  ): Promise<{ vector: ChartGridValue[]; pendingFormula: boolean } | null> => {
+  ): Promise<{ values: ChartGridValue[][]; pendingFormula: boolean } | null> => {
     const resolved = resolveRef(ref)
     if (!resolved) return null
     try {
-      if (state) {
-        const grid = await readChartGrid(state, runtime, resolved.sheetId, resolved.range)
-        return { vector: grid.values.flat(), pendingFormula: grid.pendingFormula }
-      }
+      if (state) return await readChartGrid(state, runtime, resolved.sheetId, resolved.range)
       const target = workbook.getSheetBySheetId(resolved.sheetId)
       if (!target) return null
       const range = target.getRange(resolved.range)
       return {
-        vector: (range.getValues() as ChartGridValue[][]).flat(),
+        values: range.getValues() as ChartGridValue[][],
         pendingFormula: hasPendingFormulaCells(range.getCellDatas().flat()),
       }
     } catch {
       return null
     }
   }
-  const readGrid = async (ref: string): Promise<ChartGridValue[][] | null> => {
-    const resolved = resolveRef(ref)
-    if (!resolved) return null
-    try {
-      if (state)
-        return (await readChartGrid(state, runtime, resolved.sheetId, resolved.range)).values
-      const target = workbook.getSheetBySheetId(resolved.sheetId)
-      return target ? (target.getRange(resolved.range).getValues() as ChartGridValue[][]) : null
-    } catch {
-      return null
-    }
+  // The series of a chart name the same cells for their categories.
+  const reads = new Map<string, ReturnType<typeof readCells>>()
+  const readOnce = (ref: string): ReturnType<typeof readCells> => {
+    const known = reads.get(ref) ?? readCells(ref)
+    reads.set(ref, known)
+    return known
   }
   // Univer's engine will evaluate the cells: park the bounds and let
   // calculationEnd re-queue them. A streamed workbook's journaled formulas
@@ -207,32 +200,32 @@ async function runChartDataSync(ctx: VisualSyncContext): Promise<void> {
       if (!wantValues && !wantCategories) continue
       for (const ref of cacheLessRefs(series, touched)) {
         staleHydration = true
-        if ((await readValues(ref))?.pendingFormula) holdUntilCalculated(ref)
+        if ((await readOnce(ref))?.pendingFormula) holdUntilCalculated(ref)
       }
       const entry: NonNullable<ChartEditData['series']>[number] = { index }
       if (wantValues && series.valuesRef && series.values.length > 0) {
-        const read = await readValues(series.valuesRef)
+        const read = await readOnce(series.valuesRef)
         if (read?.pendingFormula) {
           holdUntilCalculated(series.valuesRef)
         } else if (read) {
-          const values = read.vector.map((value) => {
+          const values = read.values.flat().map((value) => {
             const numeric = typeof value === 'number' ? value : Number(String(value ?? '').trim())
             return Number.isFinite(numeric) ? numeric : 0
           })
-          if (JSON.stringify(values) !== JSON.stringify(series.values)) {
+          if (!isSameVector(values, series.values)) {
             entry.values = values
             entry.valuesRef = series.valuesRef
           }
         }
       }
       if (wantCategories && series.categoriesRef && series.categories.length > 0) {
-        const grid = await readGrid(series.categoriesRef)
+        const grid = (await readOnce(series.categoriesRef))?.values
         const vector = grid
           ? chartCategoryVector(grid, series.categories.length, valuesOrientation(series.valuesRef))
           : null
         if (vector) {
           const categories = vector.map((value) => String(value ?? '').slice(0, 255))
-          if (JSON.stringify(categories) !== JSON.stringify(series.categories)) {
+          if (!isSameVector(categories, series.categories)) {
             entry.categories = categories
             entry.categoriesRef = series.categoriesRef
           }

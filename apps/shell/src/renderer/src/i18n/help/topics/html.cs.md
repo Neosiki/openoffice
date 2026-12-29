@@ -10,6 +10,18 @@ Editor HTML otevírá soubory .html / .htm ve dvou režimech: **náhled** (vykre
 - **Přiblížení**: ctrl+kolečko / štípek mění měřítko náhledu; ctrl+Z uvnitř náhledu zruší poslední úpravu.
 - **Skrýt před AI**: v režimu zdroje pravý klik na výběr — obsah prvku, hodnota atributu, řetězce skriptu — a model vidí zástupný text; vykreslená stránka se nemění (detaily v kapitole o AI panelu).
 
+## Úprava snímků
+
+Seznam snímků vlevo je vlastní osnova prezentace: každý náhled kreslí sama stránka a zobrazený snímek je v seznamu zvýrazněný.
+
+- **Pohyb mezi snímky**: klikněte na náhled a pak šipkami (nebo Page Up/Page Down, Home/End) zobrazte předchozí, další, první nebo poslední snímek. Fokus se posouvá se seznamem a seznam se posouvá, aby zůstal aktuální náhled vidět.
+- **Přidání, kopírování a mazání**: klikněte na náhled pravým tlačítkem (nebo stiskněte Shift+F10 či klávesu nabídky) pro Nový snímek, Duplikovat, Posunout nahoru, Posunout dolů a Odstranit. Stejné akce mají i klávesy: Ctrl/Cmd+M nebo Enter přidá snímek za aktuální, Ctrl/Cmd+D ho duplikuje, Delete nebo Backspace ho odstraní a Ctrl/Cmd+Shift+nahoru/dolů ho posune. Náhled můžete také přetáhnout na nové místo; čára ukazuje, kam dopadne, a Escape přetažení zruší. Poslední snímek nelze odstranit.
+- **Posouvání zvětšeného snímku**: snímek se kreslí ve své velikosti a zmenší se tak, aby se vešel. Po zvětšení můžete posouvat obsahem, nebo podržet mezerník (či prostřední tlačítko myši) a tažením pohled posunout. Při podrženém mezerníku se ukáže kurzor ruky; na běžné stránce mezerník stále posune stránku dolů.
+- **Úprava textu a prvků**: dvojklikem upravíte text snímku přímo na místě; Enter (nebo Shift+Enter) vloží zalomení řádku (`<br>`). Prvky lze kopírovat, vyjímat, vkládat a duplikovat pomocí Ctrl/Cmd+C/X/V/D; když nic není vybráno, vložený obsah jde dovnitř zobrazeného snímku. Panel stylů se otevře jako sloupec vedle snímku, takže ho nezakryje.
+- **Hledání a vracení změn**: Ctrl/Cmd+F hledá ve zdroji a přeskočí na snímek, který obsahuje shodu; zavřením hledání se pohled vrátí tam, kde byl. Zpět a znovu také přeskočí na snímek, který změnily.
+- **Poznámky přednášejícího**: pruh pod snímkem obsahuje poznámky zobrazeného snímku. Ukládají se na místo poznámek vlastní stránce (`data-notes` nebo prvek `aside.notes`, jak je prezentace už používá) a potvrdí se kliknutím jinam nebo stiskem Ctrl/Cmd+Enter. Pruh lze sbalit a jeho horní hranou změnit výšku.
+- **Prezentování**: F5 spustí prezentaci na celou obrazovku od zobrazeného snímku, Ctrl+F5 nebo Shift+F5 ji spustí v kartě a Escape nebo F5 ji ukončí. Klávesy fungují hned, bez předchozího kliknutí na snímek.
+
 ## Pruh nástrojů
 
 Klikněte na libovolný prvek v náhledu a nad ním se objeví pruh nástrojů:

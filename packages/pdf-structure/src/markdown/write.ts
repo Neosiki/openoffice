@@ -12,6 +12,7 @@ import type {
   HeadingBlock,
   InlineRun,
   ListItemBlock,
+  PageImageBlock,
   TableBlock,
 } from '../tree/types'
 import { renderInline, type InlineHost, type InlineMode } from './inline'
@@ -38,6 +39,7 @@ export interface MarkdownAsset {
 export type MarkdownWarning =
   | { kind: 'pageAsImage'; page: number; reason: 'scanned' | 'degraded'; message: string }
   | { kind: 'allPagesAsImages'; message: string }
+  | { kind: 'pageLost'; page: number; message: string }
   | { kind: 'figureWithoutImage'; page: number; message: string }
   | { kind: 'formulaAsCode'; page: number; message: string }
   | { kind: 'footnoteMissing'; page: number; footnoteId: string; message: string }
@@ -60,6 +62,45 @@ interface ListState {
   cols: number[]
   counters: number[]
   ordered: boolean[]
+}
+
+/**
+ * What the pages themselves have to be told about, whatever is written of the
+ * tree: kept as pictures, or missing from the file.
+ */
+export function pageWarnings(tree: DocumentTree): MarkdownWarning[] {
+  const asImages = tree.blocks.flatMap((b): MarkdownWarning[] =>
+    b.kind === 'pageImage' ? [pageAsImage(b)] : [],
+  )
+  return [...asImages, ...wholePageWarnings(tree)]
+}
+
+const pageAsImage = (block: Pick<PageImageBlock, 'page' | 'reason'>): MarkdownWarning => ({
+  kind: 'pageAsImage',
+  page: block.page,
+  reason: block.reason,
+  message: `page ${block.page} was inserted as an image`,
+})
+
+function wholePageWarnings(tree: DocumentTree): MarkdownWarning[] {
+  const out: MarkdownWarning[] = []
+  const pages = tree.pages.filter((p) => p.status !== 'toc' && p.status !== 'lost')
+  if (pages.length > 0 && pages.every((p) => p.status === 'scanned' || p.status === 'degraded')) {
+    out.push({
+      kind: 'allPagesAsImages',
+      message:
+        'every page was inserted as an image; reading the pages with AI can recover the text',
+    })
+  }
+  for (const { page, status } of tree.pages) {
+    if (status !== 'lost') continue
+    out.push({
+      kind: 'pageLost',
+      page,
+      message: `page ${page} is missing from the PDF file and was left out`,
+    })
+  }
+  return out
 }
 
 const LIST_START_RE = /^\(?(\d{1,9})[.)]?\)?$/
@@ -139,12 +180,7 @@ class MarkdownWriter {
           break
         case 'pageImage':
           this.push(this.picture(block.data, block.mime))
-          this.warnings.push({
-            kind: 'pageAsImage',
-            page: block.page,
-            reason: block.reason,
-            message: `page ${block.page} was inserted as an image`,
-          })
+          this.warnings.push(pageAsImage(block))
           break
       }
     }
@@ -156,14 +192,7 @@ class MarkdownWriter {
         message: `footnotes on page ${page} could not be linked to their markers`,
       })
     }
-    const pages = this.tree.pages.filter((p) => p.status !== 'toc')
-    if (pages.length > 0 && pages.every((p) => p.status === 'scanned' || p.status === 'degraded')) {
-      this.warnings.push({
-        kind: 'allPagesAsImages',
-        message:
-          'every page was inserted as an image; reading the pages with AI can recover the text',
-      })
-    }
+    this.warnings.push(...wholePageWarnings(this.tree))
     const assets = [...this.assets.values()]
     return {
       markdown: this.parts.length > 0 ? `${this.parts.join('\n\n')}\n` : '',

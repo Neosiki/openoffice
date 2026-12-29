@@ -150,6 +150,29 @@ describe('rotated category labels: band cap and ellipsis', () => {
     expect(axisY).toBeGreaterThan(short.h * 0.5)
     expect(axisY).toBeLessThan(short.h * 0.66)
   })
+
+  it('a turned label reaches no further under its axis than the plot stands over it', () => {
+    const model = bars({
+      categories: longCats,
+      series: [{ name: 's', values: longCats.map((_, i) => i + 1), plotKind: 'bar' }],
+      dataLabels: false,
+      catAxis: { labelSizePt: 9 },
+    })
+    const short = { ...box, h: 300 }
+    const node = buildChartNode('r', 'e', model, short, vp, metrics)!
+    const rotated = node.labels.filter((l) => l.rotationDeg === -45)
+    expect(rotated.length).toBe(longCats.length)
+    const longest = rotated.find((l) => l.text.endsWith('\u2026'))!
+    expect(longest).toBeDefined()
+    expect(longest.text.startsWith(`\u8996\u5e8a\u4e0b\u90e8`)).toBe(true)
+    expect(rotated.filter((l) => l.text.endsWith('\u2026')).length).toBe(1)
+    const axisY = Math.max(...node.axisLines.map((a) => a.y1))
+    const plotTop = Math.min(...node.axisLines.map((a) => a.y1))
+    const reach = Math.max(...rotated.map((l) => l.y)) - axisY
+    expect(reach).toBeLessThanOrEqual(axisY - plotTop)
+    expect(axisY).toBeGreaterThan(short.h * 0.45)
+    expect(axisY).toBeLessThan(short.h * 0.66)
+  })
 })
 
 describe('data table header pitch', () => {
@@ -204,5 +227,22 @@ describe('title paragraphs and parked legends', () => {
     const none = axisY(bars({}))
     expect(axisY(base)).toBeLessThan(none - 10)
     expect(axisY(parked)).toBeCloseTo(none, 3)
+  })
+})
+
+describe('chart title weight and typeface', () => {
+  const titleOf = (m: ChartModel) => build(m).labels.find((l) => l.text === 'Quarterly')!
+
+  it('draws the title in the weight and typeface the model carries', () => {
+    const bare = titleOf(bars({ title: 'Quarterly', titleBold: false, titleFontFamily: 'Arial' }))
+    expect(bare.bold).toBe(false)
+    expect(bare.fontFamily).toBe('Arial')
+  })
+
+  it('keeps the bold default and the chart typeface when the model says nothing', () => {
+    const plain = titleOf(bars({ title: 'Quarterly' }))
+    expect(plain.bold).toBe(true)
+    expect(plain.fontFamily).toBeUndefined()
+    expect(titleOf(bars({ title: 'Quarterly', fontFamily: 'Georgia' })).fontFamily).toBe('Georgia')
   })
 })

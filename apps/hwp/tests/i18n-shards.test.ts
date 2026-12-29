@@ -20,12 +20,22 @@ describe('hwp renderer strings', () => {
     }
   })
 
+  it('keeps the before and after placeholders of saveVerifyPages in every language', () => {
+    for (const lang of LANGS) {
+      expect(strings[lang].saveVerifyPages, lang).toContain('{before}')
+      expect(strings[lang].saveVerifyPages, lang).toContain('{after}')
+      if (lang !== 'en') {
+        expect(strings[lang].saveAsHwpx, lang).not.toBe(strings.en.saveAsHwpx)
+      }
+    }
+  })
+
   it('translates rather than copies English outside English', () => {
     for (const lang of LANGS) {
       if (lang === 'en') continue
       expect(strings[lang].saveFailed, lang).not.toBe(strings.en.saveFailed)
       expect(strings[lang].aiEmptyBody, lang).not.toBe(strings.en.aiEmptyBody)
-      expect(strings[lang].aiRevertRefused, lang).not.toBe(strings.en.aiRevertRefused)
+      expect(strings[lang].aiUnfinishedNote, lang).not.toBe(strings.en.aiUnfinishedNote)
       expect(strings[lang].checkTitle, lang).not.toBe(strings.en.checkTitle)
     }
   })
@@ -56,7 +66,6 @@ describe('hwp renderer strings', () => {
       aiTableRowsRemoved: ['{count}'],
       aiTableColsRemoved: ['{count}'],
       aiFmtOff: ['{name}'],
-      aiChangesTitle: ['{count}'],
       aiWorkedSteps: ['{n}'],
       checkMorePlaces: ['{count}'],
       checkReplaceWith: ['{font}'],

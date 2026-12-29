@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
-import { closeSync, openSync, readFileSync, writeFileSync, writeSync } from 'node:fs'
-import { copyFile, mkdir, mkdtemp, rename, rm, stat, unlink } from 'node:fs/promises'
+import { closeSync, constants, openSync, readFileSync, writeFileSync, writeSync } from 'node:fs'
+import { copyFile, mkdir, mkdtemp, open, rename, rm, stat, unlink } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { basename, dirname, extname, join } from 'node:path'
 
@@ -23,6 +23,7 @@ import type {
   SheetNoteState,
   SheetProtectedRangesState,
   SheetProtectionState,
+  SheetRangeStyle,
   SheetTabColorState,
   SheetPivotAddition,
   SheetSparklineAddition,
@@ -32,6 +33,7 @@ import type {
   SheetVisualAddition,
   SheetFormulaValues,
   SheetCellImageAddition,
+  ExternalLinkOps,
 } from './xlsx-gateway'
 import { planCellEditsToXlsx, syncFileBestEffort } from './xlsx-gateway'
 import { normalizeOoxmlPartPrefix } from './xlsx-namespace'
@@ -86,6 +88,7 @@ export interface StreamingSaveRequest {
   readonly targetPath: string
   readonly edits: readonly CellEdit[]
   readonly bulkConstantFills?: readonly BulkConstantFill[] | undefined
+  readonly rangeStyles?: readonly SheetRangeStyle[] | undefined
   readonly structuralOps?: readonly SheetStructuralOps[] | undefined
   readonly chartEdits?: readonly WorkbookChartEdit[] | undefined
   readonly sheetPlan?: SheetEditPlan | undefined
@@ -109,6 +112,8 @@ export interface StreamingSaveRequest {
   readonly sparklineAdditions?: readonly SheetSparklineAddition[] | undefined
   /// Recalculated formula-cell values written into <v>
   readonly formulaValues?: readonly SheetFormulaValues[] | undefined
+  /// External-link breaks and source retargets, resolved on the final contents
+  readonly externalLinkOps?: ExternalLinkOps | null | undefined
   readonly themeState?: WorkbookThemeState | null | undefined
   readonly workbookProtectionState?: { readonly lockStructure: boolean } | null | undefined
   readonly protectedRangeStates?: readonly SheetProtectedRangesState[] | undefined
@@ -183,6 +188,8 @@ export async function saveWorkbookViaSidecar(
       request.tabColorStates ?? [],
       request.tableEdits ?? [],
       request.cellImageAdditions ?? [],
+      request.externalLinkOps ?? null,
+      request.rangeStyles ?? null,
     )
 
     const replacements = await writePlanContents(workDir, 'replace', plan.replaced)
@@ -380,11 +387,11 @@ const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
 /**
  * Same-directory temp + rename keeps the save atomic. Windows refuses the
  * rename with EPERM/EACCES/EBUSY while antivirus, search indexing, or cloud
- * sync briefly holds either path (user report: "EPERM: operation not permitted,
- * rename .tmp.xlsx → …") — retry with backoff, then fall back to copying the
- * finished bytes over the target in place; the temp file survives until the
- * copy lands. The in-place copy truncates the target before writing, so the
- * target is backed up first and restored if the copy dies halfway (the caller
+ * sync briefly holds either path. Retry those errors with backoff. Some
+ * network mounts refuse overwrite-by-rename with EEXIST. In either case,
+ * fall back to writing the finished bytes in place; the temp file survives until the
+ * write finishes. The in-place write truncates the target before writing, so
+ * the target is backed up first and restored if the write fails (the caller
  * deletes the temp on failure). A persistent lock (the workbook is open in
  * Excel) still fails: surface an actionable message instead of the raw errno,
  * keyed by a stable substring for the renderer's save-error localization table.
@@ -397,6 +404,7 @@ export async function promoteFileAtomically(temporaryPath: string, path: string)
       return
     } catch (error) {
       const code = (error as NodeJS.ErrnoException).code ?? ''
+      if (code === 'EEXIST') break
       if (!RETRYABLE_RENAME_CODES.has(code)) throw error
       if (attempt >= RENAME_RETRIES) break
       await sleep(50 * 2 ** attempt)
@@ -414,42 +422,61 @@ async function copyOverLockedTarget(temporaryPath: string, path: string): Promis
     if (error.code === 'ENOENT') return null
     throw error
   })
-  const backup = before ? join(tmpdir(), recoveredName(path, randomUUID())) : null
-  if (backup) {
-    try {
-      await copyFile(path, backup)
-    } catch (error) {
-      const code = (error as NodeJS.ErrnoException).code ?? ''
-      throw RETRYABLE_RENAME_CODES.has(code) ? lockedTargetError(path, error) : error
-    }
-  }
+  const backup = join(tmpdir(), recoveredName(path, randomUUID()))
+  let backedUp = false
+  let targetOpened = false
   try {
-    await copyFile(temporaryPath, path)
+    if (!before) {
+      await copyFile(temporaryPath, path, constants.COPYFILE_EXCL)
+      return
+    }
+    await copyFile(path, backup, constants.COPYFILE_EXCL)
+    backedUp = true
+    await overwriteExistingFile(temporaryPath, path, () => {
+      targetOpened = true
+    })
   } catch (error) {
-    if (backup && before) {
-      const after = await stat(path).catch(() => null)
-      const untouched = after?.size === before.size && after?.mtimeMs === before.mtimeMs
-      const restored =
-        untouched ||
-        (await copyFile(backup, path).then(
-          () => true,
-          () => false,
-        ))
-      if (!restored) {
+    if (targetOpened) {
+      try {
+        await overwriteExistingFile(backup, path)
+      } catch {
         // deliberately not matched by the renderer's localization table so
         // the surviving path reaches the user verbatim
+        backedUp = false
         const survivor = await preserveBackup(backup, path)
         throw new Error(
           `The save target ${path} could not be restored after a failed save; the previous workbook contents were preserved at: ${survivor}`,
           { cause: error },
         )
       }
-      await unlink(backup).catch(() => {})
     }
     const code = (error as NodeJS.ErrnoException).code ?? ''
     throw RETRYABLE_RENAME_CODES.has(code) ? lockedTargetError(path, error) : error
+  } finally {
+    if (backedUp) await unlink(backup).catch(() => {})
   }
-  if (backup) await unlink(backup).catch(() => {})
+}
+
+async function overwriteExistingFile(
+  source: string,
+  path: string,
+  onOpen?: () => void,
+): Promise<void> {
+  const input = await open(source, 'r')
+  try {
+    // Windows rejects O_TRUNC without O_CREAT; gvfs WebDAV may reject r+.
+    const isWindows = process.platform === 'win32'
+    const target = await open(path, isWindows ? 'r+' : constants.O_WRONLY | constants.O_TRUNC)
+    onOpen?.()
+    try {
+      if (isWindows) await target.truncate(0)
+      await target.writeFile(input.createReadStream({ autoClose: false }))
+    } finally {
+      await target.close()
+    }
+  } finally {
+    await input.close()
+  }
 }
 
 /** Openable as a workbook wherever it ends up: keeps the name and extension. */
@@ -462,7 +489,7 @@ const recoveredName = (path: string, tag: string) => {
 async function preserveBackup(backup: string, path: string): Promise<string> {
   const recovered = join(dirname(path), recoveredName(path, String(Date.now())))
   try {
-    await copyFile(backup, recovered)
+    await copyFile(backup, recovered, constants.COPYFILE_EXCL)
   } catch {
     return backup
   }

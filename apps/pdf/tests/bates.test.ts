@@ -33,6 +33,13 @@ describe('validateBates', () => {
   it('accepts the defaults', () => {
     expect(validateBates(base)).toBeNull()
   })
+  it('rejects non-finite font sizes', () => {
+    // NaN makes both range comparisons false, so it used to validate and then
+    // reach the insert writer as a NaN font size and NaN origin
+    expect(validateBates({ ...base, fontSize: NaN })).toBe('batesErrFontSize')
+    expect(validateBates({ ...base, fontSize: Infinity })).toBe('batesErrFontSize')
+    expect(validateBates({ ...base, fontSize: -Infinity })).toBe('batesErrFontSize')
+  })
   it('rejects a fractional or negative start, bad digits, bad range', () => {
     expect(validateBates({ ...base, start: -1 })).toBe('batesErrStart')
     expect(validateBates({ ...base, start: 1.5 })).toBe('batesErrStart')
@@ -94,5 +101,13 @@ describe('buildBatesInserts', () => {
     const inserts = buildBatesInserts([rotated], base, measure)
     expect(inserts[0]!.rotate).toBe(90)
     expect(inserts[0]!.origin).toEqual([567, 814])
+  })
+
+  it('scales the display corner by /UserUnit, as every other insert does', () => {
+    // a page with /UserUnit 2 lays out at 2x: the display corner is halved
+    // back into raw PDF units before it lands in the file
+    const inserts = buildBatesInserts([{ ...A4, userUnit: 2 }], base, measure)
+    const [plain] = buildBatesInserts([A4], base, measure)
+    expect(inserts[0]!.origin).toEqual(plain!.origin.map((v) => v / 2))
   })
 })

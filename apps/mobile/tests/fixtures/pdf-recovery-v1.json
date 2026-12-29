@@ -1,0 +1,664 @@
+{
+  "edits": {
+    "markups": [
+      {
+        "id": "m2",
+        "pageIndex": 1,
+        "type": "highlight",
+        "color": [0, 0.5, 1],
+        "quads": [[40, 420, 200, 420, 40, 398, 200, 398.125]]
+      },
+      {
+        "id": "m3",
+        "pageIndex": 2,
+        "type": "highlight",
+        "color": [1, 0.87, 0.35],
+        "quads": [[40, 420, 200, 420, 40, 398, 200, 398.125]]
+      }
+    ],
+    "annotDeletes": [
+      {
+        "id": "n1",
+        "annot": { "pageIndex": 1, "objNum": 11, "type": "ink", "rect": [11, 50, 71.25, 80.5] }
+      },
+      {
+        "id": "n2",
+        "annot": {
+          "pageIndex": 1,
+          "objNum": 12,
+          "type": "note",
+          "rect": [12, 50, 72.25, 80.5],
+          "color": null,
+          "author": "Kim",
+          "contents": "as in the file",
+          "timeMs": null,
+          "inReplyTo": null
+        }
+      },
+      {
+        "id": "n3",
+        "annot": { "pageIndex": 1, "objNum": 13, "type": "ink", "rect": [13, 50, 73.25, 80.5] },
+        "replaceKey": "n3"
+      },
+      {
+        "id": "n4",
+        "annot": { "pageIndex": 1, "objNum": 14, "type": "ink", "rect": [14, 50, 74.25, 80.5] }
+      }
+    ],
+    "noteEdits": [
+      {
+        "id": "n8",
+        "annot": {
+          "pageIndex": 1,
+          "objNum": 17,
+          "type": "note",
+          "rect": [17, 50, 77.25, 80.5],
+          "color": null,
+          "author": "Kim",
+          "contents": "as in the file",
+          "timeMs": null,
+          "inReplyTo": null
+        },
+        "contents": "changed"
+      }
+    ],
+    "drawings": [
+      {
+        "id": "n3-0",
+        "input": {
+          "kind": "ink",
+          "tool": "fountain",
+          "pageIndex": 1,
+          "color": [0.1, 0.2, 0.3333333333333333],
+          "width": 1.7,
+          "paths": [
+            [
+              60.120210140686844, 98.5857250048565, 60.46323296573701, 99.06622339876627,
+              60.686826667818075, 100.4052316935189, 60.89188535781315, 101.37167183807195,
+              61.1963441512386, 101.07700322049044, 61.62675016692396, 99.79214280884484,
+              62.0938552283884, 98.69838534016475, 62.4746702257081, 98.80132638703364,
+              62.72554073598692, 100.00632242569722, 62.92228269844438, 101.20550565533213,
+              63.19047758954038, 101.29635254492885, 63.5900133926666, 100.19533888315405,
+              64.06002386240381, 98.91473155305883, 64.47484866986117, 98.63191502810945,
+              64.75956492954626, 99.60690951706914, 64.95887095476213, 100.94330958320583,
+              65.19599083449339, 101.4124351688381, 65.55938277427072, 100.58297437401913,
+              66.02141102995185, 99.21752962825104, 66.46375408343728, 98.57148453372194,
+              66.78618890074326, 99.23880997095229, 66.99873552724422, 100.60597001048143,
+              67.21244470416545, 101.41600401694782, 67.53729832923716, 100.92417046046948
+            ]
+          ],
+          "widths": [
+            [
+              1, 1.2804903282692988, 1.3030991422752272, 1.0470400026866225, 0.7477325015640239,
+              0.6803585751122871, 0.9068615006003581, 1.218995532906263, 1.3297860822077938,
+              1.1373728284139188, 0.8186596297035434, 0.6666699311497655, 0.8211423606665217,
+              1.1400556789422136, 1.3302024518982902, 1.2167626133857057, 0.9040322277783116,
+              0.6795341693734811, 0.7496709177427746, 1.0499590698876509, 1.3043150835758759,
+              1.278885212845352, 0.9970495635698654, 0.7179265319416097
+            ]
+          ],
+          "outlines": [
+            [
+              60.220210140686845, 98.4857250048565, 60.56323296573701, 98.96622339876627,
+              60.786826667818076, 100.3052316935189, 60.99188535781315, 101.27167183807195,
+              61.2963441512386, 100.97700322049045, 61.72675016692396, 99.69214280884485,
+              62.1938552283884, 98.59838534016475, 62.574670225708104, 98.70132638703365,
+              62.82554073598692, 99.90632242569723, 63.02228269844438, 101.10550565533214,
+              63.29047758954038, 101.19635254492886, 63.6900133926666, 100.09533888315406,
+              64.1600238624038, 98.81473155305883, 64.57484866986117, 98.53191502810945,
+              64.85956492954625, 99.50690951706915, 65.05887095476213, 100.84330958320584,
+              65.29599083449338, 101.3124351688381, 65.65938277427071, 100.48297437401914,
+              66.12141102995184, 99.11752962825105, 66.56375408343727, 98.47148453372195,
+              66.88618890074325, 99.1388099709523, 67.09873552724422, 100.50597001048143,
+              67.31244470416544, 101.31600401694783, 67.63729832923715, 100.82417046046949
+            ]
+          ],
+          "replaces": "n3"
+        }
+      },
+      {
+        "id": "n3-1",
+        "input": {
+          "kind": "ink",
+          "tool": "fountain",
+          "pageIndex": 1,
+          "color": [0.1, 0.2, 0.3333333333333333],
+          "width": 1.7,
+          "paths": [
+            [
+              80.12989963240366, 121.37167183807195, 80.35349333448474, 121.07700322049044,
+              80.55855202447982, 119.79214280884484, 80.86301081790526, 118.69838534016475,
+              81.29341683359063, 118.80132638703364, 81.76052189505506, 120.00632242569722,
+              82.14133689237477, 121.20550565533213, 82.39220740265358, 121.29635254492885,
+              82.58894936511105, 120.19533888315405, 82.85714425620704, 118.91473155305883,
+              83.25668005933326, 118.63191502810945, 83.72669052907048, 119.60690951706914,
+              84.14151533652785, 120.94330958320583, 84.42623159621292, 121.4124351688381,
+              84.6255376214288, 120.58297437401913, 84.86265750116006, 119.21752962825104,
+              85.22604944093737, 118.57148453372194, 85.68807769661852, 119.23880997095229,
+              86.13042075010395, 120.60597001048143, 86.45285556740991, 121.41600401694782,
+              86.6654021939109, 120.92417046046948, 86.87911137083212, 119.58265884466594,
+              87.20396499590382, 118.62484876240919, 87.64775927379556, 118.93134638615857
+            ]
+          ],
+          "widths": [
+            [
+              1, 1.2804903282692988, 1.3030991422752272, 1.0470400026866225, 0.7477325015640239,
+              0.6803585751122871, 0.9068615006003581, 1.218995532906263, 1.3297860822077938,
+              1.1373728284139188, 0.8186596297035434, 0.6666699311497655, 0.8211423606665217,
+              1.1400556789422136, 1.3302024518982902, 1.2167626133857057, 0.9040322277783116,
+              0.6795341693734811, 0.7496709177427746, 1.0499590698876509, 1.3043150835758759,
+              1.278885212845352, 0.9970495635698654, 0.7179265319416097
+            ]
+          ],
+          "outlines": [
+            [
+              80.22989963240366, 121.27167183807195, 80.45349333448473, 120.97700322049045,
+              80.65855202447982, 119.69214280884485, 80.96301081790526, 118.59838534016475,
+              81.39341683359062, 118.70132638703365, 81.86052189505506, 119.90632242569723,
+              82.24133689237476, 121.10550565533214, 82.49220740265358, 121.19635254492886,
+              82.68894936511104, 120.09533888315406, 82.95714425620703, 118.81473155305883,
+              83.35668005933326, 118.53191502810945, 83.82669052907048, 119.50690951706915,
+              84.24151533652784, 120.84330958320584, 84.52623159621291, 121.3124351688381,
+              84.7255376214288, 120.48297437401914, 84.96265750116005, 119.11752962825105,
+              85.32604944093737, 118.47148453372195, 85.78807769661852, 119.1388099709523,
+              86.23042075010395, 120.50597001048143, 86.5528555674099, 121.31600401694783,
+              86.76540219391089, 120.82417046046949, 86.97911137083211, 119.48265884466595,
+              87.30396499590381, 118.52484876240919, 87.74775927379555, 118.83134638615857
+            ]
+          ],
+          "replaces": "n3"
+        }
+      },
+      {
+        "id": "ink0",
+        "input": {
+          "kind": "ink",
+          "tool": "fountain",
+          "pageIndex": 0,
+          "color": [0.1, 0.2, 0.3333333333333333],
+          "width": 1.7,
+          "paths": [
+            [
+              40, 81.42857142857143, 40.45354347402018, 80.77186043695448, 40.796566299070335,
+              79.40550451921837, 41.02016000115141, 78.5857250048565, 41.22521869114649,
+              79.06622339876627, 41.52967748457193, 80.4052316935189, 41.9600835002573,
+              81.37167183807195, 42.427188561721735, 81.07700322049044, 42.80800355904143,
+              79.79214280884484, 43.058874069320254, 78.69838534016475, 43.25561603177771,
+              78.80132638703364, 43.52381092287371, 80.00632242569722, 43.923346725999934,
+              81.20550565533213, 44.39335719573714, 81.29635254492885, 44.8081820031945,
+              80.19533888315405, 45.09289826287959, 78.91473155305883, 45.29220428809547,
+              78.63191502810945, 45.52932416782673, 79.60690951706914, 45.892716107604045,
+              80.94330958320583, 46.354744363285185, 81.4124351688381, 46.79708741677061,
+              80.58297437401913, 47.11952223407658, 79.21752962825104, 47.332068860577564,
+              78.57148453372194, 47.545778037498785, 79.23880997095229
+            ]
+          ],
+          "widths": [
+            [
+              1, 1.2804903282692988, 1.3030991422752272, 1.0470400026866225, 0.7477325015640239,
+              0.6803585751122871, 0.9068615006003581, 1.218995532906263, 1.3297860822077938,
+              1.1373728284139188, 0.8186596297035434, 0.6666699311497655, 0.8211423606665217,
+              1.1400556789422136, 1.3302024518982902, 1.2167626133857057, 0.9040322277783116,
+              0.6795341693734811, 0.7496709177427746, 1.0499590698876509, 1.3043150835758759,
+              1.278885212845352, 0.9970495635698654, 0.7179265319416097
+            ]
+          ],
+          "outlines": [
+            [
+              40.1, 81.32857142857144, 40.55354347402018, 80.67186043695449, 40.89656629907034,
+              79.30550451921837, 41.12016000115141, 78.4857250048565, 41.32521869114649,
+              78.96622339876627, 41.62967748457193, 80.3052316935189, 42.0600835002573,
+              81.27167183807195, 42.52718856172174, 80.97700322049045, 42.90800355904143,
+              79.69214280884485, 43.158874069320255, 78.59838534016475, 43.355616031777714,
+              78.70132638703365, 43.62381092287371, 79.90632242569723, 44.023346725999936,
+              81.10550565533214, 44.49335719573714, 81.19635254492886, 44.908182003194504,
+              80.09533888315406, 45.19289826287959, 78.81473155305883, 45.39220428809547,
+              78.53191502810945, 45.62932416782673, 79.50690951706915, 45.992716107604046,
+              80.84330958320584, 46.45474436328519, 81.3124351688381, 46.89708741677061,
+              80.48297437401914, 47.21952223407658, 79.11752962825105, 47.432068860577566,
+              78.47148453372195, 47.645778037498786, 79.1388099709523
+            ]
+          ]
+        }
+      },
+      {
+        "id": "ink1",
+        "input": {
+          "kind": "ink",
+          "tool": "fountain",
+          "pageIndex": 0,
+          "color": [0.1, 0.2, 0.3333333333333333],
+          "width": 1.7,
+          "paths": [
+            [
+              40.058874069320254, 259.58265884466596, 40.25561603177771, 258.6248487624092,
+              40.52381092287371, 258.93134638615857, 40.923346725999934, 260.2203592141251,
+              41.39335719573714, 261.30677479686364, 41.8081820031945, 261.1917476578664,
+              42.09289826287959, 259.9810332182528, 42.29220428809547, 258.7877567503077,
+              42.52932416782673, 258.7090111355836, 42.892716107604045, 259.81719472910373,
+              43.354744363285185, 261.0934486456362, 43.79708741677061, 261.3643909200676,
+              44.11952223407658, 260.3809184747999, 44.332068860577564, 259.04723134049675,
+              44.545778037498785, 258.5895153178231, 44.87063166257048, 259.4285924071595,
+              45.31442594046222, 260.79301900217234, 45.77560358816375, 261.4283475837824,
+              46.13662513262921, 260.7504599840253, 46.37203416023446, 259.3826029358789,
+              46.57186182606481, 258.58237790121296, 46.85885262512959, 259.08550808647254,
+              47.27561366971575, 260.42941791963375, 47.74544190684405, 261.37852289784587
+            ]
+          ],
+          "widths": [
+            [
+              1, 1.2804903282692988, 1.3030991422752272, 1.0470400026866225, 0.7477325015640239,
+              0.6803585751122871, 0.9068615006003581, 1.218995532906263, 1.3297860822077938,
+              1.1373728284139188, 0.8186596297035434, 0.6666699311497655, 0.8211423606665217,
+              1.1400556789422136, 1.3302024518982902, 1.2167626133857057, 0.9040322277783116,
+              0.6795341693734811, 0.7496709177427746, 1.0499590698876509, 1.3043150835758759,
+              1.278885212845352, 0.9970495635698654, 0.7179265319416097
+            ]
+          ],
+          "outlines": [
+            [
+              40.158874069320255, 259.48265884466593, 40.355616031777714, 258.5248487624092,
+              40.62381092287371, 258.83134638615854, 41.023346725999936, 260.1203592141251,
+              41.49335719573714, 261.2067747968636, 41.908182003194504, 261.0917476578664,
+              42.19289826287959, 259.88103321825275, 42.39220428809547, 258.6877567503077,
+              42.62932416782673, 258.60901113558356, 42.992716107604046, 259.7171947291037,
+              43.45474436328519, 260.9934486456362, 43.89708741677061, 261.26439092006757,
+              44.21952223407658, 260.2809184747999, 44.432068860577566, 258.9472313404967,
+              44.645778037498786, 258.4895153178231, 44.97063166257048, 259.3285924071595,
+              45.41442594046222, 260.6930190021723, 45.87560358816375, 261.3283475837824,
+              46.236625132629214, 260.6504599840253, 46.472034160234465, 259.28260293587886,
+              46.67186182606481, 258.48237790121294, 46.958852625129595, 258.9855080864725,
+              47.375613669715754, 260.3294179196337, 47.84544190684405, 261.27852289784585
+            ]
+          ]
+        }
+      },
+      {
+        "id": "ink2",
+        "input": {
+          "kind": "ink",
+          "tool": "fountain",
+          "pageIndex": 0,
+          "color": [0.1, 0.2, 0.3333333333333333],
+          "width": 1.7,
+          "paths": [
+            [
+              39.892716107604045, 98.81527166733835, 40.354744363285185, 100.0316096518028,
+              40.79708741677061, 101.21888586817512, 41.11952223407658, 101.28552403852741,
+              41.332068860577564, 100.17025733635546, 41.545778037498785, 98.89845682432022,
+              41.87063166257048, 98.63941002797834, 42.31442594046222, 99.63128337723104,
+              42.77560358816375, 100.96215308903369, 43.13662513262921, 101.40842368797507,
+              43.37203416023446, 100.55979604347078, 43.57186182606481, 99.19649449823119,
+              43.85885262512959, 98.57193220576235, 44.27561366971575, 99.26032885744357,
+              44.74544190684405, 100.62877574642292, 45.14284455144389, 101.41912911388896,
+              45.40891657420762, 100.90474171869471, 45.6054977138815, 99.55853895976276,
+              45.85831730665098, 98.61821344532302, 46.24139931428233, 98.94829611681811,
+              46.70900503505372, 100.24531048832968, 47.13768505518344, 101.31678752817821,
+              47.43977807054467, 101.17761618729651, 47.64400628540885, 99.95574995466968
+            ]
+          ],
+          "widths": [
+            [
+              1, 1.2804903282692988, 1.3030991422752272, 1.0470400026866225, 0.7477325015640239,
+              0.6803585751122871, 0.9068615006003581, 1.218995532906263, 1.3297860822077938,
+              1.1373728284139188, 0.8186596297035434, 0.6666699311497655, 0.8211423606665217,
+              1.1400556789422136, 1.3302024518982902, 1.2167626133857057, 0.9040322277783116,
+              0.6795341693734811, 0.7496709177427746, 1.0499590698876509, 1.3043150835758759,
+              1.278885212845352, 0.9970495635698654, 0.7179265319416097
+            ]
+          ],
+          "outlines": [
+            [
+              39.992716107604046, 98.71527166733836, 40.45474436328519, 99.9316096518028,
+              40.89708741677061, 101.11888586817513, 41.21952223407658, 101.18552403852742,
+              41.432068860577566, 100.07025733635547, 41.645778037498786, 98.79845682432023,
+              41.97063166257048, 98.53941002797835, 42.41442594046222, 99.53128337723105,
+              42.87560358816375, 100.8621530890337, 43.236625132629214, 101.30842368797508,
+              43.472034160234465, 100.45979604347079, 43.67186182606481, 99.0964944982312,
+              43.958852625129595, 98.47193220576236, 44.375613669715754, 99.16032885744357,
+              44.84544190684405, 100.52877574642292, 45.242844551443895, 101.31912911388896,
+              45.508916574207625, 100.80474171869471, 45.7054977138815, 99.45853895976276,
+              45.95831730665098, 98.51821344532303, 46.341399314282334, 98.84829611681812,
+              46.80900503505372, 100.14531048832968, 47.23768505518344, 101.21678752817822,
+              47.53977807054467, 101.07761618729651, 47.74400628540885, 99.85574995466969
+            ]
+          ]
+        }
+      },
+      {
+        "id": "ink3",
+        "input": {
+          "kind": "ink",
+          "tool": "fountain",
+          "pageIndex": 0,
+          "color": [0.1, 0.2, 0.3333333333333333],
+          "width": 1.7,
+          "paths": [
+            [
+              43.43662513262921, 280.40955140288804, 43.67203416023446, 280.6566824255465,
+              43.87186182606481, 279.6564858828191, 44.15885262512959, 278.3285378634467,
+              44.57561366971575, 277.8937476522942, 45.04544190684405, 278.75185936435753,
+              45.44284455144389, 280.11392904895047, 45.70891657420762, 280.7276761195645,
+              45.905497713881495, 280.0288243499167, 46.15831730665098, 278.6598948341012,
+              46.54139931428233, 277.87947505581684, 47.00900503505372, 278.40507936012807,
+              47.43768505518344, 279.7534695735996, 47.739778070544666, 280.6849419523857,
+              47.94400628540885, 280.3431050871355, 48.16906835029776, 279.0422422152985,
+              48.51450837010068, 277.9783606620051, 48.96919551311029, 278.1295882210122,
+              49.42155764636201, 279.3568869719902, 49.762160240140304, 280.5318841032681,
+              49.98431996991598, 280.57429267112593, 50.19024933409661, 279.4451224338523,
+              50.49708295436769, 278.18252730016127, 50.92918454470896, 277.94733141321257
+            ]
+          ],
+          "widths": [
+            [
+              1, 1.2804903282692988, 1.3030991422752272, 1.0470400026866225, 0.7477325015640239,
+              0.6803585751122871, 0.9068615006003581, 1.218995532906263, 1.3297860822077938,
+              1.1373728284139188, 0.8186596297035434, 0.6666699311497655, 0.8211423606665217,
+              1.1400556789422136, 1.3302024518982902, 1.2167626133857057, 0.9040322277783116,
+              0.6795341693734811, 0.7496709177427746, 1.0499590698876509, 1.3043150835758759,
+              1.278885212845352, 0.9970495635698654, 0.7179265319416097
+            ]
+          ],
+          "outlines": [
+            [
+              43.53662513262921, 280.309551402888, 43.77203416023446, 280.55668242554646,
+              43.97186182606481, 279.55648588281906, 44.25885262512959, 278.22853786344666,
+              44.67561366971575, 277.7937476522942, 45.14544190684405, 278.6518593643575,
+              45.54284455144389, 280.01392904895044, 45.80891657420762, 280.62767611956446,
+              46.005497713881496, 279.9288243499167, 46.25831730665098, 278.55989483410116,
+              46.64139931428233, 277.7794750558168, 47.10900503505372, 278.30507936012805,
+              47.53768505518344, 279.6534695735996, 47.83977807054467, 280.5849419523857,
+              48.04400628540885, 280.24310508713546, 48.269068350297765, 278.94224221529845,
+              48.61450837010068, 277.8783606620051, 49.069195513110294, 278.0295882210122,
+              49.52155764636201, 279.2568869719902, 49.862160240140305, 280.4318841032681,
+              50.08431996991598, 280.4742926711259, 50.290249334096615, 279.3451224338523,
+              50.59708295436769, 278.08252730016125, 51.02918454470896, 277.84733141321254
+            ]
+          ]
+        }
+      },
+      {
+        "id": "sung",
+        "input": {
+          "kind": "ink",
+          "tool": "fountain",
+          "pageIndex": 0,
+          "color": [0.1, 0.2, 0.3333333333333333],
+          "width": 1.7,
+          "paths": [
+            [
+              139.86301081790526, 178.91473155305883, 140.29341683359064, 178.63191502810946,
+              140.76052189505506, 179.60690951706914, 141.14133689237477, 180.94330958320583,
+              141.39220740265358, 181.4124351688381, 141.58894936511103, 180.58297437401913,
+              141.85714425620705, 179.21752962825104, 142.2566800593333, 178.57148453372196,
+              142.72669052907045, 179.2388099709523, 143.14151533652785, 180.60597001048143,
+              143.42623159621294, 181.41600401694782, 143.6255376214288, 180.9241704604695,
+              143.86265750116007, 179.58265884466596, 144.2260494409374, 178.6248487624092,
+              144.6880776966185, 178.93134638615857, 145.13042075010395, 180.22035921412512,
+              145.45285556740993, 181.3067747968636, 145.6654021939109, 181.19174765786644,
+              145.8791113708321, 179.98103321825278, 146.20396499590382, 178.7877567503077,
+              146.64775927379554, 178.70901113558355, 147.10893692149708, 179.8171947291037,
+              147.46995846596255, 181.09344864563622, 147.7053674935678, 181.36439092006756
+            ]
+          ],
+          "widths": [
+            [
+              1, 1.2804903282692988, 1.3030991422752272, 1.0470400026866225, 0.7477325015640239,
+              0.6803585751122871, 0.9068615006003581, 1.218995532906263, 1.3297860822077938,
+              1.1373728284139188, 0.8186596297035434, 0.6666699311497655, 0.8211423606665217,
+              1.1400556789422136, 1.3302024518982902, 1.2167626133857057, 0.9040322277783116,
+              0.6795341693734811, 0.7496709177427746, 1.0499590698876509, 1.3043150835758759,
+              1.278885212845352, 0.9970495635698654, 0.7179265319416097
+            ]
+          ],
+          "outlines": [
+            [
+              139.96301081790526, 178.81473155305883, 140.39341683359063, 178.53191502810947,
+              140.86052189505506, 179.50690951706915, 141.24133689237476, 180.84330958320584,
+              141.49220740265358, 181.3124351688381, 141.68894936511103, 180.48297437401914,
+              141.95714425620704, 179.11752962825105, 142.35668005933329, 178.47148453372196,
+              142.82669052907045, 179.1388099709523, 143.24151533652784, 180.50597001048143,
+              143.52623159621294, 181.31600401694783, 143.7255376214288, 180.8241704604695,
+              143.96265750116007, 179.48265884466596, 144.3260494409374, 178.5248487624092,
+              144.7880776966185, 178.83134638615857, 145.23042075010395, 180.12035921412513,
+              145.55285556740992, 181.2067747968636, 145.7654021939109, 181.09174765786645,
+              145.9791113708321, 179.88103321825278, 146.3039649959038, 178.6877567503077,
+              146.74775927379554, 178.60901113558356, 147.20893692149707, 179.7171947291037,
+              147.56995846596254, 180.99344864563622, 147.8053674935678, 181.26439092006757
+            ]
+          ],
+          "recording": "rec1",
+          "times": [1234.5]
+        }
+      },
+      {
+        "id": "pic",
+        "input": {
+          "kind": "picture",
+          "pageIndex": 2,
+          "box": [120, 50, 180.25, 80.5],
+          "angle": -3,
+          "image": "ByZFZIOiweD/Hj1ce5q52PcWNVRzkrHQ7w4tTGuKqcjoByZFZIOiweD/Hj1ce5q52PcWNVRzkrHQ7w4tTGuKqcnoByZFZIOiweD/Hj1ce5q52PcWNVRzkrHQ7w4tTGuKqsnoByZFZIOiweD/Hj1ce5q52PcWNVRzkrHQ7w4tTGuLqsnoByZFZIOiweD/Hj1ce5q52PcWNVRzkrHQ7w4tTGyLqsnoByZFZIOiweD/Hj1ce5q52PcWNVRzkrHQ7w4tTWyLqsnoByZFZIOiweD/Hj1ce5q52PcWNVRzkrHQ7w4uTWyLqsnoByZFZIOiweD/Hj1ce5q52PcWNVRzkrHQ7w8uTWyLqsnoByZFZIOiweD/Hj1ce5q52PcWNVRzkrHQ8A8uTWyLqsnoByZFZIOiweD/Hj1ce5q52PcWNVRzkrHR8A8uTWyLqsnoByZFZIOiweD/Hj1ce5q52PcWNVRzkrLR8A8uTWyLqsnoByZFZIOiweD/Hj1ce5q52PcWNVRzk7LR8A8uTWyLqsnoByZFZIOiweD/Hj1ce5q52PcWNVR0k7LR8A8uTWyLqsnoByZFZIOiweD/Hj1ce5q52PcWNVV0k7LR8A8uTWyLqsnoByZFZIOiweD/Hj1ce5q52PcWNlV0k7LR8A8uTWyLqsnoByZFZIOiweD/Hj1ce5q52PcXNlV0k7LR8A8uTWyLqsnoByZFZIOiweD/Hj1ce5q52PgXNlV0k7LR8A8uTWyLqsnoByZFZIOiweD/Hj1ce5q52fgXNlV0k7LR8A8uTWyLqsnoByZFZIOiweD/Hj1ce5q62fgXNlV0k7LR8A8uTWyLqsnoByZFZIOiweD/Hj1ce5u62fgXNlV0k7LR8A8uTWyLqsnoByZFZIOiweD/Hj1cfJu62fgXNlV0k7LR8A8uTWyLqsnoByZFZIOiweD/Hj1dfJu62fgXNlV0k7LR8A8uTWyLqsnoByZFZIOiweD/Hj5dfJu62fgXNlV0k7LR8A8uTWyLqsnoByZFZIOiweD/Hz5dfJu62fgXNlV0k7LR8A8uTWyLqsnoByZFZIOiweAAHz5dfJu62fgXNlV0k7LR8A8uTWyLqsnoByZFZIOiweEAHz5dfJu62fgXNlV0k7LR8A8uTWyLqsnoByZFZIOiwuEAHz5dfJu62fgXNlV0k7LR8A8uTWyLqsnoByZFZIOjwuEA",
+          "format": "png"
+        }
+      },
+      {
+        "id": "free",
+        "input": {
+          "kind": "freetext",
+          "pageIndex": 3,
+          "rect": [54.875, 35.125, 85.375, 95.375],
+          "text": "바뀐 글",
+          "fontSize": 14,
+          "color": [0, 0, 0],
+          "bold": true,
+          "font": "arial"
+        }
+      },
+      {
+        "id": "tape",
+        "input": {
+          "kind": "tape",
+          "pageIndex": 0,
+          "rect": [33, 50, 93.25, 80.5],
+          "color": [1, 1, 0]
+        }
+      },
+      {
+        "id": "memo",
+        "input": {
+          "kind": "note",
+          "pageIndex": 0,
+          "at": [10, 20],
+          "color": [1, 0, 0],
+          "contents": "yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy",
+          "localId": "memo"
+        }
+      }
+    ],
+    "textEdits": [
+      {
+        "id": "t1",
+        "input": {
+          "pageIndex": 3,
+          "rect": [9, 50, 69.25, 80.5],
+          "oldText": "old",
+          "newText": "새 글"
+        },
+        "cover": [8, 50, 68.25, 80.5],
+        "moveBy": [0, -1.5],
+        "baseInk": "#123456",
+        "paper": "rgb(1, 2, 3)",
+        "replaced": { "spans": [], "newText": "새 글" }
+      }
+    ],
+    "textInserts": [
+      {
+        "id": "i1",
+        "input": {
+          "pageIndex": 3,
+          "origin": [1, 2],
+          "text": "in it",
+          "fontSize": 11,
+          "color": [0, 0, 0]
+        }
+      }
+    ],
+    "imageEdits": [
+      {
+        "id": "e1",
+        "input": {
+          "kind": "insertImage",
+          "pageIndex": 4,
+          "rect": [2, 50, 62.25, 80.5],
+          "image": "I0JhgJ++3fwbOll4l7bV9BMyUXCPrs3sCypJaIemxeQEI0JhgJ++3fwbOll4l7bV9BMyUXCPrs3sCypJaIemxeUEI0JhgJ++3fwbOll4l7bV9BMyUXCPrs3sCypJaIemxuUEI0JhgJ++3fwbOll4l7bV9BMyUXCPrs3sCypJaIenxuUEI0JhgJ++3fwbOll4l7bV9BMyUXCPrs3sCypJaIinxuUEI0JhgJ++3fwbOll4l7bV9BMyUXCPrs3sCypJaYinxuUEI0JhgJ++3fwbOll4l7bV9BMyUXCPrs3sCypKaYinxuUEI0JhgJ++3fwbOll4l7bV9BMyUXCPrs3sCytKaYinxuUEI0JhgJ++3fwbOll4l7bV9BMyUXCPrs3sDCtKaYinxuUEI0JhgJ++3fwbOll4l7bV9BMyUXCPrs3tDCtKaYinxuUEI0JhgJ++3fwbOll4l7bV9BMyUXCPrs7tDCtKaYinxuUEI0JhgJ++3fwbOll4l7bV9BMyUXCPr87tDCtKaYinxuUEI0JhgJ++3fwbOll4l7bV9BMyUXCQr87tDCtKaYinxuUEI0JhgJ++3fwbOll4l7bV9BMyUXGQr87tDCtKaYinxuUEI0JhgJ++3fwbOll4l7bV9BMyUnGQr87tDCtKaYinxuUEI0JhgJ++3fwbOll4l7bV9BMzUnGQr87tDCtKaYinxuUEI0JhgJ++3fwbOll4l7bV9BQzUnGQr87tDCtKaYinxuUEI0JhgJ++3fwbOll4l7bV9RQzUnGQr87tDCtKaYinxuUEI0JhgJ++3fwbOll4l7bW9RQzUnGQr87tDCtKaYinxuUEI0JhgJ++3fwbOll4l7fW9RQzUnGQr87tDCtKaYinxuUEI0JhgJ++3fwbOll4mLfW9RQzUnGQr87tDCtKaYinxuUEI0JhgJ++3fwbOll5mLfW9RQzUnGQr87tDCtKaYinxuUEI0JhgJ++3fwbOlp5mLfW9RQzUnGQr87tDCtKaYinxuUEI0JhgJ++3fwbO1p5mLfW9RQzUnGQr87tDCtKaYinxuUEI0JhgJ++3fwcO1p5mLfW9RQzUnGQr87tDCtKaYinxuUEI0JhgJ++3f0cO1p5mLfW9RQzUnGQr87tDCtKaYinxuUEI0JhgJ++3v0cO1p5mLfW9RQzUnGQr87tDCtKaYinxuUEI0JhgJ+/3v0c"
+        },
+        "staticFill": {
+          "id": "fill1",
+          "kind": "check",
+          "pageIndex": 4,
+          "rect": [2, 50, 62.25, 80.5]
+        }
+      },
+      {
+        "id": "e2",
+        "input": {
+          "kind": "replaceImage",
+          "pageIndex": 4,
+          "oldRect": [5, 50, 65.25, 80.5],
+          "rect": [7, 50, 67.25, 80.5],
+          "image": "FTRTcpGwz+4NLEtqiajH5gUkQ2KBoL/e/Rw7WnmYt9b2FTRTcpGwz+4NLEtqiajH5gUkQ2KBoL/e/Rw7WnmYt9f2FTRTcpGwz+4NLEtqiajH5gUkQ2KBoL/e/Rw7WnmYuNf2FTRTcpGwz+4NLEtqiajH5gUkQ2KBoL/e/Rw7WnmZuNf2FTRTcpGwz+4NLEtqiajH5gUkQ2KBoL/e/Rw7WnqZuNf2FTRTcpGwz+4NLEtqiajH5gUkQ2KBoL/e/Rw7W3qZuNf2FTRTcpGwz+4NLEtqiajH5gUkQ2KBoL/e/Rw8W3qZuNf2FTRTcpGwz+4NLEtqiajH5gUkQ2KBoL/e/R08W3qZuNf2FTRTcpGwz+4NLEtqiajH5gUkQ2KBoL/e/h08W3qZuNf2FTRTcpGwz+4NLEtqiajH5gUkQ2KBoL/f/h08W3qZuNf2FTRTcpGwz+4NLEtqiajH5gUkQ2KBoMDf/h08W3qZuNf2FTRTcpGwz+4NLEtqiajH5gUkQ2KBocDf/h08W3qZuNf2FTRTcpGwz+4NLEtqiajH5gUkQ2KCocDf/h08W3qZuNf2FTRTcpGwz+4NLEtqiajH5gUkQ2OCocDf/h08W3qZuNf2FTRTcpGwz+4NLEtqiajH5gUkRGOCocDf/h08W3qZuNf2FTRTcpGwz+4NLEtqiajH5gUlRGOCocDf/h08W3qZuNf2FTRTcpGwz+4NLEtqiajH5gYlRGOCocDf/h08W3qZuNf2FTRTcpGwz+4NLEtqiajH5wYlRGOCocDf/h08W3qZuNf2FTRTcpGwz+4NLEtqiajI5wYlRGOCocDf/h08W3qZuNf2FTRTcpGwz+4NLEtqianI5wYlRGOCocDf/h08W3qZuNf2FTRTcpGwz+4NLEtqiqnI5wYlRGOCocDf/h08W3qZuNf2FTRTcpGwz+4NLEtriqnI5wYlRGOCocDf/h08W3qZuNf2FTRTcpGwz+4NLExriqnI5wYlRGOCocDf/h08W3qZuNf2FTRTcpGwz+4NLUxriqnI5wYlRGOCocDf/h08W3qZuNf2FTRTcpGwz+4OLUxriqnI5wYlRGOCocDf/h08W3qZuNf2FTRTcpGwz+8OLUxriqnI5wYlRGOCocDf/h08W3qZuNf2FTRTcpGw0O8OLUxriqnI5wYlRGOCocDf/h08W3qZuNf2FTRTcpGx0O8O",
+          "layer": "above"
+        },
+        "png": null,
+        "origAbove": true,
+        "opacityBase": "HDtaeZi31vUUM1JxkK/O7QwrSmmIp8blBCNCYYCfvt39HDtaeZi31vUUM1JxkK/O7QwrSmmIp8blBCNCYYCfvt79HDtaeZi31vUUM1JxkK/O7QwrSmmIp8blBCNCYYCfv979HDtaeZi31vUUM1JxkK/O7QwrSmmIp8blBCNCYYCgv979HDtaeZi31vUUM1JxkK/O7QwrSmmIp8blBCNCYYGgv979HDtaeZi31vUUM1JxkK/O7QwrSmmIp8blBCNCYoGgv979HDtaeZi31vUUM1JxkK/O7QwrSmmIp8blBCNDYoGgv979HDtaeZi31vUUM1JxkK/O7QwrSmmIp8blBCRDYoGgv979HDtaeZi31vUUM1JxkK/O7QwrSmmIp8blBSRDYoGgv979HDtaeZi31vUUM1JxkK/O7QwrSmmIp8bmBSRDYoGgv979HDtaeZi31vUUM1JxkK/O7QwrSmmIp8fmBSRDYoGgv979HDtaeZi31vUUM1JxkK/O7QwrSmmIqMfmBSRDYoGgv979HDtaeZi31vUUM1JxkK/O7QwrSmmJqMfmBSRDYoGgv979HDtaeZi31vUUM1JxkK/O7QwrSmqJqMfmBSRDYoGgv979HDtaeZi31vUUM1JxkK/O7QwrS2qJqMfmBSRDYoGgv979HDtaeZi31vUUM1JxkK/O7QwsS2qJqMfmBSRDYoGgv979HDtaeZi31vUUM1JxkK/O7Q0sS2qJqMfmBSRDYoGgv979HDtaeZi31vUUM1JxkK/O7g0sS2qJqMfmBSRDYoGgv979HDtaeZi31vUUM1JxkK/P7g0sS2qJqMfmBSRDYoGgv979HDtaeZi31vUUM1JxkLDP7g0sS2qJqMfmBSRDYoGgv979HDtaeZi31vUUM1JxkbDP7g0sS2qJqMfmBSRDYoGgv979HDtaeZi31vUUM1JykbDP7g0sS2qJqMfmBSRDYoGgv979HDtaeZi31vUUM1NykbDP7g0sS2qJqMfmBSRDYoGgv979HDtaeZi31vUUNFNykbDP7g0sS2qJqMfmBSRDYoGgv979HDtaeZi31vUVNFNykbDP7g0sS2qJqMfmBSRDYoGgv979HDtaeZi31vYVNFNykbDP7g0sS2qJqMfmBSRDYoGgv979HDtaeZi31/YVNFNykbDP7g0sS2qJqMfmBSRDYoGgv979HDtaeZi41/YV"
+      }
+    ],
+    "stampCfg": { "wm": { "text": "DRAFT" }, "hf": null },
+    "formEdits": {
+      "map": [
+        ["이름", { "kind": "text", "name": "이름", "value": "홍길동" }],
+        ["$", { "kind": "checkbox", "name": "$", "checked": true }]
+      ]
+    },
+    "formFields": [
+      {
+        "id": "f1",
+        "input": {
+          "kind": "text",
+          "name": "aa",
+          "pageIndex": 0,
+          "rect": [1, 50, 61.25, 80.5],
+          "required": true
+        }
+      },
+      {
+        "id": "f3",
+        "input": {
+          "kind": "choice",
+          "name": "c",
+          "pageIndex": 0,
+          "rect": [1, 50, 61.25, 80.5],
+          "options": ["1", "2"]
+        }
+      }
+    ],
+    "formWidgetEdits": {
+      "map": [["40R", { "widgetId": "40R", "fieldName": "w", "required": true }]]
+    },
+    "blankPages": [
+      {
+        "id": "n9",
+        "input": {
+          "pageIndex": 12,
+          "width": 400.5,
+          "height": 500,
+          "paper": "lined",
+          "paperStyle": { "tone": "cream" }
+        }
+      }
+    ],
+    "rotations": {
+      "map": [
+        [3, 90],
+        [4, 90]
+      ]
+    },
+    "deleted": { "set": [9] },
+    "order": [12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1, 0],
+    "metadata": { "title": "T" },
+    "margins": {
+      "map": [
+        [5, { "pageIndex": 5, "side": "right", "amount": 120.5, "edge": "x2" }],
+        [6, { "pageIndex": 6, "remove": true }]
+      ]
+    },
+    "annotMoves": [
+      {
+        "id": "n5",
+        "annot": { "pageIndex": 1, "objNum": 15, "type": "ink", "rect": [15, 50, 75.25, 80.5] },
+        "dx": 0.1,
+        "dy": -2
+      }
+    ],
+    "pictureMoves": [
+      {
+        "id": "n7",
+        "annot": { "pageIndex": 2, "objNum": 21, "type": "stamp", "rect": [21, 50, 81.25, 80.5] },
+        "box": [77, 50, 137.25, 80.5],
+        "angle": 12.5
+      }
+    ],
+    "outline": [
+      {
+        "title": "1",
+        "pageIndex": 0,
+        "children": [{ "title": "1.1", "pageIndex": 1, "top": null }]
+      },
+      { "title": "2", "pageIndex": 2, "top": 300.25 }
+    ],
+    "bookmarks": {
+      "added": [{ "id": "b1", "title": "here", "pageIndex": 2, "top": null }],
+      "removed": [{ "index": 0, "title": "old" }],
+      "renamed": [{ "index": 1, "title": "was", "to": "is" }]
+    },
+    "recordings": {
+      "added": [
+        {
+          "id": "rec1",
+          "name": "강의",
+          "createdMs": 1,
+          "durationMs": 2,
+          "fileName": "sound.opus",
+          "mime": "audio/ogg",
+          "bytes": {
+            "bytes": "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8gISIjJCUmJygpKissLS4vMDEyMzQ1Njc4OTo7PD0+P0BBQkNERUZHSElKS0xNTk9QUVJTVFVWV1hZWltcXV5fYGFiY2RlZmdoaWprbG1ub3BxcnN0dXZ3eHl6e3x9fn+AgYKDhIWGh4iJiouMjY6PkJGSk5SVlpeYmZqbnJ2en6ChoqOkpaanqKmqq6ytrq+wsbKztLW2t7i5uru8vb6/wMHCw8TFxsfIycrLzM3Oz9DR0tPU1dbX2Nna29zd3t/g4eLj5OXm5+jp6uvs7e7v8PHy8/T19vf4+fr7/P3+/wABAgMEBQYHCAkKCwwNDg8QERITFBUWFxgZGhscHR4fICEiIyQlJicoKSorLC0uLzAxMjM0NTY3ODk6Ozw9Pj9AQUJDREVGR0hJSktMTU5PUFFSU1RVVldYWVpbXF1eX2BhYmNkZWZnaGlqa2xtbm9wcXJzdHV2d3h5ent8fX5/gIGCg4SFhoeIiYqLjI2Oj5CRkpOUlZaXmJmam5ydnp+goaKjpKWmp6ipqqusra6vsLGys7S1tre4ubq7vL2+v8DBwsPExcbHyMnKy8zNzs/Q0dLT1NXW19jZ2tvc3d7f4OHi4+Tl5ufo6err7O3u7/Dx8vM="
+          }
+        }
+      ],
+      "removed": ["in-the-file"],
+      "renamed": [{ "id": "other", "name": "다른" }]
+    }
+  },
+  "extras": {
+    "annotationAuthor": "Lee",
+    "savedBookmarks": [
+      { "index": 0, "title": "old", "pageIndex": 1, "top": null },
+      { "index": 1, "title": "was", "pageIndex": 4, "top": 12.5 }
+    ]
+  },
+  "times": [
+    null,
+    null,
+    { "startMs": 1000000, "endMs": 1000300 },
+    { "startMs": 1000500, "endMs": 1000800 },
+    { "startMs": 1001000, "endMs": 1001300 },
+    null,
+    { "startMs": 1009000, "endMs": 1009300 },
+    null,
+    null,
+    null,
+    null
+  ]
+}

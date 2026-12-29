@@ -89,6 +89,33 @@ export function cellsCommandParams(
   return undefined
 }
 
+export interface LineSpan {
+  /** 0-based */
+  readonly start: number
+  readonly count: number
+}
+
+/**
+ * The rows (or columns) the selected ranges cover, the last ones first: a line
+ * inserted or deleted at one does not move those that follow in the list.
+ */
+export function selectedLines(ranges: readonly IRange[], axis: 'row' | 'column'): LineSpan[] {
+  const spans = ranges
+    .map((range) =>
+      axis === 'row'
+        ? { start: range.startRow, end: range.endRow }
+        : { start: range.startColumn, end: range.endColumn },
+    )
+    .sort((a, b) => a.start - b.start)
+  const apart: { start: number; end: number }[] = []
+  for (const span of spans) {
+    const last = apart.at(-1)
+    if (last && span.start <= last.end) last.end = Math.max(last.end, span.end)
+    else apart.push(span)
+  }
+  return apart.reverse().map(({ start, end }) => ({ start, count: end - start + 1 }))
+}
+
 export function currentSelectionShape(runtime: UniverRuntime): SelectionShape | null {
   const injector = runtime.univer.__getInjector()
   const target = getSheetCommandTarget(injector.get(IUniverInstanceService))

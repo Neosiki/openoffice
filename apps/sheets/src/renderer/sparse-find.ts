@@ -151,7 +151,11 @@ export function patchFindModel(proto: FindModelPrototype, spills: SpillLookup): 
  * the first search is the one the user is waiting on. Unknown provider shapes
  * are left alone (the dense walk still works, just slowly).
  */
-export function installSparseFind(provider: unknown, spills: SpillLookup): boolean {
+export function installSparseFind(
+  provider: unknown,
+  spills: SpillLookup,
+  onModel?: (model: object) => void,
+): boolean {
   const host = provider as { _injector?: Injector; [SPARSE_PATCHED]?: true }
   if (host[SPARSE_PATCHED]) return true
   const injector = host._injector
@@ -161,7 +165,10 @@ export function installSparseFind(provider: unknown, spills: SpillLookup): boole
       if (property === 'createInstance') {
         return (ctor: unknown, ...args: unknown[]) => {
           const proto = (ctor as { prototype?: FindModelPrototype } | null)?.prototype
-          if (proto) patchFindModel(proto, spills)
+          if (proto) {
+            patchFindModel(proto, spills)
+            onModel?.(proto)
+          }
           return target.createInstance(ctor, ...args)
         }
       }

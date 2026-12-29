@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { PDFArray, PDFDict, PDFDocument, PDFName, PDFRawStream } from 'pdf-lib'
-import { getDocument } from 'pdfjs-dist/legacy/build/pdf.mjs'
+import { AnnotationMode, OPS, getDocument } from 'pdfjs-dist/legacy/build/pdf.mjs'
 import { applySaveRequest } from '../src/main/save-pdf'
 import type { DrawingInput, SavePdfRequest } from '../src/shared/ipc'
 
@@ -54,6 +54,33 @@ function appearanceOf(
 }
 
 describe('the appearance of a drawn shape', () => {
+  it('reopens a plain Line annotation with a single stroke between its endpoints', async () => {
+    const { bytes } = await applySaveRequest(
+      await onePage(),
+      request([
+        { kind: 'line', pageIndex: 0, color: [1, 0, 0], width: 3, from: [20, 30], to: [80, 60] },
+      ]),
+    )
+    const { context, annot } = await annotOf(bytes, 'Line')
+    const { contents } = appearanceOf(context, annot)
+    expect(contents.split('\n')).toEqual(['3 w 1 J 1 j 1 0 0 RG', '20 30 m 80 60 l S'])
+
+    const loadingTask = getDocument({ data: bytes.slice() })
+    try {
+      const doc = await loadingTask.promise
+      const page = await doc.getPage(1)
+      const annots = await page.getAnnotations({ intent: 'display' })
+      expect(annots).toHaveLength(1)
+      expect(annots[0]).toMatchObject({ subtype: 'Line', lineCoordinates: [20, 30, 80, 60] })
+      const ops = await page.getOperatorList({ annotationMode: AnnotationMode.ENABLE })
+      expect(ops.fnArray).toContain(OPS.beginAnnotation)
+      expect(ops.fnArray).toContain(OPS.constructPath)
+      expect(ops.fnArray).toContain(OPS.endAnnotation)
+    } finally {
+      await loadingTask.destroy()
+    }
+  })
+
   it('gives the caret a wedge of its own to draw', async () => {
     const { bytes } = await applySaveRequest(
       await onePage(),

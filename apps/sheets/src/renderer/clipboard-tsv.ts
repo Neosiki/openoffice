@@ -22,7 +22,11 @@ type ClipboardCell = ICellData & { displayV?: string }
 /// One TSV field: booleans as TRUE/FALSE, newlines normalized to \n, and
 /// CSV-style quoting when the text carries tabs/newlines/quotes.
 export function clipboardField(cell: ClipboardCell | null | undefined): string {
-  if (!cell) return ''
+  return cell ? displayedField(cell, cell.displayV) : ''
+}
+
+/// The field of a cell that the grid shows as `displayed`.
+export function displayedField(cell: ICellData, displayed: ICellData['v'] | undefined): string {
   if (
     cell.t === CellValueType.BOOLEAN &&
     (cell.v === null || cell.v === undefined || cell.v === '')
@@ -34,10 +38,12 @@ export function clipboardField(cell: ClipboardCell | null | undefined): string {
       ? Number(cell.v) === 0
         ? 'FALSE'
         : 'TRUE'
-      : (cell.displayV ??
-        // extractPureTextFromCell strips \r line breaks — keep string values
-        // verbatim so embedded newlines survive to be quoted below
-        (typeof cell.v === 'string' ? cell.v : extractPureTextFromCell(cell)))
+      : String(
+          displayed ??
+            // extractPureTextFromCell strips \r line breaks — keep string values
+            // verbatim so embedded newlines survive to be quoted below
+            (typeof cell.v === 'string' ? cell.v : extractPureTextFromCell(cell)),
+        )
   // Only normalize line endings: trailing newlines are significant cell
   // content and must survive (quoted) instead of being stripped.
   const normalized = text.replace(/\r\n|\r/g, '\n')
@@ -137,10 +143,16 @@ function discreteBounds(content: CopyContent | null | undefined): CellBounds | n
   const cols = content?.discreteRange.cols
   if (!rows?.length || !cols?.length) return null
   return {
-    startRow: Math.min(...rows),
-    endRow: Math.max(...rows),
-    startColumn: Math.min(...cols),
-    endColumn: Math.max(...cols),
+    startRow: rows.reduce((minimum, row) => Math.min(minimum, row), Number.POSITIVE_INFINITY),
+    endRow: rows.reduce((maximum, row) => Math.max(maximum, row), Number.NEGATIVE_INFINITY),
+    startColumn: cols.reduce(
+      (minimum, column) => Math.min(minimum, column),
+      Number.POSITIVE_INFINITY,
+    ),
+    endColumn: cols.reduce(
+      (maximum, column) => Math.max(maximum, column),
+      Number.NEGATIVE_INFINITY,
+    ),
   }
 }
 

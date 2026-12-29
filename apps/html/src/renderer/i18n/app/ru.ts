@@ -47,6 +47,10 @@ export const ru = {
   saveFailedStatus: 'Не удалось сохранить',
   exportFailed: 'Не удалось экспортировать',
   printFailed: 'Не удалось напечатать: {error}',
+  printRangeEmpty: 'В этом документе {count} стр. Укажите номера страниц в этих пределах.',
+  printPagesFailed: 'Не удалось подсчитать страницы для печати: {error}',
+  printLayoutSaved: 'Результат раскладки сохранён в PDF.',
+  printLayoutSaveFailed: 'Не удалось сохранить PDF: {error}',
   exportHtmlSkipped:
     'Экспортировано, но {count} ресурс(ов) не удалось встроить (например, {first})',
   viewPreview: 'Просмотр',
@@ -81,7 +85,8 @@ export const ru = {
   slideThumbs: 'Слайды',
   slideThumbGo: 'Перейти к слайду {n}',
   previewNeedsSave: 'Относительные изображения и стили появятся в просмотре после сохранения файла',
-  inspectHint: 'Щёлкните элемент в просмотре, чтобы выбрать; двойной щелчок редактирует текст',
+  inspectHint:
+    'Щёлкните элемент в просмотре, чтобы выбрать; двойной щелчок редактирует текст; Shift+щелчок или перетаскивание с {alt} выбирает несколько',
   nodeDynamic:
     'Этот элемент создан скриптом страницы и отсутствует в исходнике; редактируйте через исходник или ИИ',
   nodeDynamicShort: 'создан скриптом',
@@ -192,4 +197,6 @@ export const ru = {
   presentInTab: 'В этой вкладке',
   presentFullscreen: 'Во весь экран',
   presentNewTab: 'Новая вкладка',
+  base64Badge: '[данные Base64 · {size}]',
+  base64Tooltip: 'Показать данные Base64 (около {size})',
 } satisfies Record<keyof typeof zh, string>

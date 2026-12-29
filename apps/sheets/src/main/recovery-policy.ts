@@ -8,23 +8,17 @@ import {
   type RecoveryStore,
   type RecoveryUntitledIdentity,
 } from '@genoffice/electron-utils'
+import { MAX_PATCH_ENTRY_BYTES } from '@genoffice/xlsx-gateway/shared/edit-schemas'
 
 /**
- * The current xlsx patcher materializes worksheet XML as JavaScript strings.
- * Rewriting a large entry can therefore require several times its uncompressed
- * size in the Electron main process. Automatic recovery is best-effort and
- * must not make an otherwise responsive workbook crash in the background.
+ * A copy is written the way a save is, a large one in a process of its own
+ * (save-runner.ts): whatever can be saved can have a copy. Beyond this a
+ * worksheet cannot be changed at all.
  */
-export const MAX_AUTOMATIC_RECOVERY_WORKSHEET_XML_BYTES = 64 * 1024 * 1024
-
 export function allowsAutomaticWorkbookRecovery(
   sheets: readonly { readonly sourceXmlBytes?: number | undefined }[],
 ): boolean {
-  return sheets.every(
-    (sheet) =>
-      sheet.sourceXmlBytes === undefined ||
-      sheet.sourceXmlBytes <= MAX_AUTOMATIC_RECOVERY_WORKSHEET_XML_BYTES,
-  )
+  return sheets.every((sheet) => (sheet.sourceXmlBytes ?? 0) <= MAX_PATCH_ENTRY_BYTES)
 }
 
 /** what decides which recovery copy a workbook session writes */

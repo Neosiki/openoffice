@@ -1,12 +1,13 @@
-import { mkdtempSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import {
   cliErrorMessage,
   createCliRunner,
   MAX_CLI_OUTPUT_BYTES,
 } from '../../src/main/mcp/cli-runner'
+import { markdownDocxViaCli } from '../../src/main/mcp/headless-cli'
 
 function script(body: string): string {
   const dir = mkdtempSync(join(tmpdir(), 'genoffice-cli-runner-'))
@@ -42,5 +43,52 @@ describe('createCliRunner output cap', () => {
     const outcome = await runner.run(['ignored-arg'])
     expect(outcome.ok).toBe(true)
     expect(outcome.json).toMatchObject({ status: 'ok' })
+  }, 30_000)
+})
+
+describe('createCliRunner stop', () => {
+  it('ends the child when the signal is aborted, and starts none after that', async () => {
+    const pidFile = join(mkdtempSync(join(tmpdir(), 'genoffice-cli-runner-')), 'pid')
+    const runner = createCliRunner({
+      executable: process.execPath,
+      entry: script(
+        `require('fs').writeFileSync(${JSON.stringify(pidFile)}, String(process.pid)); setInterval(() => {}, 1000)`,
+      ),
+    })
+    const stop = new AbortController()
+    const run = runner.run([], { signal: stop.signal })
+    await vi.waitFor(() => expect(readFileSync(pidFile, 'utf8')).not.toBe(''), { timeout: 20_000 })
+    stop.abort()
+    expect(await run).toMatchObject({ ok: false, code: -1 })
+    const pid = Number(readFileSync(pidFile, 'utf8'))
+    await vi.waitFor(() => expect(() => process.kill(pid, 0)).toThrow(), { timeout: 10_000 })
+
+    rmSync(pidFile)
+    expect((await runner.run([], { signal: stop.signal })).ok).toBe(false)
+    expect(existsSync(pidFile)).toBe(false)
+  }, 40_000)
+})
+
+describe('markdownDocxViaCli', () => {
+  it('ends the command when it is stopped, and leaves no folder behind', async () => {
+    const stop = new AbortController()
+    let input = ''
+    const runner = createCliRunner({
+      executable: process.execPath,
+      entry: script('setInterval(() => {}, 1000)'),
+    })
+    const making = markdownDocxViaCli(
+      {
+        run: (args, options) => {
+          input = args[args.indexOf('--from') + 1]!
+          setTimeout(() => stop.abort(), 300)
+          return runner.run(args, options)
+        },
+      },
+      '# A',
+      stop.signal,
+    )
+    await expect(making).rejects.toThrow('stopped')
+    expect(existsSync(input)).toBe(false)
   }, 30_000)
 })

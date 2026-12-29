@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 import type {
   ChartRenderNode,
   GroupRenderNode,
+  PictureRenderNode,
   PlacedBox,
   RenderNode,
   RenderSlide,
@@ -108,7 +109,7 @@ describe('vector export: shapes', () => {
     )
     expect(svg).toContain('<g transform="translate(10 20)">')
     expect(svg).toContain(
-      '<rect width="200" height="100" fill="#FF0000" stroke="#00FF00" stroke-width="2" stroke-dasharray="4 2" stroke-linecap="round"/>',
+      '<rect width="200" height="100" fill="#FF0000" stroke="#00FF00" stroke-width="2" stroke-dasharray="4 2" stroke-linecap="round" stroke-linejoin="round"/>',
     )
   })
 
@@ -133,15 +134,48 @@ describe('vector export: shapes', () => {
       slide([
         shape({ id: 'e', presetGeometry: 'ellipse' }),
         shape({ id: 'p', polygonPoints: [0, 0, 200, 0, 100, 100] }),
-        shape({ id: 'c', pathData: 'M0 0L200 100Z', fill: { kind: 'none' } }),
+        shape({ id: 'c', pathData: 'M0 0L200 100Z' }),
+        shape({ id: 'n', pathData: 'M0 0L20 10Z', fill: { kind: 'none' } }),
       ]),
       new Map(),
     )
     expect(svg).toContain('<ellipse cx="100" cy="50" rx="100" ry="50" fill="#FF0000"/>')
-    expect(svg).toContain(
-      '<polygon points="0 0 200 0 100 100" stroke-linejoin="round" fill="#FF0000"/>',
+    expect(svg).toContain('<polygon points="0 0 200 0 100 100" fill="#FF0000"/>')
+    expect(svg).toContain('<path d="M0 0L200 100Z" fill-rule="evenodd" fill="#FF0000"/>')
+    // neither filled nor outlined: nothing to draw
+    expect(svg).not.toContain('M0 0L20 10Z')
+  })
+
+  it('puts white paper under a background one can see through', async () => {
+    const page = async (color: string) =>
+      (await renderSlideToSvg({ ...slide([]), background: { kind: 'solid', color } }, new Map()))
+        .svg
+    expect(await page('#11223380')).toMatch(
+      /<rect [^>]*fill="#ffffff"\/><rect [^>]*fill="rgba\(17,34,51/i,
     )
-    expect(svg).toContain('<path d="M0 0L200 100Z" fill="none" stroke-linejoin="round"/>')
+    expect(await page('#112233')).not.toContain('#ffffff')
+  })
+
+  it('fills the shaded parts of a shape one by one and outlines it last', async () => {
+    const { svg } = await renderSlideToSvg(
+      slide([
+        shape({
+          fillPathData: 'M0 0Z M1 1Z',
+          strokePathData: 'M2 2L3 3',
+          fills: [{ path: 'M0 0Z' }, { path: 'M1 1Z', tint: 'darken' }],
+          stroke: { color: '#0000FF', widthPx: 2, widthPt: 1.5 },
+        }),
+      ]),
+      new Map(),
+    )
+    expect(
+      [...svg.matchAll(/<path d="([^"]*)"[^>]*? fill="([^"]*)"/g)].map((m) => m.slice(1)),
+    ).toEqual([
+      ['M0 0Z M1 1Z', '#FF0000'],
+      ['M0 0Z', '#FF0000'],
+      ['M1 1Z', '#990000'],
+      ['M2 2L3 3', 'none'],
+    ])
   })
 
   it('keeps the round join of polygons under a stroke without an explicit join', async () => {
@@ -155,7 +189,7 @@ describe('vector export: shapes', () => {
       new Map(),
     )
     expect(svg).toContain(
-      '<polygon points="0 0 200 0 100 100" stroke-linejoin="round" fill="#FF0000" stroke="#000000" stroke-width="3"/>',
+      '<polygon points="0 0 200 0 100 100" fill="#FF0000" stroke="#000000" stroke-width="3" stroke-linejoin="round"/>',
     )
   })
 
@@ -224,34 +258,56 @@ describe('vector export: shapes', () => {
       new Map(),
     )
     expect(svg).toContain(
-      '<filter id="sh1" filterUnits="userSpaceOnUse" x="-26" y="-26" width="252" height="152">',
+      '<filter id="sh1" filterUnits="userSpaceOnUse" x="-20.06" y="-20.06" width="240.12" height="140.12">',
     )
     expect(svg).toContain(
-      '<feDropShadow dx="3" dy="4" stdDeviation="3" flood-color="rgb(0,0,0)" flood-opacity="0.502"/>',
+      '<feDropShadow dx="3" dy="4" stdDeviation="2.01" flood-color="rgb(0,0,0)" flood-opacity="0.502"/>',
     )
     expect(svg).toContain('filter="url(#sh1)"')
   })
 
-  it('draws connectors as polylines with the arrow pointer at the tail', async () => {
+  it('draws a line and its arrowhead in one group, which is what one sees through', async () => {
+    const path = 'M 0 0 L 190 95'
+    const heads = 'M 190 90 L 200 100 L 186 98 Z'
+    const connector = (color: string, drawnLine: { path: string; heads?: string }) =>
+      shape({
+        fill: { kind: 'none' },
+        stroke: { color, widthPx: 2, widthPt: 1.5, cap: 'round' },
+        line: { points: [0, 0, 200, 100] },
+        drawnLine,
+      })
+    const { svg } = await renderSlideToSvg(
+      slide([
+        connector('#0000FF80', { path, heads }),
+        connector('#0000FF80', { path }),
+        shape({ line: { points: [0, 0, 200, 100] } }),
+      ]),
+      new Map(),
+    )
+    const ends = 'stroke-width="2" stroke-linecap="round" stroke-linejoin="round"'
+    expect(svg).toContain(
+      `<g opacity="0.502"><path d="${path}" fill="none" stroke="rgb(0,0,255)" ${ends}/><path d="${heads}" fill="rgb(0,0,255)"/></g>`,
+    )
+    expect(svg).toContain(`<path d="${path}" fill="none" stroke="rgba(0,0,255,0.502)" ${ends}/>`)
+    // the one with no line to draw is not drawn
+    expect(svg.match(/<path/g)).toHaveLength(3)
+  })
+
+  it('draws the line of an open freeform apart from what fills it', async () => {
     const { svg } = await renderSlideToSvg(
       slide([
         shape({
-          fill: { kind: 'none' },
+          fill: { kind: 'solid', color: '#00FF00' },
           stroke: { color: '#0000FF', widthPx: 2, widthPt: 1.5 },
-          line: {
-            points: [0, 0, 200, 100],
-            tailEnd: { type: 'triangle', widthPx: 8, lengthPx: 10 },
-          },
+          pathData: 'M 0 0 L 50 30 L 100 0',
+          drawnLine: { path: 'M 4 3 L 50 30 L 100 0', heads: 'M 4 9 L 0 0 L 9 1 Z' },
         }),
       ]),
       new Map(),
     )
-    expect(svg).toContain(
-      '<polyline points="0 0 200 100" fill="none" stroke="#0000FF" stroke-width="2"',
-    )
-    expect(svg).toContain(
-      '<polygon points="0 0 -10 4 -10 -4" fill="#0000FF" stroke="#0000FF" stroke-width="2" stroke-linejoin="round" transform="translate(200 100) rotate(26.565)"/>',
-    )
+    expect(svg).toContain('<path d="M 0 0 L 50 30 L 100 0" fill-rule="evenodd" fill="#00FF00"/>')
+    expect(svg).toContain('<path d="M 4 3 L 50 30 L 100 0" fill="none" stroke="#0000FF"')
+    expect(svg).toContain('<path d="M 4 9 L 0 0 L 9 1 Z" fill="#0000FF"/>')
   })
 })
 
@@ -373,7 +429,7 @@ describe('vector export: composites', () => {
     )
   })
 
-  it('draws table cells with fills, borders and text offset into the cell', async () => {
+  it('draws table cells with fills, the lines and text offset into the cell', async () => {
     const table: TableRenderNode = {
       id: 't',
       type: 'table',
@@ -390,15 +446,17 @@ describe('vector export: composites', () => {
           row: 0,
           col: 0,
           fill: { kind: 'solid', color: '#EEEEEE' },
-          borders: { b: { color: '#000000', widthPx: 1, widthPt: 0.75 } },
           text: text([{ text: 'cell' }]),
         },
       ],
+      lines: [
+        { x1: 0, y1: 40, x2: 200, y2: 40, stroke: { color: '#000000', widthPx: 1, widthPt: 0.75 } },
+      ],
     }
     const { svg } = await renderSlideToSvg(slide([table]), new Map())
-    expect(svg).toContain('<rect x="0" y="0" width="200" height="40" fill="#EEEEEE"/>')
+    expect(svg).toContain('<path d="M0 0h200v40h-200z" fill="#EEEEEE"/>')
     expect(svg).toContain(
-      '<line x1="0" y1="40" x2="200" y2="40" stroke="#000000" stroke-width="1"/>',
+      '<line x1="0" y1="40" x2="200" y2="40" stroke="#000000" stroke-width="1" stroke-linejoin="round"/>',
     )
     expect(svg).toMatch(/<text x="7.2" y="22.6"[^>]*>cell<\/text>/)
   })
@@ -458,5 +516,49 @@ describe('vector export: geometry helpers', () => {
     expect(b.h).toBeCloseTo(100)
     expect(b.x).toBeCloseTo(25)
     expect(b.y).toBeCloseTo(-25)
+  })
+})
+
+describe('vector export: picture bytes', () => {
+  const url = 'genoffice-slide-media://archive/photo?mime=image%2Fjpeg'
+  const original = 'data:image/jpeg;base64,/9j/AAAA'
+
+  function loadedImage(): HTMLImageElement {
+    const img = document.createElement('img')
+    img.src = url
+    Object.defineProperty(img, 'naturalWidth', { value: 40 })
+    Object.defineProperty(img, 'naturalHeight', { value: 30 })
+    img.width = 40
+    img.height = 30
+    return img
+  }
+
+  const picture = (over: Partial<PictureRenderNode> = {}): PictureRenderNode => ({
+    id: 'p1',
+    type: 'picture',
+    sourceId: 's1',
+    box: box(10, 20, 200, 150),
+    dataUrl: url,
+    ...over,
+  })
+
+  it('embeds the original JPEG instead of a canvas re-encode', async () => {
+    const img = loadedImage()
+    const { svg } = await renderSlideToSvg(slide([picture()]), new Map([[url, img]]), {
+      originals: new Map([[img, original]]),
+    })
+    expect(svg).toContain(`href="${original}"`)
+    expect(svg).not.toContain('data:image/png')
+  })
+
+  it('embeds the original JPEG of a cropped picture', async () => {
+    const img = loadedImage()
+    const { svg } = await renderSlideToSvg(
+      slide([picture({ srcRect: { l: 0.25, t: 0, r: 0, b: 0.5 } })]),
+      new Map([[url, img]]),
+      { originals: new Map([[img, original]]) },
+    )
+    expect(svg).toContain(`href="${original}"`)
+    expect(svg).toContain('viewBox="10 0 30 15"')
   })
 })

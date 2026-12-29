@@ -156,7 +156,7 @@ function fakeRuntime(service: FakeService, stylesPool: Record<string, unknown> =
     univerAPI: {
       getActiveWorkbook: () => ({
         getId: () => OLD_UNIT,
-        getSnapshot: () => ({ styles: stylesPool }),
+        getWorkbook: () => ({ getSnapshot: () => ({ styles: stylesPool }) }),
       }),
     },
   } as unknown as UniverRuntime

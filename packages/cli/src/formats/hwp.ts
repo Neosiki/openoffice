@@ -1,5 +1,6 @@
 import { hwpToText } from '@genoffice/file-parse/hwp'
-import { rhwpWasmPath } from '../resources'
+import { setHwp5WasmPathResolver } from '@genoffice/hwp5-wasm/load'
+import { hwp5WasmPath, rhwpWasmPath } from '../resources'
 
 /** Characters `hwp read` returns unless told otherwise. */
 export const HWP_PREVIEW_CHARS = 20_000
@@ -13,6 +14,7 @@ export async function hwpText(bytes: Uint8Array): Promise<string> {
   // the reader looks in node_modules first; a packaged CLI has none, so it is told
   // where the engine sits beside this bundle (src/resources.ts)
   process.env.GENOFFICE_RHWP_WASM ??= rhwpWasmPath()
+  setHwp5WasmPathResolver(() => hwp5WasmPath())
   return hwpToText(bytes)
 }
 

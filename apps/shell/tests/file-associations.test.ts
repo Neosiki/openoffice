@@ -1,4 +1,7 @@
 import { readFileSync } from 'node:fs'
+import imageRelease from '../../image/release.json'
+import voiceRelease from '../../voice/release.json'
+import { isPlainPicture } from '../src/main/image-editor-on'
 import { createRequire } from 'node:module'
 import { resolve } from 'node:path'
 import { runInNewContext } from 'node:vm'
@@ -23,10 +26,12 @@ const fileAssociations: Array<{ ext: string; mimeType?: string }> = config.linux
 /** launchable extensions build/installer.nsh offers in "Open with" itself */
 const INSTALLER_OPEN_WITH_EXTS: ReadonlySet<string> = new Set([
   'odt',
+  'ods',
   'hwp',
   'hwpx',
   'xmind',
   'epub',
+  'vsdx',
 ])
 const installerScript = readFileSync(resolve(import.meta.dirname, '../build/installer.nsh'), 'utf8')
 
@@ -38,10 +43,13 @@ describe('packaged file associations', () => {
   // gap this closes.
   it('advertises every extension the app launches', () => {
     for (const ext of LAUNCHABLE_EXTS) {
-      // .odt/.hwp/.hwpx/.xmind/.epub are offered by the NSIS script alone
-      // (tests/odt-open-with.test.ts, tests/open-with-icons.test.ts): an
-      // association would make the app their default opener on Windows
+      // .odt/.ods/.hwp/.hwpx/.xmind/.epub/.vsdx are offered by the NSIS script
+      // alone (tests/odt-open-with.test.ts, tests/ods-open-with.test.ts,
+      // tests/open-with-icons.test.ts): an association would make the app
+      // their default opener on Windows
       if (INSTALLER_OPEN_WITH_EXTS.has(ext)) continue
+      if (!imageRelease.released && isPlainPicture(`x.${ext}`)) continue
+      if (!voiceRelease.released && ext === 'voicenote') continue
       const association = fileAssociations.find((entry) => entry.ext === ext)
       expect(association, `no file association declared for .${ext}`).toBeTruthy()
     }
@@ -51,6 +59,28 @@ describe('packaged file associations', () => {
     }
     expect(config.mac.fileAssociations).toEqual(fileAssociations)
     expect(config.fileAssociations).toBeUndefined()
+  })
+
+  it('offers pictures in Open With only, and only once the image editor is released', () => {
+    const winExts = config.win.fileAssociations.map((entry: { ext: string }) => entry.ext)
+    for (const ext of ['png', 'jpg', 'jpeg', 'webp', 'gif', 'bmp']) {
+      expect(winExts).not.toContain(ext)
+      const offered = fileAssociations.find((entry) => entry.ext === ext) as { rank?: string }
+      expect(offered?.rank, ext).toBe(imageRelease.released ? 'Alternate' : undefined)
+      const value = `"Software\\Classes\\.${ext}\\OpenWithProgids" "\${GENOFFICE_IMAGE_PROGID}"`
+      expect(installerScript).toContain(`WriteRegNone SHELL_CONTEXT ${value}`)
+      expect(installerScript).toContain(`DeleteRegValue SHELL_CONTEXT ${value}`)
+      expect(installerScript).not.toContain(`FileAssociations" ".${ext}"`)
+    }
+  })
+
+  it('keeps the installer script and the packed files in step with the image editor switch', () => {
+    expect(/^!define GENOFFICE_IMAGE_RELEASED$/m.test(installerScript)).toBe(imageRelease.released)
+    expect(installerScript).toMatch(
+      /!ifdef GENOFFICE_IMAGE_RELEASED\n\s+!insertmacro GenOfficeRegisterOpenWithImage\n\s+!endif/,
+    )
+    const packed = config.extraResources.map((entry: { to?: string }) => entry.to)
+    expect(packed.includes('modules/image')).toBe(imageRelease.released)
   })
 
   it('gives every association the mimeType the Linux desktop entry needs', () => {
@@ -106,6 +136,78 @@ describe('packaged file associations', () => {
     expect(offered!.rank).toBe('Alternate')
     expect(offered!.mimeType).toBe('application/epub+zip')
     expect(offered!.icon).toBe('epub')
+  })
+
+  // An ODS file opens as a converted .xlsx copy that saves as .xlsx, so
+  // installing must not take the default program for it away from whatever
+  // already opens it.
+  it('keeps .ods off the Windows list, and Open With only everywhere else', () => {
+    const winExts = config.win.fileAssociations.map((entry: { ext: string }) => entry.ext)
+    expect(winExts).not.toContain('ods')
+    expect(LAUNCHABLE_EXTS).toContain('ods')
+    // the installer offers it itself, without writing .ods's default value
+    expect(installerScript).toContain('Software\\Classes\\.ods\\OpenWithProgids')
+
+    const offered = fileAssociations.find((entry) => entry.ext === 'ods') as
+      | {
+          ext: string
+          name: string
+          description?: string
+          role?: string
+          rank?: string
+          icon?: string
+          mimeType?: string
+        }
+      | undefined
+    expect(offered, 'mac / Linux do not offer the app for .ods').toBeTruthy()
+    expect(offered).toMatchObject({
+      name: 'OpenDocument Spreadsheet',
+      description: 'OpenDocument Spreadsheet',
+      role: 'Editor',
+      // macOS: an alternate handler never becomes the default by being installed
+      rank: 'Alternate',
+      // the icon the installer already places for the .xlsx association
+      icon: 'xlsx',
+      mimeType: 'application/vnd.oasis.opendocument.spreadsheet',
+    })
+    // the label names the format, not another product
+    expect(`${offered!.name} ${offered!.description ?? ''}`).not.toMatch(/excel|libre/i)
+  })
+
+  // A draw.io diagram is the app's own to edit and save: like the office
+  // types the installer offers to take its default. A Visio drawing is only
+  // imported, so it stays Open With only. The draw.io pictures keep the
+  // picture's program (their extension is .svg / .png).
+  it('takes .drawio and .dio as an editor, and .vsdx for Open With only', () => {
+    const winExts = config.win.fileAssociations.map((entry: { ext: string }) => entry.ext)
+    expect(winExts).toContain('drawio')
+    expect(winExts).toContain('dio')
+    expect(winExts).not.toContain('vsdx')
+    expect(winExts).not.toContain('svg')
+    expect(winExts).not.toContain('png')
+    const byExt = (ext: string) =>
+      fileAssociations.find((entry) => entry.ext === ext) as
+        { name: string; role?: string; rank?: string; mimeType?: string; icon?: string } | undefined
+    for (const ext of ['drawio', 'dio']) {
+      expect(byExt(ext), ext).toMatchObject({
+        name: 'Diagram',
+        role: 'Editor',
+        icon: 'diagram',
+        mimeType: 'application/vnd.jgraph.mxfile',
+      })
+      expect(byExt(ext)!.rank, ext).toBeUndefined()
+    }
+    // the drawing is never written: a viewer, and never the default by being installed
+    expect(byExt('vsdx')).toMatchObject({ role: 'Viewer', rank: 'Alternate', icon: 'diagram' })
+    // the label names the format, not another product
+    expect(byExt('vsdx')!.name).not.toMatch(/visio/i)
+    // the type identifier "set as default" names on macOS resolves without draw.io
+    const imported = config.mac.extendInfo.UTImportedTypeDeclarations as Array<{
+      UTTypeIdentifier: string
+      UTTypeTagSpecification: Record<string, string[]>
+    }>
+    const drawio = imported.find((type) => type.UTTypeIdentifier === 'com.jgraph.drawio')
+    expect(drawio?.UTTypeTagSpecification['public.filename-extension']).toEqual(['drawio', 'dio'])
   })
 
   it('ships the module tree of every editor the bundle routes to', () => {

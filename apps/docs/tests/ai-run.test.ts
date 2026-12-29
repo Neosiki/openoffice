@@ -8,6 +8,7 @@ import {
   defaultAiSettings,
   normalizeAiSettings,
   sanitizeAiSettings,
+  withStoredSubscriptionOff,
   type AiSettings,
   type AiStreamChunk,
   type AiSubscriptionState,
@@ -21,6 +22,7 @@ import {
   resolveAiRun,
   subscriptionStreamCallbacks,
   withMeteredAccepted,
+  withSubscriptionOff,
   type AiRunTexts,
 } from '../src/main/ai-run'
 
@@ -274,7 +276,12 @@ describe('stored settings', () => {
     })
     expect(read.provider).toBe('auto')
     expect('retiredSwitch' in read).toBe(false)
-    expect(read.meteredAccepted).toEqual({ 'claude-code': false, codex: false })
+    expect(read.meteredAccepted).toEqual({
+      'claude-code': false,
+      codex: false,
+      antigravity: false,
+      copilot: false,
+    })
     expect(read.subscriptionNoticeSeen).toBe(false)
   })
 
@@ -304,13 +311,28 @@ describe('stored settings', () => {
   it('records and withdraws "use anyway" per provider', () => {
     const accepted = withMeteredAccepted(settings({ provider: 'codex' }), 'codex', true)
     expect(accepted.provider).toBe('codex')
-    expect(accepted.meteredAccepted).toEqual({ 'claude-code': false, codex: true })
+    expect(accepted.meteredAccepted).toEqual({
+      'claude-code': false,
+      codex: true,
+      antigravity: false,
+      copilot: false,
+    })
 
     const both = withMeteredAccepted(accepted, 'claude-code', true)
-    expect(both.meteredAccepted).toEqual({ codex: true, 'claude-code': true })
+    expect(both.meteredAccepted).toEqual({
+      codex: true,
+      'claude-code': true,
+      antigravity: false,
+      copilot: false,
+    })
 
     const withdrawn = withMeteredAccepted(both, 'codex', false)
-    expect(withdrawn.meteredAccepted).toEqual({ codex: false, 'claude-code': true })
+    expect(withdrawn.meteredAccepted).toEqual({
+      codex: false,
+      'claude-code': true,
+      antigravity: false,
+      copilot: false,
+    })
   })
 
   it('recording an answer on a legacy file also drops the removed switch', () => {
@@ -332,10 +354,60 @@ describe('stored settings', () => {
     const next = withMeteredAccepted({}, 'claude-code', true)
     expect(next.provider).toBe('auto')
     expect(next.providers.codex).toBeDefined()
-    expect(next.meteredAccepted).toEqual({ 'claude-code': true, codex: false })
+    expect(next.meteredAccepted).toEqual({
+      'claude-code': true,
+      codex: false,
+      antigravity: false,
+      copilot: false,
+    })
     // what was written reads back the same way
     expect(normalizeAiSettings(JSON.parse(JSON.stringify(next))).meteredAccepted).toEqual(
       next.meteredAccepted,
     )
+  })
+})
+
+describe('a CLI turned off in this app (decision 0114)', () => {
+  it('a request on it is refused with its own cause, and auto runs on the other one', () => {
+    const off = settings({ provider: 'claude-code', subscriptionOff: { 'claude-code': true } })
+    const target = resolveAiRun(off, BOTH_READY, TEXTS)
+    expect(target).toMatchObject({
+      ok: false,
+      refusal: { errorCode: 'off-in-app', errorProvider: 'claude-code' },
+    })
+    const auto = resolveAiRun({ ...off, provider: 'auto' }, BOTH_READY, TEXTS)
+    expect(auto.ok && auto.provider).toBe('codex')
+  })
+
+  it('a status the main process reports as off refuses it even when the window did not know', () => {
+    const target = resolveAiRun(
+      settings({ provider: 'codex' }),
+      { 'claude-code': status('claude-code', 'ready'), codex: status('codex', 'off') },
+      TEXTS,
+    )
+    expect(target).toMatchObject({ ok: false, refusal: { errorCode: 'off-in-app' } })
+  })
+
+  it('turns one off and back on in the stored file, leaving the rest as it was', () => {
+    const stored = withMeteredAccepted(settings({ provider: 'codex' }), 'codex', true)
+    const off = withSubscriptionOff(stored, 'claude-code', true)
+    expect(off.subscriptionOff).toEqual({ 'claude-code': true })
+    expect(off.provider).toBe('codex')
+    expect(off.meteredAccepted?.codex).toBe(true)
+    const both = withSubscriptionOff(off, 'codex', true)
+    expect(both.subscriptionOff).toEqual({ 'claude-code': true, codex: true })
+    const on = withSubscriptionOff(withSubscriptionOff(both, 'codex', false), 'claude-code', false)
+    expect('subscriptionOff' in on).toBe(false)
+    expect(normalizeAiSettings(JSON.parse(JSON.stringify(off))).subscriptionOff).toEqual({
+      'claude-code': true,
+    })
+  })
+
+  it('a window saving an older copy neither turns a CLI on nor off', () => {
+    const stored = settings({ subscriptionOff: { codex: true } })
+    const stale = sanitizeAiSettings(settings({ provider: 'openai' }))!
+    expect(withStoredSubscriptionOff(stale, stored).subscriptionOff).toEqual({ codex: true })
+    const planted = sanitizeAiSettings(settings({ subscriptionOff: { 'claude-code': true } }))!
+    expect('subscriptionOff' in withStoredSubscriptionOff(planted, settings())).toBe(false)
   })
 })

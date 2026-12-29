@@ -5,6 +5,7 @@
 import { describe, expect, it } from 'vitest'
 
 import {
+  declaredScripts,
   declaresHangul,
   faceFamilies,
   parseFamilyNames,
@@ -78,6 +79,43 @@ describe('declaresHangul', () => {
   })
 })
 
+describe('declaredScripts', () => {
+  /** an OS/2 table with these code page and Unicode range bits */
+  const table = (pages: number[], ranges: number[]) => {
+    const buf = Buffer.alloc(86)
+    const set = (at: number, n: number) =>
+      buf.writeUInt32BE((buf.readUInt32BE(at) | (1 << (n & 31))) >>> 0, at)
+    pages.forEach((n) => set(78, n))
+    ranges.forEach((n) => set(42 + 4 * (n >> 5), n))
+    return buf
+  }
+  const WESTERN = [0, 1, 2, 3, 4, 7]
+
+  // the bits of the fonts named, and where PowerPoint for Windows wrote each when it was picked
+  it.each([
+    ['Batang', [19], [28, 48, 49, 50, 52, 54, 55, 56, 59, 61, 62, 68, 69], true, false],
+    ['MS Gothic', [17], [48, 49, 50, 54, 55, 57, 59, 61, 62, 65, 68, 91], true, false],
+    ['Segoe UI Symbol', [0], [57, 60, 82, 122], true, false],
+    ['Arial', [...WESTERN, 5, 6, 8], [10, 11, 13, 62, 63, 64, 67], false, true],
+    ['Leelawadee UI', [0, 8, 16], [24, 25, 80, 96], false, true],
+    ['Mongolian Baiti', [0], [81], false, true],
+    ['Sylfaen', WESTERN, [10, 26], false, false],
+    ['Wingdings', [31], [], false, false],
+  ])('%s', (_name, pages, ranges, ea, cs) => {
+    expect(declaredScripts(table(pages, ranges))).toEqual({ ea, cs })
+  })
+
+  it('unlike PowerPoint, leaves the Hangul alone for a Latin font with characters beyond the BMP', () => {
+    const cambria = table([...WESTERN, 8], [10, 57, 62, 89])
+    expect(declaredScripts(cambria)).toEqual({ ea: false, cs: false })
+  })
+
+  it('says nothing of a table cut short', () => {
+    expect(declaredScripts(null)).toEqual({ ea: false, cs: false })
+    expect(declaredScripts(Buffer.alloc(40))).toEqual({ ea: false, cs: false })
+  })
+})
+
 describe('faceFamilies', () => {
   it('pairs a Korean name only with the spellings of the same nameID', () => {
     // typographic family `Paperlogy`, per-weight family `Paperlogy 7 Bold`
@@ -138,14 +176,61 @@ describe('resolveFamilyInfo', () => {
     expect(info('Pretendard')).toEqual({ hangul: true })
   })
 
-  it('leaves out families that are not Korean', () => {
+  it('leaves out families nothing is known of', () => {
     expect(resolveFamilyInfo(['Arial', 'Not Installed'], faces)).toEqual([])
   })
 
+  it('reports what the faces of a family are for, taken together', () => {
+    const weights: FaceFamily[] = [
+      { name: 'Round Regular', hangul: false, ea: false, cs: true },
+      { name: 'Round Bold', hangul: false, ea: true, cs: false },
+    ]
+    const round = new Map(resolveFamilyInfo(['Round'], weights)).get('Round')
+    expect(round).toMatchObject({ hangul: false, ea: true, cs: true })
+  })
+
   it('finds a family the system named by dropping the style words', () => {
-    expect(info('KoPubDotum')).toEqual({ ko: 'KoPub돋움체', hangul: true })
-    expect(info('A2Z 1')).toEqual({ ko: '에이투지체 1', hangul: true })
-    expect(info('A2Z 2')).toEqual({ ko: '에이투지체 2', hangul: true })
+    expect(info('KoPubDotum')).toMatchObject({ ko: 'KoPub돋움체', hangul: true })
+    expect(info('A2Z 1')).toMatchObject({ ko: '에이투지체 1', hangul: true })
+    expect(info('A2Z 2')).toMatchObject({ ko: '에이투지체 2', hangul: true })
+  })
+
+  it('says the names Office knows a family by, when its own is not one', () => {
+    expect(info('KoPubDotum')!.officeNames).toEqual(['KoPubDotum Bold', 'KoPubDotum Light'])
+    expect(info('A2Z 1')!.officeNames).toEqual(['A2Z 1 Thin'])
+    expect(info('NanumGothic')!.officeNames).toBeUndefined()
+    // a typographic family, each weight of which is a family of its own to Office
+    const bold = faceFamilies(
+      [
+        { id: 1, name: 'Paperlogy 7 Bold', korean: false },
+        { id: 1, name: '페이퍼로지 7 Bold', korean: true },
+        { id: 16, name: 'Paperlogy', korean: false },
+        { id: 16, name: '페이퍼로지', korean: true },
+      ],
+      true,
+    )
+    expect(resolveFamilyInfo(['Paperlogy'], bold)).toEqual([
+      ['Paperlogy', { ko: '페이퍼로지', hangul: true, officeNames: ['Paperlogy 7 Bold'] }],
+      ['Paperlogy 7 Bold', { ko: '페이퍼로지 7 Bold', hangul: true }],
+    ])
+    // a family with a plain face of its name is known, whatever its other weights are called
+    const plain = faceFamilies(
+      [
+        { id: 1, name: 'Pretendard', korean: false },
+        { id: 16, name: 'Pretendard', korean: false },
+      ],
+      true,
+    )
+    const medium = faceFamilies(
+      [
+        { id: 1, name: 'Pretendard Medium', korean: false },
+        { id: 16, name: 'Pretendard', korean: false },
+      ],
+      true,
+    )
+    expect(resolveFamilyInfo(['Pretendard'], [...medium, ...plain])).toEqual([
+      ['Pretendard', { hangul: true }],
+    ])
   })
 
   it('does not take a longer family name for a style suffix', () => {
