@@ -65,4 +65,38 @@ describe('protected Word field result whitespace', () => {
       ])
     },
   )
+
+  it('keeps TOC paragraph breaks and ignores tab-stop definitions', async () => {
+    const dir = tempDir()
+    const zip = await JSZip.loadAsync(await buildBlankDocx())
+    const xml = await zip.file('word/document.xml')!.async('string')
+    zip.file(
+      'word/document.xml',
+      xml.replace(
+        /<w:body>[\s\S]*<\/w:body>/,
+        `<w:body>` +
+          `<w:p><w:r><w:fldChar w:fldCharType="begin"/></w:r>` +
+          `<w:r><w:instrText xml:space="preserve"> TOC \\o "1-1" </w:instrText></w:r>` +
+          `<w:r><w:fldChar w:fldCharType="separate"/></w:r>` +
+          `<w:r><w:t>Intro</w:t></w:r><w:r><w:tab/></w:r><w:r><w:t>1</w:t></w:r></w:p>` +
+          `<w:p><w:pPr><w:tabs><w:tab w:val="right" w:leader="dot" w:pos="9350"/></w:tabs></w:pPr>` +
+          `<w:r><w:t>Body</w:t></w:r><w:r><w:tab/></w:r><w:r><w:t>2</w:t></w:r>` +
+          `<w:r><w:fldChar w:fldCharType="end"/></w:r></w:p>` +
+          `<w:p/></w:body>`,
+      ),
+    )
+    const input = join(dir, 'toc.docx')
+    const bytes = await zip.generateAsync({ type: 'nodebuffer' })
+    writeFileSync(input, bytes)
+    const r = await run(['docs', 'read', input, '--fields', '--json'])
+    expect(r.code, r.stdout).toBe(0)
+    expect(r.json().detail.fields).toEqual([
+      expect.objectContaining({
+        type: 'TOC',
+        result: 'Intro\t1\nBody\t2',
+        protected: true,
+      }),
+    ])
+    expect(readFileSync(input)).toEqual(bytes)
+  })
 })

@@ -1029,9 +1029,24 @@ function xmlFields(xml: string): Array<Pick<FieldSummary, 'instr' | 'result' | '
   let instr = ''
   let result: string | null = null
   let dirty = false
+  let inRun = false
+  let pendingBreak = false
   const simple: Array<{ instr: string; dirty: boolean; result: string }> = []
+  const collecting = () => (depth === 1 && result !== null) || (depth === 0 && simple.length > 0)
+  const appendResult = (chunk: string) => {
+    if (depth === 1 && result !== null) {
+      if (pendingBreak && result.length) result += '\n'
+      pendingBreak = false
+      result += chunk
+    } else if (depth === 0 && simple.length) {
+      const current = simple[simple.length - 1]!
+      if (pendingBreak && current.result.length) current.result += '\n'
+      pendingBreak = false
+      current.result += chunk
+    }
+  }
   const re =
-    /<w:fldChar\b([^>]*)\/?>|<w:instrText\b[^>]*>([\s\S]*?)<\/w:instrText>|<w:t\b[^>]*>([^<]*)<\/w:t>|<w:fldSimple\b([^>]*)>|<\/w:fldSimple>|<w:(br|cr|tab)\b[^>]*\/>/g
+    /<w:fldChar\b([^>]*)\/?>|<w:instrText\b[^>]*>([\s\S]*?)<\/w:instrText>|<w:t\b[^>]*>([^<]*)<\/w:t>|<w:fldSimple\b([^>]*)>|<\/w:fldSimple>|<w:tabs\b[^>]*>[\s\S]*?<\/w:tabs>|<w:r\b[^>]*>|<\/w:r>|<\/w:p>|<w:(br|cr|tab)\b[^>]*\/>/g
   for (const m of xml.matchAll(re)) {
     if (m[1] !== undefined) {
       const type = /w:fldCharType="(\w+)"/.exec(m[1])?.[1]
@@ -1041,32 +1056,45 @@ function xmlFields(xml: string): Array<Pick<FieldSummary, 'instr' | 'result' | '
           instr = ''
           result = null
           dirty = /\bw:dirty="(?:true|1)"/.test(m[1])
+          pendingBreak = false
         }
       } else if (type === 'separate') {
-        if (depth === 1) result = ''
+        if (depth === 1) {
+          result = ''
+          pendingBreak = false
+        }
       } else if (type === 'end') {
         if (depth === 1)
           out.push({ instr: decode(instr).trim(), result: decode(result ?? ''), dirty })
         depth = Math.max(0, depth - 1)
+        pendingBreak = false
       }
     } else if (m[2] !== undefined) {
       if (depth === 1 && result === null) instr += m[2]
     } else if (m[3] !== undefined) {
-      if (depth === 1 && result !== null) result += m[3]
-      else if (depth === 0 && simple.length) simple[simple.length - 1]!.result += m[3]
+      appendResult(m[3])
     } else if (m[4] !== undefined) {
       simple.push({
         instr: decode(/\bw:instr="([^"]*)"/.exec(m[4])?.[1] ?? '').trim(),
         dirty: /\bw:dirty="(?:true|1)"/.test(m[4]),
         result: '',
       })
+      pendingBreak = false
+    } else if (m[0].startsWith('<w:tabs')) {
+      // Tab-stop definitions live in pPr/tabs; they are not result characters.
+    } else if (m[0].startsWith('<w:r')) {
+      inRun = true
+    } else if (m[0] === '</w:r>') {
+      inRun = false
+    } else if (m[0] === '</w:p>') {
+      if (collecting()) pendingBreak = true
     } else if (m[5] !== undefined) {
-      const text = m[5] === 'tab' ? '\t' : '\n'
-      if (depth === 1 && result !== null) result += text
-      else if (depth === 0 && simple.length) simple[simple.length - 1]!.result += text
+      if (!inRun) continue
+      appendResult(m[5] === 'tab' ? '\t' : '\n')
     } else {
       const done = simple.pop()
       if (done) out.push({ instr: done.instr, result: decode(done.result), dirty: done.dirty })
+      pendingBreak = false
     }
   }
   return out
@@ -1081,13 +1109,23 @@ function protectedXml(doc: OpenDocument, block: Editor['state']['doc']): string 
 /** Every field with its block: editable inline fields from the editor, the rest from the block XML. */
 export function listFields(doc: OpenDocument): FieldSummary[] {
   const out: FieldSummary[] = []
+  let protectedXmlRun = ''
+  let protectedStart = -1
+  const flushProtected = () => {
+    if (!protectedXmlRun) return
+    for (const f of xmlFields(protectedXmlRun)) {
+      out.push({ blockIndex: protectedStart, type: keywordOf(f.instr), ...f, protected: true })
+    }
+    protectedXmlRun = ''
+    protectedStart = -1
+  }
   doc.editor.state.doc.forEach((block, _offset, blockIndex) => {
     if (block.type.name === 'docProtected') {
-      for (const f of xmlFields(protectedXml(doc, block))) {
-        out.push({ blockIndex, type: keywordOf(f.instr), ...f, protected: true })
-      }
+      if (protectedStart < 0) protectedStart = blockIndex
+      protectedXmlRun += protectedXml(doc, block)
       return
     }
+    flushProtected()
     // a result split by formatting is one field: join text nodes that touch and carry the same mark
     type FieldMark = Editor['state']['doc']['marks'][number]
     let prev: { mark: FieldMark; end: number; field: FieldSummary } | null = null
@@ -1124,6 +1162,7 @@ export function listFields(doc: OpenDocument): FieldSummary[] {
       return true
     })
   })
+  flushProtected()
   return out
 }
 
