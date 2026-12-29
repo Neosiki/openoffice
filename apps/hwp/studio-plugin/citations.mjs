@@ -2036,11 +2036,14 @@ export function insertCitation(doc, options = {}) {
 // 4. Pattern citation finder (`findPatternCitations`)
 // ---------------------------------------------------------------------------
 
+/** Words that lead into a citation, before its first author */
+const CITATION_LEAD_IN_RE = /^(?:see\s+also|see|cf\.|e\.g\.,?|참고\s*:?)\s+/i
+
 function normalizeAuthorLeadForMatch(raw) {
   if (typeof raw !== 'string') return ''
   let s = raw.trim()
   // Strip common citation prefixes ("see ", "cf. ", "참고: ").
-  s = s.replace(/^(?:see\s+also|see|cf\.|e\.g\.,?|참고\s*:?)\s+/i, '').trim()
+  s = s.replace(CITATION_LEAD_IN_RE, '').trim()
   // Keep only the first author before `&`, `and`, `,`, `외`, `et al.`.
   s = s
     .replace(/\s+et\s+al\.?$/i, '')
@@ -2129,15 +2132,17 @@ function parseParentheticalClauses(rawText) {
     const timeMatch = yearMatch ?? noDateMatch
     if (!timeMatch) continue
 
-    const beforeYear = clause.slice(0, timeMatch.index).replace(/,\s*$/, '').trim()
+    const beforeYear = clause
+      .slice(0, timeMatch.index)
+      .replace(/,\s*$/, '')
+      .replace(CITATION_LEAD_IN_RE, '')
+      .trim()
     if (!beforeYear) continue
     const leadWord = beforeYear.split(/[\s,]/)[0]
     if (!leadWord || NON_AUTHOR_LEAD_RE.test(leadWord)) continue
     // Require either Hangul text or a capitalized Latin surname to avoid matching prose.
     const hasHangul = /[\uAC00-\uD7A3]{2,}/.test(beforeYear)
-    const hasLatinAuthor = /^[A-Z][A-Za-z'’-]+/.test(
-      beforeYear.replace(/^(?:see\s+also|see|cf\.|e\.g\.,?)\s+/i, ''),
-    )
+    const hasLatinAuthor = /^[A-Z][A-Za-z'’-]+/.test(beforeYear)
     if (!hasHangul && !hasLatinAuthor) continue
 
     const yearStr = yearMatch

@@ -660,6 +660,26 @@ describe('bibliography block: insert, refresh, missing-key preservation, unmarke
   })
 })
 
+describe('typed citations with a lead-in', () => {
+  it('finds the author after see, cf. and 참고', () => {
+    const doc = makeDoc([
+      '앞선 연구(see Smith, 2020)가 있다.',
+      '다른 연구(cf. Jones, 2019; 참고: 홍길동, 2021)도 있다.',
+      '표를 보라(표 3, 2020).',
+    ])
+    expect(
+      findPatternCitations(doc).flatMap((hit) =>
+        hit.parsedRefs.map((ref) => [ref.authorHint, ref.year]),
+      ),
+    ).toEqual([
+      ['Smith', '2020'],
+      ['Jones', '2019'],
+      ['홍길동', '2021'],
+    ])
+    doc.free()
+  })
+})
+
 describe('six read-only citation audit checks (auditCitations)', () => {
   it('detects all 6 issue kinds with clickable locations without mutating the document', () => {
     const entries = makeSampleEntries()
