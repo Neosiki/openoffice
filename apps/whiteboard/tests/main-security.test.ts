@@ -129,4 +129,12 @@ describe('whiteboard main security, open-check, links, export paths & print HTML
     expect(wide).toContain('<div class="paper paper-p1"><div class="sheet p1">')
     expect(wide).not.toContain('https://evil.example')
   })
+
+  it('reads the signs HTML has names for in a title', () => {
+    const html =
+      '<title>News &middot; Example &ndash; &ldquo;A&rdquo;</title><meta name="description" content="25&deg;C&hellip; &unknown;">'
+    const parsed = parseLinkPreviewHtml(html, 'https://example.com/')
+    expect(parsed.title).toBe('News · Example \u2013 \u201cA\u201d')
+    expect(parsed.description).toBe('25°C… &unknown;')
+  })
 })
