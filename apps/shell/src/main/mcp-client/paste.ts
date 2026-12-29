@@ -89,8 +89,10 @@ const REMOTE_TYPES: Record<string, McpTransport> = {
  * or null.
  */
 export function placeholderVariable(value: string): string | null {
-  const match = value.match(/\$\{\s*(?:env:)?\s*([A-Za-z_][A-Za-z0-9_]*)\s*\}/)
-  return match ? (match[1] ?? null) : null
+  const match = value.match(
+    /\$\{\s*(?:input:\s*([\w.-]+)|(?:env:)?\s*([A-Za-z_][A-Za-z0-9_]*))\s*\}/,
+  )
+  return match ? (match[1] ?? match[2] ?? null) : null
 }
 
 /** Values that name a PC variable are emptied (never read, never sent as written) */
@@ -199,6 +201,14 @@ function readServer(
   }
 }
 
+/** The servers of a VS Code `mcp.json` (`servers`) or `settings.json` (`mcp.servers`), or null */
+function serversOfVsCode(raw: Record<string, unknown>): Record<string, unknown> | null {
+  const held = isRecord(raw.mcp) && isRecord(raw.mcp.servers) ? raw.mcp.servers : raw.servers
+  // a server that is itself called "servers" has its own command or address
+  const isList = isRecord(held) && Object.values(held).some(isRecord)
+  return isList && !('command' in held) && !('url' in held) ? held : null
+}
+
 /** The line (from 1) of a JSON syntax error in `text`, from the parser's message */
 function jsonErrorLine(error: unknown, text: string): number | undefined {
   const message = error instanceof Error ? error.message : ''
@@ -256,6 +266,10 @@ export function parseMcpPaste(text: string, taken: Iterable<string> = []): Paste
       format = 'json'
       entries = raw.mcpServers
       ignored = Object.keys(raw).filter((k) => k !== 'mcpServers')
+    } else if (serversOfVsCode(raw)) {
+      format = 'json'
+      entries = serversOfVsCode(raw)!
+      ignored = Object.keys(raw).filter((k) => k !== 'servers' && k !== 'mcp')
     } else {
       format = 'json-bare'
       entries = raw
