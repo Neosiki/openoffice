@@ -71,6 +71,7 @@ const KNOWN_FIELDS = new Set([
   'env',
   'url',
   'serverUrl',
+  'httpUrl',
   'headers',
   'http_headers',
   'bearer_token_env_var',
@@ -137,7 +138,7 @@ function readServer(
   taken: Set<string>,
 ): PastedServer {
   const command = typeof raw.command === 'string' ? raw.command.trim() : ''
-  const urlField = typeof raw.url === 'string' ? raw.url : raw.serverUrl
+  const urlField = [raw.url, raw.serverUrl, raw.httpUrl].find((u) => typeof u === 'string')
   const url = typeof urlField === 'string' ? urlField.trim() : ''
   const type = typeof raw.type === 'string' ? raw.type : null
   const kind: McpServerKind = command !== '' ? 'local' : 'remote'
