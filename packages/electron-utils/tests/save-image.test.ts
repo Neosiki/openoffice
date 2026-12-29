@@ -17,6 +17,23 @@ describe('isSavableImageUrl', () => {
 })
 
 describe('suggestImageFileName', () => {
+  it('takes no character Windows refuses in a file name', () => {
+    expect(suggestImageFileName('https://x.test/Q1%3A%20plan%3F.png', 'image/png')).toBe(
+      'Q1_ plan_.png',
+    )
+    expect(suggestImageFileName('https://x.test/a%5Cb.png', null)).toBe('a_b.png')
+    expect(suggestImageFileName('https://x.test/.png', 'image/png')).toBe('image.png')
+  })
+
+  it('names the picture by what came, not by what the address says', () => {
+    expect(suggestImageFileName('https://x.test/photo.jpg?auto=webp', 'image/webp')).toBe(
+      'photo.webp',
+    )
+    expect(suggestImageFileName('https://x.test/photo.JPEG', 'image/jpeg')).toBe('photo.JPEG')
+    expect(suggestImageFileName('https://x.test/scan.tiff', 'image/tiff')).toBe('scan.tiff')
+    expect(suggestImageFileName('https://x.test/a.png', 'application/octet-stream')).toBe('a.png')
+  })
+
   it('keeps the URL file name when it has an image extension', () => {
     expect(suggestImageFileName('md-asset:///d/assets/photo%201.JPG', 'image/jpeg')).toBe(
       'photo 1.JPG',
