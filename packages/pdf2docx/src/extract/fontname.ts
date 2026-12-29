@@ -133,6 +133,11 @@ export function familyFromPsName(psName: string): string {
     const tokens = segmentTokens(seg)
     return tokens.length > 0 && !tokens.every((t) => STYLE_WORD.test(t))
   })
+  // A style suffix does not change a verbatim CJK family: SimSun-Bold is still
+  // SimSun, and DFKai-SB-Bold is still DFKai-SB. Camel-splitting those names
+  // unresolves the installed face the same way the unsuffixed names did.
+  const verbatim = kept.length === 0 ? base : [base, ...kept].join('-')
+  if (VERBATIM_FAMILY_PS_NAMES.has(verbatim)) return verbatim
   let family = [base, ...kept].flatMap(segmentTokens).join(' ')
   for (const [pattern, replacement] of COMPOUND_FIXUPS) {
     family = family.replace(pattern, replacement)

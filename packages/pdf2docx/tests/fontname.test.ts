@@ -53,6 +53,18 @@ describe('familyFromPsName', () => {
     expect(familyFromPsName('ABCDEF+DFKai-SB')).toBe('DFKai-SB')
   })
 
+  it('keeps a verbatim CJK family when the PS name only adds a style suffix', () => {
+    // SimSun-Bold is still the SimSun family; splitting it to "Sim Sun" makes
+    // Word substitute another face, the same failure genoffice#1890 fixed for
+    // the unsuffixed name. Weight still comes from the suffix.
+    expect(familyFromPsName('SimSun-Bold')).toBe('SimSun')
+    expect(familyFromPsName('ABCDEF+SimHei-Bold')).toBe('SimHei')
+    expect(familyFromPsName('DFKai-SB-Bold')).toBe('DFKai-SB')
+    expect(familyFromPsName('MingLiU-ExtB-Bold')).toBe('MingLiU-ExtB')
+    expect(familyFromPsName('PMingLiU-Bold')).toBe('PMingLiU')
+    expect(weightFromPsName('SimSun-Bold')).toBe('bold')
+  })
+
   it.each(['DFKaiShu-SB-Estd-BF', 'XLRIPU+DFKaiShu-SB-Estd-BF'])(
     'maps the DFKai-SB PostScript alias %s to its installed family',
     (name) => {
