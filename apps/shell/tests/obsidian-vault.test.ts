@@ -6,9 +6,9 @@ import {
   OBSIDIAN_LISTED_TOOLS,
   obsidianServerInstructions,
 } from '../src/main/mcp-client/obsidian-tools'
+import { extractMarkdownImageRefs } from '../src/main/mcp-client/obsidian-vault'
 import {
   executeObsidianTool,
-  extractMarkdownImageRefs,
   listVaultNotesForPicker,
   suggestVaultName,
   validateVaultFolder,
@@ -72,19 +72,6 @@ afterEach(async () => {
   await rm(rootDir, { recursive: true, force: true })
 })
 
-describe('pictures of a note with parentheses in their names', () => {
-  it('finds them with the whole name', () => {
-    const note =
-      '(![첫째](사진(1).png) ![](assets/plan(2)_v(3).jpg "제목") ![](a.png)) ![](<b (4).png>)'
-    expect(extractMarkdownImageRefs(note).map((ref) => ref.target)).toEqual([
-      '사진(1).png',
-      'assets/plan(2)_v(3).jpg',
-      'a.png',
-      'b (4).png',
-    ])
-  })
-})
-
 describe('OBSIDIAN_LISTED_TOOLS metadata', () => {
   it('defines all 7 tools with readOnlyHint on read tools and destructiveHint on modify/delete tools', () => {
     const byName = new Map(OBSIDIAN_LISTED_TOOLS.map((t) => [t.name, t]))
@@ -144,6 +131,19 @@ describe('validateVaultFolder & suggestVaultName', () => {
   it('suggests case-insensitively unique vault names', () => {
     expect(suggestVaultName('Notes', ['notes', 'Notes-2'])).toBe('Notes-3')
     expect(suggestVaultName('  ', [])).toBe('Vault')
+  })
+})
+
+describe('pictures of a note with parentheses in their names', () => {
+  it('finds them with the whole name', () => {
+    const note =
+      '(![첫째](사진(1).png) ![](assets/plan(2)_v(3).jpg "제목") ![](a.png)) ![](<b (4).png>)'
+    expect(extractMarkdownImageRefs(note).map((ref) => ref.target)).toEqual([
+      '사진(1).png',
+      'assets/plan(2)_v(3).jpg',
+      'a.png',
+      'b (4).png',
+    ])
   })
 })
 
