@@ -100,15 +100,18 @@ function seldomTogether(a: ReadonlySet<number>, b: ReadonlySet<number>): boolean
 /** Takes stretches in order. Voices without enough clean sound are not in the result. */
 function clipsOf(stretches: readonly Stretch[]): AlikePlan['clips'] {
   const clean = new Map<number, Span[]>()
-  let before = 0
-  stretches.forEach(({ voice, startMs, endMs }, i) => {
-    const from = Math.max(startMs, before)
-    const to = Math.min(endMs, stretches[i + 1]?.startMs ?? Infinity)
-    before = Math.max(before, endMs)
-    if (to - from < CLEAN_MS) return
-    const own = clean.get(voice) ?? []
-    own.push({ startMs: from + EDGE_MS, endMs: to - EDGE_MS })
-    clean.set(voice, own)
+  stretches.forEach((stretch, i) => {
+    let pieces: Span[] = [{ startMs: stretch.startMs, endMs: stretch.endMs }]
+    stretches.forEach((other, j) => {
+      if (i === j || other.voice === stretch.voice) return
+      pieces = pieces.flatMap((piece) => without(piece, other))
+    })
+    for (const piece of pieces) {
+      if (piece.endMs - piece.startMs < CLEAN_MS) continue
+      const own = clean.get(stretch.voice) ?? []
+      own.push({ startMs: piece.startMs + EDGE_MS, endMs: piece.endMs - EDGE_MS })
+      clean.set(stretch.voice, own)
+    }
   })
   const clips: AlikePlan['clips'] = {}
   for (const [voice, spans] of clean) {
@@ -136,6 +139,15 @@ function clipFrom(spans: readonly Span[]): Span[] {
 }
 
 const lengthOf = ({ startMs, endMs }: Span): number => endMs - startMs
+
+/** The parts of `piece` that `other` does not cover. */
+function without(piece: Span, other: Stretch): Span[] {
+  if (other.endMs <= piece.startMs || other.startMs >= piece.endMs) return [piece]
+  const kept: Span[] = []
+  if (other.startMs > piece.startMs) kept.push({ startMs: piece.startMs, endMs: other.startMs })
+  if (other.endMs < piece.endMs) kept.push({ startMs: other.endMs, endMs: piece.endMs })
+  return kept
+}
 
 function spokenTime(stretches: readonly Stretch[]): Map<number, number> {
   const times = new Map<number, number>()

@@ -87,6 +87,18 @@ describe('the clips', () => {
     expect(clips[1]!.flat()).not.toContainEqual({ startMs: 100, endMs: 8900 })
     expect(clips[3]).toBeUndefined()
   })
+
+  it('keep the clean tail after a short nested interruption', () => {
+    const first = during(1, from(0, 10), 0, 5000)
+    const second = during(2, from(10, 10), 0, 4000)
+    expect(alikePlan([...first, ...second])?.pairs).toEqual([[1, 2]])
+    const nested = during(3, from(0, 10), 500, 1000)
+    const plan = alikePlan([...first, ...nested, ...second])
+    expect(plan?.pairs).toEqual([[1, 2]])
+    expect(plan?.clips[1]?.flat().some((span) => span.startMs >= 1500 && span.endMs <= 5000)).toBe(
+      true,
+    )
+  })
 })
 
 describe('what the comparison says', () => {
