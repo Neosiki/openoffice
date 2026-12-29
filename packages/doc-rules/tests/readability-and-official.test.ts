@@ -145,16 +145,6 @@ describe('OFFICIAL_STYLE_RULES', () => {
     expect(ids).toContain('official.closing-mark')
   })
 
-  it('finds a date behind one that is part of a web address', () => {
-    const found = (text: string) =>
-      audit(baseProfile({ paragraphs: [{ index: 0, text }] }), OFFICIAL_STYLE_RULES).findings.find(
-        (f) => f.id === 'official.date-notation',
-      )?.places[0]?.label
-    expect(found('https://a.kr/2026.10.1/ 를 2026.11.3.까지 본다.')).toBe('2026.11.3.')
-    expect(found('https://a.kr/2026-10-1 를 2026-11-03까지 본다.')).toBe('2026-11-03')
-    expect(found('https://a.kr/2026.10.1/ 를 본다.')).toBeUndefined()
-  })
-
   it('names the humbling -오- of old letters with its plain form', () => {
     const profile = baseProfile({
       paragraphs: [{ index: 0, text: '1. 행사를 운영하고자 하오니 결재하여 주시기 바랍니다.' }],
@@ -180,5 +170,17 @@ describe('OFFICIAL_STYLE_RULES', () => {
       rules: { 'official.closing-mark': true },
     })
     expect(res.findings).toEqual([])
+  })
+})
+
+describe('dates in web addresses', () => {
+  it('finds a date behind one that is part of a web address', () => {
+    const found = (text: string) =>
+      audit(baseProfile({ paragraphs: [{ index: 0, text }] }), OFFICIAL_STYLE_RULES).findings.find(
+        (f) => f.id === 'official.date-notation',
+      )?.places[0]?.label
+    expect(found('https://a.kr/2026.10.1/ 를 2026.11.3.까지 본다.')).toBe('2026.11.3.')
+    expect(found('https://a.kr/2026-10-1 를 2026-11-03까지 본다.')).toBe('2026-11-03')
+    expect(found('https://a.kr/2026.10.1/ 를 본다.')).toBeUndefined()
   })
 })
