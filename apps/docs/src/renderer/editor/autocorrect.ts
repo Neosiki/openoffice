@@ -69,7 +69,7 @@ function replaceTail(ctx: Ctx, count: number, text: string): Transaction {
 
 // ---- smart quotes ----
 
-const QUOTE_OPENS_AFTER = /[\s([{<\u2018\u201c\u00ab\u2013\u2014\u3000]/
+const QUOTE_OPENS_AFTER = /[\s([{<\u2018\u201c\u00ab\u2013\u2014\u3000（［｛〈《「『【〔]/
 
 const smartQuotes: Rule = (ctx) => {
   if (ctx.text !== '"' && ctx.text !== "'") return null

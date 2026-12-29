@@ -63,6 +63,17 @@ describe('autocorrect: smart quotes', () => {
     type(editor, '\u4ed6\u8bf4\u201c\u4f60\u597d\u201d\u3002')
     expect(text(editor)).toBe('\u4ed6\u8bf4\u201c\u4f60\u597d\u201d\u3002')
   })
+  it('opens after an opening bracket of any width', async () => {
+    for (const bracket of ['(', '（', '「', '『', '《', '〈', '【', '〔']) {
+      const editor = await createEditor()
+      type(editor, `${bracket}"말"`)
+      expect(text(editor), bracket).toBe(`${bracket}\u201c말\u201d`)
+    }
+    const closed = await createEditor()
+    type(closed, '「말」"')
+    expect(text(closed)).toBe('「말」\u201d')
+  })
+
   it('is off when the switch is off', async () => {
     setAutocorrectPref('smartQuotes', false)
     const editor = await createEditor()
