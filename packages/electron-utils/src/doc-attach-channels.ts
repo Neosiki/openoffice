@@ -9,3 +9,5 @@ export const DOC_ATTACH_CHANNELS = {
 
 /** the renderer-exposed bridge name every editor shares */
 export const DOC_ATTACH_BRIDGE_KEY = 'aiOfficeDocs'
+
+export const DOC_READ_CHANNEL = 'doc:read-attachment'

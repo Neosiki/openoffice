@@ -1,0 +1,197 @@
+From: pblsketch <239486537+pblsketch@users.noreply.github.com>
+Subject: [PATCH] fix(pdf): read a closed axis-parallel polygon as a rectangle (0100)
+
+Hancom PDF writes every cell shade and character background as `m l l l l h f*`.
+Only `re` was read as a rectangle, so table paint refused the whole table and
+its text came back as one box per word. An axis-parallel closed four-corner path
+now lowers like `re`, and one behind all of a cell becomes that cell's fill.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
+ src/parser/pdf/path_paint.rs         |  12 +++-
+ src/parser/pdf/table_paint.rs        |   5 +-
+ tests/cases/pdf_hancom_table_text.rs | 136 +++++++++++++++++++++++++++++++++++
+ 3 files changed, 147 insertions(+), 6 deletions(-)
+ create mode 100644 tests/cases/pdf_hancom_table_text.rs
+
+diff --git a/src/parser/pdf/path_paint.rs b/src/parser/pdf/path_paint.rs
+index 9b069c565364229900cbfdae8b71177a715b7cd6..7cf059f78cc97c22f449947085a86fd1eb2af94b 100644
+--- a/src/parser/pdf/path_paint.rs
++++ b/src/parser/pdf/path_paint.rs
+@@ -37,8 +37,16 @@ pub(super) fn lower(
+     {
+         return Ok(None);
+     }
+-    if let [PathOperation::Rectangle(x, y, w, h)] = path.operations.as_slice() {
+-        let frame = Rect::new(x.min(x + w), y.min(y + h), w.abs(), h.abs());
++    // A closed four-corner path with axis-parallel sides is the same rectangle
++    // as `re`. Hancom PDF writes every cell shade and character background as
++    // `m l l l l h f*`; left as a polygon, table paint refused the whole table.
++    let rectangle = match path.operations.as_slice() {
++        [PathOperation::Rectangle(x, y, w, h)] => {
++            Some(Rect::new(x.min(x + w), y.min(y + h), w.abs(), h.abs()))
++        }
++        operations => super::table_inference::rectangle(operations),
++    };
++    if let Some(frame) = rectangle {
+         if path.stroke_color.is_none()
+             && path.matrix.is_none()
+             && !matches!(
+diff --git a/src/parser/pdf/table_paint.rs b/src/parser/pdf/table_paint.rs
+index 58ad4430bf361e9851b7eb52ebef324b09558de2..90f666cdce45861420c68f0ee63e0597592e0a60 100644
+--- a/src/parser/pdf/table_paint.rs
++++ b/src/parser/pdf/table_paint.rs
+@@ -638,10 +638,7 @@ pub(super) fn partition(
+         if source_path.stroke_color.is_some()
+             || source_path.paint.fill_alpha != 1.
+             || source_path.matrix.is_some()
+-            || !matches!(
+-                source_path.operations.as_slice(),
+-                [pdf_oxide::elements::PathOperation::Rectangle(..)]
+-            )
++            || super::table_inference::rectangle(&source_path.operations).is_none()
+         {
+             continue;
+         }
+diff --git a/tests/cases/pdf_hancom_table_text.rs b/tests/cases/pdf_hancom_table_text.rs
+new file mode 100644
+index 0000000000000000000000000000000000000000..a47140e7340aba57f6d7ecac0b15d6fb07759af1
+--- /dev/null
++++ b/tests/cases/pdf_hancom_table_text.rs
+@@ -0,0 +1,136 @@
++//! Text and tables of PDF pages written the way Hancom's own PDF driver writes
++//! them. Every page here is built in code; no document is stored.
++#![cfg(feature = "pdf-import")]
++
++use rhwp::{
++    model::{
++        control::Control,
++        paragraph::Paragraph,
++        style::BorderLineType,
++        table::{Cell, Table},
++    },
++    parser::pdf::PdfImportOptions,
++    DocumentCore,
++};
++
++fn pdf(font: &str, content: &str) -> Vec<u8> {
++    pdf_with(
++        &format!("/BaseFont /{font} /Encoding /WinAnsiEncoding"),
++        content,
++    )
++}
++
++fn pdf_with(font: &str, content: &str) -> Vec<u8> {
++    let objects = [
++        "<< /Type /Catalog /Pages 2 0 R >>".to_owned(),
++        "<< /Type /Pages /Count 1 /Kids [3 0 R] >>".into(),
++        "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 300 300] /Resources << /Font << /F1 5 0 R >> >> /Contents 4 0 R >>".into(),
++        format!("<< /Length {} >>\nstream\n{content}\nendstream", content.len()),
++        format!("<< /Type /Font /Subtype /Type1 {font} >>"),
++    ];
++    let mut bytes = b"%PDF-1.4\n".to_vec();
++    let mut offsets = Vec::new();
++    for (i, object) in objects.iter().enumerate() {
++        offsets.push(bytes.len());
++        bytes.extend_from_slice(format!("{} 0 obj\n{object}\nendobj\n", i + 1).as_bytes());
++    }
++    let xref = bytes.len();
++    bytes.extend_from_slice(b"xref\n0 6\n0000000000 65535 f \n");
++    for offset in offsets {
++        bytes.extend_from_slice(format!("{offset:010} 00000 n \n").as_bytes());
++    }
++    bytes.extend_from_slice(
++        format!("trailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n{xref}\n%%EOF\n").as_bytes(),
++    );
++    bytes
++}
++
++fn import(content: &str) -> DocumentCore {
++    DocumentCore::from_pdf_bytes(&pdf("Helvetica", content), &PdfImportOptions::default()).unwrap()
++}
++
++fn controls(core: &DocumentCore) -> &[Control] {
++    &core.document().sections[0].paragraphs[0].controls
++}
++
++fn tables(core: &DocumentCore) -> Vec<&Table> {
++    controls(core)
++        .iter()
++        .filter_map(|c| match c {
++            Control::Table(table) => Some(table.as_ref()),
++            _ => None,
++        })
++        .collect()
++}
++
++fn box_texts(controls: &[Control]) -> Vec<String> {
++    controls
++        .iter()
++        .filter_map(|c| match c {
++            Control::Shape(shape) => shape.drawing()?.text_box.as_ref(),
++            _ => None,
++        })
++        .map(|text_box| lines(&text_box.paragraphs))
++        .collect()
++}
++
++fn lines(paragraphs: &[Paragraph]) -> String {
++    let texts: Vec<_> = paragraphs.iter().map(|p| p.text.as_str()).collect();
++    texts.join("\n")
++}
++
++fn cell_texts(table: &Table) -> Vec<String> {
++    table.cells.iter().map(|c| lines(&c.paragraphs)).collect()
++}
++
++/// A 2x2 grid over [50,250]x[150,250], inner lines at x=150 and y=200.
++const GRID: &str = "0.4 w 50 150 m 250 150 l S 50 200 m 250 200 l S 50 250 m 250 250 l S \
++    50 150 m 50 250 l S 150 150 m 150 250 l S 250 150 m 250 250 l S ";
++
++fn show(x: f32, y: f32, size: f32, text: &str) -> String {
++    format!("BT /F1 {size} Tf {x} {y} Td ({text}) Tj ET ")
++}
++
++/// The two right cells and the lower left one, away from what a test varies.
++fn other_cells() -> String {
++    show(160., 220., 10., "UPPER") + &show(60., 170., 10., "LOWER") + &show(160., 170., 10., "LAST")
++}
++
++/// Hancom fills a cell with `m l l l l h f*`, never with `re`.
++#[test]
++fn a_cell_shaded_by_a_closed_polygon_stays_in_its_table() {
++    let text = show(60., 220., 10., "HEAD") + &other_cells();
++    let shaded = |path: &str| import(&format!("0.9 g {path} f* 0 g {GRID}{text}"));
++    let polygon = shaded("50 200 m 150 200 l 150 250 l 50 250 l 50 200 l h");
++    let rectangle = shaded("50 200 100 50 re");
++    for core in [&polygon, &rectangle] {
++        let found = tables(core);
++        assert_eq!(found.len(), 1, "the shade must not turn the table away");
++        assert_eq!(cell_texts(found[0]), ["HEAD", "UPPER", "LOWER", "LAST"]);
++        assert!(box_texts(controls(core)).is_empty());
++    }
++    let fill = |core: &DocumentCore, cell: &Cell| {
++        core.document().doc_info.border_fills[cell.border_fill_id as usize - 1]
++            .fill
++            .solid
++            .as_ref()
++            .map(|solid| solid.background_color)
++    };
++    for (a, b) in tables(&polygon)[0]
++        .cells
++        .iter()
++        .zip(&tables(&rectangle)[0].cells)
++    {
++        assert_eq!(fill(&polygon, a), fill(&rectangle, b));
++    }
++}
++
++/// Only an axis-parallel four-corner path is a rectangle.
++#[test]
++fn a_slanted_polygon_is_not_read_as_a_rectangle() {
++    let core = import("0.9 g 50 200 m 150 205 l 150 250 l 50 250 l 50 200 l h f*");
++    assert!(controls(&core).iter().any(|c| matches!(
++        c,
++        Control::Shape(shape) if matches!(shape.as_ref(), rhwp::model::shape::ShapeObject::Polygon(_))
++    )));
++}

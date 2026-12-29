@@ -94,6 +94,12 @@ const ALLOW = [
       'XML namespace written into saved documents: changing it would stop reading redactions made with the original',
   },
   {
+    path: /^packages\/pptx-engine\/(?:src\/picture-format|tests\/picture-image-effects\.test)\.ts$/,
+    span: /http:\/\/genspark\.ai\/office\/drawing\/2026\/main/g,
+    reason:
+      'XML namespace written into saved presentations: the blip extension that names the unchanged picture behind an image effect, read by the original too',
+  },
+  {
     path: /^apps\/sheets\/native\/xlsx-engine\/src\/(?:lib|tests)\.rs$/,
     span: /genspark-ai-excel-/g,
     reason:

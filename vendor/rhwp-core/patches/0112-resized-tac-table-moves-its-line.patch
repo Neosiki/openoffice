@@ -1,0 +1,423 @@
+From: pblsketch <239486537+pblsketch@users.noreply.github.com>
+Subject: [PATCH] fix(table): move the line of an inline table with its height (0112)
+
+Giving a cell of a table treated as a character another height dropped all lines
+of the paragraph the table stands in. Text in front of the table was lost from
+the page with them, and the table went up to its place. Placing cells
+(setTableCellExtents) changed the height of the table and left the line.
+
+- resizeTableCells, setCellProperties and setTableCellExtents, by number and by
+  path, move the line the table stands in by what the table grew, and what
+  follows by as much, as inserting a row does. Room that a floating object of the
+  same paragraph keeps free below it stays, and the way back leads to the lines
+  the file had.
+- A line that holds several objects is as tall as the tallest of them. One table
+  getting lower no longer takes the line down under the others, and one that
+  outgrows them takes it along. Rows and columns that were put in or taken out
+  go by the same rule. A shared line stayed behind there, and no later edit
+  could move it, because it no longer held its table.
+- Lines that cannot be moved (wrapped by the engine, or of another height than
+  the table) are wrapped again at once instead of being left out.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
+ src/document_core/commands/table_ops.rs      |   91 ++++++++++++++++++++++++++++++----------
+ src/document_core/commands/table_path_ops.rs |   67 ++++++++++++++++++++++++++++++------------------------------
+ src/document_core/tac_host_rows.rs           |   51 ++++++++++++++++++++++++++++++-----------
+ src/renderer/composer/line_breaking.rs       |    2 +-
+ src/renderer/composer.rs                     |    4 +++-
+ 5 files changed, 158 insertions(+), 57 deletions(-)
+
+diff --git a/src/document_core/commands/table_ops.rs b/src/document_core/commands/table_ops.rs
+index 38635b5..ffbf460 100644
+--- a/src/document_core/commands/table_ops.rs
++++ b/src/document_core/commands/table_ops.rs
+@@ -4,6 +4,7 @@ use super::super::helpers::{
+     border_line_type_to_u8_val, color_ref_to_css, fill_json_values, json_bool, json_u32,
+     navigate_path_to_table,
+ };
++use crate::document_core::tac_host_rows::ROUNDING_HU;
+ use crate::document_core::{DocumentCore, TableTransposeClipboard};
+ use crate::error::HwpError;
+ use crate::model::control::Control;
+@@ -1828,14 +1829,15 @@ impl DocumentCore {
+                 needs_reflow || wrap_changed,
+                 wrap_changed,
+                 table.cells[cell_idx].paragraphs.len(),
+-                height_changed
++                (height_changed
+                     && table.common.treat_as_char
+-                    && table.common.height != original_height,
++                    && table.common.height != original_height)
++                    .then_some(original_height),
+             )
+         };
+ 
+-        if inline_height_changed {
+-            self.invalidate_resized_table_host(section_idx, parent_para_idx, container)?;
++        if let Some(prior) = inline_height_changed {
++            self.follow_resized_table_host(section_idx, parent_para_idx, path, prior)?;
+         }
+         if needs_reflow || wrap_changed {
+             let mut cell_path = path.to_vec();
+@@ -2784,6 +2786,69 @@ impl DocumentCore {
+         Ok(())
+     }
+ 
++    /// [ieum] 글자처럼 취급 표의 높이가 `prior`에서 바뀌면 표가 놓인 저장 줄만 같은 차이만큼
++    /// 맞춘다. 줄을 모두 버리면 표 앞에 글이 있는 문단(`[별지 제1호서식]` 아래의 표)에서 다시 짠
++    /// 줄이 그 글을 잃어, 글이 화면에서 사라지고 표가 그 자리로 올라갔다.
++    pub(super) fn follow_resized_table_host(
++        &mut self,
++        section_idx: usize,
++        parent_para_idx: usize,
++        path: &[(usize, usize, usize)],
++        prior: u32,
++    ) -> Result<(), HwpError> {
++        let Some((&(control_idx, _, _), container)) = path.split_last() else {
++            return Ok(());
++        };
++        let table = self.resolve_table_mut_by_cell_path(section_idx, parent_para_idx, path)?;
++        // 행 높이를 반올림한 차이로는 줄을 건드리지 않는다.
++        if (i64::from(table.common.height) - i64::from(prior)).abs() <= ROUNDING_HU {
++            return Ok(());
++        }
++        let moved = if container.is_empty() {
++            self.sync_tac_host_row_after_structure_edit(
++                section_idx,
++                parent_para_idx,
++                control_idx,
++                i64::from(prior),
++            )
++        } else {
++            self.move_nested_tac_host_row(section_idx, parent_para_idx, path, i64::from(prior))
++        };
++        if moved {
++            return Ok(());
++        }
++        // 엔진이 다시 짠 줄(앱에서 고친 문단)이나 표 상자와 높이가 다른 줄은 옮길 수 없다. 버리기만
++        // 하면 표 앞 글이 사라지므로 바로 다시 짠다.
++        let Some(&(_, _, host_idx)) = container.last() else {
++            let previous_end = crate::renderer::composer::paragraph_flow_end(
++                &self.document.sections[section_idx].paragraphs[parent_para_idx],
++            );
++            self.invalidate_resized_table_host(section_idx, parent_para_idx, container)?;
++            self.reflow_paragraph(section_idx, parent_para_idx);
++            let hwp3_layout = self.document.layout_profile().hwp3_layout();
++            crate::renderer::composer::recalculate_section_vpos(
++                &mut self.document.sections[section_idx].paragraphs,
++                parent_para_idx,
++                None,
++                previous_end,
++                &self.styles,
++                self.dpi,
++                hwp3_layout,
++            );
++            return Ok(());
++        };
++        self.invalidate_resized_table_host(section_idx, parent_para_idx, container)?;
++        self.reflow_cell_paragraph_by_path(section_idx, parent_para_idx, container, host_idx);
++        self.recalculate_cell_paragraph_vpos_by_path(
++            section_idx,
++            parent_para_idx,
++            container,
++            host_idx,
++            None,
++        );
++        Ok(())
++    }
++
+     /// 여러 셀의 width/height를 한 번에 조절한다 (네이티브).
+     ///
+     /// json 형식: `[{"cellIdx":0,"widthDelta":150},{"cellIdx":2,"heightDelta":-100}]`
+@@ -2962,15 +3027,12 @@ impl DocumentCore {
+         }
+ 
+         let table = self.resolve_table_mut_by_cell_path(section_idx, parent_para_idx, path)?;
++        let prior_height = table.common.height;
+         // 최상위 표의 측정값을 같은 셀 번호의 중첩 표에 적용하지 않는다.
+         let (reflow_cells, inline_height_changed) =
+             Self::apply_cell_resize_updates(table, &updates, &[]);
+         if inline_height_changed {
+-            self.invalidate_resized_table_host(
+-                section_idx,
+-                parent_para_idx,
+-                &path[..path.len() - 1],
+-            )?;
++            self.follow_resized_table_host(section_idx, parent_para_idx, path, prior_height)?;
+         }
+ 
+         // 리플로우는 **안쪽 셀 폭**을 기준으로 해야 한다 — 바깥 표의 셀 폭이나 본문 폭으로
+@@ -3042,7 +3104,8 @@ impl DocumentCore {
+             table.sync_ctrl_height(height);
+         }
+         if table.common.treat_as_char && prior_height != table.common.height {
+-            self.invalidate_resized_table_host(section_idx, parent_para_idx, &[])?;
++            let path = [(control_idx, 0, 0)];
++            self.follow_resized_table_host(section_idx, parent_para_idx, &path, prior_height)?;
+         }
+ 
+         // 너비가 변경된 셀의 모든 문단에 대해 line_segs 재계산 (텍스트 리플로우)
+@@ -4977,9 +5040,17 @@ impl DocumentCore {
+     ) -> Result<String, HwpError> {
+         let given = Self::parse_cell_extents(json)?;
+         let table = self.get_table_mut(section_idx, parent_para_idx, control_idx)?;
++        let prior_height = table.common.height;
+         let (response, changed) = Self::set_table_cell_extents_in(table, vertical, &given);
++        let line_height_changed =
++            table.common.treat_as_char && prior_height != table.common.height;
+         if changed {
+             self.document.sections[section_idx].raw_stream = None;
++            if line_height_changed {
++                let path = [(control_idx, 0, 0)];
++                self.follow_resized_table_host(section_idx, parent_para_idx, &path, prior_height)?;
++                self.recompose_section(section_idx);
++            }
+             self.mark_cell_control_dirty(section_idx, parent_para_idx, control_idx);
+             self.mark_section_dirty(section_idx);
+             self.paginate_if_needed();
+diff --git a/src/document_core/commands/table_path_ops.rs b/src/document_core/commands/table_path_ops.rs
+index ae5af8d..bf34f9a 100644
+--- a/src/document_core/commands/table_path_ops.rs
++++ b/src/document_core/commands/table_path_ops.rs
+@@ -66,19 +66,6 @@ fn error(message: impl Into<String>) -> HwpError {
+ }
+ 
+ /// 안쪽 표가 든 문단까지의 경로와 대상 표의 컨트롤 번호.
+-/// 문단 `para` 의 `control_idx` 표가 놓인 저장 줄에 다른 글자처럼 취급 개체(수식·각주 등)도 있는가.
+-fn shares_stored_line(para: &Paragraph, control_idx: usize) -> bool {
+-    use crate::renderer::layout::control_line_seg_index;
+-    let Some(row) = control_line_seg_index(para, control_idx) else {
+-        return false;
+-    };
+-    para.controls.iter().enumerate().any(|(index, control)| {
+-        index != control_idx
+-            && control.is_logical_inline()
+-            && control_line_seg_index(para, index) == Some(row)
+-    })
+-}
+-
+ fn split_path(path: &CellPath) -> Result<(&CellPath, usize), HwpError> {
+     let (&(control_idx, _, _), steps) = path
+         .split_last()
+@@ -495,17 +482,21 @@ impl DocumentCore {
+             return;
+         };
+         let control_idx = path[depth].0;
+-        let treat_as_char = matches!(
+-            paragraphs.get(host_idx).and_then(|para| para.controls.get(control_idx)),
+-            Some(Control::Table(table)) if tac_height(table).is_some()
+-        );
+-        if treat_as_char && height != declared {
+-            // 수식·양식 등 다른 글자처럼 취급 개체와 함께 쓰는 저장 줄은 표 높이만으로 갱신할 수
+-            // 없다(`delete_table_row_native` 의 소유 줄 조건과 같은 규칙). 표 높이만 적는다.
+-            let shares_line = paragraphs
+-                .get(host_idx)
+-                .is_some_and(|para| shares_stored_line(para, control_idx));
+-            if !shares_line {
++        let tac = match paragraphs
++            .get(host_idx)
++            .and_then(|para| para.controls.get(control_idx))
++        {
++            Some(Control::Table(table)) => tac_height(table),
++            _ => None,
++        };
++        if let Some(now) = tac {
++            // [ieum] 놓인 줄은 본문 표의 구조 편집이 이미 지금 높이로 옮겨 두었거나, 편집 전 높이
++            // 그대로다(안쪽 표). 맞는 쪽에서 옮긴다. 줄을 함께 쓰는 개체가 있으면 가장 높은 것이
++            // 줄의 높이다(`move_host_row`). 줄을 두고 표 높이만 적으면 다음 편집부터 줄이 표를
++            // 담지 않아 따라가지 못한다.
++            let moved = height != now
++                && move_host_row(paragraphs, host_idx, control_idx, now, height).is_some();
++            if !moved && height != declared {
+                 move_host_row(paragraphs, host_idx, control_idx, declared, height);
+             }
+         } else if height != declared {
+@@ -556,34 +547,33 @@ impl DocumentCore {
+ 
+     /// 글자처럼 취급 안쪽 표 높이가 `declared`에서 달라졌을 때 그 표가 놓인 칸(글상자)
+     /// 문단의 저장 줄과 같은 컨테이너 뒤 문단 vpos를 같은 차이만큼 옮긴다.
+-    fn move_nested_tac_host_row(
++    pub(super) fn move_nested_tac_host_row(
+         &mut self,
+         section_idx: usize,
+         parent_para_idx: usize,
+         path: &CellPath,
+         declared: i64,
+-    ) {
++    ) -> bool {
+         let Ok((steps, control_idx)) = split_path(path) else {
+-            return;
++            return false;
+         };
+         let Some(&(_, _, host_idx)) = steps.last() else {
+-            return;
++            return false;
+         };
+         let Ok(paragraphs) =
+             self.get_cell_paragraphs_mut_by_path(section_idx, parent_para_idx, steps)
+         else {
+-            return;
++            return false;
+         };
+         let content = match paragraphs
+             .get(host_idx)
+             .and_then(|para| para.controls.get(control_idx))
+         {
+             Some(Control::Table(table)) => i64::from(table.common.height),
+-            _ => return,
++            _ => return false,
+         };
+-        if content != declared {
+-            move_host_row(paragraphs, host_idx, control_idx, declared, content);
+-        }
++        content != declared
++            && move_host_row(paragraphs, host_idx, control_idx, declared, content).is_some()
+     }
+ 
+     /// 안쪽 표 편집 뒤 바깥 표·구역을 다시 조판하고 쪽을 나눈다.
+@@ -1701,12 +1691,21 @@ impl DocumentCore {
+             );
+         }
+         let given = Self::parse_cell_extents(json)?;
++        let mut line_height = None;
+         let (response, changed) =
+             self.with_nested_table(section_idx, parent_para_idx, path, |doc, control_idx| {
+                 let table = doc.get_table_mut(section_idx, parent_para_idx, control_idx)?;
+-                Ok(Self::set_table_cell_extents_in(table, vertical, &given))
++                let prior = table.common.height;
++                let answer = Self::set_table_cell_extents_in(table, vertical, &given);
++                if table.common.treat_as_char && prior != table.common.height {
++                    line_height = Some(prior);
++                }
++                Ok(answer)
+             })?;
+         if changed {
++            if let Some(prior) = line_height {
++                self.follow_resized_table_host(section_idx, parent_para_idx, path, prior)?;
++            }
+             self.document.sections[section_idx].raw_stream = None;
+             self.finish_nested_table_edit(section_idx, parent_para_idx, path);
+         }
+diff --git a/src/document_core/tac_host_rows.rs b/src/document_core/tac_host_rows.rs
+index 2558c84..5633f31 100644
+--- a/src/document_core/tac_host_rows.rs
++++ b/src/document_core/tac_host_rows.rs
+@@ -11,7 +11,7 @@ use crate::model::control::Control;
+ use crate::model::document::Document;
+ use crate::model::paragraph::{LineSeg, Paragraph};
+ use crate::model::shape::{TextWrap, VertRelTo};
+-use crate::renderer::composer::paragraph_flow_end;
++use crate::renderer::composer::{inline_control_size_hwp, paragraph_flow_end};
+ use crate::renderer::layout::control_line_seg_index;
+ use crate::renderer::pagination::{PageContent, PageItem};
+ use crate::renderer::px_to_hwpunit;
+@@ -1621,27 +1621,30 @@ fn move_host_row_recording(
+     {
+         return None;
+     }
+-    // 표 외곽 상자 전체가 그 줄의 글자 높이일 때만 표가 그 저장 줄을 소유한다.
++    // 표 외곽 상자 전체가 그 줄의 글자 높이일 때만 표가 그 저장 줄을 소유한다. 여러 개체가 한 줄에
++    // 있으면 가장 높은 것이 그 줄의 높이다.
+     let row = control_line_seg_index(para, control_idx)?;
+     let seg = para.line_segs.get(row)?;
+-    let old_band =
+-        declared + i64::from(table.outer_margin_top) + i64::from(table.outer_margin_bottom);
+-    if seg.tag & LineSeg::TAG_IMPLEMENTATION_PROPERTY != 0 || i64::from(seg.text_height) != old_band
++    let margins = i64::from(table.outer_margin_top) + i64::from(table.outer_margin_bottom);
++    let beside = tallest_beside(para, control_idx, row);
++    let old_band = seg.text_height;
++    let owned = (declared + margins).max(beside);
++    if seg.tag & LineSeg::TAG_IMPLEMENTATION_PROPERTY != 0
++        || old_band <= 0
++        || (i64::from(old_band) - owned).abs() > ROUNDING_HU
+     {
+         return None;
+     }
+-    let delta = content - declared;
+-    if delta.abs() <= ROUNDING_HU || content <= 0 {
++    if (content - declared).abs() <= ROUNDING_HU || content <= 0 {
+         return None;
+     }
+-    let (Ok(content), Ok(delta), Ok(old_band)) = (
++    let (Ok(content), Ok(new_band)) = (
+         u32::try_from(content),
+-        i32::try_from(delta),
+-        i32::try_from(old_band),
++        i32::try_from((content + margins).max(beside)),
+     ) else {
+         return None;
+     };
+-    let new_band = old_band.saturating_add(delta);
++    let delta = new_band - old_band;
+     let old_end = paragraph_flow_end(para);
+     let old_source_end = source_flow_end(para);
+     // 문단 안에서 쪽이 바뀐 줄부터는 새 쪽 좌표라 표 높이를 따라 옮기지 않는다.
+@@ -1651,6 +1654,9 @@ fn move_host_row_recording(
+     if let Some(Control::Table(table)) = para.controls.get_mut(control_idx) {
+         table.sync_ctrl_height(content);
+     }
++    if delta == 0 {
++        return Some(Vec::new());
++    }
+     for (index, seg) in para.line_segs.iter_mut().enumerate() {
+         // 한컴은 문단의 모든 줄 line_height에 가장 높은 줄 높이를 적는다.
+         if seg.line_height == old_band {
+@@ -1680,6 +1686,29 @@ fn move_host_row_recording(
+     ))
+ }
+ 
++/// 같은 저장 줄에 있는 다른 글자처럼 취급 개체 가운데 가장 높은 것의 높이. 없으면 0이다.
++/// 표 하나가 낮아졌다고 줄을 낮추면 옆 표가 줄 밖으로 넘쳐 다음 문단에 겹치고, 옆 표보다 낮은
++/// 표는 커져도 줄이 그대로다.
++fn tallest_beside(para: &Paragraph, control_idx: usize, row: usize) -> i64 {
++    let height = |control: &Control| match control {
++        Control::Table(table) => table.common.treat_as_char.then(|| {
++            i64::from(table.common.height)
++                + i64::from(table.outer_margin_top)
++                + i64::from(table.outer_margin_bottom)
++        }),
++        _ => inline_control_size_hwp(control).map(|(_, height)| i64::from(height)),
++    };
++    para.controls
++        .iter()
++        .enumerate()
++        .filter(|&(index, _)| {
++            index != control_idx && control_line_seg_index(para, index) == Some(row)
++        })
++        .filter_map(|(_, control)| height(control))
++        .max()
++        .unwrap_or(0)
++}
++
+ /// 저장 파일에 있던 줄 vpos. HWPX는 이어 붙인 vpos와 따로 원본 값을 지닌다.
+ fn source_position(para: &Paragraph, line: usize) -> Option<i32> {
+     para.source_line_seg_vertical_pos
+diff --git a/src/renderer/composer/line_breaking.rs b/src/renderer/composer/line_breaking.rs
+index ce2ef92..2771c43 100644
+--- a/src/renderer/composer/line_breaking.rs
++++ b/src/renderer/composer/line_breaking.rs
+@@ -3919,7 +3919,7 @@ fn inline_control_line_height_hwp(para: &Paragraph) -> Option<i32> {
+         .max()
+ }
+ 
+-fn inline_control_size_hwp(ctrl: &Control) -> Option<(i32, i32)> {
++pub(crate) fn inline_control_size_hwp(ctrl: &Control) -> Option<(i32, i32)> {
+     match inline_control_size_hwp_with_storage(ctrl, &crate::storage::Unbounded) {
+         Ok(value) => value,
+         Err(never) => match never {},
+diff --git a/src/renderer/composer.rs b/src/renderer/composer.rs
+index 9f9b3b4..4c58466 100644
+--- a/src/renderer/composer.rs
++++ b/src/renderer/composer.rs
+@@ -386,7 +386,9 @@ include!("composer/pua_surface.inc.rs");
+ mod empty_line_metrics;
+ pub(crate) mod inline_box_rows;
+ mod line_breaking;
+-pub(crate) use line_breaking::{composed_line_text_starts, try_reflow_line_segs};
++pub(crate) use line_breaking::{
++    composed_line_text_starts, inline_control_size_hwp, try_reflow_line_segs,
++};
+ pub(crate) use line_breaking::{
+     condense_space_budget_for_px, overflowing_space_cut, whole_space_savings_hwp,
+ };

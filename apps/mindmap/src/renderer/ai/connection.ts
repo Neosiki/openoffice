@@ -17,6 +17,7 @@ export function blockedRunOf(error: IpcStreamError | null | undefined): BlockedR
     kind: error.kind,
     ...(error.provider ? { provider: error.provider } : {}),
     ...(error.resetsAt !== undefined ? { resetsAt: error.resetsAt } : {}),
+    ...(typeof error.freeCode === 'string' ? { freeCode: error.freeCode } : {}),
     message: error.message,
   }
 }

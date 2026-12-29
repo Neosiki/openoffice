@@ -10,17 +10,41 @@
  */
 
 let restartRequested = false
+/** The quit for it has begun. */
+let restartBegan = false
+
+/** Says that the installer has to wait, and calls `goOn` when it need not any more. */
+type Gate = (goOn: () => void) => boolean
+let gate: Gate | null = null
+
+export function setUpdateRestartGate(next: Gate): void {
+  gate = next
+}
+
+export const updateRestartHeld: Gate = (goOn) => gate?.(goOn) ?? false
 
 export function requestUpdateRestart(): void {
   restartRequested = true
+  restartBegan = false
 }
 
 export function cancelUpdateRestart(): void {
   restartRequested = false
+  restartBegan = false
 }
 
 export function updateRestartRequested(): boolean {
   return restartRequested
+}
+
+/**
+ * True once for each restart, when its quit begins. A quit that is held at its
+ * very end comes a second time, and by then the windows and their tabs are gone.
+ */
+export function updateRestartBegins(): boolean {
+  if (!restartRequested || restartBegan) return false
+  restartBegan = true
+  return true
 }
 
 /**

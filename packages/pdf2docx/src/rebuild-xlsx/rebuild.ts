@@ -436,9 +436,11 @@ function emitGroup(groupPages: readonly IrPage[], styles: StylePool): SheetSpec 
 
   // scanned/degraded pages never continue a run — always a singleton group
   if (first.scanned || first.degraded) {
-    const kind = first.scanned
-      ? 'scanned page'
-      : `degraded page (${first.degradedReason ?? 'unknown'})`
+    const kind = first.lost
+      ? 'missing from the PDF file'
+      : first.scanned
+        ? 'scanned page'
+        : `degraded page (${first.degradedReason ?? 'unknown'})`
     sheet.cells.push({
       row: 0,
       col: 0,

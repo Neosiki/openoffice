@@ -87,6 +87,18 @@ export interface ToolExecution {
   isError?: boolean
   /** true when the tool changed the underlying artifact (document / sheet / deck) */
   mutated?: boolean
+  /**
+   * Whether this execution made substantive content progress (new data, text,
+   * slides, or blocks). Defaults to `mutated === true` when omitted; formatting-only
+   * or preview adjustments can set `{ mutated: true, substantive: false }` so
+   * repeated polishing does not reset the stall counter.
+   */
+  substantive?: boolean
+  /**
+   * Hide this execution from the chat UI's visible tool-step list (e.g. silent
+   * validation retries that the model corrects on the next turn).
+   */
+  hiddenFromSteps?: boolean
   /** short human-readable label for activity UI */
   summary: string
   /**
@@ -122,6 +134,14 @@ export interface AgentStreamRequest {
   runId?: string | undefined
   /** Internal follow-up turns (summaries) skip the context gate */
   skipContextGate?: boolean | undefined
+  /**
+   * A turn of an agent run the person started: a chat message, or a button
+   * that gives the agent a task and tools (`runToolTask`). Only `AgentLoop`
+   * sets it. A request without it is a one-off text request (a
+   * writer, a summary, a document job), and a provider that may run only as an
+   * agent in front of the person (Antigravity, decision 0192) refuses it.
+   */
+  interactive?: true | undefined
 }
 
 export interface AgentStreamCallbacks {
@@ -130,13 +150,19 @@ export interface AgentStreamCallbacks {
   onReasoning?(text: string): void
   /** complete parsed tool call (arguments finished streaming) */
   onToolCall(call: AgentToolCall): void
+  /**
+   * Live tool execution hook for ACP-native transports where the external ACP
+   * agent drives its own multi-step loop and invokes editor tools via MCP
+   * within a single stream turn (decision 0170).
+   */
+  onLiveToolCall?(call: AgentToolCall): Promise<AgentToolResult>
   /** Phase changes within the model stream (thinking / responding / tool-input); older transports may omit this */
   onPhase?(phase: AgentPhase): void
   /** normalized stop reason of the turn ('max_tokens' = cut off by the token limit); transports may omit this */
   onStopReason?(reason: string): void
   /** tokens the provider billed for this turn; transports whose provider does not report usage omit this */
   onUsage?(usage: AgentTokenUsage): void
-  onDone(): void
+  onDone(meta?: { acpNative?: boolean }): void
   onError(error: string): void
 }
 

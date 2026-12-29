@@ -22,11 +22,11 @@ import { buildParseMap, type ParseMap } from '../src/renderer/document/parse-map
 
 const DOC = '<!doctype html><html><head><title>T</title></head><body><h1>Hello</h1></body></html>'
 
-function fakeDeps(): HtmlAiDeps {
+function fakeDeps(getText: () => string = () => DOC): HtmlAiDeps {
   let map: ParseMap | null = null
   return {
     access: {
-      getText: () => DOC,
+      getText,
       getVersion: () => 1,
       getMap: () => (map ??= buildParseMap(DOC, 1, null)),
       getLastManualVersion: () => 0,
@@ -54,6 +54,8 @@ const STATUSES = {
 function fakeHtmlApi() {
   let streamListener: ((chunk: AiStreamChunk) => void) | null = null
   const requests: AiStreamRequest[] = []
+  /** on: a request gets no answer until the test gives one (or the panel stops it) */
+  const hold = { on: false }
   const api = {
     getLanguage: async () => 'en',
     onLanguageChanged: () => () => {},
@@ -77,13 +79,26 @@ function fakeHtmlApi() {
     },
     aiStream: async (request: AiStreamRequest) => {
       requests.push(request)
+      if (hold.on) return
       for (const chunk of [{ type: 'delta', text: 'ok' }, { type: 'done' }]) {
         streamListener?.({ requestId: request.requestId, ...chunk } as AiStreamChunk)
       }
     },
-    aiStreamCancel: async () => {},
+    // a stopped request reports its end, as main does
+    aiStreamCancel: async (requestId: string) => {
+      streamListener?.({ requestId, type: 'done' } as AiStreamChunk)
+    },
   }
-  return { api, requests }
+  return {
+    api,
+    requests,
+    hold,
+    /** the held request fails before its first word */
+    fail: () => {
+      const requestId = requests.at(-1)!.requestId
+      streamListener?.({ requestId, type: 'error', error: 'refused' } as AiStreamChunk)
+    },
+  }
 }
 
 const CONTEXT: ProjectContextBundle = {
@@ -103,6 +118,8 @@ function fakeFolderApi(selection: ProjectSelection, context: ProjectContextBundl
   const order: string[] = []
   let appended: ((event: ProjectChatAppendedEvent) => void) | null = null
   let releaseContext: (() => void) | null = null
+  let openChat: ((ref: { projectId: string; chatId: string }) => void) | null = null
+  const told: boolean[] = []
   const holdContext = { on: false }
   let seq = 0
   let chats = 0
@@ -125,7 +142,7 @@ function fakeFolderApi(selection: ProjectSelection, context: ProjectContextBundl
       projectId,
       initialChatId: null,
     })),
-    readContext: vi.fn(async () => {
+    readContext: vi.fn(async (_args: { projectId: string; hiding?: boolean }) => {
       order.push('readContext')
       if (holdContext.on) await new Promise<void>((resolve) => (releaseContext = resolve))
       return { status: 'ok' as const, context }
@@ -157,10 +174,17 @@ function fakeFolderApi(selection: ProjectSelection, context: ProjectContextBundl
         appended = null
       }
     },
-    onOpenChat: () => () => {},
+    onOpenChat: (listener: (ref: { projectId: string; chatId: string }) => void) => {
+      openChat = listener
+      return () => {}
+    },
+    noteRun: vi.fn(async ({ active }: { active: boolean }) => void told.push(active)),
   }
   return {
     api,
+    /** what main was told of runs: true when one starts, false when it ends */
+    told,
+    openAnother: () => openChat?.({ projectId: 'p1', chatId: 'other' }),
     order,
     holdContext,
     release: () => releaseContext?.(),
@@ -206,6 +230,7 @@ async function settle(turns = 12): Promise<void> {
 async function mountPanel(options: {
   folder?: ReturnType<typeof fakeFolderApi>
   store: ReturnType<typeof fakeDocumentStore>
+  getText?: () => string
 }) {
   const html = fakeHtmlApi()
   Object.assign(window, { htmlApi: html.api, projectApi: options.store })
@@ -218,7 +243,7 @@ async function mountPanel(options: {
       createElement(LocaleProvider, {
         initial: 'en',
         children: createElement(AiPanel, {
-          deps: fakeDeps(),
+          deps: fakeDeps(options.getText),
           filePath: 'C:/work/report/page.html',
           editQueue: [],
           onQueueEditInstruction: () => undefined,
@@ -389,5 +414,109 @@ describe('the AI panel with no project chosen', () => {
   it('shows no project chip without the project folder bridge', async () => {
     await mountPanel({ store: fakeDocumentStore() })
     expect(container.querySelector('.ai-project-chip')).toBeNull()
+  })
+})
+
+describe('a run that began ends', () => {
+  const stopButton = () => container.querySelector<HTMLButtonElement>('.ai-stop-btn')!
+  const project = { projectId: 'p1', initialChatId: null }
+
+  it.each(['new chat', 'another chat', 'stop', 'error', 'unmount'])('with %s', async (how) => {
+    const folder = fakeFolderApi(project)
+    const html = await mountPanel({ folder, store: fakeDocumentStore() })
+    html.hold.on = true
+    await sendMessage('hello')
+    expect(html.requests).toHaveLength(1)
+    expect(folder.told.at(-1)).toBe(true)
+    await act(async () => {
+      if (how === 'new chat') newChatButton()!.click()
+      if (how === 'another chat') folder.openAnother()
+      if (how === 'stop') stopButton().click()
+      if (how === 'error') html.fail()
+    })
+    if (how === 'unmount') {
+      unmount()
+      unmount = () => {}
+    }
+    await settle()
+    expect(folder.told.at(-1)).toBe(false)
+  })
+
+  it.each(['new chat', 'stop', 'unmount'])(
+    'a request still being prepared never starts after %s',
+    async (how) => {
+      const folder = fakeFolderApi(project)
+      folder.holdContext.on = true
+      const html = await mountPanel({ folder, store: fakeDocumentStore() })
+      await sendMessage('hello')
+      expect(folder.told.at(-1)).toBe(true)
+      if (how === 'new chat') await act(async () => newChatButton()!.click())
+      if (how === 'stop') await act(async () => stopButton().click())
+      if (how === 'unmount') {
+        unmount()
+        unmount = () => {}
+      }
+      await settle()
+      expect(folder.told.at(-1)).toBe(false)
+      folder.release()
+      await settle()
+      expect(html.requests).toHaveLength(0)
+      expect(folder.told.at(-1)).toBe(false)
+    },
+  )
+
+  it('a stopped request does not end the one made after it', async () => {
+    const folder = fakeFolderApi(project)
+    folder.holdContext.on = true
+    const html = await mountPanel({ folder, store: fakeDocumentStore() })
+    await sendMessage('hello')
+    await act(async () => stopButton().click())
+    await settle()
+    folder.holdContext.on = false
+    html.hold.on = true
+    await sendMessage('again')
+    folder.release()
+    await settle()
+    expect(html.requests).toHaveLength(1)
+    expect(folder.told.at(-1)).toBe(true)
+  })
+})
+
+describe('whether the page hides something', () => {
+  const withBody = (body: string) => DOC.replace('<h1>Hello</h1>', body)
+
+  it('looks at the source as it stands at each send', async () => {
+    const folder = fakeFolderApi({ projectId: 'p1', initialChatId: null })
+    let text = DOC
+    await mountPanel({ folder, store: fakeDocumentStore(), getText: () => text })
+    const said = async (body: string) => {
+      text = withBody(body)
+      await sendMessage('hello')
+      return folder.api.readContext.mock.lastCall![0].hiding
+    }
+    expect(await said('<h1>Hello</h1>')).toBe(false)
+    expect(await said('<h1 data-gx-redact="name">Hello</h1>')).toBe(true)
+    expect(await said('<img data-gx-redact-src="key" src="a.png">')).toBe(true)
+    expect(await said('<script>const k = /*gx:redact:key*/ "abc"</script>')).toBe(true)
+    // a mark that cannot be read (no literal after it) is still a mark
+    expect(await said('<script>/*gx:redact:key*/</script>')).toBe(true)
+    expect(await said('<h1>Hello</h1>')).toBe(false)
+  })
+
+  it('says yes when the source cannot be read', async () => {
+    const folder = fakeFolderApi({ projectId: 'p1', initialChatId: null })
+    let sending = false
+    await mountPanel({
+      folder,
+      store: fakeDocumentStore(),
+      getText: () => {
+        // everything else of the panel reads the page: only the check for marks fails
+        if (sending && new Error().stack!.includes('hidesSomething')) throw new Error('no page')
+        return DOC
+      },
+    })
+    sending = true
+    await sendMessage('hello')
+    expect(folder.api.readContext.mock.lastCall![0].hiding).toBe(true)
   })
 })

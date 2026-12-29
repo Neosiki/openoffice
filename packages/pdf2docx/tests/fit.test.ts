@@ -65,6 +65,20 @@ describe('preflightFitBlock', () => {
     expect(s.charSpacingPt ?? 0).toBeGreaterThanOrEqual(-0.5 - 1e-9) // capped at 0.05em
   })
 
+  it('measures a script at the size Word draws it, and shrinks it with its line', () => {
+    // 10 × 5pt and a script of 3 characters at two thirds: 60pt
+    const script = { kind: 'superscript' as const, basePt: 10 }
+    const make = () => [span('aaaaaaaaaa'), span('123', { fontSize: 6.4, vertAlign: script })]
+    const fitting = make()
+    preflightFitBlock(block([lineOf(fitting)]), 61, perChar(5))
+    expect(fitting.every((s) => s.charSpacingPt === undefined)).toBe(true)
+    const tight = make()
+    preflightFitBlock(block([lineOf(tight)]), 50, perChar(5))
+    expect(tight[0]!.fontSize).toBeLessThan(10)
+    expect(tight[1]!.vertAlign!.basePt).toBeCloseTo(tight[0]!.fontSize)
+    expect(script.basePt).toBe(10)
+  })
+
   it('takes the worst line and charges the whole block uniformly', () => {
     const a = span('aaaaa') // 5 × 10.4 = 52 fits
     const b = span('bbbbbbbbbb') // 104 overflows

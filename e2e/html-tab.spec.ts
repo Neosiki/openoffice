@@ -11,11 +11,11 @@ import {
 } from './helpers'
 
 test.describe('html editor', () => {
-  test('AI HTML quick card opens an html editor tab in preview view with a ribbon', async () => {
+  test('HTML quick card opens an html editor tab in preview view with a ribbon', async () => {
     const launched = await launchShell({ onboardingSeen: true, videoDir: 'new-html-tab' })
     const { app, page } = launched
     try {
-      const card = page.locator('.quick-card', { hasText: 'AI HTML' })
+      const card = page.locator('.quick-card', { hasText: 'HTML' })
       await expect(card).toHaveCount(1)
       await card.click()
 
@@ -488,14 +488,15 @@ test.describe('html editor', () => {
       await frame.locator('body').press('ControlOrMeta+z')
       await expect(frame.locator('p.note')).toHaveText('Beta')
 
-      // trackpad pinch arrives as ctrl+wheel inside the sandboxed frame
+      // ctrl+wheel inside the sandboxed frame is relayed: one notch is five points,
+      // however large the OS makes its delta
       await expect(editorPage.locator('.zoom-value')).toHaveText('100%')
       await frame.locator('body').evaluate((body) => {
         body.dispatchEvent(
           new WheelEvent('wheel', { deltaY: -100, ctrlKey: true, bubbles: true, cancelable: true }),
         )
       })
-      await expect(editorPage.locator('.zoom-value')).toHaveText('160%')
+      await expect(editorPage.locator('.zoom-value')).toHaveText('105%')
       // zoom shortcuts are relayed too while the frame keeps focus
       await frame.locator('body').press('ControlOrMeta+0')
       await expect(editorPage.locator('.zoom-value')).toHaveText('100%')

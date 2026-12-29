@@ -7,7 +7,7 @@
  */
 // Deep import: preset-geometry is dependency-free, keeping the heavy render/engine
 // sources out of every consumer app's type graph
-import { isPillPreset, presetPath, presetPolygon } from '@genoffice/pptx-render/preset-geometry'
+import { presetPath } from '@genoffice/pptx-render/preset-geometry'
 
 export interface ShapeGalleryShape {
   prst: string
@@ -171,22 +171,6 @@ export const SHAPE_GALLERY_GROUPS: ShapeGalleryGroup[] = [
 
 const R = (v: number) => Math.round(v * 100) / 100
 
-function polygonPathD(pts: number[]): string {
-  const parts: string[] = []
-  for (let i = 0; i < pts.length; i += 2) {
-    parts.push(`${i === 0 ? 'M' : 'L'} ${R(pts[i]!)} ${R(pts[i + 1]!)}`)
-  }
-  return parts.join(' ') + ' Z'
-}
-
-function roundRectPathD(w: number, h: number, r: number): string {
-  return (
-    `M ${R(r)} 0 L ${R(w - r)} 0 A ${R(r)} ${R(r)} 0 0 1 ${R(w)} ${R(r)} L ${R(w)} ${R(h - r)} ` +
-    `A ${R(r)} ${R(r)} 0 0 1 ${R(w - r)} ${R(h)} L ${R(r)} ${R(h)} A ${R(r)} ${R(r)} 0 0 1 0 ${R(h - r)} ` +
-    `L 0 ${R(r)} A ${R(r)} ${R(r)} 0 0 1 ${R(r)} 0 Z`
-  )
-}
-
 /** Open V arrowhead stroke at (x2,y2), pointing away from (x1,y1). */
 function arrowHeadD(x1: number, y1: number, x2: number, y2: number, len: number): string {
   const dx = x2 - x1
@@ -221,22 +205,8 @@ export function shapePreviewPath(prst: string, w: number, h: number): string | n
     // Curved connector preview: S curve between opposite corners
     return `M 0 ${R(h)} C ${R(w * 0.6)} ${R(h)} ${R(w * 0.4)} 0 ${R(w)} 0`
   }
-  const poly = presetPolygon(prst, w, h)
-  if (poly) return polygonPathD(poly)
   const path = presetPath(prst, w, h)
-  if (path) return [path.path, path.fillPath, path.strokePath].filter(Boolean).join(' ')
-  // Alternate Process is a rounded rectangle, not a pill like Terminator
-  if (prst === 'roundRect' || prst === 'flowChartAlternateProcess')
-    return roundRectPathD(w, h, Math.min(w, h) * 0.16667)
-  if (isPillPreset(prst)) return roundRectPathD(w, h, Math.min(w, h) / 2)
-  if (prst === 'ellipse') {
-    const rx = w / 2
-    const ry = h / 2
-    return `M 0 ${R(ry)} A ${R(rx)} ${R(ry)} 0 1 1 ${R(w)} ${R(ry)} A ${R(rx)} ${R(ry)} 0 1 1 0 ${R(ry)} Z`
-  }
-  if (prst === 'rect' || prst === 'flowChartProcess')
-    return `M 0 0 L ${R(w)} 0 L ${R(w)} ${R(h)} L 0 ${R(h)} Z`
-  return null
+  return path && ([path.path, path.strokePath].filter(Boolean).join(' ') || path.fillPath || null)
 }
 
 /** Preview box for a prst: flowchart nodes are flat (also disambiguates them from diamond/ellipse). */
@@ -277,19 +247,7 @@ export function shapeClipCss(
   if (prst === 'rect') return undefined
   if (prst === 'roundRect') return { borderRadius: '12%' }
   if (prst === 'ellipse') return { borderRadius: '50%' }
-  if (isPillPreset(prst)) return { borderRadius: '9999px' }
-  const poly = presetPolygon(prst, 100, 100)
-  if (poly) {
-    const pts: string[] = []
-    for (let i = 0; i < poly.length; i += 2) pts.push(`${R(poly[i]!)}% ${R(poly[i + 1]!)}%`)
-    return { clipPath: `polygon(${pts.join(', ')})` }
-  }
-  const w = wPx ?? 100
-  const h = hPx ?? 100
-  const path = presetPath(prst, w, h)
-  if (path) {
-    const d = path.fillPath ?? path.path
-    if (d) return { clipPath: `path('${d}')` }
-  }
-  return undefined
+  const path = presetPath(prst, wPx ?? 100, hPx ?? 100)
+  const d = path?.fillPath ?? path?.path
+  return d ? { clipPath: `path('${d}')` } : undefined
 }

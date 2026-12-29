@@ -50,6 +50,7 @@ Het meest linkse Start-tabblad kan niet worden gesloten; klik erop of gebruik Be
 
 - Het gesleepte tabblad komt in het deelvenster waar je het neerzette; het andere deelvenster houdt het document dat je net bekeek.
 - Is er maar één document open, dan komt een kopie van hetzelfde document in beide deelvensters, zodat je begin en eind samen kunt bekijken. Een nieuw document dat nog nooit is opgeslagen kan ook worden gesplitst.
+- **Hangul-, Word- en Markdown-documenten** worden in hun eigen editor gesplitst in plaats van een kopie te openen. Beide deelvensters tonen hetzelfde document, dus knippen in het ene en plakken in het andere verandert meteen beide deelvensters. Bij dia's delen beide deelvensters dezelfde presentatie, dus een wijziging in het ene is meteen zichtbaar in het andere.
 - Sleep de **scheiding** tussen de deelvensters om hun verhouding te wijzigen, dubbelklik erop voor half om half, of duw hem naar een uiteinde om dat deelvenster te sluiten; het document blijft open als tabblad.
 
 ## Eén AI-venster dat de focus volgt
@@ -60,7 +61,7 @@ Het meest linkse Start-tabblad kan niet worden gesloten; klik erop of gebruik Be
 - Na een gewone afsluiting brengt **de app opnieuw starten zonder bestand** het laatst gesplitste documentenpaar precies zo terug als het was; met een bestand erbij wordt alleen dat bestand geopend. Na een plotselinge uitval komen de vorige tabbladen terug zoals hieronder beschreven.
 - De tabbladen Start, Help en Presentatie (voorbeeld) kunnen niet in een deelvenster. Zolang een daarvan open is, verbergen de twee deelvensters zich even en komen ze terug zodra je weer op een documenttabblad bent.
 
-Drie of meer deelvensters, splitsen in een losgekoppeld venster en het live synchroniseren van de twee kopieën blijven voor later.
+Drie of meer deelvensters, splitsen in een losgemaakt venster en live synchronisatie tussen kopieën van andere documenten volgen later.
 
 ## Als de app of de pc plotseling uitvalt
 
@@ -77,3 +78,11 @@ Zolang een document niet-opgeslagen wijzigingen heeft, bewaart GenOffice ongevee
 Een kopie wordt verwijderd als je het document opslaat, het sluit met **Niet opslaan** of **Verwerpen** kiest, en ook na 30 dagen zonder wijziging. Na een gewone afsluiting start GenOffice zoals voorheen en komen er geen tabbladen terug.
 
 **Dit is geen automatisch opslaan.** Automatisch opslaan schrijft je wijzigingen in het bestand zelf, en pas nadat je het één keer hebt opgeslagen. Een herstelkopie raakt je bestand nooit aan; ze bewaart alleen wat je nog niet hebt opgeslagen, tot je het opslaat of verwerpt.
+
+## Automatisch scrollen met de middelste knop
+
+Druk in de documenteditors één keer op de middelste muisknop (het wieltje) en laat los: op die plek verschijnt een rond teken en de weergave begint te scrollen. Hoe verder u de aanwijzer van het teken af beweegt, hoe sneller het die kant op scrolt. Elke knop, elke toets of het wieltje stopt het.
+
+- Houdt u de middelste knop ingedrukt terwijl u beweegt, dan scrolt het alleen zolang u hem vasthoudt. In pdf's pakt hij zoals voorheen de pagina vast en verschuift die.
+- Boven koppelingen en invoervelden werkt de middelste knop zoals altijd. Onder Linux plakt hij nog steeds waar u typt.
+- Mindmaps, diagrammen en whiteboards hebben geen automatisch scrollen.

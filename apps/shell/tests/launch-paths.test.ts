@@ -1,6 +1,8 @@
+import { resolve } from 'node:path'
+import { pathToFileURL } from 'node:url'
 import { describe, expect, it } from 'vitest'
 
-import { collectLaunchPaths } from '../src/main/launch-paths'
+import { LAUNCHABLE_EXTS, collectLaunchPaths } from '../src/main/launch-paths'
 
 describe('collectLaunchPaths', () => {
   it('collects supported argv files in order and removes duplicates', () => {
@@ -30,6 +32,24 @@ describe('collectLaunchPaths', () => {
     expect(
       collectLaunchPaths(['GenOffice.app', '/data/variants.tsv'], undefined, () => true),
     ).toEqual(['/data/variants.tsv'])
+  })
+
+  it('accepts an OpenDocument spreadsheet from argv or the second-instance payload', () => {
+    expect(LAUNCHABLE_EXTS).toContain('ods')
+    expect(
+      collectLaunchPaths(['IeumOffice.exe', 'C:/data/budget.ods'], undefined, () => true),
+    ).toEqual(['C:/data/budget.ods'])
+    expect(
+      collectLaunchPaths(['IeumOffice.exe'], { launchPaths: ['/data/BUDGET.ODS'] }, () => true),
+    ).toEqual(['/data/BUDGET.ODS'])
+    // an .ods next to an unsupported file is opened, not the fallback
+    expect(collectLaunchPaths(['IeumOffice.exe', 'x.rtf', 'y.ods'], undefined, () => true)).toEqual(
+      ['y.ods'],
+    )
+    // a path that is not on disk is not opened
+    expect(collectLaunchPaths(['IeumOffice.exe', '/budget.ods'], undefined, () => false)).toEqual(
+      [],
+    )
   })
 
   /**
@@ -83,9 +103,54 @@ describe('collectLaunchPaths', () => {
     expect(collectLaunchPaths(['GenOffice.exe', '/novel.epub'], undefined, () => false)).toEqual([])
   })
 
+  it('accepts diagrams, draw.io pictures, Visio drawings and plain pictures', () => {
+    const argv = [
+      'GenOffice.exe',
+      'C:\\maps\\flow.drawio',
+      '/maps/flow.dio',
+      '/maps/flow.drawio.svg',
+      '/maps/FLOW.DRAWIO.PNG',
+      '/maps/plan.vsdx',
+      '/maps/photo.png',
+      '/maps/logo.svg',
+    ]
+    expect(collectLaunchPaths(argv, undefined, () => true)).toEqual(argv.slice(1, 7))
+    expect(
+      collectLaunchPaths(['GenOffice.exe'], { launchPaths: ['/maps/flow.drawio'] }, () => true),
+    ).toEqual(['/maps/flow.drawio'])
+  })
+
+  it('accepts a FreeMind / Freeplane map, which no file association claims', () => {
+    const argv = ['GenOffice.exe', 'C:\\maps\\plan.mm', '/maps/PLAN.MM', '/maps/plan.mmap']
+    expect(collectLaunchPaths(argv, undefined, () => true)).toEqual(argv.slice(1, 3))
+    expect(LAUNCHABLE_EXTS).not.toContain('mm')
+  })
+
+  it('reads the file:// URLs a Linux desktop entry passes for %U', () => {
+    const report = resolve('/tmp/my report #1.docx')
+    const legacy = resolve('/tmp/old.rtf')
+    const exists = (path: string) => path === report || path === legacy
+    expect(
+      collectLaunchPaths(['genoffice', pathToFileURL(report).href], undefined, exists),
+    ).toEqual([report])
+    expect(
+      collectLaunchPaths(['genoffice', pathToFileURL(legacy).href], undefined, exists),
+    ).toEqual([legacy])
+  })
+
+  it('skips a malformed file:// URL without losing the other files', () => {
+    expect(
+      collectLaunchPaths(
+        ['genoffice', 'file:///tmp/%zz.docx', 'file:///tmp/a%2Fb.docx', 'first.docx'],
+        undefined,
+        (path) => path === 'first.docx',
+      ),
+    ).toEqual(['first.docx'])
+  })
+
   it('still drops a path nothing opens', () => {
     // a file that exists but is not a document the shell can route
-    expect(collectLaunchPaths(['GenOffice.app', '/photo.png'], undefined, () => true)).toEqual([])
+    expect(collectLaunchPaths(['GenOffice.app', '/song.mp3'], undefined, () => true)).toEqual([])
     expect(collectLaunchPaths(['GenOffice.app', '/notes.txt'], undefined, () => false)).toEqual([])
   })
 

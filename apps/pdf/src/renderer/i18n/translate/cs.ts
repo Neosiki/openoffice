@@ -13,8 +13,10 @@ export const cs = {
   trFormatEpub: 'Přeložený EPUB',
   trBilingual:
     'Dvojjazyčně: v Markdownu a EPUB následuje za každým odstavcem originálu jeho překlad, v PDF stojí každá přeložená stránka vedle originální',
-  trPdfEncrypted:
-    'Dokument je zašifrovaný, proto do něj nelze zapsat přeložené PDF. Markdown a EPUB fungují dál.',
+  trPdfKeepsLock:
+    'Přeložené PDF si zachová heslo i omezení originálu. Soubory Markdown a EPUB heslo nemají.',
+  trPdfCannotLock:
+    'Zabezpečení tohoto dokumentu nelze na výsledek znovu použít, proto se přeložené PDF nevytvoří. Markdown a EPUB fungují dál.',
   trPdfScript:
     'Přeložené PDF nelze vytvořit pro jazyk „{language}“: modul pro zápis PDF neumí toto písmo vysázet. Markdown a EPUB fungují dál.',
   trFormatRequired: 'Vyberte alespoň jeden formát.',
@@ -87,4 +89,29 @@ export const cs = {
   trRestartEditedCount: 'Počet odstavců upravených člověkem: {count}.',
   trRestartDiscardEdited: 'Smazat i odstavce upravené člověkem ({count})',
   trRestartKeepEdited: 'Ponechat upravené odstavce',
+  trMode: 'Druh',
+  trModeTranslate: 'Překlad',
+  trModeEasy: 'Jednoduché vysvětlení',
+  trPdfEasy:
+    'Jednoduché vysvětlení je delší než originál a nevejde se na jeho místo. Markdown a EPUB fungují.',
+  trEasyFormatMd: 'Markdown s jednoduchým vysvětlením',
+  trEasyFormatEpub: 'EPUB s jednoduchým vysvětlením',
+  trEasyBilingual:
+    'Originál a pak vysvětlení: za každým odstavcem originálu je jeho jednoduché vysvětlení (vypnuto: jen vysvětlení)',
+  trEasyFileWord: 'jednoduché vysvětlení',
+  trEasyPickTitle: 'Uložit {format} s jednoduchým vysvětlením',
+  trConfirmEasyLanguage: 'Jazyk vysvětlení: {language}',
+  trEasyConfirmDone: '{done} z {total} bloků je už vysvětleno a znovu se neodešle',
+  trEasyConfirmNothing:
+    'Všechny bloky na vybraných stránkách jsou už vysvětlené. Nic se neodešle; soubory se zapíší z uloženého vysvětlení.',
+  trEasyProviderChange:
+    'Uložené vysvětlení vzniklo s {stored}. Pokračování s {next} smíchá v jednom vysvětlení texty dvou AI.',
+  trEasyStart: 'Spustit vysvětlení',
+  trEasyRestart: 'Vysvětlit znovu od začátku…',
+  trEasyRestartConfirm:
+    'Smazat uložené jednoduché vysvětlení ({language}, {count} bloků) a vysvětlit všechny bloky znovu? Smazaná vysvětlení nelze obnovit.',
+  trEasyRestartYes: 'Vysvětlit znovu',
+  trEasyRunning: 'Vytváří se jednoduché vysvětlení ({language})… {done}/{total} bloků',
+  trEasyDone: 'Jednoduché vysvětlení ({language}) je hotové ({count} bloků).',
+  trResumeEasy: 'Nedokončené jednoduché vysvětlení ({language}) {percent} % — pokračovat?',
 } satisfies Record<keyof typeof zh, string>

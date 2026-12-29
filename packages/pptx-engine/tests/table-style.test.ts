@@ -1,6 +1,11 @@
+import { createHash } from 'node:crypto'
 import { describe, it, expect } from 'vitest'
 import { parseSlide } from '../src/parse'
-import { resolveTableStyle } from '../src/table-style'
+import {
+  BUILTIN_TABLE_STYLES,
+  builtinTableStyleDefinition,
+  resolveTableStyle,
+} from '../src/table-style'
 import type { Theme } from '../src/theme'
 
 const theme = {
@@ -49,9 +54,9 @@ describe('built-in table style Medium Style 2 (PowerPoint default)', () => {
   })
 
   it('banded rows: odd data rows 40% tint, even 20% tint (wholeTbl)', () => {
-    // accent1 #4472C4: 40% tint = 255*0.6 + c*0.4
-    expect(tbl.rows[1][0].fill.color).toBe('#B4C7E7')
-    expect(tbl.rows[2][0].fill.color).toBe('#DAE3F3')
+    // the tints of #4472C4 as PowerPoint draws them
+    expect(tbl.rows[1][0].fill.color).toBe('#CFD5EA')
+    expect(tbl.rows[2][0].fill.color).toBe('#E9EBF5')
   })
 
   it('inner separator lines + outer border: lt1 white lines (last-row bottom edge comes from the outer border)', () => {
@@ -61,6 +66,12 @@ describe('built-in table style Medium Style 2 (PowerPoint default)', () => {
     expect(tbl.rows[0][1].borders.r.fill.color).toBe('#FFFFFF')
     expect(tbl.rows[0][0].borders.t.fill.color).toBe('#FFFFFF')
     expect(tbl.rows[0][0].borders.l.fill.color).toBe('#FFFFFF')
+  })
+
+  it('draws the line under the header three points thick, whichever cell is asked', () => {
+    expect(tbl.rows[0][0].borders.b.width).toBe(38100)
+    expect(tbl.rows[1][0].borders.t.width).toBe(38100)
+    expect(tbl.rows[1][0].borders.b.width).toBe(12700)
   })
 
   it('data row text not bold, color dk1', () => {
@@ -84,6 +95,23 @@ describe('built-in table style Medium Style 2 (PowerPoint default)', () => {
     expect(t2.rows[0][1].fill).toEqual({ type: 'solid', color: '#4472C4' })
   })
 
+  it('explicit <a:noFill/> cell edges switch the style lines off, for the neighbour too', () => {
+    const edges = ['L', 'R', 'T'].map((e) => `<a:ln${e} w="12700"><a:noFill/></a:ln${e}>`).join('')
+    const slide2 = parseSlide({
+      path: 'ppt/slides/slide1.xml',
+      slideXml: tableSlideXml('firstRow="1"', '{5940675A-B579-460E-94D1-54222C63F5DA}').replace(
+        /<a:tcPr\/>/,
+        `<a:tcPr>${edges}</a:tcPr>`,
+      ),
+      ctx: { theme },
+    })
+    const t2 = slide2.elements[0] as any
+    expect(Object.keys(t2.rows[0][0].borders)).toEqual(['b'])
+    expect(t2.rows[0][0].borders.b.fill.color).toBe('#000000')
+    expect(Object.keys(t2.rows[0][1].borders).sort()).toEqual(['b', 'r', 't'])
+    expect(t2.lines.v[0][1]).toBeUndefined()
+  })
+
   it('tblPr "true"/"True" flags enable header and banding like "1"', () => {
     const slide2 = parseSlide({
       path: 'ppt/slides/slide1.xml',
@@ -92,8 +120,8 @@ describe('built-in table style Medium Style 2 (PowerPoint default)', () => {
     })
     const t2 = slide2.elements[0] as any
     expect(t2.rows[0][0].fill).toEqual({ type: 'solid', color: '#4472C4' })
-    expect(t2.rows[1][0].fill.color).toBe('#B4C7E7')
-    expect(t2.rows[2][0].fill.color).toBe('#DAE3F3')
+    expect(t2.rows[1][0].fill.color).toBe('#CFD5EA')
+    expect(t2.rows[2][0].fill.color).toBe('#E9EBF5')
   })
 
   it('tblPr rtl="1" is parsed onto the table element', () => {
@@ -135,8 +163,8 @@ describe('tableStyles.xml custom styles', () => {
       '</a:solidFill></a:fill></a:tcStyle></a:wholeTbl>' +
       '</a:tblStyle></a:tblStyleLst>'
     const def = resolveTableStyle('{T}', tinted, theme)!
-    // straight-sRGB mixing would give #DBE3F3; linear gives the lighter #E8EBF5
-    expect(def.wholeTbl?.fill).toEqual({ type: 'solid', color: '#E8EBF5' })
+    // straight-sRGB mixing would give #DBE3F3; linear gives the lighter #E9EBF5
+    expect(def.wholeTbl?.fill).toEqual({ type: 'solid', color: '#E9EBF5' })
   })
 
   it('unknown styleId that is not built-in → undefined (stays unstyled)', () => {
@@ -192,62 +220,79 @@ describe('tableStyles.xml custom styles', () => {
     expect(def.band1H?.fill).toEqual({ type: 'solid', color: '#FFFFFF33' })
     // lnRef: phClr from the ref child (tint 50% of accent1 in linear gamma, PPT semantics),
     // width from the theme lnStyle template
-    expect(def.insideH).toEqual({ fill: { type: 'solid', color: '#BFC8E4' }, width: 25400 })
-    // explicit <a:ln><a:noFill/> → no inside-vertical line
-    expect(def.insideV).toBeUndefined()
+    const lines = def.wholeTbl!.lines!
+    expect(lines.insideH).toEqual({ fill: { type: 'solid', color: '#C0C9E4' }, width: 25400 })
+    // explicit <a:ln><a:noFill/> → no inside-vertical line, whatever is under it
+    expect(lines.insideV).toBeNull()
+    expect(def.wholeTbl?.fill).toEqual({ type: 'none' })
   })
 })
 
-describe('built-in style family expansion (full GUID table)', () => {
-  it('Light Style 1 - Accent1: no whole-table fill, 20% pre-blended bands, bold first row + accent separator line', () => {
-    const def = resolveTableStyle('{3B4B98B0-60AC-42C2-AFA5-B58CD77FA1E5}', undefined, theme)!
-    expect(def.wholeTbl?.fill).toBeUndefined()
-    expect(def.firstRow?.bold).toBe(true)
-    // accent1 20% alpha over white = #DAE3F3
-    expect(def.band1H?.fill).toEqual({ type: 'solid', color: '#DAE3F3' })
-    expect(def.firstRowBottom?.fill).toEqual({ type: 'solid', color: '#4472C4' })
-    expect(def.outer?.t?.fill).toEqual({ type: 'solid', color: '#4472C4' })
-    expect(def.outer?.l).toBeUndefined() // Light1 only has top/bottom outer borders
-  })
+describe('the 74 styles of the gallery', () => {
+  const solid = (color: string) => ({ type: 'solid', color })
+  const style = (name: string) =>
+    resolveTableStyle(BUILTIN_TABLE_STYLES.find((s) => s.name === name)!.id, undefined, theme)!
 
-  it('Dark Style 1 - Accent1: shade dark background + light text; no-accent variant tint light background dark text', () => {
-    const dark = resolveTableStyle('{125E5076-3810-47DD-B79F-674D7AD40C01}', undefined, theme)!
-    // accent1 shade 20% = #0E1727
-    expect(dark.wholeTbl?.fill).toEqual({ type: 'solid', color: '#0E1727' })
-    expect(dark.wholeTbl?.textColor).toBe('#FFFFFF')
-    expect(dark.firstRow?.fill).toEqual({ type: 'solid', color: '#000000' })
-    const base = resolveTableStyle('{E8034E78-7F5D-4C2E-B375-FC64B27BC917}', undefined, theme)!
-    expect(base.wholeTbl?.fill).toEqual({ type: 'solid', color: '#CCCCCC' }) // dk1 tint 20%
-    expect(base.wholeTbl?.textColor).toBe('#000000')
-  })
-
-  it('Dark Style 2 - Accent1: header uses the paired color accent2', () => {
-    const def = resolveTableStyle('{0660B408-B3CF-4A94-85FC-2B1E0A45F4A2}', undefined, theme)!
-    expect(def.firstRow?.fill).toEqual({ type: 'solid', color: '#ED7D31' })
-  })
-
-  it('No Style, Table Grid (themed2 without accent): all-dk1 grid including outer border', () => {
-    const def = resolveTableStyle('{5940675A-B579-460E-94D1-54222C63F5DA}', undefined, theme)!
-    expect(def.insideH?.fill).toEqual({ type: 'solid', color: '#000000' })
-    expect(def.outer?.t?.fill).toEqual({ type: 'solid', color: '#000000' })
-    expect(def.wholeTbl?.fill).toBeUndefined()
-  })
-
-  it('No Style, No Grid (official 307C) and the legacy made-up 307D both resolve to no style', () => {
-    const noGrid = resolveTableStyle('{2D5ABB26-0587-4C30-8999-92F81FD0307C}', undefined, theme)!
-    expect(noGrid.insideH).toBeUndefined()
-    expect(noGrid.firstRow).toBeUndefined()
-    expect(resolveTableStyle('{2D5ABB26-0587-4C30-8999-92F81FD0307D}', undefined, theme)).toEqual(
-      {},
+  it('are defined letter for letter as PowerPoint for Windows writes them into a deck', () => {
+    const bodies = BUILTIN_TABLE_STYLES.map((s) =>
+      builtinTableStyleDefinition(s.id)!.replace(/^<a:tblStyle [^>]*>|<\/a:tblStyle>$/g, ''),
+    )
+    expect(bodies).toHaveLength(74)
+    expect(createHash('sha256').update(bodies.join('\n')).digest('hex')).toBe(
+      'adbe5c3fc27254a2d3ff6543347f7fe74079bf76584615127b8208a646147a25',
     )
   })
 
-  it('Medium Style 3 - Accent2: first/last columns solid accent fill, outer border only top/bottom dk1', () => {
-    const def = resolveTableStyle('{85BE263C-DBD7-4A20-BB59-AAB30ACAA65A}', undefined, theme)!
-    expect(def.firstCol?.fill).toEqual({ type: 'solid', color: '#ED7D31' })
-    expect(def.lastCol?.textColor).toBe('#FFFFFF')
-    expect(def.outer?.t?.fill).toEqual({ type: 'solid', color: '#000000' })
-    expect(def.outer?.l).toBeUndefined()
+  it('Light Style 1 - Accent 1: lines above, below and under the header, bands of a fifth', () => {
+    const def = style('Light Style 1 - Accent 1')
+    expect(def.wholeTbl?.fill).toEqual({ type: 'none' })
+    expect(def.firstRow?.bold).toBe(true)
+    expect(def.band1H?.fill).toEqual(solid('#4472C433'))
+    expect(def.firstRow?.lines?.b?.fill).toEqual(solid('#4472C4'))
+    expect(def.wholeTbl?.lines).toMatchObject({ l: null, r: null, t: { width: 12700 } })
+  })
+
+  it('Dark Style 1 - Accent 1: the accent itself, darker bands and side columns behind a line', () => {
+    const def = style('Dark Style 1 - Accent 1')
+    expect(def.wholeTbl?.fill).toEqual(solid('#4472C4'))
+    expect(def.wholeTbl?.textColor).toBe('#FFFFFF')
+    expect(def.firstRow?.fill).toEqual(solid('#000000'))
+    expect(def.firstCol?.lines).toEqual({ r: { fill: solid('#FFFFFF'), width: 25400 } })
+    expect(def.nwCell?.lines).toEqual({ r: null })
+  })
+
+  it('Dark Style 2 - Accent 1/Accent 2: the header has the second accent, a double line the total', () => {
+    const def = style('Dark Style 2 - Accent 1/Accent 2')
+    expect(def.firstRow?.fill).toEqual(solid('#ED7D31'))
+    expect(def.lastRow?.lines?.t).toEqual({
+      fill: solid('#000000'),
+      width: 50800,
+      compound: 'dbl',
+    })
+  })
+
+  it('Light Style 2 - Accent 1: the header is filled the way the theme fills', () => {
+    expect(style('Light Style 2 - Accent 1').firstRow?.fillRef).toEqual({
+      idx: 1,
+      phClr: '#4472C4',
+    })
+  })
+
+  it('No Style: with a grid all around, without one nothing', () => {
+    const line = { fill: solid('#000000'), width: 12700 }
+    expect(style('No Style, Table Grid').wholeTbl?.lines).toEqual({
+      l: line,
+      r: line,
+      t: line,
+      b: line,
+      insideH: line,
+      insideV: line,
+    })
+    expect(Object.values(style('No Style, No Grid').wholeTbl!.lines!)).toEqual(Array(6).fill(null))
+    // the made-up id this app used to write
+    expect(resolveTableStyle('{2D5ABB26-0587-4C30-8999-92F81FD0307D}', undefined, theme)).toEqual(
+      {},
+    )
   })
 })
 

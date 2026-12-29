@@ -225,6 +225,47 @@ describe('EPUB dialog: Fill with AI', () => {
     expect(bridge.api.aiStream).toHaveBeenCalledTimes(1)
   })
 
+  it('lets a chat-only agent read the pages and fill the fields through tools', async () => {
+    const { el } = await render({
+      settings: { subscriptionNoticeSeen: true },
+      statuses: {
+        ...statusesOf('signed-out', 'signed-out'),
+        antigravity: {
+          provider: 'antigravity',
+          state: 'ready',
+          loginMethod: 'subscription',
+          meteredAccepted: false,
+        },
+      } as SubscriptionStatusMap,
+    })
+    const sendResult = vi.fn(async () => undefined)
+    vi.stubGlobal('aiOfficeAcpTool', { sendResult })
+    await press(el)
+    const request = bridge.starts[0]! as StreamStart & { interactive?: boolean }
+    expect(request.interactive).toBe(true)
+    // the pages go out only through the tool the agent calls
+    expect(JSON.stringify(request)).not.toContain('A Field Guide to Ferns')
+    const callTool = async (name: string, input: Record<string, unknown>) => {
+      await act(async () =>
+        bridge.push({ type: 'acp-tool-call', callId: name, toolCall: { id: name, name, input } }),
+      )
+      await settle()
+    }
+    await callTool('read_first_pages', {})
+    expect(JSON.stringify(sendResult.mock.calls)).toContain('A Field Guide to Ferns')
+    await callTool('fill_book_info', {
+      title: 'A Field Guide to Ferns',
+      author: 'Mina Park',
+      language: 'en',
+    })
+    await act(async () => bridge.push({ type: 'done', acpNative: true }))
+    await settle()
+    expect(field(el, 'title')).toBe('A Field Guide to Ferns')
+    expect(field(el, 'author')).toBe('Mina Park')
+    expect(q(el, '[data-ai-state]')?.textContent).toBe(en.cvAiFilled)
+    expect(bridge.api.aiStream).toHaveBeenCalledTimes(1)
+  })
+
   it('keeps the fields and says so when the reply is not usable', async () => {
     const { el } = await render({
       settings: { subscriptionNoticeSeen: true },
@@ -307,5 +348,43 @@ describe('EPUB dialog: Fill with AI', () => {
     await press(el)
     expect(bridge.api.aiStream).not.toHaveBeenCalled()
     expect(q(el, '[data-ai-state]')?.textContent).toBe(en.cvAiNoText)
+  })
+})
+
+describe('EPUB dialog: Fill with AI while AI is turned off', () => {
+  /** the window's editor-choice bridge, as the preload exposes it (read and follow) */
+  function choiceBridge(aiFeatures: boolean) {
+    const listeners = new Set<(c: { off: string[]; aiFeatures: boolean; locked: false }) => void>()
+    const source = {
+      get: vi.fn(async () => ({ off: [], aiFeatures, locked: false as const })),
+      onChange: (listener: (c: { off: string[]; aiFeatures: boolean; locked: false }) => void) => {
+        listeners.add(listener)
+        return () => listeners.delete(listener)
+      },
+    }
+    vi.stubGlobal('aiOfficeEditorChoice', source)
+    return {
+      set: (on: boolean) => {
+        for (const listener of listeners) listener({ off: [], aiFeatures: on, locked: false })
+      },
+    }
+  }
+
+  it('has no button while AI is off, and gets it back when AI is turned on', async () => {
+    const choice = choiceBridge(false)
+    const { el } = await render({
+      settings: { subscriptionNoticeSeen: true },
+      statuses: statusesOf('ready', 'ready'),
+    })
+    expect(q(el, '[data-action="ai-fill"]')).toBeNull()
+    // the rest of the book information stays
+    expect(q(el, '[data-field="title"]')).not.toBeNull()
+    await act(async () => choice.set(true))
+    await settle()
+    expect(q(el, '[data-action="ai-fill"]')?.textContent).toBe(en.cvAiFill)
+    await act(async () => choice.set(false))
+    await settle()
+    expect(q(el, '[data-action="ai-fill"]')).toBeNull()
+    expect(bridge.api.aiStream).not.toHaveBeenCalled()
   })
 })

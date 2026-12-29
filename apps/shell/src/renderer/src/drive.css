@@ -27,7 +27,7 @@
   align-items: center;
   flex-wrap: wrap;
   gap: 12px;
-  padding: 10px 0 14px;
+  padding: 8px 0 12px;
   background: var(--bg-content);
 }
 
@@ -39,7 +39,7 @@
 .drive-search input {
   box-sizing: border-box;
   width: 100%;
-  height: 36px;
+  height: 32px;
   padding: 0 12px;
   border: 1px solid var(--border-strong);
   border-radius: 8px;
@@ -56,8 +56,8 @@
 
 .drive-ghost,
 .drive-primary {
-  height: 36px;
-  padding: 0 14px;
+  height: 32px;
+  padding: 0 16px;
   border-radius: 8px;
   font: inherit;
   font-size: 14px;
@@ -132,7 +132,7 @@
   align-items: center;
   gap: 12px;
   width: 100%;
-  padding: 12px 10px;
+  padding: 12px;
   border: none;
   border-radius: 8px;
   background: none;
@@ -199,6 +199,16 @@
   font-size: 14px;
 }
 
+.drive-notice {
+  margin: 8px 0 12px;
+  padding: 8px 12px;
+  border: 1px solid var(--border-subtle);
+  border-radius: 8px;
+  background: var(--surface-subtle);
+  color: var(--text-secondary);
+  font-size: 13px;
+}
+
 .drive-more {
   margin-top: 12px;
 }
@@ -212,7 +222,7 @@
 }
 
 .drive-empty-title {
-  font-size: 16px;
+  font-size: 17px;
   font-weight: 600;
   color: var(--text);
 }
@@ -230,15 +240,15 @@
 /* Settings → Integrations */
 
 .set-drive {
-  margin-bottom: 28px;
+  margin-bottom: 32px;
 }
 
 .set-drive-row {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 10px;
-  margin: 10px 0;
+  gap: 8px;
+  margin: 8px 0;
 }
 
 .set-drive-account {
@@ -258,13 +268,13 @@
 .set-drive-toggle {
   display: flex;
   align-items: flex-start;
-  gap: 10px;
-  margin: 14px 0 8px;
+  gap: 8px;
+  margin: 12px 0 8px;
   cursor: pointer;
 }
 
 .set-drive-toggle input {
-  margin-top: 3px;
+  margin-top: 2px;
 }
 
 .set-drive-toggle > span {
@@ -290,8 +300,8 @@
   display: flex;
   flex-direction: column;
   gap: 4px;
-  margin: 10px 0 12px;
-  padding: 10px 12px;
+  margin: 8px 0 12px;
+  padding: 8px 12px;
   border: 1px solid var(--border-subtle);
   border-radius: 8px;
 }

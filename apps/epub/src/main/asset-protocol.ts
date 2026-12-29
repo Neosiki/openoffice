@@ -154,7 +154,9 @@ export function parseAssetUrl(url: string): AssetTarget {
 }
 
 /** what the scheme needs of the open books */
-export type AssetBookLookup = (token: string) => EpubBook | null
+export type AssetBookLookup = (
+  token: string,
+) => Pick<EpubBook, 'has' | 'manifest' | 'readForRendering'> | null
 
 const refuse = (status: number): Response =>
   new Response(null, { status, headers: { 'Content-Security-Policy': EPUB_ASSET_CSP } })

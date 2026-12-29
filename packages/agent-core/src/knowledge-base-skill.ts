@@ -28,6 +28,8 @@ export interface KbFileInfo {
   name: string
   ext: string
   sizeBytes: number
+  /** a starred Google Drive file kept from the AI connection in use: the rest is empty */
+  withheld?: true
 }
 
 export interface KbSearchHit {
@@ -101,7 +103,13 @@ export function kbCiteHref(path: string): string {
 const KB_EMPTY =
   'The knowledge base is empty (the user has starred no files). Do not search it again; work from the request and the open document.'
 
+const KB_DRIVE_WITHHELD =
+  'Some starred files come from Google Drive and are not given to this AI connection, because it may use what it receives to train models. If the request may be about them, say so and that they can be read with another AI connection.'
+
 export function createKnowledgeBaseSkill(deps: KnowledgeBaseDeps): AgentSkill {
+  /** the files the model may know of; its indexes count these */
+  const readable = () => deps.listFiles().filter((file) => !file.withheld)
+  const anyWithheld = () => deps.listFiles().some((file) => file.withheld)
   const readTool: AgentToolDef = {
     name: 'read_knowledge_file',
     description:
@@ -141,8 +149,9 @@ export function createKnowledgeBaseSkill(deps: KnowledgeBaseDeps): AgentSkill {
       },
     ],
     buildContext: () => {
-      const files = deps.listFiles()
-      if (files.length === 0) return ''
+      const files = readable()
+      const withheld = anyWithheld() ? KB_DRIVE_WITHHELD : ''
+      if (files.length === 0) return withheld
       const plain = files.map(
         (f, i) => `${i} | ${f.folder} | ${f.name} | .${f.ext} | ${formatKbSize(f.sizeBytes)}`,
       )
@@ -154,11 +163,16 @@ export function createKnowledgeBaseSkill(deps: KnowledgeBaseDeps): AgentSkill {
         withPaths.length <= KB_CONTEXT_MAX_CHARS
           ? withPaths
           : `${plain.join('\n')}\n\n(The corpus is large; cite links come with search results.)`
-      return `Knowledge base — the user's starred files (index | folder | file | type | size):\n${body}`
+      const listing = `Knowledge base — the user's starred files (index | folder | file | type | size):\n${body}`
+      return withheld ? `${listing}\n\n${withheld}` : listing
     },
     executeTool: async (call) => {
-      if (deps.listFiles().length === 0) {
-        return { output: KB_EMPTY, isError: true, summary: 'knowledge base empty' }
+      if (readable().length === 0) {
+        return {
+          output: anyWithheld() ? KB_DRIVE_WITHHELD : KB_EMPTY,
+          isError: true,
+          summary: 'knowledge base empty',
+        }
       }
       if (call.name === 'search_knowledge_base') {
         const query = typeof call.input.query === 'string' ? call.input.query : ''
@@ -179,7 +193,7 @@ export function createKnowledgeBaseSkill(deps: KnowledgeBaseDeps): AgentSkill {
         return { output: lines.join('\n'), summary: `${query} → ${hits.length}` }
       }
       if (call.name === 'read_knowledge_file') {
-        const files = deps.listFiles()
+        const files = readable()
         const index = Number(call.input.index)
         const file = Number.isInteger(index) ? files[index] : undefined
         if (!file) {
@@ -207,10 +221,7 @@ export function createKnowledgeBaseSkill(deps: KnowledgeBaseDeps): AgentSkill {
       if (cited.length === 0) return null
       // hrefs arrive percent-encoded (the renderer's own generator encodes
       // spaces/CJK); compare decoded forms so a hand-written raw href passes too
-      const known = new Set([
-        ...deps.listFiles().map((f) => f.path),
-        ...(deps.alsoCitable?.() ?? []),
-      ])
+      const known = new Set([...readable().map((f) => f.path), ...(deps.alsoCitable?.() ?? [])])
       const unknown = cited.filter((href) => {
         const raw = href.slice(FILE_NAV_SCHEME.length)
         let decoded = raw

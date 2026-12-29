@@ -51,6 +51,9 @@ export const KOREAN_FAMILIES: readonly string[] = [
   'Noto Serif KR',
   // bundled with the design templates (@genoffice/ui/template-fonts)
   'Pretendard',
+  'Pretendard SemiBold',
+  'Pretendard Medium',
+  'Pretendard Light',
   'Black Han Sans',
   'Do Hyeon',
   'Gowun Dodum',

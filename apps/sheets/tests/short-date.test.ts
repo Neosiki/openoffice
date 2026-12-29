@@ -6,6 +6,7 @@ import {
   setSystemShortDate,
   shortDateNumFmtId,
   shortDatePatternForSystemLocale,
+  shortDatePatternFromWindows,
 } from '@genoffice/xlsx-gateway/shared/short-date'
 
 describe('shortDatePatternForSystemLocale', () => {
@@ -37,6 +38,25 @@ describe('shortDatePatternForSystemLocale', () => {
   it('defaults the region to US when the tag has none', () => {
     expect(shortDatePatternForSystemLocale('en')).toBe('m/d/yyyy')
   })
+})
+
+describe('shortDatePatternFromWindows', () => {
+  it.each([
+    // the setting of Korean Windows; the locale data has yyyy. M. d.
+    ['yyyy-MM-dd', 'yyyy-mm-dd'],
+    ['M/d/yyyy', 'm/d/yyyy'],
+    ['dd.MM.yy', 'dd.mm.yy'],
+    [' yyyy. M. d. ', 'yyyy. m. d.'],
+  ])('%s → %s', (setting, pattern) => {
+    expect(shortDatePatternFromWindows(setting)).toBe(pattern)
+  })
+
+  it.each(['dd-MMM-yy', 'ddd M/d/yyyy', "d 'de' MM yyyy", 'yyyy년 M월 d일', 'MM/yyyy', ''])(
+    'leaves %j to the locale',
+    (setting) => {
+      expect(shortDatePatternFromWindows(setting)).toBeNull()
+    },
+  )
 })
 
 describe('shortDateNumFmtId', () => {

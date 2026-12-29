@@ -1,0 +1,283 @@
+/* The text without the pages. The paper is chosen apart from the theme of the app, so everything on
+   it takes its colors from these variables and not from the theme's. */
+.m-pdf-flow {
+  --m-flow-paper: var(--m-pdf-paper);
+  --m-flow-ink: var(--m-pdf-paper-ink);
+  --m-flow-ink-soft: #5c6066;
+  --m-flow-line: #d0d3d8;
+  --m-flow-accent: #4338ca;
+  --m-flow-spoken: #dfe2ff;
+  --m-flow-hit: #ffe28a;
+  --m-flow-hit-active: #ffb25e;
+
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  padding-bottom: var(--ds-floating-reserved, 0px);
+  overflow: hidden auto;
+  overscroll-behavior: contain;
+  /* the place is kept by the column itself: not every web view does */
+  overflow-anchor: none;
+  background: var(--m-flow-paper);
+  color: var(--m-flow-ink);
+  -webkit-overflow-scrolling: touch;
+}
+
+.m-pdf-flow[data-paper='cream'] {
+  --m-flow-paper: var(--m-pdf-paper-cream);
+  --m-flow-ink: var(--m-pdf-paper-cream-ink);
+  --m-flow-ink-soft: #6b5a45;
+  --m-flow-line: #d8c9a8;
+}
+
+.m-pdf-flow[data-paper='dark'] {
+  --m-flow-paper: var(--m-pdf-paper-dark);
+  --m-flow-ink: var(--m-pdf-paper-dark-ink);
+  --m-flow-ink-soft: #b4b4b8;
+  --m-flow-line: #555;
+  --m-flow-accent: var(--m-pdf-accent-on-dark);
+  --m-flow-spoken: #3b3f70;
+  --m-flow-hit: #745a1e;
+  --m-flow-hit-active: #a85f14;
+}
+
+.m-pdf-flow-column {
+  max-width: calc(var(--m-measure) + 2 * var(--m-space-5));
+  margin: 0 auto;
+  padding: var(--m-space-6) var(--m-space-5);
+  font: 400 calc(1.1875rem * var(--m-flow-scale, 1)) / 1.75 var(--m-font-ui);
+  overflow-wrap: break-word;
+  user-select: text;
+  -webkit-user-select: text;
+  -webkit-touch-callout: default;
+}
+
+/* a line of Korean ends between words */
+.m-pdf-flow-column :lang(ko) {
+  word-break: keep-all;
+}
+
+/* margins stay inside, so a page's height is all it takes up */
+.m-pdf-flow-column > section {
+  display: flow-root;
+}
+
+.m-pdf-flow-run {
+  white-space: pre-line;
+}
+
+.m-pdf-flow :is(h1, h2, h3, h4, h5, h6) {
+  margin: 1.4em 0 0.4em;
+  font-size: 1.1em;
+  font-weight: 700;
+  line-height: 1.35;
+}
+
+.m-pdf-flow h1 {
+  margin-top: 0.6em;
+  font-size: 1.37em;
+}
+
+.m-pdf-flow h2 {
+  font-size: 1.2em;
+}
+
+.m-pdf-flow p {
+  margin: 0 0 0.85em;
+}
+
+.m-pdf-flow :is(p[data-role='note'], figcaption) {
+  color: var(--m-flow-ink-soft);
+  font-size: 0.8em;
+  line-height: 1.6;
+}
+
+.m-pdf-flow p[data-role='toc'] {
+  margin-bottom: 0.3em;
+}
+
+.m-pdf-flow sup {
+  font-size: 0.7em;
+  line-height: 0;
+}
+
+.m-pdf-flow ul {
+  margin: 0 0 0.85em;
+  padding: 0;
+  list-style: none;
+}
+
+.m-pdf-flow li {
+  display: flex;
+  gap: 0.5em;
+  margin-bottom: 0.3em;
+  padding-inline-start: calc(var(--level, 0) * 1.25em);
+}
+
+.m-pdf-flow li > .m-pdf-flow-run {
+  flex: 1;
+  min-width: 0;
+}
+
+.m-pdf-flow-marker {
+  min-width: 1em;
+}
+
+.m-pdf-flow figure {
+  margin: 0.4em 0 1.2em;
+}
+
+.m-pdf-flow-picture {
+  position: relative;
+  display: block;
+  margin: 0 auto;
+  overflow: hidden;
+  isolation: isolate;
+}
+
+.m-pdf-flow-picture canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.m-pdf-flow figcaption {
+  margin: 0.5em 0;
+  text-align: center;
+}
+
+.m-pdf-flow-table {
+  overflow: auto hidden;
+  overscroll-behavior-x: contain;
+}
+
+.m-pdf-flow:focus-visible,
+.m-pdf-flow-table:focus-visible,
+.m-pdf-flow-link:focus-visible {
+  outline: var(--m-selected-ring-w) solid var(--m-flow-accent);
+}
+
+.m-pdf-flow table {
+  min-width: 100%;
+  border-collapse: collapse;
+  font-size: 0.85em;
+  line-height: 1.5;
+}
+
+.m-pdf-flow td {
+  min-width: 5em;
+  max-width: 18em;
+  padding: var(--m-space-2) var(--m-space-3);
+  border: 1px solid var(--m-flow-line);
+  vertical-align: top;
+}
+
+.m-pdf-flow-link {
+  color: var(--m-flow-accent);
+}
+
+.m-pdf-flow-hit {
+  border-radius: var(--m-space-half);
+  background: var(--m-flow-hit);
+  color: inherit;
+}
+
+.m-pdf-flow-hit[data-active] {
+  background: var(--m-flow-hit-active);
+}
+
+.m-pdf-flow-spoken {
+  border-radius: var(--m-space-1);
+  background: var(--m-flow-spoken);
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+}
+
+/* a strip of tape in the place of the words it lies over; its color is the document's, set inline */
+.m-pdf-flow-tape {
+  border: 1.5px dashed transparent;
+  border-radius: var(--m-space-half);
+  cursor: pointer;
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+}
+
+.m-pdf-flow-tape:not([data-lifted]),
+.m-pdf-flow-tape:not([data-lifted]) * {
+  color: transparent;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+/* neither a hit nor bold letters show through */
+.m-pdf-flow-tape:not([data-lifted]) * {
+  background: none;
+}
+
+.m-pdf-flow-tape:focus-visible {
+  outline: var(--m-selected-ring-w) solid var(--m-flow-accent);
+}
+
+/* where a page's text will be, once it takes longer than a moment */
+.m-pdf-flow-waiting {
+  display: grid;
+  gap: 1em;
+  padding-block: 0.6em;
+}
+
+.m-pdf-flow-waiting span {
+  height: 0.8em;
+  border-radius: var(--m-space-1);
+  background: var(--m-flow-line);
+  opacity: 0.5;
+}
+
+.m-pdf-flow-waiting span:first-child {
+  width: 45%;
+  height: 1.2em;
+}
+
+.m-pdf-flow-waiting span:nth-child(4) {
+  width: 70%;
+}
+
+.m-pdf-flow .m-pdf-flow-waiting p {
+  margin: 0;
+  color: var(--m-flow-ink-soft);
+  font-size: var(--m-text-body-s);
+}
+
+/* a page without text says so in its place */
+.m-pdf-flow-note {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--m-space-3);
+  margin: var(--m-space-4) 0;
+  font-size: var(--m-text-body-s);
+  line-height: 1.5;
+}
+
+.m-pdf-flow-note p {
+  flex: 1 1 12rem;
+  margin: 0;
+  color: var(--m-flow-ink-soft);
+}
+
+.m-pdf-flow-note button {
+  border-color: var(--m-flow-line);
+  background: transparent;
+  color: var(--m-flow-ink);
+}
+
+.m-pdf-flow-letter {
+  font-size: var(--m-text-title-m);
+  font-weight: 600;
+  line-height: 1;
+}
+
+.m-pdf-flow-size {
+  display: flex;
+  justify-content: center;
+  padding: var(--m-space-2) var(--m-space-4) var(--m-space-4);
+}

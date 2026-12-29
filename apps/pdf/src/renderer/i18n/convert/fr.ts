@@ -40,6 +40,7 @@ export const fr = {
   cvOpenFolder: 'Ouvrir le dossier',
   cvClose: 'Fermer',
   cvWarnPageAsImage: "Pages insérées comme images faute d'avoir pu lire leur texte : {pages}",
+  cvWarnPageLost: 'Pages omises car absentes du fichier PDF : {pages}',
   cvWarnScannedHint:
     "Les pages numérisées peuvent devenir du texte si vous les lisez d'abord avec l'IA.",
   cvWarnAllPagesAsImages:
@@ -64,6 +65,9 @@ export const fr = {
   cvErrFailed: 'La conversion a échoué.',
   cvPageImageAlt: 'Page {page}',
   imgExportWholePages: 'Pages entières',
+  imgExportCurrentPage: 'Seulement la page actuelle',
+  imgExportCurrentPageTip: 'Exporter la page affichée dans un fichier PNG',
+  imgExportCurrentPageJpgTip: 'Exporter la page affichée dans un fichier JPG',
   imgExportEmbedded: 'Seulement les images des pages',
   imgExportEmbeddedTip:
     "Enregistrer les images placées dans les pages en fichiers PNG à leur résolution d'origine",

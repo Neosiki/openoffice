@@ -1,8 +1,8 @@
 /**
  * generate_image / analyze_media for the editors' main processes and the CLI:
  * one place that reads ai-settings.json live and starts the request on the
- * route tool-routing.ts picks: the Codex subscription or a key provider for
- * images, the AI provider the chat runs on or a key provider for analysis.
+ * route tool-routing.ts picks: a subscription (Codex, Antigravity) or a key
+ * provider for images, the AI provider the chat runs on or a key provider for analysis.
  * Providers answer with bytes; those land in the local generated-image store
  * and come back as a file:// URL that the insert pipelines' fetchRemoteImage
  * accepts.
@@ -18,12 +18,18 @@ import {
   maxOutputTokensOf,
   normalizeAiSettings,
   resolveAiSettings,
+  getMediaProviderMeta,
+  setCodexImageGenerationAvailable,
   type AiRunErrorKind,
+  type AiImageBackend,
+  type AiMediaKeyProviderId,
   type AiSettings,
+  type AntigravityImageOutcome,
   type LegacyAiSettings,
   type MediaBlob,
 } from '@genoffice/ai-provider'
 // deep imports: the package root re-exports Electron-bound modules, and this file also runs in the genoffice CLI
+import { aiRunRefusal, type AiRunOwner } from '@genoffice/electron-utils/ai-run-guard'
 import { readGeneratedImage, storeGeneratedImage } from '@genoffice/electron-utils/generated-images'
 import {
   ResponseTooLargeError,
@@ -31,12 +37,26 @@ import {
   readBodyCapped,
 } from '@genoffice/electron-utils/remote-image'
 import { fetchWithSsrfGuard } from '@genoffice/electron-utils/safe-remote-url'
+import { antigravityImageGenerator } from './antigravity-image-generator'
 import { analyzeImagesWithChatProvider } from './chat-analysis'
-import { codexImageGenerator, type CodexImageRequest } from './codex-image-generator'
+import {
+  codexImageGenerator,
+  type CodexImageRequest,
+  type CodexImageResult,
+} from './codex-image-generator'
 import { runHeadlessSubscriptionCall } from './headless-ledger'
+import {
+  antigravityImageModelChoice,
+  codexImageModelChoice,
+  codexPicksImageModel,
+  keyImageModelChoice,
+  requestedImageModel,
+} from './image-model'
+import { settledSubscriptionStatuses } from './subscription-settler'
 import {
   SCREEN_TOOL_CONTEXT,
   imageGenerationUnavailableMessage,
+  imageRouteAwaits,
   resolveImageAnalysisRoute,
   resolveImageRoute,
   resolveVideoAnalysisRoute,
@@ -257,6 +277,8 @@ export interface MediaToolOptions {
   mediaRoots?: readonly string[]
   /** who is asking; omitted = the screen path with no subscription connected (key routes only) */
   context?: AiToolCallContext | undefined
+  /** whose content goes out: every screen names its window, and one that does not is held back as unknown */
+  owner?: AiRunOwner | undefined
   /** cancels the request */
   signal?: AbortSignal | undefined
 }
@@ -288,6 +310,32 @@ function failure(err: unknown): MediaToolFailure {
     ...(cause.errorCode ? { errorCode: cause.errorCode } : {}),
     ...(cause.errorResetsAt !== undefined ? { resetsAt: cause.errorResetsAt } : {}),
   }
+}
+
+/**
+ * The shell's checks, asked about the provider this request goes to: it may be
+ * another one than the chat's. The command line has no shell to ask.
+ */
+function refusedRun(
+  { owner = { taskId: '' } }: MediaToolOptions,
+  context: AiToolCallContext,
+  provider: string,
+  model: string,
+  refs: readonly string[] = [],
+): MediaToolFailure | null {
+  if (context.path !== 'screen') return null
+  const files = refs.filter((ref) => !/^(?:https?|data|file):/i.test(ref))
+  const refusal = aiRunRefusal({ ...owner, provider, model, files })
+  return refusal ? { error: refusal } : null
+}
+
+/** The model a key provider runs: the one in its settings, else its default */
+function keyModel(
+  provider: AiMediaKeyProviderId,
+  stored: string | undefined,
+  field: 'defaultImageModel' | 'defaultAnalysisModel',
+): string {
+  return stored?.trim() || (getMediaProviderMeta(provider)?.[field] ?? '')
 }
 
 /**
@@ -359,18 +407,20 @@ export async function loadMediaReferences(
   return blobs
 }
 
-const MODEL_IGNORED_NOTE =
-  'The `model` option is no longer supported and was ignored: special-purpose image models (background removal, upscaling, outpainting, text removal) are gone, and the image was generated with the configured image backend.'
-
-const CODEX_NO_REFERENCES_ERROR =
-  'Reference images are not supported when images are generated through the Codex subscription. Call again without referenceImageUrls, or select an image provider key under Settings > AI > Advanced to edit images.'
+/** What the model can do instead when a subscription route cannot make pictures */
+const PLAN_UNAVAILABLE_NEXT =
+  ' Add an image provider key under Settings > AI > Advanced, or use image search for imagery instead.'
 
 export interface GenerateImageToolOp {
   /** Image description (English works better; text that must appear in the image stays verbatim) */
   prompt: string
-  /** ignored, with a note in the result: it named special-purpose models that no longer exist */
+  /**
+   * A model the user named. Followed when the route in use can run it (rule D);
+   * never changes the route. A name the route cannot serve is refused before
+   * anything is requested.
+   */
   model?: string | undefined
-  /** Reference/edit-target images (URLs or local paths); key providers only */
+  /** Reference/edit-target images (URLs or local paths), on every route */
   referenceImageUrls?: string[] | undefined
   /** 1:1 | 4:3 | 16:9 | 9:16 | 3:4 | 2:3 | 3:2 | auto */
   aspectRatio?: string | undefined
@@ -381,6 +431,21 @@ export interface GenerateImageToolOp {
   transparentBackground?: boolean | undefined
 }
 
+/** How one picture on a subscription ended, as the tool answers it */
+function planOutcomeResult(
+  outcome: CodexImageResult | AntigravityImageOutcome,
+  note: { note?: string },
+): GenerateImageToolResult {
+  switch (outcome.kind) {
+    case 'image':
+      return { url: storeGeneratedImage(outcome.bytes, outcome.mime), ...note }
+    case 'unavailable':
+      return { error: `${outcome.message}${PLAN_UNAVAILABLE_NEXT}`, errorCode: 'unavailable' }
+    case 'refused':
+      return { error: outcome.message }
+  }
+}
+
 export async function generateImageTool(
   settingsPath: string,
   op: GenerateImageToolOp,
@@ -389,36 +454,115 @@ export async function generateImageTool(
   const prompt = String(op.prompt ?? '').trim()
   if (!prompt) return { error: 'prompt must not be empty' }
   const mediaRoots = options.mediaRoots ?? NO_MEDIA_ROOTS
-  const context = options.context ?? SCREEN_TOOL_CONTEXT
+  let context = options.context ?? SCREEN_TOOL_CONTEXT
+  const refused = (provider: string, model = '') =>
+    refusedRun(options, context, provider, model, op.referenceImageUrls)
   const settings = readRoutingSettings(settingsPath)
+  /** The route, once the check of a subscription that comes first in it has ended. */
+  const settledRoute = async (): Promise<AiImageBackend> => {
+    // one after the other: a program that answers "ready" is not kept waiting for the next one
+    const waited = new Set<string>()
+    for (;;) {
+      const next = imageRouteAwaits(settings, context)
+      if (!next || waited.has(next)) return resolveImageRoute(settings, context)
+      waited.add(next)
+      const statuses = await settledSubscriptionStatuses([next], options.signal)
+      if (statuses) context = { ...context, statuses }
+    }
+  }
   // chosen once, here: a request that fails below ends in its error and is not retried elsewhere
-  const backend = resolveImageRoute(settings, context)
+  let backend: AiImageBackend
+  try {
+    backend = await settledRoute()
+  } catch (err) {
+    return failure(err)
+  }
   const unavailable = (): GenerateImageToolResult => ({
     error: imageGenerationUnavailableMessage(settings, context),
     errorCode: 'unavailable',
   })
   if (backend.kind === 'none') return unavailable()
-  const note = op.model ? { note: MODEL_IGNORED_NOTE } : {}
+  const named = requestedImageModel(op.model)
   try {
     if (backend.kind === 'codex') {
       // the route is `codex` only while a generator is registered
-      const generate = codexImageGenerator()
-      if (!generate) return unavailable()
-      // the generator takes a prompt only: an edit request must not come back as an unrelated picture
-      if (op.referenceImageUrls?.length) return { error: CODEX_NO_REFERENCES_ERROR }
+      const generator = codexImageGenerator()
+      if (!generator) return unavailable()
+      const refusal = refused('codex')
+      if (refusal) return refusal
+      // judged before the turn; only a name outside the `gpt-image` row needs Codex's list
+      let models: readonly string[] | null = []
+      if (named && !codexPicksImageModel(named)) models = await generator.models()
+      if (models === null) return unavailable()
+      const choice = codexImageModelChoice(named, models)
+      if (choice.kind === 'refuse') return { error: choice.message }
+      const references = await loadMediaReferences(
+        op.referenceImageUrls ?? [],
+        MEDIA_BUDGET,
+        mediaRoots,
+      )
       const request: CodexImageRequest = {
         prompt,
         aspectRatio: op.aspectRatio,
         imageSize: op.imageSize,
         transparent: op.transparentBackground === true,
+        references,
+        ...(choice.kind === 'use' ? { model: choice.model } : {}),
         signal: options.signal,
       }
-      const image = await onSubscription(context, () => generate(request), options.signal)
-      return {
-        url: 'url' in image ? image.url : storeGeneratedImage(image.bytes, image.mime),
-        ...note,
+      const outcome = await onSubscription(
+        context,
+        () => generator.generate(request),
+        options.signal,
+      )
+      const noImageTool = outcome.kind === 'unavailable' && outcome.reason === 'free-plan'
+      // a plan without the image tool will not grow one during this process: hide the route
+      // (until the app restarts, or for the rest of one command) instead of failing every call
+      if (noImageTool) setCodexImageGenerationAvailable(false)
+      // no picture was started, so the other subscription may take this request; a key may not
+      const next = noImageTool ? await settledRoute() : backend
+      if (next.kind !== 'antigravity') {
+        return planOutcomeResult(
+          outcome,
+          choice.kind === 'codex-picks' ? { note: choice.note } : {},
+        )
       }
+      backend = next
     }
+    if (backend.kind === 'antigravity') {
+      // the route is `antigravity` only while a generator is registered
+      const generate = antigravityImageGenerator()
+      if (!generate) return unavailable()
+      const refusal = refused('antigravity')
+      if (refusal) return refusal
+      const choice = antigravityImageModelChoice(named)
+      if (choice.kind === 'refuse') return { error: choice.message }
+      const references = await loadMediaReferences(
+        op.referenceImageUrls ?? [],
+        MEDIA_BUDGET,
+        mediaRoots,
+      )
+      const outcome = await generate({
+        prompt,
+        aspectRatio: op.aspectRatio,
+        transparent: op.transparentBackground === true,
+        references,
+        signal: options.signal,
+      })
+      return planOutcomeResult(
+        outcome,
+        choice.kind === 'antigravity-picks' ? { note: choice.note } : {},
+      )
+    }
+    const choice = keyImageModelChoice(named, backend.provider, backend.config)
+    if (choice.kind === 'refuse') return { error: choice.message }
+    const config =
+      choice.kind === 'use' ? { ...backend.config, imageModel: choice.model } : backend.config
+    const refusal = refused(
+      backend.provider,
+      keyModel(backend.provider, config.imageModel, 'defaultImageModel'),
+    )
+    if (refusal) return refusal
     const references = await loadMediaReferences(
       op.referenceImageUrls ?? [],
       MEDIA_BUDGET,
@@ -426,7 +570,7 @@ export async function generateImageTool(
     )
     const image = await generateImageWithProvider(
       backend.provider,
-      backend.config,
+      config,
       {
         prompt,
         aspectRatio: op.aspectRatio,
@@ -435,7 +579,7 @@ export async function generateImageTool(
       },
       options.signal,
     )
-    return { url: storeGeneratedImage(image.bytes, image.mime), ...note }
+    return { url: storeGeneratedImage(image.bytes, image.mime) }
   } catch (err) {
     return failure(err)
   }
@@ -462,6 +606,12 @@ export async function analyzeMediaTool(
       ? resolveVideoAnalysisRoute(settings)
       : resolveImageAnalysisRoute(settings, context)
     if (route.kind === 'none') return { error: route.message, errorCode: 'unavailable' }
+    const model =
+      route.kind === 'key'
+        ? keyModel(route.provider, route.config.analysisModel, 'defaultAnalysisModel')
+        : (settings.providers[route.provider]?.model ?? '')
+    const refusal = refusedRun(options, context, route.provider, model, mediaUrls)
+    if (refusal) return refusal
     if (route.kind === 'key') {
       return {
         text: await analyzeMediaWithProvider(

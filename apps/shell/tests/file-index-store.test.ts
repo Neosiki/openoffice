@@ -34,6 +34,16 @@ describe('FileIndexStore', () => {
     expect(r.hits[1]!.snippet!.some((p) => p.hit && p.text === '\u62a5\u544a')).toBe(true)
   })
 
+  it('gives the text of the version it read, and of no other', () => {
+    store.upsert(meta('/docs/plan.md'), 'March 13', 'ok')
+    store.upsert(meta('/docs/away.md'), null, 'name-only')
+    expect(store.textAsOf('/docs/plan.md', 1, 10)).toBe('March 13')
+    expect(store.textAsOf('/docs/plan.md', 2, 10)).toBeNull()
+    expect(store.textAsOf('/docs/plan.md', 1, 11)).toBeNull()
+    expect(store.textAsOf('/docs/away.md', 1, 10)).toBeNull()
+    expect(store.textAsOf('/docs/other.md', 1, 10)).toBeNull()
+  })
+
   it('does not match bigram collisions across a substring boundary', () => {
     store.upsert(meta('/a.md'), '\u65b0\u80fd\u6e90', 'ok')
     expect(store.search('\u65b0\u6e90').total).toBe(0)

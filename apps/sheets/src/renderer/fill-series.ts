@@ -15,9 +15,6 @@ export interface FillSeriesOptions {
   readonly date1904?: boolean
 }
 
-/// Longest run a single-cell selection with a stop value may extend to.
-export const FILL_SERIES_OPEN_ENDED_LIMIT = 10_000
-
 const DAY_MS = 86_400_000
 /// Excel 1900-system serial 0 = 1899-12-30 (valid for serials >= 61).
 const SERIAL_EPOCH_MS = Date.UTC(1899, 11, 30)
@@ -47,13 +44,24 @@ function addMonths(serial: number, months: number, date1904: boolean): number {
 }
 
 function addWeekdays(serial: number, count: number, date1904: boolean): number {
+  if (!Number.isFinite(count)) return Number.NaN
   const sign = Math.sign(count)
-  let remaining = Math.abs(count)
+  let remaining = Math.ceil(Math.abs(count))
   let current = serial
+  let skipWeeks = true
   while (remaining > 0) {
     current += sign
     const weekday = serialToDate(current, date1904).getUTCDay()
-    if (weekday !== 0 && weekday !== 6) remaining -= 1
+    if (weekday !== 0 && weekday !== 6) {
+      remaining -= 1
+      // From a weekday, every full five-day block spans exactly seven calendar days.
+      if (skipWeeks) {
+        const weeks = Math.floor(remaining / 5)
+        current += sign * weeks * 7
+        remaining -= weeks * 5
+        skipWeeks = false
+      }
+    }
   }
   return current
 }
@@ -184,8 +192,18 @@ export function parseSeriesNumber(
   const iso = /^(\d{4})-(\d{2})-(\d{2})$/.exec(trimmed)
   const parsed = new Date(trimmed)
   if (Number.isNaN(parsed.getTime())) return null
+  // Date accepts e.g. February 30 by rolling into March. A typed ISO date
+  // must name a real calendar day, rather than silently changing the stop.
+  if (
+    iso &&
+    (parsed.getUTCFullYear() !== Number(iso[1]) ||
+      parsed.getUTCMonth() + 1 !== Number(iso[2]) ||
+      parsed.getUTCDate() !== Number(iso[3]))
+  ) {
+    return null
+  }
   const utc = iso
-    ? Date.UTC(Number(iso[1]), Number(iso[2]) - 1, Number(iso[3]))
+    ? parsed.getTime()
     : Date.UTC(parsed.getFullYear(), parsed.getMonth(), parsed.getDate())
   return (utc - epochMs(date1904)) / DAY_MS
 }
@@ -200,8 +218,8 @@ export interface FillSeriesWrite {
 
 /// Plans the writes for a selection whose raw values are `grid` (row-major).
 /// Lines whose first cell is not a number are skipped; seeds stay untouched
-/// unless a trend replaces them. `extent` lengthens a single-cell selection
-/// with a stop value along the fill direction.
+/// unless a trend replaces them. `extent` is how far a single-cell selection
+/// with a stop value may run along the fill direction.
 export function planFillSeries(
   grid: readonly (readonly FillSeriesCell[])[],
   options: FillSeriesOptions,

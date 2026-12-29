@@ -17,6 +17,7 @@ import { tmpdir } from 'node:os'
 import { isSubscriptionCli } from '../providers'
 import type { AiSubscriptionCliId, AiSubscriptionProviderId } from '../types'
 import {
+  SUBSCRIPTION_COPILOT_NPM_UPDATE_COMMAND,
   SUBSCRIPTION_INSTALL_COMMANDS,
   SUBSCRIPTION_INSTALL_URLS,
   type SubscriptionLaunchResult,
@@ -44,12 +45,39 @@ import {
 const LOGIN_ARGS: Record<AiSubscriptionCliId, string[]> = {
   'claude-code': ['auth', 'login'],
   codex: ['login'],
+  antigravity: ['acp', '--login'],
+  copilot: ['login'],
 }
 
+/** The CLIs that sign out over ACP, not with a command of their own */
+export type AcpLogoutCliId = 'antigravity' | 'copilot'
+
+const signsOutOverAcp = (provider: AiSubscriptionCliId): provider is AcpLogoutCliId =>
+  provider === 'antigravity' || provider === 'copilot'
+
 /** The CLI's own sign-out command */
-const LOGOUT_ARGS: Record<AiSubscriptionCliId, string[]> = {
+const LOGOUT_ARGS: Record<Exclude<AiSubscriptionCliId, AcpLogoutCliId>, string[]> = {
   'claude-code': ['auth', 'logout'],
   codex: ['logout'],
+}
+
+/** ACP logout runner supplied by the module that speaks to the program */
+export type SubscriptionLogoutSource = (context: {
+  program: SubscriptionProgram
+  timeoutMs: number
+  baseEnv?: NodeJS.ProcessEnv | undefined
+  spawn?: SubscriptionSpawn | undefined
+}) => Promise<boolean>
+
+const logoutSources: Partial<Record<AcpLogoutCliId, SubscriptionLogoutSource>> = {}
+
+/** Register the ACP logout runner of one program. Pass null to clear it. */
+export function setSubscriptionLogoutSource(
+  provider: AcpLogoutCliId,
+  source: SubscriptionLogoutSource | null,
+): void {
+  if (source) logoutSources[provider] = source
+  else delete logoutSources[provider]
 }
 
 /** A logout that has not finished by then is given up and its program ended */
@@ -71,9 +99,37 @@ export function onSubscriptionLoginChange(
 
 /** Tell the listeners of `onSubscriptionLoginChange`; one that throws does not stop the others */
 export function notifySubscriptionLoginChange(provider: AiSubscriptionProviderId): void {
-  for (const listener of [...loginChangeListeners]) {
+  tell(loginChangeListeners, provider)
+}
+
+interface SubscriptionOffChange {
+  provider: AiSubscriptionCliId
+  off: boolean
+}
+
+const offChangeListeners = new Set<(change: SubscriptionOffChange) => void>()
+
+/**
+ * Be told when a CLI was turned off in this app, or back on (decision 0114). A
+ * bridge that keeps one of its processes running ends it, and keeps none while
+ * the CLI is off. Returns a function that stops the listening.
+ */
+export function onSubscriptionOffChange(
+  listener: (change: SubscriptionOffChange) => void,
+): () => void {
+  offChangeListeners.add(listener)
+  return () => offChangeListeners.delete(listener)
+}
+
+/** Tell the listeners of `onSubscriptionOffChange`; one that throws does not stop the others */
+export function notifySubscriptionOffChange(change: SubscriptionOffChange): void {
+  tell(offChangeListeners, change)
+}
+
+function tell<P>(listeners: Set<(value: P) => void>, value: P): void {
+  for (const listener of [...listeners]) {
     try {
-      listener(provider)
+      listener(value)
     } catch {
       /* keep telling the others */
     }
@@ -370,6 +426,17 @@ export async function launchSubscriptionLogout(
     return { ok: false, reason: 'not-installed', installUrl: SUBSCRIPTION_INSTALL_URLS[provider] }
   }
   try {
+    if (signsOutOverAcp(provider)) {
+      const source = logoutSources[provider]
+      if (!source) return { ok: false, reason: 'unsupported' }
+      const ok = await source({
+        program,
+        timeoutMs: options.timeoutMs ?? SUBSCRIPTION_LOGOUT_TIMEOUT_MS,
+        baseEnv: options.baseEnv,
+        spawn: options.spawn,
+      })
+      return ok ? { ok: true } : { ok: false, reason: 'failed' }
+    }
     const result = await (options.run ?? runSubscriptionProgram)(program, LOGOUT_ARGS[provider], {
       signal: new AbortController().signal,
       timeoutMs: options.timeoutMs ?? SUBSCRIPTION_LOGOUT_TIMEOUT_MS,
@@ -392,13 +459,22 @@ export async function launchSubscriptionLogout(
  * constant in `SUBSCRIPTION_INSTALL_COMMANDS` and the full path of PowerShell
  * in the system directory: `start` looks for a bare program name in the working
  * directory before anywhere else.
+ *
+ * A fixed line is printed first: Claude's script turns off its progress display
+ * and says nothing until the download is done, so without it the window stays
+ * blank for minutes and looks stuck. The line is ASCII with no quote marks, so
+ * it sits inside both cmd's double quotes and PowerShell's single quotes as is.
  */
+export const SUBSCRIPTION_INSTALL_WINDOW_NOTE =
+  'Installing. The download can take a few minutes, and this window may show nothing until it is done. Keep this window open.'
+
 export function subscriptionInstallCommandLine(
   provider: AiSubscriptionCliId,
   env: NodeJS.ProcessEnv = process.env,
 ): string {
   const powershell = windowsSystemTool(env, 'WindowsPowerShell', 'v1.0', 'powershell.exe')
-  return `start "" "${powershell}" -NoLogo -NoExit -Command "${SUBSCRIPTION_INSTALL_COMMANDS[provider]}"`
+  const command = `Write-Host '${SUBSCRIPTION_INSTALL_WINDOW_NOTE}'; ${SUBSCRIPTION_INSTALL_COMMANDS[provider]}`
+  return `start "" "${powershell}" -NoLogo -NoExit -Command "${command}"`
 }
 
 export interface SubscriptionInstallOptions {
@@ -473,15 +549,24 @@ export type SubscriptionUpdatePlan =
   { kind: 'program'; args: string[] } | { kind: 'command'; command: string }
 
 const NPM_CODEX = /[\\/]node_modules[\\/]@openai[\\/]codex/i
+const NPM_COPILOT = /[\\/]node_modules[\\/]@github[\\/]copilot/i
 /** the package folder winget makes for OpenAI.Codex, in the user or machine root */
 const WINGET_CODEX_PACKAGE = /[\\/]microsoft[\\/]winget[\\/]packages[\\/]openai\.codex_/i
 
 export function subscriptionUpdatePlan(
   program: SubscriptionProgram,
 ): SubscriptionUpdatePlan | null {
-  // `claude update` updates a native install and an npm one alike
-  if (program.provider === 'claude-code') return { kind: 'program', args: ['update'] }
+  // `claude update` and `agy update` update the located copy directly
+  if (program.provider === 'claude-code' || program.provider === 'antigravity') {
+    return { kind: 'program', args: ['update'] }
+  }
   const paths = [program.entry, program.command]
+  if (program.provider === 'copilot') {
+    // a copy npm installed only tells that a newer one exists
+    return paths.some((path) => NPM_COPILOT.test(path))
+      ? { kind: 'command', command: SUBSCRIPTION_COPILOT_NPM_UPDATE_COMMAND }
+      : { kind: 'program', args: ['update'] }
+  }
   if (paths.some((path) => NPM_CODEX.test(path))) {
     return { kind: 'command', command: SUBSCRIPTION_CODEX_UPDATE_COMMANDS.npm }
   }

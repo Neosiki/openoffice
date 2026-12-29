@@ -278,3 +278,28 @@ describe('ProjectPicker', () => {
     expect(rowTexts()).toEqual(['새 프로젝트', '폴더 추가', '프로젝트 없이'])
   })
 })
+
+describe('the way to the project’s own tab', () => {
+  const opener = () => host.querySelector<HTMLButtonElement>('.ai-project-open')
+
+  it('stands beside a chosen project only, and works while a reply runs', () => {
+    const onOpenProject = vi.fn()
+    render({ onOpenProject })
+    expect(opener()).toBeNull()
+    render({ onOpenProject, selectedId: 'pinned', disabled: true })
+    expect(opener()!.getAttribute('aria-label')).toBe('Open the project')
+    act(() => opener()!.click())
+    expect(onOpenProject).toHaveBeenCalledWith('pinned')
+    expect(search()).toBeNull()
+  })
+
+  it('asks the window’s bridge, without a section, when the panel gives no way', () => {
+    render({ selectedId: 'pinned' })
+    expect(opener()).toBeNull()
+    const openProjectScreen = vi.fn(async () => undefined)
+    vi.stubGlobal('projectFolderApi', { openProjectScreen })
+    render({ selectedId: 'recentNew' })
+    act(() => opener()!.click())
+    expect(openProjectScreen).toHaveBeenCalledWith({ projectId: 'recentNew' })
+  })
+})

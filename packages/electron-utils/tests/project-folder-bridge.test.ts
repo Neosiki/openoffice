@@ -36,6 +36,7 @@ const EVENT_METHODS = [
   'onOpenChat',
   'onOpenProjectScreen',
   'onProjectChanged',
+  'onAlignMarksChanged',
 ] as const
 
 describe('projectFolderBridge', () => {
@@ -97,6 +98,27 @@ describe('projectFolderBridge', () => {
     emit(PROJECT_FOLDER_EVENTS.onProjectChanged, { projectId: 'p1', part: 'memory' })
     off()
     expect(seen).toEqual([{ projectId: 'p1', part: 'memory' }])
+  })
+
+  it('asks for the aligned places of its document and hears when they change', async () => {
+    const { ipc, emit } = fakeIpc()
+    const bridge = projectFolderBridge(ipc as unknown as ProjectFolderBridgeIpc)
+    await bridge.alignMarks()
+    // the request names no document: main knows the window's own
+    expect(ipc.invoke).toHaveBeenLastCalledWith(PROJECT_FOLDER_CHANNELS.alignMarks)
+    const heard = vi.fn()
+    const off = bridge.onAlignMarksChanged(heard)
+    emit(PROJECT_FOLDER_EVENTS.onAlignMarksChanged, undefined)
+    off()
+    emit(PROJECT_FOLDER_EVENTS.onAlignMarksChanged, undefined)
+    expect(heard).toHaveBeenCalledTimes(1)
+  })
+
+  it('tells main when an AI run starts and ends', async () => {
+    const { ipc } = fakeIpc()
+    const bridge = projectFolderBridge(ipc as unknown as ProjectFolderBridgeIpc)
+    await bridge.noteRun({ active: true })
+    expect(ipc.invoke).toHaveBeenLastCalledWith(PROJECT_FOLDER_CHANNELS.noteRun, { active: true })
   })
 
   it('tells main when the first listener of an event comes and the last one goes', () => {

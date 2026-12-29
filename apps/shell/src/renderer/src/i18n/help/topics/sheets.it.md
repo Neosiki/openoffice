@@ -2,6 +2,8 @@
 
 Sheets è l'editor di fogli di calcolo; il calcolo avviene in un processo separato, un motore scritto in Rust (un eventuale crash lì non porta giù l'app). Apre e salva file .xlsx; i file .csv e .tsv si aprono come tabelle.
 
+**Revisione → Password per l'apertura** (`.xlsx`, `.xlsm`). Le modifiche si applicano al salvataggio. Le copie già salvate mantengono la loro password.
+
 ## L'interfaccia
 
 - **Barra multifunzione**: otto schede, descritte una alla volta qui sotto.

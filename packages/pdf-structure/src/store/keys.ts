@@ -9,7 +9,7 @@
  * a page whose text changed (AI-read) yields new keys.
  */
 import { sha256Hex } from '../tree/hash'
-import { runsText } from '../tree/inline'
+import { storedText } from '../tree/word-wraps'
 import type { InlineRun } from '../tree/types'
 import type { TextUnit } from '../tree/derive'
 
@@ -22,9 +22,12 @@ export interface TranslationBlockKey {
   occurrence: number
 }
 
-/** source text as hashed for the key: NFC, whitespace runs collapsed, trimmed */
+/**
+ * source text as hashed for the key: NFC, whitespace runs collapsed, trimmed, and a space where a
+ * line cut a word, so that what was stored before the tree joined those words is still found
+ */
 export function normalizeSourceText(runs: readonly InlineRun[]): string {
-  return runsText(runs).normalize('NFC').replace(/\s+/g, ' ').trim()
+  return storedText(runs).normalize('NFC').replace(/\s+/g, ' ').trim()
 }
 
 /** one key per unit, in the given (reading) order */

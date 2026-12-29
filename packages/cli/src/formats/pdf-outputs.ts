@@ -19,8 +19,12 @@ import type {
   MarkdownJobValue,
 } from '../../../../apps/shell/src/main/pdf-structure/protocol'
 import {
+  ProtectionNotKeptError,
+  rewriteKeepingProtection,
+  unlockForRewrite,
+} from '../../../../apps/pdf/src/main/protected-rewrite'
+import {
   writeTranslatedPdf,
-  WritebackEncryptedError,
   type DocumentTree,
   type WritebackReport,
 } from '../../../pdf-structure/src'
@@ -121,9 +125,38 @@ export async function writePageImages(
   return value.images
 }
 
-/** The translation written into a copy of the PDF (never the source); returns the writer's report. */
+function protectionNotKept(err: unknown, sent: boolean): unknown {
+  if (!(err instanceof ProtectionNotKeptError)) return err
+  return new CliError(
+    EXIT.usage,
+    `${err.message}; no translated PDF was written${sent ? '' : ' and nothing was sent'}`,
+    { supported_formats: ['md', 'epub'] },
+    { reason: 'unsupported', suggestion: 'pass --format md,epub' },
+  )
+}
+
+/**
+ * Refuses, before anything is sent, a protected PDF whose password and
+ * restrictions a translated copy could not carry (decision 0276).
+ */
+export async function assertProtectionKept(
+  bytes: Uint8Array,
+  password: string | undefined,
+): Promise<void> {
+  try {
+    await unlockForRewrite(await loadPdfium(), bytes, password)
+  } catch (err) {
+    throw protectionNotKept(err, false)
+  }
+}
+
+/**
+ * The translation written into a copy of the PDF (never the source); returns the
+ * writer's report. A protected PDF's copy keeps its password and restrictions.
+ */
 export async function writeTranslatedPdfFile(
   bytes: Uint8Array,
+  password: string | undefined,
   tree: DocumentTree,
   translated: DocumentTree,
   outPath: string,
@@ -133,24 +166,21 @@ export async function writeTranslatedPdfFile(
 ): Promise<WritebackReport> {
   const engine = ocr()
   try {
-    const result = await writeTranslatedPdf(bytes, {
-      pdfium: await loadPdfium(),
-      hbSubsetWasm: new Uint8Array(readFileSync(hbSubsetWasmPath())),
-      tree,
-      translated,
-      ...(engine ? { ocr: engine } : {}),
-      ...(bilingual ? { bilingual } : {}),
-      ...(onProgress ? { onProgress } : {}),
-    })
+    const pdfium = await loadPdfium()
+    const result = await rewriteKeepingProtection(pdfium, bytes, password, (pdf) =>
+      writeTranslatedPdf(pdf, {
+        pdfium,
+        hbSubsetWasm: new Uint8Array(readFileSync(hbSubsetWasmPath())),
+        tree,
+        translated,
+        ...(engine ? { ocr: engine } : {}),
+        ...(bilingual ? { bilingual } : {}),
+        ...(onProgress ? { onProgress } : {}),
+      }),
+    )
     writeOutput(outPath, result.pdf)
     return result.report
   } catch (err) {
-    if (err instanceof WritebackEncryptedError) {
-      throw new CliError(EXIT.usage, err.message, undefined, {
-        reason: 'unsupported',
-        suggestion: 'choose --format md or epub for an encrypted PDF',
-      })
-    }
-    throw err
+    throw protectionNotKept(err, true)
   }
 }

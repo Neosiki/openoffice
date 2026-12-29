@@ -9,7 +9,10 @@
  *   replacements applied, encoded back with its original encoding and BOM;
  * - an EPUB 3 package document gets its `dcterms:modified` value set to the
  *   save time, as one more range replacement (or one inserted `meta` line).
- *   An EPUB 2 package document is never touched.
+ *   An EPUB 2 package document is never touched;
+ * - a picture the edits brought in (`additions`) is written after the
+ *   original entries and gets one inserted `item` line in the manifest. This
+ *   is the one case that changes an EPUB 2 package document.
  *
  * Nothing is serialised from a tree. When no entry's text would change the
  * result says so and the caller must not write the file at all.
@@ -17,7 +20,7 @@
 import JSZip from 'jszip'
 import { decodeEntryText, encodeEntryText, type EpubTextEncoding } from './encoding'
 import { openedArchive, openEpub, type EpubOpenOptions } from './open'
-import { normalizeZipPath } from './paths'
+import { normalizeZipPath, relativeHref } from './paths'
 import { applyReplacements, validateReplacements, type RangeReplacement } from './ranges'
 import type { EpubBook } from './types'
 import { checkWellFormed, parseXml, type XmlElement } from './xml-positions'
@@ -27,7 +30,17 @@ export type EpubChapterEdits =
   | ReadonlyMap<string, readonly RangeReplacement[]>
   | Readonly<Record<string, readonly RangeReplacement[]>>
 
+/** A new entry for the archive, listed in the manifest as well. */
+export interface EpubAddition {
+  /** normalised zip entry path that the book does not have yet */
+  path: string
+  bytes: Uint8Array
+  mediaType: string
+}
+
 export interface EpubSaveOptions extends EpubOpenOptions {
+  /** new entries the edited chapters refer to; written only when a chapter changed */
+  additions?: readonly EpubAddition[]
   /** the save time for `dcterms:modified`; the current time when left out */
   now?: () => Date
 }
@@ -41,9 +54,15 @@ export interface EpubSaveOptions extends EpubOpenOptions {
  *   begin with; such an entry is never edited
  * - `invalid-replacements`: the replacements overlap or fall outside the text
  * - `not-well-formed`: the entry is not well-formed after the replacements
+ * - `invalid-addition`: a new entry's path is not a plain path, or the book has it
  */
 export type EpubSaveRefusalReason =
-  'not-opened' | 'unknown-entry' | 'broken' | 'invalid-replacements' | 'not-well-formed'
+  | 'not-opened'
+  | 'unknown-entry'
+  | 'broken'
+  | 'invalid-replacements'
+  | 'not-well-formed'
+  | 'invalid-addition'
 
 export type EpubSaveResult =
   /** nothing changed: do not write the file */
@@ -155,9 +174,30 @@ export function modifiedReplacements(
   return [metadataLineInsertion(opfText, metadata, line)]
 }
 
+/** The package document with one `item` added per addition; null when it has no manifest to read. */
+function withManifestItems(
+  opfText: string,
+  opfPath: string,
+  additions: readonly EpubAddition[],
+): string | null {
+  let text = opfText
+  for (const addition of additions) {
+    const parsed = parseXml(maskUndefinedEntities(text))
+    if (!parsed.ok) return null
+    const manifest = elementChildren(parsed.doc.root).find((el) => el.local === 'manifest')
+    if (!manifest) return null
+    // an id no attribute of the document holds, whatever its element
+    let n = 1
+    while (new RegExp(`["']added-picture-${n}["']`).test(text)) n++
+    const line = `<${prefixOf(manifest.name)}item id="added-picture-${n}" href="${relativeHref(opfPath, addition.path)}" media-type="${addition.mediaType}"/>`
+    text = applyReplacements(text, [metadataLineInsertion(text, manifest, line)])
+  }
+  return text
+}
+
 /**
  * @internal The replacement that adds `line` as the last child of a package
- * document's `metadata`: on a line of its own, with the document's
+ * document's `metadata` (or `manifest`): on a line of its own, with the document's
  * indentation and line end, when the end tag starts its own line; else right
  * before the end tag (a self-closing `metadata` gets a start and end tag).
  */
@@ -264,6 +304,25 @@ export async function saveEpub(
   const changedChapters = Object.keys(zip.files).filter((name) => texts.has(name))
   const now = (options.now ?? (() => new Date()))()
 
+  const added = new Map<string, Uint8Array>()
+  for (const { path, bytes } of options.additions ?? []) {
+    if (path === '' || path !== normalizeZipPath(path) || added.has(path) || entryName(zip, path)) {
+      return refusal('invalid-addition', path, `${path} cannot be added to the archive`)
+    }
+    added.set(path, bytes)
+  }
+  if (added.size > 0) {
+    const decoded = texts.get(book.opfPath) ?? (await book.readText(book.opfPath))!
+    const text =
+      'valid' in decoded && !decoded.valid
+        ? null
+        : withManifestItems(decoded.text, book.opfPath, options.additions!)
+    if (text === null) {
+      return refusal('broken', book.opfPath, `${book.opfPath} cannot take a new manifest item`)
+    }
+    texts.set(book.opfPath, { text, encoding: decoded.encoding })
+  }
+
   // EPUB 3: stamp the save time into the package document.
   if (book.version === '3') {
     const decoded = texts.get(book.opfPath) ?? (await book.readText(book.opfPath))!
@@ -284,7 +343,7 @@ export async function saveEpub(
   for (const [name, { text, encoding }] of texts) {
     replaced.set(name, encodeEntryText(text, encoding))
   }
-  const bytes = await writeEpubArchive(zip, replaced, now)
+  const bytes = await writeEpubArchive(zip, replaced, now, added)
   return { ok: true, changed: true, bytes, changedChapters }
 }
 
@@ -293,12 +352,14 @@ export async function saveEpub(
  * stored, with no extra field (added, dated `now`, when missing), then every
  * other entry in archive order with its date, attributes and compression
  * method. An entry named in `replaced` (by its archive name) gets those bytes;
- * every other file keeps its original compressed data.
+ * every other file keeps its original compressed data. The entries of `added`
+ * (pictures, compressed as they are) follow at the end, dated `now`.
  */
 export async function writeEpubArchive(
   zip: JSZip,
   replaced: ReadonlyMap<string, Uint8Array>,
   now: Date,
+  added: ReadonlyMap<string, Uint8Array> = new Map(),
 ): Promise<Uint8Array> {
   const out = new JSZip()
   const mimetype = zip.files[MIMETYPE]
@@ -326,6 +387,9 @@ export async function writeEpubArchive(
     }
     const data = replaced.get(file.name) ?? (await unchangedData(file))
     out.file(file.name, data, { ...common, compression: compressionOf(file), binary: true })
+  }
+  for (const [name, data] of added) {
+    out.file(name, data, { date: now, compression: 'STORE', binary: true, createFolders: false })
   }
   return out.generateAsync({ type: 'uint8array', compression: 'DEFLATE' })
 }

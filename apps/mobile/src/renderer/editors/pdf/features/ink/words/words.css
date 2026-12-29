@@ -1,0 +1,51 @@
+/* Handwriting to text: its two sheets, and the offer under the find bar. */
+.m-pdf-words {
+  display: flex;
+  flex-direction: column;
+  gap: var(--m-space-3);
+}
+
+.m-pdf-words-text,
+.m-pdf-words-note,
+.m-pdf-words-problem {
+  margin: 0;
+}
+
+.m-pdf-words-text {
+  font-size: var(--m-text-body);
+  line-height: var(--m-line-body);
+}
+
+.m-pdf-words-note,
+.m-pdf-words-problem {
+  font-size: var(--m-text-body-s);
+  color: var(--text-secondary);
+}
+
+.m-pdf-words-problem {
+  color: var(--danger);
+}
+
+.m-pdf-words-getting {
+  display: flex;
+  flex-direction: column;
+  gap: var(--m-space-2);
+}
+
+.m-pdf-words-input {
+  box-sizing: border-box;
+  width: 100%;
+  resize: vertical;
+  line-height: var(--m-line-body);
+}
+
+.m-pdf-words-offer {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--m-space-2);
+  padding-inline: var(--m-space-4) var(--m-space-2);
+  border-bottom: 1px solid var(--border);
+  background: var(--surface);
+}

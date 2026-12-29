@@ -9,7 +9,7 @@
  * of racing, and retries on its next 30 s wake-up.
  */
 import { describe, expect, it } from 'vitest'
-import { createSaveGate, shouldRunSaveTick } from '../src/renderer/save-scheduler'
+import { createSaveGate, restAfterSave, shouldRunSaveTick } from '../src/renderer/save-scheduler'
 
 function dirtyWorkbookState(overrides: Partial<Parameters<typeof shouldRunSaveTick>[0]> = {}) {
   return {
@@ -60,6 +60,13 @@ describe('shouldRunSaveTick', () => {
     for (let i = 0; i < 3; i++) {
       expect(shouldRunSaveTick(dirtyWorkbookState({ kind: 'recovery' }))).toBe(true)
     }
+  })
+
+  it('leaves time between the saves of a workbook that takes long to write', () => {
+    expect(restAfterSave(300)).toBeLessThan(30_000)
+    expect(restAfterSave(6_000)).toBe(120_000)
+    expect(shouldRunSaveTick(dirtyWorkbookState({ resting: true }))).toBe(false)
+    expect(shouldRunSaveTick(dirtyWorkbookState({ kind: 'save', resting: true }))).toBe(false)
   })
 
   it('keeps the pre-existing per-kind guards', () => {

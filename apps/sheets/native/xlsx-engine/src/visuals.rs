@@ -1,9 +1,11 @@
+use std::borrow::Cow;
 use std::collections::{HashMap, HashSet};
 use std::fs::File;
-use std::io::{BufReader, Read};
+use std::io::{BufRead, Read};
 use std::path::Path;
 
 use base64::Engine;
+use quick_xml::errors::IllFormedError;
 use quick_xml::events::Event;
 use quick_xml::{Reader, Writer};
 use roxmltree::{Document, Node};
@@ -11,8 +13,10 @@ use serde::Serialize;
 use zip::ZipArchive;
 
 use crate::SidecarError;
+use crate::plain_cells::take_plain_cells;
 use crate::types::{ThreadInfo, ThreadReplyInfo};
-use crate::xml_util::copy_entry_bounded;
+use crate::workbook::CellCount;
+use crate::xml_util::{copy_entry_bounded, xml_reader};
 
 mod charts;
 mod colors;
@@ -42,6 +46,10 @@ pub struct CellStyle {
     pub bold: bool,
     pub italic: bool,
     pub underline: bool,
+    /// font <u val> beyond single: "double" | "singleAccounting" |
+    /// "doubleAccounting"; absent for single. A bare <u/> reads as single.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub underline_style: Option<String>,
     pub strikethrough: bool,
     /// font <vertAlign val>: "superscript" | "subscript"; absent for baseline.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -128,6 +136,7 @@ impl CellStyle {
             || self.bold != default.bold
             || self.italic != default.italic
             || self.underline != default.underline
+            || self.underline_style != default.underline_style
             || self.strikethrough != default.strikethrough
             || self.vert_align != default.vert_align
             || self.font_color != default.font_color
@@ -307,6 +316,9 @@ pub struct ShapeRun {
     pub italic: bool,
     #[serde(skip_serializing_if = "is_false")]
     pub underline: bool,
+    /// a:rPr/@u beyond single ("dbl" in DrawingML); absent for single/none.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub underline_style: Option<String>,
     /// Points (a:rPr/@sz / 100).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub size: Option<f64>,
@@ -610,6 +622,7 @@ pub struct MediaResult {
 pub struct SheetVisualSource {
     pub sheet_id: String,
     pub worksheet_path: String,
+    pub(crate) ole_objects: Vec<OleObjectRecord>,
 }
 
 #[derive(Clone)]
@@ -625,6 +638,8 @@ pub(crate) struct FontStyle {
     bold: bool,
     italic: bool,
     underline: bool,
+    /// font <u val> beyond single ("double" et al.); absent for single.
+    underline_style: Option<String>,
     strikethrough: bool,
     vert_align: Option<String>,
     color: Option<String>,
@@ -832,8 +847,9 @@ pub fn read_visual_objects(
     // worksheet dozens of times during the walk below.
     let chart_paths: Vec<String> = archive
         .file_names()
+        .filter_map(Result::ok)
         .filter(|name| is_chart_part(name))
-        .map(ToOwned::to_owned)
+        .map(Cow::into_owned)
         .collect();
     if !chart_paths.is_empty() {
         let references: Vec<String> = chart_paths
@@ -848,7 +864,7 @@ pub fn read_visual_objects(
     let mut ole_serial = 0usize;
     for sheet in sheets {
         let sheet_relationships = read_relationships(archive, &sheet.worksheet_path)?;
-        let ole_objects = read_ole_objects(archive, &sheet.worksheet_path, &sheet_relationships)?;
+        let ole_objects = sheet.ole_objects.clone();
         let ole_shape_ids: HashSet<u32> = ole_objects.iter().map(|ole| ole.shape_id).collect();
         let slicer_captions =
             read_slicer_captions(archive, &sheet.worksheet_path, &sheet_relationships);
@@ -1031,14 +1047,14 @@ const EMU_PER_PIXEL: i64 = 9525;
 /// drawing supplies the anchor and preview picture.
 pub(crate) fn read_ole_objects(
     archive: &mut ZipArchive<File>,
+    worksheet_without_cells: &str,
     worksheet_path: &str,
-    sheet_relationships: &HashMap<String, Relationship>,
 ) -> Result<Vec<OleObjectRecord>, SidecarError> {
-    let xml = read_worksheet_without_cells(archive, worksheet_path)?;
-    if !xml.contains("oleObject") {
+    if !worksheet_without_cells.contains("oleObject") {
         return Ok(Vec::new());
     }
-    let document = parse_document(&xml, worksheet_path)?;
+    let sheet_relationships = read_relationships(archive, worksheet_path)?;
+    let document = parse_document(worksheet_without_cells, worksheet_path)?;
     let mut records: Vec<OleObjectRecord> = Vec::new();
     for node in document
         .descendants()
@@ -1939,30 +1955,65 @@ pub(crate) fn resolve_part_target(source_path: &str, target: &str) -> Result<Str
 /// cell data, and the cell data is nearly the whole part: reading it into a
 /// String for every sheet on every open kept a copy of a 293 MB sheet resident
 /// in the sidecar (600 MB) for a check that usually finds nothing.
-fn read_worksheet_without_cells(
+///
+/// Open reads this once per sheet and hands it to every reader that only
+/// needs what follows the cells (OLE objects, sparklines). Each of them
+/// streaming the part on its own cost one more pass over every cell.
+///
+/// It is the one pass of every open that goes over all the cells, so it counts
+/// them as well.
+pub(crate) fn read_worksheet_without_cells(
     archive: &mut ZipArchive<File>,
     path: &str,
-) -> Result<String, SidecarError> {
+) -> Result<(String, CellCount), SidecarError> {
     let entry = crate::zip_entry(archive, path)?;
-    let mut reader = Reader::from_reader(BufReader::new(entry));
+    let mut reader = xml_reader(entry)?;
     let mut writer = Writer::new(Vec::new());
     let mut buffer = Vec::new();
     let mut skipped = Vec::new();
+    let mut cells = CellCount::default();
     loop {
         match reader.read_event_into(&mut buffer)? {
             Event::Eof => break,
-            Event::Start(start) if start.local_name().as_ref() == b"sheetData" => {
-                let end = start.to_end().into_owned();
-                reader.read_to_end_into(end.name(), &mut skipped)?;
-                skipped.clear();
+            Event::Start(start) if start.local_name().as_ref() == "sheetData" => {
+                skip_cells(&mut reader, &mut skipped, &mut cells)?;
             }
-            Event::Empty(empty) if empty.local_name().as_ref() == b"sheetData" => {}
+            Event::Empty(empty) if empty.local_name().as_ref() == "sheetData" => {}
             event => writer.write_event(event)?,
         }
         buffer.clear();
     }
-    String::from_utf8(writer.into_inner())
-        .map_err(|_| SidecarError::Workbook(format!("{path} is not valid UTF-8.")))
+    let xml = String::from_utf8(writer.into_inner())
+        .map_err(|_| SidecarError::Workbook(format!("{path} is not valid UTF-8.")))?;
+    Ok((xml, cells))
+}
+
+/// Reads on to the end of the `<sheetData>` that has just begun.
+fn skip_cells<R: BufRead>(
+    reader: &mut Reader<R>,
+    buffer: &mut Vec<u8>,
+    cells: &mut CellCount,
+) -> Result<(), SidecarError> {
+    let mut before_cells = false;
+    loop {
+        if before_cells {
+            take_plain_cells(reader, |cell| {
+                cells.add_plain(cell);
+                Ok::<_, SidecarError>(())
+            })?;
+        }
+        buffer.clear();
+        let event = reader.read_event_into(buffer)?;
+        before_cells = cells.take(&event)?;
+        match event {
+            Event::End(end) if end.local_name().as_ref() == "sheetData" => return Ok(()),
+            Event::Eof => {
+                let missing = IllFormedError::MissingEndTag("sheetData".into());
+                return Err(quick_xml::Error::from(missing).into());
+            }
+            _ => {}
+        }
+    }
 }
 
 fn read_xml(archive: &mut ZipArchive<File>, path: &str) -> Result<String, SidecarError> {
@@ -2199,7 +2250,8 @@ mod worksheet_without_cells_tests {
     fn trimmed(xml: &str) -> String {
         let (_dir, path) = open_fixture(&[("xl/worksheets/sheet1.xml", xml)]);
         let mut archive = ZipArchive::new(File::open(&path).unwrap()).unwrap();
-        read_worksheet_without_cells(&mut archive, "xl/worksheets/sheet1.xml").unwrap()
+        let part = "xl/worksheets/sheet1.xml";
+        read_worksheet_without_cells(&mut archive, part).unwrap().0
     }
 
     #[test]

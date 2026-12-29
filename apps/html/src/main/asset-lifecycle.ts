@@ -1,17 +1,7 @@
 import { createHash } from 'node:crypto'
-import { constants } from 'node:fs'
-import {
-  copyFile,
-  lstat,
-  mkdir,
-  readFile,
-  readdir,
-  realpath,
-  rm,
-  stat,
-  writeFile,
-} from 'node:fs/promises'
+import { lstat, mkdir, readFile, readdir, realpath, rm, stat, writeFile } from 'node:fs/promises'
 import { basename, dirname, extname, isAbsolute, join, relative, resolve, sep } from 'node:path'
+import { copyFileExclusive } from '@genoffice/electron-utils/copy-file'
 import { atomicWriteFile } from './atomic-write'
 
 export const ASSET_MANIFEST_FILENAME = '.genoffice-assets.json'
@@ -96,7 +86,12 @@ function replaceControlCharacters(value: string): string {
 }
 
 function sanitizeAssetName(input: string): string {
-  const raw = basename(input.replace(/\\/g, '/'))
+  // path.win32.basename reads a leading <letter>: as a drive prefix and
+  // strips it before the sanitizer ever sees the colon (a:b.png ->
+  // b.png on Windows, a_b.png elsewhere). Replace colons first so the
+  // sanitizer - not the platform's path semantics - decides what a
+  // colon becomes, identically on every platform.
+  const raw = basename(input.replace(/\\/g, '/').replace(/:/g, '_'))
   const rawExt = extname(raw)
   const ext = /^\.[a-z0-9]{1,10}$/i.test(rawExt) ? rawExt.toLowerCase() : ''
   const maxStem = 140 - ext.length
@@ -330,7 +325,7 @@ export async function copyImageIntoOwnedAssets(
   sourcePath: string,
 ): Promise<string> {
   return createOwnedAsset(documentPath, basename(sourcePath), (target) =>
-    copyFile(sourcePath, target, constants.COPYFILE_EXCL),
+    copyFileExclusive(sourcePath, target),
   )
 }
 
@@ -909,7 +904,7 @@ export function scanCssUrls(text: string): CssUrlMatch[] {
  */
 export function extractHtmlAssetReferences(html: string): string[] {
   const sources = new Set<string>()
-  for (const source of extractHtmlImageSources(html)) {
+  for (const source of extractDocumentImageSources(html)) {
     if (source) sources.add(source)
   }
   for (const match of scanCssUrls(html)) sources.add(match.source)
@@ -1062,7 +1057,7 @@ export async function prepareAssetsForSaveAs(
           if (reservedNames.has(name)) continue
           const target = join(targetAssetsDir, name)
           try {
-            await copyFile(safeSource, target, constants.COPYFILE_EXCL)
+            await copyFileExclusive(safeSource, target)
             copied = { name, sha256: await sha256File(target) }
             break
           } catch (error) {
@@ -1231,8 +1226,13 @@ export async function reconcileOwnedAssets(
   try {
     return await withManifestLock(documentPath, async () => {
       const manifest = await readManifestUnlocked(documentPath)
+      const key = documentKey(documentPath)
+      if (manifest.files.length === 0 && !manifest.documents[key] && !manifest.pending[key]) {
+        return result
+      }
       const assetsDir = await existingAssetsDir(documentPath)
       if (!assetsDir) return result
+      const beforeJson = JSON.stringify(manifest)
 
       const validRecords: OwnedAssetRecord[] = []
       const relinquished = new Set<string>()
@@ -1263,17 +1263,17 @@ export async function reconcileOwnedAssets(
       manifest.files = validRecords
 
       const ownedNames = new Set(validRecords.map((record) => record.name))
-      for (const key of Object.keys(manifest.documents)) {
-        manifest.documents[key] = manifest.documents[key]!.filter(
+      for (const k of Object.keys(manifest.documents)) {
+        manifest.documents[k] = manifest.documents[k]!.filter(
           (name) => ownedNames.has(name) && !relinquished.has(name),
         )
-        if (manifest.documents[key]!.length === 0) delete manifest.documents[key]
+        if (manifest.documents[k]!.length === 0) delete manifest.documents[k]
       }
-      for (const key of Object.keys(manifest.pending)) {
-        manifest.pending[key] = manifest.pending[key]!.filter(
+      for (const k of Object.keys(manifest.pending)) {
+        manifest.pending[k] = manifest.pending[k]!.filter(
           (name) => ownedNames.has(name) && !relinquished.has(name),
         )
-        if (manifest.pending[key]!.length === 0) delete manifest.pending[key]
+        if (manifest.pending[k]!.length === 0) delete manifest.pending[k]
       }
 
       const currentReferences = new Set<string>()
@@ -1281,7 +1281,6 @@ export async function reconcileOwnedAssets(
         const name = ownedNameForSource(source)
         if (name && ownedNames.has(name)) currentReferences.add(name)
       }
-      const key = documentKey(documentPath)
       if (currentReferences.size > 0) {
         manifest.documents[key] = [...currentReferences].sort()
       } else {
@@ -1297,8 +1296,10 @@ export async function reconcileOwnedAssets(
         ...Object.values(manifest.documents).flat(),
         ...Object.values(manifest.pending).flat(),
       ])
-      for (const name of await siblingHtmlReferences(documentPath, ownedNames)) {
-        referenced.add(name)
+      if (validRecords.some((record) => !referenced.has(record.name))) {
+        for (const name of await siblingHtmlReferences(documentPath, ownedNames)) {
+          referenced.add(name)
+        }
       }
       const deleted = new Set<string>()
       for (const record of validRecords) {
@@ -1336,10 +1337,12 @@ export async function reconcileOwnedAssets(
         manifest.pending[doc] = manifest.pending[doc]!.filter((name) => !deleted.has(name))
         if (manifest.pending[doc]!.length === 0) delete manifest.pending[doc]
       }
-      try {
-        await writeManifestUnlocked(documentPath, manifest)
-      } catch (error) {
-        result.errors.push(error instanceof Error ? error.message : String(error))
+      if (JSON.stringify(manifest) !== beforeJson) {
+        try {
+          await writeManifestUnlocked(documentPath, manifest)
+        } catch (error) {
+          result.errors.push(error instanceof Error ? error.message : String(error))
+        }
       }
       return result
     })

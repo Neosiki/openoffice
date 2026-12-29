@@ -3,26 +3,29 @@
  * (?mode=audience entry).
  *
  * When the main process creates this window it has already shared the presenter's document
- * session with this webContents, so read-only IPC pulls RenderSlide/animations/transitions and
+ * session with this webContents, so read-only IPC pulls RenderSlide/animations and
  * sees the in-memory document. State is fully passive: the presenter broadcasts ShowSyncState
- * (absolute state) and this side seeks idempotently; forward page turns play the transition
- * effect (including morph tweens), ink/laser mirror the presenter.
+ * (absolute state) and this side seeks idempotently; a page turn plays the transition the
+ * presenter plays (including morph tweens), ink/laser mirror the presenter.
  * Navigation input (clicks/→ etc.) is sent back for presenter arbitration (audienceNav); Esc ends
  * the whole show.
  */
-import React, { useEffect, useRef, useState } from 'react'
+import React, { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { RenderFill, RenderNode, RenderSlide } from '@genoffice/pptx-render'
-import type { AnimationItem, ShapeKey, ShowSyncState, TransitionKind } from '../../shared/ipc'
+import type { AnimationItem, ShapeKey, ShowSyncState, ShowTiming } from '../../shared/ipc'
 import { AnimatedSlideStage, useAnimPlayer } from './AnimatedSlide'
 import { ShowMediaLayer } from './ShowMediaLayer'
+import { useCarriedMedia } from '../show-carried-media'
+import { useMorphPages, useShownSlide } from '../shown-slide'
 import { useI18n } from '../i18n/locale'
-import { MorphStage } from './MorphStage'
+import { MorphStage, morphOption } from './MorphStage'
+import { needsParts, snapshotStage, TransitionCanvas, type StageShot } from './TransitionCanvas'
+import { usePageTurn } from '../show-turn'
+import { slideClickPoint } from '../show-keys'
 import { InkLayer, type InkStroke } from './ShowInk'
 import { syncPrivateFonts } from '../doc-fonts'
 import { mergeBroadcastUpdate } from '../../shared/slide-update'
 import { setImageSource } from '../image-loader'
-
-const ANIMATED = ['fade', 'push', 'wipe', 'split', 'circle'] as const
 
 /** dataUrl → HTMLImageElement (picture elements/picture fills/background images, recursing into groups and table cells) */
 function useSlideImages(slides: RenderSlide[] | null): Map<string, HTMLImageElement> {
@@ -82,14 +85,17 @@ export function AudienceView() {
   const [size, setSize] = useState({ w: window.innerWidth, h: window.innerHeight })
   const images = useSlideImages(slides)
   const [sync, setSync] = useState<ShowSyncState | null>(null)
+  /** The last page turn of the presenter's taken up here */
+  const turnRef = useRef(0)
   const [allAnims, setAllAnims] = useState<AnimationItem[][] | null>(null)
-  const transRef = useRef<TransitionKind[]>([])
+  const [timings, setTimings] = useState<ShowTiming[] | null>(null)
+  /** Set Up Show: whether the narration recorded with the slides is played */
+  const [narrated, setNarrated] = useState(true)
   const keysRef = useRef<ShapeKey[][]>([])
-  const [anim, setAnim] = useState<{ kind: TransitionKind; nonce: number }>({
-    kind: 'none',
-    nonce: 0,
-  })
-  const [morph, setMorph] = useState<{ fromIdx: number; toIdx: number; nonce: number } | null>(null)
+  /** The page turn the presenter is on, as this window plays it */
+  const { turn, entering, stageRef, leftRef, follow, finish } = usePageTurn(0)
+  /** The page being left, from before the state that turns it was taken up */
+  const shotRef = useRef<StageShot | null>(null)
   const [strokes, setStrokes] = useState<InkStroke[]>([])
   const [laser, setLaser] = useState<{ x: number; y: number } | null>(null)
   // This window is its own document: the private faces (template fonts, the user store,
@@ -143,12 +149,21 @@ export function AudienceView() {
   useEffect(() => {
     if (!slides) return
     let cancelled = false
-    void Promise.all(slides.map((_, i) => window.slidesApi.getTransition(i))).then((kinds) => {
-      if (!cancelled) transRef.current = kinds
-    })
     void Promise.all(slides.map((_, i) => window.slidesApi.getAnimations(i))).then((lists) => {
       if (!cancelled) setAllAnims(lists)
     })
+    void window.slidesApi.getShowTimings().then(
+      (list) => {
+        if (!cancelled) setTimings(list)
+      },
+      () => {},
+    )
+    void window.slidesApi.getShowSetup().then(
+      (setup) => {
+        if (!cancelled && setup) setNarrated(setup.showNarration)
+      },
+      () => {},
+    )
     void Promise.all(slides.map((_, i) => window.slidesApi.getShapeKeys(i))).then((keys) => {
       if (!cancelled) keysRef.current = keys
     })
@@ -158,7 +173,15 @@ export function AudienceView() {
   }, [slides])
 
   useEffect(() => {
-    const offSync = window.slidesApi.onShowSync(setSync)
+    const offSync = window.slidesApi.onShowSync((next) => {
+      const to = next.turn
+      // the stage still holds the page being left: keep its picture for the transition
+      if (to && !to.cut && to.nonce !== turnRef.current && to.play.kind !== 'morph') {
+        shotRef.current =
+          to.from == null ? null : snapshotStage(stageRef.current, needsParts(to.play.kind))
+      }
+      setSync(next)
+    })
     const offInk = window.slidesApi.onShowInk((ev) => {
       if (ev.type === 'clear') {
         setStrokes([])
@@ -166,7 +189,13 @@ export function AudienceView() {
       } else if (ev.type === 'laser') {
         setLaser(ev.x < 0 ? null : { x: ev.x, y: ev.y })
       } else if (ev.type === 'stroke-start') {
-        setStrokes((ss) => [...ss, { color: ev.color, points: [ev.x, ev.y] }])
+        setStrokes((ss) => [
+          ...ss,
+          { tool: ev.tool ?? 'pen', color: ev.color, points: [ev.x, ev.y] },
+        ])
+      } else if (ev.type === 'set') {
+        // what the slide now on screen has: sent with every page turn
+        setStrokes(ev.strokes)
       } else if (ev.type === 'stroke-move') {
         setStrokes((ss) => {
           const last = ss[ss.length - 1]
@@ -183,7 +212,7 @@ export function AudienceView() {
       offSync()
       offInk()
     }
-  }, [])
+  }, [stageRef])
 
   useEffect(() => {
     const onResize = () => setSize({ w: window.innerWidth, h: window.innerHeight })
@@ -216,14 +245,44 @@ export function AudienceView() {
   }, [])
 
   const slide = sync && slides ? slides[sync.idx] : null
-  const player = useAnimPlayer(slide?.heightPx ?? 540, slide?.widthPx ?? 960)
+  const player = useAnimPlayer()
+  const morph = useMorphPages(turn, slides, timings)
+  const { drawn, played, hiddenIds } = useShownSlide(
+    slide ?? undefined,
+    sync ? timings?.[sync.idx] : undefined,
+    narrated,
+  )
+  // the sounds of the show are heard from this window
+  const carried = useCarriedMedia({
+    slideIndex: sync?.idx,
+    turn: turn.nonce,
+    timings,
+    ended: !!sync?.ended,
+  })
 
-  // Apply synced state: animation cursor seek alignment; play the transition effect on page turns (forward only)
+  // Apply synced state before it is painted: animation cursor seek alignment, and the transition of a page turn
   const shownRef = useRef(-1)
   const cursorRef = useRef('')
-  useEffect(() => {
-    if (!sync || !slides || !allAnims) return
-    const cursor = `${sync.idx}:${sync.played}:${sync.playing}`
+  const firedRef = useRef('')
+  useLayoutEffect(() => {
+    if (!sync || !slides || !allAnims || !fontsReady) return
+    const to = sync.turn
+    let coming = entering
+    if (to && to.nonce !== turnRef.current) {
+      turnRef.current = to.nonce
+      follow(sync.idx, to, shotRef.current)
+      shotRef.current = null
+      coming = !to.cut
+      // the same page come to again starts over
+      cursorRef.current = ''
+      shownRef.current = -1
+    } else if (to?.cut && entering) {
+      finish()
+      coming = false
+    }
+    // a step the presenter has begun since waits for this window's own transition to end
+    const playing = sync.playing && !coming
+    const cursor = `${sync.idx}:${sync.played}:${playing}`
     if (cursor !== cursorRef.current) {
       cursorRef.current = cursor
       // Same page: media steps reached since the last cursor still fire; a forward page turn
@@ -231,32 +290,23 @@ export function AudienceView() {
       player.seek(
         allAnims[sync.idx] ?? [],
         sync.played,
-        sync.playing,
+        playing,
         shownRef.current === sync.idx ? 'keep' : sync.fresh ? 'fresh' : 'all',
       )
     }
+    const fired = `${sync.idx}:${JSON.stringify(sync.triggers ?? {})}`
+    if (firedRef.current !== fired) {
+      firedRef.current = fired
+      player.seekTriggers(allAnims[sync.idx] ?? [], sync.triggers ?? {})
+    }
     if (shownRef.current !== sync.idx) {
-      const from = shownRef.current
       shownRef.current = sync.idx
-      let kind: TransitionKind = 'none'
-      if (sync.fresh && from >= 0) {
-        kind = transRef.current[sync.idx] ?? 'none'
-        if (kind === 'random') kind = ANIMATED[Math.floor(Math.random() * ANIMATED.length)]!
-      }
-      if (kind === 'morph' && from >= 0 && from !== sync.idx) {
-        setMorph((m) => ({ fromIdx: from, toIdx: sync.idx, nonce: (m?.nonce ?? 0) + 1 }))
-        setAnim((a) => ({ kind: 'none', nonce: a.nonce + 1 }))
-      } else {
-        if (kind === 'morph') kind = 'fade'
-        setMorph(null)
-        setAnim((a) => ({ kind, nonce: a.nonce + 1 }))
-      }
-      setStrokes([])
+      if (!to) finish()
       setLaser(null)
     }
     // player.seek has a stable reference
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [sync, slides, allAnims])
+  }, [sync, slides, allAnims, fontsReady, entering])
 
   if (!slide || !sync || !fontsReady) {
     return <div className="slideshow" />
@@ -268,7 +318,13 @@ export function AudienceView() {
   return (
     <div
       className="slideshow"
-      onClick={() => window.slidesApi.audienceNav('next')}
+      onClick={(e) => {
+        // a click on the slide may be on a trigger object: the presenter knows
+        const box = e.currentTarget.querySelector('.ss-stagebox')?.getBoundingClientRect()
+        window.slidesApi.audienceNav({
+          click: box ? slideClickPoint(box, e.clientX, e.clientY) : null,
+        })
+      }}
       onContextMenu={(e) => {
         e.preventDefault()
         window.slidesApi.audienceNav('prev')
@@ -278,44 +334,64 @@ export function AudienceView() {
         <div className="ss-end">{t('paneShowEnded')}</div>
       ) : (
         <div className="ss-stagebox" style={{ width: fitW, height: fitH }}>
-          {morph && slides![morph.fromIdx] && slides![morph.toIdx] ? (
-            <div key={`morph-${morph.nonce}`} className="ss-frame">
+          {morph && turn.to === sync.idx ? (
+            <div key={`morph-${turn.nonce}`} className="ss-frame">
               <MorphStage
-                from={slides![morph.fromIdx]!}
-                to={slides![morph.toIdx]!}
-                fromKeys={keysRef.current[morph.fromIdx] ?? []}
-                toKeys={keysRef.current[morph.toIdx] ?? []}
+                from={morph.from}
+                to={morph.to}
+                fromKeys={keysRef.current[turn.from!] ?? []}
+                toKeys={keysRef.current[turn.to] ?? []}
                 images={images}
                 width={fitW}
-                onDone={() => setMorph(null)}
+                durationMs={turn.play!.durationMs}
+                option={morphOption(turn.play!.variant)}
+                onDone={() => finish()}
               />
             </div>
           ) : (
-            <div
-              key={anim.nonce}
-              className={`ss-frame${anim.kind !== 'none' ? ` ss-anim-${anim.kind}` : ''}`}
-            >
+            <div key={turn.nonce} className="ss-frame">
               <div style={{ position: 'relative', width: fitW, margin: '0 auto' }}>
                 <AnimatedSlideStage
-                  slide={slide}
+                  slide={drawn!}
                   images={images}
                   width={fitW}
                   states={player.states}
+                  stageRef={(st) => (stageRef.current = st)}
                 />
                 <ShowMediaLayer
                   key={sync.idx}
-                  slide={slide}
+                  slide={played!}
+                  hiddenIds={hiddenIds}
+                  carried={carried}
                   slideIndex={sync.idx}
                   width={fitW}
                   commands={player.mediaCmds}
+                  triggerSounds={player.triggerSounds}
                   epoch={player.epoch}
                   mediaBase={player.mediaBase}
                   interactive={false}
                 />
+                {turn.play && (
+                  <TransitionCanvas
+                    play={turn.play}
+                    back={turn.back}
+                    prev={leftRef.current}
+                    nextFrame={() => snapshotStage(stageRef.current, needsParts(turn.play?.kind))}
+                    width={fitW}
+                    height={fitH}
+                    onDone={() => finish()}
+                  />
+                )}
               </div>
             </div>
           )}
-          <InkLayer strokes={strokes} laser={laser} width={fitW} height={fitH} />
+          <InkLayer
+            strokes={strokes}
+            laser={laser}
+            laserColor={sync.laserColor}
+            width={fitW}
+            height={fitH}
+          />
         </div>
       )}
       {!sync.ended && (sync.black || sync.white) && (

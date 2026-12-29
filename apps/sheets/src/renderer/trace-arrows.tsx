@@ -7,6 +7,7 @@ import type { createUniver } from './create-univer'
 
 import { qualifierMatches } from '@genoffice/xlsx-gateway/gateway/xlsx-structure'
 import { parseFormulaReferences } from './formula-closure'
+import type { ChangedCells } from './formula-reach'
 
 type UniverRuntime = ReturnType<typeof createUniver>
 type ActiveWorkbook = NonNullable<ReturnType<UniverRuntime['univerAPI']['getActiveWorkbook']>>
@@ -103,34 +104,74 @@ export interface DependentsSource {
 export interface DependentResult {
   /// Formula cells on the active sheet that read the target cell.
   readonly cells: CellPoint[]
+  /// Long stretches of them down a column, each one formula filled down: a
+  /// rate that a hundred thousand rows multiply by would need as many arrows.
+  readonly stretches: CellArea[]
+  /// How many formula cells `cells` and `stretches` are.
+  readonly count: number
   /// Dependent formulas living on other sheets — counted, not drawn.
   readonly offSheet: number
 }
 
+/// From here on a stretch gets one box and one arrow, not an arrow a cell.
+const LONG_STRETCH = 24
+
+/// `kept`: the formulas that read the target and are not in the cell data,
+/// because the app calculates them itself (live-formulas.ts).
 export function collectDependents(
   source: DependentsSource,
   activeSheetName: string,
   target: CellPoint,
+  kept: readonly ChangedCells[] = [],
 ): DependentResult {
-  const cells: CellPoint[] = []
+  /// Rows by column, of the active sheet.
+  const found = new Map<number, number[]>()
+  const add = (row: number, column: number): void => {
+    const rows = found.get(column)
+    if (rows) rows.push(row)
+    else found.set(column, [row])
+  }
   let offSheet = 0
   for (const sheet of Object.values(source.sheets)) {
     if (!sheet?.cellData) continue
     const onActiveSheet = sheet.name === activeSheetName
-    for (const [rowKey, rowCells] of Object.entries(sheet.cellData)) {
-      for (const [columnKey, cell] of Object.entries(rowCells ?? {})) {
-        const formula = cell?.f
-        if (typeof formula !== 'string' || !formula.startsWith('=')) continue
-        const row = Number(rowKey)
+    const rows: CellDataMatrix = sheet.cellData
+    for (const rowKey in rows) {
+      const row = Number(rowKey)
+      const cells = rows[row]
+      for (const columnKey in cells) {
         const column = Number(columnKey)
+        const formula = cells[column]?.f
+        if (typeof formula !== 'string' || !formula.startsWith('=')) continue
         if (onActiveSheet && row === target.row && column === target.column) continue
         if (!formulaReadsCell(formula, onActiveSheet, activeSheetName, target)) continue
-        if (onActiveSheet) cells.push({ row, column })
+        if (onActiveSheet) add(row, column)
         else offSheet += 1
       }
     }
   }
-  return { cells, offSheet }
+  for (const { sheetId, startRow, endRow, startColumn } of kept) {
+    const onActiveSheet = source.sheets[sheetId]?.name === activeSheetName
+    if (!onActiveSheet) offSheet += endRow - startRow + 1
+    else for (let row = startRow; row <= endRow; row += 1) add(row, startColumn)
+  }
+  const cells: CellPoint[] = []
+  const stretches: CellArea[] = []
+  let count = 0
+  for (const [column, rows] of found) {
+    rows.sort((a, b) => a - b)
+    count += rows.length
+    for (let from = 0, to = 1; from < rows.length; from = to, to += 1) {
+      while (to < rows.length && rows[to] === rows[to - 1]! + 1) to += 1
+      const [startRow, endRow] = [rows[from]!, rows[to - 1]!]
+      if (to - from >= LONG_STRETCH) {
+        stretches.push({ startRow, endRow, startColumn: column, endColumn: column })
+      } else {
+        for (let row = startRow; row <= endRow; row += 1) cells.push({ row, column })
+      }
+    }
+  }
+  return { cells, stretches, count, offSheet }
 }
 
 function formulaReadsCell(

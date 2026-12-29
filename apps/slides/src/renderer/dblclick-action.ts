@@ -4,6 +4,7 @@ import { contextualTabFor, type ContextTab } from './components/context-tabs'
 export type DblClickAction =
   | { kind: 'editText' }
   | { kind: 'enterGroup' }
+  | { kind: 'editSmartArt' }
   | { kind: 'editCell' }
   | { kind: 'playMedia' }
   | { kind: 'openTab'; tab: ContextTab }
@@ -14,6 +15,7 @@ export interface DblClickContext {
   insideGroup: boolean
   canEnterGroup: boolean
   canPlayMedia: boolean
+  canEditSmartArt?: boolean
   /** Table only: the pointer landed on a cell rather than the border */
   hitCell?: boolean
 }
@@ -21,6 +23,9 @@ export interface DblClickContext {
 export function dblClickActionFor(node: RenderNode, ctx: DblClickContext): DblClickAction | null {
   if (ctx.editable) return { kind: 'editText' }
   if (!ctx.insideGroup) {
+    // a diagram is edited as a list of items; the shapes drawn for it cannot be entered
+    if (node.type === 'group' && node.smartArt)
+      return ctx.canEditSmartArt ? { kind: 'editSmartArt' } : null
     if (node.type === 'group' && ctx.canEnterGroup) return { kind: 'enterGroup' }
     if (node.type === 'table' && ctx.hitCell) return { kind: 'editCell' }
     if (node.type === 'picture' && node.media && ctx.canPlayMedia) return { kind: 'playMedia' }

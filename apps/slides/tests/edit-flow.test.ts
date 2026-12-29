@@ -172,12 +172,11 @@ describe('konva-adapter (thin data mapping)', () => {
       100,
       50,
     )
-    // Ramps subdivide with linear-sRGB midpoints (PowerPoint blends gradients in
-    // linear light, measured on tdf105739); ends stay exact
+    // How the colors between mix is measured in gradient-ramp.test.ts; ends stay exact
     const stops = r.fillLinearGradientColorStops!
     expect(stops.slice(0, 2)).toEqual([0, '#000000'])
     expect(stops.slice(-2)).toEqual([1, '#FFFFFF'])
-    expect(stops[stops.indexOf(0.5) + 1]).toBe('rgb(188,188,188)')
+    expect(stops[stops.indexOf(0.5) + 1]).toBe('rgb(186,186,186)')
   })
 
   it('linear gradient vector spans the box projection, not max(w,h)', () => {

@@ -23,8 +23,11 @@ export * from './media-call-abort'
 export * from './read-url'
 export * from './search-tools'
 export * from './codex-image-generator'
-export * from './codex-image-cli'
+export * from './codex-image-subscription'
+export * from './antigravity-image-generator'
+export * from './antigravity-image-subscription'
 export * from './headless-ledger'
+export * from './subscription-settler'
 export * from './tool-capabilities'
 export * from './tool-routing'
 
@@ -50,6 +53,8 @@ export interface SearchOptions {
   firecrawlKey?: string
   /** which backend to try first (default serper) */
   prefer?: 'serper' | 'serply' | 'tavily' | 'parallel' | 'exa' | 'firecrawl'
+  /** cancels the search across all backends */
+  signal?: AbortSignal | undefined
 }
 
 const SEARCH_BACKENDS = new Set([
@@ -74,7 +79,18 @@ export function searchEnvKey(backend: NonNullable<SearchOptions['prefer']>): str
   return keys[backend]().trim()
 }
 
-function normalizeOptions(opts: boolean | SearchOptions | undefined): Required<SearchOptions> {
+interface NormalizedSearchOptions {
+  serperKey: string
+  serplyKey: string
+  tavilyKey: string
+  parallelKey: string
+  exaKey: string
+  firecrawlKey: string
+  prefer: NonNullable<SearchOptions['prefer']>
+  signal?: AbortSignal | undefined
+}
+
+function normalizeOptions(opts: boolean | SearchOptions | undefined): NormalizedSearchOptions {
   const o = typeof opts === 'boolean' ? {} : (opts ?? {})
   return {
     serperKey: o.serperKey ?? SERPER_KEY(),
@@ -87,6 +103,7 @@ function normalizeOptions(opts: boolean | SearchOptions | undefined): Required<S
     // dispatch call a missing function.
     prefer:
       o.prefer !== undefined && SEARCH_BACKENDS.has(o.prefer) ? o.prefer : ('serper' as const),
+    ...(o.signal ? { signal: o.signal } : {}),
   }
 }
 
@@ -102,8 +119,9 @@ async function serperWebSearch(
   key: string,
   query: string,
   maxResults: number,
+  signal?: AbortSignal,
 ): Promise<WebSearchResponse | null> {
-  if (!key) return null
+  if (!key || signal?.aborted) return null
   try {
     return await fetchWithTimeout(
       'https://google.serper.dev/search',
@@ -111,6 +129,7 @@ async function serperWebSearch(
         method: 'POST',
         headers: { 'X-API-KEY': key, 'Content-Type': 'application/json' },
         body: JSON.stringify({ q: query, num: maxResults, gl: 'us', hl: 'en' }),
+        ...(signal ? { signal } : {}),
       },
       async (resp) => {
         if (!resp.ok) return null
@@ -150,13 +169,14 @@ async function serplyWebSearch(
   key: string,
   query: string,
   maxResults: number,
+  signal?: AbortSignal,
 ): Promise<WebSearchResponse | null> {
-  if (!key) return null
+  if (!key || signal?.aborted) return null
   try {
     const params = new URLSearchParams({ q: query, num: String(maxResults) })
     return await fetchWithTimeout(
       `https://api.serply.io/v1/search?${params}`,
-      { headers: SERPLY_HEADERS(key) },
+      { headers: SERPLY_HEADERS(key), ...(signal ? { signal } : {}) },
       async (resp) => {
         if (!resp.ok) return null
         const data = asRecord(await resp.json())
@@ -184,8 +204,9 @@ async function tavilyWebSearch(
   key: string,
   query: string,
   maxResults: number,
+  signal?: AbortSignal,
 ): Promise<WebSearchResponse | null> {
-  if (!key) return null
+  if (!key || signal?.aborted) return null
   try {
     return await fetchWithTimeout(
       'https://api.tavily.com/search',
@@ -198,6 +219,7 @@ async function tavilyWebSearch(
           max_results: maxResults,
           include_answer: true,
         }),
+        ...(signal ? { signal } : {}),
       },
       async (resp) => {
         if (!resp.ok) return null
@@ -236,7 +258,9 @@ async function parallelWebSearch(
   key: string,
   query: string,
   maxResults: number,
+  signal?: AbortSignal,
 ): Promise<WebSearchResponse | null> {
+  if (signal?.aborted) return null
   key = key.trim()
   try {
     let data: Record<string, unknown>
@@ -247,13 +271,14 @@ async function parallelWebSearch(
           method: 'POST',
           headers: { 'x-api-key': key, 'Content-Type': 'application/json' },
           body: JSON.stringify({ search_queries: [query], mode: 'fast' }),
+          ...(signal ? { signal } : {}),
         },
         async (resp) => (resp.ok ? asRecord(await resp.json()) : null),
       )
       if (!responseData) return null
       data = responseData
     } else {
-      data = asRecord(await parallelMcpSearch(query))
+      data = asRecord(await parallelMcpSearch(query, signal))
     }
     const raw: unknown[] = Array.isArray(data.results) ? data.results : []
     const results: WebSearchResult[] = []
@@ -290,8 +315,9 @@ async function exaWebSearch(
   key: string,
   query: string,
   maxResults: number,
+  signal?: AbortSignal,
 ): Promise<WebSearchResponse | null> {
-  if (!key) return null
+  if (!key || signal?.aborted) return null
   try {
     return await fetchWithTimeout(
       'https://api.exa.ai/search',
@@ -303,6 +329,7 @@ async function exaWebSearch(
           numResults: maxResults,
           contents: { text: { maxCharacters: 500 } },
         }),
+        ...(signal ? { signal } : {}),
       },
       async (resp) => {
         if (!resp.ok) return null
@@ -341,8 +368,9 @@ async function firecrawlWebSearch(
   key: string,
   query: string,
   maxResults: number,
+  signal?: AbortSignal,
 ): Promise<WebSearchResponse | null> {
-  if (!key) return null
+  if (!key || signal?.aborted) return null
   try {
     return await fetchWithTimeout(
       'https://api.firecrawl.dev/v2/search',
@@ -350,6 +378,7 @@ async function firecrawlWebSearch(
         method: 'POST',
         headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
         body: JSON.stringify({ query, limit: maxResults }),
+        ...(signal ? { signal } : {}),
       },
       async (resp) => {
         if (!resp.ok) return null
@@ -402,14 +431,17 @@ export async function webSearch(
   options: boolean | SearchOptions = true,
 ): Promise<WebSearchResponse> {
   const o = normalizeOptions(options)
+  if (o.signal?.aborted) {
+    return { results: [], method: 'error', error: 'The search was cancelled.' }
+  }
   const { query: q, max } = normalizeSearchArgs(query, maxResults, 6)
   const keyed = {
-    serper: () => serperWebSearch(o.serperKey, q, max),
-    serply: () => serplyWebSearch(o.serplyKey, q, max),
-    tavily: () => tavilyWebSearch(o.tavilyKey, q, max),
-    parallel: () => parallelWebSearch(o.parallelKey, q, max),
-    exa: () => exaWebSearch(o.exaKey, q, max),
-    firecrawl: () => firecrawlWebSearch(o.firecrawlKey, q, max),
+    serper: () => serperWebSearch(o.serperKey, q, max, o.signal),
+    serply: () => serplyWebSearch(o.serplyKey, q, max, o.signal),
+    tavily: () => tavilyWebSearch(o.tavilyKey, q, max, o.signal),
+    parallel: () => parallelWebSearch(o.parallelKey, q, max, o.signal),
+    exa: () => exaWebSearch(o.exaKey, q, max, o.signal),
+    firecrawl: () => firecrawlWebSearch(o.firecrawlKey, q, max, o.signal),
   }
   const order = [
     o.prefer,
@@ -418,12 +450,24 @@ export async function webSearch(
     ),
   ]
   for (const id of order) {
+    if (o.signal?.aborted) {
+      return { results: [], method: 'error', error: 'The search was cancelled.' }
+    }
     const r = await keyed[id]()
+    if (o.signal?.aborted) {
+      return { results: [], method: 'error', error: 'The search was cancelled.' }
+    }
     if (r) return r
   }
+  if (o.signal?.aborted) {
+    return { results: [], method: 'error', error: 'The search was cancelled.' }
+  }
   try {
-    return { results: await duckWebSearch(q, max), method: 'duckduckgo' }
+    return { results: await duckWebSearch(q, max, o.signal), method: 'duckduckgo' }
   } catch (err) {
+    if (o.signal?.aborted) {
+      return { results: [], method: 'error', error: 'The search was cancelled.' }
+    }
     // an unreachable backend must not read as an empty result set
     return { results: [], method: 'error', error: `duckduckgo: ${String(err)}` }
   }
@@ -576,11 +620,15 @@ const BROWSER_HEADERS = {
   'Accept-Language': 'en-US,en;q=0.9',
 }
 
-async function duckWebSearch(query: string, maxResults: number): Promise<WebSearchResult[]> {
+async function duckWebSearch(
+  query: string,
+  maxResults: number,
+  signal?: AbortSignal,
+): Promise<WebSearchResult[]> {
   // DuckDuckGo HTML endpoint (lightweight, no key needed)
   const html = await fetchWithTimeout(
     `https://html.duckduckgo.com/html/?q=${encodeURIComponent(query)}`,
-    { headers: BROWSER_HEADERS, timeoutMs: FALLBACK_TIMEOUT_MS },
+    { headers: BROWSER_HEADERS, timeoutMs: FALLBACK_TIMEOUT_MS, ...(signal ? { signal } : {}) },
     async (resp) => {
       if (!resp.ok) throw new Error(`http ${resp.status}`)
       return await resp.text()
@@ -647,12 +695,20 @@ async function fetchWithTimeout<T>(
   init: RequestInit & { timeoutMs?: number },
   consume: (response: Response) => Promise<T>,
 ): Promise<T> {
+  const external = init.signal
+  if (external?.aborted) {
+    throw external.reason ?? new DOMException('The operation was aborted.', 'AbortError')
+  }
   const controller = new AbortController()
+  const onAbort = () => controller.abort(external?.reason)
+  external?.addEventListener('abort', onAbort, { once: true })
   const timer = setTimeout(() => controller.abort(), init.timeoutMs ?? 15000)
   try {
-    const response = await fetch(url, { ...init, signal: controller.signal })
+    const { timeoutMs: _timeoutMs, ...fetchInit } = init
+    const response = await fetch(url, { ...fetchInit, signal: controller.signal })
     return await consume(response)
   } finally {
+    external?.removeEventListener('abort', onAbort)
     clearTimeout(timer)
   }
 }

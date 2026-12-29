@@ -25,6 +25,7 @@ import {
   cssLeadTop,
   cssLineHeight,
   fontBoxCss,
+  hangulSpaceWideningFor,
   WORD_AUTO_SPACING_PT,
   isBundledFont,
   isCjkFontName,
@@ -37,6 +38,7 @@ import {
   wordKerns,
 } from './line-metrics'
 import { sectionGridPitchPt } from './pagination'
+import balancedSpaceFontUrl from './fonts/GenOfficeBalancedSpace.woff2?url'
 import { DARK_PAPER_HEX, DK_SIDE, darkPageBorderCss, darkPageColor } from './editor/dark-page'
 import { fillInk } from './editor/shading-ink'
 import { textOutlineDecl } from './editor/text-outline'
@@ -282,6 +284,15 @@ export function docBodyFont(parsed: ParsedDocFull): string | undefined {
   return normal?.fontAscii ?? parsed.docDefaults?.asciiFont ?? normal?.font
 }
 
+export function docBodyEastAsiaFont(parsed: ParsedDocFull): string | undefined {
+  const normal = defaultParaDisplay(parsed)
+  return (
+    normal?.eastAsiaFont ??
+    (normal?.font !== normal?.fontAscii ? normal?.font : undefined) ??
+    parsed.docDefaults?.eastAsiaFont
+  )
+}
+
 /** the Hyperlink character style: Word's id, or a localized id under the English name */
 function isHyperlinkStyle(info: StyleInfo): boolean {
   return info.styleId === 'Hyperlink' || /^hyperlink$/i.test(info.name)
@@ -357,8 +368,15 @@ function cellPadResetDecls(d: StyleDisplay | undefined, dd: ParaBorderSides | un
   return out
 }
 
+/** text runs an exact line rule takes out of the line box (styles.css .doc-lh-exact):
+ *  a run laid out as a box of its own and the rows of combined characters keep theirs */
+const EXACT_RUN = "span[data-doc-style]:not([data-ea-vert], [style*='inline-block'])"
+
 export function docStyleCss(parsed: ParsedDocFull): string {
   const rules: string[] = []
+  // paragraphs that take a line rule other than the document's own from a style
+  // or a table style: a document-level exact rule must not reach their runs
+  const ownLineScopes: string[] = []
   const listGroups = listGroupSelectors(parsed)
   const liCollapse = (item: string, side: 'before' | 'after', important = ''): void => {
     for (const g of listGroups) {
@@ -411,6 +429,7 @@ export function docStyleCss(parsed: ParsedDocFull): string {
   const typedGrid = readSections(parsed).some((s) => sectionGridPitchPt(s) != null)
   // set when the typed-grid strut alias (@font-face below) could be emitted
   let gridStrut = false
+  let gridSpace = false
   let eaStrut = false
   const gridBlocks = `.doc-page :is(p, h1, h2, h3, h4, h5, h6, .doc-li, .doc-textbox-para):not(.doc-lh-fixed)`
   const gridSpanSnap = `line-height:var(--doc-line-max)`
@@ -509,10 +528,7 @@ export function docStyleCss(parsed: ParsedDocFull): string {
     decls.push(`--doc-line-factor-kr:${krLineFactor(normalEaKr ?? dd?.eastAsiaFont)}`)
     // dual-slot baseline: Latin families first, then the East Asian chain
     const baseAscii = normal?.fontAscii ?? dd?.asciiFont
-    const baseEa =
-      normal?.eastAsiaFont ??
-      (normal?.font !== normal?.fontAscii ? normal?.font : undefined) ??
-      dd?.eastAsiaFont
+    const baseEa = docBodyEastAsiaFont(parsed)
     const baseFamily =
       baseAscii && baseEa && baseAscii !== baseEa
         ? cssDualFontFamily(baseAscii, baseEa)
@@ -557,12 +573,22 @@ export function docStyleCss(parsed: ParsedDocFull): string {
       const blankSrc = metrics ? blankFontFaceSrc() : null
       if (metrics && blankSrc) {
         gridStrut = true
-        eaStrut = !!aliasFace || standIn
+        eaStrut = typedGrid || !!aliasFace || standIn
+        const metricsCss =
+          `ascent-override:${metrics.ascentPct}%; descent-override:${metrics.descentPct}%; ` +
+          'line-gap-override:0%'
         rules.push(
-          `@font-face { font-family:'GenOffice Grid Strut'; src:${blankSrc}; ` +
-            `ascent-override:${metrics.ascentPct}%; descent-override:${metrics.descentPct}%; ` +
-            `line-gap-override:0% }`,
+          `@font-face { font-family:'GenOffice Grid Strut'; src:${blankSrc}; ${metricsCss} }`,
         )
+        if (hangulSpaceWideningFor(parsed, baseEa)) {
+          gridSpace = true
+          // Chromium unions inline boxes around the baseline. The space needs
+          // the same ascent and descent as the grid strut, even at the same line-height.
+          rules.push(
+            `@font-face { font-family:'GenOffice Grid Balanced Space'; ` +
+              `src:url('${balancedSpaceFontUrl}') format('woff2'); ${metricsCss}; unicode-range:U+0020 }`,
+          )
+        }
         decls.push(`--doc-grid-strut-tail:${baseFamily}`)
       }
     }
@@ -818,6 +844,7 @@ export function docStyleCss(parsed: ParsedDocFull): string {
       const normalLh = cssLineHeight(normal?.lineRule, normal?.lineRawTwips, normal?.lineSpacing)
       if (psLh && !normalLh) {
         decls.push(`line-height:${psLh}`)
+        if (ps?.lineRule !== 'exact') ownLineScopes.push(`${sel} :is(td, th) *`)
         // --doc-line-max reads the multiple from this var
         const psMult = cssAutoLineMult(ps?.lineRule, ps?.lineRawTwips, ps?.lineSpacing)
         if (psMult) decls.push(`--doc-line-mult:${psMult}`)
@@ -959,6 +986,8 @@ export function docStyleCss(parsed: ParsedDocFull): string {
       ? cssLeadTop(lineSrc.lineRule, lineSrc.lineRawTwips, lineSrc.lineSpacing)
       : null
     if (styleLeadTop) decls.push(`--doc-lead-top:${styleLeadTop}`)
+    if (styleLh && lineSrc?.lineRule !== 'exact')
+      ownLineScopes.push(`[data-style="${CSS.escape(info.styleId)}"]`)
     const styleCap = lineSrc ? cssExactLineCap(lineSrc.lineRule, lineSrc.lineRawTwips) : null
     if (styleCap) decls.push(`--doc-lh-cap:${styleCap}`)
     // grid span snapping scales by the style's multiple (an explicit single
@@ -980,11 +1009,34 @@ export function docStyleCss(parsed: ParsedDocFull): string {
     // marks them for measureBlocks, which must not divide an inherited document
     // auto multiple out of their full-height line box (breakOnlyLineH)
     // (atLeast includes the line="0" natural-height form, like extensions.ts)
-    if ((d.lineRule === 'exact' && d.lineRawTwips) || d.lineRule === 'atLeast') {
+    if (d.lineRule === 'exact' && d.lineRawTwips) {
+      // An exact rule is a hard cap: no run may grow the line, the same as
+      // styles.css .doc-lh-exact (genoffice#2798). A direct auto rule (inline
+      // --doc-line-mult) lets its runs grow the line again
       decls.push('--doc-line-fixed:1')
+      const exactPara = `.doc-page [data-style="${CSS.escape(info.styleId)}"]:not(.doc-lh-fixed):not([style*="--doc-line-mult"])`
       rules.push(
         `.doc-page [data-style="${CSS.escape(info.styleId)}"]:not(.doc-lh-fixed) span { line-height:inherit }`,
+        `${exactPara} ${EXACT_RUN} { line-height:0 }`,
       )
+    } else if (d.lineRule === 'atLeast') {
+      // A minimum rule is not a cap: let each run keep its natural font-relative
+      // box (the same policy .doc-lh-fixed span uses for a direct atLeast rule)
+      // so a large run still grows the line. Inheriting the paragraph's absolute
+      // line-height here made a style-level 14pt minimum render shorter than the
+      // identical rule declared directly (genoffice#2806).
+      decls.push('--doc-line-fixed:1')
+      if (!d.lineRawTwips) {
+        // line="0" atLeast is the natural-height form: its spans must still be
+        // pinned to the paragraph box so they do not re-snap to the grid.
+        rules.push(
+          `.doc-page [data-style="${CSS.escape(info.styleId)}"]:not(.doc-lh-fixed) span { line-height:inherit }`,
+        )
+      } else {
+        rules.push(
+          `.doc-page [data-style="${CSS.escape(info.styleId)}"]:not(.doc-lh-fixed) span { line-height:min(calc(var(--doc-line-factor, 1.2) * 1em), var(--doc-lh-cap, 9999px)) }`,
+        )
+      }
     }
     // CJK stretches (.doc-run-lf) re-resolve the style's line rule with their
     // own factor; the style rule beats the document-level .doc-run-lf rule
@@ -1117,6 +1169,23 @@ export function docStyleCss(parsed: ParsedDocFull): string {
     rules.push(`.doc-page :is(${tocScopes}) ${h} { color:inherit;text-decoration:none }`)
     darkRules.push(`.page-dark .doc-page :is(${tocScopes}) ${h} { color:inherit }`)
   }
+  // an exact rule from Normal or docDefaults holds the same pitch as a direct or
+  // style-level one (styles.css .doc-lh-exact, genoffice#2798) on every paragraph
+  // that inherits it: not a direct rule (doc-lh-fixed, inline --doc-line-mult),
+  // not a style or table style with a line rule of its own
+  {
+    const docLine = cssLineHeight(normal?.lineRule, normal?.lineRawTwips, normal?.lineSpacing)
+      ? normal
+      : cssLineHeight(dd?.lineRule, dd?.lineRawTwips, dd?.lineSpacing)
+        ? dd
+        : undefined
+    if (docLine?.lineRule === 'exact' && docLine.lineRawTwips) {
+      const own = ownLineScopes.length ? `:not(${ownLineScopes.join(', ')})` : ''
+      rules.push(
+        `.doc-page :is(p, h1, h2, h3, h4, h5, h6, .doc-li, .doc-textbox-para):not(.doc-lh-fixed):not([style*="--doc-line-mult"])${own} ${EXACT_RUN} { line-height:0 }`,
+      )
+    }
+  }
   // a raised or lowered run never lifts its line in Word (an endnote reference
   // on an 18pt grid kept 18pt lines that grew to 21pt here). Both style
   // serialisations (the DOM rewrites `a:b` as `a: b`) and the run's inner
@@ -1130,10 +1199,20 @@ export function docStyleCss(parsed: ParsedDocFull): string {
   }
   if (gridStrut) {
     // after every [data-style] family rule so the strut face wins the cascade;
-    // the tail keeps each context's own inherited chain rendering the glyphs
+    // the tail keeps each context's own inherited chain rendering the glyphs.
+    // CJK-stretch spans (.doc-east-asian-font) also lead with the strut face so
+    // Chromium does not union an offset span box against the strut past the
+    // line-height (!important beats inline chains).
+    const strutSel = eaStrut ? '.doc-grid-strut,.doc-ea-strut' : '.doc-grid-strut'
     rules.push(
-      `.doc-page :is(${eaStrut ? '.doc-grid-strut,.doc-ea-strut' : '.doc-grid-strut'}) { font-family:'GenOffice Grid Strut',var(--doc-grid-strut-tail,serif) }`,
+      `.doc-page :is(${strutSel}) { font-family:'GenOffice Grid Strut',var(--doc-grid-strut-tail,serif) !important }`,
+      `.doc-page :is(${strutSel}) .doc-east-asian-font { font-family:'GenOffice Grid Strut',var(--doc-east-asian-font,var(--doc-grid-strut-tail,serif)) !important }`,
     )
+    if (gridSpace) {
+      rules.push(
+        `.doc-page :is(${strutSel}) .doc-hangul-space { font-family:'GenOffice Grid Balanced Space' }`,
+      )
+    }
   }
   if (darkRules.length > 0) rules.push(`@media screen {\n${darkRules.join('\n')}\n}`)
   return rules.join('\n')

@@ -35,6 +35,8 @@ const CHECKING = checkingSubscriptionStatuses()
 const ANSWERED = {
   ...CHECKING,
   chatgpt: { provider: 'chatgpt', state: 'signed-out', meteredAccepted: false },
+  antigravity: { provider: 'antigravity', state: 'signed-out', meteredAccepted: false },
+  copilot: { provider: 'copilot', state: 'signed-out', meteredAccepted: false },
 }
 
 describe('subscriptionStatusMapOf', () => {
@@ -193,6 +195,8 @@ describe('pdf preload bridge', () => {
         'claude-code': CHECKING['claude-code'],
         chatgpt: ANSWERED.chatgpt,
         codex: { provider: 'codex', state: 'signed-out', meteredAccepted: false },
+        antigravity: ANSWERED.antigravity,
+        copilot: ANSWERED.copilot,
       },
     ])
     off()

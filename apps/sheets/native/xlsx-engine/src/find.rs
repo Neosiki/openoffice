@@ -206,6 +206,20 @@ fn parse_wildcards(needle: &str) -> Vec<Token> {
     tokens
 }
 
+/// The condition editor uses a whole-cell wildcard pattern and preserves
+/// surrounding spaces. Unlike Find, its tilde is a literal character.
+pub(crate) struct FilterGlob(Vec<Token>);
+
+impl FilterGlob {
+    pub(crate) fn new(pattern: &str) -> Self {
+        Self(parse_wildcards(&pattern.to_lowercase().replace('~', "~~")))
+    }
+
+    pub(crate) fn matches(&self, text: &str) -> bool {
+        glob_match(&self.0, &text.to_lowercase().chars().collect::<Vec<_>>())
+    }
+}
+
 /// Whole-string glob match with single-star backtracking.
 fn glob_match(tokens: &[Token], text: &[char]) -> bool {
     let (mut t, mut s) = (0usize, 0usize);
@@ -261,7 +275,10 @@ pub fn cell_value_text(value: &CellValue) -> String {
     }
 }
 
-fn js_number_text(number: f64) -> String {
+pub(crate) fn js_number_text(number: f64) -> String {
+    if number == 0.0 {
+        return "0".to_owned();
+    }
     let magnitude = number.abs();
     if magnitude != 0.0 && !(1e-6..1e21).contains(&magnitude) {
         let exp = format!("{number:e}");
@@ -365,11 +382,11 @@ impl WorkbookSessions {
 impl WorkbookSession {
     /// Waits (bounded) for chunk `chunk_index` to be indexed. Ok(None) when
     /// indexing has not reached it yet; Ok(Some(None)) when it holds no data.
-    fn chunk_path(
+    fn chunk_place(
         &self,
         sheet_index: usize,
         chunk_index: usize,
-    ) -> Result<Option<Option<PathBuf>>, SidecarError> {
+    ) -> Result<Option<Option<chunks::ChunkPlace>>, SidecarError> {
         let runtime = &self.runtimes[sheet_index];
         let (lock, condition) = &*runtime.state;
         let last_row = self.sheets[sheet_index]
@@ -394,18 +411,17 @@ impl WorkbookSession {
         if !ready(&index) {
             return Ok(None);
         }
-        Ok(Some(index.chunk_files.get(&chunk_index).cloned()))
+        Ok(Some(index.chunks.get(&chunk_index).cloned()))
     }
 
     fn chunk_matches(
         &self,
         sheet_index: usize,
-        path: &Path,
+        place: &chunks::ChunkPlace,
         matcher: &FindMatcher,
         look_in: FindLookIn,
     ) -> Result<Vec<FindCellsMatch>, SidecarError> {
-        let file = File::open(path)?;
-        let chunk: ChunkData = serde_json::from_reader(BufReader::new(file))?;
+        let chunk = chunks::read_chunk(place, 0..=usize::MAX, false)?;
         let sheet_id = &self.sheets[sheet_index].id;
         Ok(chunk
             .cells
@@ -464,11 +480,11 @@ impl WorkbookSession {
             if chunk_index > first_chunk && Instant::now() >= deadline {
                 return Ok(paused(true));
             }
-            let Some(path) = self.chunk_path(sheet_index, chunk_index)? else {
+            let Some(place) = self.chunk_place(sheet_index, chunk_index)? else {
                 return Ok(paused(false));
             };
-            let Some(path) = path else { continue };
-            let mut hits = self.chunk_matches(sheet_index, &path, matcher, look_in)?;
+            let Some(place) = place else { continue };
+            let mut hits = self.chunk_matches(sheet_index, &place, matcher, look_in)?;
             hits.retain(|hit| accepts(hit));
             hits.sort_by_key(|hit| (hit.row, hit.column));
             for hit in hits {

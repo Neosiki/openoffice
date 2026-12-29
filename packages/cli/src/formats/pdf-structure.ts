@@ -33,12 +33,12 @@ export { documentHash }
  * duplicates. Checked against `count` when it is known.
  */
 export function parsePageList(spec: string, count?: number): number[] {
-  const pages: number[] = []
+  const pages = new Set<number>()
   for (const { start, end } of pageSpans(spec)) {
     if (count !== undefined && end > count) throw pagesOutOfRange(spec, count)
-    for (let p = start; p <= end; p++) if (!pages.includes(p)) pages.push(p)
+    for (let p = start; p <= end; p++) pages.add(p)
   }
-  return pages
+  return [...pages]
 }
 
 /** Validate syntax and integer bounds without expanding ranges before the PDF page count is known. */
@@ -110,7 +110,7 @@ export function pdfLoadError(err: unknown, password: string | undefined): unknow
 
 export interface PdfFacts {
   pages: number
-  /** a password or an owner restriction: a translated copy cannot be written (spec §8) */
+  /** a password or an owner restriction: a translated copy has to carry it (decision 0276) */
   encrypted: boolean
 }
 
@@ -218,8 +218,6 @@ export async function withStoredReadings(
 
 /** Every chosen page is a picture (scanned or unreadable text): the conversion holds no text. */
 export function onlyPageImages(tree: DocumentTree): boolean {
-  return (
-    tree.pages.length > 0 &&
-    tree.pages.every((p) => p.status === 'scanned' || p.status === 'degraded')
-  )
+  const there = tree.pages.filter((p) => p.status !== 'lost')
+  return there.length > 0 && there.every((p) => p.status === 'scanned' || p.status === 'degraded')
 }

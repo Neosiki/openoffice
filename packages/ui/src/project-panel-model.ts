@@ -258,6 +258,9 @@ const EDITOR_KEY: Record<ProjectEditor, ProjectPanelStringKey> = {
   markdown: 'editorMarkdown',
   html: 'editorHtml',
   mindmap: 'editorMindmap',
+  whiteboard: 'editorWhiteboard',
+  image: 'editorImage',
+  voice: 'editorVoice',
   hwp: 'editorHwp',
   epub: 'editorEpub',
   home: 'editorHome',
@@ -308,8 +311,8 @@ export function projectFullTime(iso: string, lang: Lang): string {
 
 /** The button a notice line offers */
 export type ProjectNoticeAction =
-  /** "[View]": opens the home project screen at that section */
-  | { readonly type: 'view'; readonly section: ProjectScreenSection }
+  /** "[View]": opens the project's settings at that section; without one, its documents */
+  | { readonly type: 'view'; readonly section?: ProjectScreenSection }
   /** "[Tidy up]": the person-triggered memory consolidation */
   | { readonly type: 'consolidate' }
 
@@ -334,6 +337,12 @@ export function projectNoticeView(lang: Lang, notice: ProjectNotice): ProjectNot
         text: projectPanelText(lang, 'memoryChanged'),
         tone: 'info',
         action: { type: 'view', section: 'memory' },
+      }
+    case 'shared-changed':
+      return {
+        text: projectPanelText(lang, 'sharedChanged'),
+        tone: 'info',
+        action: { type: 'view' },
       }
     case 'memory-long':
       return {
