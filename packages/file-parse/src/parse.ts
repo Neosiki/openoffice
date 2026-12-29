@@ -91,6 +91,24 @@ function isUtf32BomDeclared(bytes: Buffer | Uint8Array): boolean {
  * BOM-aware text decode; invalid UTF-8 falls back to windows-1252 so callers
  * index what survives. null only for a BOM-declared UTF-32 file.
  */
+/** XML declaration encoding, when the document starts with `<?xml ... encoding=`. */
+function xmlDeclaredCharset(bytes: Buffer): string | undefined {
+  const head = bytes.subarray(0, Math.min(bytes.length, 256)).toString('latin1').trimStart()
+  return /^<\?xml\b[^>]*\bencoding\s*=\s*["']\s*([A-Za-z0-9._:-]+)\s*["']/i.exec(head)?.[1]
+}
+
+function decodeWithLabel(bytes: Buffer, label: string): string | null {
+  try {
+    return new TextDecoder(label, { fatal: true }).decode(bytes)
+  } catch {
+    try {
+      return new TextDecoder(label).decode(bytes)
+    } catch {
+      return null
+    }
+  }
+}
+
 function decodeTextBytes(bytes: Buffer): string | null {
   if (isUtf32BomDeclared(bytes)) return null
   if (bytes[0] === 0xff && bytes[1] === 0xfe) {
@@ -102,6 +120,13 @@ function decodeTextBytes(bytes: Buffer): string | null {
   }
   const bom = bytes[0] === 0xef && bytes[1] === 0xbb && bytes[2] === 0xbf
   const payload = bom ? bytes.subarray(3) : bytes
+  if (!bom) {
+    const declared = xmlDeclaredCharset(payload)
+    if (declared && !/^utf-?8$/i.test(declared)) {
+      const decoded = decodeWithLabel(payload, declared)
+      if (decoded !== null) return decoded
+    }
+  }
   try {
     return FATAL_UTF8_DECODER.decode(payload)
   } catch {

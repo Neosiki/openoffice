@@ -44,12 +44,44 @@ pub fn decode_text_bytes(bytes: &[u8]) -> Option<String> {
     } else {
         bytes
     };
+    if !bytes.starts_with(&[0xEF, 0xBB, 0xBF]) {
+        if let Some(label) = xml_declared_charset(payload) {
+            if !label.eq_ignore_ascii_case("utf-8") && !label.eq_ignore_ascii_case("utf8") {
+                if let Some(encoding) = Encoding::for_label(label.as_bytes()) {
+                    let (decoded, _) = encoding.decode_without_bom_handling(payload);
+                    return Some(decoded.into_owned());
+                }
+            }
+        }
+    }
     match std::str::from_utf8(payload) {
         Ok(s) => Some(s.to_owned()),
         Err(_) => {
             let (decoded, _) = WINDOWS_1252.decode_without_bom_handling(payload);
             Some(decoded.into_owned())
         }
+    }
+}
+
+fn xml_declared_charset(bytes: &[u8]) -> Option<String> {
+    let head = String::from_utf8_lossy(&bytes[..bytes.len().min(256)]);
+    let head = head.trim_start();
+    let lower = head.to_ascii_lowercase();
+    if !lower.starts_with("<?xml") {
+        return None;
+    }
+    let encoding_at = lower.find("encoding")?;
+    let rest = head[encoding_at + "encoding".len()..].trim_start();
+    let rest = rest.strip_prefix('=')?.trim_start();
+    let quote = rest.chars().next()?;
+    if quote != '"' && quote != '\'' {
+        return None;
+    }
+    let value = rest[1..].split(quote).next()?.trim();
+    if value.is_empty() {
+        None
+    } else {
+        Some(value.to_owned())
     }
 }
 
