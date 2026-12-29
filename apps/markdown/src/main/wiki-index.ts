@@ -177,6 +177,7 @@ function refreshFiles(root: string, fs: VaultFs): Promise<IndexState> {
     while (queue.length > 0 && seen.size < MAX_INDEX_FILES && budget > 0) {
       const next: typeof queue = []
       for (const { dir, depth } of queue) {
+        if (seen.size >= MAX_INDEX_FILES) break
         let listing: { files: string[]; dirs: string[] }
         try {
           listing = await fs.list(dir)
@@ -185,6 +186,7 @@ function refreshFiles(root: string, fs: VaultFs): Promise<IndexState> {
         }
         budget -= listing.files.length + listing.dirs.length
         for (const file of listing.files) {
+          if (seen.size >= MAX_INDEX_FILES) break
           if (!NOTE_EXTS.has(extname(file).toLowerCase())) continue
           const path = join(dir, file)
           if (seen.has(path)) continue
