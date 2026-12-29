@@ -345,6 +345,8 @@ export function sanitizeSplitName(raw: string, fallback: string, maxLen = 60): s
     .trim()
     .replace(/[. ]+$/g, '')
     .slice(0, maxLen)
+    // the cut can fall between the two halves of one character
+    .replace(/[\uD800-\uDBFF]$/, '')
     .replace(/[. ]+$/g, '')
   if (!cleaned || WINDOWS_RESERVED_RE.test(cleaned)) return fallback
   return cleaned

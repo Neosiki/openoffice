@@ -528,3 +528,10 @@ describe('split-pdf execution engine', () => {
     expect(names[1]).not.toMatch(/[/\\:*?"<>|]/)
   })
 })
+
+describe('a split file name cut at a character of two halves', () => {
+  it('leaves the character out', () => {
+    expect(sanitizeSplitName(`${'가'.repeat(59)}😀`, 'x')).toBe('가'.repeat(59))
+    expect(sanitizeSplitName(`${'가'.repeat(58)}😀`, 'x')).toBe(`${'가'.repeat(58)}😀`)
+  })
+})
