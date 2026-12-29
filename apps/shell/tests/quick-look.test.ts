@@ -193,6 +193,26 @@ describe('Quick Look structured parsers', () => {
       { kind: 'code', text: 'const x = 1' },
     ])
   })
+
+  it('keeps the empty cells at the ends of a table row', () => {
+    const rowsOf = (lines: string[]) => {
+      const block = parseDocBlocksFromText(lines.join('\n')).docBlocks[0]
+      return block?.kind === 'table' ? block.rows : null
+    }
+    // Word and HWP rows: cells joined with " | "
+    expect(rowsOf([' | Plan | Done', 'Kim | 10 | ', ' | 20 | '])).toEqual([
+      ['', 'Plan', 'Done'],
+      ['Kim', '10', ''],
+      ['', '20', ''],
+    ])
+    // Markdown rows, framed with pipes: also indented, unclosed, or with a trailing space
+    expect(rowsOf(['| a | b |', '  | c | d |', '| e | f', '| g | h | '])).toEqual([
+      ['a', 'b'],
+      ['c', 'd'],
+      ['e', 'f'],
+      ['g', 'h'],
+    ])
+  })
 })
 
 describe('Quick Look embedded thumbnail and file extractor', () => {
