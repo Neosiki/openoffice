@@ -25,6 +25,13 @@ describe('transformCase', () => {
     expect(transformCase(transformCase(mixed, 'fullWidth'), 'halfWidth')).toBe(mixed)
   })
 
+  it('starts a sentence after an end mark and a space, not inside a word', () => {
+    expect(transformCase('SEE example.com. then WAIT! ok', 'sentence')).toBe(
+      'See example.com. Then wait! Ok',
+    )
+    expect(transformCase('中文。abc？def', 'sentence')).toBe('中文。Abc？Def')
+  })
+
   it('leaves the Shift+F3 ring at lower / upper / title', () => {
     expect(nextCaseMode('hello')).toBe('upper')
     expect(nextCaseMode('HELLO')).toBe('title')

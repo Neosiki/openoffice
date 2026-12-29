@@ -71,7 +71,10 @@ export function transformCase(s: string, mode: CaseMode): string {
     case 'title':
       return s.toLowerCase().replace(/(^|\s)(\p{L})/gu, (m) => m.toUpperCase())
     case 'sentence':
-      return s.toLowerCase().replace(/(^\s*\p{L})|([.!?。!?]\s*\p{L})/gu, (m) => m.toUpperCase())
+      // "example.com" goes on after its full stop; the full-width marks need no space
+      return s
+        .toLowerCase()
+        .replace(/(^\s*\p{L})|([.!?]\s+\p{L})|([。！？]\s*\p{L})/gu, (m) => m.toUpperCase())
     case 'toggle':
       return toggleCase(s)
     case 'halfWidth':
