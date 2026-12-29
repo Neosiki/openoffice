@@ -8,6 +8,7 @@ import {
 } from '../src/main/mcp-client/obsidian-tools'
 import {
   executeObsidianTool,
+  extractMarkdownImageRefs,
   listVaultNotesForPicker,
   suggestVaultName,
   validateVaultFolder,
@@ -445,5 +446,18 @@ describe('7 Obsidian tools & multi-vault rules', () => {
     expect(listed.isError).toBe(false)
     expect(listed.output).not.toContain('#hidden-tag')
     expect(listed.output).not.toContain('#draft-tag')
+  })
+})
+
+describe('pictures of a note with parentheses in their names', () => {
+  it('finds them with the whole name', () => {
+    const note =
+      '(![첫째](사진(1).png) ![](assets/plan(2)_v(3).jpg "제목") ![](a.png)) ![](<b (4).png>)'
+    expect(extractMarkdownImageRefs(note).map((ref) => ref.target)).toEqual([
+      '사진(1).png',
+      'assets/plan(2)_v(3).jpg',
+      'a.png',
+      'b (4).png',
+    ])
   })
 })
