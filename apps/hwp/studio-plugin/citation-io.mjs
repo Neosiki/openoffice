@@ -250,6 +250,18 @@ const LATEX_DIACRITICS = Object.freeze({
   },
 })
 
+// Accents LaTeX writes with a letter, `=` or `.`, as the combining mark each one puts on a letter
+const LATEX_COMBINING = Object.freeze({
+  u: '\u0306',
+  v: '\u030C',
+  H: '\u030B',
+  k: '\u0328',
+  r: '\u030A',
+  c: '\u0327',
+  '=': '\u0304',
+  '.': '\u0307',
+})
+
 const ORG_KEYWORD_RE =
   /\b(?:organization|organisation|institute|ministry|university|association|committee|department|commission|council|foundation|agency|bureau|center|centre|society|academy|federation|board|office|authority|bank|fund|union|group|consortium)\b/i
 
@@ -506,6 +518,15 @@ function decodeBibTeXValue(raw) {
 
   // Protect escaped literal braces before stripping grouping braces.
   text = text.replace(/\\\{/g, '\uE001').replace(/\\\}/g, '\uE002')
+
+  // An accent takes the place of the dot, so the dotless letters under one are plain ones.
+  text = text
+    .replace(/(\\(?:["'`^~=.]|[uvHr](?![A-Za-z]))\s*\{?)\\([ij])(?![A-Za-z])[ \t]*/g, '$1$2')
+    .replace(
+      /\\(?:([uvHkrc])(?:\s*\{([A-Za-z])\}|\s+([A-Za-z]))|([=.])\s*(?:\{([A-Za-z])\}|([A-Za-z])))/g,
+      (_, a1, c1, c2, a2, c3, c4) =>
+        `${c1 ?? c2 ?? c3 ?? c4}${LATEX_COMBINING[a1 ?? a2]}`.normalize('NFC'),
+    )
 
   // Decode accented letters: {\"o}, \"{o}, \"o, {\'e}, \'{e}, \'e, etc.
   text = text.replace(

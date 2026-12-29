@@ -300,6 +300,30 @@ describe('BibTeX import and export', () => {
   })
 })
 
+describe('LaTeX accents in imported names', () => {
+  const family = (name: string): string | undefined => {
+    const res = parseBibTeX(`@book{k, author = {${name}, A.}, title = {T}}`)
+    const author = res.entries[0]?.authors[0]
+    return typeof author === 'object' ? author.family : undefined
+  }
+
+  it.each([
+    [String.raw`Erd{\H{o}}s`, 'Erdős'],
+    [String.raw`Erd\H{o}s`, 'Erdős'],
+    [String.raw`{\v{S}}imek`, 'Šimek'],
+    [String.raw`{\v S}imek`, 'Šimek'],
+    [String.raw`{\c{S}}ahin`, 'Şahin'],
+    [String.raw`{\c{C}}elik`, 'Çelik'],
+    [String.raw`D{\'\i}az`, 'Díaz'],
+    [String.raw`D\'{\i}az`, 'Díaz'],
+    [String.raw`W{\k{e}}grzyn`, 'Węgrzyn'],
+    [String.raw`{\.Z}uk`, 'Żuk'],
+    [String.raw`K{\"o}nig`, 'König'],
+  ])('reads %s as %s', (source, name) => {
+    expect(family(source)).toBe(name)
+  })
+})
+
 describe('RIS import and export', () => {
   it('parses standard RIS and single-space Korean library catalog RIS with continuations', () => {
     const risText = encodeUtf8WithBom(`
