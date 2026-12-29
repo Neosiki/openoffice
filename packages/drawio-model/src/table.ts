@@ -177,8 +177,13 @@ const LABEL_LIMIT = 80
 
 function cellText(value: string | number | null | undefined): string {
   if (value === null || value === undefined) return ''
-  const text = String(value).replace(/\\/g, '\\\\').replace(/\n/g, '\\n').replace(/\|/g, '\\|')
-  return text.length > LABEL_LIMIT ? `${text.slice(0, LABEL_LIMIT - 1)}…` : text
+  const text = String(value)
+  // cut before escaping, and not inside an emoji: half of either reads as something else
+  const cut =
+    text.length > LABEL_LIMIT
+      ? `${text.slice(0, LABEL_LIMIT - 1).replace(/[\ud800-\udbff]$/, '')}…`
+      : text
+  return cut.replace(/\\/g, '\\\\').replace(/\n/g, '\\n').replace(/\|/g, '\\|')
 }
 
 const SHAPE_COLUMNS = 'id | label | shape | x | y | width | height | parent | fill | stroke'
