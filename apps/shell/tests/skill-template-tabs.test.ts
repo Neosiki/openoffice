@@ -365,6 +365,13 @@ describe('copy names and tabs', () => {
     expect(copyFileNameOf('양식 미리보기 - 공문', '.hwpx')).toBe('양식 미리보기 - 공문.hwpx')
   })
 
+  it('cuts a long title where a file name can end', () => {
+    // the cut at 150 falls between the two halves of the emoji
+    expect(copyFileNameOf(`${'a'.repeat(149)}😀 양식`, '.docx')).toBe(`${'a'.repeat(149)}.docx`)
+    // nor does it end in a space or a dot, which Windows drops from a name
+    expect(copyFileNameOf(`${'a'.repeat(148)} .b`, '.md')).toBe(`${'a'.repeat(148)}.md`)
+  })
+
   it('brings a tab to the front', () => {
     const { templates, focused } = setup()
     expect(templates.focusTab('t3')).toEqual({ ok: true })

@@ -122,8 +122,11 @@ export function copyFileNameOf(title: string, extension: string): string {
     .replace(/\s+/g, ' ')
     .trim()
     .replace(/^\.+/, '')
-    .replace(/[. ]+$/, '')
     .slice(0, 150)
+    // not half of a character the cut went through, which no file name can hold, and
+    // not a space or a dot at the end, which Windows drops from a name
+    .replace(/[\ud800-\udbff]$/, '')
+    .replace(/[. ]+$/, '')
   return `${cleaned || 'template'}${extension}`
 }
 
