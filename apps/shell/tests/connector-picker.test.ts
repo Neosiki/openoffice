@@ -1,6 +1,6 @@
 import { mkdir, mkdtemp, readFile, rm, utimes, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { basename, join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   listObsidianPickerItems,
@@ -197,6 +197,20 @@ describe('Notion page picker backend', () => {
     }
   })
 
+  it('does not cut an emoji in half when it shortens a long page title', async () => {
+    const res = await fetchNotionPagesToTemp({
+      serverId: 'notion-1',
+      selectedItems: [{ id: 'page-123', title: `${'a'.repeat(55)}🎉 party`, subtitle: '' }],
+      fetchTool: { name: 'notion-fetch' },
+      callForUserPicker: async () => ({ ok: true, output: '# Party', isError: false }),
+      attachDir,
+      downloadImage: async () => null,
+    })
+    expect(res.ok && res.paths.map((path) => basename(path))).toEqual([
+      `${'a'.repeat(55)}-page-123.md`,
+    ])
+  })
+
   it('automatically downloads embedded Notion images alongside snapshots and omits only truly unavailable items', async () => {
     const markdown = [
       '# Product Spec',
@@ -361,6 +375,22 @@ describe('Canva design picker backend', () => {
       expect(exportRes.format).toBe('pptx')
       expect(exportRes.path).toMatch(/\.pptx$/)
     }
+  })
+
+  it('does not cut an emoji in half when it shortens a long design title', async () => {
+    const tools = findCanvaTools([{ name: 'search-designs' }, { name: 'read-design' }])!
+    const res = await fetchCanvaDesignsToTemp({
+      serverId: 'canva-1',
+      selectedItems: [{ id: 'DAHCFRp2u74', title: `${'a'.repeat(55)}🎉 party`, subtitle: '' }],
+      readTool: tools.readTool,
+      tools,
+      callForUserPicker: async () => ({ ok: true, output: '# Party', isError: false }),
+      downloadImage: async () => null,
+      attachDir: join(tempDir, 'canva-long-title'),
+    })
+    expect(res.ok && res.paths.map((path) => basename(path))).toEqual([
+      `${'a'.repeat(55)}-CFRp2u74.md`,
+    ])
   })
 
   it('automatically attaches Canva page PNG images alongside Markdown and falls back to thumbnails', async () => {

@@ -1,6 +1,7 @@
 import { mkdir, readdir, stat, unlink } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { ConnectorAttachWireResult } from '@genoffice/electron-utils/connector-attach-channels'
+import { cutAt } from '../projects/context'
 import type { ConnectorPickerItem } from '../../shared/connector-picker-api'
 import { atomicWriteFile } from '../atomic-write'
 import {
@@ -244,11 +245,13 @@ function safeBaseName(title: string, id: string, index: number): string {
   for (const ch of title) {
     noCtrl += ch.charCodeAt(0) < 32 ? ' ' : ch
   }
-  const cleaned = noCtrl
-    .replace(/[<>:"/\\|?*]+/g, ' ')
-    .replace(/\s+/g, ' ')
-    .trim()
-    .slice(0, 56)
+  const cleaned = cutAt(
+    noCtrl
+      .replace(/[<>:"/\\|?*]+/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim(),
+    56,
+  )
   const base = cleaned || `notion-page-${index + 1}`
   const shortId = id.replace(/[^a-zA-Z0-9_-]/g, '').slice(-8) || `${Date.now().toString(36)}`
   return `${base}-${shortId}`
