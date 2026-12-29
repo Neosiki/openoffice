@@ -4,7 +4,7 @@
  * stroke width across the board via `WhiteboardSession.commitDocument` as a
  * single undoable step. Zero AI calls, zero external CDNs.
  */
-import type { BoardDocument } from '@genoffice/whiteboard-engine'
+import type { BoardDocument, BoardObject, PageBackground } from '@genoffice/whiteboard-engine'
 import type { WhiteboardSession } from '../document/session'
 
 export type WhiteboardBgTone = 'white' | 'paper' | 'dot-grid' | 'square-grid'
@@ -46,14 +46,14 @@ export const DEFAULT_WHITEBOARD_TWEAKS: WhiteboardTweaksState = {
   strokeWidth: 2,
 }
 
-function backgroundForTone(tone: WhiteboardBgTone): Record<string, unknown> {
+function backgroundForTone(tone: WhiteboardBgTone): PageBackground {
   switch (tone) {
     case 'paper':
       return { kind: 'solid', color: '#FAF8F3' }
     case 'dot-grid':
-      return { kind: 'dots', color: '#FFFFFF' }
+      return { kind: 'grid', color: '#FFFFFF', pattern: 'dot' }
     case 'square-grid':
-      return { kind: 'grid', color: '#FFFFFF' }
+      return { kind: 'grid', color: '#FFFFFF', pattern: 'line' }
     default:
       return { kind: 'solid', color: '#FFFFFF' }
   }
@@ -70,6 +70,48 @@ function cornerRadiusFor(radius: WhiteboardRadius): number {
   }
 }
 
+function scaleFont(value: unknown, scale: number, fontScalePct: number): number | undefined {
+  if (typeof value !== 'number' || fontScalePct === 100) return undefined
+  return Math.max(10, Math.round(value * scale))
+}
+
+function paintFill(value: unknown, fill: string): string | undefined {
+  if (typeof value !== 'string' || value === 'transparent' || value === 'none') return undefined
+  return fill
+}
+
+function applyObjectTweaks(
+  obj: BoardObject,
+  pal: WhiteboardTweaksPalette,
+  state: WhiteboardTweaksState,
+  scale: number,
+  strokeWidth: number,
+  cornerRadius: number,
+): void {
+  const props = obj.props
+  if (!props || typeof props !== 'object') return
+  const fill = paintFill(props.fill, pal.fill)
+  if (fill !== undefined) props.fill = fill
+  if (typeof props.stroke === 'string') props.stroke = pal.stroke
+  if (typeof props.color === 'string') {
+    props.color = obj.kind === 'sticky' ? pal.fill : pal.stroke
+  }
+  if (typeof props.textColor === 'string') props.textColor = pal.text
+  if (obj.kind === 'text' && typeof props.color === 'string') props.color = pal.text
+  if (typeof props.strokeWidth === 'number') props.strokeWidth = strokeWidth
+  if (typeof props.width === 'number' && obj.kind === 'stroke') props.width = strokeWidth
+  if (typeof props.cornerRadius === 'number') props.cornerRadius = cornerRadius
+  if (
+    obj.kind === 'shape' &&
+    (props.shape === 'rectangle' || props.shape === 'rounded_rectangle')
+  ) {
+    if (state.radius === 'sharp') props.shape = 'rectangle'
+    if (state.radius === 'rounded') props.shape = 'rounded_rectangle'
+  }
+  const nextFont = scaleFont(props.fontSize, scale, state.fontScalePct)
+  if (nextFont !== undefined) props.fontSize = nextFont
+}
+
 export function applyWhiteboardTweaksToDocument(
   doc: BoardDocument,
   state: WhiteboardTweaksState,
@@ -83,24 +125,14 @@ export function applyWhiteboardTweaksToDocument(
   const strokeWidth = Math.min(4, Math.max(1, Math.round(state.strokeWidth)))
 
   for (const page of next.pages) {
-    const p = page as unknown as Record<string, unknown>
     // Preserve imported PDF image backgrounds
-    if (p.background && (p.background as Record<string, unknown>).kind === 'image') continue
-    p.background = bg
+    if (page.background.kind === 'image') continue
+    page.background = bg
+    if (bg.kind === 'grid') delete page.gridHidden
   }
 
   for (const obj of next.objects) {
-    const o = obj as unknown as Record<string, unknown>
-    if (typeof o.stroke === 'string') o.stroke = pal.stroke
-    if (typeof o.fill === 'string' && o.fill !== 'transparent' && o.fill !== 'none') {
-      o.fill = pal.fill
-    }
-    if (typeof o.textColor === 'string') o.textColor = pal.text
-    if (typeof o.strokeWidth === 'number') o.strokeWidth = strokeWidth
-    if (typeof o.cornerRadius === 'number') o.cornerRadius = cornerRadius
-    if (typeof o.fontSize === 'number' && state.fontScalePct !== 100) {
-      o.fontSize = Math.max(10, Math.round(o.fontSize * scale))
-    }
+    applyObjectTweaks(obj, pal, state, scale, strokeWidth, cornerRadius)
   }
 
   return next
