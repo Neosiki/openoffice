@@ -126,6 +126,25 @@ describe('autocorrect: automatic lists', () => {
     type(plain, 'see 1. ')
     expect(firstBlock(plain).type.name).toBe('docParagraph')
   })
+  it('Korean numbers start numbered lists in the typed format', async () => {
+    const cases: Array<[string, string]> = [
+      ['가. ', 'N:ganada:%1.:1'],
+      ['다) ', 'N:ganada:%1):3'],
+      ['(나) ', 'N:ganada:(%1):2'],
+      ['ㄴ. ', 'N:chosung:%1.:2'],
+      ['① ', 'N:decimalEnclosedCircle:%1:1'],
+    ]
+    for (const [typed, numId] of cases) {
+      const editor = await createEditor()
+      type(editor, typed)
+      expect(firstBlock(editor).type.name, typed).toBe('docListItem')
+      expect(firstBlock(editor).attrs.numId, typed).toBe(numId)
+    }
+    for (const word of ['갸.', '각.', '(가.', '가나.', 'ㄲ.', '가', '①②', '']) {
+      expect(parseListPrefix(word), word).toBeNull()
+    }
+  })
+
   it('parseListPrefix rejects non-prefixes', () => {
     expect(parseListPrefix('0.')).toBeNull()
     expect(parseListPrefix('12345.')).toBeNull()

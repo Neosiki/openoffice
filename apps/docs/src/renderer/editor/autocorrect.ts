@@ -122,6 +122,25 @@ interface ListSpec {
 
 const CJK_NUMERALS = '\u4e00\u4e8c\u4e09\u56db\u4e94\u516d\u4e03\u516b\u4e5d\u5341'
 
+const GANADA = '가나다라마바사아자차카타파하'
+const CHOSUNG = 'ㄱㄴㄷㄹㅁㅂㅅㅇㅈㅊㅋㅌㅍㅎ'
+const CIRCLED_NUMBERS = '①②③④⑤⑥⑦⑧⑨⑩⑪⑫⑬⑭⑮⑯⑰⑱⑲⑳'
+
+/** `가.`, `가)`, `(가)`, `ㄱ.` and `①`, as Korean documents number their items */
+function parseKoreanPrefix(text: string): ListSpec | null {
+  const circled = CIRCLED_NUMBERS.indexOf(text) + 1
+  if (text.length === 1 && circled > 0) {
+    return { kind: 'ordered', numFmt: 'decimalEnclosedCircle', pattern: '%1', start: circled }
+  }
+  const m = /^(\(?)([가-하ㄱ-ㅎ])([.)])$/.exec(text)
+  if (!m || (m[1] && m[3] !== ')')) return null
+  const isChosung = CHOSUNG.includes(m[2])
+  const start = (isChosung ? CHOSUNG : GANADA).indexOf(m[2]) + 1
+  if (start === 0) return null
+  const numFmt = isChosung ? 'chosung' : 'ganada'
+  return { kind: 'ordered', numFmt, pattern: `${m[1]}%1${m[3]}`, start }
+}
+
 /** the list Word would start for this paragraph text (typed before the space) */
 export function parseListPrefix(text: string): ListSpec | null {
   if (/^[-*\u2022]$/.test(text)) return { kind: 'bullet', numFmt: 'bullet', pattern: '', start: 1 }
@@ -154,7 +173,7 @@ export function parseListPrefix(text: string): ListSpec | null {
     const start = CJK_NUMERALS.indexOf(m[1]) + 1
     return { kind: 'ordered', numFmt: 'chineseCountingThousand', pattern: '%1\u3001', start }
   }
-  return null
+  return parseKoreanPrefix(text)
 }
 
 function insideProtected($pos: ResolvedPos): boolean {
