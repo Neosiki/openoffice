@@ -18,6 +18,13 @@ describe('transformCase', () => {
     expect(transformCase('\u4e2d\u6587', 'fullWidth')).toBe('\u4e2d\u6587')
   })
 
+  it('starts words after hyphens, brackets and quotes in title case', () => {
+    expect(transformCase('well-known (fact) and/or “quote”', 'title')).toBe(
+      'Well-Known (Fact) And/Or “Quote”',
+    )
+    expect(transformCase("it's DON’T 'hello'", 'title')).toBe("It's Don’t 'Hello'")
+  })
+
   it('half-width is the inverse for ASCII, the space and katakana', () => {
     expect(transformCase('Ａｂｃ　１，２！', 'halfWidth')).toBe('Abc 1,2!')
     expect(transformCase('ガパアー。゛', 'halfWidth')).toBe('ｶﾞﾊﾟｱｰ｡ﾞ')
