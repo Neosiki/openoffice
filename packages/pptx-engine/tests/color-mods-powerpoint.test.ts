@@ -1,0 +1,96 @@
+/** Color modifiers as PowerPoint for Windows works them out: the pixels of 360 squares it drew. */
+import { describe, expect, it } from 'vitest'
+import { applyColorMods } from '../src/color'
+
+const BASES =
+  '4F81BD C0504D 9BBB59 8064A2 F79646 1F497D 808080 00B0F0 7F0000 FFC000 156082 E97132'.split(' ')
+
+/** What the file says of a color, and what PowerPoint made of each of the bases with it */
+const MEASURED: Record<string, string> = {
+  'tint=50000 satMod=300000':
+    'A3C4FF FFA2A1 DAFDA7 C9B5E8 FFBE86 AEBBDB CDCDCD 7FE1FF DDABAB FFED78 ABC6DE FFA888',
+  'satMod=300000 tint=50000':
+    'BCCAFF FFBCBC E1FFBC CBBDF0 FFCEBC BCC0EE CDCDCD BCFFFF FFBCBC FFFFBC BCCFF7 FFBFBC',
+  'tint=50000 satMod=350000':
+    '9BC1FF FF9A99 DCFFA0 C8B0ED FFB977 AAB9DF CDCDCD 70E3FF E1A6A6 FFEF67 A7C6E2 FFA07A',
+  'tint=37000 satMod=300000':
+    'BFD5FF FFBEBD E4FDC2 D9CBEE FFD0AA C7CFE5 DBDBDB A6E8FF E6C5C5 FFF0A1 C5D6E7 FFC1AC',
+  'tint=15000 satMod=350000':
+    'E5EEFF FFE5E5 F5FFE6 F0EAF9 FFEBDB E9EDF6 F1F1F1 DAF6FF F6E9E9 FFF9D7 E9F0F6 FFE5DD',
+  'shade=51000 satMod=130000':
+    '2C5D98 9B2D2A 769535 5D417E CB6C1D 093366 5D5D5D 008ECD 6A0000 DA9C00 004A6B C14B0E',
+  'satMod=130000 shade=51000':
+    '2C5D98 9B2D2A 769535 5D417E BD6C1D 093366 5D5D5D 008EBD 6B0000 BD9C00 024A6B BD4B0E',
+  'satMod=130000':
+    '3F80CD D1403C A0CA4A 7F5BAB FF932B 11488B 808080 00C1FF 920000 FFD300 056692 FF6817',
+  'satMod=300000':
+    '0077FF FF0000 BDFF00 7A26E0 FF8500 003FDB 808080 00FFFF FE0000 FFFF00 0089EF FF3800',
+  'satMod=50000':
+    '6B84A2 A36B6A 92A272 817492 CB9A72 364B66 808080 3C94B4 5F2020 BFA040 305667 BB7F60',
+  'lumMod=110000 satMod=105000 tint=67000':
+    'ABBEDB DDACAB CADBAF BDB2CD FDCAAB 9DA6BD BDBDBD 9CD8FF BE9B9B FFDD9C 9CAFBF F5B8A4',
+  'lumMod=105000 satMod=103000 tint=73000':
+    '9EB3D5 D79E9D C1D4A1 B2A5C4 FBBF9C 909AB1 B2B2B2 8ED0FF B28E8E FFD78E 8FA3B4 F2AB96',
+  'lumMod=105000 satMod=109000 tint=81000':
+    '8CA7D2 D48C8B B9D091 A796BE FFB689 7B89A7 A7A7A7 79CDFF AA7979 FFD479 7A95AB F59E81',
+  'satMod=103000 lumMod=102000 tint=94000':
+    '688FC5 C76966 A6C36F 8E77AC FAA263 4C638D 8E8E8E 45BBF9 8F4545 FFC746 497491 ED8256',
+  'satMod=110000 lumMod=100000 shade=100000':
+    '4A81C2 C64B47 9DC054 8061A5 FF953D 1A4982 808080 00B6FC 850000 FFC600 106287 F26E29',
+  'lumMod=99000 satMod=120000 shade=78000':
+    '3A71B2 B63B38 8CAF44 705295 E5832B 123F77 717171 00A6E5 7B0000 E5B600 08587C E15E19',
+  'lumMod=40000 lumOff=60000':
+    'B9CDE5 E6B9B8 D7E4BD CCC1DA FCD5B5 8EB4E3 CCCCCC 93E2FF FF6666 FFE699 83CBEB F6C6AD',
+  'lumOff=60000 lumMod=40000':
+    '666666 666666 666666 666666 666666 255694 666666 666666 AD0000 666666 19749D 666666',
+  'shade=50000 tint=50000':
+    'BFC4CF D0BFBF C9CFC0 C4C1CA DEC8BE BCBEC4 C4C4C4 BCCDDC C4BCBC E1D0BC BCC0C5 DAC2BD',
+  'tint=50000 shade=50000':
+    '8E96A5 A68E8E 9CA58F 96919E B99B8D 8A8D95 969696 89A1B6 968989 BCA689 899096 B4938B',
+  'tint=50000 lumMod=75000':
+    '7C93BF C17B7A A3BD7E 9789AD F48A58 858DA1 999999 59AAED A28484 FFB44D 8494A3 E57B61',
+  'lumMod=75000 tint=50000':
+    'BFC5D2 D3BFBE CAD2BF C5C1CB F2C8BC BCBFC5 C5C5C5 BCCEDE C5BCBC E2D1BC BCC1C5 E2C2BC',
+  'hueOff=3000000 satOff=-20000':
+    '7F67A5 A89F65 70A479 897D86 BCE459 472F6D 6799FF 2B18D8 72610D 6EE519 302473 BAD249',
+  'satOff=40000':
+    '1F7DED F0221D ABEA2A 7B32D4 FF921F 00469C B34D00 00C6FF 980000 FFDA00 006BA0 FF6305',
+  'lumOff=30000 satMod=200000':
+    'AACFFB FDABA9 E2F8B5 CDB8E7 FFE7C6 218EFF CDCDCD 50FBFF FF0000 FFFF66 03D0FF FFC79E',
+  'satMod=200000 lumOff=30000':
+    'AACFFB FDABA9 E2F8B5 CDB8E7 FFD299 468FFF CDCDCD 99F6FF FF5959 FFFF99 52BFFF FFBB99',
+  'tint=40000 lumMod=50000 satMod=180000':
+    '2C59B0 B42A28 79AC31 654B8E FF2D00 525F80 6C6C6C 007BFF 824F4F FF8D00 4F6A83 FF1700',
+  'shade=80000 lumMod=120000':
+    '638DBF C16562 A3BB70 8B73A9 E8A670 204E87 8A8A8A 06BCFF 890000 FFC516 15678D DC8457',
+  'lumMod=150000':
+    'B0C7E2 E3B2B0 D6E3BB C3B6D3 FEECDE 2E6EBC C0C0C0 69D7FF BE0000 FFDF7F 1F90C3 F7CAB2',
+  'satMod=200000 lumMod=80000 satMod=50000':
+    '3A679C 9F3B38 7E9D40 664F83 996C33 223E67 666666 339099 722626 999933 25536F 995533',
+}
+/** A gray has no hue to go by, and PowerPoint gives these a third channel of its own */
+const GRAYS = new Set(['hueOff=3000000 satOff=-20000', 'satOff=40000'])
+
+const channels = (hex: string) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16))
+
+describe('applyColorMods, against PowerPoint', () => {
+  it.each(Object.entries(MEASURED))('%s', (written, drawn) => {
+    // one that is written twice comes as a list where it is first, as the parser gives it
+    const mods: Record<string, Array<{ '@_val': string }>> = {}
+    for (const [name, val] of written.split(' ').map((mod) => mod.split('=')))
+      (mods[`a:${name}`] ??= []).push({ '@_val': val! })
+    drawn.split(' ').forEach((want, i) => {
+      if (BASES[i] === '808080' && GRAYS.has(written)) return
+      const got = channels(applyColorMods(`#${BASES[i]}`, mods))
+      const off = channels(`#${want}`).map((c, k) => Math.abs(c - got[k]!))
+      expect(Math.max(...off), `${BASES[i]}: ${got} for ${want}`).toBeLessThanOrEqual(1)
+    })
+  })
+
+  it('goes by the order in the file', () => {
+    const tint = { '@_val': '50000' }
+    const satMod = { '@_val': '300000' }
+    expect(applyColorMods('#4F81BD', { 'a:tint': tint, 'a:satMod': satMod })).toBe('#A3C4FF')
+    expect(applyColorMods('#4F81BD', { 'a:satMod': satMod, 'a:tint': tint })).toBe('#BCCAFF')
+  })
+})

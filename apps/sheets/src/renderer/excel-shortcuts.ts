@@ -71,7 +71,8 @@ import type { IContextService } from '@univerjs/core'
 import type { UniverRuntime } from './univer-state'
 import { requestCellsAction } from './insert-delete-cells'
 import type { CellsMode } from './insert-delete-cells'
-import { excelCellHasValue } from './excel-jump-nav'
+import { growRegion } from './data-region'
+import { excelCellHasValue } from './filled-cell'
 
 // browser keycodes Univer's KeyCode enum doesn't name
 const KEY_PAGE_UP = 33
@@ -129,35 +130,7 @@ export function currentRegion(
   rowCount: number,
   columnCount: number,
 ): IRange {
-  let { startRow, endRow, startColumn, endColumn } = seed
-  const rowHasValue = (row: number): boolean => {
-    for (let c = startColumn; c <= endColumn; c += 1) if (hasValue(row, c)) return true
-    return false
-  }
-  const columnHasValue = (column: number): boolean => {
-    for (let r = startRow; r <= endRow; r += 1) if (hasValue(r, column)) return true
-    return false
-  }
-  for (let grew = true; grew;) {
-    grew = false
-    if (startRow > 0 && rowHasValue(startRow - 1)) {
-      startRow -= 1
-      grew = true
-    }
-    if (endRow < rowCount - 1 && rowHasValue(endRow + 1)) {
-      endRow += 1
-      grew = true
-    }
-    if (startColumn > 0 && columnHasValue(startColumn - 1)) {
-      startColumn -= 1
-      grew = true
-    }
-    if (endColumn < columnCount - 1 && columnHasValue(endColumn + 1)) {
-      endColumn += 1
-      grew = true
-    }
-  }
-  return { startRow, endRow, startColumn, endColumn }
+  return growRegion(seed, hasValue, { row: rowCount - 1, column: columnCount - 1 })
 }
 
 /**

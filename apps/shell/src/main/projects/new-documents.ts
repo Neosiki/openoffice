@@ -10,7 +10,7 @@ import { ProjectWriteRefused } from './write-guard'
  *
  * The folder rule: the folder of the window's current document when that
  * document is inside the project folder (not under `.ieumoffice/`), else the
- * project folder itself. The home ask has no document, so it is the top. A
+ * project folder itself. A project's own tab has no document, so it is the top. A
  * name already taken gets " (2)", " (3)"... and is never written over. The
  * bytes go through the project guide's write guard only (`writeNewDocument`),
  * after the document was made: a failed make writes nothing.
@@ -34,7 +34,7 @@ export interface NewDocumentPlacement {
   dir: string
 }
 
-/** Who opened a create flow: the home ask, or an editor window */
+/** Who opened a create flow: home, which has no project, or the window of a document or a project */
 export type NewDocumentOpener = { kind: 'home' } | { kind: 'window'; webContentsId: number }
 
 /** Names tried for one new document before giving up (a folder full of copies) */
@@ -123,11 +123,13 @@ export class NewDocumentPlacer {
     }
   }
 
-  /** The placement of the window or home ask that opened a create flow */
-  placementOfOpener(opener: NewDocumentOpener | null | undefined, homeId: number | null) {
-    if (!opener) return Promise.resolve(null)
-    if (opener.kind === 'window') return this.placementFor(opener.webContentsId)
-    return homeId === null ? Promise.resolve(null) : this.placementFor(homeId)
+  /** The placement of the window that opened a create flow; none for home */
+  placementOfOpener(
+    opener: NewDocumentOpener | null | undefined,
+  ): Promise<NewDocumentPlacement | null> {
+    return opener?.kind === 'window'
+      ? this.placementFor(opener.webContentsId)
+      : Promise.resolve(null)
   }
 
   /**

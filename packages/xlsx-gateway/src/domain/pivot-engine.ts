@@ -87,13 +87,17 @@ function aggregate(subtotal: string, values: readonly SourceCell[]): number | nu
     .map((value) => (typeof value === 'number' ? value : Number(String(value ?? '').trim())))
     .filter((value, index) => {
       const raw = values[index]
-      return raw !== null && raw !== undefined && raw !== '' && Number.isFinite(value)
+      if (raw === null || raw === undefined) return false
+      // Number('') is 0: whitespace-only text is a string cell, not the number zero.
+      if (typeof raw === 'string' && raw.trim() === '') return false
+      return Number.isFinite(value)
     })
   switch (subtotal) {
     case 'countNums':
       return numbers.length
     case 'sum':
-      return numbers.reduce((total, value) => total + value, 0)
+      // No numbers is a blank cell, not the number zero, as in pivot-layout's bake.
+      return numbers.length === 0 ? null : numbers.reduce((total, value) => total + value, 0)
     case 'average':
       return numbers.length === 0 ? null : numbers.reduce((t, v) => t + v, 0) / numbers.length
     case 'max':

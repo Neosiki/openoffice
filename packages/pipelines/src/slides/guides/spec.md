@@ -93,7 +93,7 @@ deck/pages/02.json   { "title": "Where the margin went", "type": "content", "lay
 }
 ```
 
-Run fields: `text` (required), `sizePt` (6 to 160), `bold`, `italic`, `color`, `font`. Paragraph fields: `runs` (required), `align` (`left` `center` `right` `justify`), `lineSpacingPct` (60 to 300), `spaceBeforePt` and `spaceAfterPt` (0 to 96), `bullet` (true = a • bullet with a hanging indent). A paragraph may mix runs of different size, weight and color (a big number run beside a small unit run). Text boxes have zero inner padding and wrap at their width; the builder measures every plain text box and grows it downwards when the content is taller (it never shrinks a box).
+Run fields: `text` (required), `sizePt` (6 to 400), `bold`, `italic`, `color`, `font`, `letterSpacingPt` (tracking, -20 to 40; tighten big titles slightly, open up small capital labels). Paragraph fields: `runs` (required), `align` (`left` `center` `right` `justify`), `lineSpacingPct` (60 to 300), `spaceBeforePt` and `spaceAfterPt` (0 to 96), `bullet` (true = a • bullet with a hanging indent). A paragraph may mix runs of different size, weight and color (a big number run beside a small unit run). Text boxes have zero inner padding and wrap at their width; the builder measures every plain text box and grows it downwards when the content is taller (it never shrinks a box).
 
 **Image**
 
@@ -103,9 +103,51 @@ Run fields: `text` (required), `sizePt` (6 to 160), `bold`, `italic`, `color`, `
 
 `url` is a local file path (absolute, or relative to the current directory and then to the spec file's folder), a `data:` URL, or an `http(s)` URL that ieumoffice downloads. The image is center-cropped to fill its box (object-fit: cover), so give the box roughly the picture's aspect ratio: a box that keeps less than half of the picture (a portrait product shot in a flat strip) lands but is reported as a warning. Up to 8 images per page. An image that cannot be read is dropped and listed in `detail.imageFailures`.
 
+**Table**
+
+```json
+{
+  "type": "table",
+  "x": 72,
+  "y": 184,
+  "w": 1136,
+  "h": 220,
+  "colWidths": [420, 358, 358],
+  "rowHeights": [60, 80, 80],
+  "font": "Pretendard",
+  "sizePt": 20,
+  "color": "#1A1A1A",
+  "padX": 20,
+  "header": { "fill": "#1B3A5C", "color": "#FFFFFF", "bold": true },
+  "bandFill": "#F3F4F6",
+  "rule": { "color": "#6B728040", "widthPt": 0.75, "where": "bottom" },
+  "rows": [
+    ["Item", "Before", "After"],
+    ["Visitors", "210", { "text": "268", "bold": true, "color": "#1B3A5C" }],
+    ["Loans", "145", "190"]
+  ]
+}
+```
+
+Becomes a native PowerPoint table. `rows` (required) holds up to 20 rows of up to 12 cells. A cell is a string, or an object with `text` (or full `paragraphs`) and its own run fields, `align`, `fill` and `valign`. `font`, `sizePt`, `color`, `bold`, `align`, `lineSpacingPct` and `valign` (`middle` by default) on the table are the defaults for every cell. `header` marks and styles the first row, `bandFill` tints every second body row, and `rule` draws a line under every row (`"where": "all"`, the default) or only under the last (`"bottom"`). `colWidths` and `rowHeights` are scaled to `w` and `h`; leave `w` or `h` out to use their sums, or the lists out for equal tracks. `padX` is the left and right cell padding in px (0 to 80, 12 by default). A row grows when its text needs more height. There are no merged cells. Up to 4 tables per page.
+
+## Editable effects
+
+Each effect is optional. Keep the page within the canvas after rotation, and use effects that the chosen design calls for.
+
+- `background` and shape `fill` accept a hex color, a linear gradient, or a path gradient. Linear example: `{"kind":"linear","angleDeg":45,"stops":[{"offset":0,"color":"#11223380"},{"offset":1,"color":"#445566"}]}`. Use 2–32 stops in ascending offset order between 0 and 1. Angles are clockwise degrees from -360 to 360.
+- Path gradient: `{"kind":"path","path":"circle","stops":[...]}`. The path is `circle`, `rect`, or `shape`. Optional `focus` holds `left`, `top`, `right`, and `bottom` insets from 0 to 1. Omit it for a centered focus.
+- Shape `fill` also accepts `{"kind":"pattern","preset":"weave","foreground":"#112233","background":"#FFFFFF"}`. Presets are `divot`, `ltHorz`, `narHorz`, `smConfetti`, `weave`, and `ltUpDiag`.
+- `stroke` keeps `color` and `widthPt`. Its optional `gradient` is a linear gradient that takes precedence over the solid color. Optional `dash` is `solid`, `sysDot`, `sysDash`, `dash`, `dashDot`, `lgDash`, `lgDashDot`, or `lgDashDotDot`.
+- The optional shape `rotationDeg` uses clockwise degrees from -360 to 360. For an editable freeform path, add `geometry: {"width":100,"height":100,"commands":[{"op":"M","points":[0,0]},{"op":"L","points":[100,100]}]}`. The width and height define a positive local coordinate space. Start with `M`. Use up to 128 commands with 2 points for `M` or `L`, 6 for `C`, 4 for `Q`, and none for `Z`. Each number must lie within the corresponding width or height.
+- Optional shape `effects` can contain `outerShadow: {"color":"#00000080","blurPx":8,"distancePx":12,"angleDeg":45}` and `glow: {"color":"#34567880","radiusPx":6}`. Lengths are 0–128 px, and the shadow angle is -360 to 360 degrees.
+- Optional run `gradient` overrides its solid `color` with a linear gradient. Fill, stroke, gradient-stop, outer-shadow, and glow colors accept `#RRGGBBAA`. Keep a plain run color in `#RRGGBB`.
+
+Invalid optional effects are omitted with a validation warning. If an invalid optional fill was the only paint on a shape with readable text, the shape and its text still land. All effect colors, including the two pattern colors and gradient stops, are counted in the palette by RGB.
+
 ## Validation
 
-Elements missing numeric geometry, lying fully outside the canvas, or of an unknown type are dropped with a warning; boxes that stick out are clamped to the canvas. Text elements without any text and shapes without fill or stroke are dropped. Two text boxes on one page with identical or near-identical text (a subtitle restating the chart caption) are kept but warned about, as is an image box that crops away more than half of its picture. A page with no surviving element fails; the deck fails only when no page survives. Everything dropped or warned about is reported in `detail.issues` per page. Up to 48 elements per page.
+Elements missing numeric geometry, lying fully outside the canvas, or of an unknown type are dropped with a warning; boxes that stick out are clamped to the canvas, except a shape without text, which may bleed past the edge (the slide clips it; up to four canvas widths across). Text elements without any text and shapes without fill or stroke are dropped. Two text boxes on one page with identical or near-identical text (a subtitle restating the chart caption) are kept but warned about, as is an image box that crops away more than half of its picture. A page with no surviving element fails; the deck fails only when no page survives. Everything dropped or warned about is reported in `detail.issues` per page. Up to 48 elements per page.
 
 ## After building
 

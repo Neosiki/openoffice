@@ -1,0 +1,188 @@
+From: pblsketch <239486537+pblsketch@users.noreply.github.com>
+Subject: [PATCH] fix(cell): break the lines of an edited cell as the layout does (0116)
+
+- The layout breaks the lines of a cell at no less than 1440 HWPUNIT, as Hangul
+  does. Editing did not, so two digits in a narrow cell went onto two lines and
+  the row grew.
+- A paragraph in a cell that opens a new column band starts its lines at 0 again.
+  Editing counted on from the paragraph before, and the text below left the cell.
+- The height of such a cell is the sum of its bands.
+---
+diff --git a/src/document_core/commands/text_editing.rs b/src/document_core/commands/text_editing.rs
+index 54caa884..1fc13646 100644
+--- a/src/document_core/commands/text_editing.rs
++++ b/src/document_core/commands/text_editing.rs
+@@ -95,6 +95,18 @@ impl CellReflowMetrics {
+             squeeze,
+         }
+     }
++
++    /// [ieum] 표 칸의 글 너비. 안 여백을 뺀 폭이 1440 HWPUNIT(0.2인치)보다 좁으면 한/글처럼 그
++    /// 폭으로 줄을 나눈다. 배치(`cell_inner_text_width`)는 이 하한을 지키는데 편집은 지키지 않아,
++    /// 좁게 나눈 칸의 두 자리 숫자가 두 줄로 갈리고 행이 높아졌다.
++    fn table_cell(width: i32, left: i16, right: i16, squeeze: bool) -> Self {
++        let mut metrics = Self::new(width, left, right, squeeze);
++        let inner = width.saturating_sub(metrics.horizontal_padding);
++        if width > 0 && inner < crate::renderer::composer::MIN_CELL_LINE_WIDTH_HU {
++            metrics.horizontal_padding = width - crate::renderer::composer::MIN_CELL_LINE_WIDTH_HU;
++        }
++        metrics
++    }
+ }
+ 
+ fn validate_form_boundary_metadata(
+@@ -483,6 +495,15 @@ pub(super) fn recalculate_cell_paragraph_vpos(
+     );
+ }
+ 
++/// [ieum] 칸 안에서 새 단을 여는 문단. 한/글은 그 문단부터 줄 자리를 0에서 다시 세고, 앞 단과의
++/// 간격(`SectionDef::column_spacing`)은 배치가 더한다(`stored_single_column_cell_flow`). 앞 문단에
++/// 이어 세면 배치가 앞 단의 높이를 두 번 더해 아래 문단이 칸 밖으로 나간다.
++fn starts_cell_column_band(para: &Paragraph) -> bool {
++    para.controls
++        .iter()
++        .any(|control| matches!(control, Control::ColumnDef(_)))
++}
++
+ /// Shared line/object flow end used when publishing a cell vpos ladder.
+ fn cell_paragraph_flow_end(para: &Paragraph, dpi: f64) -> Option<i32> {
+     let first = para.line_segs.first()?;
+@@ -552,6 +573,9 @@ fn apply_cell_vpos_ladder(
+ 
+     for para_idx in start_para..stop_para {
+         let para = &mut paragraphs[para_idx];
++        if para_idx > 0 && starts_cell_column_band(para) {
++            next_vpos = 0;
++        }
+         if let Some(first_vpos) = para.line_segs.first().map(|seg| seg.vertical_pos) {
+             let delta = next_vpos - first_vpos;
+             for seg in &mut para.line_segs {
+@@ -4139,7 +4163,7 @@ impl DocumentCore {
+             .zip(table.paragraph_frame_owner_widths())
+             .map(|(cell, width)| {
+                 let padding = cell.paragraph_frame_padding(&table.padding);
+-                CellReflowMetrics::new(
++                CellReflowMetrics::table_cell(
+                     width,
+                     padding.left,
+                     padding.right,
+@@ -4169,7 +4193,7 @@ impl DocumentCore {
+                     let owner_widths = table.paragraph_frame_owner_widths();
+                     let width = *owner_widths.get(cell_idx)?;
+                     let padding = cell.paragraph_frame_padding(&table.padding);
+-                    Some(CellReflowMetrics::new(
++                    Some(CellReflowMetrics::table_cell(
+                         width,
+                         padding.left,
+                         padding.right,
+diff --git a/src/renderer/composer/stored_cell_reflow.inc.rs b/src/renderer/composer/stored_cell_reflow.inc.rs
+index 4802d327..1e44fecd 100644
+--- a/src/renderer/composer/stored_cell_reflow.inc.rs
++++ b/src/renderer/composer/stored_cell_reflow.inc.rs
+@@ -1000,6 +1000,9 @@ pub(crate) fn missing_lineseg_indented_cell_has_uniform_metrics_with_tracking(
+ /// 근거·재현: `mydocs/report/2026-08-28-cell-min-line-width.md`
+ const HANGUL_MIN_CELL_LINE_WIDTH_HWPUNIT: i32 = 1440;
+ 
++/// [ieum] 편집(`CellReflowMetrics`)도 배치와 같은 하한으로 줄을 나눈다.
++pub(crate) const MIN_CELL_LINE_WIDTH_HU: i32 = HANGUL_MIN_CELL_LINE_WIDTH_HWPUNIT;
++
+ /// 문단 여백으로 하한보다 좁아진 칸에서 원본이 기록한 줄 상자다.
+ ///
+ /// #9709 원본 31쪽의 7pt 숫자·라벨 칸은 안쪽 폭이 약 1740HU이고
+diff --git a/src/renderer/height_measurer.rs b/src/renderer/height_measurer.rs
+index ddcf9455..8155ef7d 100644
+--- a/src/renderer/height_measurer.rs
++++ b/src/renderer/height_measurer.rs
+@@ -766,6 +766,40 @@ pub(crate) fn is_tac_table_inline_in_styled_para(
+     }
+ 
+     is_tac_table_inline(table, seg_width, &para.text, &para.controls)
++        || stored_rows_share_tables(para)
++}
++
++/// [ieum] 글 없이 글자처럼 취급한 표만 이어 놓은 문단에서, 한/글이 한 저장 줄에 표를 둘 이상 담았는가.
++///
++/// 표를 이어 넣으면 한/글은 줄에 들어가는 만큼 나란히 놓고 넘치는 표부터 다음 줄로 내린다. 문단의 표 폭을
++/// 모두 더하면 줄 폭을 넘으므로 폭의 합만 보는 판정은 이 표들을 블록으로 보아 세로로 쌓는다.
++fn stored_rows_share_tables(para: &Paragraph) -> bool {
++    if !para.text.is_empty()
++        || para.line_segs.len() < 2
++        || para.stored_text_partition_is_dirty()
++        || para.cell_format_vpos_dirty
++        || para.empty_control_stream_position(0).is_none()
++        || para
++            .line_segs
++            .iter()
++            .any(|line| line.tag & LineSeg::TAG_IMPLEMENTATION_PROPERTY != 0)
++        || !para.controls.iter().all(|control| match control {
++            Control::SectionDef(_) | Control::ColumnDef(_) => true,
++            Control::Table(table) => table.common.treat_as_char && table.caption.is_none(),
++            _ => false,
++        })
++    {
++        return false;
++    }
++    let mut previous = None;
++    para.controls
++        .iter()
++        .enumerate()
++        .filter(|(_, control)| matches!(control, Control::Table(_)))
++        .any(|(index, _)| {
++            let line = crate::renderer::layout::control_line_seg_index(para, index);
++            line.is_some() && std::mem::replace(&mut previous, line) == line
++        })
+ }
+ 
+ fn empty_paragraph_fallback_line_metrics(
+@@ -2504,6 +2538,23 @@ impl HeightMeasurer {
+         self.section_column_spacing_hu.set(Some(spacing));
+     }
+ 
++    /// [ieum] 단 정의로 나뉜 칸의 글 높이. 새 단은 앞 단의 끝에서 구역의 단 간격만큼 내려가 시작한다.
++    /// 배치와 같은 식이며, 한 행짜리 칸과 행을 합친 칸이 함께 쓴다.
++    fn cell_column_bands_height(&self, cell: &crate::model::table::Cell, text_height: f64) -> f64 {
++        (self.is_native_hwp5 || self.hwpx_stored_layout)
++            .then(|| self.section_column_spacing_hu.get())
++            .flatten()
++            .and_then(|spacing| {
++                crate::renderer::float_placement::stored_single_column_cell_flow(
++                    &cell.paragraphs,
++                    spacing,
++                )
++            })
++            .map_or(text_height, |flow| {
++                hwpunit_to_px(flow.content_end_hu, self.dpi)
++            })
++    }
++
+     pub(crate) fn with_section_column_spacing_hu(self, spacing: i32) -> Self {
+         self.set_section_column_spacing_hu(spacing);
+         self
+@@ -5201,18 +5252,7 @@ let body_height=match nested_body_heights
+                     current_cell_frames.insert(cell_index, frame_cell);
+                 }
+                 let cell = current_cell_frames.get(&cell_index).unwrap_or(cell);
+-                let text_height = (self.is_native_hwp5 || self.hwpx_stored_layout)
+-                    .then(|| self.section_column_spacing_hu.get())
+-                    .flatten()
+-                    .and_then(|spacing| {
+-                        crate::renderer::float_placement::stored_single_column_cell_flow(
+-                            &cell.paragraphs,
+-                            spacing,
+-                        )
+-                    })
+-                    .map_or(text_height, |flow| {
+-                        hwpunit_to_px(flow.content_end_hu, self.dpi)
+-                    });
++                let text_height = self.cell_column_bands_height(cell, text_height);
+                 // 중첩 표가 있는 셀: LINE_SEG.line_height에 중첩 표 높이가 미포함.
+                 // vpos 점프에만 반영되므로, 마지막 seg의 (vpos + lh)로 전체 높이를 계산.
+                 let has_nested_table_in_cell = cell
+@@ -6404,6 +6444,7 @@ let body_height=match nested_body_heights
+                     current_cell_frames.insert(cell_index, frame_cell);
+                 }
+                 let cell = current_cell_frames.get(&cell_index).unwrap_or(cell);
++                let text_height = self.cell_column_bands_height(cell, text_height);
+                 // 단, 비-인라인 이미지/도형은 LINE_SEG에 미포함이므로 별도 합산
+                 let non_inline_h = self.measure_non_inline_controls_height_with_storage(
+                     cell,

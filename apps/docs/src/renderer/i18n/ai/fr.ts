@@ -70,8 +70,6 @@ export const fr = {
   aiEmptyBody1: 'Donnez une instruction ou posez simplement une question ;',
   aiEmptyBody2:
     "avec du texte sélectionné, les commandes de réécriture s'appliquent à la sélection.",
-  aiNoHidingNote:
-    'Cet éditeur ne permet pas de masquer des parties du document à l’IA : ce que couvre la demande est envoyé tel quel.',
   aiStarterWeeklyReport: 'Rédiger un rapport hebdomadaire de projet',
   aiStarterLaunchPost: 'Rédiger une annonce de lancement de produit',
   aiStarterEventOutline: "Établir le plan d'un événement",
@@ -84,7 +82,6 @@ export const fr = {
   aiCopied: 'Copié',
   aiRegenerateTitle: 'Régénérer',
   aiSnapshotsTitle: 'Instantanés de version',
-  aiRollback: 'Restaurer',
   aiScopeSelected: '{count} paragraphe(s) sélectionné(s)',
   aiScopeEmptyDoc: 'Document vide',
   aiScopeCursor: 'Au curseur',
@@ -196,7 +193,12 @@ export const fr = {
   aiMindMapAskPrompt: 'Parle-moi de « {label} » dans ce document',
   aiMindMapJump: 'Aller au passage cité',
   aiMindMapExport: 'Exporter en PNG',
+  aiMindMapExportSvg: 'Exporter en SVG',
+  aiMindMapInsert: 'Insérer dans le document',
   aiMindMapReset: 'Réinitialiser la vue',
   aiMindMapExpand: 'Déplier la branche',
   aiMindMapCollapse: 'Replier la branche',
+  aiMindMapToggleLayout: 'Changer la disposition',
+  aiMindMapLayoutTopDown: 'Passer à la disposition de haut en bas',
+  aiMindMapLayoutLeftRight: 'Passer à la disposition de gauche à droite',
 } satisfies Record<keyof typeof zh, string>

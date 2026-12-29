@@ -13,8 +13,10 @@ export const ru = {
   trFormatEpub: 'Переведённый EPUB',
   trBilingual:
     'Двуязычный: в Markdown и EPUB после каждого абзаца оригинала идёт его перевод, а в PDF каждая переведённая страница стоит рядом со страницей оригинала',
-  trPdfEncrypted:
-    'Документ зашифрован, поэтому записать в него перевод в формате PDF нельзя. Markdown и EPUB доступны.',
+  trPdfKeepsLock:
+    'Перевод в PDF сохраняет пароль и ограничения оригинала. Файлы Markdown и EPUB паролем не защищены.',
+  trPdfCannotLock:
+    'Защиту этого документа нельзя снова применить к результату, поэтому перевод в PDF не создаётся. Markdown и EPUB доступны.',
   trPdfScript:
     'Переведённый PDF на язык «{language}» создать нельзя: модуль записи PDF не умеет верстать эту письменность. Markdown и EPUB доступны.',
   trFormatRequired: 'Выберите хотя бы один формат.',
@@ -87,4 +89,29 @@ export const ru = {
   trRestartEditedCount: 'Абзацев, изменённых человеком: {count}.',
   trRestartDiscardEdited: 'Удалить и абзацы, изменённые человеком ({count})',
   trRestartKeepEdited: 'Оставить изменённые абзацы',
+  trMode: 'Вид',
+  trModeTranslate: 'Перевод',
+  trModeEasy: 'Простое объяснение',
+  trPdfEasy:
+    'Простое объяснение длиннее оригинала и не помещается на его место. Markdown и EPUB работают.',
+  trEasyFormatMd: 'Markdown с простым объяснением',
+  trEasyFormatEpub: 'EPUB с простым объяснением',
+  trEasyBilingual:
+    'Оригинал, затем объяснение: после каждого абзаца оригинала идёт его простое объяснение (выключено: только объяснение)',
+  trEasyFileWord: 'простое объяснение',
+  trEasyPickTitle: 'Сохранить {format} с простым объяснением',
+  trConfirmEasyLanguage: 'Язык объяснения: {language}',
+  trEasyConfirmDone: '{done} из {total} блоков уже объяснены и не будут отправлены снова',
+  trEasyConfirmNothing:
+    'Все блоки на выбранных страницах уже объяснены. Ничего не отправляется; файлы записываются из сохранённого объяснения.',
+  trEasyProviderChange:
+    'Сохранённое объяснение сделано с помощью {stored}. Если продолжить с {next}, в одном объяснении смешаются два ИИ.',
+  trEasyStart: 'Начать объяснение',
+  trEasyRestart: 'Объяснить заново с начала…',
+  trEasyRestartConfirm:
+    'Удалить сохранённое простое объяснение ({language}, {count} блоков) и объяснить все блоки заново? Удалённые объяснения нельзя восстановить.',
+  trEasyRestartYes: 'Объяснить заново',
+  trEasyRunning: 'Создаётся простое объяснение ({language})… {done}/{total} блоков',
+  trEasyDone: 'Простое объяснение ({language}) готово ({count} блоков).',
+  trResumeEasy: 'Незавершённое простое объяснение ({language}) {percent}% — продолжить?',
 } satisfies Record<keyof typeof zh, string>

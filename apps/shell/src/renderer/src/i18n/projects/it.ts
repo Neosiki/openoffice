@@ -8,7 +8,6 @@ export const it = {
   newNameLabel: 'Nome del nuovo progetto',
   create: 'Crea',
   cancel: 'Annulla',
-  backToList: 'Tutti i progetti',
   projectNameLabel: 'Nome del progetto',
   saveName: 'Salva nome',
   renameHint: 'La cartella mantiene il suo nome.',
@@ -80,7 +79,7 @@ export const it = {
   ignoredEmpty: 'Nessuno.',
   restoreAria: 'Annulla: {name}',
   chatsDesc:
-    'Le chat di questo progetto. Fai clic su una per continuarla nel pannello IA dell’ultimo documento che l’ha usata.',
+    'Le chat di questo progetto. Fai clic su una per continuarla nel pannello IA dell’ultimo documento che l’ha usata. Una chat senza documento continua nella scheda del progetto.',
   actionFailed: 'Non ha funzionato. Riprova.',
   loadFailed: 'Impossibile leggere il progetto.',
   addExistingFolder: 'Usa una cartella esistente',

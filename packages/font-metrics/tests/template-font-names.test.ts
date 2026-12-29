@@ -1,4 +1,4 @@
-// The bundled template fonts are shipped unmodified, so the family name a document
+// The bundled template fonts keep their distributor names, so the family name a document
 // stores is the one a machine with the real font installed resolves. This reads each
 // file's own name table and holds the data list to it.
 import { closeSync, openSync } from 'node:fs'
@@ -48,10 +48,14 @@ describe('template font names', () => {
     for (const face of family.faces) {
       it(`${face.file} is the real ${family.family} face it is listed as`, () => {
         const facts = factsOf(join(FOLDER, face.file))
-        expect(facts.family).toBe(family.family)
-        // Office lists the face under its family (name ID 1): a face that is a family of
-        // its own there (a SemiBold, say) would need registering under that name too
+        // Office lists the face under its family (name ID 1): a static weight that is a
+        // family of its own there ("Pretendard SemiBold") is registered under that name,
+        // and its typographic family (name ID 16) is the base family
         expect(facts.legacyFamily).toBe(family.family)
+        if (facts.family !== family.family) {
+          expect(family.family.startsWith(`${facts.family} `)).toBe(true)
+          expect(face.variableWeight).toBeUndefined()
+        }
         expect(facts.weightClass).toBe(face.weight)
         expect(facts.variable).toBe(face.variableWeight !== undefined)
       })

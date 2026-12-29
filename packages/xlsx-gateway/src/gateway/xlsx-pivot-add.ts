@@ -1,3 +1,4 @@
+import { isTrueBooleanCell } from './xlsx-escapes'
 import { ensureRelationshipNamespace } from './xlsx-namespace'
 import { columnLabel } from '../domain/cell-address'
 import { shortDateNumFmtId } from '../shared/short-date'
@@ -21,7 +22,9 @@ import {
   relsPathFor,
   type MutablePackage,
 } from './xlsx-drawing-add'
+import { cellEnd, nextCell, rowSpans, sheetDataSpan } from './xlsx-rows'
 import { parseSheetElements } from './xlsx-sheets'
+import { inferWorksheetAddresses } from './xlsx-structure'
 
 /// Persists pivots created in the editor as native OOXML parts: a cache
 /// definition with real sharedItems + records derived from the source range,
@@ -369,33 +372,33 @@ async function readSourceRows(
 
   const { startRow, startColumn, endRow, endColumn } = addition.sourceArea
   // Row 0-indexed in PivotArea; row 0 is the header → data starts at row 1
-  const rows: SourceValue[][] = []
-  for (let r = startRow + 1; r <= endRow; r++) {
-    const row: SourceValue[] = []
-    for (let c = startColumn; c <= endColumn; c++) {
-      const address = `${columnLabel(c)}${r + 1}`
-      row.push(extractCellValue(worksheetXml, address, sharedStrings))
+  const width = endColumn - startColumn + 1
+  const rows = Array.from({ length: Math.max(0, endRow - startRow) }, () =>
+    new Array<SourceValue>(width).fill(null),
+  )
+  const xml = inferWorksheetAddresses(worksheetXml)
+  const data = sheetDataSpan(xml)
+  if (!data) return rows
+  for (const span of rowSpans(xml, data.start, data.end)) {
+    if (span.row > endRow) break
+    const row = rows[span.row - startRow - 1]
+    if (!row) continue
+    let cell = nextCell(xml, span.openEnd, span.cellsEnd)
+    while (cell && cell.column <= endColumn) {
+      const end = cellEnd(xml, cell.openEnd)
+      if (cell.column >= startColumn) {
+        const tag = xml.slice(cell.open, cell.openEnd)
+        row[cell.column - startColumn] = cellValue(tag, xml.slice(cell.openEnd, end), sharedStrings)
+      }
+      cell = nextCell(xml, end, span.cellsEnd)
     }
-    rows.push(row)
   }
   return rows
 }
 
-/// Extract the value from a single cell in worksheet XML.
-function extractCellValue(
-  worksheetXml: string,
-  address: string,
-  sharedStrings: readonly string[],
-): SourceValue {
-  const cellPattern = new RegExp(
-    `<c\\b([^>]*)\\br="${address.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}"([^>]*?)(?:/>|>([\\s\\S]*?)</c>)`,
-  )
-  const match = cellPattern.exec(worksheetXml)
-  if (!match) return null
-
-  const attributes = `${match[1] ?? ''}${match[2] ?? ''}`
-  const body = match[3] ?? ''
-  const type = /\bt="([^"]+)"/.exec(attributes)?.[1]
+/// The value of a cell from its start tag and what follows it.
+function cellValue(tag: string, body: string, sharedStrings: readonly string[]): SourceValue {
+  const type = /\bt="([^"]+)"/.exec(tag)?.[1]
 
   if (type === 'inlineStr') {
     return decodePivotXmlEntities(/<t(?:\s[^>]*)?>([\s\S]*?)<\/t>/.exec(body)?.[1] ?? '')
@@ -407,7 +410,7 @@ function extractCellValue(
     return sharedStrings[idx] ?? null
   }
   if (type === 'str') return decodePivotXmlEntities(rawValue)
-  if (type === 'b') return rawValue === '1' ? 1 : 0
+  if (type === 'b') return isTrueBooleanCell(rawValue) ? 1 : 0
   const n = Number(rawValue)
   return Number.isFinite(n) ? n : decodePivotXmlEntities(rawValue)
 }

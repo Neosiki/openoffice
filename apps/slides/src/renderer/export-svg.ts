@@ -9,7 +9,6 @@
  * to a per-node raster supplied by the caller.
  */
 import type {
-  ArrowEndRender,
   CellBevelRender,
   ChartRenderNode,
   ChipRenderNode,
@@ -27,19 +26,26 @@ import type {
   TableCellRender,
   TableRenderNode,
 } from '@genoffice/pptx-render'
-import { extrusionFrontFace } from '@genoffice/pptx-render'
+import {
+  extrusionFrontFace,
+  fillLayers,
+  glowSpread,
+  isMirrored,
+  outlineStroke,
+  seeThrough,
+  shadowSigma,
+} from '@genoffice/pptx-render'
 import {
   anchoredTileCanvas,
   averageColor,
   cropToKonva,
-  featheredImage,
-  featheredShapeCanvas,
   flatColorImage,
   glyphToDraw,
   hasBlipEffects,
   insetFillTile,
   isDegenerateImage,
   isOverlayShadow,
+  konvaBaselineAscent,
   konvaBaselineDrop,
   linearGradientDirection,
   linearRampStops,
@@ -50,12 +56,17 @@ import {
   processedImage,
   processedImageKey,
   radialCircleGeometry,
+  overlayShadowCaster,
+  shadowGeom,
   shapeShadowOverlay,
   smoothTension,
+  splitAlpha,
   type GlyphDraw,
-  type ShadowGeom,
   displayFontFamily,
 } from './konva-adapter'
+import { coversFrame, outsideOf, pictureLayers, pictureLine, reflectedSpan } from './picture-draw'
+import { gradientOutline } from './gradient-outline'
+import { cellFace, solidCells } from './table-fills'
 
 /** Raster of one top-level node in slide px (data URL), for effects SVG cannot express. */
 export interface NodeRaster {
@@ -71,6 +82,8 @@ export interface SvgExportOptions {
   rasterizeNode?: (node: RenderNode) => Promise<NodeRaster | null>
   /** Def id prefix: every page shares one print document, so ids must not repeat across pages */
   idPrefix?: string
+  /** Original-bytes data URLs per image element, used instead of a canvas re-encode */
+  originals?: ReadonlyMap<HTMLImageElement, string>
 }
 
 type Origin = { x: number; y: number }
@@ -117,19 +130,18 @@ function el(tag: string, a: Record<string, string | number | undefined>, inner =
   return inner ? `<${tag}${attrs(a)}>${inner}</${tag}>` : `<${tag}${attrs(a)}/>`
 }
 
-/** rgba(r,g,b,a) → separate color/opacity (SVG stop-color predates alpha colors in some PDF backends). */
-function splitAlpha(color: string): { color: string; opacity?: number } {
-  const c = normalizeColor(color)
-  const m = /^rgba\((\d+),(\d+),(\d+),([0-9.]+)\)$/.exec(c)
-  if (c === 'transparent') return { color: '#000000', opacity: 0 }
-  if (!m) return { color: c }
-  return { color: `rgb(${m[1]},${m[2]},${m[3]})`, opacity: Number(m[4]) }
-}
-
 const hrefCache = new WeakMap<object, string>()
 
-/** data: URL for an image source; non-data sources (blob:, protocol URLs) are re-encoded. */
-function imageHref(src: ImageSource): string | null {
+/**
+ * data: URL for an image source; non-data sources (blob:, protocol URLs) are re-encoded
+ * unless `originals` holds their bytes.
+ */
+function imageHref(
+  src: ImageSource,
+  originals?: ReadonlyMap<HTMLImageElement, string>,
+): string | null {
+  const original = src instanceof HTMLImageElement ? originals?.get(src) : undefined
+  if (original) return original
   const hit = hrefCache.get(src)
   if (hit) return hit
   let out: string | null = null
@@ -316,7 +328,12 @@ class PageBuilder {
     readonly images: Map<string, HTMLImageElement>,
     readonly rasters: Map<string, NodeRaster>,
     private readonly idPrefix: string,
+    private readonly originals?: ReadonlyMap<HTMLImageElement, string>,
   ) {}
+
+  href(src: ImageSource): string | null {
+    return imageHref(src, this.originals)
+  }
 
   id(kind: string): string {
     return `${this.idPrefix}${kind}${++this.ids}`
@@ -373,7 +390,7 @@ class PageBuilder {
 
   /** A shape-sized image used as a fill: no-repeat pattern anchored at the shape origin. */
   imagePattern(src: ImageSource, w: number, h: number, o: Origin, repeat = false): string | null {
-    const href = imageHref(src)
+    const href = this.href(src)
     if (!href) return null
     const id = this.id('pt')
     const size = srcSize(src)
@@ -400,6 +417,7 @@ class PageBuilder {
     w: number,
     h: number,
     o: Origin = { x: 0, y: 0 },
+    outline?: string | null,
   ): Paint | null {
     if (!fill || fill.kind === 'none') return null
     switch (fill.kind) {
@@ -412,26 +430,27 @@ class PageBuilder {
       }
       case 'gradient': {
         if (fill.radial) {
-          if (fill.path === 'rect' || fill.path === 'shape') {
+          if (fill.path === 'rect' || (fill.path === 'shape' && outline !== null)) {
             const cv = pathGradientCanvas(
-              fill.path,
               fill.stops,
               w,
               h,
               fill.center?.x ?? 0.5,
               fill.center?.y ?? 0.5,
+              (fill.path === 'shape' && outline) || undefined,
             )
             if (cv) {
               const p = this.imagePattern(cv, w, h, o)
               if (p) return { paint: p }
             }
           }
-          const { cx, cy, r } = radialCircleGeometry(w, h, fill.center, fill.tileRect)
+          const { fx, fy, cx, cy, r } = radialCircleGeometry(w, h, fill.center, fill.tileRect)
           const id = this.id('rg')
+          const at = { cx: o.x + cx, cy: o.y + cy, r, fx: o.x + fx, fy: o.y + fy }
           this.def(
             el(
               'radialGradient',
-              { id, gradientUnits: 'userSpaceOnUse', cx: o.x + cx, cy: o.y + cy, r },
+              { id, gradientUnits: 'userSpaceOnUse', ...at },
               this.gradientStops(fill.stops),
             ),
           )
@@ -471,24 +490,25 @@ class PageBuilder {
     o: Origin = { x: 0, y: 0 },
   ): Record<string, string | number | undefined> {
     if (!stroke) return {}
+    // a gradient goes from edge to edge of the line, which stands out half its width on every side
+    const half = stroke.widthPx / 2
     const paint =
       stroke.gradient && size
         ? this.linearGradient(
             stroke.gradient.stops,
             stroke.gradient.angleDeg,
             stroke.gradient.scaled,
-            size.w,
-            size.h,
-            o,
+            size.w + 2 * half,
+            size.h + 2 * half,
+            { x: o.x - half, y: o.y - half },
           )
         : normalizeColor(stroke.color)
-    // only defined keys: callers spread these over their own defaults (e.g. a round join)
     return {
       stroke: paint,
       'stroke-width': stroke.widthPx,
       ...(stroke.dash?.length ? { 'stroke-dasharray': stroke.dash.map(n).join(' ') } : {}),
       ...(stroke.cap ? { 'stroke-linecap': stroke.cap } : {}),
-      ...(stroke.join ? { 'stroke-linejoin': stroke.join } : {}),
+      'stroke-linejoin': stroke.join ?? 'round',
     }
   }
 
@@ -500,18 +520,64 @@ class PageBuilder {
     rawShadow: RenderShadow | undefined,
     glow: RenderGlow | undefined,
     region: Bounds,
+    opts: {
+      /** `blurPx` is already a canvas blur (a glyph's shadow or glow) */
+      canvasBlur?: boolean
+    } = {},
   ): string | undefined {
     const shadow = isOverlayShadow(rawShadow) ? undefined : rawShadow
+    // grown, then blurred: see glowSpread
+    const grown = glow ? glowSpread(glow.blurPx) : undefined
     const s = shadow
       ? {
           color: shadow.color,
-          blur: shadow.blurPx,
+          blur: opts.canvasBlur ? shadow.blurPx : shadowSigma(shadow.blurPx) * 2,
           dx: shadow.offsetX,
           dy: shadow.offsetY,
         }
-      : glow
-        ? { color: glow.color, blur: glow.blurPx, dx: 0, dy: 0 }
-        : null
+      : null
+    if (!s && !grown) return undefined
+    if (glow && grown) {
+      const c = splitAlpha(glow.color)
+      const { growPx, sigmaPx } = grown
+      const sc = s && splitAlpha(s.color)
+      const pad = Math.max(
+        glow.blurPx * 1.2 + 4,
+        s ? s.blur * 3 + Math.max(Math.abs(s.dx), Math.abs(s.dy)) + 4 : 0,
+      )
+      const id = this.id('gl')
+      this.def(
+        el(
+          'filter',
+          {
+            id,
+            filterUnits: 'userSpaceOnUse',
+            x: region.x - pad,
+            y: region.y - pad,
+            width: region.w + 2 * pad,
+            height: region.h + 2 * pad,
+          },
+          el('feMorphology', { in: 'SourceAlpha', operator: 'dilate', radius: growPx }) +
+            el('feGaussianBlur', { stdDeviation: sigmaPx, result: 'cast' }) +
+            el('feFlood', { 'flood-color': c.color, 'flood-opacity': c.opacity }) +
+            el('feComposite', { in2: 'cast', operator: 'in', result: 'glow' }) +
+            (s && sc
+              ? el('feGaussianBlur', { in: 'SourceAlpha', stdDeviation: s.blur / 2 }) +
+                el('feOffset', { dx: s.dx, dy: s.dy, result: 'shade' }) +
+                el('feFlood', { 'flood-color': sc.color, 'flood-opacity': sc.opacity }) +
+                el('feComposite', { in2: 'shade', operator: 'in', result: 'shadow' })
+              : '') +
+            el(
+              'feMerge',
+              {},
+              el('feMergeNode', { in: 'glow' }) +
+                (s ? el('feMergeNode', { in: 'shadow' }) : '') +
+                el('feMergeNode', { in: 'SourceGraphic' }),
+            ),
+        ),
+      )
+      return `url(#${id})`
+    }
     if (!s) return undefined
     const c = splitAlpha(s.color)
     const pad = s.blur * 3 + Math.max(Math.abs(s.dx), Math.abs(s.dy)) + 4
@@ -539,6 +605,50 @@ class PageBuilder {
     return `url(#${id})`
   }
 
+  /**
+   * Soft edges (see softenEdges): what is not the shape, laid all around itself so that it
+   * covers the edge, is blurred and taken out of it.
+   */
+  softFilter(radiusPx: number, region: Bounds): string {
+    const id = this.id('se')
+    const pad = radiusPx * 2
+    const copies = [[0, 0]]
+    for (const [turns, r] of [
+      [8, radiusPx * 0.45],
+      [16, radiusPx * 0.9],
+    ] as const)
+      for (let k = 0; k < turns; k++) {
+        const a = (2 * Math.PI * k) / turns
+        copies.push([Math.cos(a) * r, Math.sin(a) * r])
+      }
+    this.def(
+      el(
+        'filter',
+        {
+          id,
+          filterUnits: 'userSpaceOnUse',
+          x: region.x - pad,
+          y: region.y - pad,
+          width: region.w + 2 * pad,
+          height: region.h + 2 * pad,
+        },
+        el(
+          'feComponentTransfer',
+          { in: 'SourceAlpha', result: 'around' },
+          // whatever is there at all counts: a fill one can see through has an edge too
+          el('feFuncA', { type: 'linear', slope: -32, intercept: 1 }),
+        ) +
+          copies
+            .map(([dx, dy], i) => el('feOffset', { in: 'around', dx, dy, result: `c${i}` }))
+            .join('') +
+          el('feMerge', {}, copies.map((_, i) => el('feMergeNode', { in: `c${i}` })).join('')) +
+          el('feGaussianBlur', { stdDeviation: radiusPx / 3, result: 'gone' }) +
+          el('feComposite', { in: 'SourceGraphic', in2: 'gone', operator: 'out' }),
+      ),
+    )
+    return `url(#${id})`
+  }
+
   blurFilter(blurPx: number, region: Bounds): string {
     const id = this.id('bl')
     const pad = blurPx * 3 + 2
@@ -553,7 +663,7 @@ class PageBuilder {
           width: region.w + 2 * pad,
           height: region.h + 2 * pad,
         },
-        el('feGaussianBlur', { stdDeviation: blurPx / 2 }),
+        el('feGaussianBlur', { stdDeviation: shadowSigma(blurPx) }),
       ),
     )
     return `url(#${id})`
@@ -566,7 +676,7 @@ class PageBuilder {
   }
 
   image(src: ImageSource, a: Record<string, string | number | undefined>): string {
-    const href = imageHref(src)
+    const href = this.href(src)
     if (!href) return ''
     return el('image', { href, preserveAspectRatio: 'none', ...a })
   }
@@ -581,13 +691,9 @@ function outlineElement(
   h: number,
   a: Record<string, string | number | undefined>,
 ): string {
-  if (geom.pathData) return el('path', { d: geom.pathData, 'stroke-linejoin': 'round', ...a })
+  if (geom.pathData) return el('path', { d: geom.pathData, 'fill-rule': 'evenodd', ...a })
   if (geom.polygonPoints)
-    return el('polygon', {
-      points: geom.polygonPoints.map(n).join(' '),
-      'stroke-linejoin': 'round',
-      ...a,
-    })
+    return el('polygon', { points: geom.polygonPoints.map(n).join(' '), ...a })
   if (geom.ellipse) return el('ellipse', { cx: w / 2, cy: h / 2, rx: w / 2, ry: h / 2, ...a })
   // Konva clamps cornerRadius to half the short side
   const r = Math.min(geom.cornerRadiusPx ?? 0, Math.min(w, h) / 2)
@@ -613,23 +719,6 @@ function shapeGeom(shape: ShapeRenderNode): {
   }
 }
 
-function shadowGeom(shape: ShapeRenderNode): ShadowGeom {
-  const { w, h } = shape.box
-  if (shape.fillPathData || shape.pathData)
-    return { kind: 'path', data: (shape.fillPathData ?? shape.pathData)! }
-  if (shape.polygonPoints) return { kind: 'polygon', points: shape.polygonPoints }
-  if (presetToShapeKind(shape.presetGeometry) === 'ellipse') return { kind: 'ellipse', w, h }
-  return {
-    kind: 'rect',
-    w,
-    h,
-    cornerRadius:
-      presetToShapeKind(shape.presetGeometry) === 'roundRect'
-        ? (shape.cornerRadiusPx ?? Math.min(w, h) * 0.167)
-        : (shape.cornerRadiusPx ?? 0),
-  }
-}
-
 function overlayImage(
   b: PageBuilder,
   ov: { canvas: HTMLCanvasElement; x: number; y: number; w: number; h: number } | null,
@@ -639,86 +728,13 @@ function overlayImage(
   return b.image(ov.canvas, { x: ov.x, y: ov.y, width: ov.w, height: ov.h, opacity })
 }
 
-// ── arrows ──────────────────────────────────────────────────────────────
-
-function arrowHead(end: ArrowEndRender, pts: number[], atStart: boolean, color: string): string {
-  const nPts = pts.length / 2
-  if (nPts < 2) return ''
-  let angle: number
-  let tipX: number
-  let tipY: number
-  if (atStart) {
-    angle = Math.atan2(pts[1]! - pts[3]!, pts[0]! - pts[2]!) * (180 / Math.PI)
-    tipX = pts[0]!
-    tipY = pts[1]!
-  } else {
-    const lx = pts[(nPts - 1) * 2]!
-    const ly = pts[(nPts - 1) * 2 + 1]!
-    angle = Math.atan2(ly - pts[(nPts - 2) * 2 + 1]!, lx - pts[(nPts - 2) * 2]!) * (180 / Math.PI)
-    tipX = lx
-    tipY = ly
-  }
-  const w = end.widthPx
-  const l = end.lengthPx
-  const halfW = w / 2
-  const tf = `translate(${n(tipX)} ${n(tipY)}) rotate(${n(angle)})`
-  if (end.type === 'oval')
-    return el('ellipse', { rx: l / 2, ry: halfW, fill: color, transform: tf })
-  if (end.type === 'diamond')
-    return el('polygon', {
-      points: [0, 0, -l / 2, -halfW, -l, 0, -l / 2, halfW].map(n).join(' '),
-      fill: color,
-      transform: tf,
-    })
-  if (end.type === 'stealth')
-    return el('polygon', {
-      points: [0, 0, -l, -halfW, -l * 0.65, 0, -l, halfW].map(n).join(' '),
-      fill: color,
-      transform: tf,
-    })
-  return el('polyline', {
-    points: [-l, -halfW, 0, 0, -l, halfW].map(n).join(' '),
-    fill: 'none',
-    stroke: color,
-    'stroke-width': Math.max(1, w * 0.12),
-    'stroke-linecap': 'round',
-    'stroke-linejoin': 'round',
-    transform: tf,
-  })
-}
-
-/** Konva Arrow's built-in triangle pointer (filled and stroked with the line color). */
-function konvaPointer(
-  pts: number[],
-  atStart: boolean,
-  length: number,
-  width: number,
-  color: string,
-  sw: number,
-): string {
-  const nPts = pts.length
-  if (nPts < 4) return ''
-  const [tx, ty, px, py] = atStart
-    ? [pts[0]!, pts[1]!, pts[2]!, pts[3]!]
-    : [pts[nPts - 2]!, pts[nPts - 1]!, pts[nPts - 4]!, pts[nPts - 3]!]
-  const angle = Math.atan2(ty - py, tx - px) * (180 / Math.PI)
-  return el('polygon', {
-    points: [0, 0, -length, width / 2, -length, -width / 2].map(n).join(' '),
-    fill: color,
-    stroke: color,
-    'stroke-width': sw,
-    'stroke-linejoin': 'round',
-    transform: `translate(${n(tx)} ${n(ty)}) rotate(${n(angle)})`,
-  })
-}
-
 // ── text ────────────────────────────────────────────────────────────────
 
 /** One Konva-Text-equivalent glyph run as SVG text (x0/y0 = Konva node origin = run top-left). */
 function glyphText(
   b: PageBuilder,
   g: GlyphDraw,
-  run: { baselineY: number; widthPx: number; text: string; justifyExtraPx?: number },
+  run: { widthPx: number; text: string; justifyExtraPx?: number },
   x0: number,
   y0: number,
   extra: Record<string, string | number | undefined> = {},
@@ -727,8 +743,9 @@ function glyphText(
   const italic = g.fontStyle.includes('italic')
   // Konva's top-anchored y lands the alphabetic baseline on baselineY for resolved faces
   // and konvaBaselineDrop below it for fallback-drawn ones (the engine's legacy 0.8em rule)
-  const baseline = run.baselineY + konvaBaselineDrop(g.fontFamily, g.fontSize, bold, italic)
-  const dy = baseline - g.y
+  const dy =
+    konvaBaselineAscent(g.fontFamily, g.fontSize, bold, italic) +
+    konvaBaselineDrop(g.fontFamily, g.fontSize, bold, italic)
   b.fontFamilies.add(g.fontFamily)
   const trailing = g.letterSpacing ?? 0
   const chars = [...run.text]
@@ -746,6 +763,7 @@ function glyphText(
     'font-style': italic ? 'italic' : undefined,
     'letter-spacing': trailing && Math.abs(trailing) > 1e-3 ? trailing : undefined,
     'text-decoration': g.textDecoration || undefined,
+    style: g.unkerned ? 'font-kerning:none' : undefined,
     direction: g.direction,
     'unicode-bidi': g.direction ? 'bidi-override' : undefined,
     textLength: fitWidth > 0 ? fitWidth : undefined,
@@ -800,6 +818,7 @@ function glyphText(
       },
       undefined,
       { x: x0, y: y0, w: run.widthPx, h: g.fontSize * 1.5 },
+      { canvasBlur: true },
     )
   }
   return el('text', a, escText(run.text))
@@ -900,130 +919,68 @@ function emitPicture(b: PageBuilder, pic: PictureRenderNode): string {
   const clip = pic.clip
   const cropProps = tiny || !rawImg ? {} : cropToKonva(pic, rawImg)
   const inset = 'x' in cropProps
-  const shadowOv = shapeShadowOverlay(
-    pic.shadow,
-    { kind: 'rect', w: box.w, h: box.h, cornerRadius: clip?.cornerRadiusPx },
-    box.w,
-    box.h,
-  )
-  const opacity = pic.opacity != null ? pic.opacity : undefined
-  const region = { x: 0, y: 0, w: box.w, h: box.h }
-
-  let image = ''
-  if (img) {
-    const drawn: ImageSource =
-      pic.softEdgePx && srcSize(img).w
-        ? (featheredImage(
-            img as HTMLImageElement,
-            srcKey,
-            pic.softEdgePx * (srcSize(img).w / Math.max(box.w, 1)),
-          ) as ImageSource)
-        : img
-    const dest = inset
-      ? { x: cropProps.x!, y: cropProps.y!, w: cropProps.width!, h: cropProps.height! }
-      : { x: 0, y: 0, w: box.w, h: box.h }
-    const plain: Record<string, string | number | undefined> = clip
-      ? {}
-      : {
-          ...(inset ? {} : b.strokeAttrs(pic.stroke)),
-          filter: b.shadowFilter(pic.shadow, pic.glow, region),
-        }
-    const crop = 'crop' in cropProps ? cropProps.crop : undefined
-    if (crop && !tiny) {
-      // Konva crop: a source sub-rect stretched into the destination box
-      const href = imageHref(drawn)
-      const size = srcSize(drawn)
-      if (href) {
-        const scale = size.w / Math.max(srcSize(img).w, 1)
-        image = `<svg${attrs({
-          x: dest.x,
-          y: dest.y,
-          width: dest.w,
-          height: dest.h,
-          viewBox: `${n(crop.x * scale)} ${n(crop.y * scale)} ${n(crop.width * scale)} ${n(crop.height * scale)}`,
-          preserveAspectRatio: 'none',
-          overflow: 'hidden',
-          opacity,
-        })}>${el('image', { href, width: size.w, height: size.h, preserveAspectRatio: 'none' })}</svg>`
-        if (plain.filter || plain.stroke)
-          image =
-            el('rect', {
-              x: dest.x,
-              y: dest.y,
-              width: dest.w,
-              height: dest.h,
-              fill: 'none',
-              ...plain,
-            }) + image
-      }
-    } else {
-      image = b.image(drawn, {
-        x: dest.x,
-        y: dest.y,
-        width: dest.w,
-        height: dest.h,
-        opacity,
-        ...plain,
-      })
-    }
-    if (inset && !clip)
-      image =
-        el('rect', { width: box.w, height: box.h, fill: 'none', ...b.strokeAttrs(pic.stroke) }) +
-        image
-  } else if (pic.dataUrl) {
-    image = el('rect', {
-      width: box.w,
-      height: box.h,
-      fill: '#eef',
-      stroke: '#99f',
-      'stroke-dasharray': '4 4',
-    })
+  const page = { width: box.w, height: box.h }
+  const fill = pic.fill
+    ? el('rect', { ...page, ...b.fillAttrs(b.fillPaint(pic.fill, box.w, box.h)) })
+    : ''
+  if (!img) {
+    const missing = { ...page, fill: '#eef', stroke: '#99f', 'stroke-dasharray': '4 4' }
+    return fill + emitPictureLine(b, pic, false) + (pic.dataUrl ? el('rect', missing) : '')
   }
+  const layers = pictureLayers(pic, img as HTMLImageElement, srcKey, cropProps)
+  const under = layers.under.map((l) => overlayImage(b, l)).join('')
+  const over = layers.over.map((l) => overlayImage(b, l)).join('')
+  if (layers.drawn) return under + overlayImage(b, layers.drawn, layers.opacity) + over
 
-  const out: string[] = []
-  if (shadowOv?.under) out.push(overlayImage(b, shadowOv))
-  if (clip && img) {
-    const geom = {
-      pathData: clip.pathData,
-      polygonPoints: clip.polygonPoints,
-      cornerRadiusPx: clip.cornerRadiusPx,
-    }
-    const outline = (a: Record<string, string | number | undefined>) =>
-      outlineElement(geom, box.w, box.h, a)
-    const backing = (a: Record<string, string | number | undefined>) =>
-      inset
-        ? el('rect', {
-            x: cropProps.x,
-            y: cropProps.y,
-            width: cropProps.width,
-            height: cropProps.height,
-            ...a,
-          })
-        : outline(a)
-    const filter = b.shadowFilter(pic.shadow, pic.glow, region)
-    if (filter) out.push(backing({ fill: '#ffffff', filter, opacity }))
-    const clipUrl = b.clipPath(outline({}))
-    let inner = ''
-    if (pic.fill) inner += outline(b.fillAttrs(b.fillPaint(pic.fill, box.w, box.h)))
-    if (pic.bgColor && (pic.opacity ?? 1) >= 1) inner += backing({ fill: pic.bgColor })
-    inner += image
-    out.push(`<g clip-path="${clipUrl}">${inner}</g>`)
-    if (pic.stroke) out.push(outline({ fill: 'none', ...b.strokeAttrs(pic.stroke) }))
-  } else {
-    if (pic.fill)
-      out.push(
-        el('rect', {
-          width: box.w,
-          height: box.h,
-          ...b.fillAttrs(b.fillPaint(pic.fill, box.w, box.h)),
-        }),
-      )
-    if (pic.bgColor && img && (pic.opacity ?? 1) >= 1)
-      out.push(el('rect', { width: box.w, height: box.h, fill: pic.bgColor }))
-    out.push(image)
+  const dest = inset
+    ? { x: cropProps.x!, y: cropProps.y!, width: cropProps.width!, height: cropProps.height! }
+    : { x: 0, y: 0, width: box.w, height: box.h }
+  let body = fill
+  if (pic.bgColor && (pic.opacity ?? 1) >= 1) body += el('rect', { ...dest, fill: pic.bgColor })
+  const crop = 'crop' in cropProps ? cropProps.crop : undefined
+  if (crop) {
+    // Konva crop: a source sub-rect stretched into the destination box
+    const href = b.href(img)
+    const size = srcSize(img)
+    if (href)
+      body += `<svg${attrs({
+        ...dest,
+        viewBox: `${n(crop.x)} ${n(crop.y)} ${n(crop.width)} ${n(crop.height)}`,
+        preserveAspectRatio: 'none',
+        overflow: 'hidden',
+        opacity: pic.opacity,
+      })}>${el('image', { href, width: size.w, height: size.h, preserveAspectRatio: 'none' })}</svg>`
+  } else body += b.image(img, { ...dest, opacity: pic.opacity })
+  if (clip)
+    body = `<g clip-path="${b.clipPath(outlineElement(clip, box.w, box.h, {}))}">${body}</g>`
+
+  const hides = coversFrame(pic, img as HTMLImageElement, srcKey, cropProps)
+  const line = emitPictureLine(b, pic, hides)
+  return under + (hides ? line + body : body + line) + over
+}
+
+/** The line around a picture, see PictureLineShape */
+function emitPictureLine(b: PageBuilder, pic: PictureRenderNode, hidden: boolean): string {
+  const line = pictureLine(pic)
+  if (!line) return ''
+  const { w, h } = pic.box
+  const stroke = { fill: 'none', ...b.strokeAttrs(pic.stroke), 'stroke-width': line.widthPx }
+  if (line.kind === 'path') {
+    const ring = el('path', { d: line.d, ...stroke })
+    if (hidden || pic.body) return ring
+    const outside = el('path', { d: outsideOf(line.d, w, h, line.widthPx), 'clip-rule': 'evenodd' })
+    return `<g clip-path="${b.clipPath(outside)}">${ring}</g>`
   }
-  if (shadowOv && !shadowOv.under) out.push(overlayImage(b, shadowOv))
-  return out.join('')
+  const more = hidden && !pic.stroke?.dash ? Math.min(1, line.widthPx / 2) : 0
+  return el('rect', {
+    x: line.x + more / 2,
+    y: line.y + more / 2,
+    width: line.w - more,
+    height: line.h - more,
+    rx: line.r || undefined,
+    ...stroke,
+    'stroke-width': line.widthPx + more,
+  })
 }
 
 function bevelBands(b: PageBuilder, cell: TableCellRender, bevel: CellBevelRender): string {
@@ -1100,26 +1057,21 @@ function emitTable(b: PageBuilder, table: TableRenderNode): string {
         ...b.fillAttrs(b.fillPaint(table.bgFill, tblW, tblH)),
       }),
     )
+  for (const [color, d] of solidCells(table))
+    out.push(el('path', { d, ...b.fillAttrs(b.fillPaint({ kind: 'solid', color }, tblW, tblH)) }))
   for (const cell of table.cells) {
-    const bw = cell.bevel?.widthPx ?? 0
-    out.push(
-      el('rect', {
-        x: cell.x + bw,
-        y: cell.y + bw,
-        width: cell.w - 2 * bw,
-        height: cell.h - 2 * bw,
-        ...b.fillAttrs(b.fillPaint(cell.fill, cell.w, cell.h, { x: cell.x, y: cell.y })),
-      }),
-    )
+    if (cell.fill.kind !== 'solid')
+      out.push(
+        el('rect', {
+          ...cellFace(cell),
+          ...b.fillAttrs(b.fillPaint(cell.fill, cell.w, cell.h, { x: cell.x, y: cell.y })),
+        }),
+      )
     if (cell.bevel) out.push(bevelBands(b, cell, cell.bevel))
-    const line = (x1: number, y1: number, x2: number, y2: number, s: RenderStroke | undefined) =>
-      s ? el('line', { x1, y1, x2, y2, ...b.strokeAttrs(s) }) : ''
-    out.push(line(cell.x, cell.y, cell.x + cell.w, cell.y, cell.borders?.t))
-    out.push(line(cell.x, cell.y + cell.h, cell.x + cell.w, cell.y + cell.h, cell.borders?.b))
-    out.push(line(cell.x, cell.y, cell.x, cell.y + cell.h, cell.borders?.l))
-    out.push(line(cell.x + cell.w, cell.y, cell.x + cell.w, cell.y + cell.h, cell.borders?.r))
-    out.push(textBody(b, cell.text, false, cell.x, cell.y))
   }
+  for (const { stroke, ...at } of table.lines)
+    out.push(el('line', { ...at, ...b.strokeAttrs(stroke) }))
+  for (const cell of table.cells) out.push(textBody(b, cell.text, false, cell.x, cell.y))
   return out.join('')
 }
 
@@ -1296,56 +1248,27 @@ function emitChip(b: PageBuilder, chip: ChipRenderNode): string {
   )
 }
 
+/**
+ * A line with its arrowheads. The heads lie over the end of the line: in a colour one can see
+ * through that must not show, so they are drawn solid and let through together.
+ */
 function emitLine(b: PageBuilder, shape: ShapeRenderNode): string {
-  const line = shape.line!
-  const stroke = b.strokeAttrs(shape.stroke, { w: shape.box.w, h: shape.box.h })
-  const color = (stroke.stroke as string | undefined) ?? normalizeColor('#000000')
-  const sw = (stroke['stroke-width'] as number | undefined) ?? 1
-  const dash = stroke['stroke-dasharray']
-  const { headEnd, tailEnd, bezier, points } = line
-  const bounds = pointsBounds(points)
-  const filter = b.shadowFilter(shape.shadow, shape.glow, bounds)
-  const common = {
-    fill: 'none',
-    stroke: color,
-    'stroke-width': sw,
-    'stroke-dasharray': dash,
-    'stroke-linecap': 'round',
-    'stroke-linejoin': 'round',
-    filter,
-  }
-  const out: string[] = []
-  if (bezier && bezier.length) {
-    let d = `M${n(points[0] ?? 0)} ${n(points[1] ?? 0)}`
-    for (let i = 0; i + 5 < bezier.length; i += 6)
-      d += `C${n(bezier[i]!)} ${n(bezier[i + 1]!)} ${n(bezier[i + 2]!)} ${n(bezier[i + 3]!)} ${n(bezier[i + 4]!)} ${n(bezier[i + 5]!)}`
-    out.push(el('path', { d, ...common }))
-    if (headEnd) out.push(arrowHead(headEnd, points, true, color))
-    if (tailEnd) out.push(arrowHead(tailEnd, points, false, color))
-    return out.join('')
-  }
-  const customHead = headEnd && headEnd.type !== 'arrow' && headEnd.type !== 'triangle'
-  const customTail = tailEnd && tailEnd.type !== 'arrow' && tailEnd.type !== 'triangle'
-  const konvaArrow = (headEnd || tailEnd) && !customHead && !customTail
-  out.push(el('polyline', { points: points.map(n).join(' '), ...common }))
-  if (konvaArrow) {
-    const len = tailEnd
-      ? Math.max(tailEnd.lengthPx, 6)
-      : headEnd
-        ? Math.max(headEnd.lengthPx, 6)
-        : sw * 3.5
-    const wid = tailEnd
-      ? Math.max(tailEnd.widthPx, 5)
-      : headEnd
-        ? Math.max(headEnd.widthPx, 5)
-        : sw * 3
-    if (headEnd) out.push(konvaPointer(points, true, len, wid, color, sw))
-    if (tailEnd) out.push(konvaPointer(points, false, len, wid, color, sw))
-  } else {
-    if (customHead && headEnd) out.push(arrowHead(headEnd, points, true, color))
-    if (customTail && tailEnd) out.push(arrowHead(tailEnd, points, false, color))
-  }
-  return out.join('')
+  const { drawnLine, box } = shape
+  if (!drawnLine || !shape.stroke) return ''
+  const region = shape.line ? pointsBounds(shape.line.points) : { x: 0, y: 0, w: box.w, h: box.h }
+  const filter =
+    shape.fill.kind === 'none' ? b.shadowFilter(shape.shadow, shape.glow, region) : undefined
+  const stroke = b.strokeAttrs(shape.stroke, { w: box.w, h: box.h })
+  const line = { d: drawnLine.path, fill: 'none', ...stroke }
+  if (!drawnLine.heads) return el('path', { ...line, filter })
+  const { color, opacity } = shape.stroke.gradient
+    ? { color: stroke.stroke, opacity: undefined }
+    : splitAlpha(shape.stroke.color)
+  return el(
+    'g',
+    { opacity, filter },
+    el('path', { ...line, stroke: color }) + el('path', { d: drawnLine.heads, fill: color }),
+  )
 }
 
 function pointsBounds(points: number[]): Bounds {
@@ -1365,15 +1288,19 @@ function pointsBounds(points: number[]): Bounds {
 
 function emitShape(b: PageBuilder, shape: ShapeRenderNode, flip: FlipParity): string {
   const { box } = shape
-  if (shape.line) return emitLine(b, shape)
+  const line = emitLine(b, shape)
+  if (shape.line) return line
   if (shape.text?.txWarp && shape.text.lines.some((l) => l.runs.length))
     throw new Error('WordArt warp needs the raster fallback')
 
   const region = { x: 0, y: 0, w: box.w, h: box.h }
-  const fill = b.fillPaint(shape.fill, box.w, box.h)
+  const fill = b.fillPaint(shape.fill, box.w, box.h, undefined, gradientOutline(shape))
   const fillA = b.fillAttrs(fill)
-  const strokeA = b.strokeAttrs(shape.stroke, { w: box.w, h: box.h })
-  const filter = b.shadowFilter(shape.shadow, shape.glow, region)
+  const strokeA = b.strokeAttrs(outlineStroke(shape), { w: box.w, h: box.h })
+  const soft = shape.softEdgePx ?? 0
+  const cast = b.shadowFilter(shape.shadow, shape.glow, region)
+  // soft edges take the shadow with them: it is cast by what is left of the shape
+  const filter = soft ? undefined : cast
   const geom = shapeGeom(shape)
   const out: string[] = []
 
@@ -1400,46 +1327,30 @@ function emitShape(b: PageBuilder, shape: ShapeRenderNode, flip: FlipParity): st
         'stroke-linejoin': 'round',
       })
   } else if (shape.pathData || shape.fillPathData || shape.strokePathData) {
-    if (shape.fillPathData) geometry += el('path', { d: shape.fillPathData, ...fillA, filter })
-    if (shape.pathData)
+    const layers = fillLayers(shape)
+    const together = !line && !shape.strokePathData && !shape.fillPathData && layers.length === 1
+    for (const layer of layers) {
+      const paint =
+        layer.fill === shape.fill
+          ? fillA
+          : b.fillAttrs(b.fillPaint(layer.fill, box.w, box.h, undefined, gradientOutline(shape)))
       geometry += el('path', {
-        d: shape.pathData,
-        ...fillA,
-        ...strokeA,
-        'stroke-linejoin': strokeA['stroke-linejoin'] ?? 'round',
-        filter,
+        d: layer.path,
+        'fill-rule': 'evenodd',
+        ...paint,
+        ...(together ? strokeA : {}),
+        filter: layer.shadow ? filter : undefined,
       })
-    if (shape.strokePathData)
+    }
+    const outline = [shape.pathData, shape.strokePathData].filter(Boolean).join(' ')
+    if (line) geometry += line
+    else if (!together && outline && shape.stroke)
       geometry += el('path', {
-        d: shape.strokePathData,
+        d: outline,
         fill: 'none',
         ...strokeA,
-        'stroke-linejoin': strokeA['stroke-linejoin'] ?? 'round',
+        filter: layers.length ? undefined : filter,
       })
-  } else if (
-    !geom.polygonPoints &&
-    !geom.ellipse &&
-    shape.softEdgePx &&
-    shape.fill.kind === 'solid' &&
-    !shape.fillOverlay &&
-    box.w >= 1 &&
-    box.h >= 1
-  ) {
-    const feathered = featheredShapeCanvas(
-      shape.fill.color,
-      box.w,
-      box.h,
-      shape.softEdgePx,
-      geom.cornerRadiusPx ?? 0,
-      shape.stroke ? { color: shape.stroke.color, widthPx: shape.stroke.widthPx } : undefined,
-    )
-    geometry += b.image(feathered.canvas, {
-      x: -feathered.pad,
-      y: -feathered.pad,
-      width: box.w + 2 * feathered.pad,
-      height: box.h + 2 * feathered.pad,
-      filter,
-    })
   } else {
     geometry += outlineElement(geom, box.w, box.h, { ...fillA, ...strokeA, filter })
   }
@@ -1455,8 +1366,15 @@ function emitShape(b: PageBuilder, shape: ShapeRenderNode, flip: FlipParity): st
 
   let shadowUnder = ''
   let shadowOver = ''
-  if (isOverlayShadow(shape.shadow) && (!shape.extrusion || shape.extrusion.flat)) {
-    const ov = shapeShadowOverlay(shape.shadow, shadowGeom(shape), box.w, box.h)
+  const caster = overlayShadowCaster(shape)
+  if (isOverlayShadow(shape.shadow) && caster && (!shape.extrusion || shape.extrusion.flat)) {
+    const ov = shapeShadowOverlay(
+      shape.shadow,
+      shadowGeom(shape, !!caster.outlinePx),
+      box.w,
+      box.h,
+      caster.outlinePx,
+    )
     if (ov) {
       const img = overlayImage(b, ov)
       if (ov.under) shadowUnder = img
@@ -1464,17 +1382,18 @@ function emitShape(b: PageBuilder, shape: ShapeRenderNode, flip: FlipParity): st
     }
   }
 
-  out.push(shadowUnder, overlayUnder, geometry, overlayGeom, shadowOver)
+  if (soft && box.w >= 1 && box.h >= 1) {
+    const half = (shape.stroke?.widthPx ?? 0) / 2
+    const reach = { x: -half, y: -half, w: box.w + 2 * half, h: box.h + 2 * half }
+    const left = `<g filter="${b.softFilter(soft, reach)}">${overlayUnder}${geometry}${overlayGeom}</g>`
+    out.push(cast ? `<g filter="${cast}">${left}</g>` : left)
+  } else out.push(shadowUnder, overlayUnder, geometry, overlayGeom, shadowOver)
 
   const text = textBody(b, shape.text)
   if (text) {
-    // PowerPoint flips geometry only: counter-flip the text layer like NodeBody
-    const fh = !!box.flipH !== flip.h
-    const fv = !!box.flipV !== flip.v
-    if (fh || fv)
-      out.push(
-        `<g transform="translate(${n(fh ? box.w : 0)} ${n(fv ? box.h : 0)}) scale(${fh ? -1 : 1} ${fv ? -1 : 1})">${text}</g>`,
-      )
+    // The box transform mirrors everything; text is mirrored back like in NodeBody
+    if (isMirrored(box, flip.h !== flip.v))
+      out.push(`<g transform="translate(${n(box.w)} 0) scale(-1 1)">${text}</g>`)
     else out.push(text)
   }
   return out.join('')
@@ -1518,10 +1437,11 @@ function reflectionCopy(
 ): string {
   const { w, h } = node.box
   if (w < 1 || h < 1) return ''
-  const pad = Math.ceil(refl.blurPx) + 2
+  const { top, bottom, reach } = reflectedSpan(node)
+  const pad = Math.ceil(refl.blurPx + reach) + 2
   const gradId = b.id('rf')
   const maskId = b.id('rm')
-  // kept at the touching edge (local y = h), fully erased past the fade extent
+  // kept at the touching edge, fully erased past the fade extent
   b.def(
     el(
       'linearGradient',
@@ -1529,9 +1449,9 @@ function reflectionCopy(
         id: gradId,
         gradientUnits: 'userSpaceOnUse',
         x1: 0,
-        y1: h,
+        y1: bottom,
         x2: 0,
-        y2: h * (1 - Math.max(refl.endPos, 0.02)),
+        y2: bottom - (bottom - top) * Math.max(refl.endPos, 0.02),
       },
       el('stop', { offset: 0, 'stop-color': '#fff' }) +
         el('stop', { offset: 1, 'stop-color': '#000' }),
@@ -1557,10 +1477,12 @@ function reflectionCopy(
       }),
     ),
   )
-  const filter = refl.blurPx ? b.blurFilter(refl.blurPx, { x: 0, y: 0, w, h }) : undefined
+  const filter = refl.blurPx
+    ? b.blurFilter(refl.blurPx, { x: -reach, y: -reach, w: w + 2 * reach, h: h + 2 * reach })
+    : undefined
   const body = nodeBody(b, node, flip)
   return `<g${attrs({
-    transform: `translate(0 ${n(2 * h + refl.distPx)}) scale(1 -1)`,
+    transform: `translate(0 ${n(2 * bottom + refl.distPx)}) scale(1 -1)`,
     opacity: refl.startAlpha,
     mask: `url(#${maskId})`,
     filter,
@@ -1616,14 +1538,14 @@ export async function renderSlideToSvg(
   for (const node of slide.nodes) if (needsRaster(node)) await rasterize(node)
 
   const build = (): { b: PageBuilder; body: string; failed: RenderNode[] } => {
-    const b = new PageBuilder(images, rasters, opts.idPrefix ?? '')
+    const b = new PageBuilder(images, rasters, opts.idPrefix ?? '', opts.originals)
     const failed: RenderNode[] = []
     const bg = b.fillPaint(slide.background, slide.widthPx, slide.heightPx)
-    let body = el('rect', {
-      width: slide.widthPx,
-      height: slide.heightPx,
-      ...(bg ? b.fillAttrs(bg) : { fill: '#ffffff' }),
-    })
+    const page = { width: slide.widthPx, height: slide.heightPx }
+    // white paper under a background one can see through
+    const paper =
+      !bg || seeThrough(slide.background) ? el('rect', { ...page, fill: '#ffffff' }) : ''
+    let body = paper + (bg ? el('rect', { ...page, ...b.fillAttrs(bg) }) : '')
     for (const node of slide.nodes) {
       const r = rasters.get(node.id)
       if (r) {

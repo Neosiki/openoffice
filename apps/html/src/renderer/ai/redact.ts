@@ -119,6 +119,14 @@ function stringLiteralAt(
 }
 
 /**
+ * Whether a source holds a mark at all. False proves `collectWithheld` finds nothing; a mark
+ * it cannot place (no element, no literal after it) still counts here.
+ */
+export function mayWithhold(source: string): boolean {
+  return source.includes(MARK_ATTR) || source.includes('gx:redact:')
+}
+
+/**
  * Find every withheld region in a source file.
  *
  * The parse map is what makes this reliable: it gives each element's start-tag
@@ -128,16 +136,23 @@ function stringLiteralAt(
  * `<script>` body counts.
  */
 export function collectWithheld(source: string, map: ParseMap): WithheldSpan[] {
+  if (!mayWithhold(source)) return []
   const out: WithheldSpan[] = []
   const scriptInner: Array<[number, number]> = []
+  // Looked up once. Searching from each start tag for the next mark is a scan to that mark,
+  // and for every tag past the last one a scan to the end of the file: O(elements x length)
+  // as soon as the page carries a single mark.
+  const markOffsets = offsetsOf(source, MARK_ATTR)
 
   for (const e of map.elements) {
-    const startTag = source.slice(e.startTag[0], e.startTag[1])
-
     if (e.tag === 'script') scriptInner.push([e.inner[0], e.inner[1]])
+    const start = e.startTag[0]
+    const end = e.startTag[1]
+    if (!hasOffsetIn(markOffsets, start, end)) continue
+    const startTag = source.slice(start, end)
 
     // data-gx-redact="label" → this element's content
-    const own = attrValueRange(startTag, e.startTag[0], MARK_ATTR)
+    const own = attrValueRange(startTag, start, MARK_ATTR)
     if (own) {
       out.push({
         rawFrom: e.inner[0],
@@ -154,8 +169,8 @@ export function collectWithheld(source: string, map: ParseMap): WithheldSpan[] {
       if (!name.startsWith(MARK_ATTR_PREFIX)) continue
       const target = name.slice(MARK_ATTR_PREFIX.length)
       if (!target) continue
-      const mark = attrValueRange(startTag, e.startTag[0], name)
-      const range = attrValueRange(startTag, e.startTag[0], target)
+      const mark = attrValueRange(startTag, start, name)
+      const range = attrValueRange(startTag, start, target)
       if (!range || range[0] === range[1]) continue
       out.push({
         rawFrom: range[0],
@@ -167,23 +182,46 @@ export function collectWithheld(source: string, map: ParseMap): WithheldSpan[] {
     }
   }
 
-  // /*gx:redact:label*/ inside a real <script> → the string literal after it
-  SCRIPT_MARK_RE.lastIndex = 0
-  for (let m = SCRIPT_MARK_RE.exec(source); m; m = SCRIPT_MARK_RE.exec(source)) {
-    const inScript = scriptInner.some(([a, b]) => m!.index >= a && m!.index < b)
-    if (!inScript) continue
-    const lit = stringLiteralAt(source, m.index + m[0].length)
-    if (!lit) continue
-    out.push({
-      rawFrom: lit.innerFrom,
-      rawTo: lit.innerTo,
-      label: m[1] ?? '',
-      kind: 'literal',
-      where: 'a <script> value',
-    })
+  if (source.includes('/*gx:redact:')) {
+    // /*gx:redact:label*/ inside a real <script> → the string literal after it
+    SCRIPT_MARK_RE.lastIndex = 0
+    for (let m = SCRIPT_MARK_RE.exec(source); m; m = SCRIPT_MARK_RE.exec(source)) {
+      const inScript = scriptInner.some(([a, b]) => m!.index >= a && m!.index < b)
+      if (!inScript) continue
+      const lit = stringLiteralAt(source, m.index + m[0].length)
+      if (!lit) continue
+      out.push({
+        rawFrom: lit.innerFrom,
+        rawTo: lit.innerTo,
+        label: m[1] ?? '',
+        kind: 'literal',
+        where: 'a <script> value',
+      })
+    }
   }
 
   return dedupeSpans(out)
+}
+
+/** every offset `needle` occurs at, ascending */
+function offsetsOf(source: string, needle: string): number[] {
+  const offsets: number[] = []
+  for (let at = source.indexOf(needle); at >= 0; at = source.indexOf(needle, at + needle.length)) {
+    offsets.push(at)
+  }
+  return offsets
+}
+
+/** whether an ascending offset list has an entry in [from, to) */
+function hasOffsetIn(offsets: readonly number[], from: number, to: number): boolean {
+  let lo = 0
+  let hi = offsets.length
+  while (lo < hi) {
+    const mid = (lo + hi) >> 1
+    if (offsets[mid]! < from) lo = mid + 1
+    else hi = mid
+  }
+  return lo < offsets.length && offsets[lo]! < to
 }
 
 /** every attribute name in a start tag, in order */
@@ -232,6 +270,12 @@ export class RedactionProjection {
 
   constructor(raw: string, spans: readonly WithheldSpan[]) {
     this.raw = raw
+    if (spans.length === 0) {
+      this.spans = []
+      this.view = raw
+      this.drift = []
+      return
+    }
     this.spans = [...spans].sort((a, b) => a.rawFrom - b.rawFrom)
     const parts: string[] = []
     const drift: number[] = []

@@ -83,12 +83,14 @@ function lastTextRun(runs: InlineRun[]): TextRun | undefined {
  * page or column: there the IR never judged hyphenation, so the text rule
  * (Latin letter + hyphen, lowercase continuation) applies on top of the
  * IR's own `endsWithHyphen`. A hyphen before a capitalized continuation
- * stays and the halves join without a space ("x-" + "Ray").
+ * stays and the halves join without a space ("x-" + "Ray"). `wordSeams` are the seams
+ * within a Korean word; other lines say so themselves (`continuesWord`).
  */
 export function linesToRuns(
   lines: Line[],
   ctx: RunContext,
   seams: ReadonlySet<number> = new Set(),
+  wordSeams: ReadonlySet<number> = new Set(),
 ): InlineRun[] {
   const runs: InlineRun[] = []
   for (const [i, line] of lines.entries()) {
@@ -121,7 +123,8 @@ export function linesToRuns(
         !isNoSpaceScript(nextHead.script) &&
         !/\s$/.test(last.text)
       ) {
-        last.text += ' '
+        if (line.continuesWord || wordSeams.has(i)) (last.wordWraps ??= []).push(last.text.length)
+        else last.text += ' '
       }
     }
     for (const span of line.spans) {
@@ -143,7 +146,12 @@ export function linesToRuns(
 export function trimRuns(runs: InlineRun[]): InlineRun[] {
   const out = runs.filter((r) => r.kind !== 'text' || r.text !== '')
   const first = out.find((r) => r.kind === 'text')
-  if (first && first === out[0]) first.text = first.text.replace(/^\s+/, '')
+  if (first && first === out[0]) {
+    const text = first.text.replace(/^\s+/, '')
+    const gone = first.text.length - text.length
+    first.text = text
+    if (first.wordWraps && gone > 0) first.wordWraps = first.wordWraps.map((at) => at - gone)
+  }
   const last = out[out.length - 1]
   if (last?.kind === 'text') last.text = last.text.replace(/\s+$/, '')
   return out.filter((r) => r.kind !== 'text' || r.text !== '')

@@ -537,6 +537,7 @@ export function InsightsCard(props: InsightsCardProps): ReactElement {
         kind={phase.blocked.kind}
         provider={phase.blocked.provider}
         resetsAt={phase.blocked.resetsAt}
+        freeCode={phase.blocked.freeCode}
         message={phase.message}
         settings={settings ?? {}}
         // no switch to another connection from here: the overview is pressed again

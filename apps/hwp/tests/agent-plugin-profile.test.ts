@@ -75,6 +75,8 @@ describe('documentProfile', () => {
     expect(table).toMatchObject({ rows: 2, cols: 2, nested: false })
     expect(table.cells).toHaveLength(4)
     expect(table.cells?.[0]).toMatchObject({ row: 0, col: 0 })
+    // the text of each cell, for the checks that add up the figures of a table
+    expect(table.cells?.map((cell) => cell.text)).toEqual(['구분', '내용', '대상', '업체'])
     // the title line above the table, not the empty paragraph the table sits in
     expect(table.titleAbove).toBe('둘째 문단입니다.')
   })

@@ -343,6 +343,29 @@ describe('structural ops', () => {
 })
 
 describe('preview instrumentation', () => {
+  it.each([
+    ['inline script', "<script>const page = '<body>hello</body></html>'</script>"],
+    ['JSON data', '<script type="application/json">{"page":"</body>"}</script>'],
+    ['comment', '<!-- </body> -->'],
+    ['attribute', '<p title="</body>">hello</p>'],
+  ])('keeps a literal body close in %s intact', async (_, content) => {
+    const { instrumentForPreview } = await import('../src/renderer/preview/instrument')
+    const src = `<html><body>${content}<p>end</p></BODY ></html>`
+    const out = instrumentForPreview(src, buildParseMap(src, 1), 'inspect()')
+    expect(out.replace(/ data-gx-sid="\d+"/g, '')).toBe(
+      `<html><body>${content}<p>end</p><script data-gx-inspector>inspect()</script></BODY ></html>`,
+    )
+  })
+
+  it('appends the inspector after a script in a fragment with no body tag', async () => {
+    const { instrumentForPreview } = await import('../src/renderer/preview/instrument')
+    const src = '<script>const html = "</body>"</script>'
+    const out = instrumentForPreview(src, buildParseMap(src, 1), 'inspect()')
+    expect(out).toContain(
+      'const html = "</body>"</script><script data-gx-inspector>inspect()</script>',
+    )
+  })
+
   it('adds data-gx-sid to every mapped start tag and appends the inspector before </body>', async () => {
     const { instrumentForPreview } = await import('../src/renderer/preview/instrument')
     const src = '<html><body><p class="a">x</p><img src="i.png"/><br></body></html>'

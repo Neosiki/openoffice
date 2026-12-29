@@ -7,6 +7,7 @@ import type { Rect } from '../geometry'
 import { median, rectArea, rectUnion, verticalOverlapRatio } from '../geometry'
 import type { PdfChar } from '../ir'
 import { isCombiningMark } from '../script'
+import { joinRtlPieces } from './rtlBase'
 
 export interface RawLine {
   /** visible chars in order (whitespace kept for the word layer) */
@@ -180,5 +181,5 @@ export function groupIntoLines(chars: readonly PdfChar[]): RawLine[] {
     }
   }
   flush()
-  return restoreAuthoredHyphens(lines)
+  return joinRtlPieces(restoreAuthoredHyphens(lines))
 }

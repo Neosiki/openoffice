@@ -2,6 +2,8 @@
 
 Sheets adalah editor spreadsheet; perhitungan dijalankan di proses mesin Rust tersendiri (kalau proses itu tumbang, aplikasi tidak ikut tumbang). Membuka dan menyimpan file .xlsx; .csv dan .tsv terbuka sebagai tabel.
 
+**Tinjau → Kata sandi untuk membuka** (`.xlsx`, `.xlsm`). Perubahan berlaku saat disimpan. Salinan yang sudah disimpan memakai kata sandi yang sama.
+
 ## Antarmuka
 
 - **Pita**: delapan tab, dibahas satu per satu di bawah.

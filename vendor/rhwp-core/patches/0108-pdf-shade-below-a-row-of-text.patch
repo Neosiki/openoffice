@@ -1,0 +1,80 @@
+From: pblsketch <239486537+pblsketch@users.noreply.github.com>
+Subject: [PATCH] fix(pdf): do not count the empty strip under a baseline as hidden text (0108)
+
+v0.9.3 moved a run's box down by 0.1em. The empty strip below the text of a row
+then reached into the shade of the next row, which Hancom paints later, and the
+table was held back as interleaved paint.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
+ src/parser/pdf/table_paint.rs        | 21 ++++++++++++++++++++-
+ tests/cases/pdf_hancom_table_text.rs | 20 ++++++++++++++++++++
+ 2 files changed, 40 insertions(+), 1 deletion(-)
+
+diff --git a/src/parser/pdf/table_paint.rs b/src/parser/pdf/table_paint.rs
+index 90f666cdce45861420c68f0ee63e0597592e0a60..592c34076be52604bd243e01e21a24b4b295e4f7 100644
+--- a/src/parser/pdf/table_paint.rs
++++ b/src/parser/pdf/table_paint.rs
+@@ -177,6 +177,25 @@ fn source_frame(c: &Control) -> Option<Frame> {
+         bottom: y + c.height as i64,
+     })
+ }
++/// The part of a positioned text run that a later fill can hide. The box of a
++/// run reaches 0.15em below its baseline, and the shade of the next row, which
++/// Hancom paints after this row's text, starts inside that empty strip.
++fn ink_frame(c: &Control) -> Option<Frame> {
++    let mut frame = source_frame(c)?;
++    let Control::Shape(shape) = c else {
++        return Some(frame);
++    };
++    let line = shape
++        .drawing()
++        .and_then(|d| d.text_box.as_ref())
++        .and_then(|text_box| text_box.paragraphs.first())
++        .and_then(|paragraph| paragraph.line_segs.first());
++    if let Some(line) = line {
++        let ink = i64::from(line.baseline_distance) + i64::from(line.line_height) / 20;
++        frame.bottom = frame.bottom.min(frame.y + ink);
++    }
++    Some(frame)
++}
+ fn owns_axis(at: i64, start: i64, end: i64, outer_start: i64, outer_end: i64) -> bool {
+     (at >= start || (start == outer_start && at >= start - 50))
+         && (at < end || (end == outer_end && at <= end + 50))
+@@ -985,7 +1004,7 @@ pub(super) fn partition(
+                             if text_or_image
+                                 && common(c)
+                                     .is_some_and(|c| c.z_order < common(original).unwrap().z_order)
+-                                && source_frame(c)
++                                && ink_frame(c)
+                                     .is_some_and(|f| intersection(f, piece, None).is_some())
+                             {
+                                 return Err(
+diff --git a/tests/cases/pdf_hancom_table_text.rs b/tests/cases/pdf_hancom_table_text.rs
+index acdb7b9c4ad93b5dda790de5f929721af98eafa2..2372ac9dca64739e65b9da70061b16fe6230e4a7 100644
+--- a/tests/cases/pdf_hancom_table_text.rs
++++ b/tests/cases/pdf_hancom_table_text.rs
+@@ -309,3 +309,23 @@ fn a_held_back_table_never_joins_text_of_two_cells() {
+     boxes.sort();
+     assert_eq!(boxes, ["AB CD", "EF GH", "MMMMMMMM"]);
+ }
++
++/// Hancom paints a row's shade after the text of the row above. The empty
++/// strip under that text's baseline may reach into the shade.
++#[test]
++fn a_shade_under_the_row_above_does_not_hide_its_text() {
++    let above = show(60., 201., 10., "HEAD");
++    let below = show(60., 170., 10., "LOWER") + &show(160., 170., 10., "LAST");
++    let shade = |bottom: f32, height: f32| {
++        import(&format!(
++            "{above}{}0.9 g 50 {bottom} 100 {height} re f 0 g {below}{GRID}",
++            show(160., 220., 10., "UPPER")
++        ))
++    };
++    let core = shade(150., 50.);
++    let found = tables(&core);
++    assert_eq!(found.len(), 1);
++    assert_eq!(cell_texts(found[0]), ["HEAD", "UPPER", "LOWER", "LAST"]);
++    // A shade over the word itself hides it, and lifting the word would show it.
++    assert!(tables(&shade(200., 50.)).is_empty());
++}

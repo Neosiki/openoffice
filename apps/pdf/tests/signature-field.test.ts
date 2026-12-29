@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { signatureDrawingForField } from '../src/renderer/signature-field'
+import { signatureDrawingAt, signatureDrawingForField } from '../src/renderer/signature-field'
 import type { FormWidget } from '../src/renderer/form-catalog'
 
 const target = {
@@ -83,5 +83,43 @@ describe('signatureDrawingForField', () => {
       expect(path.length % 2).toBe(0)
       expect(path.every((n) => Number.isFinite(n))).toBe(true)
     }
+  })
+})
+
+describe('signatureDrawingAt', () => {
+  const geom = { pw: 600, ph: 800, rot: 0 }
+  const at = { pageIndex: 2, vx: 300, vy: 400, k: 2 }
+
+  it('marks a hand signature so the eraser leaves it alone', () => {
+    const drawing = signatureDrawingAt(
+      { kind: 'ink', paths: [[0, 0, 50, 20]], width: 50, height: 20 },
+      at,
+      geom,
+      [0, 0, 1],
+    )
+    expect(drawing).toEqual({
+      kind: 'ink',
+      pageIndex: 2,
+      color: [0, 0, 1],
+      width: 1.6,
+      paths: [[250, 420, 350, 380]],
+      signature: true,
+    })
+  })
+
+  it('keeps an image signature on the page', () => {
+    expect(
+      signatureDrawingAt(
+        { kind: 'image', image: 'data:image/png;base64,AA', width: 50, height: 20 },
+        { ...at, vx: 0, vy: 0 },
+        geom,
+        [0, 0, 1],
+      ),
+    ).toEqual({
+      kind: 'image',
+      pageIndex: 2,
+      image: 'data:image/png;base64,AA',
+      rect: [0, 760, 100, 800],
+    })
   })
 })

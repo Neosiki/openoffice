@@ -284,9 +284,15 @@ describe('the skills gateway for the agent window', () => {
 
   it('lets the agent window make only the install-preview calls', () => {
     expect([...AGENT_WINDOW_MANAGE_CHANNELS].sort()).toEqual(
-      [C.importGitHub, C.cancelImport, C.install].sort(),
+      [C.importGitHub, C.readImport, C.readImportFile, C.cancelImport, C.install].sort(),
     )
-    for (const channel of [C.importGitHub, C.cancelImport, C.install]) {
+    for (const channel of [
+      C.importGitHub,
+      C.readImport,
+      C.readImportFile,
+      C.cancelImport,
+      C.install,
+    ]) {
       expect(gate('agent', channel)).toBe(true)
     }
     for (const channel of [
@@ -444,6 +450,20 @@ describe('template candidates', () => {
     expect(selected).toBeUndefined()
   })
 
+  it('take a suggestion in a project folder whose name starts with ".."', async () => {
+    const project = temp()
+    mkdirSync(join(project, '..x'))
+    writeFileSync(join(project, '..x', 'form.docx'), 'x')
+    const { candidates, selected } = await agentTemplateCandidates({
+      projectRoot: project,
+      tabs: [],
+      suggested: join('..x', 'form.docx'),
+      projectFiles: [],
+    })
+    expect(candidates.map((c) => c.path)).toEqual([join(project, '..x', 'form.docx')])
+    expect(selected).toBe(candidates[0]?.id)
+  })
+
   it('take a suggestion through a link leading out of the project folder as no choice', async () => {
     const project = temp()
     const outside = temp()
@@ -553,6 +573,13 @@ describe('reading a candidate in main', () => {
         ok: false,
         reason: 'unreadable',
       })
+      // a folder in it whose name only starts with ".." is in it too
+      mkdirSync(join(dir, '..x'))
+      writeFileSync(join(dir, '..x', 'form.docx'), 'secret')
+      expect(await readTemplateCandidate(join(dir, '..x', 'form.docx'), guard), dir).toEqual({
+        ok: false,
+        reason: 'unreadable',
+      })
     }
     const docs = join(home, 'Documents')
     mkdirSync(docs)
@@ -613,7 +640,33 @@ describe('saving a candidate as it is', () => {
   it('is not known for a PDF open in a tab (its pending marks are the editor’s)', async () => {
     expect(await templateRedactionOf('a.pdf', bytes('%PDF'), true)).toBe('unknown')
     expect(await templateRedactionOf('a.pdf', bytes('%PDF'), false)).toBe('none')
-    expect(await templateRedactionOf('a.docx', bytes('x'), true)).toBe('none')
+  })
+
+  it('is blocked by the Word, workbook and Hangul marks, and for such a file that cannot be read', async () => {
+    const word = new JSZip()
+    word.file(
+      'word/document.xml',
+      '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>' +
+        '<w:p><w:r><w:rPr><go:redact w:label="x"/></w:rPr><w:t>y</w:t></w:r></w:p></w:body></w:document>',
+    )
+    const markedWord = await word.generateAsync({ type: 'uint8array' })
+    expect(await templateRedactionOf('a.docx', markedWord, false)).toBe('redacted')
+    const sheet = new JSZip()
+    sheet.file(
+      'xl/workbook.xml',
+      '<workbook><definedNames><definedName name="IeumHide_x">S!$A:$A</definedName></definedNames></workbook>',
+    )
+    const markedSheet = await sheet.generateAsync({ type: 'uint8array' })
+    expect(await templateRedactionOf('a.xlsx', markedSheet, false)).toBe('redacted')
+    const plain = new JSZip()
+    plain.file('word/document.xml', '<w:document><w:body/></w:document>')
+    plain.file('xl/workbook.xml', '<workbook/>')
+    const clean = await plain.generateAsync({ type: 'uint8array' })
+    expect(await templateRedactionOf('a.docx', clean, false)).toBe('none')
+    expect(await templateRedactionOf('a.xlsx', clean, false)).toBe('none')
+    for (const name of ['a.docx', 'a.xlsx', 'a.xlsm', 'a.hwp', 'a.hwpx']) {
+      expect(await templateRedactionOf(name, bytes('x'), true), name).toBe('unknown')
+    }
   })
 })
 
@@ -643,5 +696,33 @@ describe('the one-time notice and the next-session line', () => {
       { kind: 'skill-card', key: 'k' },
       { kind: 'skill-install', key: 'j' },
     ])
+  })
+})
+
+describe('where a changed skill is used, on the agent window card', () => {
+  it('starts the card at where the skill is used now', () => {
+    const made = agentSkillProposalOf(
+      {
+        title: 'T',
+        name: '',
+        description: 'D',
+        body: 'B',
+        wantsTemplate: false,
+        targetId: 'app:deck',
+        suggestedTemplatePath: '',
+      },
+      [
+        {
+          id: 'app:deck',
+          source: 'app',
+          name: 'deck',
+          title: 'D',
+          owned: true,
+          editors: ['slides'],
+        },
+      ],
+      'k',
+    )
+    expect(made.ok && made.proposal.target?.editors).toEqual(['slides'])
   })
 })

@@ -325,6 +325,7 @@ export async function epubTranslate(
       ctx.log(`translate ${e.done}/${e.total} blocks`)
     },
   })
+  const outputs: string[] = []
   const finished = handle.result.then((summary) =>
     finish({
       summary,
@@ -335,6 +336,7 @@ export async function epubTranslate(
       bytes,
       chapters,
       targets,
+      outputs,
       partial,
       force,
       ctx,
@@ -343,7 +345,7 @@ export async function epubTranslate(
   )
 
   if (ctx.background) {
-    trackBackgroundJob({ handle, finished })
+    trackBackgroundJob({ handle, finished, documentHash: docHash, outputs })
     // the result is read from epub_status; an error here is already in the job record
     finished.catch(() => undefined)
     return {
@@ -360,6 +362,7 @@ export async function epubTranslate(
 }
 
 interface FinishInput {
+  outputs: string[]
   summary: JobSummary<Batch>
   store: ResultStore
   docHash: string
@@ -377,7 +380,7 @@ interface FinishInput {
 
 /** Write the result books (complete, or stopped with --partial) and the job record that names them. */
 async function finish(o: FinishInput): Promise<CommandResult> {
-  const { summary, store, docHash, lang, ctx } = o
+  const { summary, store, docHash, lang, ctx, outputs } = o
   const stopped = summary.state === 'stopped'
   const record: JobRecordInput = {
     kind: 'translate',
@@ -397,7 +400,6 @@ async function finish(o: FinishInput): Promise<CommandResult> {
 
   const stored = await store.readTranslation(docHash, lang)
   const results = stored?.blocks ?? new Map()
-  const outputs: string[] = []
   let report: EpubTranslationReport | null = null
   try {
     for (const [kind, target] of o.targets) {

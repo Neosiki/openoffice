@@ -17,6 +17,8 @@ export interface ReorderGateInput {
   readonly isAddedSheet: boolean
   readonly cellCounts: WorkbookCellCounts
   readonly rangeCells: number
+  /** One entry in the journal whatever the size of the range (wide-edits.ts). */
+  readonly asOneChange: boolean
   readonly rangeHasStreamedFormulas: () => boolean
 }
 
@@ -41,7 +43,7 @@ export function fullLoadGate(
 export function reorderGate(input: ReorderGateInput): ReorderGateVerdict {
   if (input.isAddedSheet) return 'allow'
   if (!input.preloadComplete) return fullLoadGate(input)
-  if (input.rangeCells > REORDER_JOURNAL_MAX_CELLS) return 'rangeTooLarge'
+  if (!input.asOneChange && input.rangeCells > REORDER_JOURNAL_MAX_CELLS) return 'rangeTooLarge'
   if (!input.formulaMode && input.rangeHasStreamedFormulas()) return 'valueModeFormulas'
   return 'allow'
 }

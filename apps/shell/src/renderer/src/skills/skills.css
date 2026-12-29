@@ -13,13 +13,18 @@
 .skl-input {
   box-sizing: border-box;
   width: 100%;
-  padding: 6px 10px;
-  border: 1px solid var(--border-subtle);
+  padding: 6px 12px;
+  border: 1px solid var(--border-strong);
   border-radius: 6px;
   font: inherit;
   font-size: 13px;
   color: var(--text-primary);
   background: var(--surface);
+}
+
+/* the browser default placeholder grey fell to 3.6:1 on the dark surface */
+.skl-input::placeholder {
+  color: var(--text-tertiary);
 }
 
 .skl-input:focus-visible {
@@ -57,7 +62,10 @@
   word-break: break-all;
 }
 
-.skl-error {
+/* `.set-field-desc` (settings.css) has the same weight and comes later in the
+   bundle: name it here too, or a reason under a field shows in the hint's grey */
+.skl-error,
+.set-field-desc.skl-error {
   color: var(--danger);
 }
 
@@ -85,7 +93,7 @@
   display: flex;
   align-items: center;
   gap: 16px;
-  padding: 10px 0;
+  padding: 8px 0;
 }
 
 .skl-row.dimmed .skl-row-text {
@@ -97,7 +105,7 @@
   min-width: 0;
   display: flex;
   flex-direction: column;
-  gap: 3px;
+  gap: 4px;
 }
 
 .skl-row-head {
@@ -115,7 +123,7 @@
 
 .skl-source {
   font-size: 12px;
-  color: var(--text-tertiary);
+  color: var(--text-secondary);
 }
 
 .skl-row-desc {
@@ -136,7 +144,7 @@
 }
 
 .skl-badge {
-  padding: 1px 7px;
+  padding: 2px 8px;
   border: 1px solid var(--border-subtle);
   border-radius: 10px;
   font-size: 11px;
@@ -144,15 +152,37 @@
 }
 
 .skl-meta {
-  font-size: 11px;
-  color: var(--text-tertiary);
+  font-size: 12px;
+  color: var(--text-secondary);
 }
 
 .skl-row-controls {
   flex-shrink: 0;
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
+}
+
+.skl-row-craft {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 4px;
+}
+
+.skl-craft-badge {
+  padding: 2px 6px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-6);
+  background: var(--surface-subtle);
+  font-size: 11px;
+  color: var(--text-secondary);
+}
+
+.skl-row-example {
+  margin-top: 4px;
+  font-size: 12px;
+  color: var(--text-tertiary);
 }
 
 .skl-invoke {
@@ -160,6 +190,11 @@
   padding: 2px;
   border-radius: 8px;
   background: var(--bg-hover);
+}
+
+/* a skill that is off keeps its choice, shown as not in effect */
+.skl-invoke.off {
+  opacity: 0.55;
 }
 
 .skl-invoke-option {
@@ -178,7 +213,7 @@
 .skl-invoke-option.active {
   background: var(--surface);
   color: var(--text-primary);
-  box-shadow: var(--shadow-menu);
+  box-shadow: var(--shadow-pill);
 }
 
 .skl-menu-wrap {
@@ -210,10 +245,9 @@
   width: 28px;
 }
 
+/* placed by MenuButton: under its button, above it near the bottom of the window */
 .skl-menu {
-  position: absolute;
-  top: calc(100% + 4px);
-  right: 0;
+  position: fixed;
   z-index: 5;
   display: flex;
   flex-direction: column;
@@ -226,7 +260,7 @@
 }
 
 .skl-menu-item {
-  padding: 6px 10px;
+  padding: 6px 12px;
   border: none;
   border-radius: 6px;
   background: none;
@@ -249,10 +283,27 @@
   align-items: center;
   justify-content: space-between;
   gap: 16px;
-  margin: 0 0 10px;
-  padding: 10px 12px;
+  margin: 0 0 8px;
+  padding: 8px 12px;
   border-radius: 8px;
   background: var(--bg-hover);
+}
+
+.skl-confirm-text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.skl-confirm-option {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--text-primary);
+  cursor: pointer;
 }
 
 .skl-confirm-actions {
@@ -298,8 +349,8 @@
 
 .skl-dialog-title {
   margin: 0;
-  padding: 18px 22px 10px;
-  font-size: 16px;
+  padding: 16px 24px 8px;
+  font-size: 17px;
   font-weight: 600;
 }
 
@@ -309,7 +360,7 @@
   display: flex;
   flex-direction: column;
   gap: 12px;
-  padding: 4px 22px 12px;
+  padding: 4px 24px 12px;
   overflow-y: auto;
 }
 
@@ -321,8 +372,60 @@
   display: flex;
   justify-content: flex-end;
   gap: 8px;
-  padding: 12px 22px 18px;
+  padding: 12px 24px 16px;
   border-top: 1px solid var(--border-subtle);
+}
+
+/* a note beside the footer buttons, pushed to the start of the row */
+.skl-footer-note {
+  margin-inline-end: auto;
+  align-self: center;
+}
+
+/* the editor's "discard what you typed?" question takes the footer */
+.skl-discard {
+  flex: 1;
+  margin: 0;
+}
+
+.skl-read {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+}
+
+/* over .set-link's inherited font, which would follow the dialog's text size */
+.skl-read .skl-read-toggle {
+  font-size: 12px;
+}
+
+.skl-read-box,
+.skl-read-file {
+  align-self: stretch;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.skl-read-text {
+  max-height: 240px;
+  margin: 0;
+  padding: 8px 12px;
+  border: 1px solid var(--border-subtle);
+  border-radius: 8px;
+  background: var(--bg-hover);
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--text-primary);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  overflow-y: auto;
+}
+
+.skl-read-more {
+  margin: 0;
 }
 
 .skl-editor-heading {
@@ -344,6 +447,22 @@
   font-size: 12px;
   font-weight: 600;
   color: var(--text-secondary);
+}
+
+/* the where-used chooser sits among these fields and takes their sizes */
+.skl-dialog .ai-skill-editors legend {
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.skl-dialog .ai-skill-editors label {
+  font-size: 13px;
+}
+
+.skl-dialog .ai-skill-editors-hint,
+.skl-dialog .ai-skill-editors-bulk button {
+  font-size: 12px;
+  line-height: 1.45;
 }
 
 .skl-dialog .set-adv-toggle {
@@ -379,7 +498,108 @@
 .skl-change {
   flex-shrink: 0;
   font-size: 11px;
-  color: var(--text-tertiary);
+  color: var(--text-secondary);
+}
+
+.skl-versions {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.skl-version {
+  padding: 6px 0;
+  border-top: 1px solid var(--border-subtle);
+}
+
+.skl-version-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-size: 12px;
+}
+
+.skl-version-when {
+  color: var(--text-primary);
+  font-variant-numeric: tabular-nums;
+}
+
+.skl-version-why {
+  flex: 1;
+  min-width: 0;
+  color: var(--text-secondary);
+}
+
+.skl-version-size {
+  flex-shrink: 0;
+}
+
+.skl-version-detail {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 8px 0 4px;
+}
+
+.skl-version-file {
+  font-size: 12px;
+}
+
+.skl-diff {
+  max-height: 260px;
+  padding: 6px 0;
+  border: 1px solid var(--border-subtle);
+  border-radius: 8px;
+  background: var(--surface-subtle);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 12px;
+  line-height: 1.5;
+  overflow-y: auto;
+}
+
+.skl-diff-line {
+  display: flex;
+  gap: 6px;
+  padding: 0 8px;
+  color: var(--text-primary);
+}
+
+.skl-diff-line[data-kind='added'] {
+  background: var(--success-bg);
+}
+
+.skl-diff-line[data-kind='removed'] {
+  background: var(--danger-bg);
+}
+
+.skl-diff-line[data-kind='gap'] {
+  color: var(--text-secondary);
+}
+
+.skl-diff-mark {
+  flex-shrink: 0;
+  width: 1ch;
+  user-select: none;
+}
+
+.skl-diff-text {
+  min-width: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.skl-version-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.skl-version-actions .set-field-desc {
+  flex: 1;
+  min-width: 0;
 }
 
 .skl-files-actions {
@@ -402,8 +622,8 @@
 .skl-candidate {
   display: flex;
   align-items: flex-start;
-  gap: 10px;
-  padding: 10px 12px;
+  gap: 8px;
+  padding: 8px 12px;
   border: 1px solid var(--border-subtle);
   border-radius: 8px;
 }
@@ -414,7 +634,7 @@
 
 .skl-check {
   flex-shrink: 0;
-  margin-top: 3px;
+  margin-top: 2px;
   accent-color: var(--color-btn-primary);
 }
 
@@ -437,11 +657,45 @@
 .skl-urls ul {
   margin: 2px 0 0;
   padding-inline-start: 16px;
-  font-size: 11px;
+  font-size: 12px;
   color: var(--text-secondary);
 }
 
 .skl-urls code {
+  word-break: break-all;
+}
+
+.skl-line-warnings {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-top: 6px;
+  padding: 8px 12px;
+  border: 1px solid var(--danger-border);
+  border-radius: 8px;
+  background: var(--danger-bg);
+}
+
+.skl-line-warnings-title {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.skl-line-warnings ul {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0;
+  padding-inline-start: 16px;
+  font-size: 12px;
+  color: var(--text);
+}
+
+.skl-line-warnings code {
+  display: block;
+  font-size: 11px;
+  color: var(--text-secondary);
   word-break: break-all;
 }
 
@@ -453,6 +707,10 @@
   margin-top: 4px;
 }
 
+.skl-collision-note {
+  flex-basis: 100%;
+}
+
 .skl-choice.active {
   background: var(--color-btn-primary);
   color: var(--color-btn-primary-text);
@@ -461,7 +719,7 @@
 .skl-preview-warning,
 .skl-warning {
   margin: 0;
-  padding: 10px 12px;
+  padding: 8px 12px;
   border: 1px solid var(--danger-border);
   border-radius: 8px;
   background: var(--danger-bg);

@@ -99,6 +99,20 @@ const insert = (op: 'addElement' | 'addSmartArt'): AgentToolCall => ({
   },
 })
 
+describe('a connection the generation pipeline cannot run on (decision 0192)', () => {
+  it('hides the pipeline and lets the model build on a blank deck', async () => {
+    const access = { ...mkAccess([blankDeck]), modelWritesSlides: () => true }
+    const skill = createSlidesSkill(access)
+    const names = skill.tools.map((tool) => tool.name)
+    for (const name of ['plan_deck', 'generate_deck', 'regenerate_slide'])
+      expect(names).not.toContain(name)
+    expect(names).toContain('apply_ops')
+    expect(skill.systemPrompt).toContain('use design_deck and write_slides instead')
+    const result = await skill.executeTool(insert('addElement'))
+    expect(result.output).not.toContain('Use the generation pipeline instead')
+  })
+})
+
 beforeEach(() => {
   ;(window as any).slidesApi = {
     applyTxn: vi.fn(async () => ({

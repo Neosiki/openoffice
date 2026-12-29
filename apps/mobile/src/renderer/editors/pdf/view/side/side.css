@@ -1,0 +1,47 @@
+/* The document and its reference pane beside each other (wide windows). */
+.m-pdf-panes {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+}
+
+.m-pdf-panes > * {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+.m-pdf-side {
+  display: flex;
+  flex-direction: column;
+  border-inline-start: 1px solid var(--border);
+}
+
+.m-pdf-side-head {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: var(--m-space-2);
+  padding-inline: var(--m-space-4) var(--m-space-2);
+  border-bottom: 1px solid var(--border);
+  background: var(--surface);
+}
+
+.m-pdf-side-title {
+  margin: 0;
+  font-size: var(--m-text-body-s);
+  font-weight: 600;
+}
+
+.m-pdf-side-page {
+  flex: 1;
+  color: var(--text-secondary);
+  font-size: var(--m-text-body-s);
+  font-variant-numeric: tabular-nums;
+}
+
+.m-pdf-side-marks {
+  position: absolute;
+  left: 0;
+  top: 0;
+  pointer-events: none;
+}

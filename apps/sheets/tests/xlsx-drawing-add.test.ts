@@ -8,6 +8,7 @@ import {
   planCellEditsToXlsx,
 } from '@genoffice/xlsx-gateway/gateway/xlsx-gateway'
 import type { CellEdit, SheetVisualAddition } from '@genoffice/xlsx-gateway/gateway/xlsx-gateway'
+import type { WorkbookVisualEdit } from '@genoffice/xlsx-gateway/shared/edit-schemas'
 import type { SheetEditPlan } from '@genoffice/xlsx-gateway/gateway/xlsx-sheets'
 import { buildEditFixture, buildSheetsFixture } from './fixture-builder'
 
@@ -246,6 +247,69 @@ describe('visual additions: pictures', () => {
     expect(plan.addedBinary.get('xl/media/image2.png')).toBeDefined()
     const contentTypes = plan.replaced.get('[Content_Types].xml')
     expect(contentTypes?.match(/Extension="png"/g)).toHaveLength(1)
+  })
+})
+
+describe('visual additions after a removal in the same save (#921)', () => {
+  const PNG = (tag: number) =>
+    Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, tag]).toString('base64')
+
+  async function saved(
+    buffer: Buffer,
+    additions: SheetVisualAddition[],
+    edits: WorkbookVisualEdit[],
+  ) {
+    const source = await createBufferEntrySource(buffer)
+    const plan = await planCellEditsToXlsx(
+      source,
+      [],
+      [],
+      [],
+      undefined,
+      [],
+      [],
+      [],
+      [],
+      [],
+      null,
+      additions,
+      [],
+      [],
+      [],
+      [],
+      [],
+      [],
+      edits,
+    )
+    return assembleWithJsZip(buffer, plan)
+  }
+
+  it('a new picture does not reuse the media name freed by deleting the saved one', async () => {
+    // first save: one picture lands as xl/media/image1.png
+    const first = await saved(
+      await buildEditFixture(),
+      [{ sheetName: 'Data', anchor: ANCHOR, image: { mediaType: 'image/png', base64: PNG(1) } }],
+      [],
+    )
+    // next save: the saved picture is deleted and a second, unsaved picture is added
+    const second = await saved(
+      first.buffer,
+      [{ sheetName: 'Data', anchor: ANCHOR, image: { mediaType: 'image/png', base64: PNG(2) } }],
+      [{ drawingPath: 'xl/drawings/drawing1.xml', drawingIndex: 0, remove: true }],
+    )
+    const zip = await JSZip.loadAsync(second.buffer)
+    const drawingPath = Object.keys(zip.files).find((path) =>
+      /^xl\/drawings\/drawing\d+\.xml$/.test(path),
+    )!
+    const drawingXml = await zip.file(drawingPath)!.async('string')
+    expect(drawingXml.match(/<xdr:pic>/g)).toHaveLength(1)
+    const rels = await zip
+      .file(drawingPath.replace('drawings/', 'drawings/_rels/') + '.rels')!
+      .async('string')
+    const target = /relationships\/image" Target="\.\.\/media\/([^"]+)"/.exec(rels)?.[1]
+    expect(target).toBeDefined()
+    const media = await zip.file(`xl/media/${target}`)?.async('uint8array')
+    expect(media?.[7]).toBe(2)
   })
 })
 

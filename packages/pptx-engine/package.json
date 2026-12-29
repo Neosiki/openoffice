@@ -7,13 +7,24 @@
   "description": "pptx parsing (Slide element tree with byte anchors + inheritance resolution), OOXML fragment generation, element-patch save",
   "exports": {
     ".": "./src/index.ts",
+    "./package-file": "./src/package-file.ts",
     "./custgeom": "./src/custgeom.ts",
     "./table-grid": "./src/table-grid.ts",
     "./identity": "./src/identity.ts",
     "./chart-workbook": "./src/chart-workbook.ts",
+    "./chart-part": "./src/chart-part.ts",
+    "./chartex-build": "./src/chartex-build.ts",
+    "./dgm-hier": "./src/dgm-hier.ts",
+    "./dgm-parts": "./src/dgm-parts.ts",
     "./model3d": "./src/model3d.ts",
     "./named-action": "./src/named-action.ts",
-    "./background-promote": "./src/background-promote.ts"
+    "./transition-kinds": "./src/transition-kinds.ts",
+    "./anim-presets": "./src/anim-presets.ts",
+    "./anim-behaviors": "./src/anim-behaviors.ts",
+    "./background-promote": "./src/background-promote.ts",
+    "./chart-subkind": "./src/chart-subkind.ts",
+    "./preset-shape": "./src/preset-shape.ts",
+    "./preset-shapes": "./src/preset-shapes.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit",

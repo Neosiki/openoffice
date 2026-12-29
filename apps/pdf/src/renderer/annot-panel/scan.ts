@@ -1,11 +1,13 @@
 /**
  * Reading the saved annotations of a whole document for the annotation panel
  * (reading-assist spec 4.3): markups with the text under them, /Text notes,
- * and every other user-visible annotation by its kind. Straight from PDF.js;
+ * and every other user-visible annotation by its kind (a text box with its
+ * text). Straight from PDF.js;
  * the page's text content is read only when the page has markups.
  */
 import type { PDFDocumentProxy } from 'pdfjs-dist'
 import type { MarkupType } from '../../shared/ipc'
+import { isLockedAnnot } from '../../shared/saved-annots'
 import { parsePdfDate, toSavedNote, type PdfJsAnnotData } from '../note-threads'
 import { textUnderQuads, type TextRun } from './text-under'
 import type {
@@ -42,6 +44,9 @@ type PanelAnnotData = PdfJsAnnotData & {
 
 const rgbOf = (c: PdfJsAnnotData['color']): Rgb | null =>
   c && c.length >= 3 ? [c[0]! / 255, c[1]! / 255, c[2]! / 255] : null
+
+const lockOf = (a: PanelAnnotData): { locked?: true } =>
+  isLockedAnnot(a.annotationFlags) ? { locked: true } : {}
 
 const objNumOf = (id: string): number | null => {
   const m = /^(\d+)R$/.exec(id)
@@ -115,6 +120,9 @@ export async function scanPageAnnots(
       rect: rectOf(a.rect),
       color: rgbOf(a.color),
       createdMs: parsePdfDate(a.creationDate) ?? parsePdfDate(a.modificationDate),
+      // a text box lists its text (ink spec S15); other kinds keep none
+      ...(subtype === 'FreeText' && a.contentsObj?.str ? { contents: a.contentsObj.str } : {}),
+      ...lockOf(a),
     })
   }
   const runs = markupAnnots.length > 0 ? await loadPageTextRuns(doc, origIdx) : []
@@ -138,6 +146,7 @@ export async function scanPageAnnots(
       color: rgbOf(a.color),
       createdMs: parsePdfDate(a.creationDate) ?? parsePdfDate(a.modificationDate),
       text: textUnderQuads(runs, quads),
+      ...lockOf(a),
     }
   })
   return { markups, notes, others }

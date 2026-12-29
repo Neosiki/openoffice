@@ -2,6 +2,8 @@
 
 Sheets is the spreadsheet editor; calculation runs in a separate Rust engine process (a crash there never takes the app down). It opens and saves .xlsx files; .csv and .tsv open as tables.
 
+**Review → Password to open** (`.xlsx`, `.xlsm`). Changes apply when you save. Previously saved copies keep their passwords.
+
 ## The interface
 
 - **Ribbon**: eight tabs, listed one by one below.

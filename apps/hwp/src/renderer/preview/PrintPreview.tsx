@@ -1,15 +1,50 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { JSX } from 'react'
+import {
+  hasFaceOverlays,
+  planSheets,
+  validateOptions,
+  type ImageExportOptions,
+  type PageSize,
+  type PrintLayoutErrorCode,
+  type PrintLayoutOptions,
+} from '@genoffice/print-layout/plan'
+import {
+  buildOverlayBundle,
+  LivePrintPreview,
+  PrintJobFields,
+  PrintLayoutPanel,
+  PrintLayoutSchematic,
+  createZoomWheelClassifier,
+  isShortcutLetter,
+  parsePrintRanges,
+  printLayoutIssueText,
+  printLayoutProblem,
+  printLayoutText,
+  showsLayoutSchematic,
+  showsLivePrintPreview,
+  takesNewPrintRoute,
+  usePrintJob,
+  usePrintLayoutOptions,
+  wheelZoomStepPercent,
+  type LivePreviewBatchResult,
+  type OverlayBundle,
+  type PrintJobSelection,
+  type PrintLabelSpecStore,
+  type PrintLayoutProgress,
+} from '@genoffice/ui'
+import { IconChevronLeft, IconChevronRight } from '@genoffice/ui/icons'
 import type { AgentBridge } from '../ai/agent-bridge'
 import { useI18n } from '../i18n/locale'
-import type { PrintMode, PrintResult } from '../../shared/ipc'
+import type { HwpApi, PrintJob, PrintMode, PrintResult } from '../../shared/ipc'
+import { createJobCache, gatherPageSizes, whenPrintFontsReady } from '../print-flow'
 import { LruPages } from './preview-cache'
 import {
   MAX_ZOOM,
   MIN_ZOOM,
-  ZOOM_STEPS,
   clampZoom,
   gridOf,
+  layoutPageSizes,
   nextZoom,
   pageLabel,
   paperSizeLabel,
@@ -17,7 +52,9 @@ import {
   viewFromValue,
   viewValue,
   visibleSlots,
+  zoomChoices,
   type PageView,
+  type PixelSize,
   type ZoomMode,
 } from './preview-model'
 
@@ -41,10 +78,45 @@ let rememberedView: PageView = 'single'
 let rememberedZoom: ZoomMode = 'fit-page'
 let rememberedMargins = false
 
+type HwpRangeMode = 'all' | 'current' | 'custom'
+
+function expandRangeIndices(text: string, totalPages: number): number[] | null {
+  const ranges = parsePrintRanges(text)
+  if (!ranges) return null
+  const set = new Set<number>()
+  for (const r of ranges) {
+    const start = Math.max(1, r.from)
+    const end = Math.min(totalPages, r.to)
+    for (let p = start; p <= end; p++) set.add(p - 1)
+  }
+  if (set.size === 0) return null
+  return [...set].sort((a, b) => a - b)
+}
+
+function plannedFaceSizes(
+  pages: readonly PageSize[] | null,
+  options: PrintLayoutOptions,
+): PageSize[] {
+  if (!pages || pages.length === 0) return []
+  const checked = validateOptions(options, pages.length)
+  if (!checked.ok) return []
+  try {
+    return planSheets(pages, checked.options).output.map((f) => ({
+      widthPt: f.width,
+      heightPt: f.height,
+    }))
+  } catch {
+    return []
+  }
+}
+
 interface Props {
-  bridge: Pick<AgentBridge, 'previewPage'>
+  bridge: Pick<AgentBridge, 'previewPage' | 'printPageSizes' | 'documentRevision'> &
+    Partial<Pick<AgentBridge, 'printFontsReady'>>
   /** 0-based page the cursor was on; clamped once the document's count is known. */
   initialPage: number
+  /** optional destination pre-selected when opened from the Quick Print menu */
+  initialDestination?: string
   /** A File > Print / Ctrl+P that arrived while the preview was open. */
   printSignal: number
   onClose: () => void
@@ -54,17 +126,49 @@ interface Props {
   ) => Promise<PrintResult>
   /** Ctrl+Enter: close the preview and put the caret on the page's first paragraph */
   onEditPage: (page: number) => Promise<boolean>
+  /** the advanced print layout's calls; used for arranged print, save PDF/images, and page ranges */
+  printLayout: HwpApi['printLayout']
+  /**
+   * the job's pages as the PDF export gathers them, for the advanced print layout; the
+   * preview gathers them once and hands them out again while the document stays as it was
+   */
+  gatherJob: (onProgress: (done: number, total: number) => void) => Promise<PrintJob>
+}
+
+/** Why the last arranged print or save failed, put in words when it is shown. */
+interface LayoutFailure {
+  kind: 'print' | 'save' | 'save-images'
+  detail: string
+  code?: PrintLayoutErrorCode
 }
 
 export function PrintPreview({
   bridge,
   initialPage,
+  initialDestination,
   printSignal,
   onClose,
   onPrint,
   onEditPage,
+  printLayout,
+  gatherJob,
 }: Props): JSX.Element {
-  const { t } = useI18n()
+  const { t, lang } = useI18n()
+  // every preview starts at the default layout: nothing carries over from the last print
+  const [layout, setLayout] = usePrintLayoutOptions(true)
+  const printJob = usePrintJob(layout, printLayout.listPrinters, {
+    allowSaveDestinations: true,
+    initialDestination,
+  })
+  const [rangeMode, setRangeMode] = useState<HwpRangeMode>('all')
+  const [customRange, setCustomRange] = useState('')
+  const [drawnSizes, setDrawnSizes] = useState<ReadonlyMap<number, PixelSize>>(new Map())
+  /** every page's print size, asked for once a layout option is on; null until it comes */
+  const [printSizes, setPrintSizes] = useState<readonly PixelSize[] | null>(null)
+  const printSizesAskedRef = useRef(false)
+  const [layoutProgress, setLayoutProgress] = useState<PrintLayoutProgress | null>(null)
+  const [layoutFailure, setLayoutFailure] = useState<LayoutFailure | null>(null)
+  const [layoutSavedNotice, setLayoutSavedNotice] = useState<string | null>(null)
   const [page, setPage] = useState(() => Math.max(0, initialPage))
   const [pageCount, setPageCount] = useState<number | null>(null)
   const [view, setView] = useState<PageView>(rememberedView)
@@ -98,6 +202,8 @@ export function PrintPreview({
       loadingRef.current.add(target)
       setLoading(new Set(loadingRef.current))
       try {
+        // drawn in the screen's fonts, as the print and the PDF will be
+        await whenPrintFontsReady(bridge)
         const result = await bridge.previewPage(target)
         if (!mountedRef.current) return
         if (pageCountRef.current === null) {
@@ -116,6 +222,12 @@ export function PrintPreview({
           height: result.height,
           margins: result.margins,
         })
+        // sizes outlive the bitmap cache: the layout diagram needs every page's
+        setDrawnSizes((sizes) =>
+          sizes.has(target)
+            ? sizes
+            : new Map(sizes).set(target, { width: result.width, height: result.height }),
+        )
         errorsRef.current.delete(target)
         setErrors(new Set(errorsRef.current))
         setRevision((value) => value + 1)
@@ -153,9 +265,6 @@ export function PrintPreview({
     [page, view, pageCount],
   )
 
-  // Draw what is on screen first, then the screens just before and after it. A big
-  // grid (5x5 and above) only prefetches the first pages of its neighbours: drawing
-  // another 25-64 pages would queue work nobody asked to see.
   useEffect(() => {
     if (pageCount === null || staleRef.current) return
     const visible = slots.filter((slot): slot is number => slot !== null)
@@ -232,9 +341,240 @@ export function PrintPreview({
   // revision is read so a cache fill redraws the page; the value itself is not used
   void revision
 
+  // Page range selection (0-based indices; null = all pages)
+  const selectedIndices = useMemo<number[] | null | 'invalid'>(() => {
+    if (rangeMode === 'all') return null
+    if (pageCount === null) return null
+    if (rangeMode === 'current') return [Math.min(Math.max(page, 0), Math.max(pageCount - 1, 0))]
+    return expandRangeIndices(customRange, pageCount) ?? 'invalid'
+  }, [rangeMode, pageCount, page, customRange])
+  const rangeInvalid = selectedIndices === 'invalid'
+  const rangeSubset = selectedIndices !== null && selectedIndices !== 'invalid'
+
+  const layoutOn = takesNewPrintRoute(layout)
+
+  // Every page's print size, measured without drawing, once an option is on: the diagram
+  // shows pages the preview has not drawn. A failed call leaves the drawn pages' sizes.
+  useEffect(() => {
+    if (!layoutOn || pageCount === null || printSizesAskedRef.current) return
+    printSizesAskedRef.current = true
+    gatherPageSizes(bridge).then(
+      (sizes) => {
+        if (mountedRef.current && sizes.length === pageCountRef.current) setPrintSizes(sizes)
+      },
+      () => {},
+    )
+  }, [layoutOn, pageCount, bridge])
+
+  // The job's page count and sizes for the layout diagram and its checks.
+  const allLayoutPages = useMemo(
+    () =>
+      pageCount === null ? null : layoutPageSizes(pageCount, drawnSizes, FALLBACK_SIZE, printSizes),
+    [pageCount, drawnSizes, printSizes],
+  )
+  const layoutPages = useMemo(() => {
+    if (!allLayoutPages) return null
+    if (selectedIndices === null || selectedIndices === 'invalid') return allLayoutPages
+    return selectedIndices.map((i) => allLayoutPages[i]!).filter(Boolean)
+  }, [allLayoutPages, selectedIndices])
+
+  const faceSizes = useMemo(() => plannedFaceSizes(layoutPages, layout), [layoutPages, layout])
+  const layoutProblem = useMemo(
+    () => (layoutOn || printJob.isSave ? printLayoutProblem(layout, layoutPages) : null),
+    [layoutOn, printJob.isSave, layout, layoutPages],
+  )
+  const layoutRunningRef = useRef(false)
+
+  // The arranged preview, print and save of one open preview share the pages gathered for
+  // the first of them; the job is let go when the preview closes.
+  const jobCache = useMemo(
+    () => createJobCache(gatherJob, () => bridge.documentRevision()),
+    [gatherJob, bridge],
+  )
+  useEffect(() => () => jobCache.clear(), [jobCache])
+
+  // A layout job still running when the preview closes is stopped: nothing is sent.
+  useEffect(
+    () => () => {
+      if (layoutRunningRef.current) void printLayout.cancel()
+      void printLayout.closePreview?.()
+    },
+    [printLayout],
+  )
+
+  const sliceJobForRange = useCallback(
+    (full: PrintJob): PrintJob => {
+      if (!rangeSubset) return full
+      return {
+        ...full,
+        pages: (selectedIndices as number[])
+          .map((i) => full.pages[i])
+          .filter((p): p is PrintJob['pages'][number] => p !== undefined),
+      }
+    },
+    [rangeSubset, selectedIndices],
+  )
+
+  /**
+   * Print or save on the advanced print layout's route: the pages are gathered as the
+   * PDF export gathers them and the main process makes them the PDF export's PDF, then
+   * arranges it. Only the pages travel; the preview's own marks are not in them.
+   */
+  const runLayout = useCallback(
+    async (
+      kind: 'print' | 'save' | 'save-images',
+      options: PrintLayoutOptions,
+      opts?: {
+        jobSelection?: PrintJobSelection
+        image?: ImageExportOptions
+        overlays?: OverlayBundle
+      },
+    ): Promise<void> => {
+      if (
+        printingRef.current ||
+        staleRef.current ||
+        pageCountRef.current === null ||
+        rangeInvalid
+      ) {
+        return
+      }
+      printingRef.current = true
+      layoutRunningRef.current = true
+      setPrinting(true)
+      setPrintError(null)
+      setLayoutFailure(null)
+      setLayoutSavedNotice(null)
+      const off = printLayout.onProgress((next) => {
+        if (mountedRef.current) setLayoutProgress(next)
+      })
+      try {
+        const fullJob = await jobCache.get((done, total) => {
+          if (mountedRef.current) setProgress({ done, total })
+        })
+        if (!mountedRef.current) return
+        setProgress(null)
+        const editor = sliceJobForRange(fullJob)
+        const base = {
+          options,
+          editor,
+          ...(opts?.overlays ? { overlays: opts.overlays } : {}),
+        }
+        const result =
+          kind === 'print'
+            ? await printLayout.print({
+                ...base,
+                ...(opts?.jobSelection ? { job: opts.jobSelection } : {}),
+              })
+            : kind === 'save'
+              ? await printLayout.savePdf(base)
+              : await printLayout.saveImages!({ ...base, image: opts!.image! })
+        if (!mountedRef.current) return
+        if (!result.ok) {
+          if (!('aborted' in result)) {
+            setLayoutFailure({
+              kind,
+              detail: result.error,
+              ...(result.code ? { code: result.code } : {}),
+            })
+          }
+        } else if (kind === 'save' && 'path' in result) {
+          setLayoutSavedNotice(t('printLayoutSaved'))
+        } else if (kind === 'save-images' && 'paths' in result) {
+          setLayoutSavedNotice(printLayoutText(lang, 'imagesSaved', { count: result.paths.length }))
+        }
+      } catch (error) {
+        if (mountedRef.current) {
+          setLayoutFailure({
+            kind,
+            detail: error instanceof Error ? error.message : String(error),
+          })
+        }
+      } finally {
+        off()
+        printingRef.current = false
+        layoutRunningRef.current = false
+        if (mountedRef.current) {
+          setPrinting(false)
+          setProgress(null)
+          setLayoutProgress(null)
+        }
+      }
+    },
+    [jobCache, lang, printLayout, rangeInvalid, sliceJobForRange, t],
+  )
+
+  const rangeKey =
+    selectedIndices === null
+      ? 'all'
+      : selectedIndices === 'invalid'
+        ? 'invalid'
+        : selectedIndices.join(',')
+  const previewCacheKey = `${rangeKey}|${JSON.stringify(layout)}`
+  const fetchFaces = useCallback(
+    async (
+      faceIndices: number[],
+      longSidePx: number,
+      signal: AbortSignal,
+    ): Promise<LivePreviewBatchResult> => {
+      if (!printLayout.previewFaces || rangeInvalid) throw new Error('preview unavailable')
+      const fullJob = await jobCache.get(() => {})
+      signal.throwIfAborted()
+      const editor = sliceJobForRange(fullJob)
+      const overlays = await buildOverlayBundle(layout, faceSizes)
+      signal.throwIfAborted()
+      const optionsKey = `${JSON.stringify(layout)}:${overlays ? overlays.stamps.length : 0}`
+      const result = await printLayout.previewFaces({
+        options: layout,
+        editor,
+        editorKey: rangeKey,
+        optionsKey,
+        faceIndices,
+        longSidePx,
+        ...(overlays ? { overlays } : {}),
+      })
+      if (!result.ok) throw new Error('aborted' in result ? 'canceled' : result.error)
+      return { totalFaces: result.totalFaces, faceSizes: result.faceSizes, faces: result.faces }
+    },
+    [printLayout, rangeInvalid, jobCache, sliceJobForRange, layout, faceSizes, rangeKey],
+  )
+
+  const labelSpecStore = useMemo<PrintLabelSpecStore>(
+    () => ({
+      load: () => printLayout.getLabelSpec(),
+      save: async (spec) => {
+        const result = await printLayout.setLabelSpec(spec)
+        if (!result.ok) throw new Error(result.error)
+      },
+    }),
+    [printLayout],
+  )
+
   const doPrint = useCallback(
     async (mode: PrintMode): Promise<void> => {
       if (printingRef.current || staleRef.current || pageCountRef.current === null) return
+      if (mode === 'print') {
+        if (rangeInvalid) return
+        const overlays = hasFaceOverlays(layout)
+          ? await buildOverlayBundle(layout, faceSizes)
+          : undefined
+        if (printJob.isSavePdf) {
+          if (layoutProblem) return
+          await runLayout('save', layout, { overlays })
+          return
+        }
+        if (printJob.isSaveImages) {
+          if (layoutProblem || !printLayout.saveImages) return
+          await runLayout('save-images', layout, { image: printJob.imageOptions, overlays })
+          return
+        }
+        // a layout option on, a page range selected, or an in-app printer chosen: the arranged route;
+        // system dialog with all defaults and all pages keeps the plain print as it was
+        if (layoutOn || printJob.isSilent || rangeSubset) {
+          if (layoutOn && layoutProblem) return
+          await runLayout('print', layout, { jobSelection: printJob.job, overlays })
+          return
+        }
+      }
       printingRef.current = true
       setPrinting(true)
       setPrintError(null)
@@ -251,7 +591,22 @@ export function PrintPreview({
         }
       }
     },
-    [onPrint],
+    [
+      onPrint,
+      layoutOn,
+      layoutProblem,
+      runLayout,
+      layout,
+      faceSizes,
+      printJob.isSavePdf,
+      printJob.isSaveImages,
+      printJob.imageOptions,
+      printJob.isSilent,
+      printJob.job,
+      printLayout.saveImages,
+      rangeInvalid,
+      rangeSubset,
+    ],
   )
 
   useEffect(() => {
@@ -343,7 +698,7 @@ export function PrintPreview({
         setZoomMode(nextZoom(percent, -1))
         return
       }
-      if (event.ctrlKey && event.key.toLowerCase() === 'p') {
+      if (event.ctrlKey && isShortcutLetter(event, 'p')) {
         event.preventDefault()
         void doPrint('print')
       }
@@ -352,15 +707,18 @@ export function PrintPreview({
     return () => window.removeEventListener('keydown', onKey, true)
   }, [doPrint, editCurrent, go, onClose, page, percent, view])
 
-  // Ctrl+wheel zooms without moving the page under the pointer. A native listener is
-  // needed: React's wheel listener is passive, where preventDefault does nothing.
+  const zoomWheelRef = useRef<ReturnType<typeof createZoomWheelClassifier> | null>(null)
   useEffect(() => {
     const paneEl = paneRef.current
     if (!paneEl) return
     const onWheel = (event: globalThis.WheelEvent): void => {
-      if (!event.ctrlKey) return
+      if (!event.ctrlKey && !event.metaKey) return
       event.preventDefault()
-      setZoomMode(nextZoom(percent, event.deltaY < 0 ? 1 : -1))
+      zoomWheelRef.current ??= createZoomWheelClassifier()
+      const intent = zoomWheelRef.current.feed(event, event.timeStamp)
+      if (!intent) return
+      const dir = intent === 'zoom-in' ? 1 : -1
+      setZoomMode(wheelZoomStepPercent(percent, dir, MIN_ZOOM, MAX_ZOOM))
     }
     paneEl.addEventListener('wheel', onWheel, { passive: false })
     return () => paneEl.removeEventListener('wheel', onWheel)
@@ -368,6 +726,20 @@ export function PrintPreview({
 
   const canPrint = pageCount !== null && !printing && !stale
   const initialError = errors.has(Math.max(0, initialPage)) && pageCount === null
+  const useLivePreview = !!printLayout.previewFaces && showsLivePrintPreview(layout)
+  const showSchematic = useLivePreview || showsLayoutSchematic(layout)
+  const layoutError = layoutFailure
+    ? layoutFailure.code
+      ? printLayoutIssueText(
+          lang,
+          { code: layoutFailure.code, message: layoutFailure.detail },
+          { pageCount: layoutPages?.length ?? pageCount ?? undefined },
+        )
+      : `${t(layoutFailure.kind === 'print' ? 'printFailed' : 'pdfFailed')} ${layoutFailure.detail}`
+    : null
+  const problemText = layoutProblem
+    ? printLayoutIssueText(lang, layoutProblem, { pageCount: layoutPages?.length })
+    : null
 
   return (
     <div
@@ -382,10 +754,16 @@ export function PrintPreview({
         <button
           type="button"
           className="hwp-preview-button primary"
-          disabled={!canPrint}
+          data-hwp-print-primary=""
+          disabled={
+            !canPrint ||
+            rangeInvalid ||
+            layoutProblem !== null ||
+            (printJob.isSaveImages && !printLayout.saveImages)
+          }
           onClick={() => void doPrint('print')}
         >
-          {t('filePrint')}
+          {printJob.isSave ? printLayoutText(lang, 'save') : t('filePrint')}
         </button>
         <button
           type="button"
@@ -404,7 +782,7 @@ export function PrintPreview({
           disabled={page <= 0}
           onClick={() => go(stepPage(page, view, pageCount ?? 0, -1))}
         >
-          ‹
+          <IconChevronLeft size={14} />
         </button>
         <input
           className="hwp-preview-page-input"
@@ -431,7 +809,7 @@ export function PrintPreview({
           disabled={pageCount === null || page >= pageCount - 1}
           onClick={() => go(stepPage(page, view, pageCount ?? 0, 1))}
         >
-          ›
+          <IconChevronRight size={14} />
         </button>
         <span className="hwp-preview-spacer" />
         <label className="hwp-preview-field">
@@ -449,7 +827,7 @@ export function PrintPreview({
           >
             <option value="fit-page">{t('previewZoomFitPage')}</option>
             <option value="fit-width">{t('previewZoomFitWidth')}</option>
-            {ZOOM_STEPS.map((step) => (
+            {zoomChoices(zoomMode).map((step) => (
               <option key={step} value={step}>
                 {step}%
               </option>
@@ -508,6 +886,22 @@ export function PrintPreview({
           ) : (
             <div className="hwp-preview-empty">{t('previewRendering')}</div>
           )
+        ) : showSchematic ? (
+          // the faces are not the pages while the layout moves them: show live preview or diagram
+          <div className="hwp-preview-schematic">
+            {useLivePreview ? (
+              <LivePrintPreview
+                lang={lang}
+                pages={layoutPages}
+                options={layout}
+                cacheKey={previewCacheKey}
+                fetchFaces={!rangeInvalid ? fetchFaces : undefined}
+                problemText={problemText}
+              />
+            ) : (
+              <PrintLayoutSchematic lang={lang} pages={layoutPages} options={layout} />
+            )}
+          </div>
         ) : (
           <div
             className="hwp-preview-grid"
@@ -585,6 +979,89 @@ export function PrintPreview({
           </div>
         )}
       </div>
+      <aside className="hwp-preview-layout">
+        <PrintJobFields
+          lang={lang}
+          state={printJob}
+          faceCount={faceSizes.length > 0 ? faceSizes.length : undefined}
+          faceSizes={faceSizes}
+          grayscale={layout.grayscale}
+          disabled={printing}
+          onOpenPrinterPreferences={printLayout.openPrinterPreferences}
+        />
+        <fieldset className="gs-pl-group">
+          <legend className="gs-pl-legend">{printLayoutText(lang, 'rangeLabel')}</legend>
+          <label className="gs-pl-check">
+            <input
+              type="radio"
+              name="hwp-print-range"
+              data-hwp-range="all"
+              checked={rangeMode === 'all'}
+              disabled={printing}
+              onChange={() => setRangeMode('all')}
+            />
+            <span>{printLayoutText(lang, 'rangeAll')}</span>
+          </label>
+          <label className="gs-pl-check">
+            <input
+              type="radio"
+              name="hwp-print-range"
+              data-hwp-range="current"
+              checked={rangeMode === 'current'}
+              disabled={printing || pageCount === null}
+              onChange={() => setRangeMode('current')}
+            />
+            <span>
+              {printLayoutText(lang, 'rangeCurrentPage')}
+              {pageCount !== null ? ` (${page + 1})` : ''}
+            </span>
+          </label>
+          <label className="gs-pl-check">
+            <input
+              type="radio"
+              name="hwp-print-range"
+              data-hwp-range="custom"
+              checked={rangeMode === 'custom'}
+              disabled={printing || pageCount === null}
+              onChange={() => setRangeMode('custom')}
+            />
+            <span>{printLayoutText(lang, 'rangeCustom')}</span>
+          </label>
+          {rangeMode === 'custom' && (
+            <input
+              type="text"
+              className="gs-pl-range-text"
+              data-hwp-range="custom-text"
+              value={customRange}
+              placeholder={printLayoutText(lang, 'rangeCustomHint')}
+              aria-label={printLayoutText(lang, 'rangeCustom')}
+              aria-invalid={rangeInvalid ? 'true' : undefined}
+              disabled={printing}
+              onChange={(event) => setCustomRange(event.target.value)}
+            />
+          )}
+          {rangeInvalid && (
+            <p className="gs-pl-issue" role="alert" data-hwp-range="invalid">
+              {printLayoutText(lang, 'rangeInvalid')}
+            </p>
+          )}
+        </fieldset>
+        <PrintLayoutPanel
+          lang={lang}
+          value={layout}
+          onChange={setLayout}
+          pages={layoutPages}
+          capabilities={{ showPaperAndFit: true }}
+          labelSpecStore={labelSpecStore}
+          showSchematic={false}
+          job={{
+            progress: layoutProgress,
+            onCancel: () => void printLayout.cancel(),
+            error: layoutError,
+          }}
+          disabled={printing}
+        />
+      </aside>
 
       <div className="hwp-preview-status">
         <span>{pageCount === null ? '…' : pageLabel(page, view, pageCount)}</span>
@@ -616,6 +1093,12 @@ export function PrintPreview({
           <span className="hwp-preview-problem" role="alert">
             {t('printFailed')} {printError}
           </span>
+        )}
+        {layoutSavedNotice && (
+          <>
+            <span aria-hidden="true">·</span>
+            <span role="status">{layoutSavedNotice}</span>
+          </>
         )}
       </div>
     </div>

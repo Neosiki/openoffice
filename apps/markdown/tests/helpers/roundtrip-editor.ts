@@ -1,5 +1,6 @@
 import { afterEach, vi } from 'vitest'
 import { Editor } from '@tiptap/core'
+import { getDefaults, marked } from 'marked'
 import { buildExtensions } from '../../src/renderer/editor/extensions'
 import { parseDocText, stripLegacyFencedDivs } from '../../src/renderer/markdown/docText'
 import {
@@ -19,6 +20,9 @@ export function useRoundTripEditor() {
   })
 
   const open = (source: string) => {
+    // Every editor adds its tokenizers to the one global `marked`. The app makes one editor per
+    // window; here the file opened last would be read with those of hundreds, ten times slower.
+    marked.setOptions(getDefaults())
     const editor = new Editor({
       extensions: buildExtensions({
         slashController: { onOpen() {}, onUpdate() {}, onKeyDown: () => false, onClose() {} },

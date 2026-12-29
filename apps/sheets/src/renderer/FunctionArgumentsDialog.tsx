@@ -25,6 +25,7 @@ export function FunctionArgumentsDialog({
   error,
   onOk,
   onCancel,
+  onArgsChange,
 }: {
   readonly spec: FunctionSpec
   readonly target: FunctionTarget
@@ -33,6 +34,8 @@ export function FunctionArgumentsDialog({
   readonly error: string | null
   readonly onOk: (args: readonly string[]) => void
   readonly onCancel: () => void
+  /** every edit of the arguments, for the target cell's live formula preview (#3172) */
+  readonly onArgsChange?: (args: readonly string[]) => void
 }): React.JSX.Element {
   const { t } = useI18n()
   const [args, setArgs] = useState<string[]>([...initialArgs])
@@ -42,6 +45,9 @@ export function FunctionArgumentsDialog({
   const inputRefs = useRef<(HTMLInputElement | null)[]>([])
   const activeRef = useRef(0)
   activeRef.current = active
+  const onArgsChangeRef = useRef(onArgsChange)
+  onArgsChangeRef.current = onArgsChange
+  useEffect(() => onArgsChangeRef.current?.(args), [args])
 
   const rows = useMemo(() => parameterRows(spec.params, args.length), [spec, args.length])
   const call = buildFunctionCall(spec.name, args)

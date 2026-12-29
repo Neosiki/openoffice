@@ -14,11 +14,13 @@ export interface ChartDataInit {
 
 interface Props {
   init: ChartDataInit
+  /** The chart reads its columns by position (bubble, stock): none can be added or removed */
+  fixedSeries?: boolean
   onConfirm: (categories: string[], series: Array<{ name: string; values: number[] }>) => void
   onClose: () => void
 }
 
-export function ChartDataDialog({ init, onConfirm, onClose }: Props) {
+export function ChartDataDialog({ init, fixedSeries, onConfirm, onClose }: Props) {
   const { t } = useI18n()
   const { titleId, dialogProps } = useModalDialog(onClose)
   const [cats, setCats] = useState<string[]>(() =>
@@ -71,7 +73,7 @@ export function ChartDataDialog({ init, onConfirm, onClose }: Props) {
   }
 
   return (
-    <div className="modal-backdrop" onClick={onClose}>
+    <div className="modal-backdrop">
       <div className="modal chart-data-modal" {...dialogProps} onClick={(e) => e.stopPropagation()}>
         <h2 id={titleId}>{t('paneChartEditTitle')}</h2>
         <div className="chart-data-scroll">
@@ -92,7 +94,7 @@ export function ChartDataDialog({ init, onConfirm, onClose }: Props) {
                         className="chart-data-del"
                         data-tip={t('paneChartDelSeries')}
                         aria-label={t('paneChartDelSeries')}
-                        disabled={names.length <= 1}
+                        disabled={fixedSeries || names.length <= 1}
                         onClick={() => removeSeries(si)}
                       >
                         ×
@@ -104,6 +106,7 @@ export function ChartDataDialog({ init, onConfirm, onClose }: Props) {
                   <button
                     className="chart-data-add"
                     data-tip={t('paneChartAddSeries')}
+                    disabled={fixedSeries}
                     onClick={addSeries}
                   >
                     {t('paneChartAddSeriesBtn')}

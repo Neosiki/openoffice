@@ -4,7 +4,7 @@
   z-index: 1200;
   display: grid;
   place-items: center;
-  padding: 20px;
+  padding: 16px;
   background: var(--color-bg-overlay);
 }
 .html-math-dialog {
@@ -12,7 +12,7 @@
   width: min(760px, 100%);
   max-height: calc(100dvh - 40px);
   overflow: auto;
-  padding: 20px;
+  padding: 16px;
   border: 1px solid var(--border);
   border-radius: 10px;
   background: var(--surface);
@@ -23,21 +23,21 @@
 .html-math-dialog footer {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
 }
 .html-math-dialog header {
   justify-content: space-between;
 }
 .html-math-dialog h2 {
   margin: 0;
-  font-size: 18px;
+  font-size: 17px;
 }
 .html-math-dialog p,
 .html-math-dialog small {
   color: var(--text-muted);
 }
 .html-math-dialog button {
-  padding: 7px 10px;
+  padding: 6px 12px;
   border: 1px solid var(--border);
   border-radius: 5px;
   background: var(--surface);
@@ -81,7 +81,7 @@
   width: 100%;
   box-sizing: border-box;
   resize: vertical;
-  padding: 10px;
+  padding: 8px;
   border: 1px solid var(--border);
   border-radius: 5px;
   color: var(--text);

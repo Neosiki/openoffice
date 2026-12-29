@@ -45,11 +45,21 @@ export interface SaveTickState {
   kind: 'save' | 'recovery'
   /** recovery-only: this workbook writes no recovery copy (password, oversized sheets) */
   automaticRecoveryDisabled: boolean
+  /** the last save or copy of this kind is not long enough ago (restAfterSave) */
+  resting?: boolean
 }
+
+/// What saves by itself may take about this share of the time: seconds of work
+/// every half minute, as for a large workbook, keep the PC busy and the
+/// workbook out of reach for as long as it is edited.
+const SAVE_SHARE = 1 / 20
+
+/** How long to leave it at a save or a recovery copy that took `ms`. */
+export const restAfterSave = (ms: number): number => ms / SAVE_SHARE
 
 export function shouldRunSaveTick(s: SaveTickState): boolean {
   if (s.saveInFlight || !s.hasWorkbook || s.journalEmpty) return false
-  if (s.editingCell) return false
+  if (s.editingCell || s.resting === true) return false
   // a CSV or converted workbook keeps its copy (an untitled one) but is never auto-saved
   if (s.kind === 'save') return !s.needsSaveAsNotUnsavedNew && !s.isCsv
   return !s.automaticRecoveryDisabled

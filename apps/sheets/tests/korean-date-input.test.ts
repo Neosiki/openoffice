@@ -31,9 +31,11 @@ import {
   recordRemoveNumfmt,
   recordSetNumfmt,
   recordSetRangeValues,
+  toSaveEdits,
 } from '../src/renderer/edit-journal'
 import { getLang, setModuleLang } from '../src/renderer/i18n/locale'
 import { installKoreanDateInput, parseKoreanDateText } from '../src/renderer/korean-date-input'
+import { DATE_1904_OFFSET } from '../src/renderer/numfmt-fix'
 import type { UniverRuntime } from '../src/renderer/univer-state'
 
 const VALID = [
@@ -118,6 +120,7 @@ describe('Korean date input in the grid', () => {
   let disposeInput: () => void
   let previousShortDate: string
   let previousLang: Lang
+  let date1904 = false
 
   beforeAll(() => {
     previousShortDate = getSystemShortDate()
@@ -143,7 +146,7 @@ describe('Korean date input in the grid', () => {
     commands = injector.get(ICommandService)
     instances = injector.get(IUniverInstanceService)
     numfmtService = injector.get(INumfmtService)
-    disposeInput = installKoreanDateInput(runtime).dispose
+    disposeInput = installKoreanDateInput(runtime, () => (date1904 ? DATE_1904_OFFSET : 0)).dispose
   })
 
   afterAll(() => {
@@ -161,6 +164,39 @@ describe('Korean date input in the grid', () => {
       value: { v: value },
     })
   }
+
+  it('stores a 1904-system date in that epoch and keeps undo/redo and save values', () => {
+    typeInto(6, '42')
+    date1904 = true
+    try {
+      typeInto(6, '2026년 10월 29일')
+      expect(cellRaw(instances, 6, 0)).toMatchObject({ v: 44862, t: CellValueType.NUMBER })
+      const journal = createEditJournal()
+      recordSetRangeValues(journal, 's1', { 6: { 0: cellRaw(instances, 6, 0) } })
+      expect(toSaveEdits(journal)[0]?.value).toBe(44862)
+
+      instances.focusUnit('wb')
+      commands.syncExecuteCommand(UndoCommand.id)
+      expect(cellRaw(instances, 6, 0)).toMatchObject({ v: 42 })
+      commands.syncExecuteCommand(RedoCommand.id)
+      expect(cellRaw(instances, 6, 0)).toMatchObject({ v: 44862 })
+    } finally {
+      date1904 = false
+    }
+  })
+
+  it('accepts serial zero in 1904 mode and reads the current epoch on each entry', () => {
+    date1904 = true
+    try {
+      typeInto(7, '1904년 1월 1일')
+      expect(cellRaw(instances, 7, 0)).toMatchObject({ v: 0, t: CellValueType.NUMBER })
+      date1904 = false
+      typeInto(8, '2026년 10월 29일')
+      expect(cellRaw(instances, 8, 0)).toMatchObject({ v: 46324 })
+    } finally {
+      date1904 = false
+    }
+  })
 
   it('stores a Korean date as a serial with the system short date', () => {
     typeInto(0, '2026년 10월 29일 (목)')

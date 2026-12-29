@@ -426,3 +426,49 @@ describe('unchanged ranges stay byte-identical', () => {
     expect(result.map.source.slice(result.map.source.length - tail)).toBe(map.source.slice(last))
   })
 })
+
+describe('insert_picture', () => {
+  const picture = {
+    op: 'insert_picture',
+    src: '../images/a.png',
+    alt: 'A cat',
+    tag: 'figure',
+  } as const
+
+  it('puts a figure right after the block and touches nothing else', () => {
+    const map = open(chapter('\n  <p id="a" class="x">One</p>\n  <p>Two</p>\n'))
+    const result = edit(map, { ...picture, blockId: 'b1' })
+    expect(body(result.map.source)).toBe(
+      '\n  <p id="a" class="x">One</p>\n  <figure><img src="../images/a.png" alt="A cat" style="max-width: 100%"/></figure>\n  <p>Two</p>\n',
+    )
+    expect(result.map.blocks.map((b) => b.id)).toEqual(['b1', 'b2'])
+  })
+
+  it('uses a div for EPUB 2, and escapes the description', () => {
+    const map = open(chapter('<p>One</p>'))
+    const alt = 'A "big" <cat> & \u0001dog'
+    const result = edit(map, { ...picture, blockId: 'b1', alt, tag: 'div' })
+    expect(body(result.map.source)).toBe(
+      '<p>One</p><div><img src="../images/a.png" alt="A &quot;big&quot; &lt;cat&gt; &amp; dog" style="max-width: 100%"/></div>',
+    )
+  })
+
+  it('keeps the namespace prefix the chapter is written with', () => {
+    const map = open(
+      '<h:html xmlns:h="http://www.w3.org/1999/xhtml"><h:body><h:p>One</h:p></h:body></h:html>',
+    )
+    const result = edit(map, { ...picture, blockId: map.blocks[0]!.id })
+    expect(result.map.source).toContain(
+      '</h:p><h:figure><h:img src="../images/a.png" alt="A cat" style="max-width: 100%"/></h:figure></h:body>',
+    )
+  })
+
+  it('refuses a list item, a table cell and an unknown block', () => {
+    const map = open(
+      chapter('<ul><li>Item</li></ul><table><tbody><tr><td>Cell</td></tr></tbody></table>'),
+    )
+    expect(refused(map, { ...picture, blockId: 'b1' })).toBe('not-flowing')
+    expect(refused(map, { ...picture, blockId: 'b2' })).toBe('not-flowing')
+    expect(refused(map, { ...picture, blockId: 'b9' })).toBe('unknown-block')
+  })
+})

@@ -3,15 +3,27 @@
  * structure jobs in-process with the real qpdf and PDFium: what the window
  * sends (tools.ts jobFor) comes back as a file that keeps the tool's promise.
  */
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { PDFDocument, StandardFonts } from 'pdf-lib'
+import JSZip from 'jszip'
+import { rhwpWasmPath } from '@genoffice/file-parse'
+import { PseudonymVault } from '@genoffice/agent-core/pseudonym-vault'
 import { loadPdfium } from '../../../packages/pdf-structure/tests/helpers/fixtures'
+import { lostPagePdf } from '../../../packages/pdf2docx/tests/helpers/lost-page'
+import type { ConvertDocJobValue } from '../src/main/pdf-structure/protocol'
+import { finishPiiMask, type PiiEraseResult, type PiiFindResult } from '../../pdf/src/main/pii-mask'
 import { qpdfWasmPath } from '../../pdf/src/main/wasm-path'
 import { runStructureJob, type JobDeps } from '../src/main/pdf-structure/jobs'
-import { errorMessageOf } from '../src/main/pdf-structure/protocol'
+import {
+  errorMessageOf,
+  type OcrPdfJobValue,
+  type RenderPagesJobValue,
+  type RenderThumbsJobValue,
+} from '../src/main/pdf-structure/protocol'
+import { JPG_QUALITY_BY_PRESET, exportPdfPagesToImages } from '../src/main/pdf-tools/pdf-to-images'
 import { checkOptions, inspectPdf, jobBytesOf, jobFor } from '../src/main/pdf-tools/tools'
 
 const deps: JobDeps = {
@@ -21,6 +33,7 @@ const deps: JobDeps = {
   structuredTextFormatter: null,
   translatedPdfWriter: null,
   qpdfWasmPath: qpdfWasmPath(),
+  rhwpWasmPath: rhwpWasmPath(),
 }
 const noProgress = () => {}
 
@@ -143,5 +156,409 @@ describe('repair', () => {
       (e: unknown) => e,
     )
     expect(errorMessageOf(err).error).toBe('failed')
+  })
+})
+
+describe('PDF tools v2 structure jobs', () => {
+  async function textPdf(lines: string[]): Promise<Uint8Array> {
+    const doc = await PDFDocument.create()
+    doc.setTitle('Secret Title')
+    doc.setAuthor('Secret Author')
+    const font = await doc.embedFont(StandardFonts.Helvetica)
+    for (const line of lines) {
+      const page = doc.addPage([400, 500])
+      if (line) page.drawText(line, { x: 40, y: 420, size: 16, font })
+    }
+    return doc.save({ useObjectStreams: false })
+  }
+
+  it('optimizes with qpdf linearization and strips metadata', async () => {
+    const src = write('meta.pdf', await textPdf(['Hello world', 'Second page']))
+    const value = await runStructureJob(
+      { op: 'optimize', source: { pdfPath: src }, linearize: true, stripMetadata: true },
+      deps,
+      noProgress,
+    )
+    const bytes = jobBytesOf(value)
+    expect(bytes).not.toBeNull()
+    const head = Buffer.from(bytes!.subarray(0, 1024)).toString('latin1')
+    expect(head).toContain('/Linearized')
+    const loaded = await PDFDocument.load(bytes!)
+    expect(loaded.getTitle()).toBeUndefined()
+    expect(loaded.getAuthor()).toBeUndefined()
+  })
+
+  it('runs ocrPdf job with injected OCR engine and rejects when no engine is present', async () => {
+    const src = write('scan.pdf', await textPdf(['', 'Already text']))
+    const noEngineErr = await runStructureJob(
+      { op: 'ocrPdf', source: { pdfPath: src }, reocrExisting: false },
+      deps,
+      noProgress,
+    ).catch((e: unknown) => e)
+    expect(errorMessageOf(noEngineErr).error).toBe('not-available')
+
+    const mockOcrDeps: JobDeps = {
+      ...deps,
+      ocr: () => () => ({
+        lines: [{ text: 'Scanned Invoice', box: { x0: 0.1, y0: 0.8, x1: 0.5, y1: 0.86 } }],
+      }),
+    }
+    const res = (await runStructureJob(
+      { op: 'ocrPdf', source: { pdfPath: src }, reocrExisting: false },
+      mockOcrDeps,
+      noProgress,
+    )) as OcrPdfJobValue
+    expect(res.ocredPages).toBe(1)
+    expect(res.skippedPages).toBe(1)
+    expect(res.bytes.length).toBeGreaterThan(0)
+  })
+
+  it('renders chunked thumbnails and DPI pages, and exports PNG/JPG/ZIP/folder with quality presets and cancel', async () => {
+    const src = write('five.pdf', await textPdf(['P1', 'P2', 'P3', 'P4', 'P5']))
+    const thumbsRes = (await runStructureJob(
+      { op: 'renderThumbs', source: { pdfPath: src }, startPage: 2, endPage: 4, longSide: 160 },
+      deps,
+      noProgress,
+    )) as RenderThumbsJobValue
+    expect(thumbsRes.pageCount).toBe(5)
+    expect(thumbsRes.thumbs.map((t) => t.page)).toEqual([2, 3, 4])
+    expect(thumbsRes.thumbs[0]!.widthPt).toBeCloseTo(400, 0)
+    expect(thumbsRes.thumbs[0]!.bgra.length).toBe(
+      thumbsRes.thumbs[0]!.width * thumbsRes.thumbs[0]!.height * 4,
+    )
+
+    // Verify chunked renderPages -> ZIP (JPG quality presets 90/80/65) and folder (PNG)
+    const seenChunks: number[][] = []
+    const seenQualities: number[] = []
+    const zipPath = join(dir, 'five-images.zip')
+    const exportedZip = await exportPdfPagesToImages({
+      pageNumbers: [1, 3, 5],
+      dpi: 300,
+      format: 'jpg',
+      qualityPreset: 'small',
+      outMode: 'zip',
+      outPath: zipPath,
+      baseName: 'five',
+      renderChunk: async (pages, dpi) => {
+        seenChunks.push(pages)
+        return (await runStructureJob(
+          { op: 'renderPages', source: { pdfPath: src }, pages, dpi },
+          deps,
+          noProgress,
+        )) as RenderPagesJobValue
+      },
+      encodePage: (_bgra, w, h, format, quality) => {
+        seenQualities.push(quality)
+        return new TextEncoder().encode(`${format}:${w}x${h}:q${quality}`)
+      },
+    })
+    expect(JPG_QUALITY_BY_PRESET).toEqual({ high: 90, medium: 80, small: 65 })
+    // 300 DPI uses chunk size 2 -> [1,3], [5]
+    expect(seenChunks).toEqual([[1, 3], [5]])
+    expect(seenQualities).toEqual([65, 65, 65])
+    expect(exportedZip.exportedPages).toBe(3)
+    const loadedZip = await JSZip.loadAsync(readFileSync(zipPath))
+    expect(Object.keys(loadedZip.files).sort()).toEqual([
+      'five-01.jpg',
+      'five-03.jpg',
+      'five-05.jpg',
+    ])
+
+    const folderOut = join(dir, 'pages-folder')
+    const exportedFolder = await exportPdfPagesToImages({
+      pageNumbers: [2, 4],
+      dpi: 150,
+      format: 'png',
+      qualityPreset: 'high',
+      outMode: 'folder',
+      outPath: folderOut,
+      baseName: 'five',
+      renderChunk: async (pages, dpi) =>
+        (await runStructureJob(
+          { op: 'renderPages', source: { pdfPath: src }, pages, dpi },
+          deps,
+          noProgress,
+        )) as RenderPagesJobValue,
+      encodePage: (_bgra, w, h, format, quality) =>
+        new TextEncoder().encode(`${format}:${w}x${h}:q${quality}`),
+    })
+    expect(exportedFolder.writtenPaths).toHaveLength(2)
+    expect(existsSync(join(folderOut, 'five-02.png'))).toBe(true)
+    expect(existsSync(join(folderOut, 'five-04.png'))).toBe(true)
+
+    // Re-exporting into the same folder avoids overwriting existing files
+    const exportedSecond = await exportPdfPagesToImages({
+      pageNumbers: [2],
+      dpi: 150,
+      format: 'png',
+      qualityPreset: 'high',
+      outMode: 'folder',
+      outPath: folderOut,
+      baseName: 'five',
+      renderChunk: async (pages, dpi) =>
+        (await runStructureJob(
+          { op: 'renderPages', source: { pdfPath: src }, pages, dpi },
+          deps,
+          noProgress,
+        )) as RenderPagesJobValue,
+      encodePage: (_bgra, w, h, format, quality) =>
+        new TextEncoder().encode(`${format}:${w}x${h}:q${quality}`),
+    })
+    expect(exportedSecond.writtenPaths[0]).toBe(join(folderOut, 'five-02 (2).png'))
+    expect(existsSync(join(folderOut, 'five-02 (2).png'))).toBe(true)
+
+    // Cancellation mid-chunks stops before second chunk
+    const controller = new AbortController()
+    let calls = 0
+    await expect(
+      exportPdfPagesToImages({
+        pageNumbers: [1, 2, 3, 4],
+        dpi: 300,
+        format: 'jpg',
+        qualityPreset: 'medium',
+        outMode: 'zip',
+        outPath: join(dir, 'cancelled.zip'),
+        baseName: 'five',
+        signal: controller.signal,
+        renderChunk: async (pages, dpi) => {
+          calls++
+          if (calls === 1) controller.abort()
+          return (await runStructureJob(
+            { op: 'renderPages', source: { pdfPath: src }, pages, dpi },
+            deps,
+            noProgress,
+          )) as RenderPagesJobValue
+        },
+        encodePage: () => new Uint8Array([1, 2, 3]),
+      }),
+    ).rejects.toMatchObject({ name: 'AbortError' })
+    expect(calls).toBe(1)
+  })
+
+  it('converts PDF via convertDoc to docx, xlsx, pptx and hwpx', async () => {
+    const src = write('doc.pdf', await textPdf(['Title Line', 'Row 1  Value 100']))
+    for (const format of ['docx', 'xlsx', 'pptx', 'hwpx'] as const) {
+      const outPath = join(dir, `converted.${format}`)
+      const res = await runStructureJob(
+        { op: 'convertDoc', source: { pdfPath: src, pages: [1] }, format, outPath },
+        deps,
+        noProgress,
+      )
+      expect(res).toMatchObject({ outPath, pages: 1 })
+      expect(existsSync(outPath)).toBe(true)
+      const bytes = readFileSync(outPath)
+      // All four output formats are ZIP containers (PK..)
+      expect(bytes[0]).toBe(0x50)
+      expect(bytes[1]).toBe(0x4b)
+    }
+
+    // Encrypted PDF with source.password can be re-encrypted AND page-range converted via convertDoc
+    const lockedRes = (await runStructureJob(
+      { op: 'encrypt', source: { pdfPath: src }, userPassword: 'oldpw' },
+      deps,
+      noProgress,
+    )) as { bytes: Uint8Array }
+    const lockedPath = write('locked-doc.pdf', lockedRes.bytes)
+    const relocked = (await runStructureJob(
+      { op: 'encrypt', source: { pdfPath: lockedPath, password: 'oldpw' }, userPassword: 'newpw' },
+      deps,
+      noProgress,
+    )) as { bytes: Uint8Array }
+    const relockedPath = write('relocked-doc.pdf', relocked.bytes)
+    const decryptedNew = (await runStructureJob(
+      { op: 'decrypt', source: { pdfPath: relockedPath }, password: 'newpw' },
+      deps,
+      noProgress,
+    )) as { bytes: Uint8Array }
+    expect((await PDFDocument.load(decryptedNew.bytes)).getPageCount()).toBe(2)
+
+    const encDocxPath = join(dir, 'locked-p1.docx')
+    const encConvertRes = await runStructureJob(
+      {
+        op: 'convertDoc',
+        source: { pdfPath: lockedPath, password: 'oldpw', pages: [1] },
+        format: 'docx',
+        outPath: encDocxPath,
+      },
+      deps,
+      noProgress,
+    )
+    expect(encConvertRes).toMatchObject({ outPath: encDocxPath, pages: 1 })
+    expect(existsSync(encDocxPath)).toBe(true)
+  })
+})
+
+describe('converting a PDF that has lost a page', () => {
+  const convert = async (pages?: number[]) => {
+    const outPath = join(dir, 'lost.docx')
+    const src = write(
+      'lost.pdf',
+      await lostPagePdf({ pages: ['Page one', 'Page two', 'Page three', 'Page four'], lost: [2] }),
+    )
+    const value = (await runStructureJob(
+      {
+        op: 'convertDoc',
+        source: { pdfPath: src, ...(pages ? { pages } : {}) },
+        format: 'docx',
+        outPath,
+      },
+      deps,
+      noProgress,
+    )) as ConvertDocJobValue
+    const zip = await JSZip.loadAsync(readFileSync(outPath))
+    const xml = await zip.file('word/document.xml')!.async('string')
+    return {
+      told: value.pageResults.map((r) => [r.page, r.status]),
+      warnings: value.warnings,
+      words: [...xml.matchAll(/Page (one|two|three|four)/g)].map((m) => m[1]),
+    }
+  }
+
+  it('leaves out that page and names it, for all pages and for chosen ones', async () => {
+    const whole = await convert()
+    expect(whole.words).toEqual(['one', 'three', 'four'])
+    expect(whole.told).toEqual([
+      [1, 'ok'],
+      [2, 'lost'],
+      [3, 'ok'],
+      [4, 'ok'],
+    ])
+    const some = await convert([2, 3])
+    expect(some.words).toEqual(['three'])
+    expect(some.told).toEqual([
+      [2, 'lost'],
+      [3, 'ok'],
+    ])
+    expect(some.warnings).toContain('page 2: missing from the file, left out')
+  })
+
+  it('names it in the results of Markdown and EPUB too', async () => {
+    const src = write('lost.pdf', await lostPagePdf({ pages: ['One', 'Two', 'Three'], lost: [2] }))
+    const source = { pdfPath: src }
+    const md = await runStructureJob(
+      { op: 'markdown', source, outPath: join(dir, 'lost.md') },
+      deps,
+      noProgress,
+    )
+    const epub = await runStructureJob(
+      { op: 'epub', source, outPath: join(dir, 'lost.epub'), epub: { title: 'Lost' } },
+      deps,
+      noProgress,
+    )
+    const told = { warnings: [expect.objectContaining({ kind: 'pageLost', page: 2 })] }
+    expect(md).toMatchObject(told)
+    expect(epub).toMatchObject(told)
+    expect(readFileSync(join(dir, 'lost.md'), 'utf8')).toMatch(/One\s+Three/)
+  })
+
+  it('takes the chosen page, not the one after it', async () => {
+    const some = await convert([3])
+    expect(some.words).toEqual(['three'])
+    expect(some.told).toEqual([[3, 'ok']])
+  })
+
+  it('takes the chosen page of a PDF with a password, too', async () => {
+    const texts = ['Page one', 'Page two', 'Page three', 'Page four']
+    const open = write('open.pdf', await lostPagePdf({ pages: texts, lost: [] }))
+    const locked = await runTool('encrypt', open, { password: 'abcd' })
+    // page 2 is lost after the file was locked: its line in the table of objects says "free"
+    const text = Buffer.from(locked).toString('latin1')
+    const second = Number(/\/Kids \[ *\d+ 0 R (\d+) 0 R/.exec(text)![1])
+    const line = text.indexOf('\n', text.lastIndexOf('\nxref\n') + 6) + 1 + second * 20
+    const broken = `${text.slice(0, line)}0000000000 65535 f${text.slice(line + 18)}`
+    const pdfPath = write('locked.pdf', new Uint8Array(Buffer.from(broken, 'latin1')))
+    const outPath = join(dir, 'locked.docx')
+    const wordsOf = async (pages: number[]) => {
+      const source = { pdfPath, password: 'abcd', pages }
+      const { pageResults } = (await runStructureJob(
+        { op: 'convertDoc', source, format: 'docx', outPath },
+        deps,
+        noProgress,
+      )) as ConvertDocJobValue
+      const zip = await JSZip.loadAsync(readFileSync(outPath))
+      const xml = await zip.file('word/document.xml')!.async('string')
+      return [
+        ...pageResults.map((r) => `${r.page} ${r.status}`),
+        ...[...xml.matchAll(/Page (one|two|three|four)/g)].map((m) => m[1]),
+      ]
+    }
+    expect(await wordsOf([3])).toEqual(['3 ok', 'three'])
+    expect(await wordsOf([1, 2, 4])).toEqual(['1 ok', '2 lost', '4 ok', 'one', 'four'])
+  })
+
+  it('fails when nothing but lost pages is chosen', async () => {
+    await expect(convert([2])).rejects.toThrow('corrupt')
+  })
+})
+
+describe('personal information jobs', () => {
+  async function letter(name: string, phone: string): Promise<string> {
+    const doc = await PDFDocument.create()
+    const font = await doc.embedFont(StandardFonts.Helvetica)
+    for (const line of [phone, 'public text']) {
+      doc.addPage([300, 200]).drawText(line, { x: 20, y: 100, size: 14, font })
+    }
+    return write(name, await doc.save({ useObjectStreams: false }))
+  }
+
+  it('erases in the job and numbers the markers from one session, file after file', async () => {
+    const vault = new PseudonymVault()
+    const markers = { classNo: new Map<string, string>(), direct: new Map<string, string>() }
+    const texts: string[] = []
+    for (const [name, phone] of [
+      ['a.pdf', '010-1234-5678'],
+      ['b.pdf', '010-9999-0000'],
+      ['c.pdf', '010-1234-5678'],
+    ] as const) {
+      const source = { pdfPath: await letter(name, phone) }
+      const found = (await runStructureJob(
+        { op: 'piiFind', source, options: {} },
+        deps,
+        noProgress,
+      )) as PiiFindResult
+      if (!found.ok) throw new Error(found.reason)
+      const progress: [number, number][] = []
+      // what crosses the process boundary must survive a structured clone, both ways
+      const job = structuredClone({
+        op: 'piiErase' as const,
+        source,
+        picked: found.candidates,
+        options: { kept: [] },
+      })
+      const erased = structuredClone(
+        await runStructureJob(job, deps, (done, total) => progress.push([done, total])),
+      ) as PiiEraseResult
+      // pages only: a later pass must not start the count again
+      expect(progress).toEqual([
+        [1, 2],
+        [2, 2],
+      ])
+      const result = finishPiiMask(erased, found.candidates, vault, markers)
+      if (!result.ok) throw new Error(result.reason)
+      expect(Buffer.from(result.pdf!).toString('latin1')).not.toContain(phone)
+      const text = new TextDecoder().decode(result.text)
+      expect(text).toContain('public text')
+      expect(text).not.toContain(phone)
+      texts.push(/\{\{전화번호\d+\}\}/.exec(text)![0])
+    }
+    expect(texts).toEqual(['{{전화번호1}}', '{{전화번호2}}', '{{전화번호1}}'])
+  })
+
+  it('answers with the refusal when the file changed after finding', async () => {
+    const pdfPath = await letter('a.pdf', '010-1234-5678')
+    const found = (await runStructureJob(
+      { op: 'piiFind', source: { pdfPath }, options: {} },
+      deps,
+      noProgress,
+    )) as PiiFindResult
+    if (!found.ok) throw new Error(found.reason)
+    await letter('a.pdf', '010-9999-0000')
+    expect(
+      await runStructureJob(
+        { op: 'piiErase', source: { pdfPath }, picked: found.candidates, options: {} },
+        deps,
+        noProgress,
+      ),
+    ).toEqual({ ok: false, reason: 'moved' })
   })
 })

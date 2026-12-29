@@ -5,16 +5,14 @@
  */
 import { MtxError } from './lzcomp'
 
-/** Big-endian reader with libeot's Stream semantics (byte position + bit position). */
+/** Big-endian reader (libeot's Stream, without its bit position: see decodeSimpleGlyph). */
 class Reader {
   pos = 0
-  bitPos = 0
   constructor(readonly buf: Uint8Array) {}
   get size(): number {
     return this.buf.length
   }
   private need(n: number): void {
-    if (this.bitPos !== 0) throw new MtxError('read off byte boundary')
     if (this.pos + n > this.buf.length) throw new MtxError('CTF stream truncated')
   }
   u8(): number {
@@ -44,7 +42,6 @@ class Reader {
     return v
   }
   seek(pos: number): void {
-    if (this.bitPos !== 0) throw new MtxError('seek off byte boundary')
     if (pos > this.buf.length) throw new MtxError('seek past end')
     this.pos = pos
   }
@@ -56,19 +53,6 @@ class Reader {
     const out = this.buf.subarray(this.pos, this.pos + n)
     this.pos += n
     return out
-  }
-  readNBits(n: number): number {
-    let out = 0
-    for (let i = 0; i < n; i++) {
-      if (this.pos >= this.buf.length) throw new MtxError('bit read past end')
-      const bit = (this.buf[this.pos]! >> (7 - this.bitPos)) & 1
-      out |= bit << (n - i - 1)
-      if (++this.bitPos === 8) {
-        this.bitPos = 0
-        this.pos++
-      }
-    }
-    return out >>> 0
   }
 }
 
@@ -285,11 +269,11 @@ function decodeSimpleGlyph(
   let curY = 0
   for (let i = 0; i < totalPoints; i++) {
     const enc = TRIPLET[flags[i]! & 0x7f]!
-    const more = enc[0] - 1
-    const coords = new Reader(sIn.bytes(more))
-    const dx = coords.readNBits(enc[1])
-    const dy = coords.readNBits(enc[2])
-    if (coords.pos !== coords.size || coords.bitPos !== 0) throw new MtxError('triplet width mismatch')
+    // The bits of x and then those of y fill the one to four bytes after the flag
+    let packed = 0
+    for (let k = enc[0]; k > 1; k--) packed = (packed << 8) | sIn.u8()
+    const dx = enc[1] ? packed >>> enc[2] : 0
+    const dy = packed & ((1 << enc[2]) - 1)
     xs[i] = i16(enc[5] * (dx + enc[3]))
     ys[i] = i16(enc[6] * (dy + enc[4]))
     curX = i16(curX + xs[i]!)

@@ -5,8 +5,8 @@ import { useEscOverlay, useEscOverlayOpen } from '../src/renderer/esc-overlay'
 
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
-function Overlay({ open, onEscape }: { open: boolean; onEscape?: () => void }) {
-  useEscOverlay(open, onEscape)
+function Overlay(props: { open: boolean; onEscape?: () => void; first?: boolean }) {
+  useEscOverlay(props.open, props.onEscape, props.first)
   return null
 }
 
@@ -69,6 +69,28 @@ describe('useEscOverlay', () => {
 
     expect(first).not.toHaveBeenCalled()
     expect(second).toHaveBeenCalledTimes(1)
+  })
+
+  it('takes the key from what it lies over when it comes first', () => {
+    const under = document.createElement('div')
+    const onKey = vi.fn()
+    under.addEventListener('keydown', onKey)
+    document.body.appendChild(under)
+    const press = () => {
+      const e = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })
+      act(() => void under.dispatchEvent(e))
+      return e.defaultPrevented
+    }
+    const onEscape = vi.fn()
+    root = createRoot(document.createElement('div'))
+    act(() => root!.render(createElement(Overlay, { open: true, onEscape, first: true })))
+    expect(press()).toBe(true)
+    expect(onEscape).toHaveBeenCalledOnce()
+    expect(onKey).not.toHaveBeenCalled()
+    act(() => root!.render(createElement(Overlay, { open: false, onEscape, first: true })))
+    expect(press()).toBe(false)
+    expect(onKey).toHaveBeenCalledOnce()
+    under.remove()
   })
 
   it('stops listening once the overlay closes', () => {

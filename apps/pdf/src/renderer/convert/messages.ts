@@ -5,6 +5,7 @@
  */
 import type { PdfStructureConvertResult, PdfStructureFailure } from '../../shared/ipc'
 import type { TFunc } from '../i18n/locale'
+import { formatPageRanges } from '../page-selection'
 
 export type ConvertWarning = PdfStructureConvertResult['warnings'][number]
 
@@ -32,6 +33,8 @@ export function structureFailureText(failure: PdfStructureFailure, t: TFunc): st
       return t('cvErrTarget')
     case 'cancelled':
       return t('cvCancelled')
+    case 'protection-not-kept':
+      return t('trPdfCannotLock')
     case 'password-required':
       return t('pwWrong')
     default:
@@ -39,8 +42,14 @@ export function structureFailureText(failure: PdfStructureFailure, t: TFunc): st
   }
 }
 
+const ascending = (pages: readonly number[]): number[] => [...new Set(pages)].sort((a, b) => a - b)
+
 /** pages listed once each, ascending */
-const pageList = (pages: number[]): string => [...new Set(pages)].sort((a, b) => a - b).join(', ')
+const pageList = (pages: number[]): string => ascending(pages).join(', ')
+
+/** 2, 61, 62, 63 → "2, 61-63": the end of a file cut short is many lost pages */
+export const lostPageList = (pages: readonly number[]): string =>
+  formatPageRanges(ascending(pages)).replaceAll(',', ', ')
 
 /** One line per warning kind, in a fixed order; the scanned-page hint follows the page list */
 export function conversionWarningLines(warnings: readonly ConvertWarning[], t: TFunc): string[] {
@@ -58,6 +67,8 @@ export function conversionWarningLines(warnings: readonly ConvertWarning[], t: T
       if (scanned) lines.push(t('cvWarnScannedHint'))
     }
   }
+  const lost = pagesOf('pageLost')
+  if (lost.length > 0) lines.push(t('cvWarnPageLost', { pages: lostPageList(lost) }))
   const byKind = [
     ['figureWithoutImage', 'cvWarnFigureWithoutImage'],
     ['formulaAsCode', 'cvWarnFormulaAsCode'],
