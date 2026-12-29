@@ -22,7 +22,8 @@ export type ScopeLanguages = Record<'document' | 'slide', ScopeLanguage> & {
   selected: ScopeLanguage | null
 }
 
-const HANGUL_RE = /[\u3131-\u318e\uac00-\ud7a3]/
+/** Whole syllables, letters by themselves, and the parts a Mac may write syllables in */
+const HANGUL_RE = /[\u1100-\u11ff\u3131-\u318e\uac00-\ud7a3]/
 
 const layoutsOf = (node: RenderNode): RenderTextLayout[] => {
   if (node.type === 'group') return node.children.flatMap(layoutsOf)

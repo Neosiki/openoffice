@@ -106,3 +106,16 @@ describe('Review > Language', () => {
     expect(ids(undefined, 1)).toEqual([])
   })
 })
+
+it('sees Hangul written in its parts', async () => {
+  const deck = await openPptx(await createBlankPptx())
+  appendRawElements(deck, 0, [sp(2, '학습 목표'.normalize('NFD'))])
+  const shown = buildRenderSlide(deck.deck.slides[0]!, deck.deck.size, { fitWidthPx: 1280 })
+  const now = readScopeLanguages({
+    slides: [shown],
+    slide: shown,
+    selectedIds: [],
+    findNodeCtx: () => undefined,
+  } as unknown as Parameters<typeof readScopeLanguages>[0])
+  expect(now.slide.hangul).toBe(true)
+})
