@@ -99,6 +99,7 @@ export function generateWithCapturedMatrix<T>(
   bounds: (result: T) => CellBounds | null,
 ): { result: T; matrix: CellMatrixLike | null } {
   let captured: { area: CellBounds; matrix: CellMatrixLike } | null = null
+  const previous = Object.getOwnPropertyDescriptor(worksheet, 'getMatrixWithMergedCells')
   const read = worksheet.getMatrixWithMergedCells
   const recorder: MatrixSource['getMatrixWithMergedCells'] = function (
     this: MatrixSource,
@@ -123,8 +124,8 @@ export function generateWithCapturedMatrix<T>(
   try {
     result = generate()
   } finally {
-    // drop the shadow so the prototype method shows through again
-    delete (worksheet as Partial<MatrixSource>).getMatrixWithMergedCells
+    if (previous) Object.defineProperty(worksheet, 'getMatrixWithMergedCells', previous)
+    else delete (worksheet as Partial<MatrixSource>).getMatrixWithMergedCells
   }
   const wanted = bounds(result)
   const hit = captured as { area: CellBounds; matrix: CellMatrixLike } | null
