@@ -216,6 +216,16 @@ function auditCommonTextAndStyle(
   return findings
 }
 
+/** Findings of several pages, each checked on its own, with ids that stay apart in one list. */
+function withUniqueIds(findings: readonly QualityFinding[]): QualityFinding[] {
+  const counts = new Map<QualityFindingCode, number>()
+  return findings.map((finding) => {
+    const n = (counts.get(finding.code) ?? 0) + 1
+    counts.set(finding.code, n)
+    return { ...finding, id: `${finding.code}-${n}` }
+  })
+}
+
 /** Static quality audit for HTML documents produced/edited by AI. */
 export function auditHtmlQuality(
   html: string,
@@ -395,7 +405,7 @@ export function auditWhiteboardQuality(
     }
   }
 
-  return findings
+  return withUniqueIds(findings)
 }
 
 export interface SlideAuditRun {
@@ -497,7 +507,7 @@ export function auditSlideContentQuality(
     }
   }
 
-  return findings
+  return withUniqueIds(findings)
 }
 
 /** Formats P0 findings as a structured `<quality-audit>` reminder for immediate AI self-correction. */
