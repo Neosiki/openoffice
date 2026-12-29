@@ -205,7 +205,12 @@ function escapeText(s: string): string {
 
 /** Every line: hard breaks and quote lines start new Markdown lines too. */
 function escapeBlockStart(s: string): string {
-  return s.replace(/^(\s*)(#{1,6}\s|>|[-+]\s|\d+[.)]\s|(?:[-*_]\s*){3,}$)/gm, '$1\\$2')
+  return (
+    s
+      .replace(/^(\s*)(#{1,6}\s|>|[-+]\s|(?:[-*_]\s*){3,}$)/gm, '$1\\$2')
+      // a digit cannot be escaped, so for a number it is the mark after it
+      .replace(/^(\s*\d+)([.)]\s)/gm, '$1\\$2')
+  )
 }
 
 function escapeHtml(s: string): string {
