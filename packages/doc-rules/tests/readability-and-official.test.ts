@@ -98,6 +98,35 @@ describe('READABILITY_RULES', () => {
     expect(allIds).toContain('readability.long-centered')
   })
 
+  it('does not take "표" inside a word for a table', () => {
+    const mismatches = (text: string) =>
+      audit(
+        baseProfile({
+          paragraphs: [{ index: 0, text, page: 1 }],
+          tables: [
+            {
+              index: 0,
+              anchor: { para: 9 },
+              rows: 2,
+              cols: 2,
+              startPage: 5,
+              endPage: 5,
+              titleAbove: '',
+            },
+          ],
+        }),
+        READABILITY_RULES,
+      ).findings.filter((f) => f.id === 'readability.ref-page-mismatch').length
+    for (const text of [
+      '올해 목표 1건을 이루었다.',
+      '학교 대표 1명이 간다.',
+      '시행령 별표 1에 따른다.',
+    ])
+      expect(mismatches(text), text).toBe(0)
+    for (const text of ['자세한 것은 표 1 참고', '결과(표 1)를 본다.', '내용은 <표 1>과 같다.'])
+      expect(mismatches(text), text).toBe(1)
+  })
+
   it('does not false-positive when optional layout fields are omitted or table is on same page', () => {
     const profile = baseProfile({
       paragraphs: [

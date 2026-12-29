@@ -400,10 +400,11 @@ function shorten(text: string, max: number): string {
   return one.length <= max ? one : `${one.slice(0, max)}…`
 }
 
+// the word has to begin there: "목표 3" and "별표 1" name no table of the document
 const TABLE_REF_RE =
-  /(?:<표|\[표|표)\s*(\d+)\s*[>\]]?(?:\s*(?:참조|참고|와\s*같|과\s*같|에서|에\s|을|를|은|는|의))?/g
+  /(?:<표|\[표|(?<![가-힣])표)\s*(\d+)\s*[>\]]?(?:\s*(?:참조|참고|와\s*같|과\s*같|에서|에\s|을|를|은|는|의))?/g
 const FIGURE_REF_RE =
-  /(?:<그림|\[그림|그림)\s*(\d+)\s*[>\]]?(?:\s*(?:참조|참고|와\s*같|과\s*같|에서|에\s|을|를|은|는|의))?/g
+  /(?:<그림|\[그림|(?<![가-힣])그림)\s*(\d+)\s*[>\]]?(?:\s*(?:참조|참고|와\s*같|과\s*같|에서|에\s|을|를|은|는|의))?/g
 const MANUAL_PAGE_REF_RE = /(?:\d+\s*쪽|\d+\s*페이지|다음\s*쪽|앞\s*쪽|이전\s*쪽)/
 const COMPACT_DATE_RE = /\b(19|20)\d{2}\.\d{1,2}\.\d{1,2}\.?(?!\d)/
 const HYPHEN_DATE_RE = /\b(19|20)\d{2}-\d{1,2}-\d{1,2}\b/
