@@ -145,6 +145,15 @@ describe('notes', () => {
     expect(noteOfLayer({ ...layer, meta: undefined })).toBeNull()
   })
 
+  it('returns null for a layer whose meta is not a note', () => {
+    const layer = layerOf(text, 1)
+    expect(noteOfLayer({ ...layer, meta: '{' })).toBeNull()
+    expect(noteOfLayer({ ...layer, meta: 'null' })).toBeNull()
+    expect(noteOfLayer({ ...layer, meta: 'true' })).toBeNull()
+    expect(noteOfLayer({ ...layer, meta: '"x"' })).toBeNull()
+    expect(nextNumber([{ ...layer, meta: '{' }])).toBe(1)
+  })
+
   it('is picked from the top, a thin line by its stroke only', () => {
     const box: LineNote = { ...arrow, kind: 'box', from: { x: 0, y: 0 }, to: { x: 200, y: 200 } }
     const layers = [layerOf(text, 1), layerOf(box, 2)]

@@ -212,7 +212,14 @@ const isPoint = (v: unknown): v is Point =>
 /** null for the photo, and for a layer turned or resized since it was drawn. */
 export function noteOfLayer(layer: ImageLayer): Note | null {
   if (!layer.meta) return null
-  const note = JSON.parse(layer.meta) as Note
+  let parsed: unknown
+  try {
+    parsed = JSON.parse(layer.meta)
+  } catch {
+    return null
+  }
+  if (parsed === null || typeof parsed !== 'object') return null
+  const note = parsed as Note
   const known = 'at' in note ? isPoint(note.at) : isPoint(note.from) && isPoint(note.to)
   return known ? movedBy(note, layer.x, layer.y) : null
 }
