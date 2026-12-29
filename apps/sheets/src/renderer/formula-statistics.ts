@@ -44,7 +44,11 @@ export function mode(numbers: Numbers): Scalar {
 export function median(sorted: ArrayLike<number>): Scalar {
   if (sorted.length === 0) return FormulaError.NUM
   const middle = sorted.length >> 1
-  return sorted.length % 2 === 1 ? sorted[middle]! : (sorted[middle - 1]! + sorted[middle]!) / 2
+  if (sorted.length % 2 === 1) return sorted[middle]!
+  const low = sorted[middle - 1]!
+  const high = sorted[middle]!
+  const sum = low + high
+  return Number.isFinite(sum) ? sum / 2 : low / 2 + high / 2
 }
 
 export const largest = (sorted: ArrayLike<number>, position: number): Scalar =>
@@ -62,7 +66,9 @@ function between(sorted: ArrayLike<number>, place: number): Scalar {
   const rest = place - below
   if (rest === 0) return low
   const high = sorted[below + 1]
-  return high === undefined ? FormulaError.NUM : low + rest * (high - low)
+  if (high === undefined) return FormulaError.NUM
+  const span = high - low
+  return Number.isFinite(span) ? low + rest * span : low * (1 - rest) + high * rest
 }
 
 export const percentile = (sorted: ArrayLike<number>, share: number): Scalar =>
