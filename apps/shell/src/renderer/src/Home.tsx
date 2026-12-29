@@ -146,6 +146,7 @@ const FILE_ICONS: Record<string, string> = {
   htm: iconHtml,
   xmind: iconMindmap,
   mm: iconMindmap,
+  twd: iconMindmap,
   hwp: iconHwp,
   hwpx: iconHwp,
   epub: iconEpub,
@@ -175,7 +176,7 @@ const FILE_ICONS: Record<string, string> = {
    width, so it ellipsizes and a hover ScreenTip carries the full list. Keep in
    sync with the main-process open-dialog filter (OPEN_DIALOG_EXTENSIONS). */
 const OPEN_LOCAL_EXTENSIONS =
-  '.docx / .doc / .odt / .xlsx / .xlsm / .xls / .csv / .tsv / .ods / .pptx / .ppt / .pdf / .md / .html / .xmind / .mm / .hwp / .hwpx / .epub / .drawio / .dio / .drawio.svg / .drawio.png / .vsdx / .whiteboard / .excalidraw' +
+  '.docx / .doc / .odt / .xlsx / .xlsm / .xls / .csv / .tsv / .ods / .pptx / .ppt / .pdf / .md / .html / .xmind / .mm / .twd / .hwp / .hwpx / .epub / .drawio / .dio / .drawio.svg / .drawio.png / .vsdx / .whiteboard / .excalidraw' +
   (imageEditorOffered() ? ' / .png / .jpg / .webp / .gif / .bmp' : '') +
   (voiceNotesOffered() ? ' / .voicenote' : '')
 
@@ -411,7 +412,7 @@ const FILTER_FAMILY: Record<string, readonly string[]> = {
   md: ['md', 'markdown', 'txt', 'json'],
   html: ['html', 'htm'],
   hwp: ['hwp', 'hwpx'],
-  xmind: ['xmind', 'mm'],
+  xmind: ['xmind', 'mm', 'twd'],
   drawio: ['drawio', 'dio', 'drawio.svg', 'drawio.png', 'vsdx'],
   whiteboard: ['whiteboard', 'excalidraw', 'excalidraw.png', 'excalidraw.svg'],
   image: ['png', 'jpg', 'jpeg', 'jfif', 'webp', 'gif', 'bmp'],
