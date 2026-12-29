@@ -1128,7 +1128,7 @@ function finalizeRisRecord(record, usedKeys, usedIds, source) {
   const containerTitle = sanitizeOptionalField(
     record.JF?.[0] ?? record.JO?.[0] ?? record.T2?.[0] ?? record.JA?.[0],
   )
-  const year = extractYearValue(record.PY?.[0] ?? record.Y1?.[0])
+  const year = extractYearValue(record.PY?.[0] ?? record.Y1?.[0] ?? record.DA?.[0])
   const volume = sanitizeOptionalField(record.VL?.[0])
   const issue = sanitizeOptionalField(record.IS?.[0])
 

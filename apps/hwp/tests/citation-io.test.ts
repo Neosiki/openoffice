@@ -42,6 +42,16 @@ function encodeUtf8WithBom(text: string): Uint8Array {
   return out
 }
 
+describe('year of a RIS record', () => {
+  const yearOf = (tags: string): string | undefined =>
+    parseRis(`TY  - JOUR\nTI  - T\n${tags}\nER  - `).entries[0]?.year
+
+  it('comes from the full date when there is no year of its own', () => {
+    expect(yearOf('DA  - 2020/01/02')).toBe('2020')
+    expect(yearOf('DA  - 2021/01/02\nPY  - 2020')).toBe('2020')
+  })
+})
+
 describe('untrusted input guards and sanitization', () => {
   it('exports the default import limits and supported format list', () => {
     expect(MAX_IMPORT_BYTES).toBe(2 * 1024 * 1024)
