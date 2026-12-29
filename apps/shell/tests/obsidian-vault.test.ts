@@ -72,6 +72,19 @@ afterEach(async () => {
   await rm(rootDir, { recursive: true, force: true })
 })
 
+describe('pictures of a note with parentheses in their names', () => {
+  it('finds them with the whole name', () => {
+    const note =
+      '(![첫째](사진(1).png) ![](assets/plan(2)_v(3).jpg "제목") ![](a.png)) ![](<b (4).png>)'
+    expect(extractMarkdownImageRefs(note).map((ref) => ref.target)).toEqual([
+      '사진(1).png',
+      'assets/plan(2)_v(3).jpg',
+      'a.png',
+      'b (4).png',
+    ])
+  })
+})
+
 describe('OBSIDIAN_LISTED_TOOLS metadata', () => {
   it('defines all 7 tools with readOnlyHint on read tools and destructiveHint on modify/delete tools', () => {
     const byName = new Map(OBSIDIAN_LISTED_TOOLS.map((t) => [t.name, t]))
@@ -446,18 +459,5 @@ describe('7 Obsidian tools & multi-vault rules', () => {
     expect(listed.isError).toBe(false)
     expect(listed.output).not.toContain('#hidden-tag')
     expect(listed.output).not.toContain('#draft-tag')
-  })
-})
-
-describe('pictures of a note with parentheses in their names', () => {
-  it('finds them with the whole name', () => {
-    const note =
-      '(![첫째](사진(1).png) ![](assets/plan(2)_v(3).jpg "제목") ![](a.png)) ![](<b (4).png>)'
-    expect(extractMarkdownImageRefs(note).map((ref) => ref.target)).toEqual([
-      '사진(1).png',
-      'assets/plan(2)_v(3).jpg',
-      'a.png',
-      'b (4).png',
-    ])
   })
 })
