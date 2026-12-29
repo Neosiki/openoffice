@@ -50,6 +50,7 @@ La scheda Home, all'estrema sinistra, non può essere chiusa; per tornarci da un
 
 - La scheda trascinata finisce nel riquadro in cui l'hai lasciata; l'altro riquadro conserva il documento che stavi guardando poco prima.
 - Se è aperto un solo documento, una copia dello stesso documento va in entrambi i riquadri, per guardarne insieme l'inizio e la fine. Anche un documento nuovo mai salvato si può dividere.
+- **I documenti Hangul, Word e Markdown** si dividono nel proprio editor invece di aprire una copia. I due riquadri mostrano lo stesso documento, quindi tagliare in un riquadro e incollare nell’altro cambia subito entrambi i riquadri. Nelle diapositive i due riquadri condividono la stessa presentazione, quindi una modifica in uno appare subito nell’altro.
 - Trascina il **divisore** tra i riquadri per cambiarne la proporzione, fai doppio clic per metà e metà, oppure spingilo fino a un'estremità per chiudere quel riquadro; il documento resta aperto come scheda.
 
 ## Una sola finestra IA che segue il fuoco
@@ -60,7 +61,7 @@ La scheda Home, all'estrema sinistra, non può essere chiusa; per tornarci da un
 - Dopo una chiusura normale, **riavviando l'applicazione senza file** torna l'ultima coppia di documenti divisi esattamente com'era; avviandola con un file si apre solo quel file. Dopo uno spegnimento improvviso, le schede precedenti tornano come descritto più sotto.
 - Le schede Home, Guida e Presentazione (anteprima) non possono entrare in un riquadro; mentre una è aperta, i due riquadri si nascondono per un momento e tornano quando si rientra in una scheda di documento.
 
-Tre o più riquadri, la divisione dentro una finestra staccata e la sincronizzazione in tempo reale delle due copie sono rimandate.
+Tre o più riquadri, la divisione dentro una finestra staccata e la sincronizzazione in tempo reale tra copie di altri documenti sono rimandate.
 
 ## Quando l'app o il PC si spengono all'improvviso
 
@@ -77,3 +78,11 @@ Finché un documento ha modifiche non salvate, GenOffice ne conserva una copia d
 Una copia viene cancellata quando salvi il documento, lo chiudi con **Non salvare** o scegli **Scarta**, e anche dopo 30 giorni senza modifiche. Dopo una chiusura normale, GenOffice si avvia come prima e non riporta indietro schede.
 
 **Non è il salvataggio automatico.** Il salvataggio automatico scrive le modifiche nel file stesso, e solo dopo che lo hai salvato una volta. Una copia di recupero non tocca mai il tuo file; conserva solo ciò che non hai ancora salvato, finché non salvi o scarti.
+
+## Scorrimento automatico con il tasto centrale
+
+Negli editor di documenti, premi e rilascia una volta il tasto centrale del mouse (la rotellina): nel punto del clic compare un segno rotondo e la vista inizia a scorrere. Più allontani il puntatore dal segno, più veloce è lo scorrimento in quella direzione. Qualsiasi pulsante, qualsiasi tasto o la rotellina lo fermano.
+
+- Se tieni premuto il tasto centrale mentre muovi il mouse, la vista scorre solo finché resta premuto. Nei PDF afferra la pagina e la sposta, come prima.
+- Sopra link e campi di inserimento il tasto centrale funziona come sempre. Su Linux continua a incollare dove scrivi.
+- Mappe mentali, diagrammi e lavagne non hanno lo scorrimento automatico.

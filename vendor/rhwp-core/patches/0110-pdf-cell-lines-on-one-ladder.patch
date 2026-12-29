@@ -1,0 +1,104 @@
+From: pblsketch <239486537+pblsketch@users.noreply.github.com>
+Subject: [PATCH] fix(pdf): store the lines of a cell on one ladder (0110)
+
+Only the first paragraph of an imported cell stored its place; every later one
+said 0. A .hwp row that does not start where the one before it ends counts as a
+spacer, so a blank row lost its height in a saved and reopened .hwp and the rows
+below moved up by a line. The lines now follow on from the top of the cell, as
+Hangul stores them.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
+ src/parser/pdf/structured_lowering.rs | 21 ++++++++++++------
+ tests/cases/pdf_hancom_table_text.rs  | 42 +++++++++++++++++++++++++++++++++++
+ 2 files changed, 56 insertions(+), 7 deletions(-)
+
+diff --git a/src/parser/pdf/structured_lowering.rs b/src/parser/pdf/structured_lowering.rs
+index cc8335a38e733de01dc1a4ebc30e139065198a17..53eff8e0471ebe02c3e4874a211b22b22f98d60e 100644
+--- a/src/parser/pdf/structured_lowering.rs
++++ b/src/parser/pdf/structured_lowering.rs
+@@ -2202,7 +2202,11 @@ impl TableBuilder<'_> {
+                 continue;
+             }
+             let mut pushed = 0.0_f32;
+-            for (flow_index, item) in flow.iter_mut().enumerate() {
++            // Hangul stores the lines of a cell on one ladder from its top. A
++            // .hwp row that does not start where the one before it ends counts
++            // as a spacer, and a blank row lost its height on reopening.
++            let mut ladder = 0_i32;
++            for item in &mut flow {
+                 // A row that ran a little into the previous one is pushed down
+                 // by that much; later gaps give the distance back.
+                 let wanted = item.top - cursor - pushed;
+@@ -2227,12 +2231,15 @@ impl TableBuilder<'_> {
+                     doc.doc_info.para_shapes[item.paragraph.para_shape_id as usize]
+                         .spacing_before = physical_margin(gap)?;
+                 }
+-                if flow_index == 0 && item.paragraph.controls.is_empty() {
+-                    // Stored cell starts own their lead in the frame, not flow_before.
+-                    let lead = hu((item.top - cursor).max(0.))? as i32;
+-                    for segment in &mut item.paragraph.line_segs {
+-                        segment.vertical_pos += lead;
+-                    }
++                // The gap above a leading picture is the cell's own padding.
++                if !(picture && previous_style.is_none()) {
++                    ladder += hu(gap)? as i32;
++                }
++                for segment in &mut item.paragraph.line_segs {
++                    segment.vertical_pos += ladder;
++                }
++                if let Some(last) = item.paragraph.line_segs.last() {
++                    ladder = last.vertical_pos + last.line_height + last.line_spacing;
+                 }
+                 cursor = item.bottom;
+                 previous_style = Some(item.paragraph.para_shape_id);
+diff --git a/tests/cases/pdf_hancom_table_text.rs b/tests/cases/pdf_hancom_table_text.rs
+index a825bf4827f8c5b73315bfd5cf7a1b54d4261ccf..66702c1c6b1a3731328a1f3c184b3563c64988e4 100644
+--- a/tests/cases/pdf_hancom_table_text.rs
++++ b/tests/cases/pdf_hancom_table_text.rs
+@@ -355,3 +355,45 @@ fn a_zero_width_mark_does_not_undo_the_letter_spacing_of_its_line() {
+     let spacing = shapes[tight.char_shape_id as usize].spacings[0];
+     assert!((-14..=-6).contains(&spacing), "letter spacing {spacing}%");
+ }
++
++/// The lines of a cell are stored on one ladder, as Hangul writes them. Without
++/// it a blank row among five or more had no height in a reopened .hwp, and the
++/// rows below it moved up by a line.
++#[test]
++fn a_blank_row_of_a_cell_keeps_its_height_in_both_formats() {
++    use rhwp::renderer::render_tree::{RenderNode, RenderNodeType};
++    fn place(node: &RenderNode, text: &str) -> Option<f64> {
++        if matches!(&node.node_type, RenderNodeType::TextRun(run) if run.text.contains(text)) {
++            return Some(node.bbox.y);
++        }
++        node.children.iter().find_map(|child| place(child, text))
++    }
++    let rows: String = ["AAA", "   ", "BBB", "CCC", "DDD"]
++        .iter()
++        .enumerate()
++        .map(|(i, text)| show(60., 241. - 9. * i as f32, 8., text))
++        .collect();
++    let core = import(&format!("{GRID}{rows}{}", other_cells()));
++    let cell = &tables(&core)[0].cells[0];
++    assert_eq!(cell.paragraphs.len(), 5);
++    for pair in cell.paragraphs.windows(2) {
++        let above = pair[0].line_segs.last().unwrap();
++        assert!(
++            pair[1].line_segs[0].vertical_pos
++                >= above.vertical_pos + above.line_height + above.line_spacing
++        );
++    }
++    let below =
++        |core: &DocumentCore| place(&core.build_page_render_tree(0).unwrap().root, "B").unwrap();
++    let expected = below(&core);
++    for bytes in [
++        core.export_hwp_native().unwrap(),
++        core.export_hwpx_native().unwrap(),
++    ] {
++        let reopened = below(&DocumentCore::from_bytes(&bytes).unwrap());
++        assert!(
++            (reopened - expected).abs() < 0.5,
++            "{reopened} after reopening, {expected} before"
++        );
++    }
++}

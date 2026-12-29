@@ -14,9 +14,13 @@ import {
   aiSubscriptionProviderName,
   aiSubscriptionStatusOf,
   aiSubscriptionVendorName,
+  freeSolarStopText,
   isAiSubscriptionAccountAction,
   type AiSubscriptionCardAction,
 } from './ai-subscription'
+import { freeSolarBridge } from '@genoffice/ai-provider/browser'
+import type { AiFreeSolarOffer } from './ai-send-gate'
+import { FreeSolarStartTerms } from './FreeSolarTerms'
 import { AiConnectGuide } from './AiConnectGuide'
 import type { AiConnectPath } from './connect-guide'
 import { AiMark } from './AiMark'
@@ -68,6 +72,8 @@ const ACTION_LABELS: Record<AiSubscriptionCardAction, AiSubscriptionStringKey> =
   'switch-account': 'actionSwitchAccount',
   logout: 'actionLogout',
   'manage-usage': 'actionManageUsage',
+  'turn-off': 'actionTurnOff',
+  'turn-on': 'actionTurnOn',
 }
 
 /**
@@ -80,6 +86,8 @@ const ACTION_LABELS: Record<AiSubscriptionCardAction, AiSubscriptionStringKey> =
  * when asked for, by `showAccount` and by the two handlers, and never on a
  * compact card: an AI panel does not name the account. Both actions change the
  * vendor program for the whole PC, so the caller confirms before it runs one.
+ * The switch that stops using a CLI in this app (and turns it back on) is
+ * Settings-only too, and needs no confirmation: it reaches this app alone.
  */
 export function AiSubscriptionCard({
   status,
@@ -97,6 +105,8 @@ export function AiSubscriptionCard({
   onSwitchAccount,
   onLogout,
   onManageUsage,
+  onTurnOff,
+  onTurnOn,
 }: AiSubscriptionCardActions & {
   readonly status: AiSubscriptionStatus
   readonly lang: Lang
@@ -112,6 +122,10 @@ export function AiSubscriptionCard({
   readonly onLogout?: ((provider: AiSubscriptionProviderId) => void) | undefined
   /** Settings only: open where ChatGPT shows and limits this app's use of the plan */
   readonly onManageUsage?: (() => void) | undefined
+  /** Settings only: stop using the CLI in this app; it stays signed in for the rest of the PC */
+  readonly onTurnOff?: ((provider: AiSubscriptionProviderId) => void) | undefined
+  /** Settings only: use a CLI turned off in this app again */
+  readonly onTurnOn?: ((provider: AiSubscriptionProviderId) => void) | undefined
 }): React.JSX.Element {
   const stalled = useSigningInStalled(status.signingIn === 'browser')
   const view = aiSubscriptionCardView(status, {
@@ -121,6 +135,7 @@ export function AiSubscriptionCard({
     update: onUpdate !== undefined,
     cancelLogin: onCancelLogin !== undefined,
     manageUsage: onManageUsage !== undefined,
+    offSwitch: !compact && onTurnOff !== undefined && onTurnOn !== undefined,
     signingInStalled: stalled,
   })
   const provider = view.provider
@@ -145,6 +160,8 @@ export function AiSubscriptionCard({
     'switch-account': (id) => onSwitchAccount?.(id),
     logout: (id) => onLogout?.(id),
     'manage-usage': () => onManageUsage?.(),
+    'turn-off': (id) => onTurnOff?.(id),
+    'turn-on': (id) => onTurnOn?.(id),
   }
   return (
     <div
@@ -212,7 +229,10 @@ export function AiSubscriptionCard({
                 key={action}
                 type="button"
                 className={`ai-sub-btn${
-                  index === 0 && view.tone !== 'warning' && !isAiSubscriptionAccountAction(action)
+                  index === 0 &&
+                  view.tone !== 'warning' &&
+                  !isAiSubscriptionAccountAction(action) &&
+                  action !== 'turn-off'
                     ? ' primary'
                     : ''
                 }`}
@@ -259,6 +279,66 @@ function useSigningInStalled(signingIn: boolean): boolean {
  * and the connect cards to act on. Renders nothing once a provider can run.
  * Pass the result of `selectAiProvider(settings, statuses)` as `choice`.
  */
+/**
+ * The question in place of the connect prompt when nothing is set up and a
+ * request was just sent: send it with Solar Free? Pressing turns Solar Free on
+ * and sends that request; nothing is asked of the service before the press.
+ */
+function FreeSolarOfferCard({
+  offer,
+  lang,
+  disabled,
+}: {
+  readonly offer: AiFreeSolarOffer
+  readonly lang: Lang
+  readonly disabled?: boolean | undefined
+}): React.JSX.Element {
+  const bridge = freeSolarBridge()
+  return (
+    <>
+      <h3 className="ai-sub-prompt-title">{aiSubscriptionText(lang, 'freeSolarOfferTitle')}</h3>
+      <p className="ai-sub-prompt-body">{aiSubscriptionText(lang, 'freeSolarOfferBody')}</p>
+      <p className="ai-sub-note" data-note="provided-by">
+        {aiSubscriptionText(lang, 'freeSolarProvidedBy')}
+      </p>
+      {offer.problem && (
+        <p className="ai-sub-detail" role="alert">
+          {freeSolarStopText(lang, offer.problem)}
+        </p>
+      )}
+      {bridge && (
+        <FreeSolarStartTerms
+          lang={lang}
+          bridge={bridge}
+          button={aiSubscriptionText(lang, 'freeSolarOfferSend')}
+          disabled={disabled || offer.busy}
+        />
+      )}
+      <div className="ai-sub-actions">
+        <button
+          type="button"
+          className="ai-sub-btn primary"
+          data-action="send-with-solar"
+          aria-busy={offer.busy}
+          disabled={disabled || offer.busy}
+          onClick={offer.onSend}
+        >
+          {aiSubscriptionText(lang, offer.busy ? 'freeSolarStarting' : 'freeSolarOfferSend')}
+        </button>
+        <button
+          type="button"
+          className="ai-sub-btn"
+          data-action="connect-other-ai"
+          disabled={offer.busy}
+          onClick={offer.onOther}
+        >
+          {aiSubscriptionText(lang, 'freeSolarOfferOther')}
+        </button>
+      </div>
+    </>
+  )
+}
+
 export function AiConnectPrompt({
   choice,
   statuses,
@@ -269,7 +349,10 @@ export function AiConnectPrompt({
   onOpenConnectHelp,
   ...actions
 }: AiSubscriptionCardActions & {
-  readonly choice: AiProviderChoice
+  readonly choice: AiProviderChoice & {
+    readonly requestHeld?: boolean | undefined
+    readonly freeSolarOffer?: AiFreeSolarOffer | undefined
+  }
   readonly statuses: AiSubscriptionStatuses
   readonly lang: Lang
   readonly disabled?: boolean | undefined
@@ -293,20 +376,28 @@ export function AiConnectPrompt({
   }, [attention, shown])
   if (!view) return null
   const params = { provider: view.providerName ?? '' }
+  const offer = choice.connected ? undefined : choice.freeSolarOffer
+  if (offer) {
+    return (
+      <div ref={promptRef} className="ai-sub-prompt" data-reason="free-solar-offer">
+        <FreeSolarOfferCard offer={offer} lang={lang} disabled={disabled} />
+      </div>
+    )
+  }
   return (
     <div
       ref={promptRef}
       className="ai-sub-prompt"
       data-reason={choice.connected ? undefined : choice.reason}
     >
-      <div className="ai-sub-prompt-head">
-        <span className="ai-sub-prompt-mark">
-          <AiMark size={18} />
-        </span>
-        <h3 className="ai-sub-prompt-title">{aiSubscriptionText(lang, view.titleKey, params)}</h3>
-      </div>
+      <h3 className="ai-sub-prompt-title">{aiSubscriptionText(lang, view.titleKey, params)}</h3>
       {view.bodyKey && (
         <p className="ai-sub-prompt-body">{aiSubscriptionText(lang, view.bodyKey, params)}</p>
+      )}
+      {choice.requestHeld && (
+        <p className="ai-sub-prompt-body" data-note="request-held" role="status">
+          {aiSubscriptionText(lang, 'connectRequestHeld')}
+        </p>
       )}
       {view.free && (
         // nothing is connected: ask which AI the user has, then walk that one path

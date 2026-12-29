@@ -10,15 +10,23 @@
     "./hwp": "./src/hwp.ts"
   },
   "scripts": {
+    "native:build": "node scripts/build-sidecar.mjs",
+    "native:build:universal": "node scripts/build-sidecar-universal.mjs",
+    "native:test": "cargo test --manifest-path native/parse-sidecar/Cargo.toml",
     "typecheck": "tsc --noEmit",
-    "test": "vitest run",
+    "test": "npm run native:test && npm run native:build && vitest run",
     "test:watch": "vitest"
   },
   "dependencies": {
     "@genoffice/agent-core": "*",
     "@genoffice/docx-engine": "*",
+    "@genoffice/drawio-model": "*",
     "@genoffice/epub-engine": "*",
+    "@genoffice/hwp5-wasm": "*",
     "@genoffice/odt-engine": "*",
+    "@genoffice/voice-note": "*",
+    "@genoffice/whiteboard-engine": "*",
+    "@genoffice/xlsx-gateway": "*",
     "@genoffice/xmind-engine": "*",
     "@rhwp/core": "file:../../vendor/rhwp-core",
     "cfb": "^1.2.2",

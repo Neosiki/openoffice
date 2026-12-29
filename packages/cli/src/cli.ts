@@ -6,9 +6,13 @@ import { PRODUCT_NAME } from '@genoffice/i18n'
 import { flagBool, parseArgs } from './args'
 import { appendAudit } from './audit'
 import { cliSecretCodecFor } from './secrets'
+import { registerCodexImageRoute } from './cloud'
 import { capabilitiesCommand } from './commands/capabilities'
 import { convertCommand } from './commands/convert'
 import { docsCommand } from './commands/docs'
+import { diagramCommand } from './commands/diagram'
+import { mapCommand } from './commands/map'
+import { whiteboardCommand } from './commands/whiteboard'
 import { createCommand } from './commands/create'
 import { guideCommand } from './commands/guide'
 import { imageCommand } from './commands/image'
@@ -70,6 +74,9 @@ export function defaultRegistry(): CommandRegistry {
     .register(pdfCommand)
     .register(epubCommand)
     .register(hwpCommand)
+    .register(diagramCommand)
+    .register(mapCommand)
+    .register(whiteboardCommand)
     .register(renderCommand)
     .register(guideCommand)
     .register(searchCommand)
@@ -187,6 +194,8 @@ export async function runCli(argv: readonly string[], opts: RunOptions = {}): Pr
   }
   // keys the app sealed open through it, for this command's settings file (decision 0063)
   setAiSecretCodec(cliSecretCodecFor(ctx.env))
+  // the Codex image route over the same settings file; starts nothing until an image takes it
+  registerCodexImageRoute(ctx.env)
   const started = Date.now()
   const audit = (status: 'ok' | 'error', code: ExitCode, outputPath?: string) =>
     appendAudit(ctx.env, {

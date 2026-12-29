@@ -19,7 +19,7 @@ Tabs: **Home / Insert / Draw / Layout / Design / References / Review / View**, p
 - **Review**: **Editor** proofreads the whole document for spelling, grammar and punctuation; **Translate**; spell check; comments (**AI Resolve Comments** works through the open ones); track changes with All/Simple markup views, accept/reject, and **AI Revision Summary**; word count; **Compare** against another file; **Protect Document**.
 - **View**: five ways to look at the file — **Print Layout**, **Web Layout**, **Outline**, **Read Mode** and **Page Preview**; zoom out/in/100%/page width/one page; **AI Panel**; **Dark Mode**; ruler, gridlines and the navigation pane; **New Tab**, **Split** and **Switch Tabs**; the searchable **keyboard-shortcuts dialog**.
   - **Dark Mode** darkens the page and the canvas around it, never the ribbon — Word's split between a dark editing surface and a dark window. The choice is remembered, and it wins over the app theme either way.
-  - **Split** opens a second pane below that scrolls independently and mirrors the first; close it with the × on its edge.
+  - **Split** shows one document in two panes, one above the other. Each pane scrolls on its own, and an edit in one shows in the other at once. Click the other pane to keep editing there. Press **Split** again or push the line between the panes to the edge to close it.
 
 ## The navigation pane
 
@@ -51,6 +51,7 @@ Right-click anywhere in the body — the menu follows what you clicked. Main gro
 - **Clipboard**: cut / copy / paste / **paste as plain text**.
 - **Font, paragraph**: change family and size, bold/italic/underline, alignment/indent/spacing without visiting the ribbon.
 - **Synonyms**: lists synonyms for the selected word; click one to replace.
+- **Explain in plain words** (AI): sends the selection to the AI panel to be explained in easy words, in the screen language, and runs at once. It is off without a selection, and text hidden from the AI is not sent.
 - **Translate** (AI): translate the selection into the target language (English, Simplified Chinese, Japanese, Korean, French, German, Spanish, ...) via the AI panel.
 - **New comment**: attach a comment to the selection.
 - **Spelling** (on a misspelled word): suggested replacements, ignore all, add to dictionary, set proofing language.
@@ -75,7 +76,7 @@ Right-click anywhere in the body — the menu follows what you clicked. Main gro
 ## AI
 
 - Ribbon AI button and the side panel: rewrite, expand, translate, summarize, insert-table presets plus free-form instructions.
-- Every AI turn snapshots first; roll back from the version list, and the rollback itself is undoable.
+- The places the AI changed are marked in yellow. **Undo these changes** on the card under its reply takes that turn back as a whole (the turns after it go back too), and the rollback itself is undoable.
 
 ## Saving and export
 
@@ -85,4 +86,4 @@ Right-click anywhere in the body — the menu follows what you clicked. Main gro
 
 ## Print
 
-ctrl+P through the system dialog, WYSIWYG pages.
+ctrl+P opens the print window. Choose the printer, copies, two-sided printing and range (including the selection), and use **Page layout** for several pages per sheet, booklets, posters, labels, odd or even sides and grayscale (see [File operations](help://file-ops)).

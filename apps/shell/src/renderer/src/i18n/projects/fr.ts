@@ -9,7 +9,6 @@ export const fr = {
   newNameLabel: 'Nom du nouveau projet',
   create: 'Créer',
   cancel: 'Annuler',
-  backToList: 'Tous les projets',
   projectNameLabel: 'Nom du projet',
   saveName: 'Enregistrer le nom',
   renameHint: 'Le dossier garde son nom.',
@@ -82,7 +81,7 @@ export const fr = {
   ignoredEmpty: 'Aucun.',
   restoreAria: 'Annuler : {name}',
   chatsDesc:
-    'Les conversations de ce projet. Cliquez pour en reprendre une dans le panneau IA du dernier document qui l’a utilisée.',
+    'Les conversations de ce projet. Cliquez pour en reprendre une dans le panneau IA du dernier document qui l’a utilisée. Une conversation sans document reprend dans l’onglet du projet.',
   actionFailed: 'Cela n’a pas fonctionné. Veuillez réessayer.',
   loadFailed: 'Impossible de lire le projet.',
   addExistingFolder: 'Utiliser un dossier existant',

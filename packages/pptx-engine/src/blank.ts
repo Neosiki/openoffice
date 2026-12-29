@@ -5,6 +5,7 @@
  * exactly the same edit/save pipeline as opening a real file.
  */
 import JSZip from 'jszip'
+import { escapeXmlAttr } from './xml-utils'
 
 const XMLDECL = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\r\n'
 const NS_A = 'http://schemas.openxmlformats.org/drawingml/2006/main'
@@ -142,12 +143,41 @@ const THEME1 =
   `<a:fmtScheme name="Office">${fillStyles}${lnStyles}${effectStyles}${bgFillStyles}</a:fmtScheme>` +
   '</a:themeElements></a:theme>'
 
-/** Generate blank presentation bytes (16:9, one blank slide). */
-export async function createBlankPptx(): Promise<Uint8Array> {
+/**
+ * The look of text in boxes of its own, as PowerPoint writes it in a new deck: 18 point in the
+ * theme's colour and faces, each level half an inch further in. Where no colour is stated
+ * PowerPoint draws black, whatever the theme (Windows probe), so such text would be lost on the
+ * slide the day the deck is given a dark one.
+ */
+const textStyle = (lang: string): string =>
+  `<p:defaultTextStyle><a:defPPr><a:defRPr lang="${escapeXmlAttr(lang)}"/></a:defPPr>` +
+  Array.from(
+    { length: 9 },
+    (_, level) =>
+      `<a:lvl${level + 1}pPr marL="${level * 457200}" algn="l" defTabSz="914400" rtl="0" eaLnBrk="1" latinLnBrk="0" hangingPunct="1">` +
+      '<a:defRPr sz="1800" kern="1200"><a:solidFill><a:schemeClr val="tx1"/></a:solidFill>' +
+      '<a:latin typeface="+mn-lt"/><a:ea typeface="+mn-ea"/><a:cs typeface="+mn-cs"/></a:defRPr>' +
+      `</a:lvl${level + 1}pPr>`,
+  ).join('') +
+  '</p:defaultTextStyle>'
+
+/**
+ * Generate blank presentation bytes (16:9, one blank slide). `lang` is the language the deck is
+ * made in: PowerPoint writes it on the default paragraph properties, and text typed later takes
+ * its language tags from there when its own characters do not say (see text-lang.ts). A deck
+ * made in a language is one for a person to write in, and has the default text style too; one
+ * made without is filled by a converter, which states the look of all it writes.
+ */
+export async function createBlankPptx(opts: { lang?: string } = {}): Promise<Uint8Array> {
   const zip = new JSZip()
   zip.file('[Content_Types].xml', CONTENT_TYPES)
   zip.file('_rels/.rels', ROOT_RELS)
-  zip.file('ppt/presentation.xml', PRESENTATION)
+  zip.file(
+    'ppt/presentation.xml',
+    opts.lang
+      ? PRESENTATION.replace('</p:presentation>', () => `${textStyle(opts.lang!)}</p:presentation>`)
+      : PRESENTATION,
+  )
   zip.file('ppt/_rels/presentation.xml.rels', PRESENTATION_RELS)
   zip.file('ppt/slides/slide1.xml', BLANK_SLIDE_XML)
   zip.file('ppt/slides/_rels/slide1.xml.rels', SLIDE1_RELS)

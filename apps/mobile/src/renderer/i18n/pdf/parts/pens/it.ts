@@ -1,0 +1,26 @@
+import type { zh } from './zh'
+
+export const it = {
+  pdfPensBrush: 'Pennello',
+  pdfPensDashed: 'Penna tratteggiata',
+  pdfPensMoreColors: 'Altri colori',
+  pdfPensMoreColorsHint: 'Il colore scelto resta in questa penna',
+  pdfPensRecentColors: 'Colori recenti',
+  pdfPensColorOrange: 'Arancione',
+  pdfPensColorPurple: 'Viola',
+  pdfPensColorGray: 'Grigio',
+  pdfPensColorWhite: 'Bianco',
+  pdfPensToneDarkest: '{color} molto scuro',
+  pdfPensToneDark: '{color} scuro',
+  pdfPensToneLight: '{color} chiaro',
+  pdfPensToneLightest: '{color} molto chiaro',
+  pdfPensPaperDots: 'Punti',
+  pdfPensPaperCornell: 'Appunti Cornell',
+  pdfPensPaperStaff: 'Pentagramma',
+  pdfPensPaperChecklist: 'Cose da fare',
+  pdfPensPaperWeek: 'Settimana',
+  pdfPensPaperSpacing: 'Interlinea',
+  pdfPensPaperTone: 'Colore della carta',
+  pdfPensPaperCream: 'Crema',
+  pdfPensPaperInsert: 'Inserisci dopo la pagina {n}',
+} as const satisfies Record<keyof typeof zh, string>

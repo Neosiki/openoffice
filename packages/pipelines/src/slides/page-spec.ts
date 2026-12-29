@@ -5,7 +5,7 @@
  *
  * The spec's element model mirrors what an editable deck needs:
  * absolutely positioned shapes, images
- * (center-cropped to their frame) and text runs on a fixed px canvas.
+ * (center-cropped to their frame), native tables and text runs on a fixed px canvas.
  *
  * Host facilities (network fetch, image decoding, font metrics) are injected so
  * this module stays testable in plain Node and usable from the genoffice CLI.
@@ -18,18 +18,42 @@ import {
   openPptx,
   promoteSlideBackground,
   savePptx,
+  setSlideBackground,
+  tagWrittenRuns,
   type Paragraph,
   type TextElement,
   type TextRun,
 } from '@genoffice/pptx-engine'
 import { buildRenderSlide, EMU_PER_PX_96, type FontMetricsProvider } from '@genoffice/pptx-render'
 import { coverCropFractions } from './cover-crop'
+import {
+  asRecord,
+  normColor,
+  parseAngle,
+  parseDash,
+  parseGeometry,
+  parseGlow,
+  parseLinearGradient,
+  parseOuterShadow,
+  parsePathGradient,
+  parsePattern,
+  type SpecBackground,
+  type SpecFill,
+  type SpecGeometry,
+  type SpecLinearGradient,
+  type SpecShapeEffects,
+  type SpecStroke,
+} from './page-effects'
+import { parseTable, type SpecTable } from './page-table'
+import { addSpecTable } from './page-table-pptx'
+import { applyShapeEffects, gradientPatch, gradientTextRun } from './page-effects-pptx'
 
 export const SPEC_CANVAS_W = 1280
 export const SPEC_CANVAS_H = 720
 
 const MAX_ELEMENTS = 48
 const MAX_IMAGES = 8
+const MAX_TABLES = 4
 const MAX_TEXT_LEN = 4000
 
 /** Preset geometries the spec may use; unknown kinds fall back to rect instead of emitting invalid prst XML. */
@@ -64,6 +88,9 @@ export interface SpecRun {
   italic?: boolean
   color?: string
   font?: string
+  gradient?: SpecLinearGradient
+  /** Tracking in pt (negative tightens), -20 to 40 */
+  letterSpacingPt?: number
 }
 
 export interface SpecParagraph {
@@ -85,8 +112,11 @@ interface SpecBase {
 export interface SpecShape extends SpecBase {
   type: 'shape'
   shape: string
-  fill?: string
-  stroke?: { color: string; widthPt: number }
+  fill?: SpecFill
+  stroke?: SpecStroke
+  rotationDeg?: number
+  geometry?: SpecGeometry
+  effects?: SpecShapeEffects
   paragraphs?: SpecParagraph[]
   valign?: 'top' | 'middle' | 'bottom'
   /** mirror the shape horizontally (an arrow points the other way) */
@@ -106,26 +136,21 @@ export interface SpecImage extends SpecBase {
   url: string
 }
 
-export type SpecElement = SpecShape | SpecText | SpecImage
+export type SpecElement = SpecShape | SpecText | SpecImage | SpecTable
+
+/** Every paragraph an element shows, table cells included. */
+export function elementParagraphs(el: SpecElement): readonly SpecParagraph[] {
+  if (el.type === 'image') return []
+  if (el.type === 'table') return el.rows.flatMap((row) => row.flatMap((cell) => cell.paragraphs))
+  return el.paragraphs ?? []
+}
 
 export interface PageSpec {
-  background?: string
+  background?: SpecBackground
   elements: SpecElement[]
 }
 
 const EMU_PER_PT = 12700
-
-function asRecord(v: unknown): Record<string, unknown> {
-  return v && typeof v === 'object' ? (v as Record<string, unknown>) : {}
-}
-
-/** #RGB / #RRGGBB / #RRGGBBAA → normalized #RRGGBB(AA), else undefined */
-function normColor(v: unknown): string | undefined {
-  if (typeof v !== 'string') return undefined
-  let hex = v.trim().replace(/^#/, '').toUpperCase()
-  if (/^[0-9A-F]{3}$/.test(hex)) hex = [...hex].map((c) => c + c).join('')
-  return /^[0-9A-F]{6}([0-9A-F]{2})?$/.test(hex) ? `#${hex}` : undefined
-}
 
 function num(v: unknown): number | undefined {
   const n = typeof v === 'string' ? Number(v) : v
@@ -165,7 +190,15 @@ function matchingBrace(text: string, start: number): number {
 export interface ParseSpecOptions {
   /** Accept local file paths and data: URLs as image sources (the CLI); default http(s) only. */
   localImages?: boolean
+  /**
+   * Element cap for a trusted page the app ships itself (a built-in template sample).
+   * Model output always keeps the default cap; values above SAMPLE_MAX_ELEMENTS are cut.
+   */
+  maxElements?: number
 }
+
+/** The highest element cap a trusted built-in page may ask for. */
+export const SAMPLE_MAX_ELEMENTS = 256
 
 export function parsePageSpec(
   raw: string,
@@ -199,10 +232,28 @@ export function parsePageSpecObject(
   opts: ParseSpecOptions = {},
 ): { ok: true; spec: PageSpec; warnings: string[] } | { ok: false; error: string } {
   const root = asRecord(parsed)
+  const maxElements = Math.min(
+    Math.max(opts.maxElements ?? MAX_ELEMENTS, MAX_ELEMENTS),
+    SAMPLE_MAX_ELEMENTS,
+  )
   const rawEls = Array.isArray(root.elements) ? root.elements : []
   if (rawEls.length === 0) return { ok: false, error: 'the "elements" array is missing or empty' }
 
   const warnings: string[] = []
+  function effect<T>(value: unknown, decode: (raw: unknown) => T | undefined, where: string) {
+    if (value === undefined) return undefined
+    const valid = decode(value)
+    if (valid === undefined) warnings.push(`${where}: invalid optional effect, dropped`)
+    return valid
+  }
+  const background =
+    typeof root.background === 'object' && root.background !== null
+      ? effect(
+          root.background,
+          (value) => parseLinearGradient(value) ?? parsePathGradient(value),
+          'background',
+        )
+      : normColor(root.background)
   const elements: SpecElement[] = []
   /** Index each retained element had in the model's own array, so duplicate
       advice still names the element numbers the model wrote. */
@@ -212,24 +263,35 @@ export function parsePageSpecObject(
     keptRawIdx.push(rawIdx)
   }
   let images = 0
+  let tables = 0
 
-  const parseParagraphs = (v: unknown): SpecParagraph[] => {
+  const parseParagraphs = (v: unknown, index: number): SpecParagraph[] => {
     if (!Array.isArray(v)) return []
     const out: SpecParagraph[] = []
-    for (const p of v) {
+    for (const [paragraphIndex, p] of v.entries()) {
       const pr = asRecord(p)
       const runsRaw = Array.isArray(pr.runs) ? pr.runs : []
       const runs: SpecRun[] = []
-      for (const r of runsRaw) {
+      for (const [runIndex, r] of runsRaw.entries()) {
         const rr = asRecord(r)
         const t = typeof rr.text === 'string' ? rr.text.slice(0, MAX_TEXT_LEN) : ''
         const sizePt = num(rr.sizePt)
+        const letterSpacingPt = num(rr.letterSpacingPt)
+        const gradient = effect(
+          rr.gradient,
+          parseLinearGradient,
+          `element ${index} paragraph ${paragraphIndex} run ${runIndex} gradient`,
+        )
         runs.push({
           text: t,
-          ...(sizePt ? { sizePt: Math.min(Math.max(sizePt, 6), 160) } : {}),
+          ...(sizePt ? { sizePt: Math.min(Math.max(sizePt, 6), 400) } : {}),
           ...(rr.bold === true ? { bold: true } : {}),
           ...(rr.italic === true ? { italic: true } : {}),
           ...(normColor(rr.color) ? { color: normColor(rr.color) } : {}),
+          ...(gradient ? { gradient } : {}),
+          ...(letterSpacingPt
+            ? { letterSpacingPt: Math.min(Math.max(letterSpacingPt, -20), 40) }
+            : {}),
           ...(typeof rr.font === 'string' && rr.font.trim()
             ? { font: rr.font.trim().slice(0, 80) }
             : {}),
@@ -259,15 +321,20 @@ export function parsePageSpecObject(
   }
 
   for (const [i, rawEl] of rawEls.entries()) {
-    if (elements.length >= MAX_ELEMENTS) {
-      warnings.push(`element cap ${MAX_ELEMENTS} reached; the rest were dropped`)
+    if (elements.length >= maxElements) {
+      warnings.push(`element cap ${maxElements} reached; the rest were dropped`)
       break
     }
     const el = asRecord(rawEl)
     const x = num(el.x)
     const y = num(el.y)
-    const w = num(el.w)
-    const h = num(el.h)
+    // a table may leave its size to its columns and rows
+    const trackSum = (v: unknown): number | undefined =>
+      el.type === 'table' && Array.isArray(v) && v.length > 0
+        ? num(v.reduce<number>((sum, n) => sum + (num(n) ?? NaN), 0))
+        : undefined
+    const w = num(el.w) ?? trackSum(el.colWidths)
+    const h = num(el.h) ?? trackSum(el.rowHeights)
     if (x === undefined || y === undefined || w === undefined || h === undefined) {
       warnings.push(`element ${i}: missing/non-numeric x/y/w/h, dropped`)
       continue
@@ -277,16 +344,25 @@ export function parsePageSpecObject(
       warnings.push(`element ${i}: outside the ${canvasW}x${canvasH} canvas, dropped`)
       continue
     }
-    const cx = Math.max(0, Math.min(x, canvasW - 1))
-    const cy = Math.max(0, Math.min(y, canvasH - 1))
-    const cw = Math.max(0, Math.min(w - (cx - x), canvasW - cx))
-    const ch = Math.max(0, Math.min(h - (cy - y), canvasH - cy))
+    const type = el.type
+    // A text-free shape may bleed past the edge (the slide clips it): a disc or ring up to
+    // four canvas widths across that still reaches the slide. Anything else is clamped.
+    const bleed =
+      type === 'shape' &&
+      !(Array.isArray(el.paragraphs) && el.paragraphs.length) &&
+      w >= 1 &&
+      h >= 1 &&
+      w <= 4 * canvasW &&
+      h <= 4 * canvasW
+    const cx = bleed ? x : Math.max(0, Math.min(x, canvasW - 1))
+    const cy = bleed ? y : Math.max(0, Math.min(y, canvasH - 1))
+    const cw = bleed ? w : Math.max(0, Math.min(w - (cx - x), canvasW - cx))
+    const ch = bleed ? h : Math.max(0, Math.min(h - (cy - y), canvasH - cy))
     if (cw < 1 || ch < 1) {
       warnings.push(`element ${i}: outside the ${canvasW}x${canvasH} canvas, dropped`)
       continue
     }
     const base = { x: cx, y: cy, w: cw, h: ch }
-    const type = el.type
 
     if (type === 'image') {
       const url =
@@ -306,8 +382,27 @@ export function parsePageSpecObject(
       continue
     }
 
+    if (type === 'table') {
+      if (tables >= MAX_TABLES) {
+        warnings.push(`element ${i}: table cap ${MAX_TABLES} reached, dropped`)
+        continue
+      }
+      const table = parseTable(el, {
+        base,
+        paragraphs: (raw) => parseParagraphs(raw, i),
+        warn: (message) => warnings.push(`element ${i}: ${message}`),
+      })
+      if (!table) {
+        warnings.push(`element ${i}: table without any text, dropped`)
+        continue
+      }
+      tables += 1
+      keep(table, i)
+      continue
+    }
+
     if (type === 'text') {
-      const paragraphs = parseParagraphs(el.paragraphs)
+      const paragraphs = parseParagraphs(el.paragraphs, i)
       if (paragraphs.length === 0 || paragraphs.every((p) => !p.runs.some((r) => r.text.trim()))) {
         warnings.push(`element ${i}: text element without any text, dropped`)
         continue
@@ -331,19 +426,59 @@ export function parsePageSpecObject(
         warnings.push(`element ${i}: unknown shape "${shape}", using rect`)
         shape = 'rect'
       }
-      const fill = normColor(el.fill)
+      const hasOptionalFill = typeof el.fill === 'object' && el.fill !== null
+      const fill = hasOptionalFill
+        ? effect(
+            el.fill,
+            (value) =>
+              parseLinearGradient(value) ?? parsePathGradient(value) ?? parsePattern(value),
+            `element ${i} fill`,
+          )
+        : normColor(el.fill)
       const strokeRec = asRecord(el.stroke)
       const strokeColor = normColor(strokeRec.color)
       const strokeWidth = num(strokeRec.widthPt)
+      const dash = effect(strokeRec.dash, parseDash, `element ${i} stroke dash`)
+      const gradient = effect(
+        strokeRec.gradient,
+        parseLinearGradient,
+        `element ${i} stroke gradient`,
+      )
+      if (!strokeColor && (dash !== undefined || gradient)) {
+        warnings.push(`element ${i} stroke: effects need a stroke color, dropped`)
+      }
       const stroke = strokeColor
-        ? { color: strokeColor, widthPt: Math.min(Math.max(strokeWidth ?? 1, 0.25), 24) }
+        ? {
+            color: strokeColor,
+            widthPt: Math.min(Math.max(strokeWidth ?? 1, 0.25), 24),
+            ...(dash !== undefined ? { dash } : {}),
+            ...(gradient ? { gradient } : {}),
+          }
         : undefined
+      const rotationDeg = effect(el.rotationDeg, parseAngle, `element ${i} rotation`)
+      const geometry = effect(el.geometry, parseGeometry, `element ${i} geometry`)
+      const shapeEffects = effect(
+        el.effects,
+        (value) =>
+          value !== null && typeof value === 'object' && !Array.isArray(value)
+            ? asRecord(value)
+            : undefined,
+        `element ${i} effects`,
+      )
+      const outerShadow = effect(
+        shapeEffects?.outerShadow,
+        parseOuterShadow,
+        `element ${i} outer shadow`,
+      )
+      const glow = effect(shapeEffects?.glow, parseGlow, `element ${i} glow`)
       const isLine = shape === 'line' || shape === 'lineArrow'
-      if (!fill && !stroke && !isLine) {
+      const paragraphs = parseParagraphs(el.paragraphs, i)
+      const hasText = paragraphs.some((p) => p.runs.some((r) => r.text.trim()))
+      // A bad optional fill must not remove the label from an otherwise usable shape.
+      if (!fill && !stroke && !isLine && !(hasOptionalFill && hasText)) {
         warnings.push(`element ${i}: shape without fill or stroke, dropped`)
         continue
       }
-      const paragraphs = parseParagraphs(el.paragraphs)
       const valign = el.valign
       keep(
         {
@@ -352,7 +487,12 @@ export function parsePageSpecObject(
           ...base,
           ...(fill ? { fill } : {}),
           ...(stroke ? { stroke } : {}),
-          ...(paragraphs.some((p) => p.runs.some((r) => r.text.trim())) ? { paragraphs } : {}),
+          ...(rotationDeg !== undefined ? { rotationDeg } : {}),
+          ...(geometry ? { geometry } : {}),
+          ...(outerShadow || glow
+            ? { effects: { ...(outerShadow ? { outerShadow } : {}), ...(glow ? { glow } : {}) } }
+            : {}),
+          ...(hasText ? { paragraphs } : {}),
           ...(valign === 'top' || valign === 'middle' || valign === 'bottom' ? { valign } : {}),
           ...(el.flipH === true ? { flipH: true } : {}),
           ...(el.flipV === true ? { flipV: true } : {}),
@@ -375,7 +515,7 @@ export function parsePageSpecObject(
   return {
     ok: true,
     spec: {
-      ...(normColor(root.background) ? { background: normColor(root.background) } : {}),
+      ...(background ? { background } : {}),
       elements,
     },
     warnings,
@@ -505,9 +645,16 @@ function toEngineParagraphs(paragraphs: SpecParagraph[]): Paragraph[] {
       ...(r.italic ? { italic: true } : {}),
       ...(r.color ? { color: r.color } : {}),
       ...(r.font ? { fontFamily: r.font, latinFont: r.font, eaFont: r.font } : {}),
+      ...(r.letterSpacingPt ? { letterSpacing: r.letterSpacingPt } : {}),
     }))
+    // PowerPoint keeps a Hangul word whole only in text tagged Korean; a gradient run
+    // carries its own bytes, so the tags have to be there first
+    tagWrittenRuns(runs, undefined, () => true)
     return {
-      runs,
+      runs: runs.map((run, i) => {
+        const { gradient } = p.runs[i]!
+        return gradient ? gradientTextRun(run, gradient) : run
+      }),
       ...(p.align ? { align: p.align } : {}),
       ...(p.lineSpacingPct ? { lineHeight: p.lineSpacingPct } : {}),
       ...(p.spaceBeforePt !== undefined ? { spaceBefore: p.spaceBeforePt } : {}),
@@ -530,7 +677,7 @@ export async function buildPagePptx(
   canvasW = SPEC_CANVAS_W,
 ): Promise<{ bytes: Uint8Array; imageFailures: string[]; imageWarnings: string[] }> {
   const opened = await openPptx(await createBlankPptx())
-  const slide = opened.deck.slides[0]!
+  let slide = opened.deck.slides[0]!
   const scale = opened.deck.size.cx / canvasW
   const toEmu = (px: number) => Math.round(px * scale)
   const anchorOf = (
@@ -556,12 +703,14 @@ export async function buildPagePptx(
     }),
   )
 
-  if (spec.background) {
+  if (typeof spec.background === 'string') {
     addElement(slide, {
       kind: 'rect',
       offset: { x: 0, y: 0, cx: opened.deck.size.cx, cy: opened.deck.size.cy },
       fillColor: spec.background,
     })
+  } else if (spec.background) {
+    setSlideBackground(opened, slide, gradientPatch(spec.background))
   }
 
   for (const el of spec.elements) {
@@ -593,6 +742,10 @@ export async function buildPagePptx(
       }
       continue
     }
+    if (el.type === 'table') {
+      slide = addSpecTable(opened, el, toEmu, EMU_PER_PT, toEngineParagraphs)
+      continue
+    }
     if (el.type === 'text') {
       addElement(slide, {
         kind: 'textbox',
@@ -602,10 +755,10 @@ export async function buildPagePptx(
       })
       continue
     }
-    addElement(slide, {
+    const shape = addElement(slide, {
       kind: el.shape,
       offset,
-      ...(el.fill ? { fillColor: el.fill } : {}),
+      ...(typeof el.fill === 'string' ? { fillColor: el.fill } : {}),
       ...(el.stroke
         ? {
             stroke: {
@@ -621,9 +774,12 @@ export async function buildPagePptx(
         ? { bodyPr: { wrap: 'square', anchor: anchorOf(el.valign, 'ctr'), insetsEmu: zeroInsets } }
         : {}),
     })
+    applyShapeEffects(slide, shape, el, toEmu, EMU_PER_PT)
   }
 
-  promoteSlideBackground(slide, opened.deck.size)
+  if (!spec.background || typeof spec.background === 'string') {
+    promoteSlideBackground(slide, opened.deck.size)
+  }
   let bytes = await savePptx(opened)
   if (deps.fontMetrics) bytes = (await growTextBoxesToContent(bytes, deps.fontMetrics)) ?? bytes
   return { bytes, imageFailures, imageWarnings }

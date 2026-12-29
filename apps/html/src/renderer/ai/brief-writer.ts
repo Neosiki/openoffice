@@ -1,5 +1,14 @@
-import { streamText, type AgentMessage, type AgentTransport } from '@genoffice/agent-core'
-import { brandText } from '@genoffice/i18n'
+import {
+  ASK_QUESTIONS_TOOL,
+  readQuestionRecord,
+  streamText,
+  type AgentMessage,
+  type AgentToolCall,
+  type AgentTransport,
+} from '@genoffice/agent-core'
+import { brandText, type Lang } from '@genoffice/i18n'
+import { questionRecordText } from '@genoffice/ui'
+import { INFOGRAPHIC_BRIEF_RULES } from './infographic-guide'
 import type { PlanMode } from './tools'
 
 /**
@@ -26,9 +35,8 @@ export interface BriefPlanSpec {
 export type BriefPlanResult =
   { ok: true; raw: Record<string, unknown> } | { ok: false; error: string }
 
-const SYSTEM = [
-  'You are the brief writer of GenOffice HTML, a design-first editor for single-file HTML pages. From the conversation transcript you receive, draft the brief the user will confirm before the system writes the page.',
-  '',
+/** What a brief holds: also told to a model that drafts it itself (plan_page, HtmlDocAccess.modelWritesPage) */
+export const BRIEF_FORMAT = [
   '## The brief',
   '- core_hook: one sentence with tension, ideally a number or contrast.',
   '- style: the recommended direction; alternatives: 1–2 other directions that differ meaningfully in mood, palette and type pairing (e.g. editorial serif on paper vs. bold dark tech vs. soft pastel grid). Each direction: name (2–4 words), tone, palette {primary, accent, bg, surface, text} as hex, typography {heading, body font stacks, scale compact|regular|airy}, tokens {radius, spacing, shadow}, layout (e.g. centered 1100px sections / full-bleed hero + 12-col grid), density compact|regular|airy, docx_friendly (true only for Word-bound reports or when asked).',
@@ -38,11 +46,19 @@ const SYSTEM = [
   '- Questionnaire answers and anything the user asked for are binding. A redo note overrides the previous proposal.',
   '- restyle: keep the existing sections (read them from the page), propose only a new style. extract: describe the page as it is, one direction is enough.',
   '',
+  INFOGRAPHIC_BRIEF_RULES,
+].join('\n')
+
+const SYSTEM = [
+  'You are the brief writer of GenOffice HTML, a design-first editor for single-file HTML pages. From the conversation transcript you receive, draft the brief the user will confirm before the system writes the page.',
+  '',
+  BRIEF_FORMAT,
+  '',
   '## Output',
   'Reply with one JSON object only, no markdown fences, no commentary: {"core_hook", "style", "alternatives", "sections", "meta", "context"}. Strings use straight double quotes with inner quotes escaped.',
 ].join('\n')
 
-const MODE_TASK: Record<PlanMode, string> = {
+export const BRIEF_TASKS: Record<PlanMode, string> = {
   new: 'A new page in an empty document: propose the full brief.',
   redesign: 'The user asked to rebuild the whole page: propose a full new brief.',
   restyle:
@@ -55,17 +71,44 @@ function clip(text: string, cap: number): string {
   return text.length > cap ? `${text.slice(0, cap)}\n… (truncated)` : text
 }
 
-/** Flatten the agent history into a transcript the writer can read; the newest turns win the budget. */
-export function transcriptOf(messages: readonly AgentMessage[]): string {
+/**
+ * Flatten the agent history into a transcript the writer can read; the newest
+ * turns win the budget. A question card is written as the person's answers
+ * (spec 6.2): the questions come from the call, the answers from its result, in
+ * the answer words of `lang` (the person's UI language); a card the checks
+ * refused leaves nothing.
+ */
+export function transcriptOf(messages: readonly AgentMessage[], lang: Lang = 'en'): string {
   const turns: string[] = []
+  const questionCalls = new Map<string, AgentToolCall>()
   for (const m of messages) {
     if (m.role === 'user') turns.push(`### User\n${clip(m.text, TURN_CAP)}`)
     else if (m.role === 'assistant') {
-      const calls = m.toolCalls?.map((c) => `[called ${c.name} ${JSON.stringify(c.input)}]`) ?? []
+      const calls: string[] = []
+      for (const c of m.toolCalls ?? []) {
+        if (c.name === ASK_QUESTIONS_TOOL) questionCalls.set(c.id, c)
+        else calls.push(`[called ${c.name} ${JSON.stringify(c.input)}]`)
+      }
       const body = [m.text.trim(), ...calls].filter(Boolean).join('\n')
       if (body) turns.push(`### Assistant\n${clip(body, TURN_CAP)}`)
     } else {
-      for (const r of m.results) turns.push(`### Tool result\n${clip(r.output, TURN_CAP)}`)
+      for (const r of m.results) {
+        const asked = questionCalls.get(r.id)
+        if (!asked && r.name !== ASK_QUESTIONS_TOOL) {
+          turns.push(`### Tool result\n${clip(r.output, TURN_CAP)}`)
+          continue
+        }
+        const answers = questionRecordText(
+          lang,
+          readQuestionRecord({
+            name: ASK_QUESTIONS_TOOL,
+            input: asked?.input,
+            output: r.output,
+            isError: r.isError,
+          }),
+        )
+        if (answers) turns.push(`### The user's answers\n${clip(answers, TURN_CAP)}`)
+      }
     }
   }
   const kept: string[] = []
@@ -84,6 +127,8 @@ export function buildBriefWriterRequest(
   spec: BriefPlanSpec,
   messages: readonly AgentMessage[],
   langDirective: string,
+  /** the person's UI language: the words of question card answers in the transcript */
+  lang: Lang = 'en',
 ): { system: string; user: string } {
   const notes = spec.notes?.trim()
     ? `\n\n## Notes from the assistant\n${clip(spec.notes, NOTES_CAP)}`
@@ -94,7 +139,7 @@ export function buildBriefWriterRequest(
       : ''
   return {
     system: brandText(SYSTEM, 'en') + langDirective,
-    user: `## Conversation\n${transcriptOf(messages)}\n\n## Task\n${MODE_TASK[spec.mode]}${notes}${page}\n\nWrite the brief JSON now.`,
+    user: `## Conversation\n${transcriptOf(messages, lang)}\n\n## Task\n${BRIEF_TASKS[spec.mode]}${notes}${page}\n\nWrite the brief JSON now.`,
   }
 }
 

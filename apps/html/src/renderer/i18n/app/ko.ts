@@ -46,6 +46,10 @@ export const ko = {
   saveFailedStatus: '저장 실패',
   exportFailed: '내보내기 실패',
   printFailed: '인쇄 실패: {error}',
+  printRangeEmpty: '{count}쪽짜리 문서입니다. 범위에 그 안의 쪽 번호를 적으세요.',
+  printPagesFailed: '인쇄할 쪽을 세지 못했습니다: {error}',
+  printLayoutSaved: '배치한 결과를 PDF로 저장했습니다.',
+  printLayoutSaveFailed: 'PDF로 저장하지 못했습니다: {error}',
   exportHtmlSkipped: '내보냈지만 {count}개의 자산을 인라인할 수 없습니다 (예: {first})',
   viewPreview: '미리보기',
   viewSplit: '분할',
@@ -65,7 +69,7 @@ export const ko = {
   replace: '바꾸기',
   replaceAll: '모두 바꾸기',
   findTip: '찾기 및 바꾸기 (⌘F)',
-  autoSaveTip: '30초마다 및 창이 포커스를 잃을 때 자동 저장',
+  autoSaveTip: '30초마다, 그리고 다른 창으로 넘어갈 때 저장합니다',
   zoom: '확대·축소',
   zoomIn: '확대',
   zoomOut: '축소',
@@ -79,7 +83,8 @@ export const ko = {
   slideThumbs: '슬라이드 목록',
   slideThumbGo: '{n}번 슬라이드로 이동',
   previewNeedsSave: '파일을 저장하면 상대 경로의 이미지와 스타일이 미리보기에 표시됩니다',
-  inspectHint: '미리보기에서 요소를 클릭해 선택, 더블클릭으로 텍스트 편집',
+  inspectHint:
+    '미리보기에서 요소를 클릭해 선택, 더블클릭으로 텍스트 편집, Shift+클릭이나 {alt}+끌기로 여러 개 선택',
   nodeDynamic:
     '이 요소는 페이지 스크립트가 생성한 것으로 소스에 없습니다. 소스 또는 AI로 편집하세요',
   nodeDynamicShort: '스크립트 생성',
@@ -190,4 +195,6 @@ export const ko = {
   presentInTab: '현재 탭에서',
   presentFullscreen: '전체 화면',
   presentNewTab: '새 탭',
+  base64Badge: '[Base64 데이터 · {size}]',
+  base64Tooltip: 'Base64 데이터 펼치기 (약 {size})',
 } satisfies Record<keyof typeof zh, string>

@@ -45,6 +45,10 @@ export const ja = {
   saveFailedStatus: '保存に失敗しました',
   exportFailed: 'エクスポートに失敗しました',
   printFailed: '印刷に失敗しました: {error}',
+  printRangeEmpty: 'この文書は {count} ページです。その中のページ番号を入力してください。',
+  printPagesFailed: '印刷するページを数えられませんでした: {error}',
+  printLayoutSaved: '配置した結果を PDF として保存しました。',
+  printLayoutSaveFailed: 'PDF を保存できませんでした: {error}',
   exportHtmlSkipped:
     'エクスポートしましたが、{count} 個のアセットを埋め込めませんでした（例: {first}）',
   viewPreview: 'プレビュー',
@@ -79,7 +83,8 @@ export const ja = {
   slideThumbs: 'スライド一覧',
   slideThumbGo: 'スライド {n} に移動',
   previewNeedsSave: 'ファイルを保存すると、相対パスの画像とスタイルがプレビューに表示されます',
-  inspectHint: 'プレビューの要素をクリックして選択、ダブルクリックでテキスト編集',
+  inspectHint:
+    'プレビューの要素をクリックして選択、ダブルクリックでテキスト編集、Shift+クリックか{alt}+ドラッグで複数選択',
   nodeDynamic:
     'この要素はページのスクリプトが生成したものでソースに存在しません。ソースまたは AI で編集してください',
   nodeDynamicShort: 'スクリプト生成',
@@ -191,4 +196,6 @@ export const ja = {
   presentInTab: 'このタブで',
   presentFullscreen: '全画面',
   presentNewTab: '新しいタブ',
+  base64Badge: '[Base64 データ · {size}]',
+  base64Tooltip: 'Base64 データを表示（約 {size}）',
 } satisfies Record<keyof typeof zh, string>

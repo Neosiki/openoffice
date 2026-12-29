@@ -6,7 +6,7 @@ const KEYS = Object.keys(DOC_MENTION_STRINGS.zh) as DocMentionStringKey[]
 const NON_LATIN: readonly Lang[] = ['zh', 'ja', 'ko', 'th', 'ru', 'ar', 'he', 'hi', 'zh-TW']
 
 describe('DOC_MENTION_STRINGS', () => {
-  it('has the eight keys', () => {
+  it('has the expected keys', () => {
     expect([...KEYS].sort()).toEqual(
       [
         'listLabel',
@@ -16,13 +16,15 @@ describe('DOC_MENTION_STRINGS', () => {
         'groupRecent',
         'reasonModified',
         'reasonUnsaved',
+        'remove',
+        'unsupported',
+        'attach',
         'more',
       ].sort(),
     )
   })
 
-  it('has every key, non-empty, in all 21 languages', () => {
-    expect(LANGS).toHaveLength(21)
+  it('has every key, non-empty, in every UI language', () => {
     expect(Object.keys(DOC_MENTION_STRINGS).sort()).toEqual([...LANGS].sort())
     for (const lang of LANGS) {
       const dict = DOC_MENTION_STRINGS[lang] as Record<string, string>

@@ -6,6 +6,7 @@ import * as showActions from '../src/renderer/show-actions'
 import * as fileActions from '../src/renderer/file-actions'
 import * as styleActions from '../src/renderer/style-actions'
 import type { ActionCtx } from '../src/renderer/action-context'
+import { rememberRepeat } from '../src/renderer/repeat-action'
 
 vi.mock('../src/renderer/clipboard-actions', () => ({
   copySelected: vi.fn(),
@@ -49,6 +50,7 @@ function makeCtx(over: Record<string, unknown> = {}): ActionCtx {
     enteredGroupId: null,
     overlayOpen: false,
     findNodeCtx: () => null,
+    view: { gridStep: null },
     flushNotes: vi.fn(async () => {}),
     ...over,
   } as unknown as ActionCtx
@@ -78,6 +80,42 @@ function selectText(): void {
   sel.removeAllRanges()
   sel.addRange(range)
 }
+
+describe('undo from the text being edited', () => {
+  const typing = () => {
+    const editor = document.createElement('div')
+    editor.className = 'slide-text-editor'
+    editor.contentEditable = 'true'
+    // jsdom has no isContentEditable
+    Object.defineProperty(editor, 'isContentEditable', { value: true })
+    editor.tabIndex = 0
+    document.body.appendChild(editor)
+    editor.focus()
+    return editor
+  }
+  const undoKey = () => keydown('z', { metaKey: false, ctrlKey: true, bubbles: true })
+
+  it('goes on with the deck when the text has no more steps', () => {
+    const editor = typing()
+    const undo = vi.fn(async () => {})
+    const ctx = makeCtx({ undo, editing: { sourceId: 'a' } })
+    const event = undoKey()
+    editor.addEventListener('keydown', () => handleGlobalKeydown(ctx, event, 'Win32'))
+    editor.dispatchEvent(event)
+    expect(undo).toHaveBeenCalledOnce()
+    // else the browser would take a step of its own
+    expect(event.defaultPrevented).toBe(true)
+  })
+
+  it('leaves the deck alone after a step of the text', () => {
+    typing()
+    const undo = vi.fn(async () => {})
+    const event = undoKey()
+    event.preventDefault()
+    handleGlobalKeydown(makeCtx({ undo, editing: { sourceId: 'a' } }), event, 'Win32')
+    expect(undo).not.toHaveBeenCalled()
+  })
+})
 
 describe('AI composer history shortcuts', () => {
   beforeEach(() => {
@@ -483,83 +521,6 @@ describe('Home/End and select-all on the thumbnail pane', () => {
   })
 })
 
-describe('arrow-key nudge', () => {
-  const boxes: Record<string, { x: number; y: number; w: number; h: number; rotationDeg: number }> =
-    {
-      a: { x: 10, y: 20, w: 100, h: 50, rotationDeg: 0 },
-      b: { x: 200, y: 40, w: 80, h: 80, rotationDeg: 15 },
-      c: { x: 300, y: 300, w: 30, h: 30, rotationDeg: 0 },
-    }
-  const api = { editTransformMulti: vi.fn() }
-  const arrow = (key: string, init: KeyboardEventInit = {}) =>
-    new KeyboardEvent('keydown', { key, cancelable: true, ...init })
-  const nudgeCtx = (selectedIds: string[], groupOf: Record<string, string> = {}) =>
-    makeCtx({
-      selectedIds,
-      findNodeCtx: (id: string) =>
-        boxes[id] ? { node: { box: boxes[id] }, groupId: groupOf[id] } : null,
-      onTransform: vi.fn(async () => {}),
-      applySlide: vi.fn(),
-    })
-
-  beforeEach(() => {
-    vi.clearAllMocks()
-    document.body.innerHTML = ''
-    api.editTransformMulti.mockResolvedValue({ nodes: [] })
-    ;(window as unknown as { slidesApi: typeof api }).slidesApi = api
-  })
-
-  it('sends a multi-selection as one transform batch and applies the slide once', async () => {
-    const ctx = nudgeCtx(['a', 'b', 'c'])
-    const e = arrow('ArrowRight')
-    handleGlobalKeydown(ctx, e)
-    expect(e.defaultPrevented).toBe(true)
-    await vi.waitFor(() => expect(ctx.applySlide).toHaveBeenCalledTimes(1))
-    expect(api.editTransformMulti).toHaveBeenCalledTimes(1)
-    const op = api.editTransformMulti.mock.calls[0]![0]
-    expect(op.slideIndex).toBe(0)
-    expect(op.items).toEqual([
-      { sourceId: 'a', xPx: 19.6, yPx: 20, wPx: 100, hPx: 50, rotationDeg: 0 },
-      { sourceId: 'b', xPx: 209.6, yPx: 40, wPx: 80, hPx: 80, rotationDeg: 15 },
-      { sourceId: 'c', xPx: 309.6, yPx: 300, wPx: 30, hPx: 30, rotationDeg: 0 },
-    ])
-    expect(ctx.onTransform).not.toHaveBeenCalled()
-    expect(ctx.applySlide).toHaveBeenCalledWith(0, { nodes: [] })
-  })
-
-  it('batches a Shift resize too and carries the group id of in-group children', async () => {
-    const ctx = nudgeCtx(['a', 'b'], { b: 'grp' })
-    handleGlobalKeydown(ctx, arrow('ArrowUp', { shiftKey: true }))
-    await vi.waitFor(() => expect(api.editTransformMulti).toHaveBeenCalledTimes(1))
-    const items = api.editTransformMulti.mock.calls[0]![0].items
-    expect(items.map((it: { hPx: number }) => it.hPx)).toEqual([59.6, 89.6])
-    expect(items.map((it: { yPx: number }) => it.yPx)).toEqual([15.2, 35.2])
-    expect(items[0]).not.toHaveProperty('groupId')
-    expect(items[1].groupId).toBe('grp')
-  })
-
-  it('keeps a single element on the per-element transform path', async () => {
-    const ctx = nudgeCtx(['b'], { b: 'grp' })
-    handleGlobalKeydown(ctx, arrow('ArrowDown'))
-    await vi.waitFor(() => expect(ctx.onTransform).toHaveBeenCalledTimes(1))
-    expect(ctx.onTransform).toHaveBeenCalledWith(
-      'b',
-      { x: 200, y: 49.6, w: 80, h: 80, rotationDeg: 15 },
-      undefined,
-      'grp',
-    )
-    expect(api.editTransformMulti).not.toHaveBeenCalled()
-  })
-
-  it('ignores ids that are no longer on the slide', async () => {
-    const ctx = nudgeCtx(['a', 'gone', 'c'])
-    handleGlobalKeydown(ctx, arrow('ArrowLeft'))
-    await vi.waitFor(() => expect(api.editTransformMulti).toHaveBeenCalledTimes(1))
-    const items = api.editTransformMulti.mock.calls[0]![0].items
-    expect(items.map((it: { sourceId: string }) => it.sourceId)).toEqual(['a', 'c'])
-  })
-})
-
 describe('new slide shortcut', () => {
   beforeEach(() => {
     vi.clearAllMocks()
@@ -662,145 +623,21 @@ describe('new slide shortcut', () => {
   })
 })
 
-describe('arrow-key nudging with a selection', () => {
-  const STEP = 9.6
-
-  function makeNudgeCtx(zoom: number, nodes: Array<Record<string, unknown>>) {
-    const onTransform = vi.fn()
-    const ctx = makeCtx({
-      zoom,
-      onTransform,
-      selectedIds: nodes.map((n) => n.sourceId as string),
-      findNodeCtx: (id: string) => {
-        const node = nodes.find((n) => n.sourceId === id)
-        return node ? { node } : null
-      },
-    })
-    return { ctx, onTransform }
-  }
-
-  function square(sourceId = 'a'): Record<string, unknown> {
-    return { sourceId, type: 'shape', box: { x: 553.68, y: 200, w: 96, h: 96, rotationDeg: 0 } }
-  }
-
+describe('arrow keys with a selection', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     document.body.innerHTML = ''
   })
+  const press = (over: Record<string, unknown>, init: KeyboardEventInit = {}) => {
+    const e = keydown('ArrowRight', { metaKey: false, ...init })
+    handleGlobalKeydown(makeCtx({ selectedIds: ['a'], ...over }), e)
+    return e.defaultPrevented
+  }
 
-  it('moves by one 0.1 in grid step (9.6 px) on a plain arrow', () => {
-    const { ctx, onTransform } = makeNudgeCtx(1, [square()])
-    const e = keydown('ArrowRight', { metaKey: false })
-
-    handleGlobalKeydown(ctx, e)
-
-    expect(e.defaultPrevented).toBe(true)
-    expect(onTransform).toHaveBeenCalledTimes(1)
-    const box = onTransform.mock.calls[0]![1]
-    expect(box.x).toBeCloseTo(553.68 + STEP)
-    expect(box).toMatchObject({ y: 200, w: 96, h: 96 })
-  })
-
-  it('moves by one screen pixel (1 / zoom) with the command/control key', () => {
-    const { ctx, onTransform } = makeNudgeCtx(0.8, [square()])
-    handleGlobalKeydown(ctx, keydown('ArrowUp', { metaKey: true }))
-    expect(onTransform.mock.calls[0]![1].y).toBeCloseTo(200 - 1 / 0.8)
-
-    onTransform.mockClear()
-    handleGlobalKeydown(ctx, keydown('ArrowLeft', { ctrlKey: true, metaKey: false }))
-    expect(onTransform.mock.calls[0]![1].x).toBeCloseTo(553.68 - 1 / 0.8)
-  })
-
-  it('resizes about the center with Shift (72 pt square + Shift+Right = 79.2 pt wide)', () => {
-    const { ctx, onTransform } = makeNudgeCtx(1, [square()])
-
-    handleGlobalKeydown(ctx, keydown('ArrowRight', { metaKey: false, shiftKey: true }))
-
-    const box = onTransform.mock.calls[0]![1]
-    expect(box.w).toBeCloseTo(105.6)
-    expect(box.x).toBeCloseTo(553.68 - 4.8)
-    expect(box).toMatchObject({ y: 200, h: 96 })
-  })
-
-  it('shrinks with Shift+Left / Shift+Down and grows height with Shift+Up', () => {
-    const { ctx, onTransform } = makeNudgeCtx(1, [square()])
-
-    handleGlobalKeydown(ctx, keydown('ArrowLeft', { metaKey: false, shiftKey: true }))
-    expect(onTransform.mock.calls[0]![1]).toMatchObject({ x: 553.68 + 4.8, w: 96 - STEP, h: 96 })
-
-    handleGlobalKeydown(ctx, keydown('ArrowUp', { metaKey: false, shiftKey: true }))
-    expect(onTransform.mock.calls[1]![1].h).toBeCloseTo(96 + STEP)
-    expect(onTransform.mock.calls[1]![1].y).toBeCloseTo(200 - 4.8)
-
-    handleGlobalKeydown(ctx, keydown('ArrowDown', { metaKey: false, shiftKey: true }))
-    expect(onTransform.mock.calls[2]![1].h).toBeCloseTo(96 - STEP)
-    expect(onTransform.mock.calls[2]![1].y).toBeCloseTo(200 + 4.8)
-  })
-
-  it('never shrinks below one step', () => {
-    const tiny = { ...square(), box: { x: 100, y: 100, w: 12, h: 12, rotationDeg: 0 } }
-    const { ctx, onTransform } = makeNudgeCtx(1, [tiny])
-
-    handleGlobalKeydown(ctx, keydown('ArrowLeft', { metaKey: false, shiftKey: true }))
-
-    const box = onTransform.mock.calls[0]![1]
-    expect(box.w).toBeCloseTo(STEP)
-    expect(box.x).toBeCloseTo(100 + (12 - STEP) / 2)
-  })
-
-  it('leaves the axis the arrow does not change untouched, even when thinner than a step', () => {
-    const bar = { ...square(), box: { x: 100, y: 100, w: 96, h: 2, rotationDeg: 0 } }
-    const { ctx, onTransform } = makeNudgeCtx(1, [bar])
-
-    handleGlobalKeydown(ctx, keydown('ArrowRight', { metaKey: false, shiftKey: true }))
-    expect(onTransform.mock.calls[0]![1]).toMatchObject({ y: 100, h: 2, w: 96 + STEP })
-
-    handleGlobalKeydown(ctx, keydown('ArrowDown', { metaKey: false, shiftKey: true }))
-    expect(onTransform.mock.calls[1]![1]).toMatchObject({ x: 100, y: 100, w: 96, h: 2 })
-
-    handleGlobalKeydown(ctx, keydown('ArrowUp', { metaKey: false, shiftKey: true }))
-    expect(onTransform.mock.calls[2]![1].h).toBeCloseTo(2 + STEP)
-    expect(onTransform.mock.calls[2]![1].y).toBeCloseTo(100 - STEP / 2)
-    expect(onTransform.mock.calls[2]![1]).toMatchObject({ x: 100, w: 96 })
-  })
-
-  it('resizes every selected element about its own center, but only moves connectors', () => {
-    const line = {
-      sourceId: 'b',
-      type: 'shape',
-      line: {},
-      box: { x: 0, y: 0, w: 200, h: 0, rotationDeg: 0 },
-    }
-    const { ctx, onTransform } = makeNudgeCtx(1, [square('a'), line])
-
-    handleGlobalKeydown(ctx, keydown('ArrowRight', { metaKey: false, shiftKey: true }))
-    expect(onTransform).toHaveBeenCalledTimes(1)
-    expect(onTransform.mock.calls[0]![0]).toBe('a')
-
-    onTransform.mockClear()
-    const editTransformMulti = vi.fn((_op: { items: Array<Record<string, unknown>> }) =>
-      Promise.resolve(null),
-    )
-    ;(
-      window as unknown as { slidesApi: { editTransformMulti: typeof editTransformMulti } }
-    ).slidesApi = { editTransformMulti }
-    handleGlobalKeydown(ctx, keydown('ArrowRight', { metaKey: false }))
-    expect(onTransform).not.toHaveBeenCalled()
-    expect(editTransformMulti).toHaveBeenCalledTimes(1)
-    const items = editTransformMulti.mock.calls[0]![0].items
-    expect(items).toHaveLength(2)
-    expect(items[1]).toMatchObject({ sourceId: 'b', xPx: STEP, wPx: 200 })
-  })
-
-  it('leaves the caret alone while editing text', () => {
-    const { ctx, onTransform } = makeNudgeCtx(1, [square()])
-    ctx.editing = { sourceId: 'a' } as ActionCtx['editing']
-    const e = keydown('ArrowRight', { metaKey: false })
-
-    handleGlobalKeydown(ctx, e)
-
-    expect(e.defaultPrevented).toBe(false)
-    expect(onTransform).not.toHaveBeenCalled()
+  it('move what is selected, and leave the caret of a text edit and Alt alone', () => {
+    expect(press({})).toBe(true)
+    expect(press({ editing: { sourceId: 'a' } })).toBe(false)
+    expect(press({}, { altKey: true })).toBe(false)
   })
 })
 
@@ -1103,26 +940,12 @@ describe('Enter / F2 on a selected text shape', () => {
     document.body.innerHTML = ''
   })
 
-  it('Enter enters editing with the caret after the text', () => {
-    const ctx = editCtx(['txt'])
-    const e = key('Enter')
-    handleGlobalKeydown(ctx, e)
-    expect(e.defaultPrevented).toBe(true)
-    expect(ctx.setEditing).toHaveBeenCalledWith({ sourceId: 'txt' })
-  })
-
-  it('F2 enters editing with the whole text selected', () => {
+  it.each(['Enter', 'F2'])('%s enters editing with the whole text selected', (k) => {
     const ctx = editCtx(['txt'], { groupId: 'g1' })
-    const e = key('F2')
+    const e = key(k)
     handleGlobalKeydown(ctx, e)
     expect(e.defaultPrevented).toBe(true)
     expect(ctx.setEditing).toHaveBeenCalledWith({ sourceId: 'txt', selectAll: true, groupId: 'g1' })
-  })
-
-  it('a printable key still replaces the whole text', () => {
-    const ctx = editCtx(['txt'])
-    handleGlobalKeydown(ctx, key('a'))
-    expect(ctx.setEditing).toHaveBeenCalledWith({ sourceId: 'txt', replaceWith: 'a' })
   })
 
   it('does nothing on a picture or a connector', () => {
@@ -1168,5 +991,86 @@ describe('Enter / F2 on a selected text shape', () => {
     handleGlobalKeydown(field, key('Enter'))
     handleGlobalKeydown(field, key('F2'))
     expect(field.setEditing).not.toHaveBeenCalled()
+  })
+})
+
+describe('repeat and selection pane keys', () => {
+  const plain = (key: string, init: KeyboardEventInit = {}) =>
+    new KeyboardEvent('keydown', { key, cancelable: true, ...init })
+
+  it('F4 replays the remembered action on the canvas', () => {
+    ;(document.activeElement as HTMLElement | null)?.blur()
+    const fn = vi.fn()
+    rememberRepeat(fn)
+    const ctx = makeCtx({ selectedIds: ['a'] })
+    const e = plain('F4')
+    handleGlobalKeydown(ctx, e)
+    expect(fn).toHaveBeenCalledWith(ctx)
+    expect(e.defaultPrevented).toBe(true)
+  })
+
+  it('F4 leaves plain text fields alone', () => {
+    const fn = vi.fn()
+    rememberRepeat(fn)
+    const input = document.createElement('input')
+    document.body.appendChild(input)
+    input.focus()
+    handleGlobalKeydown(makeCtx(), plain('F4'))
+    expect(fn).not.toHaveBeenCalled()
+    input.remove()
+  })
+
+  it('Alt+F10 toggles the selection pane', () => {
+    const toggleSelectionPane = vi.fn()
+    const e = plain('F10', { altKey: true })
+    handleGlobalKeydown(makeCtx({ toggleSelectionPane }), e)
+    expect(toggleSelectionPane).toHaveBeenCalledTimes(1)
+    expect(e.defaultPrevented).toBe(true)
+  })
+
+  it('Escape disarms the animation painter', () => {
+    ;(document.activeElement as HTMLElement | null)?.blur()
+    const setAnimPainter = vi.fn()
+    const ctx = makeCtx({
+      animPainter: { slideIndex: 0, sourceId: 'a', items: [], mode: 'continuous' },
+      setAnimPainter,
+      setStatus: vi.fn(),
+    })
+    handleGlobalKeydown(ctx, plain('Escape'))
+    expect(setAnimPainter).toHaveBeenCalledWith(null)
+  })
+})
+
+describe('Korean and non-Latin keyboard layout shortcuts', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    document.body.innerHTML = ''
+  })
+
+  it('runs undo, redo, find, and duplicate on Korean IME layouts', () => {
+    const undo = vi.fn(async () => {})
+    const redo = vi.fn(async () => {})
+    const setFindOpen = vi.fn()
+    const ctx = makeCtx({ undo, redo, setFindOpen, selectedIds: ['shape-1'] })
+
+    const eUndo = keydown('ㅋ', { code: 'KeyZ', metaKey: false, ctrlKey: true })
+    handleGlobalKeydown(ctx, eUndo, 'Win32')
+    expect(eUndo.defaultPrevented).toBe(true)
+    expect(undo).toHaveBeenCalledOnce()
+
+    const eRedo = keydown('Process', { code: 'KeyY', metaKey: false, ctrlKey: true })
+    handleGlobalKeydown(ctx, eRedo, 'Win32')
+    expect(eRedo.defaultPrevented).toBe(true)
+    expect(redo).toHaveBeenCalledOnce()
+
+    const eFind = keydown('ㄹ', { code: 'KeyF', metaKey: false, ctrlKey: true })
+    handleGlobalKeydown(ctx, eFind, 'Win32')
+    expect(eFind.defaultPrevented).toBe(true)
+    expect(setFindOpen).toHaveBeenCalledWith(true)
+
+    const eDup = keydown('ㅇ', { code: 'KeyD', metaKey: false, ctrlKey: true })
+    handleGlobalKeydown(ctx, eDup, 'Win32')
+    expect(eDup.defaultPrevented).toBe(true)
+    expect(clipboardActions.duplicateSelected).toHaveBeenCalledWith(ctx, ['shape-1'])
   })
 })

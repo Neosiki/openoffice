@@ -98,6 +98,8 @@ export interface ProjectPanelOptions {
     | null
     | undefined
     | Promise<ProjectConsolidationRoute | null | undefined>
+  /** see `ProjectChatOptions.hidesSomething` */
+  hidesSomething?: (() => boolean | Promise<boolean>) | undefined
   /** tests inject one; the default is the window's `projectFolderApi` */
   bridge?: ProjectFolderApi | null | undefined
   /** tests inject one; the default is the window's `projectApi` */
@@ -196,6 +198,7 @@ export function useProjectPanel(options: ProjectPanelOptions): ProjectPanel {
     editor: options.editor,
     loop: options.loop,
     bridge,
+    hidesSomething: options.hidesSomething,
     ...(options.legacyApi !== undefined ? { legacyApi: options.legacyApi } : {}),
     onOpen: (opened) => {
       setForgotten(new Set())
@@ -436,7 +439,10 @@ export function useProjectPanel(options: ProjectPanelOptions): ProjectPanel {
           lang={lang}
           notices={shown}
           onView={(section) => {
-            if (projectId) void bridge.openProjectScreen({ projectId, section }).catch(() => {})
+            if (!projectId) return
+            void bridge
+              .openProjectScreen({ projectId, ...(section ? { section } : {}) })
+              .catch(() => {})
           }}
           onConsolidate={busy || consolidating ? undefined : () => void consolidate()}
           onDismiss={(index) =>

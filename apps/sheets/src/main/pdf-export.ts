@@ -6,15 +6,19 @@
 import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { Worker } from 'node:worker_threads'
 
 import { BrowserWindow, dialog } from 'electron'
 
 import { isHeadlessMode, showSaveDialogWithMemory } from '@genoffice/electron-utils'
 
 import { atomicWriteFile } from './atomic-write'
+import { joinPdfs } from './pdf-join'
+import joinWorkerPath from './pdf-join-worker?modulePath'
 import { evenPageRanges, stitchPlan, type PageVariant } from './pdf-page-variants'
 import { printOptionsFor } from './print-options'
 import { sheetsTemplateFontsDir, withTemplateFontFaces } from './template-fonts'
+import { printPdfViaCups, printToPdfOptionsFor } from '@genoffice/electron-utils/print-cups'
 
 import type { IpcMainInvokeEvent, WebContents } from 'electron'
 import type { PDFDocument } from 'pdf-lib'
@@ -24,34 +28,137 @@ import type {
   WorkbookPrintResult,
 } from '../shared/desktop-api'
 
+/// Joins the parts beside the main thread where the build has the worker for
+/// it: a document of thousands of pages takes seconds.
+function joinedPdf(parts: readonly Uint8Array[]): Promise<Buffer> {
+  const path: unknown = joinWorkerPath
+  if (typeof path !== 'string') return joinPdfs(parts)
+  return new Promise((resolve, reject) => {
+    const worker = new Worker(path, { workerData: parts })
+    worker.once('message', (pdf: Uint8Array) => resolve(Buffer.from(pdf.buffer)))
+    worker.once('error', reject)
+    worker.once('exit', () => reject(new Error('The PDF parts could not be joined.')))
+  })
+}
+
+/// A split export in flight, per sender and job id: where it goes and the
+/// PDFs of the parts printed so far, in order.
+interface PartedExport {
+  readonly path: string
+  readonly parts: Buffer[]
+}
+const partedExports = new Map<string, PartedExport>()
+
+const watchedSenders = new WeakSet<WebContents>()
+
+/// A window closed part-way through a job leaves no later part to finish or
+/// replace it: its parts go with it.
+function dropPartsWithSender(sender: WebContents): void {
+  if (watchedSenders.has(sender)) return
+  watchedSenders.add(sender)
+  const prefix = `${sender.id}:`
+  sender.once('destroyed', () => {
+    for (const key of [...partedExports.keys()]) {
+      if (key.startsWith(prefix)) partedExports.delete(key)
+    }
+  })
+}
+
+/// `presetPath`: a target the caller already authorized (Save As › PDF picked
+/// it in the Save As dialog), so no second dialog opens. A job sent in parts
+/// passes it with part 0.
 export async function exportPdf(
   event: IpcMainInvokeEvent,
   request: WorkbookExportPdfRequest,
+  presetPath?: string,
 ): Promise<WorkbookExportPdfResult> {
-  const parent = BrowserWindow.fromWebContents(event.sender)
-  const dialogOptions = {
-    defaultPath: request.fileName,
-    filters: [{ name: 'PDF', extensions: ['pdf'] }],
+  const part = request.part
+  const key = part ? `${event.sender.id}:${part.id}` : ''
+  // a new job from this sender drops one it abandoned part-way
+  if (part && part.index === 0) {
+    for (const stale of [...partedExports.keys()]) {
+      if (stale.startsWith(`${event.sender.id}:`)) partedExports.delete(stale)
+    }
   }
-  // Headless export has no dialog to authorize a path; the CLI already chose one.
-  const selection =
-    isHeadlessMode() && request.outPath
-      ? { canceled: false as const, filePath: request.outPath }
-      : await showSaveDialogWithMemory(dialog, parent, dialogOptions)
-  if (selection.canceled || !selection.filePath) return { canceled: true }
+  const running = part && part.index > 0 ? partedExports.get(key) : undefined
+  // a later part continues the job its part 0 opened, in order
+  if (part && part.index > 0 && (!running || running.parts.length !== part.index)) {
+    partedExports.delete(key)
+    throw new Error('PDF export part out of order')
+  }
 
+  let filePath: string
+  if (running) {
+    filePath = running.path
+  } else {
+    const parent = BrowserWindow.fromWebContents(event.sender)
+    const dialogOptions = {
+      defaultPath: request.fileName,
+      filters: [{ name: 'PDF', extensions: ['pdf'] }],
+    }
+    // Headless export has no dialog to authorize a path; the CLI already chose one.
+    const selection =
+      presetPath !== undefined
+        ? { canceled: false as const, filePath: presetPath }
+        : isHeadlessMode() && request.outPath
+          ? { canceled: false as const, filePath: request.outPath }
+          : await showSaveDialogWithMemory(dialog, parent, dialogOptions)
+    if (selection.canceled || !selection.filePath) return { canceled: true }
+    filePath = selection.filePath
+  }
+
+  if (part) dropPartsWithSender(event.sender)
+  let pdf: Buffer
+  try {
+    pdf = await renderHtmlPdf(request)
+  } catch (error) {
+    if (part) partedExports.delete(key)
+    throw error
+  }
+  // the window closed while this part printed: no later part will come for it
+  if (part && !part.last && event.sender.isDestroyed()) {
+    partedExports.delete(key)
+    return { canceled: true }
+  }
+  if (!part || (part.last && part.index === 0)) {
+    await atomicWriteFile(filePath, pdf)
+    return { canceled: false, path: filePath }
+  }
+  const job = running ?? { path: filePath, parts: [] }
+  job.parts.push(pdf)
+  if (!part.last) {
+    partedExports.set(key, job)
+    return { canceled: false, path: filePath }
+  }
+  partedExports.delete(key)
+  await atomicWriteFile(filePath, await joinedPdf(job.parts))
+  return { canceled: false, path: filePath }
+}
+
+/// Rejects when the window that lays out the pages dies, as for lack of memory:
+/// what it was asked for then never answers.
+function untilGone(contents: WebContents): Promise<never> {
+  return new Promise((_resolve, reject) => {
+    contents.once('render-process-gone', (_event, { reason }) =>
+      reject(new Error(`The window that prints the pages ended (${reason}).`)),
+    )
+  })
+}
+
+async function renderHtmlPdf(request: WorkbookExportPdfRequest): Promise<Buffer> {
   const workDir = await mkdtemp(join(tmpdir(), 'ai-excel-pdf-'))
   const htmlPath = join(workDir, 'print.html')
   const window = new BrowserWindow({
     show: false,
     webPreferences: { sandbox: true, javascript: false },
   })
-  try {
+  const pdf = async (): Promise<Buffer> => {
     await writeFile(htmlPath, withTemplateFontFaces(request.html, sheetsTemplateFontsDir()), 'utf8')
     await window.loadFile(htmlPath)
-    const pdf = await renderPdf(window.webContents, request)
-    await atomicWriteFile(selection.filePath, pdf)
-    return { canceled: false, path: selection.filePath }
+    return renderPdf(window.webContents, request)
+  }
+  try {
+    return await Promise.race([pdf(), untilGone(window.webContents)])
   } finally {
     window.destroy()
     await rm(workDir, { recursive: true, force: true })
@@ -79,18 +186,44 @@ export async function printWorkbook(
       : {}),
     webPreferences: { sandbox: true, javascript: false },
   })
+  const gone = untilGone(window.webContents)
+  gone.catch(() => undefined)
   try {
     await writeFile(htmlPath, withTemplateFontFaces(request.html, sheetsTemplateFontsDir()), 'utf8')
-    await window.loadFile(htmlPath)
+    await Promise.race([window.loadFile(htmlPath), gone])
     if (process.platform === 'win32' && request.deviceName === undefined) {
       window.show()
       window.focus()
     }
-    const outcome = await new Promise<{ success: boolean; failureReason: string }>((resolve) => {
-      window.webContents.print(printOptionsFor(request), (success, failureReason) =>
-        resolve({ success, failureReason }),
-      )
-    })
+    const printOpts = printOptionsFor(request)
+    // A named printer prints silently, and Chromium's silent print on macOS
+    // can drop the job outright — no queue entry, no callback error
+    // (genoffice#2347). Route through CUPS instead: printToPDF bakes the
+    // pages at the request's paper size and margins (print() takes CSS
+    // pixels and microns, printToPDF inches), and lp spools a real,
+    // diagnosable job.
+    if (process.platform === 'darwin' && printOpts.silent) {
+      const printed = await window.webContents.printToPDF({
+        ...printToPdfOptionsFor({
+          marginsIn: request.margins,
+          landscape: request.landscape,
+          scale: request.scale,
+        }),
+        // named sizes ('A4') and inch sizes both go through as-is; sheets
+        // declare their own @page, so a mixed job keeps each sheet's paper
+        pageSize: request.pageSize,
+        preferCSSPageSize: true,
+      })
+      return printPdfViaCups(printed, printOpts)
+    }
+    const outcome = await Promise.race([
+      new Promise<{ success: boolean; failureReason: string }>((resolve) => {
+        window.webContents.print(printOpts, (success, failureReason) =>
+          resolve({ success, failureReason }),
+        )
+      }),
+      gone,
+    ])
     if (outcome.success) return { ok: true }
     return outcome.failureReason === 'Print job canceled'
       ? { ok: false }
@@ -101,6 +234,13 @@ export async function printWorkbook(
     window.destroy()
     await rm(workDir, { recursive: true, force: true })
   }
+}
+
+/// Advanced print layout: the print job PDF is the laid-out HTML the preview,
+/// print and PDF export use (range, scale, paper, margins and gridlines already
+/// applied by the renderer), rendered exactly as the PDF export renders it.
+export async function buildPrintJobPdf(request: WorkbookExportPdfRequest): Promise<Uint8Array> {
+  return renderHtmlPdf(request)
 }
 
 interface TemplatePair {

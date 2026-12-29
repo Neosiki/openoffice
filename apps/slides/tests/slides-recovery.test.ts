@@ -109,6 +109,7 @@ vi.mock('../src/main/shaped-metrics', () => ({
   complexScriptOf: () => null,
   initShapedMetrics: () => {},
   gtMeasure: (t: string) => ({ width: t.length * 8 }),
+  gtVersion: () => 0,
   shapedFamily: () => null,
   shapedMeasure: () => ({ width: 0 }),
 }))
@@ -119,17 +120,23 @@ vi.mock('@genoffice/pptx-engine', async (importOriginal) => {
   return {
     ...actual,
     savePptx: vi.fn(actual.savePptx),
-    savePptxToFile: vi.fn(actual.savePptxToFile),
   }
 })
+vi.mock('@genoffice/pptx-engine/package-file', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@genoffice/pptx-engine/package-file')>()
+  return { ...actual, writeRecoveryCopy: vi.fn(actual.writeRecoveryCopy) }
+})
 
-import { createBlankPptx, openPptx, savePptx, savePptxToFile } from '@genoffice/pptx-engine'
+import { createBlankPptx, openPptx, savePptx } from '@genoffice/pptx-engine'
+import { writeRecoveryCopy } from '@genoffice/pptx-engine/package-file'
 import {
   createRecoveryStore,
   markAppShuttingDown,
   recoveryEditor,
   resetAppShuttingDown,
   resumeDiscardedCopies,
+  setRecentFileRecordingSource,
+  sharedPathGrants,
   type RecoveryIdentity,
 } from '@genoffice/electron-utils'
 import {
@@ -138,7 +145,9 @@ import {
   isEncryptedOoxml,
 } from '@genoffice/electron-utils/office-encryption'
 import {
+  clearSlidesRecentFiles,
   discardSlidesRecovery,
+  readSlidesRecentFiles,
   registerSlidesIpc,
   releaseSlidesRecovery,
   requestSlidesClose,
@@ -173,6 +182,9 @@ interface OpenResult {
 function call<T>(sender: FakeContents, channel: string, ...args: unknown[]): T {
   const fn = handlers.get(channel)
   if (!fn) throw new Error(`handler not registered: ${channel}`)
+  // a deck reaches slides:open-path only after the user put it in front of
+  // this view (drop, open dialog), which records the path as granted
+  if (channel === 'slides:open-path') sharedPathGrants().grant(sender.id, [args[0] as string])
   return (fn as (...a: unknown[]) => T)({ sender }, ...args)
 }
 
@@ -212,6 +224,7 @@ beforeEach(() => {
 
 afterEach(() => {
   hoisted.beforeRecentRead = null
+  setRecentFileRecordingSource(() => true)
   resetAppShuttingDown()
   resumeDiscardedCopies()
   rmSync(dir, { recursive: true, force: true })
@@ -224,6 +237,48 @@ function makeDeckFile(name = 'deck.pptx', bytes: Uint8Array = blankBytes): strin
   writeFileSync(path, bytes)
   return path
 }
+
+describe('recent file privacy', () => {
+  it('hides saved recent slides and skips recording when opening a deck while off', async () => {
+    const tab = new FakeContents(940)
+    const saved = makeDeckFile('saved.pptx')
+    const recentPath = join(hoisted.userDataDir, 'slides-recent.json')
+    writeFileSync(recentPath, JSON.stringify([saved]))
+    setRecentFileRecordingSource(() => false)
+
+    await call<Promise<unknown>>(tab, 'slides:open-path', makeDeckFile(), FIT)
+
+    expect(readSlidesRecentFiles()).toEqual([])
+    expect(await call(tab, 'slides:recent')).toEqual([])
+    expect(JSON.parse(readFileSync(recentPath, 'utf8'))).toEqual([saved])
+    await clearSlidesRecentFiles()
+    setRecentFileRecordingSource(() => true)
+    expect(readSlidesRecentFiles()).toEqual([])
+  })
+
+  it('clears an in-flight recent write before returning', async () => {
+    const tab = new FakeContents(941)
+    let notifyEntered!: () => void
+    let releaseRead!: () => void
+    const entered = new Promise<void>((resolve) => {
+      notifyEntered = resolve
+    })
+    const blocked = new Promise<void>((resolve) => {
+      releaseRead = resolve
+    })
+    hoisted.beforeRecentRead = () => {
+      notifyEntered()
+      return blocked
+    }
+    const opening = call<Promise<unknown>>(tab, 'slides:open-path', makeDeckFile(), FIT)
+    await entered
+    const clearing = clearSlidesRecentFiles()
+    releaseRead()
+
+    await Promise.all([opening, clearing])
+    expect(readSlidesRecentFiles()).toEqual([])
+  })
+})
 
 const legacyCopyPath = (filePath: string) =>
   join(
@@ -338,12 +393,12 @@ describe('writing copies', () => {
     await call<Promise<unknown>>(tab, 'slides:open-path', path, FIT)
     call(tab, 'slides:add-blank-slide', { sourceIndex: 0, before: false, fitWidthPx: FIT })
     vi.mocked(savePptx).mockClear()
-    vi.mocked(savePptxToFile).mockClear()
+    vi.mocked(writeRecoveryCopy).mockClear()
     await runSlidesRecoveryPass()
 
     expect(savePptx).not.toHaveBeenCalled()
-    expect(savePptxToFile).toHaveBeenCalledTimes(1)
-    const target = vi.mocked(savePptxToFile).mock.calls[0]![1]
+    expect(writeRecoveryCopy).toHaveBeenCalledTimes(1)
+    const target = vi.mocked(writeRecoveryCopy).mock.calls[0]![1]
     const copy = legacyCopyPath(path)
     expect(dirname(target)).toBe(dirname(copy))
     expect(basename(target)).toMatch(/^\.[0-9a-f]{16}\.pptx\.[0-9a-f]{12}\.tmp$/)
@@ -367,16 +422,66 @@ describe('writing copies', () => {
     expect(reopened.deck.slides.length).toBeGreaterThan(0)
   })
 
+  it('sets, changes and removes the open password only on a manual save', async () => {
+    const path = makeDeckFile()
+    const tab = new FakeContents(213)
+    await call(tab, 'slides:open-path', path, FIT)
+    expect(await call(tab, 'slides:request-password', 'first')).toEqual({
+      protected: false,
+      pending: true,
+      willProtect: true,
+    })
+    expect(await call(tab, 'slides:save', true)).toMatchObject({ ok: true, passwordPending: true })
+    expect(isEncryptedOoxml(readFileSync(path))).toBe(false)
+    expect(await call(tab, 'slides:is-dirty')).toBe(true)
+
+    expect(await call(tab, 'slides:save')).toMatchObject({ ok: true, passwordPending: false })
+    const first = readFileSync(path)
+    expect(isEncryptedOoxml(first)).toBe(true)
+    expect(
+      (await openPptx(await decryptOfficeFile(first, 'first'))).deck.slides.length,
+    ).toBeGreaterThan(0)
+
+    await call(tab, 'slides:request-password', 'second')
+    expect(await call(tab, 'slides:save')).toMatchObject({ ok: true })
+    const second = readFileSync(path)
+    await expect(decryptOfficeFile(second, 'first')).rejects.toMatchObject({
+      reason: 'wrong-password',
+    })
+    expect(
+      (await openPptx(await decryptOfficeFile(second, 'second'))).deck.slides.length,
+    ).toBeGreaterThan(0)
+
+    await call(tab, 'slides:request-password', null)
+    expect(await call(tab, 'slides:save')).toMatchObject({ ok: true })
+    const plain = readFileSync(path)
+    expect(isEncryptedOoxml(plain)).toBe(false)
+    expect((await openPptx(plain)).deck.slides.length).toBeGreaterThan(0)
+  })
+
+  it('does not overwrite a replaced file while changing its open password', async () => {
+    const path = makeDeckFile()
+    const tab = new FakeContents(214)
+    await call(tab, 'slides:open-path', path, FIT)
+    await call(tab, 'slides:request-password', 'this is a test password')
+    const changedOutsideApp = Buffer.from('different on disk')
+    writeFileSync(path, changedOutsideApp)
+    expect(await call(tab, 'slides:save')).toMatchObject({ ok: false })
+    expect(readFileSync(path)).toEqual(changedOutsideApp)
+    expect(await call(tab, 'slides:is-dirty')).toBe(true)
+  })
+
   it('keeps a password deck encrypted in its copy', async () => {
     const path = makeDeckFile()
     const tab = new FakeContents(13)
     await call<Promise<unknown>>(tab, 'slides:open-path', path, FIT)
-    sessions.get(tab.id)!.password = 'secret'
+    await call(tab, 'slides:request-password', 'secret')
+    expect(await call(tab, 'slides:save')).toMatchObject({ ok: true })
     call(tab, 'slides:add-blank-slide', { sourceIndex: 0, before: false, fitWidthPx: FIT })
-    vi.mocked(savePptxToFile).mockClear()
+    vi.mocked(writeRecoveryCopy).mockClear()
     await runSlidesRecoveryPass()
     // its plaintext never touches the disk: assembled in memory and encrypted
-    expect(savePptxToFile).not.toHaveBeenCalled()
+    expect(writeRecoveryCopy).not.toHaveBeenCalled()
     const bytes = readFileSync(legacyCopyPath(path))
     expect(isEncryptedOoxml(bytes)).toBe(true)
     const plain = await decryptOfficeFile(bytes, 'secret')
@@ -655,7 +760,7 @@ describe('deleting copies', () => {
     }
     const release = holdNextDeckWrite()
     const pass = runSlidesRecoveryPass()
-    await vi.waitFor(() => expect(savePptxToFile).toHaveBeenCalled())
+    await vi.waitFor(() => expect(writeRecoveryCopy).toHaveBeenCalled())
     // the heavy deck is still being written: the later one is closed, Don't Save
     showMessageBox.mockResolvedValue({ response: 1 })
     expect(await requestSlidesClose(later as never)).toBe(true)
@@ -679,7 +784,7 @@ describe('deleting copies', () => {
     markMetaDirty(sessions.get(later.id)!)
     const release = holdNextDeckWrite()
     const pass = runSlidesRecoveryPass()
-    await vi.waitFor(() => expect(savePptxToFile).toHaveBeenCalled())
+    await vi.waitFor(() => expect(writeRecoveryCopy).toHaveBeenCalled())
     discardSlidesRecovery(later as never)
     releaseSlidesRecovery(later.id)
     sessions.delete(later.id)
@@ -699,9 +804,9 @@ describe('deleting copies', () => {
     showMessageBox.mockResolvedValue({ response: 1 })
     expect(await requestSlidesClose(tab as never)).toBe(true)
     // the window close still asks the other tabs: this deck is not serialized again
-    vi.mocked(savePptxToFile).mockClear()
+    vi.mocked(writeRecoveryCopy).mockClear()
     await runSlidesRecoveryPass()
-    expect(savePptxToFile).not.toHaveBeenCalled()
+    expect(writeRecoveryCopy).not.toHaveBeenCalled()
     expect(existsSync(legacyCopyPath(path))).toBe(false)
     // another tab cancelled the close: the tab stays open and the safety net is back
     resumeDiscardedCopies()
@@ -762,7 +867,7 @@ describe('deleting copies', () => {
  * until the returned function is called.
  */
 function holdNextDeckWrite(): () => void {
-  const write = vi.mocked(savePptxToFile)
+  const write = vi.mocked(writeRecoveryCopy)
   const real = write.getMockImplementation()!
   write.mockClear()
   let release!: () => void

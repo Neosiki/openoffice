@@ -400,3 +400,95 @@ describe('public entry', () => {
     }
   })
 })
+
+describe('saveEpub: added pictures', () => {
+  const PNG = new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10, 1, 2, 3])
+  const PICTURE = { path: 'OEBPS/images/cat.png', bytes: PNG, mediaType: 'image/png' }
+  const c2 = epub3Files()[C2]!
+  const edits = {
+    [C2]: [replace(c2, '</p>', '</p><figure><img src="../images/cat.png" alt=""/></figure>')],
+  }
+
+  it('writes the picture and one manifest line; every other entry keeps its bytes', async () => {
+    const original = await buildEpub(epub3Files())
+    const result = await saveEpub(original, edits, { now: clock, additions: [PICTURE] })
+    if (!result.ok || !result.changed) throw new Error('not saved')
+    const before = byName(await readEntries(original))
+    const after = await readEntries(result.bytes)
+    expect(after.at(-1)).toMatchObject({ name: PICTURE.path, bytes: PNG, method: 'STORE' })
+    expect(after.slice(0, -1).map((e) => e.name)).toEqual([...before.keys()])
+    for (const entry of after.slice(0, -1)) {
+      if (entry.name !== C2 && entry.name !== OPF3) {
+        expect(entry.bytes).toEqual(before.get(entry.name)!.bytes)
+      }
+    }
+    const line = '<item id="added-picture-1" href="images/cat.png" media-type="image/png"/>'
+    const opf = utf8(byName(after).get(OPF3)!.bytes)
+    expect(opf).toContain(line)
+    // only that line and the save time differ
+    const plain = await saved(original, edits)
+    const plainOpf = utf8(byName(await readEntries(plain)).get(OPF3)!.bytes)
+    expect(opf.replace(new RegExp(`[ \\t]*${line.replace(/[/.]/g, '\\$&')}\\n?`), '')).toBe(
+      plainOpf,
+    )
+
+    const reopened = await openEpub(result.bytes)
+    if (!reopened.ok) throw new Error(reopened.reason)
+    expect(reopened.book.manifest.at(-1)).toMatchObject({
+      path: PICTURE.path,
+      mediaType: 'image/png',
+    })
+    // the next one gets an id of its own
+    const second = { ...PICTURE, path: 'OEBPS/images/dog.png' }
+    const again = await saveEpub(
+      result.bytes,
+      {
+        [C2]: [
+          { start: 0, end: 0, text: '' },
+          replace(utf8(byName(after).get(C2)!.bytes), 'Second', '2nd'),
+        ],
+      },
+      { now: clock, additions: [second] },
+    )
+    if (!again.ok || !again.changed) throw new Error('not saved')
+    expect(utf8(byName(await readEntries(again.bytes)).get(OPF3)!.bytes)).toContain(
+      '<item id="added-picture-2" href="images/dog.png"',
+    )
+  })
+
+  it('lists the picture in an EPUB 2 package, which is otherwise left alone', async () => {
+    const files = epub2Files()
+    const chapter = Object.keys(files).find((name) => /\.x?html$/.test(name))!
+    const original = await buildEpub(files, 'content.opf')
+    const result = await saveEpub(
+      original,
+      { [chapter]: [replace(files[chapter]!, '</p>', '!</p>')] },
+      { now: clock, additions: [{ ...PICTURE, path: 'images/cat.png' }] },
+    )
+    if (!result.ok || !result.changed) throw new Error('not saved')
+    const opf = utf8(byName(await readEntries(result.bytes)).get('content.opf')!.bytes)
+    expect(opf).toContain(
+      '<item id="added-picture-1" href="images/cat.png" media-type="image/png"/>',
+    )
+    expect(opf).not.toContain('dcterms:modified')
+  })
+
+  it('gives the same bytes as before without additions, and writes nothing without an edit', async () => {
+    const original = await buildEpub(epub3Files())
+    const without = await saveEpub(original, edits, { now: clock, additions: [] })
+    if (!without.ok || !without.changed) throw new Error('not saved')
+    expect(without.bytes).toEqual(await saved(original, edits))
+    expect(await saveEpub(original, {}, { now: clock, additions: [PICTURE] })).toEqual({
+      ok: true,
+      changed: false,
+    })
+  })
+
+  it('refuses a path the book has or that is not a plain path', async () => {
+    const original = await buildEpub(epub3Files())
+    for (const path of [C2, C2.toUpperCase(), '../out.png', 'a//b.png', '']) {
+      const result = await saveEpub(original, edits, { additions: [{ ...PICTURE, path }] })
+      expect(result).toMatchObject({ ok: false, reason: 'invalid-addition' })
+    }
+  })
+})

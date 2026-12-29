@@ -19,7 +19,7 @@ Tabs: **Start / Einfügen / Zeichnen / Layout / Entwurf / Referenzen / Überprü
 - **Überprüfen**: **Editor** prüft das ganze Dokument auf Rechtschreibung, Grammatik und Zeichensetzung; **Übersetzen**; Rechtschreibprüfung; Kommentare (**KI-Kommentare** arbeitet die offenen durch); Änderungen nachverfolgen mit den Ansichten „Alle Markups“ / „Einfaches Markup“, Annehmen/Ablehnen und **KI-Änderungsübersicht**; Wörter zählen; **Vergleichen** mit einer anderen Datei; **Dokument schützen**.
 - **Ansicht**: fünf Wege, die Datei anzusehen — **Drucklayout**, **Weblayout**, **Gliederung**, **Lesemodus** und **Seitenvorschau**; Verkleinern/Vergrößern/100 %/Seitenbreite/Eine Seite; **KI-Bereich**; **Dunkler Modus**; Lineal, Gitternetzlinien und der Navigationsbereich; **Neue Registerkarte**, **Teilen** und **Registerkarte wechseln**; der durchsuchbare Dialog für **Tastenkombinationen**.
   - **Dunkler Modus** dunkelt die Seite und die Arbeitsfläche um sie herum ab, niemals das Menüband — Words Trennung zwischen dunkler Bearbeitungsfläche und dunklem Fenster. Die Wahl wird gemerkt und gewinnt in jedem Fall über das App-Design.
-  - **Teilen** öffnet darunter einen zweiten Bereich, der unabhängig scrollt und den ersten spiegelt; schließen Sie ihn mit dem × an seinem Rand.
+  - **Teilen** zeigt ein Dokument in zwei Bereichen übereinander. Jeder Bereich scrollt für sich, und eine Änderung im einen erscheint sofort im anderen. Klicken Sie in den anderen Bereich, um dort weiterzuarbeiten. Drücken Sie erneut **Teilen** oder schieben Sie die Linie zwischen den Bereichen an den Rand, um zu schließen.
 
 ## Der Navigationsbereich
 
@@ -42,6 +42,7 @@ Rechtsklicken Sie irgendwo im Text — das Menü richtet sich nach dem, was Sie 
 - **Zwischenablage**: Ausschneiden / Kopieren / Einfügen / **Unformatierter Unicode-Text einfügen**.
 - **Schriftart, Absatz**: Schriftart und -größe, Fett/Kursiv/Unterstrichen, Ausrichtung/Einzug/Abstand ändern, ohne zum Menüband zu gehen.
 - **Synonyme**: listet Synonyme zum ausgewählten Wort auf; ein Klick ersetzt es.
+- **In einfachen Worten erklären** (KI): schickt die Auswahl an den KI-Bereich, um sie in einfachen Worten in der Sprache der Oberfläche zu erklären, und führt das sofort aus. Ohne Auswahl ist der Eintrag aus, und vor der KI verborgener Text wird nicht gesendet.
 - **Übersetzen** (KI): übersetzt die Auswahl über den KI-Bereich in die Zielsprache (Englisch, vereinfachtes Chinesisch, Japanisch, Koreanisch, Französisch, Deutsch, Spanisch, …).
 - **Neuer Kommentar**: hängt einen Kommentar an die Auswahl an.
 - **Rechtschreibung** (auf einem falsch geschriebenen Wort): Ersetzungsvorschläge, alle ignorieren, zum Wörterbuch hinzufügen, Rechtschreibsprache festlegen.
@@ -66,7 +67,7 @@ Rechtsklicken Sie irgendwo im Text — das Menü richtet sich nach dem, was Sie 
 ## KI
 
 - KI-Schaltfläche im Menüband und Seitenbereich: umformulieren, ausbauen, übersetzen, zusammenfassen, Tabellen-Voreinstellungen einfügen sowie freie Anweisungen.
-- Jeder KI-Durchgang legt zuerst einen Snapshot an; Sie können aus der Versionsliste zurückrollen, und auch das Zurückrollen lässt sich rückgängig machen.
+- Die Stellen, die die KI geändert hat, werden gelb markiert. **Diese Änderungen zurücknehmen** auf der Karte unter ihrer Antwort nimmt diesen Durchgang als Ganzes zurück (die späteren Durchgänge gehen mit zurück), und auch das Zurücknehmen lässt sich rückgängig machen.
 
 ## Speichern und exportieren
 
@@ -76,4 +77,4 @@ Rechtsklicken Sie irgendwo im Text — das Menü richtet sich nach dem, was Sie 
 
 ## Drucken
 
-ctrl+P über den Systemdialog, WYSIWYG-Seiten.
+ctrl+P öffnet das Druckfenster. Wählen Sie Drucker, Exemplare, beidseitigen Druck und Bereich (auch die Auswahl); unter **Seitenanordnung** gibt es mehrere Seiten pro Blatt, Broschüre, Plakat, Etiketten, ungerade oder gerade Seiten und Graustufen (siehe [Dateivorgänge](help://file-ops)).

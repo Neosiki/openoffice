@@ -1,12 +1,12 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: pblsketch <239486537+pblsketch@users.noreply.github.com>
-Date: Wed, 21 Oct 2026 00:00:00 +0900
-Subject: [PATCH 3/3] =?UTF-8?q?fix(layout):=20=EB=B3=B8=EB=AC=B8=20?=
- =?UTF-8?q?=ED=9D=90=EB=A6=84=EC=9D=B4=20=EA=B0=81=EC=A3=BC=20=EC=98=81?=
- =?UTF-8?q?=EC=97=AD=EC=9D=84=20=EB=84=98=EC=9D=80=20=EC=AA=BD=EC=97=90?=
- =?UTF-8?q?=EC=84=9C=20=EA=B0=81=EC=A3=BC=20=EC=98=81=EC=97=AD=EC=9D=84=20?=
- =?UTF-8?q?=EB=B3=B8=EB=AC=B8=20=EC=95=84=EB=9E=98=EB=A1=9C=20=EB=82=B4?=
- =?UTF-8?q?=EB=A6=B0=EB=8B=A4?=
+Date: Sun, 8 Nov 2026 00:00:00 +0900
+Subject: [PATCH] =?UTF-8?q?fix(layout):=20=EB=B3=B8=EB=AC=B8=20=ED=9D=90?=
+ =?UTF-8?q?=EB=A6=84=EC=9D=B4=20=EA=B0=81=EC=A3=BC=20=EC=98=81=EC=97=AD?=
+ =?UTF-8?q?=EC=9D=84=20=EB=84=98=EC=9D=80=20=EC=AA=BD=EC=97=90=EC=84=9C=20?=
+ =?UTF-8?q?=EA=B0=81=EC=A3=BC=20=EC=98=81=EC=97=AD=EC=9D=84=20=EB=B3=B8?=
+ =?UTF-8?q?=EB=AC=B8=20=EC=95=84=EB=9E=98=EB=A1=9C=20=EB=82=B4=EB=A6=B0?=
+ =?UTF-8?q?=EB=8B=A4?=
 MIME-Version: 1.0
 Content-Type: text/plain; charset=UTF-8
 Content-Transfer-Encoding: 8bit
@@ -21,24 +21,28 @@ Content-Transfer-Encoding: 8bit
 
 IeumOffice patch onto v0.8.7 (layout only; not proposed upstream yet).
 
+Ported onto v0.9.0: v0.9.0 moved build_footnote_area into layout/footnote_frames.rs; the new functions stay in layout.rs and the old copy of build_footnote_area is not brought back. No code changes.
+
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+
+Ported onto devel 7d06d5c70: applied without conflicts; no code changes needed.
 ---
- src/renderer/layout.rs | 113 +++++++++++++++++++++++++++++++++++++++++
+ src/renderer/layout.rs | 113 +++++++++++++++++++++++++++++++++++++++++++++++++
  1 file changed, 113 insertions(+)
 
 diff --git a/src/renderer/layout.rs b/src/renderer/layout.rs
-index 6ee65a450..2b7702563 100644
+index 4383ccf519..69c7b2fba6 100644
 --- a/src/renderer/layout.rs
 +++ b/src/renderer/layout.rs
-@@ -4748,6 +4748,7 @@ impl LayoutEngine {
+@@ -6224,6 +6224,7 @@ impl LayoutEngine {
              page_border_fill,
          );
          tree.root.children.push(footer_node);
 +        Self::lower_footnote_area_below_body(&mut tree.root, layout);
  
-         // composer를 거치지 않고 직접 만들어진 표 셀/머리말 TextRun까지 같은
-         // 한컴 PDF 표시 계약을 적용한다. 원문 IR과 char offset은 변경하지 않는다.
-@@ -6486,6 +6487,118 @@ impl LayoutEngine {
+         // [#6121] 셀 안 anchored 개체 ↔ 셀 본문 텍스트 페인트 순서 정합.
+         Self::settle_cell_anchored_objects(&mut tree.root);
+@@ -7612,6 +7613,118 @@ impl LayoutEngine {
          footer_node
      }
  
@@ -154,6 +158,6 @@ index 6ee65a450..2b7702563 100644
 +        }
 +    }
 +
-     /// 각주 영역 노드를 생성하여 tree에 추가한다.
-     fn build_footnote_area(
+     /// 쪽 번호를 렌더링한다.
+     fn build_page_number(
          &self,

@@ -341,6 +341,25 @@ describe('open_documents tool', () => {
     expect(result.discardedUnsavedChanges).toBe(true)
   })
 
+  it('refuses to read an image as an image, not as a PDF', async () => {
+    const read = vi.fn(async () => '')
+    const photo = doc({
+      id: 'p1',
+      kind: 'image',
+      title: 'photo.png',
+      filePath: 'C:/pics/photo.png',
+    })
+    await startService(controlOf({ list: vi.fn(async () => [photo]), read }))
+    const result = await client!.callTool({
+      name: 'open_documents',
+      arguments: { action: 'read', target: 'p1' },
+    })
+    expect(result.isError).toBe(true)
+    expect(textOf(result.content)).toContain('"photo.png" is an image')
+    expect(textOf(result.content)).not.toContain('PDF')
+    expect(read).not.toHaveBeenCalled()
+  })
+
   it('refuses to read a PDF, naming the reason', async () => {
     await startService(controlOf())
     const result = await client!.callTool({

@@ -1,0 +1,27 @@
+import type { zh } from './zh'
+
+export const cs = {
+  pdfLookGroupFind: 'Přejít na',
+  pdfLookGroupRead: 'Čtení',
+  pdfLookGroupDocument: 'Dokument',
+  pdfLookTitle: 'Zobrazení',
+  pdfLookView: 'Obsah',
+  pdfLookPages: 'Stránky',
+  pdfLookText: 'Jen text',
+  pdfLookSpread: 'Rozložení stránek',
+  pdfLookOne: 'Jedna strana',
+  pdfLookTwo: 'Dvě strany',
+  pdfLookCover: 'Obálka zvlášť',
+  pdfLookFlow: 'Směr listování',
+  pdfLookDown: 'Plynule dolů',
+  pdfLookAcross: 'Do strany po jedné',
+  pdfLookPagesOf: 'Strany {first}–{last} z {count}',
+  pdfLookPaper: 'Barva papíru',
+  pdfLookWhite: 'Bílá',
+  pdfLookCream: 'Krémová',
+  pdfLookDark: 'Tmavá',
+  pdfLookSample: 'Aa',
+  pdfLookSide: 'Vedle sebe',
+  pdfLookSidePane: 'Referenční okno',
+  pdfLookSwap: 'Prohodit stránky',
+} as const satisfies Record<keyof typeof zh, string>

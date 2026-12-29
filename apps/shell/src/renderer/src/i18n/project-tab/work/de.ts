@@ -1,0 +1,113 @@
+import type { en } from './en'
+
+export const de = {
+  planTitle: 'Vor dem Start bitte prüfen',
+  valuesLead: 'Kommt so in jedes Dokument, wie es hier steht',
+  valueNew: 'Neu dazu:',
+  valueKept: 'Dieser Wert wird der KI nicht mitgeteilt.',
+  documents: '{count, plural, one {# neues Dokument} other {# neue Dokumente}}',
+  documentsLead: 'Vorhandene Dokumente werden nicht geändert',
+  noDocuments: 'Es ist kein Dokument zum Erstellen übrig.',
+  takeOff: 'Weglassen',
+  takenOff: '{count, plural, one {# Dokument} other {# Dokumente}} weggelassen.',
+  putBack: 'Alle zurückholen',
+  startsNow: 'Startet sofort',
+  startsBehind: 'Startet nach dem, was gerade geschrieben wird',
+  startsNth: 'Platz {place} in der Reihe',
+  startsAfter: 'Nach {names}',
+  answersAfter: 'Sind die Dokumente fertig, schreibt die KI noch eine Antwort.',
+  noAsk: 'In diesem Projekt ohne Nachfrage starten',
+  noAskHint:
+    'Diese Ansicht wird ab dem nächsten Mal übersprungen. In den Einstellungen können Sie das rückgängig machen.',
+  order: 'Reihenfolge beim Schreiben',
+  turn: 'Nacheinander',
+  turnHint: 'Das nächste Dokument beginnt, wenn das vorige fertig ist.',
+  together: 'Gleichzeitig',
+  togetherHint:
+    'Schneller fertig, aber auch Ihr Abo-Limit ist schneller aufgebraucht. Wird der Arbeitsspeicher des PCs knapp, warten die übrigen Dokumente.',
+  oneAtATime: 'Diese Verbindung schreibt immer nur ein Dokument auf einmal.',
+  start: 'Starten',
+
+  checking: 'Die KI-Verbindung wird geprüft…',
+  notConnected: 'Verbinden Sie zuerst eine KI. Wie das geht, steht im KI-Bereich.',
+  noticeDue: 'Lesen Sie zuerst den Hinweis im KI-Bereich.',
+  noTools:
+    'Das gewählte KI-Modell kann keine Dokumente erstellen. Wählen Sie in den Einstellungen eine andere KI.',
+  aiIsOff: 'Die KI ist ausgeschaltet.',
+  planGone: 'Diesen Plan gibt es nicht mehr.',
+  documentGone: 'Dieses Dokument ist nicht mehr in der Liste.',
+  valueOpen: 'Sie ändern gerade einen Wert. Schließen Sie das zuerst ab oder brechen Sie es ab.',
+  valueInvalid:
+    'Ein gemeinsamer Wert lässt sich nicht lesen. Prüfen Sie ihn und starten Sie erneut.',
+
+  planWaits:
+    'Ein Plan wurde noch nicht gestartet: {count, plural, one {# Dokument} other {# Dokumente}}.',
+  viewPlan: 'Plan ansehen',
+  discard: 'Verwerfen',
+  undo: 'Rückgängig',
+  handedOver:
+    '{count, plural, one {# Dokument wurde} other {# Dokumente wurden}} der KI übergeben.',
+  progress: '{done} von {total, plural, one {# Dokument} other {# Dokumenten}} fertig.',
+  runsTurn: 'Sie werden nacheinander geschrieben.',
+  runsTogether: 'Sie werden gleichzeitig geschrieben.',
+  runsOne: 'Eins wird gerade geschrieben.',
+  waitForAnswer:
+    '{count, plural, one {# Dokument wartet} other {# Dokumente warten}} auf eine Antwort.',
+  someStopped: '{count, plural, one {# Dokument ist} other {# Dokumente sind}} angehalten.',
+  waitForStopped:
+    '{count, plural, one {# Dokument wartet} other {# Dokumente warten}} auf ein angehaltenes Dokument.',
+  allStopped: '{count, plural, one {# Dokument ist} other {# Dokumente sind}} angehalten.',
+  limitReached: 'Das Limit der KI ist erreicht.',
+  connectionBlocked: 'Mit dieser KI-Verbindung geht es nicht weiter.',
+  madeStay: 'Bereits erstellte Dokumente bleiben erhalten.',
+  stopAll: 'Alle anhalten',
+  giveUp: 'Nicht fortsetzen',
+  resumeAll: 'Alle fortsetzen',
+  changeAi: 'Andere KI verwenden',
+
+  waiting: 'Wartet',
+  writing: 'KI schreibt',
+  asking: '{count, plural, one {# Frage} other {# Fragen}}',
+  stopped: 'Angehalten',
+  isNew: 'Neues Dokument',
+  stop: 'Anhalten',
+  answer: 'Antworten',
+  resume: 'Fortsetzen',
+
+  waitsTurn: 'Startet nach „{name}“',
+  waitsAfter: 'Startet, sobald „{name}“ fertig ist',
+  waitsMemory: 'Wartet, weil der Arbeitsspeicher des PCs knapp ist',
+  waitsConnection:
+    'Wartet, bis es an der Reihe ist: Diese Verbindung schreibt immer nur ein Dokument auf einmal',
+  waitsSoon: 'Startet gleich',
+  stepThinking: 'Wird vorbereitet',
+  stepReading: 'Liest {file}',
+  stepReadingAny: 'Liest die Unterlagen',
+  stepWriting: 'Schreibt das Dokument',
+  stepBuilding: 'Erstellt die Datei',
+  asks: 'Wartet auf Ihre Antwort, weil etwas in keiner der Dateien steht',
+
+  notStarted: 'Noch nicht gestartet',
+  stopPerson: 'Während des Schreibens angehalten',
+  stopClosed: 'Die App wurde während des Schreibens geschlossen',
+  stopAiOff: 'Angehalten, weil die KI ausgeschaltet wurde',
+  stopFolder: 'Der Projektordner fehlt oder lässt sich nicht beschreiben',
+  stopDrive: 'Enthält Inhalte aus Google Drive, die diese Verbindung nicht bekommt',
+  stopLimit: 'Das Limit der KI ist erreicht',
+  stopConnection: 'Mit dieser KI-Verbindung geht es nicht weiter',
+  stopNoDocument: 'Die KI hat aufgehört, ohne das Dokument zu schreiben',
+  stopBuild: 'Daraus ließ sich keine Datei erstellen',
+  stopModel: 'Die Antworten der KI waren nicht verwendbar',
+
+  writtenNew: 'Wird ganz neu geschrieben',
+  writtenFrom: 'Wird neu geschrieben, Grundlage: {names}',
+  writtenFromMore: 'Wird neu geschrieben, Grundlage: {names} und {count} weitere',
+  madeFrom: 'Erstellt aus: {names}',
+  madeFromMore: 'Erstellt aus: {names} und {count} weiteren',
+
+  questionLead:
+    'Beim Schreiben dieses Dokuments fehlten der KI Angaben, die in keiner der Dateien stehen.',
+  questionBlank: 'Was Sie offen lassen, bleibt im Dokument leer.',
+  questionSend: 'Antworten und fortsetzen',
+  questionGone: 'Diese Fragen lassen sich nicht mehr beantworten.',
+} satisfies Record<keyof typeof en, string>

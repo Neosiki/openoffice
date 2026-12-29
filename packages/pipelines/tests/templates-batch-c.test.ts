@@ -46,7 +46,7 @@ function layoutsOf(styleSheet: string, type: string): string[] {
 
 function runs(spec: PageSpec) {
   return spec.elements.flatMap((el) =>
-    el.type === 'image' ? [] : (el.paragraphs ?? []).flatMap((p) => p.runs),
+    el.type === 'image' || el.type === 'table' ? [] : (el.paragraphs ?? []).flatMap((p) => p.runs),
   )
 }
 
@@ -77,7 +77,7 @@ describe.each(BATCH)('%s', (id, template, name, scheme) => {
   })
 
   it('keeps every cover text run in a solid six-digit color and a named font', () => {
-    for (const spec of Object.values(template.sampleCover)) {
+    for (const spec of Object.values(template.sampleCover!)) {
       for (const r of runs(spec)) {
         expect(r.color).toMatch(/^#[0-9A-F]{6}$/)
         expect(r.font).toBeTruthy()
@@ -98,7 +98,7 @@ describe('editorial-tri-tone', () => {
 
   it('marks title emphasis by weight: a heavy line, then a regular-weight phrase', () => {
     expect(editorialTriTone.styleSheet).toMatch(/- Emphasis: .*heavy to regular weight/)
-    for (const spec of Object.values(editorialTriTone.sampleCover)) {
+    for (const spec of Object.values(editorialTriTone.sampleCover!)) {
       const title = spec.elements.find(
         (el) =>
           el.type === 'text' && el.paragraphs.some((p) => p.runs.some((r) => r.sizePt === 44)),
@@ -120,7 +120,7 @@ describe('editorial-tri-tone', () => {
   it('opens pages with a section marker and uses roundRect pills', () => {
     expect(editorialTriTone.styleSheet).toMatch(/- Section marker: .*"§ 01 — Title"/)
     expect(editorialTriTone.styleSheet).toMatch(/- Pill: a roundRect/)
-    for (const spec of Object.values(editorialTriTone.sampleCover)) {
+    for (const spec of Object.values(editorialTriTone.sampleCover!)) {
       const pills = spec.elements.filter((el) => el.type === 'shape' && el.shape === 'roundRect')
       expect(pills).toHaveLength(3)
     }
@@ -130,7 +130,7 @@ describe('editorial-tri-tone', () => {
 describe('emerald-editorial', () => {
   it('draws the double-rule ornament as two stacked 4px rules on each side', () => {
     expect(emeraldEditorial.styleSheet).toMatch(/- Double-rule ornament: .*two stacked 4px/)
-    for (const spec of Object.values(emeraldEditorial.sampleCover)) {
+    for (const spec of Object.values(emeraldEditorial.sampleCover!)) {
       const rules = spec.elements.filter(
         (el) => el.type === 'shape' && el.shape === 'rect' && el.h === 4 && el.w === 220,
       )
@@ -144,7 +144,7 @@ describe('emerald-editorial', () => {
 
   it('keeps square corners on every cover shape', () => {
     expect(emeraldEditorial.styleSheet).toMatch(/Square corners on every shape/)
-    for (const spec of Object.values(emeraldEditorial.sampleCover)) {
+    for (const spec of Object.values(emeraldEditorial.sampleCover!)) {
       for (const el of spec.elements) if (el.type === 'shape') expect(el.shape).toBe('rect')
     }
   })
@@ -154,7 +154,7 @@ describe('vellum', () => {
   it('uses one field for every page type and a teal pin-note on every page', () => {
     expect(vellum.styleSheet).toMatch(/cover, content, data and closing are all #2A3870/)
     expect(vellum.styleSheet).toMatch(/- Pin-note: every page carries .*#3A7878/)
-    for (const spec of Object.values(vellum.sampleCover)) {
+    for (const spec of Object.values(vellum.sampleCover!)) {
       expect(spec.background).toBe('#2A3870')
       const pin = spec.elements.at(-1)!
       expect(pin.type).toBe('text')
@@ -167,7 +167,7 @@ describe('vellum', () => {
   })
 
   it('centers the cover title and sets its emphasis upright in the bright yellow', () => {
-    for (const spec of Object.values(vellum.sampleCover)) {
+    for (const spec of Object.values(vellum.sampleCover!)) {
       const title = spec.elements.find(
         (el) =>
           el.type === 'text' && el.paragraphs.some((p) => p.runs.some((r) => r.sizePt === 46)),

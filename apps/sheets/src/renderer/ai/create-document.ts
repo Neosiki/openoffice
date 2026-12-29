@@ -4,7 +4,7 @@
 /// forward AI-authored content untouched (the shell routes them into the
 /// docs-owned creation flow).
 
-import { csvSheetById, serializeActiveSheetCsv, sheetHasFormulas } from '../csv-export'
+import { csvSheetById, serializeSheetCsv, sheetHasFormulas } from '../csv-export'
 import type { LazyWorkbookState, UniverRuntime } from '../univer-state'
 import type { CreateDocumentToolOutcome, CreateDocumentToolRequest } from './tools'
 
@@ -31,8 +31,9 @@ export async function createAiDocument(
       ...(result.path ? { path: result.path } : {}),
     }
   }
-  const sheet = csvSheetById(ctx.univerRef.current, request.sheetId)
-  if (!sheet) {
+  const runtime = ctx.univerRef.current
+  const sheet = csvSheetById(runtime, request.sheetId)
+  if (!runtime || !sheet) {
     return {
       ok: false,
       error: 'The worksheet is not available (no workbook open or unknown sheetId).',
@@ -55,7 +56,7 @@ export async function createAiDocument(
         'On very large streamed workbooks, copy the needed rows into a new sheet (add_sheet + copy_range) and export that sheet instead.',
     }
   }
-  const content = serializeActiveSheetCsv(sheet, state)
+  const content = serializeSheetCsv(runtime, sheet, state)
   if (content === 'too-large') {
     return { ok: false, error: 'The worksheet is too large to export as a standalone file.' }
   }
@@ -72,7 +73,7 @@ export async function createAiDocument(
     ok: true,
     name: `${title}.${request.type}`,
     sheetName,
-    hadFormulas: sheetHasFormulas(sheet),
+    hadFormulas: sheetHasFormulas(sheet, state),
     ...(result.path ? { path: result.path } : {}),
   }
 }

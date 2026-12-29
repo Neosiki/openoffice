@@ -19,7 +19,7 @@ Le schede: **Home / Inserisci / Disegno / Layout / Progettazione / Riferimenti /
 - **Revisione**: **Editor** controlla l'intero documento per ortografia, grammatica e punteggiatura; **Traduci**; controllo ortografico; commenti (**Commenti con IA** lavora quelli aperti); revisioni con le viste Tutte le modifiche/Revisioni semplici, accetta/rifiuta e **Riepilogo revisioni IA**; conteggio delle parole; **Confronta** con un altro file; **Proteggi documento**.
 - **Visualizza**: cinque modi per guardare il file — **Layout di stampa**, **Layout Web**, **Struttura**, **Modalità di lettura** e **Anteprima pagine**; riduci/ingrandisci/100 %/larghezza pagina/una pagina; **Pannello IA**; **Modalità scura**; righello, griglia e riquadro di spostamento; **Nuova scheda**, **Dividi** e **Cambia scheda**; la finestra di dialogo ricercabile delle **scorciatoie da tastiera**.
   - **Modalità scura** scurisce la pagina e la tela intorno, mai il nastro: è la divisione di Word fra una superficie di modifica scura e una finestra scura. La scelta viene ricordata e in ogni caso prevail sull'aspetto dell'app.
-  - **Dividi** apre un secondo riquadro sotto che scorre in modo indipendente e rispecchia il primo; chiudilo con la × sul suo bordo.
+  - **Dividi** mostra un documento in due riquadri, uno sopra l’altro. Ogni riquadro scorre per conto suo, e una modifica in uno appare subito nell’altro. Fai clic sull’altro riquadro per continuare a modificare lì. Premi di nuovo **Dividi** o spingi la linea tra i riquadri fino al bordo per chiudere.
 
 ## Il riquadro di navigazione
 
@@ -55,6 +55,7 @@ Fai clic destro ovunque nel corpo del testo — il menu si adatta all'elemento s
 - **Appunti**: taglia / copia / incolla / **incolla come testo semplice**.
 - **Carattere, paragrafo**: cambia famiglia e dimensione, grassetto/corsivo/sottolineato, allineamento/rientro/interlinea senza passare dalla barra multifunzione.
 - **Sinonimi**: elenca i sinonimi della parola selezionata; fai clic su uno per sostituirla.
+- **Spiega con parole semplici** (IA): invia la selezione al pannello IA perché la spieghi con parole semplici nella lingua dell’interfaccia, e la esegue subito. Senza selezione è disattivato, e il testo nascosto all’IA non viene inviato.
 - **Traduci** (IA): traduce la selezione nella lingua di destinazione (inglese, cinese semplificato, giapponese, coreano, francese, tedesco, spagnolo, ...) tramite il pannello IA.
 - **Nuovo commento**: allega un commento alla selezione.
 - **Ortografia** (su una parola scritta male): sostituzioni suggerite, ignora tutto, aggiungi al dizionario, imposta la lingua di correzione.
@@ -79,7 +80,7 @@ Fai clic destro ovunque nel corpo del testo — il menu si adatta all'elemento s
 ## IA
 
 - Pulsante IA nella barra multifunzione e pannello laterale: riscrittura, espansione, traduzione, sintesi, inserimento di tabelle preimpostate, più istruzioni libere.
-- Ogni intervento dell'IA crea prima uno snapshot; puoi tornare indietro dall'elenco delle versioni e il ripristino stesso è annullabile.
+- I punti modificati dall'IA sono segnati in giallo. **Annulla queste modifiche**, nella scheda sotto la risposta, annulla quell'intervento per intero (tornano indietro anche gli interventi successivi), e il ripristino stesso è annullabile.
 
 ## Salvataggio ed esportazione
 
@@ -89,4 +90,4 @@ Fai clic destro ovunque nel corpo del testo — il menu si adatta all'elemento s
 
 ## Stampa
 
-ctrl+P tramite la finestra di dialogo di sistema, con pagine WYSIWYG.
+ctrl+P apre la finestra di stampa. Scegli stampante, copie, fronte-retro e intervallo (selezione compresa); in **Disposizione delle pagine** trovi più pagine per foglio, opuscolo, manifesto, etichette, facciate pari o dispari e scala di grigi (vedi [Operazioni sui file](help://file-ops)).

@@ -33,4 +33,29 @@ describe('a:sym font slot (prod_068 Wingdings status dots)', () => {
     const run = (slide.elements[0] as any).text.paragraphs[0].runs[0]
     expect(run.fontFamily).toBe('Sakkal Majalla')
   })
+
+  const run = (text: string) =>
+    (
+      parseSlide({
+        path: 'ppt/slides/slide1.xml',
+        slideXml: slideWith(sp(FONTS, text)),
+        ctx: {},
+      }).elements[0] as any
+    ).text.paragraphs[0].runs[0]
+
+  it('blanks beside the signs are those of the Latin face (probe: 0.352em, not 1em)', () => {
+    expect(run('\uf06c ')).toMatchObject({
+      fontFamily: 'Wingdings 2',
+      latinFamily: 'Sakkal Majalla',
+    })
+    expect(run('\uf06c')).not.toHaveProperty('latinFamily')
+  })
+
+  it('signs among text keep their own face', () => {
+    expect(run('\uf0e8 hello')).toMatchObject({
+      fontFamily: 'Sakkal Majalla',
+      symFamily: 'Wingdings 2',
+    })
+    expect(run('hello')).not.toHaveProperty('symFamily')
+  })
 })

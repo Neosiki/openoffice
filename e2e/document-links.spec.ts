@@ -254,7 +254,7 @@ test.describe('provenance records', () => {
       // ── an editor with its own menu (docs): the make window lists the unsaved document ──
       await page.evaluate(() => (window as unknown as ShellWindow).aiOfficeTabs.activate('home'))
       await expect.poll(async () => (await activeTab(page))?.kind).toBe('home')
-      await pressFileItem(app, { label: 'AI Docs' })
+      await pressFileItem(app, { label: 'Docs' })
       await expect.poll(async () => (await activeTab(page))?.kind).toBe('docs')
       await waitForPageWithUrl(app, '://docs/')
       await expect

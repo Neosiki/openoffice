@@ -25,15 +25,18 @@ import {
   applyBlockEdits,
   applyReplacements,
   composeReplacements,
+  directoryOf,
   epubDocumentHash,
   extractChapterText,
   openChapter,
   openEpub,
+  relativeHref,
   remapChapter,
   saveEpub,
   validateReplacements,
   type BlockEdit,
   type ChapterMap,
+  type EpubAddition,
   type EpubBook,
   type EpubRefusalReason,
   type EpubSaveResult,
@@ -41,8 +44,10 @@ import {
   type RangeReplacement,
 } from '@genoffice/epub-engine'
 import type {
+  EpubAddPictureResult,
   EpubBlockInfo,
   EpubBookSummary,
+  EpubChapterEdit,
   EpubChapterResult,
   EpubEditResult,
   EpubReadOnlyReason,
@@ -73,7 +78,28 @@ export interface PreparedSave {
 export type OpenSessionResult =
   { ok: true; session: EpubBookSession } | { ok: false; reason: EpubRefusalReason }
 
+/** The largest picture taken into a book. */
+export const MAX_PICTURE_BYTES = 25 * 1024 * 1024
+
+interface PictureKind {
+  ext: string
+  mediaType: string
+}
+
+/** The picture format from the first bytes; null for one that not every EPUB reader of `version` shows. */
+export function pictureKindOf(bytes: Uint8Array, version: '2' | '3'): PictureKind | null {
+  const head = String.fromCharCode(...bytes.subarray(0, 12))
+  if (head.startsWith('\x89PNG\r\n\x1a\n')) return { ext: 'png', mediaType: 'image/png' }
+  if (head.startsWith('\xff\xd8\xff')) return { ext: 'jpg', mediaType: 'image/jpeg' }
+  if (/^GIF8[79]a/.test(head)) return { ext: 'gif', mediaType: 'image/gif' }
+  if (version === '3' && /^RIFF[^]{4}WEBP$/.test(head)) {
+    return { ext: 'webp', mediaType: 'image/webp' }
+  }
+  return null
+}
+
 const BLOCK_EDIT_OPS = new Set([
+  'insert_picture',
   'replace',
   'insert_after',
   'delete',
@@ -89,7 +115,7 @@ const isRecord = (v: unknown): v is Record<string, unknown> =>
 const isOffset = (v: unknown): v is number => Number.isSafeInteger(v) && (v as number) >= 0
 
 /** A block edit as it came over IPC, checked field by field; null when it is not one. */
-export function blockEditOf(v: unknown): BlockEdit | null {
+export function blockEditOf(v: unknown): EpubChapterEdit | null {
   if (!isRecord(v) || typeof v.op !== 'string' || !BLOCK_EDIT_OPS.has(v.op)) return null
   if (typeof v.blockId !== 'string' || v.blockId.length === 0 || v.blockId.length > 64) return null
   const blockId = v.blockId
@@ -105,6 +131,10 @@ export function blockEditOf(v: unknown): BlockEdit | null {
       }
     case 'insert_after':
       return typeof v.text === 'string' ? { op: 'insert_after', blockId, text: v.text } : null
+    case 'insert_picture':
+      return typeof v.path === 'string' && typeof v.alt === 'string'
+        ? { op: 'insert_picture', blockId, path: v.path, alt: v.alt }
+        : null
     case 'delete':
       return { op: 'delete', blockId }
     case 'split':
@@ -226,6 +256,12 @@ export function bookSummary(book: EpubBook): EpubBookSummary {
 export class EpubBookSession {
   private chapters = new Map<string, ChapterState>()
   private translationLocked = false
+  /**
+   * Pictures taken in this session, by entry path. They stay for as long as the book is
+   * open, so a picture that was undone (or undone and saved) can come back with a redo;
+   * a save writes only those a chapter shows and the file does not have yet.
+   */
+  private readonly pictures = new Map<string, EpubAddition>()
 
   private constructor(
     private currentBytes: Uint8Array,
@@ -258,6 +294,58 @@ export class EpubBookSession {
   /** the store key of `bytes` */
   get docHash(): string {
     return this.currentDocHash
+  }
+
+  /** the book as the chapter frame draws it: its entries and the pictures not saved yet */
+  get assets(): Pick<EpubBook, 'has' | 'manifest' | 'readForRendering'> {
+    const book = this.currentBook
+    return {
+      manifest: book.manifest,
+      has: (path) => book.has(path) || this.pictures.has(path),
+      readForRendering: async (path) =>
+        this.pictures.get(path)?.bytes ?? (await book.readForRendering(path)),
+    }
+  }
+
+  /**
+   * Takes a picture for `insert_picture`. It goes beside the book's other pictures, under a
+   * name made from its content, so the same picture twice is one entry.
+   */
+  addPicture(bytes: Uint8Array): EpubAddPictureResult {
+    if (this.currentBook.fixedLayout) return { ok: false, error: 'read-only' }
+    if (this.translationLocked) return { ok: false, error: 'locked' }
+    if (bytes.byteLength > MAX_PICTURE_BYTES) {
+      return { ok: false, error: 'invalid-request', message: 'the picture is too large' }
+    }
+    const kind = pictureKindOf(bytes, this.currentBook.version)
+    if (!kind) {
+      return {
+        ok: false,
+        error: 'invalid-request',
+        message: `unsupported picture format (this book takes PNG, JPEG${this.currentBook.version === '3' ? ', GIF and WebP' : ' and GIF'})`,
+      }
+    }
+    const beside = this.currentBook.manifest.find(
+      (m) => m.path !== null && m.mediaType.startsWith('image/') && this.currentBook.has(m.path),
+    )
+    const folder = beside
+      ? directoryOf(beside.path!)
+      : `${directoryOf(this.currentBook.opfPath)}images/`
+    const name = createHash('sha256').update(bytes).digest('hex').slice(0, 16)
+    const path = `${folder}picture-${name}.${kind.ext}`
+    if (!this.pictures.has(path)) {
+      this.pictures.set(path, { path, bytes, mediaType: kind.mediaType })
+    }
+    return { ok: true, path }
+  }
+
+  /** The new pictures a chapter shows now. */
+  private picturesForSave(): EpubAddition[] {
+    const sources = [...this.chapters.values()].map((state) => state.map.source)
+    return [...this.pictures.values()].filter(({ path }) => {
+      const name = path.slice(path.lastIndexOf('/') + 1)
+      return !this.currentBook.has(path) && sources.some((source) => source.includes(name))
+    })
   }
 
   get locked(): boolean {
@@ -400,15 +488,34 @@ export class EpubBookSession {
     if (!Array.isArray(rawEdits) || rawEdits.length === 0) {
       return { ok: false, error: 'invalid-request', message: 'edits must be a non-empty list' }
     }
-    const edits: BlockEdit[] = []
+    const asked: EpubChapterEdit[] = []
     for (const raw of rawEdits) {
       const edit = blockEditOf(raw)
       if (!edit) return { ok: false, error: 'invalid-request', message: 'not a block edit' }
-      edits.push(edit)
+      asked.push(edit)
     }
     const target = await this.editable(spineIndex)
     if ('ok' in target) return target
     const { state, index } = target
+    const edits: BlockEdit[] = []
+    for (const edit of asked) {
+      if (edit.op !== 'insert_picture') {
+        edits.push(edit)
+        continue
+      }
+      // only a picture this session took: an edit never points a chapter anywhere else
+      if (!this.pictures.has(edit.path)) {
+        return { ok: false, error: 'invalid-request', message: 'no such picture' }
+      }
+      edits.push({
+        op: 'insert_picture',
+        blockId: edit.blockId,
+        src: relativeHref(state.path, edit.path),
+        alt: edit.alt,
+        // XHTML 1.1, which EPUB 2 chapters are written in, has no figure
+        tag: this.currentBook.version === '3' ? 'figure' : 'div',
+      })
+    }
     let applied: ReturnType<typeof applyBlockEdits>
     try {
       applied = applyBlockEdits(state.map, edits)
@@ -502,7 +609,10 @@ export class EpubBookSession {
   async prepareSave(options: { now?: () => Date } = {}): Promise<PreparedSave> {
     const snapshot = new Map<string, string>()
     for (const state of this.chapters.values()) snapshot.set(state.path, state.map.source)
-    const result = await saveEpub(this.currentBook, this.editsForSave(), options)
+    const result = await saveEpub(this.currentBook, this.editsForSave(), {
+      ...options,
+      additions: this.picturesForSave(),
+    })
     return { result, snapshot }
   }
 

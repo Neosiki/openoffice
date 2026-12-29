@@ -1,6 +1,8 @@
 import type { zh } from './zh'
 
 export const ja = {
+  appLegacyDocImported:
+    '.{ext} ファイルを .docx のコピーに変換して開きました。元のファイルはそのままで、保存すると新しい .docx ファイルになります。',
   appScTitle: 'キーボードショートカット',
   appScFilter: 'ショートカットを検索',
   appScNone: '一致するショートカットがありません',
@@ -54,6 +56,7 @@ export const ja = {
   appFontsMissing: '文書のフォントが未インストールです: {names}（代替フォントで表示）',
   appVerticalTextNotice: '縦書きテキストを含む文書です（現在は横書きで表示。保存には影響しません）',
   appNewDocCreated: '空白の文書を作成しました。左側の AI パネルで生成したい内容を記述できます',
+  appNewDocCreatedNoAi: '空白の文書を作成しました',
   appNewFailed: '新規作成に失敗しました: {error}',
   appSaveFailed: '保存に失敗しました: {error}',
   appAutoSavedAt: '自動保存しました ({time})',
@@ -100,6 +103,9 @@ export const ja = {
   appPrintRangeAll: 'すべてのページ',
   appPrintRangeCurrent: '現在のページ',
   appPrintRangeCustom: 'ユーザー設定の範囲',
+  appPrintRangeSelection: '選択範囲',
+  appPrintSelectionPreparing: '選択範囲をページに割り付けています…',
+  appPrintSelectionFailed: '選択範囲を準備できませんでした: {error}',
   appPrintRangeHint: '例:1,3,5-8',
   appPrintPageCount: '全 {n} ページ',
   appPrintNoPages: '印刷できるページがありません',
@@ -248,8 +254,6 @@ export const ja = {
   appEncMismatch: 'パスワードが一致しません',
   appRecentDocs: '最近使った文書',
   // View
-  appSplitPaneLabel: '分割ウィンドウ(読み取り専用プレビュー、独立してスクロール可能)',
-  appRemoveSplit: '分割の解除',
   appExitReadMode: '閲覧モードを終了 (Esc)',
   appExpandAiPanel: 'AI 編集パネルを展開',
   appAiRail: 'AI',
@@ -326,6 +330,9 @@ export const ja = {
   appRulerRightIndent: '右インデント',
   appRulerLeftMargin: '左余白',
   appRulerRightMargin: '右余白',
+  appRulerTopMargin: '上余白',
+  appRulerBottomMargin: '下余白',
+  appRulerVertical: '垂直ルーラー',
   appTabLeft: '左揃え',
   appTabCenter: '中央揃え',
   appTabRight: '右揃え',
@@ -370,6 +377,9 @@ export const ja = {
   appAiBadgeTip: 'AI を使用します',
   appTranslate: '翻訳',
   appTranslateTo: '{lang}に翻訳',
+  appEasyWords: 'やさしい言葉で説明',
+  appEasyWordsPrompt:
+    '選択したテキストを、やさしい文章が必要な人(子ども、お年寄り、日本語を学んでいる人)にもわかるように、日本語でかみくだいて説明してください。身近な言葉と短い文を使い、事実・数字・条件はすべて残してください。ドキュメントは変更しないでください：「{text}」',
   redactMenuLabel: '選択範囲をAIから隠す',
   redactDialogDesc:
     '文章はドキュメントとファイルに残り、AI には下のマーカーしか見えません。名前をつけると、何を表すかAIが理解できます。',
@@ -400,6 +410,7 @@ export const ja = {
   appLangHindi: 'ヒンディー語',
   appLangTraditionalChinese: '繁体字中国語',
   appLangVietnamese: 'ベトナム語',
+  appLangTurkish: 'トルコ語',
   appWrapTextMenu: '文字列の折り返し',
   appViewImage: '画像を表示',
   appSaveImageAs: '名前を付けて画像を保存…',
@@ -496,6 +507,11 @@ export const ja = {
   appLatexPlaceholder: '例: x = \\frac{-b \\pm \\sqrt{b^2-4ac}}{2a}',
   appLatexPreviewHint: 'LaTeX を入力するとプレビューが表示されます',
   appPreviewUnavailable: 'プレビューを生成できません',
+  appMathTypeConvertNote: 'MathType 数式 — 保存するとネイティブ Word 数式 (OMML) に変換されます。',
+  appMathTypeConvertOnlyNote:
+    'この MathType 数式には LaTeX サブセット外の構造が含まれています。レイアウトを保ったままネイティブ Word 数式 (OMML) に直接変換できます。',
+  appMathTypeConvertAction: '変換して更新',
+  appMathTypeEditHint: 'MathType 数式(ダブルクリックで編集または変換)',
   appInlineEquationToggle: 'インライン数式(カーソル位置に挿入し、文字列と一緒に移動)',
   appInsertNewEquation: 'π 新しい数式の挿入(LaTeX)…',
   appEqCircleArea: '円の面積',
@@ -607,4 +623,10 @@ export const ja = {
   appMergeSourceLoaded: '{name}（{n} 件）を読み込みました',
   appMergeWritten: '{n} 個のドキュメントを書き出しました',
   appMergeNothingToWrite: '書き出すものがありません',
+  appExportingHwp: 'HWP 文書をエクスポートしています…',
+  appExportedHwp: 'HWP 文書をエクスポートしました: {path}',
+  appExportHwpFailed: 'HWP 文書のエクスポートに失敗しました: {error}',
+  appExportHwpCanceled: 'HWP 文書のエクスポートをキャンセルしました',
+  appExportHwpReadback:
+    'この文書は .hwp として正確に書き出せませんでした。.hwpx で保存してみてください。',
 } satisfies Record<keyof typeof zh, string>

@@ -1,0 +1,26 @@
+import type { zh } from './zh'
+
+export const th = {
+  pdfPensBrush: 'ปากกาพู่กัน',
+  pdfPensDashed: 'ปากกาเส้นประ',
+  pdfPensMoreColors: 'สีอื่น',
+  pdfPensMoreColorsHint: 'สีที่เลือกจะอยู่ในช่องปากกานี้',
+  pdfPensRecentColors: 'สีที่ใช้ล่าสุด',
+  pdfPensColorOrange: 'ส้ม',
+  pdfPensColorPurple: 'ม่วง',
+  pdfPensColorGray: 'เทา',
+  pdfPensColorWhite: 'ขาว',
+  pdfPensToneDarkest: '{color}เข้มมาก',
+  pdfPensToneDark: '{color}เข้ม',
+  pdfPensToneLight: '{color}อ่อน',
+  pdfPensToneLightest: '{color}อ่อนมาก',
+  pdfPensPaperDots: 'จุด',
+  pdfPensPaperCornell: 'บันทึกคอร์เนลล์',
+  pdfPensPaperStaff: 'บรรทัดห้าเส้น',
+  pdfPensPaperChecklist: 'สิ่งที่ต้องทำ',
+  pdfPensPaperWeek: 'แผนรายสัปดาห์',
+  pdfPensPaperSpacing: 'ระยะบรรทัด',
+  pdfPensPaperTone: 'สีกระดาษ',
+  pdfPensPaperCream: 'ครีม',
+  pdfPensPaperInsert: 'แทรกหลังหน้า {n}',
+} as const satisfies Record<keyof typeof zh, string>

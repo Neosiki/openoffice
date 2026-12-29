@@ -1,6 +1,8 @@
 import type { zh } from './zh'
 
 export const zhTW = {
+  appLegacyDocImported:
+    '已將 .{ext} 檔案轉換為 .docx 副本開啟。原始檔案保持不變，儲存時會寫入新的 .docx 檔案。',
   appScTitle: '鍵盤快速鍵',
   appScFilter: '搜尋快速鍵',
   appScNone: '沒有相符的快速鍵',
@@ -51,6 +53,7 @@ export const zhTW = {
   appFontsMissing: '文件字型未安裝：{names}（已以替代字型顯示）',
   appVerticalTextNotice: '文件包含直排文字（暫以橫排顯示，儲存不受影響）',
   appNewDocCreated: '已建立空白文件,可在左側 AI 面板直接描述要產生的內容',
+  appNewDocCreatedNoAi: '已建立空白文件',
   appNewFailed: '建立失敗: {error}',
   appSaveFailed: '儲存失敗: {error}',
   appAutoSavedAt: '已自動儲存 ({time})',
@@ -90,6 +93,9 @@ export const zhTW = {
   appPrintRangeAll: '所有頁面',
   appPrintRangeCurrent: '目前頁面',
   appPrintRangeCustom: '自訂範圍',
+  appPrintRangeSelection: '選取範圍',
+  appPrintSelectionPreparing: '正在為選取範圍分頁…',
+  appPrintSelectionFailed: '無法準備選取範圍：{error}',
   appPrintRangeHint: '如:1,3,5-8',
   appPrintPageCount: '共 {n} 頁',
   appPrintNoPages: '沒有可列印的頁面',
@@ -221,8 +227,6 @@ export const zhTW = {
   appEncConfirmLabel: '確認密碼',
   appEncMismatch: '兩次輸入的密碼不一致',
   appRecentDocs: '最近使用的文件',
-  appSplitPaneLabel: '分割窗格(唯讀預覽,可獨立捲動)',
-  appRemoveSplit: '取消分割',
   appExitReadMode: '結束閱讀檢視 (Esc)',
   appExpandAiPanel: '展開 AI 編輯面板',
   appAiRail: 'AI',
@@ -296,6 +300,9 @@ export const zhTW = {
   appRulerRightIndent: '右縮排',
   appRulerLeftMargin: '左邊界',
   appRulerRightMargin: '右邊界',
+  appRulerTopMargin: '上邊界',
+  appRulerBottomMargin: '下邊界',
+  appRulerVertical: '垂直尺規',
   appTabLeft: '靠左',
   appTabCenter: '置中',
   appTabRight: '靠右',
@@ -338,6 +345,9 @@ export const zhTW = {
   appAiBadgeTip: '將呼叫 AI',
   appTranslate: '翻譯',
   appTranslateTo: '翻譯成{lang}',
+  appEasyWords: '用淺白的話解釋',
+  appEasyWordsPrompt:
+    '請用中文把選取的文字解釋得淺白易懂,讓需要簡單文字的人(兒童、長者、正在學中文的人)也看得懂。用日常用語和短句,所有事實、數字和條件都要保留。不要修改文件:「{text}」',
   redactMenuLabel: '把選中的內容對 AI 隱藏',
   redactDialogDesc:
     '這段文字會留在文件裡，AI 讀到的卻是下面的標記。給它起個名字，AI 才知道它是什麼。',
@@ -368,6 +378,7 @@ export const zhTW = {
   appLangHindi: '印地文',
   appLangTraditionalChinese: '繁體中文',
   appLangVietnamese: '越南文',
+  appLangTurkish: '土耳其語',
   appWrapTextMenu: '文繞圖',
   appViewImage: '檢視圖片',
   appSaveImageAs: '另存圖片為…',
@@ -461,6 +472,11 @@ export const zhTW = {
   appLatexPlaceholder: '例如 x = \\frac{-b \\pm \\sqrt{b^2-4ac}}{2a}',
   appLatexPreviewHint: '輸入 LaTeX 查看預覽',
   appPreviewUnavailable: '無法產生預覽',
+  appMathTypeConvertNote: 'MathType 方程式 — 儲存後將轉換為原生 Word 方程式 (OMML)。',
+  appMathTypeConvertOnlyNote:
+    '此 MathType 方程式包含超出 LaTeX 子集的結構，可直接轉換為原生 Word 方程式 (OMML) 並保留排版。',
+  appMathTypeConvertAction: '轉換並更新',
+  appMathTypeEditHint: 'MathType 方程式(按兩下編輯或轉換為原生方程式)',
   appInlineEquationToggle: '行內方程式(插入游標處,隨文字流動)',
   appInsertNewEquation: 'π 插入新方程式(LaTeX)…',
   appEqCircleArea: '圓面積',
@@ -566,4 +582,9 @@ export const zhTW = {
   appMergeSourceLoaded: '已載入資料來源 {name}（{n} 筆記錄）',
   appMergeWritten: '已寫出 {n} 個文件',
   appMergeNothingToWrite: '沒有可寫出的文件',
+  appExportingHwp: '正在匯出 HWP 文件…',
+  appExportedHwp: '已匯出 HWP 文件：{path}',
+  appExportHwpFailed: 'HWP 文件匯出失敗：{error}',
+  appExportHwpCanceled: '已取消匯出 HWP 文件',
+  appExportHwpReadback: '無法將此文件準確寫成 .hwp。請嘗試另存為 .hwpx。',
 } satisfies Record<keyof typeof zh, string>

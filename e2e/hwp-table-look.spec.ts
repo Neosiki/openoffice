@@ -10,6 +10,7 @@ import { join } from 'node:path'
 import { closeAndSaveVideo, launchShell, waitForPageWithUrl } from './helpers'
 
 const FORM = join(__dirname, '..', 'apps', 'hwp', 'tests', 'fixtures', 'generated-form-tables.hwpx')
+const DIALOG = '.modal-overlay .dialog-wrap'
 
 interface Look {
   black: { table: string; cells: string[] }
@@ -83,7 +84,7 @@ async function openTableProps(frame: Frame): Promise<void> {
     studio.automation.execute('ext:e2e-black-cell')
     studio.automation.execute('table:cell-props', undefined, { allowDialog: true })
   })
-  await frame.waitForSelector('.tcp-dialog')
+  await frame.waitForSelector(DIALOG)
 }
 
 test('a black table turns clear from a cell, and the box holds its three lines', async () => {
@@ -111,22 +112,26 @@ test('a black table turns clear from a cell, and the box holds its three lines',
 
     // from a cell, the dialog has the table's border and fill tabs
     await openTableProps(frame)
-    const tabs = await frame.$$eval('.tcp-dialog .dialog-tab', (els) =>
-      els.map((el) => el.textContent),
-    )
-    expect(tabs).toEqual(expect.arrayContaining(['테두리', '배경']))
+    await expect(frame.locator(`${DIALOG} .dialog-tab`)).toHaveText([
+      '기본',
+      '여백/캡션',
+      '테두리',
+      '배경',
+      '표',
+      '셀',
+    ])
 
     // an OK that changed nothing leaves every table as it was
-    await frame.click('.tcp-dialog .dialog-btn-primary')
-    await expect(frame.locator('.tcp-dialog')).toHaveCount(0)
+    await frame.click(`${DIALOG} .dialog-btn-primary`)
+    await expect(frame.locator(DIALOG)).toHaveCount(0)
     expect(await look(frame)).toEqual(before)
 
     // 배경 → none clears the table and the cells that showed its fill, keeps their lines
     await openTableProps(frame)
-    await frame.click('.tcp-dialog .dialog-tab[data-tab="background"]')
-    await frame.locator('.tcp-dialog input[name="bgFill"]').first().check()
-    await frame.click('.tcp-dialog .dialog-btn-primary')
-    await expect(frame.locator('.tcp-dialog')).toHaveCount(0)
+    await frame.locator(`${DIALOG} .dialog-tab`, { hasText: '배경' }).click()
+    await frame.locator(`${DIALOG} .ieum-panel.active`).getByText('색 채우기 없음').click()
+    await frame.click(`${DIALOG} .dialog-btn-primary`)
+    await expect(frame.locator(DIALOG)).toHaveCount(0)
     const after = await look(frame)
     expect(after.black.table).toBe('none:#ffffff')
     expect(after.black.cells).toEqual(['none:#ffffff:1', 'none:#ffffff:1', 'none:#ffffff:1'])

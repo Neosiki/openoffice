@@ -1,3 +1,4 @@
+import { loadDocDefaultZoom } from '@genoffice/ui/doc-zoom-pref'
 import {
   type CSSProperties,
   useCallback,
@@ -20,18 +21,48 @@ import {
   onAiRailClick,
   presentationKeyOf,
   rememberAiPanelOpen,
+  shortcutLetterOf,
   skillTemplateText,
   templateDocumentOf,
   useAiSidebarEnabled,
+  useAlignMarks,
   useSplitPaneFocusPing,
   useSplitPaneRole,
+  createZoomWheelClassifier,
+  wheelZoomStepPercent,
+  printLayoutText,
+  VersionTimelineDrawer,
+  tweaksText,
+  versionTimelineText,
+  type DrawerVersionEntry,
   type TemplateDocument,
 } from '@genoffice/ui'
+import '@genoffice/ui/tweaks-panel.css'
+import { createDefaultOptions } from '@genoffice/print-layout/plan'
+import {
+  VERSION_TIMELINE_BRIDGE_KEY,
+  type VersionTimelineBridge,
+} from '@genoffice/electron-utils/version-timeline-channels'
+import {
+  DEFAULT_HTML_TWEAKS,
+  buildHtmlTweaksPatch,
+  buildHtmlTweaksResetPatch,
+  type HtmlTweaksState,
+} from './tweaks/html-tweaks'
+import { HtmlTweaksPanel } from './tweaks/HtmlTweaksPanel'
+import { HtmlTimelineAdapter } from './timeline/html-timeline-adapter'
 import {
   pollUntilReady,
   runHeadlessRendererExport,
 } from '@genoffice/electron-utils/headless-export'
 import { useI18n } from './i18n/locale'
+import { htmlDeckText } from './i18n/strings-deck'
+import { htmlTemplatesText } from './i18n/strings-templates'
+import {
+  findPracticalHtmlTemplate,
+  type PracticalHtmlTemplateId,
+} from './templates/practical-templates'
+import { BlankTemplatesOverlay } from './components/BlankTemplatesOverlay'
 import { parseDocText, serializeDocText, type Envelope } from './document/envelope'
 import {
   SourceEditor,
@@ -44,8 +75,11 @@ import { instrumentForPreview } from './preview/instrument'
 import { probePages } from './preview/page-probe'
 import { PageRail, usePageThumbs } from './preview/PageRail'
 import { SlideRail } from './preview/SlideRail'
+import { deckScale, nextDeckCanvas, type DeckCanvas } from './preview/deck-canvas'
+import { useStagePan } from './preview/use-stage-pan'
 import {
   readExtraSids,
+  readPanMessage,
   readPaperReport,
   readSlideReport,
   type ComputedSnapshot,
@@ -64,7 +98,9 @@ import {
   type EditQueueItem,
 } from './ai/edit-queue'
 import { buildProjection } from './ai/redact'
-import { Breadcrumb, type NodeState } from './components/Breadcrumb'
+import { changedElements } from './ai/change-marks'
+import { alignedSourceRanges } from './document/align-marks'
+import { ALT_KEY, Breadcrumb, type NodeState } from './components/Breadcrumb'
 import {
   Ribbon,
   type PresentKind,
@@ -75,6 +111,7 @@ import {
 import { AiMark, CropDialog, CutoutDialog, type ImageDialogLabels } from '@genoffice/ui'
 import { FloatToolbar } from './components/FloatToolbar'
 import { RedactDialog } from './components/RedactDialog'
+import { useAiVisible } from './ai-visibility'
 import { useMathExtension } from './extensions/math/useMathExtension'
 import { redactClearPlan, redactMarkPlan, type RedactPlan } from './document/redact-edit'
 import {
@@ -85,11 +122,16 @@ import {
   type InsertKind,
 } from './document/insert-presets'
 import { isDocEmpty } from './document/blank'
+import { changedAt, slideAtOffset, slideIndexOf } from './document/deck'
+import { ELEMENT_CLIP_MARK, elementClip, pasteHtml, pasteOp } from './document/element-clipboard'
 import { documentSkeleton } from './document/skeleton'
 import { pageAtScroll, readPageSetup, sheetPeriod } from './document/page-setup'
 import { moveTarget } from './document/move-target'
 import { StylePanel, type PanelDrafts } from './components/StylePanel'
+import { StyleDock } from './components/StyleDock'
+import { SlideNotes } from './components/SlideNotes'
 import { floatPosition, parseDeclarations } from './document/float-position'
+import { readSlideNote, writeSlideNoteOps, type SlideNote } from './document/slide-notes'
 import {
   buildParseMap,
   childrenOf,
@@ -104,6 +146,8 @@ import { withPendingEdits } from './document/pending-edits'
 import { adoptImageRewrites } from './document/image-rewrites'
 import { deriveAutoFileName, deriveNameFromPrompt, derivePageTitleName } from './document/auto-name'
 import { runGuardedPrint } from './print-guard'
+import { HtmlPrintDialog } from './PrintDialog'
+import { buildHtmlCursorProbe } from './print-cursor'
 import { startRecoveryCopies } from './recovery-copy'
 import type { ExportFormat, SaveMode } from '../shared/ipc'
 
@@ -121,6 +165,8 @@ const MIN_ZOOM = 50
 const MAX_ZOOM = 200
 const ZOOM_STEP = 10
 const clampZoom = (z: number) => Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, z))
+const wheelZoomed = (z: number, intent: 'zoom-in' | 'zoom-out') =>
+  wheelZoomStepPercent(z, intent === 'zoom-in' ? 1 : -1, MIN_ZOOM, MAX_ZOOM)
 const inTextField = (target: EventTarget | null) =>
   target instanceof HTMLElement &&
   !!target.closest(
@@ -169,8 +215,65 @@ async function loadImageDataUrl(src: string): Promise<string | null> {
   return r ? `data:${r.mime};base64,${r.base64}` : null
 }
 
+type SlideKey = 'slidePrev' | 'slideNext' | 'slideFirst' | 'slideLast'
+
+function slideTarget(command: SlideKey, current: number, count: number): number {
+  if (command === 'slideFirst') return 0
+  if (command === 'slideLast') return count - 1
+  if (command === 'slidePrev') return Math.max(0, current - 1)
+  return Math.min(count - 1, current + 1)
+}
+
+/** the slide keys a deck answers when the page body has focus; arrows only while nothing is selected */
+function slideKeyCommand(key: string, nothingSelected: boolean): SlideKey | null {
+  if (key === 'PageUp') return 'slidePrev'
+  if (key === 'PageDown') return 'slideNext'
+  if (key === 'Home') return 'slideFirst'
+  if (key === 'End') return 'slideLast'
+  if (!nothingSelected) return null
+  if (key === 'ArrowUp' || key === 'ArrowLeft') return 'slidePrev'
+  if (key === 'ArrowDown' || key === 'ArrowRight') return 'slideNext'
+  return null
+}
+
+/** write element html + plain text to the system clipboard; false when neither clipboard path works */
+async function writeClip(clip: { html: string; text: string }): Promise<boolean> {
+  try {
+    if (navigator.clipboard?.write && typeof ClipboardItem !== 'undefined') {
+      await navigator.clipboard.write([
+        new ClipboardItem({
+          'text/html': new Blob([clip.html], { type: 'text/html' }),
+          'text/plain': new Blob([clip.text], { type: 'text/plain' }),
+        }),
+      ])
+      return true
+    }
+  } catch {
+    // fall through to the copy-event path
+  }
+  let wrote = false
+  const onCopy = (event: ClipboardEvent) => {
+    if (!event.clipboardData) return
+    event.clipboardData.setData('text/html', clip.html)
+    event.clipboardData.setData('text/plain', clip.text)
+    event.preventDefault()
+    wrote = true
+  }
+  document.addEventListener('copy', onCopy)
+  try {
+    document.execCommand('copy')
+  } catch {
+    // the copy-event path is unavailable too
+  } finally {
+    document.removeEventListener('copy', onCopy)
+  }
+  return wrote
+}
+
 export default function App() {
   const { lang, t } = useI18n()
+  const tRef = useRef(t)
+  tRef.current = t
   // Fallback focus ping: the shell is told whenever this window gains focus
   useSplitPaneFocusPing()
   const [status, setStatus] = useState<LoadStatus>('loading')
@@ -186,6 +289,17 @@ export default function App() {
   const [autoSave, setAutoSave] = useAutoSavePref('htmlapp.autoSave', window.htmlApi)
   const [findTarget, setFindTarget] = useState<FindTarget | null>(null)
   const [findFocus, setFindFocus] = useState<FindFocusRequest>({ field: 'find', nonce: 0 })
+  // Settings → General "Default document zoom": start there unless the user
+  // already changed the zoom before the answer came back.
+  useEffect(() => {
+    let alive = true
+    void loadDocDefaultZoom(window.htmlApi.getDocDefaultZoom).then((percent) => {
+      if (alive) setZoom((current) => (current === 100 ? clampZoom(percent) : current))
+    })
+    return () => {
+      alive = false
+    }
+  }, [])
   const [cursor, setCursor] = useState<CursorInfo>({ line: 1, col: 1, pos: 0 })
   const [previewUrl, setPreviewUrl] = useState<string | null>(null)
   const [previewNonce, setPreviewNonce] = useState(0)
@@ -197,9 +311,20 @@ export default function App() {
   const aiPanelOpen = effectiveAiPanelOpen(aiOpen, paneRole)
   // the sidebar switch is a soft hide; it closes the panel when it turns off
   const aiSidebarEnabled = useAiSidebarEnabled(setAiOpen)
+  // Settings › Editors and AI: while AI is off no AI part of this editor is drawn
+  // (panel, ribbon entries, Ask AI, withholding); turning it back on brings them back
+  const aiOn = useAiVisible()
+  const aiOnRef = useRef(aiOn)
+  aiOnRef.current = aiOn
   const [aiPreset, setAiPreset] = useState<AiPreset | null>(null)
   const [editQueue, setEditQueue] = useState<EditQueueItem[]>([])
   const [askMode, setAskMode] = useState<AskMode | null>(null)
+  // AI turned off: the queued AI edits go with the panel, and so does an open Ask AI
+  useEffect(() => {
+    if (aiOn) return
+    setEditQueue((queue) => (queue.length ? [] : queue))
+    setAskMode(null)
+  }, [aiOn])
   const [selectedSid, setSelectedSid] = useState<number | null>(null)
   const [selectedState, setSelectedState] = useState<NodeState>('static')
   /** elements selected alongside selectedSid (shift / ctrl+click, rubber band): delete,
@@ -247,14 +372,56 @@ export default function App() {
   const [paperPage, setPaperPage] = useState(0)
   /** the slides the preview found (two or more): the slide rail lists them */
   const [deck, setDeck] = useState<SlideReport | null>(null)
+  /** parse-map version the slide report (and its sids) belong to */
+  const [deckVersion, setDeckVersion] = useState(-1)
+  /** fixed size the deck slides are laid out at; null for a page that scrolls instead of paging */
+  const [deckCanvas, setDeckCanvas] = useState<DeckCanvas | null>(null)
+  const deckRef = useRef<SlideReport | null>(null)
+  const deckCanvasRef = useRef<DeckCanvas | null>(null)
+  /** deckVersion readable from callbacks that outlive a render */
+  const deckVersionRef = useRef(-1)
+  deckVersionRef.current = deckVersion
+  /** speaker notes as last read while the report's sids matched the map, kept across a reload */
+  const notesCacheRef = useRef<{
+    version: number
+    bySlide: Array<{ sid: number | null; note: SlideNote | null }>
+  }>({ version: -1, bySlide: [] })
+  /** the slide a rail pick / key / reload is waiting to land on; other slide reports are stale */
+  const landingTargetRef = useRef<number | null>(null)
+  const landingTimerRef = useRef<number | null>(null)
+  /** the same target as state, for PreviewFrame's hold-until-landed cover */
+  const [landing, setLanding] = useState<number | null>(null)
   /** slide in view; a reload after an edit comes back to it instead of the first one */
   const deckSlideRef = useRef(0)
+  /** the last copy/cut of elements: exact source for pasting back while the clip still carries our mark */
+  const internalClipRef = useRef<{ html: string; text: string } | null>(null)
+  /** the view find switched to split from, to put back on close unless the user changed the view */
+  const findViewRestoreRef = useRef<ViewMode | null>(null)
+  const findViewAppliedRef = useRef<ViewMode | null>(null)
   /** parse-map version of the served copy: the slide thumbnails load it */
   const [servedVersion, setServedVersion] = useState(-1)
   const zoomRef = useRef(zoom)
   zoomRef.current = zoom
+  const deviceRef = useRef(device)
+  deviceRef.current = device
+  /** effective css scale of the frame as rendered, for anchoring a zoom to the point under the pointer */
+  const scaleDisplayedRef = useRef(1)
+  const zoomAnchorRef = useRef<{
+    clientX: number
+    clientY: number
+    /** point in frame coordinates that must stay under (clientX, clientY) */
+    cx: number
+    cy: number
+  } | null>(null)
+  /** Ctrl/⌘+wheel on the stage and inside the frame share one classifier, so a pinch
+   * that crosses the frame edge stays one stream. Five points per notch, onto the 5% grid. */
+  const zoomWheelRef = useRef<ReturnType<typeof createZoomWheelClassifier> | null>(null)
   const [panelOpen, setPanelOpen] = useState(
     () => localStorage.getItem('htmlapp.stylePanel') !== '0',
+  )
+  /** the deck style dock is its own remembered choice: closed by default so the slide gets the width */
+  const [deckDockOpen, setDeckDockOpen] = useState(
+    () => localStorage.getItem('htmlapp.deckDock') === '1',
   )
   const [panelDismissedSid, setPanelDismissedSid] = useState<number | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
@@ -315,6 +482,13 @@ export default function App() {
   const selectedSidRef = useRef<number | null>(null)
   const editQueueRef = useRef<EditQueueItem[]>([])
   const canvasModeRef = useRef<CanvasMode>('edit')
+  const viewRef = useRef(view)
+  viewRef.current = view
+  /** the undo/redo step in progress: onEditorChange turns to the slide its change landed in */
+  const historyStepRef = useRef<'undo' | 'redo' | null>(null)
+  const startPresentRef = useRef<((kind: PresentKind) => void) | null>(null)
+  const openFindRef = useRef<((replace: boolean) => void) | null>(null)
+  const showSlideRef = useRef<((index: number) => void) | null>(null)
   const queueSeqRef = useRef(0)
   /** brief confirmed on the AI card; pinned into the head of the next generated document */
   const briefRef = useRef<Brief | null>(null)
@@ -325,6 +499,23 @@ export default function App() {
   const flushingStylesRef = useRef(false)
   const stageRef = useRef<HTMLDivElement>(null)
   const barRef = useRef<HTMLDivElement>(null)
+  const stageBoxRef = useRef({ width: 0, height: 0, offsetX: 0, offsetY: 0 })
+  /** a deck's slide chrome; the paper view and pages with their own page setup stay plain */
+  const isDeck = !!deck && !pageSetup && device !== 'paper'
+  /** slides drawn at their own fixed canvas and scaled to the stage (desktop preview only) */
+  const deckCanvasMode = isDeck && !!deckCanvas && device === 'desktop'
+  const deckCanvasModeRef = useRef(deckCanvasMode)
+  deckCanvasModeRef.current = deckCanvasMode
+  const frameScale =
+    deckCanvasMode && deckCanvas
+      ? deckScale(
+          { width: stageBoxRef.current.width, height: stageBoxRef.current.height },
+          deckCanvas,
+          zoom,
+        )
+      : zoom / 100
+  scaleDisplayedRef.current = frameScale
+  const { onFramePan } = useStagePan(stageRef, deckCanvasMode && canvasMode !== 'present')
   pathRef.current = path
   textRef.current = text
   editQueueRef.current = editQueue
@@ -344,6 +535,68 @@ export default function App() {
     mapSourceRef.current = textRef.current
     return next
   }, [])
+
+  const clearLanding = useCallback(() => {
+    landingTargetRef.current = null
+    setLanding(null)
+    if (landingTimerRef.current !== null) {
+      window.clearTimeout(landingTimerRef.current)
+      landingTimerRef.current = null
+    }
+  }, [])
+
+  /** a goToSlide is on its way: until it lands (or a second passes), reports for other slides are stale */
+  const awaitLanding = useCallback((index: number) => {
+    landingTargetRef.current = index
+    setLanding(index)
+    if (landingTimerRef.current !== null) window.clearTimeout(landingTimerRef.current)
+    landingTimerRef.current = window.setTimeout(() => {
+      landingTimerRef.current = null
+      landingTargetRef.current = null
+      setLanding(null)
+    }, 1000)
+  }, [])
+
+  /** the marks of the AI's last changes are on the page (the card offers to take them off) */
+  const [aiMarksShown, setAiMarksShown] = useState(false)
+  /** an AI change since the marks were last cleared took text out: no mark shows it */
+  const aiUnmarkedRef = useRef(false)
+  /**
+   * The source pane holds the marks (mapped through later edits); the preview
+   * shows them as boxes over the elements they touched. The boxes are the
+   * frame's own overlay nodes: never part of the source, a save, an export or a print.
+   */
+  const postAiMarks = useCallback(() => {
+    const source = editorRef.current
+    const ranges = [...(source?.aiRanges() ?? []), ...(source?.alignedRanges() ?? [])]
+    if (ranges.length === 0 || canvasModeRef.current === 'present') {
+      previewRef.current?.post({ type: 'gx:clearHighlight' })
+      return
+    }
+    const { sids } = changedElements(getMap(), textRef.current, ranges)
+    const tokens = getComputedStyle(document.documentElement)
+    previewRef.current?.post({
+      type: 'gx:highlight',
+      sids,
+      fill: tokens.getPropertyValue('--color-ai-changed-bg').trim() || undefined,
+      line: tokens.getPropertyValue('--color-ai-changed-line').trim() || undefined,
+    })
+  }, [getMap])
+  /** after anything that can add, move or drop marks: the card and the preview follow */
+  const syncAiMarks = useCallback(() => {
+    const shown = (editorRef.current?.aiRanges().length ?? 0) > 0
+    if (!shown) aiUnmarkedRef.current = false
+    setAiMarksShown(shown)
+    postAiMarks()
+  }, [postAiMarks])
+  const clearAiMarks = useCallback(() => {
+    editorRef.current?.clearHighlights()
+    syncAiMarks()
+  }, [syncAiMarks])
+  useAlignMarks(status === 'ready' ? status : null, (marks) => {
+    editorRef.current?.markAligned(alignedSourceRanges(getMap(), textRef.current, marks))
+    postAiMarks()
+  })
 
   useEffect(() => {
     let cancelled = false
@@ -375,9 +628,16 @@ export default function App() {
         frameVersionsRef.current = new Set([map0.version])
         frameScrollRef.current = null
         deckSlideRef.current = 0
+        deckRef.current = null
+        deckCanvasRef.current = null
+        setDeckCanvas(null)
+        clearLanding()
+        notesCacheRef.current = { version: -1, bySlide: [] }
+        setDeckVersion(-1)
         setServedVersion(map0.version)
         setPath(pending)
         setText(doc.text)
+        setBlankTemplatesDismissed(false)
         // a seeded page is new and unsaved: nothing of it is on disk yet; a
         // restored copy is unsaved work (the file on disk is untouched)
         setSavedText(seed !== null || recovered ? '' : doc.text)
@@ -391,7 +651,7 @@ export default function App() {
     return () => {
       cancelled = true
     }
-  }, [getMap])
+  }, [getMap, clearLanding])
 
   // mirror dirtiness to the main process (close prompt) — untitled blank docs never count
   useEffect(() => {
@@ -419,14 +679,25 @@ export default function App() {
       setServedVersion(map.version)
       if (reload) {
         frameVersionsRef.current = new Set([map.version])
+        // the reloaded frame starts on slide 0; wait for it to land back on ours
+        if (deckSlideRef.current > 0) awaitLanding(deckSlideRef.current)
         setPreviewNonce((n) => n + 1)
-      } else frameVersionsRef.current.add(map.version)
+      } else {
+        frameVersionsRef.current.add(map.version)
+        // an in-place push leaves the element structure (and the sids) alone
+        setDeckVersion(map.version)
+      }
     },
-    [getMap],
+    [awaitLanding, getMap],
   )
   // push the instrumented buffer to html-preview:// and reload the frame, debounced per keystroke
   useEffect(() => {
-    if (status !== 'ready' || pushedTextRef.current === text) return
+    if (
+      status !== 'ready' ||
+      (view === 'source' && canvasMode !== 'present') ||
+      pushedTextRef.current === text
+    )
+      return
     if (previewTimerRef.current !== null) window.clearTimeout(previewTimerRef.current)
     previewTimerRef.current = window.setTimeout(() => {
       previewTimerRef.current = null
@@ -438,7 +709,7 @@ export default function App() {
         previewTimerRef.current = null
       }
     }
-  }, [text, status, pushPreview])
+  }, [text, view, canvasMode, status, pushPreview])
 
   useEffect(() => {
     localStorage.setItem('htmlapp.viewMode', view)
@@ -459,6 +730,13 @@ export default function App() {
 
   useEffect(() => {
     localStorage.setItem('htmlapp.device', device)
+  }, [device])
+
+  // only the desktop preview draws a deck at its own fixed canvas
+  useEffect(() => {
+    if (device === 'desktop' || deckCanvasRef.current === null) return
+    deckCanvasRef.current = null
+    setDeckCanvas(null)
   }, [device])
 
   /** hand the frame the page box and the chrome colours it draws the desk with (it cannot read tokens) */
@@ -492,14 +770,101 @@ export default function App() {
     localStorage.setItem('htmlapp.stylePanel', panelOpen ? '1' : '0')
   }, [panelOpen])
 
+  useEffect(() => {
+    localStorage.setItem('htmlapp.deckDock', deckDockOpen ? '1' : '0')
+  }, [deckDockOpen])
+
+  // the frame draws its own editing overlays: hand it the on-screen scale so they keep their size
+  const postChromeScale = useCallback((scale: number) => {
+    previewRef.current?.post({ type: 'gx:chromeScale', scale })
+  }, [])
+
+  useEffect(() => {
+    postChromeScale(frameScale)
+  }, [frameScale, postChromeScale])
+
+  const measureStage = useCallback(() => {
+    const stageEl = stageRef.current
+    const stage = stageEl?.getBoundingClientRect()
+    const host = stageEl?.querySelector('.preview-host')?.getBoundingClientRect()
+    const width = stage?.width ?? 0
+    const height = stage?.height ?? 0
+    // the floating chrome is positioned in content coordinates and scrolls with the stage
+    const scrollLeft = stageEl?.scrollLeft ?? 0
+    const scrollTop = stageEl?.scrollTop ?? 0
+    const offsetX = stage && host ? host.left - stage.left + scrollLeft : 0
+    const offsetY = stage && host ? host.top - stage.top + scrollTop : 0
+    const prev = stageBoxRef.current
+    if (
+      prev.width === width &&
+      prev.height === height &&
+      prev.offsetX === offsetX &&
+      prev.offsetY === offsetY
+    )
+      return
+    stageBoxRef.current = { width, height, offsetX, offsetY }
+    setStageTick((n) => n + 1)
+  }, [])
+
   // the device host is centred in the stage: any stage resize (split view, AI dock, device) moves it
   useEffect(() => {
     const stage = stageRef.current
     if (!stage || status !== 'ready') return
-    const ro = new ResizeObserver(() => setStageTick((n) => n + 1))
+    const ro = new ResizeObserver(measureStage)
     ro.observe(stage)
     return () => ro.disconnect()
-  }, [status])
+  }, [status, measureStage])
+
+  /** remember the frame point under the pointer so a zoom keeps it there on a fixed-canvas deck */
+  const anchorZoomAt = useCallback((clientX: number, clientY: number) => {
+    if (!deckCanvasModeRef.current) return
+    const stage = stageRef.current
+    const host = stage?.querySelector('.preview-host')?.getBoundingClientRect()
+    const scale = scaleDisplayedRef.current
+    if (!stage || !host || !(scale > 0)) return
+    zoomAnchorRef.current = {
+      clientX,
+      clientY,
+      cx: (clientX - host.left) / scale,
+      cy: (clientY - host.top) / scale,
+    }
+  }, [])
+
+  const anchorZoomAtStageCenter = useCallback(() => {
+    const rect = stageRef.current?.getBoundingClientRect()
+    if (rect) anchorZoomAt(rect.left + rect.width / 2, rect.top + rect.height / 2)
+  }, [anchorZoomAt])
+
+  // runs after the zoomed frame is laid out: shift the stage scroll so the anchored point stays put
+  useLayoutEffect(() => {
+    const anchor = zoomAnchorRef.current
+    zoomAnchorRef.current = null
+    if (!anchor || !deckCanvasModeRef.current) return
+    const stage = stageRef.current
+    const host = stage?.querySelector('.preview-host')?.getBoundingClientRect()
+    const scale = scaleDisplayedRef.current
+    if (!stage || !host) return
+    stage.scrollLeft += host.left - (anchor.clientX - anchor.cx * scale)
+    stage.scrollTop += host.top - (anchor.clientY - anchor.cy * scale)
+  }, [zoom])
+
+  useLayoutEffect(() => {
+    measureStage()
+  }, [
+    status,
+    view,
+    device,
+    zoom,
+    aiOpen,
+    panelOpen,
+    deckDockOpen,
+    panelDismissedSid,
+    selectedSid,
+    deckCanvasMode,
+    deckCanvas,
+    canvasMode,
+    measureStage,
+  ])
 
   useLayoutEffect(() => {
     const el = barRef.current
@@ -517,7 +882,10 @@ export default function App() {
 
   const refreshHistory = useCallback(() => {
     const editor = editorRef.current
-    if (editor) setHistoryState({ undo: editor.canUndo(), redo: editor.canRedo() })
+    if (!editor) return
+    const undo = editor.canUndo()
+    const redo = editor.canRedo()
+    setHistoryState((prev) => (prev.undo === undo && prev.redo === redo ? prev : { undo, redo }))
   }, [])
 
   /** every text change goes through here so the version counter and the map cache stay coherent */
@@ -544,10 +912,21 @@ export default function App() {
 
   const onEditorChange = useCallback(
     (next: string) => {
-      editorRef.current?.clearHighlights()
+      const before = textRef.current
+      const step = historyStepRef.current
+      historyStepRef.current = null
       commitText(next, true)
+      // typing in the source takes the marks off, as before
+      clearAiMarks()
+      if (!step) return
+      // an undo/redo landed in another slide: turn to the slide the change is in
+      const at = changedAt(before, next)
+      const report = deckRef.current
+      if (at === null || !report) return
+      const slide = slideAtOffset(getMap(), report.sids, at)
+      if (slide >= 0 && slide !== deckSlideRef.current) showSlideRef.current?.(slide)
     },
-    [commitText],
+    [commitText, clearAiMarks, getMap],
   )
 
   /** compile + apply one batch; manual batches are not highlighted and count as user edits for AI staleness */
@@ -564,13 +943,17 @@ export default function App() {
         ? editor.applyPatches(compiled.patches, !manual)
         : compiled.patches.map((p) => [p.from, p.from + p.text.length] as [number, number])
       commitText(applyPatches(base, compiled.patches), manual)
+      if (!manual && ranges.some(([a, b]) => b <= a)) aiUnmarkedRef.current = true
+      syncAiMarks()
       return { ok: true, ranges }
     },
-    [commitText, getMap],
+    [commitText, getMap, syncAiMarks],
   )
 
   const flushStylesRef = useRef<(() => void) | null>(null)
   const flushDraftsRef = useRef<(() => void) | null>(null)
+  /** the speaker notes strip's uncommitted text, committed before anything reads the source */
+  const flushNotesRef = useRef<(() => void) | null>(null)
   /** the panel's open drafts, read without committing them */
   const peekDraftsRef = useRef<(() => PanelDrafts) | null>(null)
   /** what a save would write now, pending edits included, nothing committed (set each render) */
@@ -579,6 +962,7 @@ export default function App() {
   const flushPending = useCallback(() => {
     flushDraftsRef.current?.()
     flushStylesRef.current?.()
+    flushNotesRef.current?.()
   }, [])
 
   const replaceAll = useCallback(
@@ -593,8 +977,10 @@ export default function App() {
       // a new page, not an edit of the one on screen: it opens at the top
       frameScrollRef.current = null
       commitText(pinned, false)
+      aiUnmarkedRef.current = false
+      syncAiMarks()
     },
-    [commitText, flushPending],
+    [commitText, flushPending, syncAiMarks],
   )
 
   /** apply a toolbar/inspector batch; the selection follows the edited element (or clears when it is gone) */
@@ -612,7 +998,11 @@ export default function App() {
       const before = selectedSidRef.current
       const r = applyOps(ops, true)
       if (!r.ok) {
-        setNotice(r.errors[0]?.message ?? 'edit rejected')
+        const first = r.errors[0]
+        // a text node the source does not have is text the page script wrote
+        const dynamic =
+          first?.kind === 'bad_args' && /^text node \S+ does not exist$/.test(first.message)
+        setNotice(dynamic ? tRef.current('nodeDynamic') : htmlDeckText(lang, 'editFailed'))
         return false
       }
       if (opts.inPlace) pushPreview(textRef.current, false)
@@ -660,7 +1050,7 @@ export default function App() {
       }
       return true
     },
-    [applyOps, getMap, flushPending, pushPreview],
+    [applyOps, getMap, flushPending, pushPreview, lang],
   )
 
   const mathExtension = useMathExtension({
@@ -712,6 +1102,8 @@ export default function App() {
     (range: SourceRange) => {
       flushPending()
       const base = textRef.current
+      // the page changed while the menu was open: the range no longer covers what was selected
+      if (base.slice(range.from, range.to) !== range.text) return
       const clear = redactClearPlan(base, getMap(), range.from, range.to)
       if (clear) {
         applyRedaction(clear)
@@ -785,6 +1177,241 @@ export default function App() {
     return [primary, ...extras]
   }, [getMap])
 
+  /** drop a selection that sits on a slide other than the shown one; elements outside every slide stay */
+  const clearOffSlideSelection = useCallback(
+    (index: number) => {
+      const report = deckRef.current
+      const primary = selectedSidRef.current
+      if (!report || primary === null) return
+      const map = getMap()
+      const hidden = (sid: number) => {
+        const at = slideIndexOf(map, report.sids, sid)
+        return at >= 0 && at !== index
+      }
+      if (hidden(primary)) {
+        selectSid(null, {})
+        return
+      }
+      if (extraSidsRef.current.length) {
+        const kept = extraSidsRef.current.filter((sid) => !hidden(sid))
+        if (kept.length !== extraSidsRef.current.length) {
+          setExtras(kept)
+          previewRef.current?.post({ type: 'gx:selectExtra', sids: kept })
+        }
+      }
+    },
+    [getMap, selectSid, setExtras],
+  )
+
+  /** show a slide of the deck: the one path a rail pick, a key command, find and undo all take */
+  const showSlide = useCallback(
+    (index: number) => {
+      const report = deckRef.current
+      if (!report || report.count < 2) return
+      const next = Math.max(0, Math.min(report.count - 1, index))
+      // pending style pokes and panel drafts belong to the selection as it is; land them first
+      flushPending()
+      clearOffSlideSelection(next)
+      deckSlideRef.current = next
+      const updated = { ...report, current: next }
+      deckRef.current = updated
+      setDeck(updated)
+      awaitLanding(next)
+      previewRef.current?.post({ type: 'gx:goToSlide', index: next })
+    },
+    [awaitLanding, clearOffSlideSelection, flushPending],
+  )
+  showSlideRef.current = showSlide
+
+  const slideCommand = useCallback(
+    (command: SlideKey) => {
+      const report = deckRef.current
+      if (!report || report.count < 2) return
+      showSlide(slideTarget(command, deckSlideRef.current, report.count))
+    },
+    [showSlide],
+  )
+
+  /** a find hit became active: turn to its slide and select the element it sits in */
+  const onFindActivate = useCallback(
+    (from: number, to: number) => {
+      const map = getMap()
+      const report = deckRef.current
+      if (report) {
+        const slide = slideAtOffset(map, report.sids, from)
+        if (slide >= 0 && slide !== deckSlideRef.current) showSlide(slide)
+      }
+      const hit = elementCovering(map, from, Math.max(from + 1, to))
+      if (hit && !STRUCTURAL.has(hit.tag)) selectSid(hit.sid, { toPreview: true })
+    },
+    [getMap, selectSid, showSlide],
+  )
+
+  /** sid of the slide the reader is on, when the deck has a source element for it */
+  const shownSlideSid = useCallback((): number | undefined => {
+    const sid = deckRef.current?.sids[deckSlideRef.current]
+    return typeof sid === 'number' ? sid : undefined
+  }, [])
+
+  const duplicateSelected = useCallback(() => {
+    // pending pokes are written first: the copies must carry them, and the offsets below are of that text
+    flushPending()
+    const map = getMap()
+    const src = textRef.current
+    const picked = selectionSids().flatMap((sid) => map.bySid.get(sid) ?? [])
+    if (!picked.length) return
+    const copy = (e: (typeof picked)[number]) => `\n${src.slice(e.range[0], e.range[1])}`
+    const done = runManual(
+      picked.map((e) => ({ op: 'insert_html', sid: e.sid, position: 'after', html: copy(e) })),
+    )
+    if (!done || picked.length === 1) return
+    // A sid follows its element's path, and a copy inserted ahead of a selected sibling takes
+    // that sibling's path. Find the originals again by where each one starts now: its old
+    // start plus every copy that went in before it.
+    const after = getMap()
+    const sids = picked.flatMap((e) => {
+      const start = picked.reduce(
+        (at, p) => (p.range[1] <= e.range[0] ? at + copy(p).length : at),
+        e.range[0],
+      )
+      return after.elements.find((el) => el.startTag[0] === start)?.sid ?? []
+    })
+    selectSid(sids[0] ?? null)
+    setExtras(sids.slice(1))
+  }, [flushPending, getMap, runManual, selectSid, selectionSids, setExtras])
+
+  /** copy the selected elements as html + text; cut removes them once the clipboard has them */
+  const copySelection = useCallback(
+    async (cut: boolean): Promise<boolean> => {
+      if (statusRef.current !== 'ready' || canvasModeRef.current === 'present') return false
+      flushPending()
+      const map = getMap()
+      const sids = selectionSids()
+      if (sids.length === 0) return false
+      const clip = elementClip(textRef.current, map, sids)
+      if (!clip) return false
+      internalClipRef.current = clip
+      if (!(await writeClip(clip))) return false
+      if (!cut) return true
+      const after = getMap()
+      const still = selectionSids().filter((sid) => after.bySid.has(sid))
+      if (still.length === 0) return true
+      return runManual(
+        still.map((sid) => ({ op: 'remove', sid })),
+        'clear',
+      )
+    },
+    [flushPending, getMap, runManual, selectionSids],
+  )
+
+  const pasteClipboard = useCallback(async () => {
+    if (statusRef.current !== 'ready' || canvasModeRef.current === 'present') return
+    let html = ''
+    let text = ''
+    try {
+      if (navigator.clipboard?.read) {
+        const items = await navigator.clipboard.read()
+        for (const item of items) {
+          if (!html && item.types.includes('text/html'))
+            html = await (await item.getType('text/html')).text()
+          if (!text && item.types.includes('text/plain'))
+            text = await (await item.getType('text/plain')).text()
+          if (html || text) break
+        }
+      }
+    } catch {
+      // the browser may refuse clipboard reads; the app's own copy still stands
+    }
+    if (!html && !text) {
+      try {
+        text = (await navigator.clipboard.readText()) || ''
+      } catch {
+        // no access to the system clipboard either
+      }
+    }
+    const internal = internalClipRef.current
+    // our own copy is exact while the system clipboard still carries its mark; when the
+    // clipboard could not be read at all, the app's last copy is all there is
+    const own = html.includes(ELEMENT_CLIP_MARK) || (!html && !text)
+    const useInternal = !!(internal && own)
+    const clip = useInternal ? internal : { html, text }
+    if (!clip.html && !clip.text) return
+    // the document may have changed while the clipboard was read
+    flushPending()
+    const map = getMap()
+    // only our own remembered copy is trusted; a mark read back from the system clipboard is not
+    const insert = pasteHtml(textRef.current, clip, useInternal)
+    if (!insert) return
+    const selected =
+      selectedSidRef.current !== null ? map.bySid.get(selectedSidRef.current) : undefined
+    const op = pasteOp(map, selected, insert, shownSlideSid())
+    if (!op) {
+      setNotice(tRef.current('insertNoBody'))
+      return
+    }
+    runManual([op], 'inserted')
+  }, [flushPending, getMap, runManual, shownSlideSid])
+
+  /** a slide rail command: one undo step, then the reload lands on the slide it chose */
+  const applySlideOps = useCallback(
+    (ops: HtmlOp[], select: number): boolean => {
+      if (!runManual(ops, 'clear')) return false
+      const report = deckRef.current
+      if (!report) return true
+      const delta = ops.reduce(
+        (n, op) => n + (op.op === 'insert_html' ? 1 : op.op === 'remove' ? -1 : 0),
+        0,
+      )
+      const count = Math.max(1, report.count + delta)
+      const next = Math.max(0, Math.min(count - 1, select))
+      const updated = { ...report, count, current: next }
+      deckRef.current = updated
+      deckSlideRef.current = next
+      // the old sids no longer name these slides: do not show a stale slide's note meanwhile
+      notesCacheRef.current = { version: -1, bySlide: [] }
+      setDeck(updated)
+      // reload right away so the old frame cannot report the deck it still shows
+      pushPreview(textRef.current)
+      if (next > 0) awaitLanding(next)
+      else clearLanding()
+      return true
+    },
+    [runManual, pushPreview, awaitLanding, clearLanding],
+  )
+
+  /** write a speaker notes edit against the report the slide sids belong to */
+  const commitSlideNote = useCallback(
+    (slideIndex: number, next: string) => {
+      const report = deckRef.current
+      if (!report) return
+      const sid = report.sids[slideIndex]
+      if (typeof sid !== 'number') return
+      const map = getMap()
+      if (map.version !== deckVersionRef.current) return
+      const ops = writeSlideNoteOps(textRef.current, map, report.sids, sid, next)
+      if (!ops.length) return
+      if (!runManual(ops, 'keep')) return
+      // keep the displayed note in step with what was just written while the frame reloads
+      const after = getMap()
+      if (after.bySid.has(sid) && notesCacheRef.current.version === deckVersionRef.current)
+        notesCacheRef.current.bySlide[slideIndex] = {
+          sid,
+          note: readSlideNote(textRef.current, after, sid),
+        }
+    },
+    [getMap, runManual],
+  )
+
+  /** undo or redo, marking the change so onEditorChange follows it to its slide */
+  const stepHistory = useCallback((action: 'undo' | 'redo') => {
+    const editor = editorRef.current
+    if (!editor) return
+    // CodeMirror reports the change synchronously through onChange while this flag is set
+    historyStepRef.current = action
+    const moved = action === 'undo' ? editor.undo() : editor.redo()
+    if (!moved) historyStepRef.current = null
+  }, [])
+
   /** numbered pins for queued edits; stale items (element gone) get no pin */
   const postMarks = useCallback(() => {
     const items = canvasModeRef.current === 'present' ? [] : editQueueRef.current
@@ -802,6 +1429,8 @@ export default function App() {
     previewRef.current?.post({ type: 'gx:mark', marks })
   }, [getMap])
   useEffect(postMarks, [editQueue, canvasMode, postMarks])
+  // presenting hides the marks of the AI's changes, as it hides the queue pins
+  useEffect(postAiMarks, [canvasMode, postAiMarks])
 
   const onInspectorMessage = useCallback(
     (msg: FromInspector) => {
@@ -815,6 +1444,7 @@ export default function App() {
         case 'gx:ready': {
           previewRef.current?.post({ type: 'gx:theme', dark: isDarkTheme() })
           previewRef.current?.post({ type: 'gx:setMode', mode: frameMode(canvasModeRef.current) })
+          postChromeScale(scaleDisplayedRef.current)
           // the fresh copy starts at the top; the side margins follow until the scroll below lands
           stageRef.current?.style.setProperty('--paper-scroll', '0px')
           setPaperPage(0)
@@ -823,8 +1453,10 @@ export default function App() {
           if (frameScrollRef.current !== null)
             previewRef.current?.post({ type: 'gx:scrollTo', y: frameScrollRef.current })
           // a deck starts on its first slide: put the reader back on the one they were at
-          if (deckSlideRef.current > 0)
+          if (deckSlideRef.current > 0) {
+            awaitLanding(deckSlideRef.current)
             previewRef.current?.post({ type: 'gx:goToSlide', index: deckSlideRef.current })
+          }
           const sid = selectedSidRef.current
           if (sid !== null) previewRef.current?.post({ type: 'gx:select', sid })
           if (sid !== null && extraSidsRef.current.length)
@@ -833,6 +1465,8 @@ export default function App() {
             previewRef.current?.post({ type: 'gx:beginTextEdit', sid })
           editAfterLoadRef.current = null
           postMarks()
+          // the reloaded copy has no boxes yet: the marks of the AI's changes go back on
+          postAiMarks()
           return
         }
         case 'gx:markClick': {
@@ -854,7 +1488,7 @@ export default function App() {
               setExtras([])
               setSelectedSid(null)
               setSelectedState('dynamic')
-              setNotice(t('nodeDynamic'))
+              setNotice(tRef.current('nodeDynamic'))
             } else selectSid(null, { toPreview: false })
             return
           }
@@ -895,9 +1529,26 @@ export default function App() {
           return
         case 'gx:rect':
           if (msg.sid !== selectedSidRef.current) return
-          setSelRect(msg.rect)
-          setSelComputed(msg.computed)
-          setSelText({ run: msg.textRun, index: msg.textRunIndex, editable: msg.inlineEditable })
+          setSelRect((prev) =>
+            prev &&
+            prev.x === msg.rect.x &&
+            prev.y === msg.rect.y &&
+            prev.width === msg.rect.width &&
+            prev.height === msg.rect.height
+              ? prev
+              : msg.rect,
+          )
+          if (msg.computed !== undefined) setSelComputed(msg.computed)
+          if (msg.textRun !== undefined) {
+            const run = msg.textRun
+            const index = msg.textRunIndex ?? -1
+            const editable = !!msg.inlineEditable
+            setSelText((prev) =>
+              prev.run === run && prev.index === index && prev.editable === editable
+                ? prev
+                : { run, index, editable },
+            )
+          }
           return
         case 'gx:textSelect':
           setTextSel({
@@ -941,8 +1592,50 @@ export default function App() {
         case 'gx:slides': {
           const report = readSlideReport(msg)
           if (!report) return
+          // a held arrow key or a reload briefly reports another slide before the picked one lands
+          const landing = landingTargetRef.current
+          if (landing !== null && report.current !== landing) return
+          const shown = report.count >= 2 ? report : null
+          const changed = report.current !== deckSlideRef.current
           deckSlideRef.current = report.current
-          setDeck(report.count >= 2 ? report : null)
+          deckRef.current = shown
+          setDeck(shown)
+          setDeckVersion(msg.version)
+          // a fixed canvas only on the desktop preview, never on paper
+          const canvas =
+            deviceRef.current === 'desktop' && !pageSetupRef.current
+              ? nextDeckCanvas(deckCanvasRef.current, shown)
+              : null
+          if (canvas !== deckCanvasRef.current) {
+            deckCanvasRef.current = canvas
+            setDeckCanvas(canvas)
+          }
+          if (changed && shown) {
+            flushPending()
+            clearOffSlideSelection(report.current)
+          }
+          return
+        }
+        case 'gx:landed': {
+          if (!Number.isInteger(msg.index) || msg.index < 0) return
+          // an older goToSlide finishing late must not end the wait for the last picked slide
+          if (landingTargetRef.current !== msg.index) return
+          clearLanding()
+          const report = deckRef.current
+          if (!report) return
+          const index = Math.min(msg.index, Math.max(report.count - 1, 0))
+          if (index === deckSlideRef.current) return
+          deckSlideRef.current = index
+          const updated = { ...report, current: index }
+          deckRef.current = updated
+          setDeck(updated)
+          flushPending()
+          clearOffSlideSelection(index)
+          return
+        }
+        case 'gx:pan': {
+          const pan = readPanMessage(msg)
+          if (pan) onFramePan(pan)
           return
         }
         case 'gx:htmlEditCommit':
@@ -950,25 +1643,82 @@ export default function App() {
           return
         case 'gx:textEditCancel':
           return
-        case 'gx:zoom':
-          if (canvasModeRef.current !== 'present') setZoom((z) => clampZoom(z - msg.delta * 0.6))
+        case 'gx:zoom': {
+          if (canvasModeRef.current === 'present') return
+          // the frame's own clock differs from this one: time the event on arrival
+          const deltaMode = typeof msg.deltaMode === 'number' ? msg.deltaMode : 0
+          zoomWheelRef.current ??= createZoomWheelClassifier()
+          const intent = zoomWheelRef.current.feed(
+            { deltaY: Number(msg.delta) || 0, deltaMode },
+            performance.now(),
+          )
+          if (intent) {
+            anchorZoomAtStageCenter()
+            setZoom((z) => wheelZoomed(z, intent))
+          }
           return
+        }
         case 'gx:keyCommand': {
+          const command = msg.command
           if (canvasModeRef.current === 'present') {
-            if (msg.command === 'escape') setCanvasModeState('edit')
+            if (command === 'escape' || command === 'present' || command === 'presentHere')
+              setCanvasModeState('edit')
             return
           }
-          if (msg.command === 'undo' || msg.command === 'redo') {
-            editorRef.current?.[msg.command]()
+          if (command === 'undo' || command === 'redo') {
+            stepHistory(command)
             return
           }
-          if (msg.command === 'zoomIn' || msg.command === 'zoomOut') {
-            const dir = msg.command === 'zoomIn' ? 1 : -1
+          if (command === 'zoomIn' || command === 'zoomOut') {
+            const dir = command === 'zoomIn' ? 1 : -1
+            anchorZoomAtStageCenter()
             setZoom((z) => clampZoom(Math.round(z) + dir * ZOOM_STEP))
             return
           }
-          if (msg.command === 'zoomReset') {
+          if (command === 'zoomReset') {
+            anchorZoomAtStageCenter()
             setZoom(100)
+            return
+          }
+          if (
+            command === 'slidePrev' ||
+            command === 'slideNext' ||
+            command === 'slideFirst' ||
+            command === 'slideLast'
+          ) {
+            slideCommand(command)
+            return
+          }
+          if (command === 'present') {
+            startPresentRef.current?.('fullscreen')
+            return
+          }
+          if (command === 'presentHere') {
+            startPresentRef.current?.('tab')
+            return
+          }
+          if (command === 'find') {
+            openFindRef.current?.(false)
+            return
+          }
+          if (command === 'replace') {
+            openFindRef.current?.(true)
+            return
+          }
+          if (command === 'copy') {
+            void copySelection(false)
+            return
+          }
+          if (command === 'cut') {
+            void copySelection(true)
+            return
+          }
+          if (command === 'paste') {
+            void pasteClipboard()
+            return
+          }
+          if (command === 'duplicate') {
+            duplicateSelected()
             return
           }
           const sid = selectedSidRef.current
@@ -983,9 +1733,12 @@ export default function App() {
               selectionSids().map((s) => ({ op: 'remove', sid: s })),
               'clear',
             )
-          else if (msg.command === 'escape') selectSid(null)
-          else if (msg.command === 'askAi') setAskMode({ kind: 'new' })
-          else if (msg.command === 'bold') wrapSelectionRef.current('strong')
+          else if (msg.command === 'escape') {
+            selectSid(null)
+            setBlankTemplatesDismissed(true)
+          } else if (msg.command === 'askAi') {
+            if (aiOnRef.current) setAskMode({ kind: 'new' })
+          } else if (msg.command === 'bold') wrapSelectionRef.current('strong')
           else if (msg.command === 'italic') wrapSelectionRef.current('em')
           else if (msg.command === 'parent' && e.parentSid !== null) {
             const parent = map.bySid.get(e.parentSid)
@@ -1004,7 +1757,7 @@ export default function App() {
         }
         case 'gx:navigateBlocked':
           window.open(msg.href)
-          setNotice(t('openExternal'))
+          setNotice(tRef.current('openExternal'))
           return
         case 'gx:resize':
           if (msg.sid === selectedSidRef.current) previewStyleRef.current(msg.styles)
@@ -1023,21 +1776,34 @@ export default function App() {
     [
       getMap,
       postMarks,
+      postAiMarks,
       postPaper,
       runManual,
       selectSid,
       selectionSids,
       setExtras,
-      t,
       flushPending,
       openMathRef,
+      awaitLanding,
+      clearLanding,
+      clearOffSlideSelection,
+      stepHistory,
+      slideCommand,
+      copySelection,
+      pasteClipboard,
+      duplicateSelected,
+      anchorZoomAtStageCenter,
+      postChromeScale,
+      onFramePan,
     ],
   )
 
   // the source cursor picks the covering element (no reveal: the user is already there)
   const onCursor = useCallback(
     (c: CursorInfo) => {
-      setCursor(c)
+      setCursor((prev) =>
+        prev.line === c.line && prev.col === c.col && prev.pos === c.pos ? prev : c,
+      )
       // [pos, pos+1): a cursor sitting on a boundary belongs to the element that starts there
       const e = elementCovering(getMap(), c.pos, Math.min(c.pos + 1, textRef.current.length))
       const sid = e && !STRUCTURAL.has(e.tag) ? e.sid : null
@@ -1052,32 +1818,6 @@ export default function App() {
   const selectionCount = selectedEntry
     ? 1 + extraSids.filter((sid) => sid !== selectedEntry.sid && getMap().bySid.has(sid)).length
     : 0
-  const duplicateSelected = () => {
-    // pending pokes are written first: the copies must carry them, and the offsets below are of that text
-    flushPending()
-    const map = getMap()
-    const src = textRef.current
-    const picked = selectionSids().flatMap((sid) => map.bySid.get(sid) ?? [])
-    if (!picked.length) return
-    const copy = (e: (typeof picked)[number]) => `\n${src.slice(e.range[0], e.range[1])}`
-    const done = runManual(
-      picked.map((e) => ({ op: 'insert_html', sid: e.sid, position: 'after', html: copy(e) })),
-    )
-    if (!done || picked.length === 1) return
-    // A sid follows its element's path, and a copy inserted ahead of a selected sibling takes
-    // that sibling's path. Find the originals again by where each one starts now: its old
-    // start plus every copy that went in before it.
-    const after = getMap()
-    const sids = picked.flatMap((e) => {
-      const start = picked.reduce(
-        (at, p) => (p.range[1] <= e.range[0] ? at + copy(p).length : at),
-        e.range[0],
-      )
-      return after.elements.find((el) => el.startTag[0] === start)?.sid ?? []
-    })
-    selectSid(sids[0] ?? null)
-    setExtras(sids.slice(1))
-  }
   const moveSelected = (dir: -1 | 1) => {
     // where several elements would go relative to each other is not one step up or down
     if (!selectedEntry || extraSidsRef.current.length) return
@@ -1119,6 +1859,23 @@ export default function App() {
     replaceAll(documentSkeleton(lang), false)
   }, [lang, replaceAll])
 
+  /** apply one of the 5 offline 1-page practical HTML templates (works in AI-OFF mode too) */
+  const applyPracticalTemplate = useCallback(
+    (id: PracticalHtmlTemplateId) => {
+      const tpl = findPracticalHtmlTemplate(id)
+      if (!tpl) return
+      if (
+        !isDocEmpty(textRef.current) &&
+        !window.confirm(htmlTemplatesText(lang, 'templatesReplaceConfirm'))
+      ) {
+        return
+      }
+      selectSidRef.current?.(null, {})
+      replaceAll(tpl.html, false)
+    },
+    [lang, replaceAll],
+  )
+
   /** ribbon Insert menu: a starter element after the selection (or at the end of the body), then straight into editing */
   const insertElement = async (kind: InsertKind, opts: InsertOptions = {}) => {
     let imageSrc: string | undefined
@@ -1137,6 +1894,13 @@ export default function App() {
     const map = getMap()
     const selected =
       selectedSidRef.current !== null ? map.bySid.get(selectedSidRef.current) : undefined
+    // a deck's slides are drawn at their own canvas: size the new text to the slide, not the window
+    const deckReport =
+      deviceRef.current !== 'paper' && !pageSetupRef.current ? deckRef.current : null
+    const deckHeight = deckReport ? (deckCanvasRef.current ?? deckReport).height : null
+    const fontPx = deckHeight
+      ? { heading: Math.round(0.055 * deckHeight), body: Math.round(0.03 * deckHeight) }
+      : undefined
     const html = insertPresetHtml(
       kind,
       {
@@ -1152,9 +1916,13 @@ export default function App() {
         ),
         tableCell: t('insertPlaceholderTableCell'),
       },
-      { imageSrc, tableBodyRows: Math.max(1, (opts.rows ?? 3) - 1) },
+      {
+        imageSrc,
+        tableBodyRows: Math.max(1, (opts.rows ?? 3) - 1),
+        ...(fontPx ? { fontPx } : {}),
+      },
     )
-    const op = insertOp(map, selected, html)
+    const op = insertOp(map, selected, html, shownSlideSid())
     if (!op) {
       setNotice(t('insertNoBody'))
       return
@@ -1205,19 +1973,22 @@ export default function App() {
     }
     runManual([{ op: 'set_attr', sid, name: 'src', value: rel }])
   }
-  const imageDialogLabels: ImageDialogLabels = {
-    cancel: t('cancel'),
-    apply: t('imageApply'),
-    applying: t('imageProcessing'),
-    loading: t('imageLoading'),
-    loadFailed: t('imageLoadFail'),
-    processFailed: t('imageProcessFail'),
-    cutoutTitle: t('imageRemoveBg'),
-    tolerance: t('imageCutoutTolerance'),
-    cutoutHint: (pct) => t('imageCutoutHint', { pct }),
-    cropTitle: t('imageCrop'),
-    cropHint: t('imageCropHint'),
-  }
+  const imageDialogLabels = useMemo<ImageDialogLabels>(
+    () => ({
+      cancel: t('cancel'),
+      apply: t('imageApply'),
+      applying: t('imageProcessing'),
+      loading: t('imageLoading'),
+      loadFailed: t('imageLoadFail'),
+      processFailed: t('imageProcessFail'),
+      cutoutTitle: t('imageRemoveBg'),
+      tolerance: t('imageCutoutTolerance'),
+      cutoutHint: (pct) => t('imageCutoutHint', { pct }),
+      cropTitle: t('imageCrop'),
+      cropHint: t('imageCropHint'),
+    }),
+    [t],
+  )
 
   // ── element-scoped AI edits: queue them on the selected element or run one right away ──
   const askTarget = useMemo(() => {
@@ -1300,14 +2071,14 @@ export default function App() {
     const stage = stageRef.current?.getBoundingClientRect()
     const host = stageRef.current?.querySelector('.preview-host')?.getBoundingClientRect()
     if (!selRect || !stage || !host) return null
-    const z = zoom / 100
+    const z = frameScale
     const left = Math.max(stage.left, host.left + selRect.x * z)
     const top = Math.max(stage.top, host.top + selRect.y * z)
     const right = Math.min(stage.right, host.left + (selRect.x + selRect.width) * z)
     const bottom = Math.min(stage.bottom, host.top + (selRect.y + selRect.height) * z)
     if (right <= left || bottom <= top) return null
     return { left, top, right, bottom, viewTop: stage.top, viewBottom: stage.bottom }
-  }, [selRect, zoom, stageTick])
+  }, [selRect, frameScale, stageTick])
 
   // ── live style editing: poke the preview DOM now, write one set_style op to the source shortly after ──
   const flushStyles = useCallback(() => {
@@ -1382,6 +2153,7 @@ export default function App() {
     },
     [path, setCanvasMode, flushPending, pushPreview],
   )
+  startPresentRef.current = startPresent
 
   // F5: fullscreen presentation; Ctrl/Shift+F5: present inside this view; Esc ends either.
   useEffect(() => {
@@ -1396,13 +2168,26 @@ export default function App() {
     return () => window.removeEventListener('keydown', onKey, true)
   }, [canvasMode, setCanvasMode, startPresent])
 
-  // a link navigation inside the presented frame keeps focus in a document without our
-  // inspector; hand it back to the app so Esc still ends the presentation
+  /** give the presented document focus so its keys (Esc, F5, slide keys) reach the frame */
+  const focusPresentFrame = useCallback(() => {
+    stageRef.current
+      ?.querySelector<HTMLIFrameElement>('iframe.preview-frame:not(.preview-frame-held)')
+      ?.focus()
+  }, [])
+
+  // presenting hides the app chrome and leaves focus in our window: hand it to the document
+  useEffect(() => {
+    if (canvasMode !== 'present') return
+    focusPresentFrame()
+    const id = window.requestAnimationFrame(focusPresentFrame)
+    return () => window.cancelAnimationFrame(id)
+  }, [canvasMode, focusPresentFrame])
+
+  // a link navigation inside the presented frame reloads it; take focus back so Esc still ends the show
   const onPreviewLoad = useCallback(() => {
     if (canvasModeRef.current !== 'present') return
-    const active = document.activeElement
-    if (active instanceof HTMLIFrameElement) active.blur()
-  }, [])
+    focusPresentFrame()
+  }, [focusPresentFrame])
 
   // Same shape as the slides show: the main process snaps the window (tab-strip bleed,
   // macOS simpleFullScreen without the Space animation), HTML fullscreen only elsewhere.
@@ -1484,6 +2269,12 @@ export default function App() {
           defaultName: provisionalNameRef.current ?? undefined,
           auto,
         })
+        if (result.ok && 'path' in result && result.exported) {
+          // Save As › PDF, Word or ODT wrote a copy: the page keeps its path,
+          // its unsaved edits and its assets (the main process opened the copy)
+          setSaveState('idle')
+          return true
+        }
         if (result.ok && 'path' in result) {
           const adopted = adoptImageRewrites(textAtSave, textRef.current, result.imageRewrites)
           if (adopted.liveText !== textRef.current) {
@@ -1500,6 +2291,7 @@ export default function App() {
           setSaveState(saved ? 'saved' : 'idle')
           if (!saved) window.htmlApi.setDirty(true)
           pushPreview(adopted.liveText)
+          void timelineAdapterRef.current?.record('save').then(() => refreshTimelineRef.current())
           return true
         }
         // external-modified: the main process already prompted (or the autosave
@@ -1517,11 +2309,23 @@ export default function App() {
     [commitText, flushPending, pushPreview],
   )
 
-  const zoomIn = useCallback(() => setZoom((z) => clampZoom(Math.round(z) + ZOOM_STEP)), [])
-  const zoomOut = useCallback(() => setZoom((z) => clampZoom(Math.round(z) - ZOOM_STEP)), [])
+  const zoomIn = useCallback(() => {
+    anchorZoomAtStageCenter()
+    setZoom((z) => clampZoom(Math.round(z) + ZOOM_STEP))
+  }, [anchorZoomAtStageCenter])
+  const zoomOut = useCallback(() => {
+    anchorZoomAtStageCenter()
+    setZoom((z) => clampZoom(Math.round(z) - ZOOM_STEP))
+  }, [anchorZoomAtStageCenter])
+  const chooseView = useCallback((next: ViewMode) => {
+    // the reader picked a view: closing find must leave it alone
+    findViewRestoreRef.current = null
+    findViewAppliedRef.current = null
+    setView(next)
+  }, [])
   const cycleView = useCallback(
-    () => setView((v) => VIEW_MODES[(VIEW_MODES.indexOf(v) + 1) % VIEW_MODES.length]!),
-    [],
+    () => chooseView(VIEW_MODES[(VIEW_MODES.indexOf(viewRef.current) + 1) % VIEW_MODES.length]!),
+    [chooseView],
   )
 
   const openFind = useCallback((replace: boolean) => {
@@ -1530,10 +2334,22 @@ export default function App() {
     if (!target) return
     setFindTarget(target)
     setFindFocus((f) => ({ field: replace ? 'replace' : 'find', nonce: f.nonce + 1 }))
-    // hits live in the source pane, so it must be on screen
-    setView((v) => (v === 'preview' ? 'split' : v))
+    // hits live in the source pane, so it must be on screen; remember the view to come back to
+    if (viewRef.current === 'preview') {
+      findViewRestoreRef.current = 'preview'
+      findViewAppliedRef.current = 'split'
+      setView('split')
+    }
   }, [])
-  const closeFind = useCallback(() => setFindTarget(null), [])
+  openFindRef.current = openFind
+  const closeFind = useCallback(() => {
+    setFindTarget(null)
+    const restore = findViewRestoreRef.current
+    const applied = findViewAppliedRef.current
+    findViewRestoreRef.current = null
+    findViewAppliedRef.current = null
+    if (restore !== null && applied !== null && viewRef.current === applied) setView(restore)
+  }, [])
   useEffect(() => {
     if (canvasMode === 'present') closeFind()
   }, [canvasMode, closeFind])
@@ -1595,6 +2411,129 @@ export default function App() {
     )
     // eslint-disable-next-line react-hooks/exhaustive-deps -- t is not referentially stable
   }, [])
+
+  // Shell menu Print / ⌘P / the tab menu open the print dialog first (decision
+  // 0141). All pages with nothing changed there is runPrint as before.
+  const [printDialogState, setPrintDialogState] = useState<{ initialDestination?: string } | null>(
+    null,
+  )
+  const printDialogOpen = printDialogState !== null
+  const [tweaksOpen, setTweaksOpen] = useState(false)
+  const [tweaksState, setTweaksState] = useState<HtmlTweaksState>(DEFAULT_HTML_TWEAKS)
+  const tweaksBaselineRef = useRef<string | null>(null)
+  const [timelineOpen, setTimelineOpen] = useState(false)
+  const [timelineEntries, setTimelineEntries] = useState<DrawerVersionEntry[]>([])
+  const timelineAdapterRef = useRef<HtmlTimelineAdapter | null>(null)
+  const refreshTimelineRef = useRef<() => void>(() => {})
+
+  const htmlTimelineAdapter = useMemo(() => {
+    const bridge = (window as unknown as Record<string, VersionTimelineBridge | undefined>)[
+      VERSION_TIMELINE_BRIDGE_KEY
+    ]
+    return new HtmlTimelineAdapter(bridge, {
+      docKey: path || 'html_untitled',
+      getHtml: () => textRef.current,
+      applyRestorePatch: (patch) => {
+        flushPending()
+        const base = textRef.current
+        editorRef.current?.applyPatches([patch], false)
+        commitText(applyPatches(base, [patch]), true)
+      },
+    })
+  }, [path, commitText, flushPending])
+  timelineAdapterRef.current = htmlTimelineAdapter
+
+  const refreshTimeline = useCallback(() => {
+    void htmlTimelineAdapter.list().then((items) => setTimelineEntries(items))
+  }, [htmlTimelineAdapter])
+  refreshTimelineRef.current = refreshTimeline
+
+  useEffect(() => {
+    if (timelineOpen) refreshTimeline()
+  }, [timelineOpen, refreshTimeline])
+
+  const openTweaks = useCallback(() => {
+    tweaksBaselineRef.current = textRef.current
+    setTweaksOpen(true)
+  }, [])
+
+  const applyTweaksState = useCallback(
+    (next: HtmlTweaksState) => {
+      setTweaksState(next)
+      flushPending()
+      const base = textRef.current
+      const patch = buildHtmlTweaksPatch(base, next)
+      editorRef.current?.applyPatches([patch], false)
+      commitText(applyPatches(base, [patch]), true)
+    },
+    [commitText, flushPending],
+  )
+
+  const resetTweaks = useCallback(() => {
+    setTweaksState(DEFAULT_HTML_TWEAKS)
+    if (tweaksBaselineRef.current === null) return
+    flushPending()
+    const base = textRef.current
+    const patch = buildHtmlTweaksResetPatch(base, tweaksBaselineRef.current)
+    editorRef.current?.applyPatches([patch], false)
+    commitText(applyPatches(base, [patch]), true)
+  }, [commitText, flushPending])
+  const openPrintDialog = useCallback((initialDestination?: string) => {
+    // the system dialog of a print already under way is modal: no second print
+    if (statusRef.current !== 'ready' || printingRef.current) return
+    setPrintDialogState({ initialDestination })
+  }, [])
+  const closePrintDialog = useCallback(() => setPrintDialogState(null), [])
+  const printDocumentText = useCallback(() => {
+    flushPending()
+    return serializeDocText({ text: textRef.current, envelope: envelopeRef.current })
+  }, [flushPending])
+  const printCursorProbe = useCallback(() => {
+    flushPending()
+    const raw = textRef.current
+    const cursorPos = editorRef.current?.getSelection()?.from ?? null
+    const probe = buildHtmlCursorProbe(raw, getMap(), selectedSidRef.current, cursorPos)
+    if (!probe) return null
+    return {
+      cursorHtml: serializeDocText({ text: probe.cursorHtml, envelope: envelopeRef.current }),
+      cursorMarkerId: probe.cursorMarkerId,
+    }
+  }, [flushPending, getMap])
+  const runQuickPrint = useCallback(
+    async (printerLabel: string) => {
+      if (statusRef.current !== 'ready' || printingRef.current) return
+      setNotice(printLayoutText(lang, 'quickPrintSending', { printer: printerLabel }))
+      const result = await window.htmlApi.printLayout.print({
+        options: createDefaultOptions(),
+        editor: {
+          html: printDocumentText(),
+          suggestedName:
+            pathRef.current?.replace(/^.*[/\\]/, '').replace(/\.html?$/i, '') ||
+            deriveAutoFileName(textRef.current) ||
+            t('untitled'),
+        },
+        job: { deviceName: '', copies: 1, collate: true, duplex: 'simplex' },
+      })
+      if (result.ok) {
+        setNotice(printLayoutText(lang, 'quickPrintSent', { printer: printerLabel }))
+      } else if (!('aborted' in result)) {
+        setNotice(t('printFailed', { error: result.error }))
+      }
+    },
+    [lang, printDocumentText, t],
+  )
+  const getPrintPageCount = useCallback(async () => {
+    if (statusRef.current !== 'ready') return null
+    const res = await window.htmlApi.printJobPages({ html: printDocumentText() })
+    return res.ok ? res.pages.length : null
+  }, [printDocumentText])
+  const printSuggestedName = useCallback(
+    () =>
+      pathRef.current?.replace(/^.*[/\\]/, '').replace(/\.html?$/i, '') ||
+      deriveAutoFileName(textRef.current) ||
+      '',
+    [],
+  )
 
   // Headless export mode (--headless-export): this renderer lives in a hidden
   // window whose only job is to run the File menu's PDF or Word export against
@@ -1661,18 +2600,33 @@ export default function App() {
     const offExport = window.htmlApi.onExportRequest((format) => void runExport(format))
     // Shell menu Print / ⌘P. The menu owns the accelerator, so this subscription
     // is the only route the keystroke takes; without it ⌘P did nothing at all.
-    const offPrint = window.htmlApi.onPrintRequest(() => void runPrint())
+    const offPrint = window.htmlApi.onPrintRequest(openPrintDialog)
     const offTheme = window.htmlApi.onThemeChanged(() => {
       // let main.tsx flip data-theme first
       window.setTimeout(() => {
         previewRef.current?.post({ type: 'gx:theme', dark: isDarkTheme() })
         // the desk between the sheets is a chrome colour
         if (pageSetupRef.current) postPaper()
+        // so are the marks of the AI's changes
+        postAiMarks()
       }, 0)
     })
     const onKeyDown = (event: KeyboardEvent) => {
+      // a deck answers its slide keys when the page body holds focus and no field is being typed in
+      if (!event.ctrlKey && !event.metaKey && !event.altKey && !event.shiftKey) {
+        const target = event.target
+        const onBody = target === document.body || target === document.documentElement
+        if (onBody && deckRef.current && deckRef.current.count >= 2) {
+          const command = slideKeyCommand(event.key, selectedSidRef.current === null)
+          if (command) {
+            event.preventDefault()
+            slideCommand(command)
+            return
+          }
+        }
+      }
       if (!(event.metaKey || event.ctrlKey) || event.altKey) return
-      const key = event.key.toLowerCase()
+      const key = shortcutLetterOf(event) ?? event.key.toLowerCase()
       if (key === 's') {
         event.preventDefault()
         void doSave(event.shiftKey ? 'saveAs' : 'save')
@@ -1695,17 +2649,35 @@ export default function App() {
         zoomOut()
       } else if (key === '0') {
         event.preventDefault()
+        anchorZoomAtStageCenter()
         setZoom(100)
       } else if (key === 'b' || key === 'i') {
         if (inTextField(event.target)) return
         event.preventDefault()
         wrapSelectionRef.current(key === 'b' ? 'strong' : 'em')
+      } else if (key === 'c' || key === 'x' || key === 'v') {
+        // text fields, the source editor and selected text keep their own clipboard
+        const target = event.target
+        if (inTextField(target)) return
+        const inPreview =
+          target === document.body ||
+          (target instanceof Element && target.closest('.pane-preview') !== null)
+        if (!inPreview) return
+        if ((window.getSelection()?.toString() ?? '') !== '') return
+        if (key === 'v') {
+          if (selectedSidRef.current === null && !deckRef.current) return
+          event.preventDefault()
+          void pasteClipboard()
+        } else if (selectedSidRef.current !== null) {
+          event.preventDefault()
+          void copySelection(key === 'x')
+        }
       } else if (key === 'z' || (key === 'y' && !event.shiftKey)) {
         // CodeMirror and form fields keep their own history
         if (inTextField(event.target)) return
         event.preventDefault()
-        if (key === 'z' && !event.shiftKey) editorRef.current?.undo()
-        else editorRef.current?.redo()
+        if (key === 'z' && !event.shiftKey) stepHistory('undo')
+        else stepHistory('redo')
       }
     }
     window.addEventListener('keydown', onKeyDown, true)
@@ -1719,7 +2691,23 @@ export default function App() {
       offTheme()
       window.removeEventListener('keydown', onKeyDown, true)
     }
-  }, [doSave, runExport, runPrint, cycleView, zoomIn, zoomOut, flushPending, openFind, postPaper])
+  }, [
+    doSave,
+    runExport,
+    openPrintDialog,
+    cycleView,
+    zoomIn,
+    zoomOut,
+    flushPending,
+    openFind,
+    postPaper,
+    postAiMarks,
+    slideCommand,
+    stepHistory,
+    copySelection,
+    pasteClipboard,
+    anchorZoomAtStageCenter,
+  ])
 
   // pinch / ctrl+wheel over the stage chrome around the frame; wheel inside the frame arrives as gx:zoom
   useEffect(() => {
@@ -1728,11 +2716,16 @@ export default function App() {
       if (canvasModeRef.current === 'present') return
       if (!(event.target as HTMLElement | null)?.closest?.('.preview-stage')) return
       event.preventDefault()
-      setZoom((z) => clampZoom(z - event.deltaY * 0.6))
+      zoomWheelRef.current ??= createZoomWheelClassifier()
+      const intent = zoomWheelRef.current.feed(event, performance.now())
+      if (intent) {
+        anchorZoomAt(event.clientX, event.clientY)
+        setZoom((z) => wheelZoomed(z, intent))
+      }
     }
     window.addEventListener('wheel', onWheel, { passive: false })
     return () => window.removeEventListener('wheel', onWheel)
-  }, [])
+  }, [anchorZoomAt])
 
   // autosave: every 30s and on window blur; untitled documents wait for an explicit first save
   useEffect(() => {
@@ -1773,71 +2766,93 @@ export default function App() {
     })
   }, [])
 
-  const aiDeps: HtmlAiDeps = {
-    access: {
-      getText: () => textRef.current,
-      getVersion: () => versionRef.current,
+  const docEmpty = useMemo(() => isDocEmpty(text), [text])
+  const [blankTemplatesDismissed, setBlankTemplatesDismissed] = useState(false)
+
+  const aiDeps = useMemo<HtmlAiDeps>(
+    () => ({
+      access: {
+        getText: () => textRef.current,
+        getVersion: () => versionRef.current,
+        getMap,
+        getLastManualVersion: () => lastManualVersionRef.current,
+        getFilePath: () => pathRef.current,
+        getSelectedSid: () => selectedSidRef.current,
+        applyOps: (ops) => {
+          flushPending()
+          return applyOps(ops, false)
+        },
+        replaceAll: (html) => replaceAll(html, true),
+        measurePages: async () => {
+          if (!previewUrl) return null
+          // the probe reads the copy the main process serves: make that the text as it is now
+          flushPending()
+          pushPreview(textRef.current)
+          const setup = readPageSetup(textRef.current)
+          const measure = await probePages({
+            url: previewUrl,
+            version: pushedVersionRef.current,
+            paper: {
+              width: setup.width,
+              height: setup.height,
+              marginTop: setup.marginTop,
+              marginBottom: setup.marginBottom,
+              gap: PAPER_GAP,
+              // nobody sees this frame
+              desk: 'transparent',
+              ink: 'transparent',
+            },
+          })
+          return measure && { setup, measure }
+        },
+      },
+      getSnapshot: () => ({ text: textRef.current }),
+      restoreSnapshot: (snapshot) => replaceAll(snapshot.text, false),
+      onPrompt: (text) => {
+        if (pathRef.current || provisionalNameRef.current) return
+        const name = deriveNameFromPrompt(text)
+        if (!name) return
+        provisionalNameRef.current = name
+        window.htmlApi.setProvisionalTitle(name)
+      },
+      onRunDone: (mutated) => {
+        // AI wrote into a never-saved document: save it silently under the page's own title,
+        // falling back to the name of the request that started it
+        if (!mutated || pathRef.current) return
+        const text = textRef.current
+        const name =
+          derivePageTitleName(text) || provisionalNameRef.current || deriveAutoFileName(text)
+        if (name) void doSave('save', name)
+      },
+      clearHighlights: clearAiMarks,
+      changedPlaces: () => {
+        const ranges = editorRef.current?.aiRanges() ?? []
+        if (ranges.length === 0 || aiUnmarkedRef.current) return undefined
+        const { sids, complete } = changedElements(getMap(), textRef.current, ranges)
+        return complete && sids.length > 0 ? sids.length : undefined
+      },
+      onBriefConfirmed: (brief) => {
+        briefRef.current = brief
+      },
+      previewDraft: setDraftHtml,
+      navigateTo: (sid) => {
+        const e = getMap().bySid.get(sid)
+        if (!e) return
+        selectSid(sid, { reveal: true })
+      },
+    }),
+    [
       getMap,
-      getLastManualVersion: () => lastManualVersionRef.current,
-      getFilePath: () => pathRef.current,
-      getSelectedSid: () => selectedSidRef.current,
-      applyOps: (ops) => {
-        flushPending()
-        return applyOps(ops, false)
-      },
-      replaceAll: (html) => replaceAll(html, true),
-      measurePages: async () => {
-        if (!previewUrl) return null
-        // the probe reads the copy the main process serves: make that the text as it is now
-        flushPending()
-        pushPreview(textRef.current)
-        const setup = readPageSetup(textRef.current)
-        const measure = await probePages({
-          url: previewUrl,
-          version: pushedVersionRef.current,
-          paper: {
-            width: setup.width,
-            height: setup.height,
-            marginTop: setup.marginTop,
-            marginBottom: setup.marginBottom,
-            gap: PAPER_GAP,
-            // nobody sees this frame
-            desk: 'transparent',
-            ink: 'transparent',
-          },
-        })
-        return measure && { setup, measure }
-      },
-    },
-    getSnapshot: () => ({ text: textRef.current }),
-    restoreSnapshot: (snapshot) => replaceAll(snapshot.text, false),
-    onPrompt: (text) => {
-      if (pathRef.current || provisionalNameRef.current) return
-      const name = deriveNameFromPrompt(text)
-      if (!name) return
-      provisionalNameRef.current = name
-      window.htmlApi.setProvisionalTitle(name)
-    },
-    onRunDone: (mutated) => {
-      // AI wrote into a never-saved document: save it silently under the page's own title,
-      // falling back to the name of the request that started it
-      if (!mutated || pathRef.current) return
-      const text = textRef.current
-      const name =
-        derivePageTitleName(text) || provisionalNameRef.current || deriveAutoFileName(text)
-      if (name) void doSave('save', name)
-    },
-    clearHighlights: () => editorRef.current?.clearHighlights(),
-    onBriefConfirmed: (brief) => {
-      briefRef.current = brief
-    },
-    previewDraft: setDraftHtml,
-    navigateTo: (sid) => {
-      const e = getMap().bySid.get(sid)
-      if (!e) return
-      selectSid(sid, { reveal: true })
-    },
-  }
+      flushPending,
+      applyOps,
+      replaceAll,
+      previewUrl,
+      pushPreview,
+      doSave,
+      clearAiMarks,
+      selectSid,
+    ],
+  )
 
   const statusText = useMemo(() => {
     if (saveState === 'saving') return t('saving')
@@ -1872,6 +2887,22 @@ export default function App() {
     [status, path, flushPending, lang],
   )
 
+  const findStrings = useMemo<FindPanelStrings>(
+    () => ({
+      findPlaceholder: t('findPlaceholder'),
+      replacePlaceholder: t('replacePlaceholder'),
+      matchCase: t('matchCase'),
+      wholeWord: t('wholeWord'),
+      noResults: t('noResults'),
+      prevMatch: t('prevMatch'),
+      nextMatch: t('nextMatch'),
+      closeEsc: t('closeEsc'),
+      replace: t('replace'),
+      replaceAll: t('replaceAll'),
+    }),
+    [t],
+  )
+
   if (status === 'error') return <div className="center-note">{t('loadFailed')}</div>
   if (status === 'loading') return <div className="center-note">{t('loading')}</div>
 
@@ -1890,36 +2921,48 @@ export default function App() {
       } as CSSProperties)
     : undefined
   const showRail = !!pageSetup && canvasMode !== 'present'
-  const showSlideRail = !!deck && !pageSetup && canvasMode !== 'present' && !!previewUrl
+  const showSlideRail = isDeck && canvasMode !== 'present' && !!previewUrl
   const panelShown = panelOpen && selectedEntry?.sid !== panelDismissedSid
+  // notes and dock belong to decks only, and stay out of the way while presenting
+  const showDeckNotes = isDeck && canvasMode !== 'present'
+  const showDeckDock = isDeck && canvasMode !== 'present' && deckDockOpen
+  const floatingPanel = !isDeck && panelShown && hasElement
+  const floatPanelOpen = isDeck ? deckDockOpen : panelShown
+
+  // notes come from the source while the report's sids match the map; during a reload the last
+  // value read for the slide stays so the textarea does not blink out
+  let slideNote: SlideNote | null = null
+  if (isDeck && deck) {
+    const slideIndex = deck.current
+    const sid = deck.sids[slideIndex] ?? null
+    if (sid !== null) {
+      const map = getMap()
+      const cache = notesCacheRef.current
+      if (map.version === deckVersion) {
+        if (cache.version !== deckVersion)
+          notesCacheRef.current = { version: deckVersion, bySlide: [] }
+        slideNote = readSlideNote(text, map, sid)
+        notesCacheRef.current.bySlide[slideIndex] = { sid, note: slideNote }
+      } else {
+        const hit = cache.version === deckVersion ? cache.bySlide[slideIndex] : undefined
+        slideNote = hit && hit.sid === sid ? hit.note : null
+      }
+    }
+  }
 
   /** stage geometry for the floating toolbar: frame coordinates scale with the CSS zoom and shift by the centred device host */
   const floatLayout = () => {
     void stageTick
-    const stage = stageRef.current?.getBoundingClientRect()
-    const host = stageRef.current?.querySelector('.preview-host')?.getBoundingClientRect()
+    const { width, offsetX, offsetY } = stageBoxRef.current
     return {
-      zoom,
-      offsetX: stage && host ? host.left - stage.left : 0,
-      offsetY: stage && host ? host.top - stage.top : 0,
+      zoom: scaleDisplayedRef.current * 100,
+      offsetX,
+      offsetY,
       // the style panel floats over the right edge of the stage
-      stageWidth: Math.max(0, (stage?.width ?? 0) - (panelShown && hasElement ? 280 : 0)),
+      stageWidth: Math.max(0, width - (floatingPanel ? 280 : 0)),
       barWidth: barSize.w,
       barHeight: barSize.h,
     }
-  }
-
-  const findStrings: FindPanelStrings = {
-    findPlaceholder: t('findPlaceholder'),
-    replacePlaceholder: t('replacePlaceholder'),
-    matchCase: t('matchCase'),
-    wholeWord: t('wholeWord'),
-    noResults: t('noResults'),
-    prevMatch: t('prevMatch'),
-    nextMatch: t('nextMatch'),
-    closeEsc: t('closeEsc'),
-    replace: t('replace'),
-    replaceAll: t('replaceAll'),
   }
 
   return (
@@ -1935,24 +2978,25 @@ export default function App() {
         canUndo={historyState.undo}
         canRedo={historyState.redo}
         onUndo={() => {
-          editorRef.current?.undo()
+          stepHistory('undo')
           editorRef.current?.focus()
         }}
         onRedo={() => {
-          editorRef.current?.redo()
+          stepHistory('redo')
           editorRef.current?.focus()
         }}
         autoSave={autoSave}
         onToggleAutoSave={setAutoSave}
         view={view}
-        onView={setView}
+        onView={chooseView}
         aiOpen={aiOpen}
         onToggleAi={() => setAiOpen((v) => !v)}
         canInsert={canvasMode === 'edit'}
         onInsert={(kind, opts) => void insertElement(kind, opts)}
         onMath={() => openMathRef.current()}
         onInsertSkeleton={insertSkeleton}
-        canInsertSkeleton={canvasMode === 'edit' && isDocEmpty(textRef.current)}
+        canInsertSkeleton={canvasMode === 'edit' && docEmpty}
+        onApplyTemplate={applyPracticalTemplate}
         onAiPreset={(text) => {
           flushPending()
           setAiOpen(true)
@@ -1960,41 +3004,57 @@ export default function App() {
         }}
         canvasMode={canvasMode}
         onPresent={startPresent}
+        onOpenPrintDialog={openPrintDialog}
+        onQuickPrint={runQuickPrint}
+        listPrinters={window.htmlApi?.printLayout?.listPrinters}
+        quickPrintPrefStore={window.htmlApi?.printLayout}
+        getPrintPageCount={getPrintPageCount}
+        onQuickPrintNotice={setNotice}
       />
 
       <div className="app-main">
-        <div
-          className={`ai-dock${aiPanelOpen ? '' : ' collapsed'}${
-            !aiSidebarEnabled && !aiPanelOpen ? ' ai-dock-off' : ''
-          }`}
-        >
-          {!aiPanelOpen && aiSidebarEnabled && (
-            <button
-              className="ai-rail"
-              data-tip={t('aiOpenAssistant')}
-              aria-label={t('aiOpenAssistant')}
-              onClick={() => onAiRailClick(paneRole, aiOpen, setAiOpen, requestFocus)}
-            >
-              <AiMark size={18} />
-            </button>
-          )}
-          {/* stays mounted while collapsed: an in-flight run, its snapshots and the loop context survive */}
-          <AiPanel
-            deps={aiDeps}
-            filePath={path}
-            preset={aiPreset}
-            onGenerateHandoff={() => setAiOpen(true)}
-            templateDocument={templateDocument}
-            onSkillHandoff={() => setAiOpen(true)}
-            editQueue={editQueue}
-            onQueueEditInstruction={queueUpdate}
-            onQueueRemove={queueRemove}
-            onQueueClear={() => setEditQueue([])}
-            onQueueFocus={queueFocus}
-            onQueueConsume={queueConsume}
-            onCollapse={() => setAiOpen(false)}
-          />
-        </div>
+        {aiOn && (
+          <div
+            className={`ai-dock${aiPanelOpen ? '' : ' collapsed'}${
+              !aiSidebarEnabled && !aiPanelOpen ? ' ai-dock-off' : ''
+            }`}
+          >
+            {!aiPanelOpen && aiSidebarEnabled && (
+              <button
+                className="ai-rail"
+                data-tip={t('aiOpenAssistant')}
+                aria-label={t('aiOpenAssistant')}
+                onClick={() => onAiRailClick(paneRole, aiOpen, setAiOpen, requestFocus)}
+              >
+                <AiMark size={18} />
+              </button>
+            )}
+            {/* stays mounted while collapsed: an in-flight run, its snapshots and the loop context survive */}
+            <AiPanel
+              deps={aiDeps}
+              documentEmpty={docEmpty}
+              filePath={path}
+              preset={aiPreset}
+              onGenerateHandoff={() => setAiOpen(true)}
+              templateDocument={templateDocument}
+              onSkillHandoff={() => setAiOpen(true)}
+              editQueue={editQueue}
+              onQueueEditInstruction={queueUpdate}
+              onQueueRemove={queueRemove}
+              onQueueClear={() => setEditQueue([])}
+              onQueueFocus={queueFocus}
+              onQueueConsume={queueConsume}
+              onCollapse={() => setAiOpen(false)}
+              marksShown={aiMarksShown}
+              onOpenTweaks={openTweaks}
+              onAiDoneRecord={(summary) =>
+                void htmlTimelineAdapter
+                  .record('ai', { promptSummary: summary })
+                  .then(() => refreshTimeline())
+              }
+            />
+          </div>
+        )}
         <div className="app-content">
           {findTarget && (
             <FindPanel
@@ -2007,16 +3067,21 @@ export default function App() {
           {view !== 'preview' && (
             <Breadcrumb
               text={text}
-              map={getMap()}
+              map={selectedSid !== null ? getMap() : null}
               sid={selectedSid}
               state={selectedState}
               onSelect={(sid) => selectSid(sid, { reveal: true })}
             />
           )}
           <div className={`workspace view-${canvasMode === 'present' ? 'preview' : view}`}>
-            <div className={`pane pane-preview${showRail || showSlideRail ? ' with-rail' : ''}`}>
+            <div
+              className={`pane pane-preview${showRail || showSlideRail ? ' with-rail' : ''}${
+                isDeck ? ' with-deck' : ''
+              }`}
+            >
               {showRail && pageSetup && (
                 <PageRail
+                  key="page-rail"
                   thumbs={thumbs}
                   pages={paperReport?.pages ?? 0}
                   current={paperPage}
@@ -2034,94 +3099,150 @@ export default function App() {
               )}
               {showSlideRail && deck && previewUrl && (
                 <SlideRail
+                  key="slide-rail"
                   url={previewUrl}
                   version={servedVersion}
+                  deckVersion={deckVersion}
                   deck={deck}
-                  onPick={(index) => {
-                    deckSlideRef.current = index
-                    setDeck({ ...deck, current: index })
-                    previewRef.current?.post({ type: 'gx:goToSlide', index })
-                  }}
+                  onPick={(index) => showSlide(index)}
+                  source={text}
+                  map={getMap()}
+                  onOps={applySlideOps}
                 />
               )}
-              <div
-                className="preview-stage"
-                ref={stageRef}
-                data-device={device}
-                style={paperVars}
-                onPointerDown={(e) => {
-                  if (e.target === e.currentTarget) selectSid(null)
-                }}
-              >
-                <PreviewFrame
-                  ref={previewRef}
-                  url={previewUrl}
-                  nonce={previewNonce}
-                  zoom={zoom}
-                  onMessage={onInspectorMessage}
-                  onLoad={onPreviewLoad}
-                  draft={draftHtml}
-                />
-                {canvasMode === 'present' && (
-                  <button
-                    type="button"
-                    className="present-exit"
-                    onClick={() => setCanvasMode('edit')}
-                  >
-                    {t('presentExit')}
-                  </button>
-                )}
-                {canvasMode === 'edit' &&
-                  !dragging &&
-                  hasElement &&
-                  selectedEntry &&
-                  selRect &&
-                  selComputed && (
-                    <FloatToolbar
-                      barRef={barRef}
-                      {...floatPosition(selRect, floatLayout())}
-                      computed={selComputed}
-                      pending={pendingStylesRef.current}
-                      count={selectionCount}
-                      canEditText={selText.editable && selectionCount === 1}
-                      onStyle={previewStyle}
-                      onEditText={() =>
-                        previewRef.current?.post({
-                          type: 'gx:beginTextEdit',
-                          sid: selectedEntry.sid,
-                        })
-                      }
-                      onReplaceImage={replaceImage}
-                      onCropImage={() => void openPictureDialog('crop')}
-                      onCutoutImage={() => void openPictureDialog('cutout')}
-                      canAskAi={askTarget !== null}
-                      onAskAi={askAi}
-                      tag={selectedEntry.tag}
-                      onMove={moveSelected}
-                      onDuplicate={duplicateSelected}
-                      onDelete={() =>
-                        runManual(
-                          selectionSids().map((sid) => ({ op: 'remove', sid })),
-                          'clear',
-                        )
-                      }
-                      panelOpen={panelShown}
-                      onTogglePanel={() => {
-                        if (panelShown) setPanelOpen(false)
-                        else {
-                          setPanelDismissedSid(null)
-                          setPanelOpen(true)
-                        }
-                      }}
-                    />
+              <div className="preview-main" key="preview-main">
+                <div
+                  className="preview-stage"
+                  ref={stageRef}
+                  data-device={device}
+                  data-canvas={deckCanvasMode ? 'deck' : undefined}
+                  style={paperVars}
+                  onScroll={measureStage}
+                  onPointerDown={(e) => {
+                    if (e.target === e.currentTarget) selectSid(null)
+                  }}
+                >
+                  <PreviewFrame
+                    ref={previewRef}
+                    url={previewUrl}
+                    nonce={previewNonce}
+                    zoom={zoom}
+                    canvas={deckCanvasMode ? deckCanvas : null}
+                    scale={frameScale}
+                    landing={landing}
+                    onMessage={onInspectorMessage}
+                    onLoad={onPreviewLoad}
+                    draft={draftHtml}
+                  />
+                  {canvasMode === 'edit' &&
+                    view !== 'source' &&
+                    docEmpty &&
+                    !draftHtml &&
+                    !blankTemplatesDismissed && (
+                      <BlankTemplatesOverlay
+                        lang={lang}
+                        onApplyTemplate={applyPracticalTemplate}
+                        onDismiss={() => setBlankTemplatesDismissed(true)}
+                      />
+                    )}
+                  {canvasMode === 'present' && (
+                    <button
+                      type="button"
+                      className="present-exit"
+                      onClick={() => setCanvasMode('edit')}
+                    >
+                      {t('presentExit')}
+                    </button>
                   )}
-                {canvasMode === 'edit' &&
-                  hasElement &&
-                  selectedEntry &&
-                  selComputed &&
-                  panelShown && (
+                  {canvasMode === 'edit' &&
+                    !dragging &&
+                    hasElement &&
+                    selectedEntry &&
+                    selRect &&
+                    selComputed && (
+                      <FloatToolbar
+                        barRef={barRef}
+                        {...floatPosition(selRect, floatLayout())}
+                        computed={selComputed}
+                        pending={pendingStylesRef.current}
+                        count={selectionCount}
+                        canEditText={selText.editable && selectionCount === 1}
+                        onStyle={previewStyle}
+                        onEditText={() =>
+                          previewRef.current?.post({
+                            type: 'gx:beginTextEdit',
+                            sid: selectedEntry.sid,
+                          })
+                        }
+                        onReplaceImage={replaceImage}
+                        onCropImage={() => void openPictureDialog('crop')}
+                        onCutoutImage={() => void openPictureDialog('cutout')}
+                        canAskAi={aiOn && askTarget !== null}
+                        onAskAi={askAi}
+                        tag={selectedEntry.tag}
+                        onMove={moveSelected}
+                        onDuplicate={duplicateSelected}
+                        onDelete={() =>
+                          runManual(
+                            selectionSids().map((sid) => ({ op: 'remove', sid })),
+                            'clear',
+                          )
+                        }
+                        panelOpen={floatPanelOpen}
+                        onTogglePanel={() => {
+                          if (isDeck) {
+                            setDeckDockOpen((v) => !v)
+                            return
+                          }
+                          if (floatPanelOpen) setPanelOpen(false)
+                          else {
+                            setPanelDismissedSid(null)
+                            setPanelOpen(true)
+                          }
+                        }}
+                      />
+                    )}
+                  {canvasMode === 'edit' &&
+                    hasElement &&
+                    selectedEntry &&
+                    selComputed &&
+                    panelShown &&
+                    !isDeck && (
+                      <StylePanel
+                        key={selectedEntry.sid}
+                        tag={selectedEntry.tag}
+                        computed={selComputed}
+                        textRun={selectionCount === 1 ? selText.run : null}
+                        onStyle={previewStyle}
+                        onText={setRunText}
+                        onAttr={setAttr}
+                        draftRef={flushDraftsRef}
+                        peekRef={peekDraftsRef}
+                        onCustomCss={(css) => {
+                          const decls = parseDeclarations(css)
+                          if (Object.keys(decls).length) previewStyle(decls)
+                        }}
+                        pending={pendingCount > 0}
+                        onRevert={revertStyles}
+                        onClose={() => setPanelDismissedSid(selectedEntry.sid)}
+                      />
+                    )}
+                </div>
+                {showDeckNotes && deck && (
+                  <SlideNotes
+                    slide={deck.current}
+                    note={slideNote}
+                    onCommit={commitSlideNote}
+                    flushRef={flushNotesRef}
+                  />
+                )}
+              </div>
+              {showDeckDock && (
+                <StyleDock key="style-dock" onClose={() => setDeckDockOpen(false)}>
+                  {canvasMode === 'edit' && hasElement && selectedEntry && selComputed ? (
                     <StylePanel
                       key={selectedEntry.sid}
+                      docked
                       tag={selectedEntry.tag}
                       computed={selComputed}
                       textRun={selectionCount === 1 ? selText.run : null}
@@ -2136,10 +3257,11 @@ export default function App() {
                       }}
                       pending={pendingCount > 0}
                       onRevert={revertStyles}
-                      onClose={() => setPanelDismissedSid(selectedEntry.sid)}
+                      onClose={() => setDeckDockOpen(false)}
                     />
-                  )}
-              </div>
+                  ) : undefined}
+                </StyleDock>
+              )}
             </div>
             <div className="pane pane-source">
               <SourceEditor
@@ -2149,7 +3271,9 @@ export default function App() {
                 onChange={onEditorChange}
                 onCursor={onCursor}
                 onBeforeReplace={flushPending}
-                onRedact={onRedactSelection}
+                onFindActivate={onFindActivate}
+                visible={canvasMode !== 'present' && view !== 'preview'}
+                onRedact={aiOn ? onRedactSelection : undefined}
               />
             </div>
           </div>
@@ -2158,8 +3282,16 @@ export default function App() {
             <div className="status-left">
               {notice ? (
                 <span className="status-item status-notice">{notice}</span>
+              ) : !path ? (
+                <span className="status-item status-hint">{t('previewNeedsSave')}</span>
               ) : (
-                !path && <span className="status-item status-hint">{t('previewNeedsSave')}</span>
+                // the crumbs row that carries this hint is not shown over the preview alone
+                view === 'preview' &&
+                canvasMode === 'edit' && (
+                  <span className="status-item status-hint">
+                    {t('inspectHint', { alt: ALT_KEY })}
+                  </span>
+                )
               )}
             </div>
             <div className="status-right">
@@ -2175,6 +3307,22 @@ export default function App() {
               {pageSetup && paperReport && (
                 <span className="status-item">{t('pageCount', { n: paperReport.pages })}</span>
               )}
+              <button
+                type="button"
+                className="status-item"
+                aria-pressed={tweaksOpen}
+                onClick={() => (tweaksOpen ? setTweaksOpen(false) : openTweaks())}
+              >
+                {tweaksText(lang, 'title')}
+              </button>
+              <button
+                type="button"
+                className="status-item"
+                aria-pressed={timelineOpen}
+                onClick={() => setTimelineOpen((v) => !v)}
+              >
+                {versionTimelineText(lang, 'title')}
+              </button>
               <Dropdown
                 className="device-dd"
                 value={device}
@@ -2200,7 +3348,10 @@ export default function App() {
                 step={ZOOM_STEP}
                 value={Math.round(zoom)}
                 aria-label={t('zoom')}
-                onChange={(event) => setZoom(Number(event.target.value))}
+                onChange={(event) => {
+                  anchorZoomAtStageCenter()
+                  setZoom(Number(event.target.value))
+                }}
               />
               <button
                 type="button"
@@ -2215,8 +3366,35 @@ export default function App() {
             </div>
           </footer>
         </div>
+        {tweaksOpen && (
+          <HtmlTweaksPanel
+            lang={lang}
+            value={tweaksState}
+            onChange={applyTweaksState}
+            onReset={resetTweaks}
+            onClose={() => setTweaksOpen(false)}
+          />
+        )}
+        <VersionTimelineDrawer
+          open={timelineOpen}
+          lang={lang}
+          entries={timelineEntries}
+          onSaveCheckpoint={async (label) => {
+            await htmlTimelineAdapter.record('checkpoint', { label })
+            refreshTimeline()
+          }}
+          onRestore={async (entry) => {
+            await htmlTimelineAdapter.restore(entry.id)
+            refreshTimeline()
+          }}
+          onDelete={async (entry) => {
+            await htmlTimelineAdapter.deleteEntry(entry.id)
+            refreshTimeline()
+          }}
+          onClose={() => setTimelineOpen(false)}
+        />
       </div>
-      {askTarget && askMode && canvasMode !== 'present' && (
+      {aiOn && askTarget && askMode && canvasMode !== 'present' && (
         <AiAskPopover
           key={askMode.kind === 'edit' ? askMode.qid : 'new'}
           target={askTarget}
@@ -2259,6 +3437,19 @@ export default function App() {
           image={pictureDialog.image}
           onApply={(png) => void applyPictureBytes(pictureDialog.sid, pictureDialog.src, png)}
           onCancel={() => setPictureDialog(null)}
+        />
+      )}
+      {printDialogOpen && (
+        <HtmlPrintDialog
+          api={window.htmlApi}
+          documentText={printDocumentText}
+          cursorProbe={printCursorProbe}
+          fallbackPage={device === 'paper' ? paperPage + 1 : undefined}
+          suggestedName={printSuggestedName}
+          initialDestination={printDialogState?.initialDestination}
+          onPlainPrint={() => void runPrint()}
+          onClose={closePrintDialog}
+          onNotice={setNotice}
         />
       )}
     </div>

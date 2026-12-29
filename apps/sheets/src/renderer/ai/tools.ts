@@ -3,6 +3,7 @@ import type { AgentToolCall, AgentToolDef } from '@genoffice/agent-core'
 import {
   copyTargetBounds,
   describeOperationErrors,
+  MAX_RANGE_OP_CELLS,
   workbookOperationSchema,
   type WorkbookOperation,
 } from '@genoffice/xlsx-gateway/domain/workbook-dsl'
@@ -20,8 +21,19 @@ import type {
   ChangePlan,
 } from '@genoffice/xlsx-gateway/domain/workbook.types'
 import { t } from '../i18n/locale'
+import {
+  formatInteractiveBindingsContext,
+  parseTargetCellRef,
+  type InteractiveBindings,
+} from '../interactive-bindings'
 import { formatRangeAggregate, type RangeAggregate } from './aggregate'
 import { guideCatalogSummary, loadGuides } from './guides'
+import {
+  confirmNonEmptySheetDeletes,
+  findNonEmptyDeleteTargets,
+  type NonEmptySheetDeleteTarget,
+  type SheetDeleteInspection,
+} from './sheet-delete-guard'
 
 /**
  * The workbook DSL as an AgentSkill tool set: read-only context/reader tools
@@ -74,6 +86,8 @@ export interface ActiveSheetInfo {
    * stream in per viewport, and the live formula engine never sees the whole
    * data (formula writes over the file's sheets are gated) */
   readonly streaming?: boolean | undefined
+  /** lazy mode only: how many cells one range-level op may cover here */
+  readonly rangeOpCells?: number | undefined
   readonly sheetId: string
   readonly sheetName: string
   /** demo mode only: current revision, needed for the CAS-checked plan() call */
@@ -96,6 +110,8 @@ export interface ActiveSheetInfo {
   readonly merges?: readonly string[] | undefined
   /** charts in the workbook (imported files only) */
   readonly charts?: readonly ChartRef[] | undefined
+  /** active interactive dashboard bindings parsed from `_ieum_*` defined names */
+  readonly interactiveBindings?: InteractiveBindings | undefined
 }
 
 export interface FindCellsOptions {
@@ -200,10 +216,65 @@ export type CreateDocumentToolOutcome =
     }
   | { ok: false; error: string }
 
+export interface BindChartFilterRequest {
+  readonly chartPath: string
+  readonly targetCell: string
+  readonly targetSheetId?: string | undefined
+  readonly allValue?: string | undefined
+}
+
+export type BindChartFilterOutcome =
+  | {
+      readonly ok: true
+      readonly bindingName: string
+      readonly target: string
+      readonly allValue: string
+    }
+  | { readonly ok: false; readonly error: string }
+
+export type UnbindChartFilterOutcome =
+  | { readonly ok: true; readonly bindingName?: string | undefined }
+  | { readonly ok: false; readonly error: string }
+
+export type AddSlicerRequest =
+  | {
+      readonly kind: 'cell'
+      readonly title?: string | undefined
+      readonly targetCell: string
+      readonly targetSheetId?: string | undefined
+      readonly optionsRange?: string | undefined
+      readonly allValue?: string | undefined
+    }
+  | {
+      readonly kind: 'pivot'
+      readonly title?: string | undefined
+      readonly pivotPath: string
+      readonly fieldName: string
+    }
+
+export type AddSlicerOutcome =
+  | {
+      readonly ok: true
+      readonly slicerId: string
+      readonly bindingName?: string | undefined
+      readonly title: string
+    }
+  | { readonly ok: false; readonly error: string }
+
+export type RemoveSlicerOutcome =
+  | { readonly ok: true; readonly slicerId: string; readonly title?: string | undefined }
+  | { readonly ok: false; readonly error: string }
+
 export interface SheetsSkillDeps {
   getActiveSheetInfo(): ActiveSheetInfo
   /** Ensure a lazy workbook range is present in Univer before reading it. */
   ensureRangeLoaded?(range: RangeBounds, sheetId?: string): boolean | Promise<boolean>
+  /**
+   * Waits for the formulas the app is calculating, no longer than `patience`
+   * milliseconds; false: some are still without a result. Undefined when there
+   * is nothing to wait for.
+   */
+  awaitResults?(patience: number, signal?: AbortSignal): Promise<boolean> | undefined
   /** cell values/formulas; reads the active sheet unless sheetId targets another */
   readCells(
     addresses: readonly string[],
@@ -253,6 +324,27 @@ export interface SheetsSkillDeps {
    * worksheet; docx/pdf/md from content) into the default save folder and
    * open it in a new tab (ai/create-document.ts). */
   createDocument?(request: CreateDocumentToolRequest): Promise<CreateDocumentToolOutcome>
+  /** Inspect a sheet's content counts before confirming a `delete_sheet` operation. */
+  inspectSheetForDelete?(sheetId: string): SheetDeleteInspection | null
+  /** Ask the user to confirm deleting non-empty sheet(s) before applying a batch. */
+  confirmSheetDelete?(
+    targets: readonly NonEmptySheetDeleteTarget[],
+    signal?: AbortSignal,
+  ): Promise<boolean>
+  /** Read current interactive dashboard bindings (`_ieum_*` defined names) for context. */
+  getInteractiveBindings?(): InteractiveBindings
+  /** Bind a chart's bar/slice/point clicks to write the clicked category into a filter cell. */
+  bindChartFilter?(
+    request: BindChartFilterRequest,
+  ): BindChartFilterOutcome | Promise<BindChartFilterOutcome>
+  /** Remove the click-filter binding from a chart. */
+  unbindChartFilter?(
+    chartPath: string,
+  ): UnbindChartFilterOutcome | Promise<UnbindChartFilterOutcome>
+  /** Insert a floating cell-filter or pivot-field slicer and persist its binding. */
+  addSlicer?(request: AddSlicerRequest): AddSlicerOutcome | Promise<AddSlicerOutcome>
+  /** Remove an existing slicer by id or binding name. */
+  removeSlicer?(slicerId: string): RemoveSlicerOutcome | Promise<RemoveSlicerOutcome>
 }
 
 const MAX_READ_ADDRESSES = 100
@@ -265,6 +357,22 @@ const DEFAULT_AGGREGATE_TOP_VALUES = 10
 const MAX_READBACK_FORMULAS = 10
 /** Read-back after write: wait time (ms) for Univer's async formula recalc */
 const FORMULA_RECALC_DELAY_MS = 300
+/** How long a tool waits for a long calculation before it goes on without its results */
+const RESULTS_PATIENCE_MS = 60_000
+/** Tools whose answer, or whose edit, depends on what formulas come to */
+const TAKES_RESULTS = new Set([
+  'read_range',
+  'aggregate_range',
+  'read_cells',
+  'find_cells',
+  'trace_precedents',
+  'trace_dependents',
+  'propose_operations',
+  'create_document',
+])
+const STILL_CALCULATING =
+  '\nNote: formulas of this workbook are still being calculated, so some cells have no result ' +
+  'yet or show the one from before the last edit. Do not report their values as final: read them again.'
 const MAX_READ_FORMAT_CELLS = 200
 const MAX_FIND_RESULTS = 200
 const DEFAULT_FIND_RESULTS = 50
@@ -511,7 +619,7 @@ export const WORKBOOK_TOOLS: AgentToolDef[] = [
       'data(set_hyperlink/set_filter/clear_filter/set_filter_criteria/add_conditional_format/' +
       'clear_conditional_formats/set_data_validation/set_note/add_defined_name/delete_defined_name). ' +
       'Limits: structural operations (row/column insert-delete, sheet add/delete/duplicate/move/hide) cannot share a batch with other classes; at most 2000 expanded cell changes — ' +
-      'except the range-level bulk ops fill_range / copy_range / convert_to_values / clear_range / find_replace / sort_range / format_range, which handle up to 200,000 cells in one op ' +
+      'except the range-level bulk ops fill_range / copy_range / convert_to_values / clear_range / find_replace / sort_range / format_range, which handle up to 200,000 cells in one op, or as many as get_workbook_context says ' +
       '(use fill_range to fill a formula or pattern down a whole column instead of huge set_range batches, ' +
       'copy_range to duplicate a large block once, convert_to_values to freeze formulas into their computed values); ' +
       'sheetId must be an id returned by get_workbook_context.',
@@ -563,6 +671,109 @@ export const WORKBOOK_TOOLS: AgentToolDef[] = [
       required: [],
     },
   },
+  {
+    name: 'bind_chart_filter',
+    description:
+      'Bind a chart (column/bar/pie/doughnut/line/area/combo) so clicking a bar, slice, or data point writes that category to a filter cell; clicking the active category again resets the cell to allValue. Persists in the workbook via an internal defined name.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        chartPath: {
+          type: 'string',
+          description: 'Chart path or visual id from get_workbook_context',
+        },
+        targetCell: {
+          type: 'string',
+          description: 'Single target filter cell address, e.g. "B2" or "Dashboard!$B$2"',
+        },
+        targetSheetId: {
+          type: 'string',
+          description:
+            'Target sheet id when targetCell is unqualified (defaults to the active sheet)',
+        },
+        allValue: {
+          type: 'string',
+          description: 'Value written when toggling/clearing the filter (defaults to "전체")',
+        },
+      },
+      required: ['chartPath', 'targetCell'],
+    },
+  },
+  {
+    name: 'unbind_chart_filter',
+    description: 'Remove the click-filter binding from a chart.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        chartPath: {
+          type: 'string',
+          description: 'Chart path or visual id from get_workbook_context',
+        },
+      },
+      required: ['chartPath'],
+    },
+  },
+  {
+    name: 'add_slicer',
+    description:
+      'Insert a floating slicer panel into the worksheet overlay and persist it via an internal defined name. Use kind="cell" to bind a dropdown filter cell (works with formula-driven dashboards) or kind="pivot" to bind a PivotTable dimension field.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        kind: {
+          type: 'string',
+          enum: ['cell', 'pivot'],
+          description: 'Slicer mode: "cell" for a filter cell, "pivot" for a PivotTable field',
+        },
+        title: {
+          type: 'string',
+          description: 'Optional slicer header title',
+        },
+        targetCell: {
+          type: 'string',
+          description: 'kind="cell": target filter cell address, e.g. "B2" or "Dashboard!$B$2"',
+        },
+        targetSheetId: {
+          type: 'string',
+          description: 'kind="cell": target sheet id when targetCell is unqualified',
+        },
+        optionsRange: {
+          type: 'string',
+          description:
+            'kind="cell": optional range or comma-separated list of options (overrides data validation list)',
+        },
+        allValue: {
+          type: 'string',
+          description: 'kind="cell": clear/all value (defaults to "전체")',
+        },
+        pivotPath: {
+          type: 'string',
+          description: 'kind="pivot": PivotTable part path (e.g. "xl/pivotTables/pivotTable1.xml")',
+        },
+        fieldName: {
+          type: 'string',
+          description: 'kind="pivot": PivotTable dimension field name to slice',
+        },
+      },
+      required: ['kind'],
+    },
+  },
+  {
+    name: 'remove_slicer',
+    description:
+      'Remove an existing cell or pivot slicer from the worksheet overlay and delete its persisted binding.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        slicerId: {
+          type: 'string',
+          description:
+            'Slicer id or defined-name binding (e.g. "cell-slicer-region" or "_ieum_cs_region")',
+        },
+      },
+      required: ['slicerId'],
+    },
+  },
 ]
 
 export interface ToolExecution {
@@ -570,7 +781,24 @@ export interface ToolExecution {
   isError?: boolean
   /** true when propose_operations auto-applied a batch of changes */
   mutated: boolean
+  /** false for formatting-only mutations so repeated styling does not reset stall detection */
+  substantive?: boolean
+  /** true when the UI should hide this tool call from its normal step timeline */
+  hiddenFromSteps?: boolean
   summary: string
+}
+
+const FORMATTING_ONLY_OPS: ReadonlySet<WorkbookOperation['op']> = new Set([
+  'format_range',
+  'set_col_width',
+  'set_row_height',
+  'set_freeze',
+  'set_page_setup',
+])
+
+/** True when a batch only polishes appearance/layout without changing data, formulas, structure, or charts. */
+export function isFormattingOnlyBatch(operations: readonly WorkbookOperation[]): boolean {
+  return operations.length > 0 && operations.every((op) => FORMATTING_ONLY_OPS.has(op.op))
 }
 
 const fail = (summary: string, output: string): ToolExecution => ({
@@ -676,6 +904,12 @@ export function buildWorkbookContext(deps: SheetsSkillDeps): string {
           'Sheets added this session are fully live and exempt from all of this.'
         : 'Mode: imported real xlsx file (some regions may still be streaming in)',
   ]
+  if (info.rangeOpCells !== undefined && info.rangeOpCells > MAX_RANGE_OP_CELLS) {
+    lines.push(
+      `Range-level ops may cover up to ${info.rangeOpCells.toLocaleString('en-US')} cells each here: ` +
+        'fill, copy, sort, format, replace or clear whole columns in one op.',
+    )
+  }
   if (active?.rows && active.columns) {
     lines.push(
       `Active sheet data area: A1:${columnLabel(active.columns - 1)}${active.rows}` +
@@ -725,6 +959,11 @@ export function buildWorkbookContext(deps: SheetsSkillDeps): string {
         `- ${chart.path} | title: ${chart.title || '(none)'} | type: ${chart.types} | sheetId: ${chart.sheetId}`,
       )
     }
+  }
+  const bindings = deps.getInteractiveBindings?.() ?? info.interactiveBindings
+  if (bindings) {
+    const bindingsBlock = formatInteractiveBindingsContext(bindings)
+    if (bindingsBlock) lines.push(bindingsBlock)
   }
   if (info.knownAddresses.length > 0) {
     lines.push(
@@ -812,6 +1051,54 @@ function formatPlanSummary(plan: ChangePlan): string {
   return parts.join(' | ') || '(no changes)'
 }
 
+/** More rows than this are a bulk change, where the model did not pick each row itself. */
+const MAX_ECHOED_ROWS = 12
+const MAX_ECHOED_COLUMNS = 12
+
+/**
+ * The rows a small batch of cell writes landed in, with what else stands in them. A model
+ * asked to change one person's cell can take the number in a numbering column for the sheet
+ * row and write one row off; the other cells of the row show whose row it was.
+ */
+function changedRowsNote(
+  deps: SheetsSkillDeps,
+  plan: ChangePlan,
+  operations: readonly WorkbookOperation[],
+): string {
+  // the app found these rows or moved them: there is no pick of the model's to check
+  if (operations.some((op) => op.op === 'sort_range' || op.op === 'find_replace')) return ''
+  const rows = new Map<string, { sheetId: string; row: number; changed: Set<string> }>()
+  for (const change of plan.cellChanges) {
+    const row = parseRange(change.address).startRow
+    const key = `${change.sheetId}\n${row}`
+    const entry = rows.get(key) ?? { sheetId: change.sheetId, row, changed: new Set<string>() }
+    entry.changed.add(change.address)
+    rows.set(key, entry)
+    if (rows.size > MAX_ECHOED_ROWS) return ''
+  }
+  const sheets = deps.getActiveSheetInfo().sheets
+  const severalSheets = new Set([...rows.values()].map((entry) => entry.sheetId)).size > 1
+  const lines: string[] = []
+  for (const { sheetId, row, changed } of rows.values()) {
+    const sheet = sheets.find((candidate) => candidate.id === sheetId)
+    const columns = Math.min(sheet?.columns ?? MAX_ECHOED_COLUMNS, MAX_ECHOED_COLUMNS)
+    const addresses = Array.from({ length: columns }, (_, column) => formatAddress(row, column))
+    const cells = deps.readCells(addresses, sheetId)
+    const filled = addresses.filter((address) => {
+      const cell = cells[address]
+      return cell !== undefined && cell.value !== null && cell.value !== ''
+    })
+    // nothing beside the written cells: the row says no more than the plan did
+    if (!filled.some((address) => !changed.has(address))) continue
+    const text = filled.map((address) => `${address}=${formatCellScalar(cells[address]!)}`)
+    lines.push(
+      `${severalSheets ? `${sheet?.name ?? sheetId}!` : ''}row ${row + 1}: ${text.join(', ')}`,
+    )
+  }
+  if (lines.length === 0) return ''
+  return `\nChanged rows now read: ${lines.join(' | ')}. Check that each is a row the user meant; if one is not, put its old value back and change the right row before replying.`
+}
+
 /**
  * Fill `path` on an `add_image` op that names a chat attachment. The model gives the exact
  * attachment name; the panel's list is the only place a name becomes a path. Runs before
@@ -849,6 +1136,22 @@ export function resolveAttachmentImageOps(
 export function executeWorkbookTool(
   call: AgentToolCall,
   deps: SheetsSkillDeps,
+  signal?: AbortSignal,
+): ToolExecution | Promise<ToolExecution> {
+  const results = TAKES_RESULTS.has(call.name)
+    ? deps.awaitResults?.(RESULTS_PATIENCE_MS, signal)
+    : undefined
+  if (!results) return runWorkbookTool(call, deps, signal)
+  return results.then(async (complete) => {
+    const done = await runWorkbookTool(call, deps, signal)
+    return complete ? done : { ...done, output: done.output + STILL_CALCULATING }
+  })
+}
+
+function runWorkbookTool(
+  call: AgentToolCall,
+  deps: SheetsSkillDeps,
+  signal?: AbortSignal,
 ): ToolExecution | Promise<ToolExecution> {
   switch (call.name) {
     case 'get_workbook_context':
@@ -868,12 +1171,7 @@ export function executeWorkbookTool(
       } catch {
         return fail(t('aiToolReadRange'), `Cannot parse range: ${raw}`)
       }
-      if (rangeCellCount(bounds) > MAX_READ_RANGE_CELLS) {
-        return fail(
-          t('aiToolReadRange'),
-          `The range contains more than ${MAX_READ_RANGE_CELLS} cells; read it in multiple calls`,
-        )
-      }
+      const requested = bounds
       const info = deps.getActiveSheetInfo()
       const parsedSheet = parseReadSheetId(call.input, info, t('aiToolReadRange'))
       if ('fail' in parsedSheet) return parsedSheet.fail
@@ -883,19 +1181,34 @@ export function executeWorkbookTool(
         if (target.rows === 0 || target.columns === 0) {
           return fail(t('aiToolReadRange'), 'The worksheet has no data (empty extent).')
         }
-        if (bounds.endRow >= target.rows || bounds.endColumn >= target.columns) {
+        if (bounds.startRow >= target.rows || bounds.startColumn >= target.columns) {
           return fail(
             t('aiToolReadRange'),
             `The requested range is outside the worksheet data extent A1:${columnLabel(target.columns - 1)}${target.rows}.`,
           )
         }
+        // A range that starts in the data and runs past it is read up to where the
+        // data ends: refusing it only cost another call for the same cells.
+        bounds = {
+          ...bounds,
+          endRow: Math.min(bounds.endRow, target.rows - 1),
+          endColumn: Math.min(bounds.endColumn, target.columns - 1),
+        }
       }
+      if (rangeCellCount(bounds) > MAX_READ_RANGE_CELLS) {
+        return fail(
+          t('aiToolReadRange'),
+          `The range contains more than ${MAX_READ_RANGE_CELLS} cells; read it in multiple calls`,
+        )
+      }
+      const requestedRange = raw.trim().toUpperCase()
+      const readRange = `${formatAddress(bounds.startRow, bounds.startColumn)}:${formatAddress(bounds.endRow, bounds.endColumn)}`
+      const cut = bounds.endRow < requested.endRow || bounds.endColumn < requested.endColumn
       const executeRead = (): ToolExecution => {
-        const normalizedRange = `${formatAddress(bounds.startRow, bounds.startColumn)}:${formatAddress(bounds.endRow, bounds.endColumn)}`
         const metadata =
           target?.rows && target.columns
-            ? `Read metadata: requested range ${normalizedRange}; authoritative worksheet data extent A1:${columnLabel(target.columns - 1)}${target.rows} (${target.rows} worksheet rows including any header). Do not infer total rows or records from the requested range.`
-            : `Read metadata: requested range ${normalizedRange}; worksheet data extent is unknown. Do not infer total rows or records from the requested range.`
+            ? `Read metadata: requested range ${cut ? `${requestedRange}, read up to the end of the data as ${readRange}` : readRange}; authoritative worksheet data extent A1:${columnLabel(target.columns - 1)}${target.rows} (${target.rows} worksheet rows including any header). Do not infer total rows or records from the requested range.`
+            : `Read metadata: requested range ${readRange}; worksheet data extent is unknown. Do not infer total rows or records from the requested range.`
         const addresses: string[] = []
         for (let row = bounds.startRow; row <= bounds.endRow; row += 1) {
           for (let column = bounds.startColumn; column <= bounds.endColumn; column += 1) {
@@ -927,7 +1240,7 @@ export function executeWorkbookTool(
         return {
           output: rows.join('\n'),
           mutated: false,
-          summary: t('aiToolReadRangeOf', { range: raw.trim().toUpperCase() }),
+          summary: t('aiToolReadRangeOf', { range: cut ? readRange : requestedRange }),
         }
       }
       const loading = deps.ensureRangeLoaded?.(bounds, sheetId)
@@ -1002,7 +1315,8 @@ export function executeWorkbookTool(
       return {
         output: outcome.content,
         mutated: false,
-        summary: t('aiToolLoadGuideOf', { names: raw.join(', ') }),
+        // the guides' names are the model's own words, not the person's
+        summary: t('aiToolLoadGuide'),
       }
     }
 
@@ -1176,8 +1490,8 @@ export function executeWorkbookTool(
         const header =
           result.matches.length === 0
             ? result.truncated
-              ? 'No matching cells found in the scanned region, but the search stopped at the scan budget before covering the whole workbook — do NOT conclude there are no matches; narrow the query or scope with sheetId and retry.'
-              : 'No matching cells found.'
+              ? 'No matching cells found in the scanned region, but the search stopped at the scan budget before covering the whole workbook — do NOT conclude there are no matches; narrow the query or scope with sheetId and retry. Do NOT fabricate placeholder or assumed data — check other sheets with get_workbook_context or ask the user via ask_questions.'
+              : 'No matching cells found. Do NOT fabricate placeholder or assumed data — check other sheets with get_workbook_context or ask the user via ask_questions.'
             : `${result.matches.length} matching cell(s)` +
               (result.truncated
                 ? ' (search stopped at the cap — more may exist; narrow the query or scope with sheetId):'
@@ -1329,102 +1643,132 @@ export function executeWorkbookTool(
         )
       }
       const operations: WorkbookOperation[] = parsedOps.data
-      const outcome = deps.proposeOperations(operations, summaryInput.trim())
-      if (!outcome.ok) {
-        return fail(
-          t('aiToolPropose'),
-          `Rejected — none of the ${operations.length} operation(s) were applied (a batch is all-or-nothing): ${outcome.error}`,
-        )
-      }
       const summary = summaryInput.trim()
-      const finish = (
-        appliedNotices: readonly string[] = [],
-      ): ToolExecution | Promise<ToolExecution> => {
-        const notes = [...outcome.plan.warnings, ...appliedNotices]
-        const warnings = notes.length > 0 ? `\nNote: ${notes.join('; ')}` : ''
-        const opCount =
-          outcome.plan.cellChanges.length +
-          outcome.plan.formatChanges.length +
-          outcome.plan.sheetRenames.length +
-          outcome.plan.structuralChanges.length
-        const base = `Auto-applied ${opCount} change(s) (undo via the side panel [Undo] button or ⌘Z): ${formatPlanSummary(outcome.plan)}${warnings}`
-        // Read-back after write (write → verify): formula cells fetch their
-        // computed values after the async recalc, so the AI sees real results and
-        // errors like #REF!/#DIV/0! instead of just what it wrote.
-        const formulaCells: { sheetId: string; address: string }[] = outcome.plan.cellChanges
-          .filter((c) => c.after.formula)
-          .map((c) => ({ sheetId: c.sheetId, address: c.address }))
-        // fill_range / copy_range apply as range-level bulk writes (no
-        // per-cell plan entries), so read back each target's corners to
-        // confirm the write actually landed and its shifted formulas compute.
-        for (const op of operations) {
-          if (op.op !== 'fill_range' && op.op !== 'copy_range') continue
-          const bounds = op.op === 'fill_range' ? parseRange(op.target) : copyTargetBounds(op)
-          const first = formatAddress(bounds.startRow, bounds.startColumn)
-          formulaCells.push({ sheetId: op.sheetId, address: first })
-          // A filtered copy's real extent is smaller than the worst-case
-          // bounds (and it writes no formulas) — read back only the anchor.
-          if (op.op === 'copy_range' && op.filterColumn !== undefined) continue
-          const last = formatAddress(bounds.endRow, bounds.endColumn)
-          if (last !== first) formulaCells.push({ sheetId: op.sheetId, address: last })
-        }
-        if (formulaCells.length === 0) {
-          return { output: base, mutated: true, summary }
-        }
-        return (async (): Promise<ToolExecution> => {
-          await new Promise((resolve) => setTimeout(resolve, FORMULA_RECALC_DELAY_MS))
-          const shown = formulaCells.slice(0, MAX_READBACK_FORMULAS)
-          // Cells are read per target sheet (operations may span sheets);
-          // addresses are prefixed with the sheet name only when they do.
-          const bySheet = new Map<string, string[]>()
-          for (const cell of shown) {
-            bySheet.set(cell.sheetId, [...(bySheet.get(cell.sheetId) ?? []), cell.address])
-          }
-          const sheetNames = new Map(
-            deps.getActiveSheetInfo().sheets.map((sheet) => [sheet.id, sheet.name]),
+      const substantive = !isFormattingOnlyBatch(operations)
+      const applyBatch = (): ToolExecution | Promise<ToolExecution> => {
+        const outcome = deps.proposeOperations(operations, summary)
+        if (!outcome.ok) {
+          return fail(
+            t('aiToolPropose'),
+            `Rejected — none of the ${operations.length} operation(s) were applied (a batch is all-or-nothing): ${outcome.error}`,
           )
-          const lines: string[] = []
-          for (const [cellSheetId, addresses] of bySheet) {
-            const cells = deps.readCells(addresses, cellSheetId)
-            const prefix = bySheet.size > 1 ? `${sheetNames.get(cellSheetId) ?? cellSheetId}!` : ''
-            for (const addr of addresses) {
-              const v = cells[addr]?.value
-              lines.push(
-                `${prefix}${addr} = ${v === null || v === undefined ? '(still computing; verify with read_cells)' : String(v)}`,
-              )
+        }
+        const finish = (
+          appliedNotices: readonly string[] = [],
+        ): ToolExecution | Promise<ToolExecution> => {
+          const notes = [...outcome.plan.warnings, ...appliedNotices]
+          const warnings = notes.length > 0 ? `\nNote: ${notes.join('; ')}` : ''
+          const opCount =
+            outcome.plan.cellChanges.length +
+            outcome.plan.formatChanges.length +
+            outcome.plan.sheetRenames.length +
+            outcome.plan.structuralChanges.length
+          const base = `Auto-applied ${opCount} change(s) (undo via the side panel [Undo] button or ⌘Z): ${formatPlanSummary(outcome.plan)}${warnings}${changedRowsNote(deps, outcome.plan, operations)}`
+          // Read-back after write (write → verify): formula cells fetch their
+          // computed values after the async recalc, so the AI sees real results and
+          // errors like #REF!/#DIV/0! instead of just what it wrote.
+          const formulaCells: { sheetId: string; address: string }[] = outcome.plan.cellChanges
+            .filter((c) => c.after.formula)
+            .map((c) => ({ sheetId: c.sheetId, address: c.address }))
+          // fill_range / copy_range apply as range-level bulk writes (no
+          // per-cell plan entries), so read back each target's corners to
+          // confirm the write actually landed and its shifted formulas compute.
+          for (const op of operations) {
+            if (op.op !== 'fill_range' && op.op !== 'copy_range') continue
+            const bounds = op.op === 'fill_range' ? parseRange(op.target) : copyTargetBounds(op)
+            const first = formatAddress(bounds.startRow, bounds.startColumn)
+            formulaCells.push({ sheetId: op.sheetId, address: first })
+            // A filtered copy's real extent is smaller than the worst-case
+            // bounds (and it writes no formulas) — read back only the anchor.
+            if (op.op === 'copy_range' && op.filterColumn !== undefined) continue
+            const last = formatAddress(bounds.endRow, bounds.endColumn)
+            if (last !== first) formulaCells.push({ sheetId: op.sheetId, address: last })
+          }
+          if (formulaCells.length === 0) {
+            return { output: base, mutated: true, substantive, summary }
+          }
+          return (async (): Promise<ToolExecution> => {
+            await new Promise((resolve) => setTimeout(resolve, FORMULA_RECALC_DELAY_MS))
+            const complete = (await deps.awaitResults?.(RESULTS_PATIENCE_MS, signal)) ?? true
+            const shown = formulaCells.slice(0, MAX_READBACK_FORMULAS)
+            // Cells are read per target sheet (operations may span sheets);
+            // addresses are prefixed with the sheet name only when they do.
+            const bySheet = new Map<string, string[]>()
+            for (const cell of shown) {
+              bySheet.set(cell.sheetId, [...(bySheet.get(cell.sheetId) ?? []), cell.address])
             }
-          }
-          const rest = formulaCells.length - shown.length
-          const hasError = lines.some((l) =>
-            /#(REF!|DIV\/0!|VALUE!|NAME\?|N\/A|NUM!|NULL!)/.test(l),
+            const sheetNames = new Map(
+              deps.getActiveSheetInfo().sheets.map((sheet) => [sheet.id, sheet.name]),
+            )
+            const lines: string[] = []
+            for (const [cellSheetId, addresses] of bySheet) {
+              const cells = deps.readCells(addresses, cellSheetId)
+              const prefix =
+                bySheet.size > 1 ? `${sheetNames.get(cellSheetId) ?? cellSheetId}!` : ''
+              for (const addr of addresses) {
+                const v = cells[addr]?.value
+                lines.push(
+                  `${prefix}${addr} = ${v === null || v === undefined ? '(still computing; verify with read_cells)' : String(v)}`,
+                )
+              }
+            }
+            const rest = formulaCells.length - shown.length
+            const hasError = lines.some((l) =>
+              /#(REF!|DIV\/0!|VALUE!|NAME\?|N\/A|NUM!|NULL!)/.test(l),
+            )
+            return {
+              output:
+                `${base}\nFormula results: ${lines.join('; ')}${rest > 0 ? `; …${rest} more formula cells` : ''}` +
+                (hasError
+                  ? '\n⚠️ Formula error values present — check references/divisors and fix them.'
+                  : '') +
+                (complete ? '' : STILL_CALCULATING),
+              mutated: true,
+              substantive,
+              summary,
+            }
+          })()
+        }
+        if (!outcome.applied) return finish()
+        return outcome.applied.then((applied) => {
+          if (applied.ok) return finish(applied.notices)
+          const reason = applied.reason ?? 'unknown reason'
+          return fail(
+            t('aiToolPropose'),
+            applied.partiallyApplied
+              ? `Apply failed MID-BATCH — operations before the failing one were already committed: ${reason}. ` +
+                  'Read the affected ranges to see the current state before continuing; ' +
+                  (applied.undoDropped
+                    ? 'the committed part is too large for the undo history — ⌘Z will NOT revert it.'
+                    : 'the whole partial batch is one undo step (⌘Z / [Undo]).')
+              : `Apply failed — the workbook is UNCHANGED: ${reason}. ` +
+                  'Do not tell the user the changes were made; adjust the operations and retry, or explain the failure.',
           )
-          return {
-            output:
-              `${base}\nFormula results: ${lines.join('; ')}${rest > 0 ? `; …${rest} more formula cells` : ''}` +
-              (hasError
-                ? '\n⚠️ Formula error values present — check references/divisors and fix them.'
-                : ''),
-            mutated: true,
-            summary,
-          }
-        })()
+        })
       }
-      if (!outcome.applied) return finish()
-      return outcome.applied.then((applied) => {
-        if (applied.ok) return finish(applied.notices)
-        const reason = applied.reason ?? 'unknown reason'
-        return fail(
-          t('aiToolPropose'),
-          applied.partiallyApplied
-            ? `Apply failed MID-BATCH — operations before the failing one were already committed: ${reason}. ` +
-                'Read the affected ranges to see the current state before continuing; ' +
-                (applied.undoDropped
-                  ? 'the committed part is too large for the undo history — ⌘Z will NOT revert it.'
-                  : 'the whole partial batch is one undo step (⌘Z / [Undo]).')
-            : `Apply failed — the workbook is UNCHANGED: ${reason}. ` +
-                'Do not tell the user the changes were made; adjust the operations and retry, or explain the failure.',
-        )
-      })
+
+      const deleteTargets =
+        deps.inspectSheetForDelete && deps.confirmSheetDelete
+          ? findNonEmptyDeleteTargets(operations, deps.inspectSheetForDelete)
+          : []
+      if (deleteTargets.length > 0 && deps.confirmSheetDelete) {
+        const askConfirm = deps.confirmSheetDelete
+        return confirmNonEmptySheetDeletes(
+          deleteTargets,
+          (request, abortSignal) => askConfirm(request.targets, abortSignal),
+          signal,
+        ).then((approved) => {
+          if (!approved) {
+            const names = deleteTargets.map((target) => target.sheetName).join(', ')
+            return fail(
+              t('aiToolPropose'),
+              `User declined deleting non-empty sheet '${names}'. Batch rejected; keep the sheet and re-plan without deleting it.`,
+            )
+          }
+          return applyBatch()
+        })
+      }
+      return applyBatch()
     }
 
     case 'create_document': {
@@ -1488,6 +1832,181 @@ export function executeWorkbookTool(
           summary: t('aiToolCreatedDocument', { name: outcome.name }),
         }
       })
+    }
+
+    case 'bind_chart_filter': {
+      const summary = t('aiToolBindChartFilter')
+      const bind = deps.bindChartFilter
+      if (!bind) return fail(summary, 'bind_chart_filter is not available in this context.')
+      const chartPath = typeof call.input.chartPath === 'string' ? call.input.chartPath.trim() : ''
+      if (!chartPath) return fail(summary, 'chartPath must be a non-empty string')
+      const rawCell = call.input.targetCell ?? call.input.filterCell
+      const targetCell = typeof rawCell === 'string' ? rawCell.trim() : ''
+      if (!targetCell) return fail(summary, 'targetCell must be a non-empty string')
+      const isSingleCell =
+        /^\$?[A-Za-z]{1,3}\$?[1-9][0-9]{0,6}$/.test(targetCell) ||
+        parseTargetCellRef(targetCell) !== null
+      if (!isSingleCell) {
+        return fail(
+          summary,
+          `Invalid targetCell "${targetCell}": expected a single cell like "B2" or "Dashboard!$B$2".`,
+        )
+      }
+      const rawSheetId = call.input.targetSheetId ?? call.input.filterSheetId
+      const info = deps.getActiveSheetInfo()
+      let targetSheetId: string | undefined
+      if (rawSheetId !== undefined && rawSheetId !== null) {
+        if (typeof rawSheetId !== 'string' || !rawSheetId.trim()) {
+          return fail(summary, 'targetSheetId must be a non-empty string when given')
+        }
+        targetSheetId = rawSheetId.trim()
+        if (!info.sheets.some((sheet) => sheet.id === targetSheetId)) {
+          return fail(
+            summary,
+            `Unknown targetSheetId: ${targetSheetId} (use an id from get_workbook_context)`,
+          )
+        }
+      }
+      const rawAll = call.input.allValue ?? call.input.clearValue
+      const allValue = typeof rawAll === 'string' && rawAll.trim() ? rawAll.trim() : undefined
+      const finish = (outcome: BindChartFilterOutcome): ToolExecution =>
+        outcome.ok
+          ? {
+              output: `Bound chart "${chartPath}" click filter to ${outcome.target} (clear value: "${outcome.allValue}", defined name: ${outcome.bindingName}).`,
+              mutated: true,
+              substantive: true,
+              summary,
+            }
+          : fail(summary, outcome.error)
+      const result = bind({
+        chartPath,
+        targetCell,
+        ...(targetSheetId !== undefined ? { targetSheetId } : {}),
+        ...(allValue !== undefined ? { allValue } : {}),
+      })
+      return result instanceof Promise ? result.then(finish) : finish(result)
+    }
+
+    case 'unbind_chart_filter': {
+      const summary = t('aiToolUnbindChartFilter')
+      const unbind = deps.unbindChartFilter
+      if (!unbind) return fail(summary, 'unbind_chart_filter is not available in this context.')
+      const chartPath = typeof call.input.chartPath === 'string' ? call.input.chartPath.trim() : ''
+      if (!chartPath) return fail(summary, 'chartPath must be a non-empty string')
+      const finish = (outcome: UnbindChartFilterOutcome): ToolExecution =>
+        outcome.ok
+          ? {
+              output: outcome.bindingName
+                ? `Removed click-filter binding ${outcome.bindingName} from chart "${chartPath}".`
+                : `Removed click-filter binding from chart "${chartPath}".`,
+              mutated: true,
+              substantive: true,
+              summary,
+            }
+          : fail(summary, outcome.error)
+      const result = unbind(chartPath)
+      return result instanceof Promise ? result.then(finish) : finish(result)
+    }
+
+    case 'add_slicer': {
+      const summary = t('aiToolAddSlicer')
+      const add = deps.addSlicer
+      if (!add) return fail(summary, 'add_slicer is not available in this context.')
+      const kind = call.input.kind
+      if (kind !== 'cell' && kind !== 'pivot') {
+        return fail(summary, 'kind must be "cell" or "pivot"')
+      }
+      const title =
+        typeof call.input.title === 'string' && call.input.title.trim()
+          ? call.input.title.trim()
+          : undefined
+      const finish = (outcome: AddSlicerOutcome): ToolExecution =>
+        outcome.ok
+          ? {
+              output: `Added ${kind} slicer "${outcome.title}" (id: ${outcome.slicerId}${outcome.bindingName ? `, defined name: ${outcome.bindingName}` : ''}).`,
+              mutated: true,
+              substantive: true,
+              summary,
+            }
+          : fail(summary, outcome.error)
+      if (kind === 'cell') {
+        const rawCell = call.input.targetCell ?? call.input.filterCell
+        const targetCell = typeof rawCell === 'string' ? rawCell.trim() : ''
+        if (!targetCell) {
+          return fail(summary, 'targetCell is required when kind="cell"')
+        }
+        const isSingleCell =
+          /^\$?[A-Za-z]{1,3}\$?[1-9][0-9]{0,6}$/.test(targetCell) ||
+          parseTargetCellRef(targetCell) !== null
+        if (!isSingleCell) {
+          return fail(
+            summary,
+            `Invalid targetCell "${targetCell}": expected a single cell like "B2" or "Dashboard!$B$2".`,
+          )
+        }
+        const rawSheetId = call.input.targetSheetId ?? call.input.filterSheetId
+        const info = deps.getActiveSheetInfo()
+        let targetSheetId: string | undefined
+        if (rawSheetId !== undefined && rawSheetId !== null) {
+          if (typeof rawSheetId !== 'string' || !rawSheetId.trim()) {
+            return fail(summary, 'targetSheetId must be a non-empty string when given')
+          }
+          targetSheetId = rawSheetId.trim()
+          if (!info.sheets.some((sheet) => sheet.id === targetSheetId)) {
+            return fail(
+              summary,
+              `Unknown targetSheetId: ${targetSheetId} (use an id from get_workbook_context)`,
+            )
+          }
+        }
+        const optionsRange =
+          typeof call.input.optionsRange === 'string' && call.input.optionsRange.trim()
+            ? call.input.optionsRange.trim()
+            : undefined
+        const rawAll = call.input.allValue ?? call.input.clearValue
+        const allValue = typeof rawAll === 'string' && rawAll.trim() ? rawAll.trim() : undefined
+        const result = add({
+          kind: 'cell',
+          ...(title !== undefined ? { title } : {}),
+          targetCell,
+          ...(targetSheetId !== undefined ? { targetSheetId } : {}),
+          ...(optionsRange !== undefined ? { optionsRange } : {}),
+          ...(allValue !== undefined ? { allValue } : {}),
+        })
+        return result instanceof Promise ? result.then(finish) : finish(result)
+      }
+      const pivotPath = typeof call.input.pivotPath === 'string' ? call.input.pivotPath.trim() : ''
+      const fieldName = typeof call.input.fieldName === 'string' ? call.input.fieldName.trim() : ''
+      if (!pivotPath) return fail(summary, 'pivotPath is required when kind="pivot"')
+      if (!fieldName) return fail(summary, 'fieldName is required when kind="pivot"')
+      const result = add({
+        kind: 'pivot',
+        ...(title !== undefined ? { title } : {}),
+        pivotPath,
+        fieldName,
+      })
+      return result instanceof Promise ? result.then(finish) : finish(result)
+    }
+
+    case 'remove_slicer': {
+      const summary = t('aiToolRemoveSlicer')
+      const remove = deps.removeSlicer
+      if (!remove) return fail(summary, 'remove_slicer is not available in this context.')
+      const slicerId = typeof call.input.slicerId === 'string' ? call.input.slicerId.trim() : ''
+      if (!slicerId) return fail(summary, 'slicerId must be a non-empty string')
+      const finish = (outcome: RemoveSlicerOutcome): ToolExecution =>
+        outcome.ok
+          ? {
+              output: outcome.title
+                ? `Removed slicer "${outcome.title}" (${outcome.slicerId}).`
+                : `Removed slicer ${outcome.slicerId}.`,
+              mutated: true,
+              substantive: true,
+              summary,
+            }
+          : fail(summary, outcome.error)
+      const result = remove(slicerId)
+      return result instanceof Promise ? result.then(finish) : finish(result)
     }
 
     default:

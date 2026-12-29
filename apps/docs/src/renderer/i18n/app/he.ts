@@ -1,6 +1,8 @@
 import type { zh } from './zh'
 
 export const he = {
+  appLegacyDocImported:
+    'קובץ ה-.{ext} נפתח כעותק .docx מומר. הקובץ המקורי נשאר כפי שהיה; השמירה כותבת קובץ .docx חדש.',
   appScTitle: 'קיצורי מקלדת',
   appScFilter: 'חיפוש קיצור',
   appScNone: 'לא נמצאו קיצורים מתאימים',
@@ -51,6 +53,7 @@ export const he = {
   appFontsMissing: 'גופני המסמך חסרים: {names} (מוצגים גופנים חלופיים)',
   appVerticalTextNotice: 'המסמך מכיל טקסט אנכי (מוצג אופקית בינתיים; השמירה אינה מושפעת)',
   appNewDocCreated: 'נוצר מסמך ריק. תארו בחלונית ה-AI משמאל מה ליצור.',
+  appNewDocCreatedNoAi: 'נוצר מסמך ריק.',
   appNewFailed: 'יצירת המסמך נכשלה: {error}',
   appSaveFailed: 'השמירה נכשלה: {error}',
   appAutoSavedAt: 'נשמר אוטומטית ({time})',
@@ -90,6 +93,9 @@ export const he = {
   appPrintRangeAll: 'כל העמודים',
   appPrintRangeCurrent: 'עמוד נוכחי',
   appPrintRangeCustom: 'טווח מותאם אישית',
+  appPrintRangeSelection: 'הבחירה',
+  appPrintSelectionPreparing: 'מחלק את הבחירה לעמודים…',
+  appPrintSelectionFailed: 'לא ניתן לחלק את הבחירה לעמודים: {error}',
   appPrintRangeHint: 'לדוגמה: 1,3,5-8',
   appPrintPageCount: '{n} עמודים',
   appPrintNoPages: 'אין עמודים להדפסה',
@@ -225,8 +231,6 @@ export const he = {
   appEncConfirmLabel: 'אימות סיסמה',
   appEncMismatch: 'הסיסמאות אינן תואמות',
   appRecentDocs: 'מסמכים אחרונים',
-  appSplitPaneLabel: 'חלונית מפוצלת (תצוגה מקדימה לקריאה בלבד, גלילה עצמאית)',
-  appRemoveSplit: 'הסרת פיצול',
   appExitReadMode: 'יציאה ממצב קריאה (Esc)',
   appExpandAiPanel: 'הרחבת חלונית עריכת ה-AI',
   appAiRail: 'AI',
@@ -300,6 +304,9 @@ export const he = {
   appRulerRightIndent: 'כניסה ימנית',
   appRulerLeftMargin: 'שוליים שמאליים',
   appRulerRightMargin: 'שוליים ימניים',
+  appRulerTopMargin: 'שוליים עליונים',
+  appRulerBottomMargin: 'שוליים תחתונים',
+  appRulerVertical: 'סרגל אנכי',
   appTabLeft: 'שמאל',
   appTabCenter: 'מרכז',
   appTabRight: 'ימין',
@@ -342,6 +349,9 @@ export const he = {
   appAiBadgeTip: 'משתמש ב-AI',
   appTranslate: 'תרגום',
   appTranslateTo: 'תרגום ל{lang}',
+  appEasyWords: 'הסבר במילים פשוטות',
+  appEasyWordsPrompt:
+    'הסבר את הקטע שנבחר בעברית כך שגם מי שזקוק לטקסט קל יבין אותו (ילדים, קשישים, אנשים שלומדים עברית). השתמש במילים יומיומיות ובמשפטים קצרים, ושמור על כל העובדות, המספרים והתנאים. אל תשנה את המסמך: "{text}"',
   redactMenuLabel: 'הסתרת הבחירה מהמודל',
   redactDialogDesc:
     'המילים נשארות במסמך ובקובץ; המודל רואה רק את הסימון. תן לו שם כדי שיהיה ברור מה הוא מייצג.',
@@ -372,6 +382,7 @@ export const he = {
   appLangHindi: 'הינדית',
   appLangTraditionalChinese: 'סינית מסורתית',
   appLangVietnamese: 'וייטנאמית',
+  appLangTurkish: 'טורקית',
   appWrapTextMenu: 'גלישת טקסט',
   appViewImage: 'הצג תמונה',
   appSaveImageAs: 'שמור תמונה בשם…',
@@ -465,6 +476,11 @@ export const he = {
   appLatexPlaceholder: 'לדוגמה x = \\frac{-b \\pm \\sqrt{b^2-4ac}}{2a}',
   appLatexPreviewHint: 'הקלידו LaTeX לתצוגה מקדימה',
   appPreviewUnavailable: 'לא ניתן ליצור תצוגה מקדימה',
+  appMathTypeConvertNote: 'משוואת MathType — שמירה תמיר אותה למשוואת Word מובנית (OMML).',
+  appMathTypeConvertOnlyNote:
+    'משוואת MathType זו כוללת מבנים שמחוץ לתת-הקבוצה של LaTeX. ניתן להמיר אותה ישירות למשוואת Word מובנית (OMML) תוך שמירה על הפריסה.',
+  appMathTypeConvertAction: 'המר ועדכן',
+  appMathTypeEditHint: 'משוואת MathType (לחיצה כפולה לעריכה או המרה)',
   appInlineEquationToggle: 'משוואה בתוך השורה (מוכנסת במיקום הסמן וזורמת עם הטקסט)',
   appInsertNewEquation: 'π הוספת משוואה חדשה (LaTeX)…',
   appEqCircleArea: 'שטח עיגול',
@@ -572,4 +588,9 @@ export const he = {
   appMergeSourceLoaded: '{name} נטען ({n} רשומות)',
   appMergeWritten: 'נכתבו {n} מסמכים',
   appMergeNothingToWrite: 'אין מה לכתוב',
+  appExportingHwp: 'מייצא מסמך HWP…',
+  appExportedHwp: 'מסמך HWP יוצא: {path}',
+  appExportHwpFailed: 'הייצוא ל-HWP נכשל: {error}',
+  appExportHwpCanceled: 'הייצוא ל-HWP בוטל',
+  appExportHwpReadback: 'לא ניתן היה לכתוב את המסמך הזה במדויק כ-.hwp. נסו לשמור אותו כ-.hwpx.',
 } satisfies Record<keyof typeof zh, string>

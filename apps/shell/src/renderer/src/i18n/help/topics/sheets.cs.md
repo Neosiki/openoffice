@@ -2,6 +2,8 @@
 
 Sheets je tabulkový editor; výpočty zajišťuje samostatný proces s enginem napsaným v Rustu (jeho pád nikdy neukončí aplikaci). Otevírá a ukládá soubory .xlsx; soubory .csv a .tsv se otevírají jako tabulky.
 
+**Revize → Heslo k otevření** (`.xlsx`, `.xlsm`). Změny se projeví po uložení. Dříve uložené kopie si ponechají původní heslo.
+
 ## Rozhraní
 
 - **Pásek**: osm karet, postupně popsaných níže.

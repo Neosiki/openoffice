@@ -5,11 +5,16 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 
 const synced = vi.hoisted(() => [] as string[])
 const syncError = vi.hoisted(() => ({ code: '' as string }))
+const heldFor = vi.hoisted(() => ({ tries: 0 }))
 
 vi.mock('node:fs/promises', async (importOriginal) => {
   const real = await importOriginal<typeof import('node:fs/promises')>()
   return {
     ...real,
+    rename: async (from: string, to: string) => {
+      if (heldFor.tries-- > 0) throw Object.assign(new Error('held'), { code: 'EPERM' })
+      await real.rename(from, to)
+    },
     open: async (path: string, flags: string) => {
       const handle = await real.open(path, flags)
       const sync = handle.sync.bind(handle)
@@ -29,6 +34,53 @@ import { atomicWriteFile } from '../src/main/atomic-write'
 afterEach(() => {
   synced.length = 0
   syncError.code = ''
+  heldFor.tries = 0
+})
+
+describe('the last look before a file is replaced', () => {
+  const lookAt = async (tries: number, look: (target: string, n: number) => void) => {
+    const dir = mkdtempSync(join(tmpdir(), 'genoffice-last-look-'))
+    const target = join(dir, 'report.docx')
+    let looks = 0
+    try {
+      writeFileSync(target, 'old')
+      heldFor.tries = tries
+      const done = await atomicWriteFile(target, new TextEncoder().encode('new'), async () =>
+        look(target, ++looks),
+      ).then(
+        () => 'written',
+        (error: Error) => error.message,
+      )
+      return { done, looks, text: readFileSync(target, 'utf8'), names: readdirSync(dir) }
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
+  }
+  const names = ['report.docx']
+
+  it('is taken again before every try', async () => {
+    const result = await lookAt(2, () => {})
+    expect(result).toEqual({ done: 'written', looks: 3, text: 'new', names })
+  })
+
+  it('keeps what another program saved while the file was held', async () => {
+    const result = await lookAt(1, (target, n) => {
+      if (n === 1) return
+      writeFileSync(target, 'theirs')
+      throw new Error('changed')
+    })
+    expect(result).toEqual({ done: 'changed', looks: 2, text: 'theirs', names })
+  })
+
+  it('may find the file held itself, which passes too', async () => {
+    const held = () => {
+      throw Object.assign(new Error('held'), { code: 'EBUSY' })
+    }
+    const once = await lookAt(0, (_target, n) => n === 1 && held())
+    expect(once).toEqual({ done: 'written', looks: 2, text: 'new', names })
+    const always = await lookAt(0, held)
+    expect(always).toEqual({ done: 'held', looks: 5, text: 'old', names })
+  })
 })
 
 describe('atomicWriteFile durability', () => {

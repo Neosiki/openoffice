@@ -1,0 +1,95 @@
+From: pblsketch <239486537+pblsketch@users.noreply.github.com>
+Subject: [PATCH] fix(pdf): keep blank run ends out of cell ownership (0101)
+
+The last blank of a line can end a point past its cell. The run then belonged to
+two cells and the whole table was held back. Blanks at either end of a run no
+longer count towards the cell it belongs to. Ink across an edge still does.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
+ src/parser/pdf/table_detection.rs    | 31 ++++++++++++++++++++++++++++++-
+ tests/cases/pdf_hancom_table_text.rs | 25 +++++++++++++++++++++++++
+ 2 files changed, 55 insertions(+), 1 deletion(-)
+
+diff --git a/src/parser/pdf/table_detection.rs b/src/parser/pdf/table_detection.rs
+index 84f0b025981d3cc3b72879cfe991cd973eba254f..4e43163032f013f4a45838f343378573b7c955d9 100644
+--- a/src/parser/pdf/table_detection.rs
++++ b/src/parser/pdf/table_detection.rs
+@@ -31,7 +31,7 @@ pub(super) fn span_ownership_bounds(
+         span.bbox.height,
+     );
+     if !span.text.chars().all(char::is_whitespace) {
+-        return b;
++        return visible_advance(span, b);
+     }
+     let Some(clip) = cell_regions::effective_clip(clip, media) else {
+         return b;
+@@ -47,6 +47,35 @@ pub(super) fn span_ownership_bounds(
+     }
+ }
+ 
++/// A blank at either end of a run has no ink. Its advance past a cell edge (the
++/// last space of a line) is not content of the next cell, and one such run must
++/// not leave a whole table with ambiguous ownership.
++fn visible_advance(span: &TextSpan, b: Rect) -> Rect {
++    if span.rotation_degrees != 0.0 || span.char_widths.len() != span.text.chars().count() {
++        return b;
++    }
++    let blank = |(c, width): (char, &f32)| c.is_whitespace().then_some(*width);
++    let lead: f32 = span
++        .text
++        .chars()
++        .zip(&span.char_widths)
++        .map_while(blank)
++        .sum();
++    let trail: f32 = span
++        .text
++        .chars()
++        .rev()
++        .zip(span.char_widths.iter().rev())
++        .map_while(blank)
++        .sum();
++    let width = b.width - lead - trail;
++    if lead >= 0.0 && trail >= 0.0 && lead + trail > 0.0 && width > 0.0 {
++        Rect::new(b.x + lead, b.y, width, b.height)
++    } else {
++        b
++    }
++}
++
+ #[derive(Clone, Copy)]
+ struct Edge {
+     horizontal: bool,
+diff --git a/tests/cases/pdf_hancom_table_text.rs b/tests/cases/pdf_hancom_table_text.rs
+index a47140e7340aba57f6d7ecac0b15d6fb07759af1..b09aac4d97259f7715522f3522ed19a40947a202 100644
+--- a/tests/cases/pdf_hancom_table_text.rs
++++ b/tests/cases/pdf_hancom_table_text.rs
+@@ -134,3 +134,28 @@ fn a_slanted_polygon_is_not_read_as_a_rectangle() {
+         Control::Shape(shape) if matches!(shape.as_ref(), rhwp::model::shape::ShapeObject::Polygon(_))
+     )));
+ }
++
++/// The last blank of a line has an advance but no ink.
++#[test]
++fn a_trailing_blank_past_the_cell_edge_keeps_the_table() {
++    // Helvetica 10: "MMMMMMMM" is 66.64pt and the blank 2.78pt.
++    let core = import(&format!(
++        "{GRID}{}{}",
++        show(82., 220., 10., "MMMMMMMM "),
++        other_cells()
++    ));
++    let found = tables(&core);
++    assert_eq!(found.len(), 1);
++    assert_eq!(found[0].cells[0].paragraphs[0].text.trim_end(), "MMMMMMMM");
++}
++
++/// Ink past the edge still belongs to no single cell.
++#[test]
++fn a_word_that_crosses_the_cell_edge_is_still_ambiguous() {
++    let core = import(&format!(
++        "{GRID}{}{}",
++        show(110., 220., 10., "MMMMMMMM"),
++        other_cells()
++    ));
++    assert!(tables(&core).is_empty());
++}
