@@ -28,13 +28,18 @@ const SKIP = /[\s\u00AD\u200B-\u200D\u2060\uFEFF\-\u2010-\u2015\u2212\uFE58\uFE6
 const SINGLE_QUOTES = /[\u2018\u2019\u201A\u201B\u2032`\u00B4]/
 const DOUBLE_QUOTES = /[\u201C\u201D\u201E\u201F\u2033\u00AB\u00BB]/
 
-/** the folded text and, for each folded character, the index it came from */
-export function foldForQuote(text: string): { folded: string; map: number[] } {
+/** one character with what combines with it: the letters of a decomposed Hangul syllable, accents */
+const CLUSTER = /[\u1100-\u1112][\u1161-\u1175][\u11A8-\u11C2]?|\P{M}\p{M}+|[\s\S]/gu
+
+/** the folded text and, for each folded character, the span [map, ends) it came from */
+export function foldForQuote(text: string): { folded: string; map: number[]; ends: number[] } {
   let folded = ''
   const map: number[] = []
-  for (let i = 0; i < text.length; i++) {
-    const ch = text[i]!
-    if (SKIP.test(ch)) continue
+  const ends: number[] = []
+  for (const match of text.matchAll(CLUSTER)) {
+    const ch = match[0]
+    const i = match.index
+    if (ch.length === 1 && SKIP.test(ch)) continue
     const unit = SINGLE_QUOTES.test(ch)
       ? "'"
       : DOUBLE_QUOTES.test(ch)
@@ -45,14 +50,11 @@ export function foldForQuote(text: string): { folded: string; map: number[] } {
       for (let k = 0; k < c.length; k++) {
         folded += c[k]
         map.push(i)
+        ends.push(i + ch.length)
       }
     }
   }
-  return { folded, map }
-}
-
-function spanOf(map: readonly number[], at: number, length: number): QuoteSpan {
-  return { start: map[at]!, end: map[at + length - 1]! + 1 }
+  return { folded, map, ends }
 }
 
 /**
@@ -65,7 +67,7 @@ export function findQuoteSpan(pageText: string, quote: string): QuoteSpan | null
   if (q.length < MIN_FOLDED) return null
   const page = foldForQuote(pageText)
   const at = page.folded.indexOf(q)
-  return at >= 0 ? spanOf(page.map, at, q.length) : null
+  return at >= 0 ? { start: page.map[at]!, end: page.ends[at + q.length - 1]! } : null
 }
 
 /** the PDF user-space rectangles of a span, interpolated within runs like the viewer search */

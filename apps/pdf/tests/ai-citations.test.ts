@@ -96,6 +96,19 @@ describe('finding a quote on its page', () => {
     expect(findQuoteSpan(page.text, 'The committee reviewed')).not.toBeNull()
   })
 
+  it('finds a quote on a page whose letters are written in parts', () => {
+    for (const quote of ['예산은 각 부서가 정한다', 'résumé café']) {
+      const before = '제1조 '.normalize('NFD')
+      const written = quote.normalize('NFD')
+      const span = { start: before.length, end: before.length + written.length }
+      expect(findQuoteSpan(`${before}${written}. 끝`, quote), quote).toEqual(span)
+      expect(findQuoteSpan(`제1조 ${quote}. 끝`, written), quote).toEqual({
+        start: 4,
+        end: 4 + quote.length,
+      })
+    }
+  })
+
   it('maps the span back to the page text', () => {
     const span = findQuoteSpan(page.text, 'provided by the applicant')!
     expect(page.text.slice(span.start, span.end)).toBe('provided by the  applicant')
