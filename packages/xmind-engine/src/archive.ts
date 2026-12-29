@@ -13,12 +13,36 @@
 import JSZip from 'jszip'
 
 const EOCD_SIGNATURE = 0x06054b50
+const CENTRAL_SIGNATURE = 0x02014b50
 const EOCD_MIN_LENGTH = 22
 const MAX_ZIP_COMMENT = 0xffff
 /** what a UTF-8 decoder leaves in place of bytes that are not UTF-8 */
 const UNDECODABLE = '�'
 
 type Compression = 'STORE' | 'DEFLATE'
+
+/**
+ * Offset of the real end-of-central-directory record, or -1. A zip comment can
+ * hold the same signature; only a record whose comment reaches the end of the
+ * file, and whose central directory fits before it, is the archive's own.
+ */
+function eocdOffset(bytes: Uint8Array): number {
+  const last = bytes.byteLength - EOCD_MIN_LENGTH
+  if (last < 0) return -1
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength)
+  for (let at = last; at >= Math.max(0, last - MAX_ZIP_COMMENT); at--) {
+    if (view.getUint32(at, true) !== EOCD_SIGNATURE) continue
+    if (at + EOCD_MIN_LENGTH + view.getUint16(at + 20, true) !== bytes.byteLength) continue
+    const count = view.getUint16(at + 10, true)
+    const cdSize = view.getUint32(at + 12, true)
+    const cdOffset = view.getUint32(at + 16, true)
+    if (cdOffset + cdSize > at) continue
+    if (count > 0 && (cdSize < 46 || view.getUint32(cdOffset, true) !== CENTRAL_SIGNATURE)) continue
+    if (count === 0 && (cdOffset !== at || cdSize !== 0)) continue
+    return at
+  }
+  return -1
+}
 
 /**
  * How many entries the archive's end-of-central-directory record declares, or
@@ -28,13 +52,41 @@ type Compression = 'STORE' | 'DEFLATE'
  * as an archive.
  */
 export function zipEntryCount(bytes: Uint8Array): number | null {
-  const last = bytes.byteLength - EOCD_MIN_LENGTH
-  if (last < 0) return null
-  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength)
-  for (let at = last; at >= Math.max(0, last - MAX_ZIP_COMMENT); at--) {
-    if (view.getUint32(at, true) === EOCD_SIGNATURE) return view.getUint16(at + 10, true)
-  }
-  return null
+  const at = eocdOffset(bytes)
+  if (at < 0) return null
+  return new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength).getUint16(at + 10, true)
+}
+
+/**
+ * JSZip takes the last bare EOCD signature, so a comment that holds one makes
+ * it see an empty archive. Hand it the bytes up to the real record, with the
+ * comment length cleared; the original bytes stay the document baseline.
+ */
+function bytesForJsZip(bytes: Uint8Array): Uint8Array {
+  const at = eocdOffset(bytes)
+  if (at < 0) return bytes
+  const commentLen = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength).getUint16(
+    at + 20,
+    true,
+  )
+  if (commentLen === 0) return bytes
+  const out = new Uint8Array(bytes.subarray(0, at + EOCD_MIN_LENGTH))
+  new DataView(out.buffer).setUint16(at + 20, 0, true)
+  return out
+}
+
+/** The archive comment of the real EOCD, or undefined when there is none. */
+function archiveComment(bytes: Uint8Array): string | undefined {
+  const at = eocdOffset(bytes)
+  if (at < 0) return undefined
+  const length = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength).getUint16(
+    at + 20,
+    true,
+  )
+  if (length === 0) return undefined
+  return new TextDecoder('latin1').decode(
+    bytes.subarray(at + EOCD_MIN_LENGTH, at + EOCD_MIN_LENGTH + length),
+  )
 }
 
 /**
@@ -55,7 +107,7 @@ export function carriesEveryEntry(zip: JSZip, declaredEntries: number): boolean 
 
 /** Opens an archive that has already passed the zip gate. */
 export function loadArchive(bytes: Uint8Array): Promise<JSZip> {
-  return JSZip.loadAsync(bytes)
+  return JSZip.loadAsync(bytesForJsZip(bytes))
 }
 
 /** Names of the file entries, in archive order. Folders are not listed. */
@@ -101,7 +153,12 @@ export async function rewriteArchive(
   }
   // Unix permissions are only written for a Unix-made archive: stay what it was.
   const platform = files.some((file) => file.unixPermissions != null) ? 'UNIX' : 'DOS'
-  return zip.generateAsync({ type: 'uint8array', platform })
+  const comment = archiveComment(original)
+  return zip.generateAsync({
+    type: 'uint8array',
+    platform,
+    ...(comment !== undefined ? { comment } : {}),
+  })
 }
 
 /** A new archive with these entries, in this order. */

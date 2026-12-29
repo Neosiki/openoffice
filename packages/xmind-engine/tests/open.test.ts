@@ -63,6 +63,30 @@ describe('openXmind: ok', () => {
     expect((await openXmind(bytes)).status).toBe('ok')
   })
 
+  it('opens a map whose zip comment contains an end-of-central-directory signature', async () => {
+    const plain = await buildMapFile()
+    const view = new DataView(plain.buffer, plain.byteOffset, plain.byteLength)
+    let eocd = -1
+    for (let at = plain.length - 22; at >= 0; at--) {
+      if (view.getUint32(at, true) === 0x06054b50) {
+        eocd = at
+        break
+      }
+    }
+    expect(eocd).toBeGreaterThanOrEqual(0)
+    const comment = new Uint8Array(22)
+    comment.set([0x50, 0x4b, 0x05, 0x06])
+    const commented = new Uint8Array(eocd + 22 + comment.length)
+    commented.set(plain.subarray(0, eocd + 22))
+    new DataView(commented.buffer).setUint16(eocd + 20, comment.length, true)
+    commented.set(comment, eocd + 22)
+    const result = await openXmind(commented)
+    expect(result.status).toBe('ok')
+    if (result.status !== 'ok') return
+    expect(result.document.sheets).toEqual(sampleSheets())
+    expect(await result.document.save()).toEqual(commented)
+  })
+
   it('opens when two different sheets reuse the same topic ids', async () => {
     const root = { id: 'same', children: { attached: [{ id: 'kid' }] } }
     expect(await statusOf([sheet('s1', root), sheet('s2', root)])).toBe('ok')
