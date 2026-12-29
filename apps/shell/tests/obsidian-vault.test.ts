@@ -271,6 +271,36 @@ describe('7 Obsidian tools & multi-vault rules', () => {
     { id: 'b', name: 'Work', path: vaultB, enabled: true },
   ]
 
+  it('does not take a comment in a code block or the frontmatter for a heading', async () => {
+    const file = join(vaultA, 'Setup.md')
+    const lines = [
+      '---',
+      '# Install',
+      'author: Alice',
+      '---',
+      '## Install',
+      '```bash',
+      '# fetch the tools',
+      'npm ci',
+      '```',
+      '',
+      '## Run',
+    ]
+    await writeFile(file, lines.join('\n'), 'utf8')
+    const append = (heading: string) =>
+      executeObsidianTool(
+        'append_note',
+        { vault: 'Personal', path: 'Setup.md', heading, content: 'Then restart.' },
+        twoVaults(),
+        makeDeps(),
+      )
+    expect((await append('fetch the tools')).isError).toBe(true)
+    expect((await append('Install')).isError).toBe(false)
+    const expected = [...lines]
+    expected.splice(9, 0, 'Then restart.')
+    expect((await readFile(file, 'utf8')).split('\n')).toEqual(expected)
+  })
+
   it('lists and searches across all active vaults when 2+ vaults are active, and requires vault for single-note tools', async () => {
     const deps = makeDeps()
     const listAll = await executeObsidianTool('list_notes', {}, twoVaults(), deps)
@@ -381,36 +411,6 @@ describe('7 Obsidian tools & multi-vault rules', () => {
     expect(pickerNotes.some((n) => n.vaultId === 'a' && n.relPath === 'Welcome.md')).toBe(true)
     expect(pickerNotes.some((n) => n.vaultId === 'b' && n.relPath === 'Sprint.md')).toBe(true)
     expect(pickerNotes.some((n) => n.relPath.includes('.obsidian'))).toBe(false)
-  })
-
-  it('does not take a comment in a code block or the frontmatter for a heading', async () => {
-    const file = join(vaultA, 'Setup.md')
-    const lines = [
-      '---',
-      '# Install',
-      'author: Alice',
-      '---',
-      '## Install',
-      '```bash',
-      '# fetch the tools',
-      'npm ci',
-      '```',
-      '',
-      '## Run',
-    ]
-    await writeFile(file, lines.join('\n'), 'utf8')
-    const append = (heading: string) =>
-      executeObsidianTool(
-        'append_note',
-        { vault: 'Personal', path: 'Setup.md', heading, content: 'Then restart.' },
-        twoVaults(),
-        makeDeps(),
-      )
-    expect((await append('fetch the tools')).isError).toBe(true)
-    expect((await append('Install')).isError).toBe(false)
-    const expected = [...lines]
-    expected.splice(9, 0, 'Then restart.')
-    expect((await readFile(file, 'utf8')).split('\n')).toEqual(expected)
   })
 
   it('uses parseFileToText and skips unsaved open notes in search_notes and list_notes', async () => {
