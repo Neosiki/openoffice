@@ -152,6 +152,14 @@ async function readHeadBytes(response: Response, limit = PAGE_READ_LIMIT): Promi
   return merged
 }
 
+/** The character set a page names in its header, or else in a meta tag of its first bytes. */
+function pageCharset(contentType: string, bytes: Uint8Array): string {
+  const inHeader = /charset\s*=\s*["']?([\w-]+)/i.exec(contentType)?.[1]
+  if (inHeader) return inHeader
+  const start = new TextDecoder('latin1').decode(bytes.subarray(0, 4096))
+  return /<meta\b[^>]*charset\s*=\s*["']?([\w-]+)/i.exec(start)?.[1] ?? 'utf-8'
+}
+
 export async function readWhiteboardLinkPreview(rawUrl: unknown): Promise<LinkPreviewResult> {
   if (typeof rawUrl !== 'string') return { ok: false, error: 'invalid url' }
   const trimmed = rawUrl.trim()
@@ -181,10 +189,9 @@ export async function readWhiteboardLinkPreview(rawUrl: unknown): Promise<LinkPr
       return { ok: true, title: null, description: null, imageBytes: null, imageMime: null }
     }
     const headBytes = await readHeadBytes(response, PAGE_READ_LIMIT)
-    const charsetMatch = /charset\s*=\s*["']?([\w-]+)/i.exec(contentType)
     let html: string
     try {
-      html = new TextDecoder(charsetMatch?.[1] ?? 'utf-8').decode(headBytes)
+      html = new TextDecoder(pageCharset(contentType, headBytes)).decode(headBytes)
     } catch {
       html = new TextDecoder('utf-8').decode(headBytes)
     }
