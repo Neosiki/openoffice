@@ -1,5 +1,11 @@
 // Header/footer variant resolution and page-number sequences / formats.
-import type { HeaderFooter, HfImage, HfPartInfo, SectionInfo } from '@genoffice/docx-engine'
+import {
+  formatNumber,
+  type HeaderFooter,
+  type HfImage,
+  type HfPartInfo,
+  type SectionInfo,
+} from '@genoffice/docx-engine'
 
 import type { PageSlice } from './pagination-types'
 
@@ -249,6 +255,6 @@ export function formatPageNumber(n: number, fmt?: string): string {
     case 'chineseCountingThousand':
       return toChinese(n)
     default:
-      return String(n)
+      return fmt && fmt !== 'decimal' ? formatNumber(n, fmt) : String(n)
   }
 }

@@ -26,3 +26,15 @@ describe('formatPageNumber finite guard', () => {
     expect(formatPageNumber(1e12, 'upperGreek').length).toBeLessThan(100_000)
   })
 })
+
+describe('formatPageNumber with the formats of Korean documents', () => {
+  it.each([
+    ['ganada', ['가', '나', '다']],
+    ['chosung', ['ㄱ', 'ㄴ', 'ㄷ']],
+    ['koreanDigital', ['일', '이', '삼']],
+    ['decimalEnclosedCircle', ['①', '②', '③']],
+    ['someNewFormat', ['1', '2', '3']],
+  ])('writes %s', (fmt, shown) => {
+    expect([1, 2, 3].map((n) => formatPageNumber(n, fmt))).toEqual(shown)
+  })
+})
