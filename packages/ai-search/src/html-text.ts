@@ -102,14 +102,37 @@ function resolveLink(href: string, baseUrl: string): string | undefined {
   }
 }
 
-/** One line per block: surrounding whitespace is trimmed and empty lines are dropped. */
+/** Stands for a space or a line break of preformatted text until the lines are tidied. */
+const PRE_SPACE = '\uFDD0'
+const PRE_BREAK = '\uFDD1'
+
+/** Text of a `<pre>`, where every space and line break counts. */
+function preText(value: string): string {
+  return value
+    .replace(/[\uFDD0\uFDD1]/g, '')
+    .replace(/\r\n?/g, '\n')
+    .replace(/\t/g, '    ')
+    .replace(/ /g, PRE_SPACE)
+    .replace(/\n/g, PRE_BREAK)
+}
+
+/**
+ * One line per block: surrounding whitespace is trimmed and empty lines are dropped, except in
+ * preformatted text, which keeps its line breaks and indentation.
+ */
 function tidyLines(parts: string[]): string {
   return parts
     .join('')
     .split('\n')
-    .map((line) => collapse(line).trim())
+    .map((line) =>
+      collapse(line)
+        .trim()
+        .replace(/^\uFDD0*\uFDD1+|[\uFDD0\uFDD1]+$/g, ''),
+    )
     .filter((line) => line !== '')
     .join('\n')
+    .replace(/\uFDD0/g, ' ')
+    .replace(/\uFDD1/g, '\n')
 }
 
 /**
@@ -122,6 +145,8 @@ export function htmlToText(html: string, baseUrl: string): HtmlText {
   const out: string[] = []
   let title = ''
   let firstH1 = ''
+  /** how many `<pre>` elements are open */
+  let pre = 0
   interface Frame {
     node: T.Node
     /** a closing marker: the element's own edge is applied on the way out */
@@ -135,6 +160,7 @@ export function htmlToText(html: string, baseUrl: string): HtmlText {
   while (stack.length > 0) {
     const frame = stack.pop()!
     if (frame.closing) {
+      if (frame.tag === 'pre') pre -= 1
       if (frame.tag === 'a') {
         const inner = out.splice(frame.linkAt!).join('').replace(/\s+/g, ' ').trim()
         const address = frame.href !== undefined ? resolveLink(frame.href, baseUrl) : undefined
@@ -146,7 +172,7 @@ export function htmlToText(html: string, baseUrl: string): HtmlText {
     }
     const node = frame.node
     if (isTextNode(node)) {
-      out.push(collapse(node.value))
+      out.push(pre > 0 ? preText(node.value) : collapse(node.value))
       continue
     }
     if (!isElement(node)) continue
@@ -162,7 +188,7 @@ export function htmlToText(html: string, baseUrl: string): HtmlText {
       continue
     }
     if (tag === 'br') {
-      out.push('\n')
+      out.push(pre > 0 ? PRE_BREAK : '\n')
       continue
     }
     if (tag === 'a') {
@@ -172,6 +198,7 @@ export function htmlToText(html: string, baseUrl: string): HtmlText {
       if (href !== undefined) material.href = href
       stack.push(material)
     } else {
+      if (tag === 'pre') pre += 1
       if (BLOCK.has(tag)) out.push('\n')
       if (tag === 'h1' && firstH1 === '') firstH1 = textOf(node)
       stack.push({ node, closing: true, tag })
