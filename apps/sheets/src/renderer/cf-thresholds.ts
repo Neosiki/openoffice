@@ -51,17 +51,21 @@ const NAME_DEPTH_LIMIT = 3
 
 // Cell reference with an optional sheet prefix; the second cell of a range
 // never carries a prefix.
-const SHEET_PREFIX = String.raw`(?:(?:'((?:[^']|'')+)'|([A-Za-z0-9_.]+))!)?`
+const SHEET_PREFIX = String.raw`(?:(?:'((?:[^']|'')+)'|([\p{L}\p{N}_.]+))!)?`
 const CELL = String.raw`(\$?)([A-Za-z]{1,3})(\$?)([0-9]{1,7})`
 const RANGE_ARGUMENT = new RegExp(
   String.raw`^\s*${SHEET_PREFIX}${CELL}(?::${CELL})?\s*(?:,\s*(-?[0-9]+(?:\.[0-9]+)?)\s*)?$`,
+  'u',
 )
 const AGGREGATE_CALL =
   /(?<![\w.])(AVERAGE|MIN|MAX|SUM|COUNT|MEDIAN|PERCENTILE(?:\.INC)?|QUARTILE(?:\.INC)?)\(([^()]*)\)/gi
 const STRUCTURED_CALL =
-  /(?<![\w.])(AVERAGE|MIN|MAX|SUM|COUNT|MEDIAN)\(\s*([A-Za-z_][\w.]*)\[([^\]]+)\]\s*\)/gi
-const CELL_REFERENCE = new RegExp(String.raw`(?<![\w$.!'])${SHEET_PREFIX}${CELL}(?![\w(])`, 'g')
-const NAME_TOKEN = /(?<![\w$.!'])[A-Za-z_\\][\w.]*(?![\w.(![])/g
+  /(?<![\w.])(AVERAGE|MIN|MAX|SUM|COUNT|MEDIAN)\(\s*([\p{L}_][\p{L}\p{N}_.]*)\[([^\]]+)\]\s*\)/giu
+const CELL_REFERENCE = new RegExp(
+  String.raw`(?<![\p{L}\p{N}_$.!'])${SHEET_PREFIX}${CELL}(?![\p{L}\p{N}_(])`,
+  'gu',
+)
+const NAME_TOKEN = /(?<![\p{L}\p{N}_$.!'])[\p{L}_\\][\p{L}\p{N}_.]*(?![\p{L}\p{N}_.(![])/gu
 
 /// Folds a threshold formula body (without the leading `=`) to a number:
 /// `$T$5`, `Sheet2!$B$2`, `AVERAGE($B$2:$B$20)*1.1`, `PERCENTILE($A$1:$A$9,0.9)`,

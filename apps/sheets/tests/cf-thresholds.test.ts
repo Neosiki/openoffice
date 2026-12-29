@@ -368,3 +368,31 @@ describe('layoutDataBar', () => {
     ])
   })
 })
+
+describe('evaluateThresholdFormula with names that are not Latin', () => {
+  const korean: ThresholdReader = {
+    async readValues(sheetName, range) {
+      if (sheetName === '매출') return range.startRow === range.endRow ? [30] : [10, 20]
+      return sheetName === null ? [5] : null
+    },
+    definedName: (name) => (name === '기준값' ? '매출!$B$2+1' : null),
+    tableColumn: (table, column) =>
+      table === '표1' && column === '금액'
+        ? {
+            sheetName: '매출',
+            range: { startRow: 1, endRow: 2, startColumn: 1, endColumn: 1 },
+          }
+        : null,
+  }
+
+  it.each([
+    ['매출!$B$2*2', 60],
+    ['SUM(매출!$B$2:$B$3)', 30],
+    ['기준값*2-1', 61],
+    ['SUM(표1[금액])+$A$1', 35],
+    ['없는이름', null],
+    ['합계A1', null],
+  ])('%s', async (formula, value) => {
+    expect(await evaluateThresholdFormula(formula, korean)).toBe(value)
+  })
+})
