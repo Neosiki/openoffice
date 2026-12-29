@@ -45,6 +45,22 @@ export function nodeVaultFs(): VaultFs {
   }
 }
 
+function* outsideFences(text: string): Generator<string> {
+  let fence = ''
+  for (const line of text.split('\n')) {
+    const run = /^ {0,3}(`{3,}|~{3,})/.exec(line)?.[1]
+    if (fence) {
+      if (run && run[0] === fence[0] && run.length >= fence.length && line.trim() === run) {
+        fence = ''
+      }
+    } else if (run) {
+      fence = run
+    } else {
+      yield line
+    }
+  }
+}
+
 /**
  * The wiki targets one document carries, in order, deduplicated. Fenced code
  * blocks and inline code spans are stripped first — they are where a vault
@@ -56,22 +72,7 @@ export function nodeVaultFs(): VaultFs {
 export function extractWikiTargets(text: string): string[] {
   const out: string[] = []
   const seen = new Set<string>()
-  let inFence = false
-  let fence = ''
-  for (const line of text.split('\n')) {
-    const opens = /^\s{0,3}(```|~~~)/.exec(line)
-    if (opens) {
-      const marker = opens[1]!
-      if (!inFence) {
-        inFence = true
-        fence = marker
-      } else if (marker === fence) {
-        inFence = false
-        fence = ''
-      }
-      continue
-    }
-    if (inFence) continue
+  for (const line of outsideFences(text)) {
     const clean = line.replace(/`[^`\n]*`/g, ' ')
     for (const match of clean.matchAll(WIKI_TARGET_RE)) {
       const target = match[1]!
@@ -98,22 +99,7 @@ const TAG_RE = /(^|[^\w#/])#(\p{L}[\p{L}\p{N}/_-]*)/gu
 export function extractTags(text: string): string[] {
   const out: string[] = []
   const seen = new Set<string>()
-  let inFence = false
-  let fence = ''
-  for (const line of text.split('\n')) {
-    const opens = /^\s{0,3}(```|~~~)/.exec(line)
-    if (opens) {
-      const marker = opens[1]!
-      if (!inFence) {
-        inFence = true
-        fence = marker
-      } else if (marker === fence) {
-        inFence = false
-        fence = ''
-      }
-      continue
-    }
-    if (inFence) continue
+  for (const line of outsideFences(text)) {
     const clean = line
       .replace(/`[^`\n]*`/g, ' ')
       .replace(/\]\([^)\n]*\)/g, ']')
