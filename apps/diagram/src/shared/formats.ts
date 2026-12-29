@@ -107,8 +107,14 @@ export function diagramBaseName(path: string | null | undefined): string {
 
 /** A file name base made safe for every file system. */
 export function safeFileNameBase(name: string | undefined): string {
-  return (name ?? '')
+  const base = (name ?? '')
     .replace(/[/\\:*?"<>|]/g, '_')
     .slice(0, 80)
     .trim()
+  // Windows reserves these device names whatever follows the dot: CON.png cannot be made
+  return /^(?:CON|PRN|AUX|NUL|(?:COM|LPT)[1-9\u00b9\u00b2\u00b3])$/i.test(
+    base.split('.')[0]!.trimEnd(),
+  )
+    ? `_${base}`
+    : base
 }

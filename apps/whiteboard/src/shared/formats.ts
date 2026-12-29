@@ -25,11 +25,17 @@ export function whiteboardBaseName(filePath: string): string {
 }
 
 export function safeFileNameBase(raw: string): string {
-  return raw
+  const base = raw
     .replace(/[<>:"/\\|?*\p{Cc}]/gu, '_')
     .replace(/[. ]+$/, '')
     .trim()
     .slice(0, 120)
+  // Windows reserves these device names whatever follows the dot: CON.png cannot be made
+  return /^(?:CON|PRN|AUX|NUL|(?:COM|LPT)[1-9\u00b9\u00b2\u00b3])$/i.test(
+    base.split('.')[0]!.trimEnd(),
+  )
+    ? `_${base}`
+    : base
 }
 
 export function withWhiteboardExtension(filePath: string): string {
