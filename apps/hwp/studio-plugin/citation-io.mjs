@@ -1986,6 +1986,18 @@ function looksLikeBookChapterTail(sourcePart) {
   return false
 }
 
+/** A journal source as Korean papers write it, put the way the patterns above read it */
+function normalizeKoreanJournalSource(source) {
+  return source
+    .replace(/(?:제\s*)?(\d+)\s*권\s*,?\s*(?:제\s*)?(\d+(?:\s*[-·]\s*\d+)?)\s*호/, '$1($2)')
+    .replace(/(?:제\s*)?(\d+)\s*권(?=\s*,)/, '$1')
+    .replace(
+      /([,:]\s*)(?:pp?\.\s*)?([\dA-Za-z]+)\s*[-–—~\u223C\uFF5E]\s*([\dA-Za-z]+)\s*쪽?$/,
+      '$1$2-$3',
+    )
+    .replace(/([,:]\s*)(?:pp?\.\s*)?(\d+)\s*쪽$/, '$1$2')
+}
+
 function parseSourceTail(sourcePart, titleWasQuoted, hasUrl, hasDoi) {
   const cleaned = stripTrailingPunct(sourcePart)
   if (!cleaned) {
@@ -2043,7 +2055,8 @@ function parseSourceTail(sourcePart, titleWasQuoted, hasUrl, hasDoi) {
   }
 
   // "Journal Name, 12(3), 45-67" or "Journal Name 12 (3): 45-67"
-  const vipMatch = JOURNAL_VOL_ISSUE_PAGES_RE.exec(cleaned)
+  const journal = normalizeKoreanJournalSource(cleaned)
+  const vipMatch = JOURNAL_VOL_ISSUE_PAGES_RE.exec(journal)
   if (vipMatch) {
     return {
       type: 'article',
@@ -2055,7 +2068,7 @@ function parseSourceTail(sourcePart, titleWasQuoted, hasUrl, hasDoi) {
   }
 
   // "Journal Name, 12, 45-67"
-  const vpMatch = JOURNAL_VOL_PAGES_RE.exec(cleaned)
+  const vpMatch = JOURNAL_VOL_PAGES_RE.exec(journal)
   if (vpMatch) {
     return {
       type: 'article',
@@ -2066,7 +2079,7 @@ function parseSourceTail(sourcePart, titleWasQuoted, hasUrl, hasDoi) {
   }
 
   // "Journal Name, 12(3)"
-  const viMatch = JOURNAL_VOL_ISSUE_ONLY_RE.exec(cleaned)
+  const viMatch = JOURNAL_VOL_ISSUE_ONLY_RE.exec(journal)
   if (viMatch) {
     return {
       type: 'article',

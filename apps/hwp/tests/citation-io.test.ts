@@ -614,6 +614,39 @@ describe('auto-detection and format dispatch', () => {
   })
 })
 
+describe('journal sources written the Korean way', () => {
+  it.each([
+    '교육학연구, 12(3), 45~67.',
+    '교육학연구, 12(3), 45∼67쪽.',
+    '교육학연구, 제12권 제3호, 45-67쪽.',
+    '교육학연구 12권 3호, pp. 45-67.',
+    '교육학연구, 12(3), pp. 45–67.',
+  ])('reads "%s"', (source) => {
+    const res = parseDocumentReferenceLines([`홍길동(2020). 디지털 교육의 방향. ${source}`])
+    expect(res.entries[0]).toMatchObject({
+      type: 'article',
+      containerTitle: '교육학연구',
+      volume: '12',
+      issue: '3',
+      pages: '45-67',
+    })
+  })
+
+  it('reads a volume or an issue without the rest', () => {
+    const res = parseDocumentReferenceLines([
+      '홍길동(2020). 첫 제목. 교육학연구, 제12권, 45-67쪽.',
+      '홍길동(2021). 둘째 제목. 교육학연구, 12권 3호.',
+    ])
+    expect(res.entries[0]).toMatchObject({ type: 'article', volume: '12', pages: '45-67' })
+    expect(res.entries[1]).toMatchObject({ type: 'article', volume: '12', issue: '3' })
+  })
+
+  it('still reads a book as a book', () => {
+    const res = parseDocumentReferenceLines(['홍길동(2020). 세 권으로 읽는 역사. 서울: 창비.'])
+    expect(res.entries[0]).toMatchObject({ type: 'book', place: '서울', publisher: '창비' })
+  })
+})
+
 describe('extended format variants and edge cases', () => {
   it('handles BibTeX parenthesized entries, all entry types, and bare numeric values', () => {
     const bib = `
