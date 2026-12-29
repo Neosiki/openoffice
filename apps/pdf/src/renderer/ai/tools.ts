@@ -1729,8 +1729,13 @@ const hexToRgb01 = (raw: unknown): [number, number, number] | undefined | null =
   return [((v >> 16) & 255) / 255, ((v >> 8) & 255) / 255, (v & 255) / 255]
 }
 
-const fmtNoteDate = (ms: number | null): string =>
-  ms === null ? '' : ` (${new Date(ms).toISOString().slice(0, 10)})`
+/** The day on this PC, as the notes panel shows it. */
+const fmtNoteDate = (ms: number | null): string => {
+  if (ms === null) return ''
+  const date = new Date(ms)
+  const two = (n: number): string => String(n).padStart(2, '0')
+  return ` (${date.getFullYear()}-${two(date.getMonth() + 1)}-${two(date.getDate())})`
+}
 
 /** Page text covered by a markup rect, best-effort via the search index */
 function textUnderRect(entry: PageEntry, rect: readonly [number, number, number, number]): string {

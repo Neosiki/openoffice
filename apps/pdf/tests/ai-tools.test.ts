@@ -2037,7 +2037,7 @@ describe('annotations tools', () => {
     pendingId: null,
     author: 'Alice',
     contents: 'Fix this total',
-    timeMs: Date.UTC(2026, 7, 20),
+    timeMs: new Date(2026, 7, 20).getTime(),
     color: null,
     at: [10, 700] as [number, number],
     replies: [],
@@ -2071,6 +2071,25 @@ describe('annotations tools', () => {
     expect(result.output).toContain('Fix this total')
     expect(result.output).toContain('Markup S7: highlight')
     expect(result.output).toContain('Hello')
+  })
+
+  it('read_annotations dates a note by the day on this PC', async () => {
+    const zone = process.env.TZ
+    process.env.TZ = 'Asia/Seoul'
+    try {
+      const timeMs = Date.parse('2026-08-20T08:00:00+09:00')
+      const deps = makeDeps({
+        annotationsOn: vi.fn(async (idx: number) => ({
+          threads: idx === 0 ? [{ ...thread, timeMs }] : [],
+          markups: [],
+        })),
+      })
+      const result = await executePdfTool(deps, call('read_annotations', {}))
+      expect(result.output).toContain('(2026-08-20)')
+    } finally {
+      if (zone === undefined) delete process.env.TZ
+      else process.env.TZ = zone
+    }
   })
 
   it('read_annotations gives replies their own ids', async () => {
