@@ -938,8 +938,10 @@ pub(crate) fn point_value(point: Node<'_, '_>) -> Option<String> {
         .map(ToOwned::to_owned)
 }
 
-/// Caps idx expansion so a corrupt ptCount cannot balloon the arrays.
+/// Caps idx expansion so a corrupt ptCount cannot balloon the arrays. A longer
+/// cache may still expand to this many slots for each point it really has.
 pub(crate) const MAX_CACHE_SLOTS: usize = 4096;
+const MAX_SLOTS_PER_POINT: usize = 16;
 
 /// Slot count for idx-aligned expansion: max(ptCount, max idx + 1). None
 /// (an idx-less point or an implausible width) falls back to document-order
@@ -954,8 +956,9 @@ pub(crate) fn cache_slot_count(cache: Node<'_, '_>, points: &[Node<'_, '_>]) -> 
         .find(|child| child.has_tag_name("ptCount"))
         .and_then(|count| numeric_attribute(count, "val"))
         .unwrap_or(0);
-    let slots = pt_count.max(max_idx + 1);
-    (slots <= MAX_CACHE_SLOTS).then_some(slots)
+    let slots = pt_count.max(max_idx.saturating_add(1));
+    let most = MAX_CACHE_SLOTS.max(points.len().saturating_mul(MAX_SLOTS_PER_POINT));
+    (slots <= most).then_some(slots)
 }
 
 /// Cache points expanded onto their `c:pt/@idx` slots (None = blank cell).

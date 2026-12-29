@@ -71,6 +71,7 @@ function state(
     appliedDvSheets: new Set(),
     decorationsPendingSheets: new Set(),
     hyperlinkTargets: new Map(),
+    hyperlinkAreas: new Map(),
     filterOrigins: new Map(),
     showFormulaSheets: new Set(),
     formulaMode: false,

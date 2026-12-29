@@ -12,6 +12,7 @@ import {
   blockEditOf,
   diffReplacement,
   invertReplacements,
+  pictureKindOf,
   replacementsOf,
 } from '../src/main/book-session'
 import { buildBook } from './helpers/book'
@@ -335,5 +336,106 @@ describe('pure helpers', () => {
     ).toBeNull()
     expect(replacementsOf([{ start: 0, end: 1, text: 1 }])).toBeNull()
     expect(replacementsOf('nope')).toBeNull()
+  })
+})
+
+describe('pictures', () => {
+  const PNG = new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 13, 1, 2, 3])
+  const now = () => new Date('2026-12-25T00:00:00Z')
+
+  async function placed(s: EpubBookSession) {
+    const added = s.addPicture(PNG)
+    if (!added.ok) throw new Error(added.message)
+    const { block } = await firstParagraph(s)
+    const result = await s.applyEdits(0, [
+      { op: 'insert_picture', blockId: block.id, path: added.path, alt: 'A <cat>' },
+    ])
+    if (!result.ok) throw new Error(result.message)
+    return { path: added.path, result }
+  }
+
+  async function saved(s: EpubBookSession): Promise<void> {
+    const { result, snapshot } = await s.prepareSave({ now })
+    if (!result.ok || !result.changed) throw new Error('nothing to save')
+    await s.rebase(result.bytes, snapshot)
+  }
+
+  it('shows a picture before the save, and writes it with its manifest line', async () => {
+    const s = await session()
+    const { path, result } = await placed(s)
+    const name = path.slice(path.lastIndexOf('/') + 1)
+    expect(result.source).toMatch(
+      new RegExp(
+        `<figure><img src="[^"]*${name}" alt="A &lt;cat&gt;" style="max-width: 100%"/></figure>`,
+      ),
+    )
+    expect(s.book.has(path)).toBe(false)
+    expect(s.assets.has(path)).toBe(true)
+    expect(await s.assets.readForRendering(path)).toEqual(PNG)
+
+    await saved(s)
+    expect(await s.book.read(path)).toEqual(PNG)
+    expect(s.book.manifest.at(-1)).toMatchObject({ path, mediaType: 'image/png' })
+  })
+
+  it('writes no picture that was undone, and has it again for a redo after the save', async () => {
+    const s = await session()
+    const { path, result } = await placed(s)
+    const undone = await s.replaceRanges(0, result.version, result.inverse)
+    if (!undone.ok) throw new Error(undone.message)
+    expect(s.isDirty()).toBe(false)
+    expect((await s.prepareSave({ now })).result).toEqual({ ok: true, changed: false })
+    // another edit is saved without the picture
+    const { block } = await firstParagraph(s)
+    const other = await s.applyEdits(0, [{ op: 'replace', blockId: block.id, text: 'Changed.' }])
+    if (!other.ok) throw new Error(other.message)
+    await saved(s)
+    expect(s.book.has(path)).toBe(false)
+
+    const back = await s.replaceRanges(0, other.version, other.inverse)
+    if (!back.ok) throw new Error(back.message)
+    const redone = await s.replaceRanges(0, back.version, undone.inverse)
+    if (!redone.ok) throw new Error(redone.message)
+    await saved(s)
+    expect(await s.book.read(path)).toEqual(PNG)
+  })
+
+  it('takes the same picture once, whatever the number of places', async () => {
+    const s = await session()
+    const { path } = await placed(s)
+    await placed(s)
+    await saved(s)
+    expect(s.book.entryNames.filter((name) => name === path)).toHaveLength(1)
+    // placed again after the save: the entry is there already
+    await placed(s)
+    const { result } = await s.prepareSave({ now })
+    expect(result).toMatchObject({ ok: true, changed: true })
+  })
+
+  it('refuses an unknown picture, an unknown format and a book that may not change', async () => {
+    const s = await session()
+    const { block } = await firstParagraph(s)
+    expect(
+      await s.applyEdits(0, [
+        { op: 'insert_picture', blockId: block.id, path: '../../secret.png', alt: '' },
+      ]),
+    ).toMatchObject({ ok: false, error: 'invalid-request' })
+    // the engine's own form, with a free address, is not taken from the page
+    expect(
+      blockEditOf({ op: 'insert_picture', blockId: 'b1', src: 'https://x/', alt: '', tag: 'div' }),
+    ).toBeNull()
+    expect(s.addPicture(new TextEncoder().encode('<svg onload="x()"/>'))).toMatchObject({
+      ok: false,
+      error: 'invalid-request',
+    })
+    s.setLocked(true)
+    expect(s.addPicture(PNG)).toMatchObject({ ok: false, error: 'locked' })
+  })
+
+  it('takes WebP into an EPUB 3 book only', () => {
+    const webp = new TextEncoder().encode('RIFF1234WEBPVP8 ')
+    expect(pictureKindOf(webp, '3')?.mediaType).toBe('image/webp')
+    expect(pictureKindOf(webp, '2')).toBeNull()
+    expect(pictureKindOf(new Uint8Array([0xff, 0xd8, 0xff, 0xe0]), '2')?.ext).toBe('jpg')
   })
 })

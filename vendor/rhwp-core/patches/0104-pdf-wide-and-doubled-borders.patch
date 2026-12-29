@@ -1,0 +1,121 @@
+From: pblsketch <239486537+pblsketch@users.noreply.github.com>
+Subject: [PATCH] fix(pdf): read wide and doubled pens as native cell borders (0104)
+
+Hancom draws every cell side with a thin pen and the outer frame again with a wide
+one that runs half its width past each corner. Both kept the sides as drawings
+in the cells. The wide pen of one colour now is the border when it alone covers
+the side.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
+ .../pdf/structured_lowering/native_borders.rs      | 26 +++++++++++---
+ tests/cases/pdf_hancom_table_text.rs               | 41 ++++++++++++++++++++++
+ 2 files changed, 63 insertions(+), 4 deletions(-)
+
+diff --git a/src/parser/pdf/structured_lowering/native_borders.rs b/src/parser/pdf/structured_lowering/native_borders.rs
+index a4f44f856202b1ef8071aad6ae4ac1dfcf4ddd66..7a2e82dcda07534a6531e33040df86caf6be6d1a 100644
+--- a/src/parser/pdf/structured_lowering/native_borders.rs
++++ b/src/parser/pdf/structured_lowering/native_borders.rs
+@@ -255,8 +255,12 @@ pub(super) fn plan(
+                 number(&b["y"]).ok()? + number(&b["height"]).ok()?,
+             )
+         };
+-        if from < lo - 0.5
+-            || to > hi + 0.5
++        // A pen runs half its width past the corner so that two sides meet
++        // square, and a printer rounds that up to its own dots (Hancom's 1.08pt
++        // outer frame: 0.60pt).
++        let reach = 0.5 + if horizontal { c.height } else { c.width } as f32 / 200.;
++        if from < lo - reach
++            || to > hi + reach
+             || !array(
+                 &grid[if horizontal {
+                     "yBoundaries"
+@@ -376,7 +380,7 @@ pub(super) fn plan(
+         .into_iter()
+         .enumerate()
+         {
+-            let mut segments = Vec::new();
++            let mut pens = Vec::new();
+             let mut styles = BTreeSet::new();
+             for (ri, rule) in rules.iter().enumerate() {
+                 work += 1;
+@@ -395,7 +399,7 @@ pub(super) fn plan(
+                 if covered_join(&rules, rule, from, to, a, b, &mut work)? {
+                     continue;
+                 }
+-                allocation.push(&mut segments, (a, b)).ok()?;
++                allocation.push(&mut pens, (a, b, rule.width)).ok()?;
+                 allocation
+                     .insert_set(&mut styles, (rule.color, rule.width))
+                     .ok()?;
+@@ -404,6 +408,20 @@ pub(super) fn plan(
+                     .push(&mut rule_owners[ri], (cell_index, side))
+                     .ok()?;
+             }
++            // Hancom draws every cell side with the thin pen and then the outer
++            // frame again with a wider one. On one line in one colour the wide
++            // pen is all that shows; it still has to cover the side by itself.
++            if styles.len() > 1 {
++                let color = styles.first()?.0;
++                let widest = styles.iter().map(|s| s.1).max()?;
++                if styles.iter().all(|s| s.0 == color) {
++                    styles.retain(|s| s.1 == widest);
++                    pens.retain(|s| s.2 == widest);
++                }
++            }
++            let mut segments = allocation
++                .collect(pens.into_iter().map(|(a, b, _)| (a, b)))
++                .ok()?;
+             allocation
+                 .sort_by(&mut segments, |a, b| a.0.total_cmp(&b.0))
+                 .ok()?;
+diff --git a/tests/cases/pdf_hancom_table_text.rs b/tests/cases/pdf_hancom_table_text.rs
+index f53f78881d25d3b9bd29b4a866c939b7f808cc02..a9cbf55ab6596a46886f28ed0053ca805bb353c9 100644
+--- a/tests/cases/pdf_hancom_table_text.rs
++++ b/tests/cases/pdf_hancom_table_text.rs
+@@ -205,3 +205,44 @@ fn a_blank_run_that_ends_a_cell_line_does_not_open_another_line() {
+     assert_eq!(found.len(), 1);
+     assert_eq!(cell_texts(found[0])[0], "MMMMMMMMMMM\nBELOW");
+ }
++
++/// The outer frame is drawn again with a 1.08pt pen that runs half its width,
++/// rounded up to the printer's dots, past each corner.
++#[test]
++fn a_wide_frame_over_thin_sides_becomes_native_cell_borders() {
++    let frame = "1.08 w 49.4 150 m 250.6 150 l S 49.4 250 m 250.6 250 l S \
++        50 149.4 m 50 250.6 l S 250 149.4 m 250 250.6 l S ";
++    let text = show(60., 220., 10., "HEAD") + &other_cells();
++    let core = import(&format!("{text}{GRID}{frame}"));
++    let found = tables(&core);
++    assert_eq!(found.len(), 1);
++    let fills = &core.document().doc_info.border_fills;
++    for (index, cell) in found[0].cells.iter().enumerate() {
++        let borders = &fills[cell.border_fill_id as usize - 1].borders;
++        assert!(
++            borders.iter().all(|b| b.line_type == BorderLineType::Solid),
++            "cell {index} has a side that stayed a drawing"
++        );
++        let widest = borders.iter().map(|b| b.width).max().unwrap();
++        let outer = [cell.col == 0, cell.col == 1, cell.row == 0, cell.row == 1];
++        for (border, outer) in borders.iter().zip(outer) {
++            assert_eq!(border.width == widest, outer, "cell {index}");
++        }
++    }
++    assert_eq!(controls(&core).len(), 1, "no line is left on the page");
++}
++
++/// Two colours on one line are two pens, not one border.
++#[test]
++fn a_second_colour_on_a_side_is_not_dropped() {
++    let text = show(60., 220., 10., "HEAD") + &other_cells();
++    let core = import(&format!(
++        "{text}{GRID}1 0 0 RG 1.08 w 100 250 m 200 250 l S"
++    ));
++    let borders = |cell: &Cell| {
++        core.document().doc_info.border_fills[cell.border_fill_id as usize - 1].borders
++    };
++    for table in tables(&core) {
++        assert_ne!(borders(&table.cells[0])[2].line_type, BorderLineType::Solid);
++    }
++}

@@ -50,6 +50,7 @@ Tab Beranda paling kiri tidak bisa ditutup; untuk kembali dari editor mana pun, 
 
 - Tab yang diseret masuk ke panel tempat Anda melepaskannya; panel lain mempertahankan dokumen yang baru saja Anda lihat.
 - Jika hanya ada satu dokumen terbuka, salinan dokumen yang sama diletakkan di kedua panel, agar awal dan akhir dokumen bisa dilihat bersamaan. Dokumen baru yang belum disimpan juga bisa dibagi.
+- **Dokumen Hangul, Word, dan Markdown** dibagi di dalam editornya sendiri alih-alih membuka salinan. Kedua panel menampilkan satu dokumen yang sama, sehingga memotong di satu panel dan menempel di panel lain langsung mengubah kedua panel. Untuk slide, kedua panel berbagi satu presentasi, sehingga perubahan di satu panel langsung tampak di panel lain.
 - Seret **pembatas** di antara kedua panel untuk mengubah rasionya, klik ganda untuk membagi rata, atau dorong sampai ujung untuk menutup panel itu; dokumen tetap terbuka sebagai tab.
 
 ## Satu jendela AI yang mengikuti fokus
@@ -60,7 +61,7 @@ Tab Beranda paling kiri tidak bisa ditutup; untuk kembali dari editor mana pun, 
 - Setelah ditutup dengan normal, **menjalankan ulang aplikasi tanpa file** mengembalikan pasangan dokumen terbagi terakhir persis seperti sebelumnya; menjalankannya dengan file hanya membuka file itu. Setelah mati mendadak, tab sebelumnya kembali seperti dijelaskan di bawah.
 - Tab Beranda, Bantuan, dan Presentasi (pratinjau) tidak bisa masuk ke panel; selagi salah satunya terbuka, kedua panel bersembunyi sebentar dan kembali saat Anda kembali ke tab dokumen.
 
-Tiga panel atau lebih, pembagian di dalam jendela yang dilepas, dan sinkronisasi langsung kedua salinan ditunda nanti.
+Tiga panel atau lebih, pembagian di dalam jendela yang dilepas, dan sinkronisasi langsung antarsalinan dokumen lain ditunda untuk nanti.
 
 ## Saat aplikasi atau PC mati mendadak
 
@@ -77,3 +78,11 @@ Selama sebuah dokumen punya perubahan yang belum disimpan, GenOffice menyimpan s
 Salinan dihapus saat Anda menyimpan dokumen, menutupnya dengan **Jangan Simpan**, atau memilih **Buang**, dan juga setelah 30 hari tanpa perubahan. Setelah ditutup dengan normal, GenOffice dimulai seperti biasa tanpa mengembalikan tab.
 
 **Ini bukan Simpan Otomatis.** Simpan Otomatis menulis perubahan ke berkas itu sendiri, dan hanya setelah Anda menyimpannya sekali. Salinan pemulihan tidak pernah menyentuh berkas Anda; salinan itu hanya menyimpan bagian yang belum Anda simpan, sampai Anda menyimpan atau membuangnya.
+
+## Gulir otomatis dengan tombol tengah
+
+Di editor dokumen, tekan lalu lepaskan tombol tengah mouse (roda) sekali: penanda bulat muncul di tempat Anda mengeklik dan tampilan mulai menggulir. Makin jauh penunjuk dari penanda, makin cepat guliran ke arah itu. Tombol apa pun, tuts apa pun, atau roda menghentikannya.
+
+- Jika tombol tengah ditahan sambil menggerakkan mouse, tampilan hanya menggulir selama ditahan. Di PDF, tombol ini memegang halaman dan menggesernya seperti sebelumnya.
+- Di atas tautan dan kolom isian, tombol tengah bekerja seperti biasa. Di Linux, tombol ini tetap menempel di tempat Anda mengetik.
+- Peta pikiran, diagram, dan papan tulis tidak memiliki gulir otomatis.

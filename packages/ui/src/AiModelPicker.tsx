@@ -1,11 +1,17 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { Lang } from '@genoffice/i18n'
-import type { AiSettings, AiSubscriptionStatuses } from '@genoffice/ai-provider/browser'
+import { FREE_PARTNER_ID } from '@genoffice/ai-provider/browser'
+import { freeSolarLowRemaining, useFreeSolarStatus } from './use-free-solar'
+import type { AiEffort, AiSettings, AiSubscriptionStatuses } from '@genoffice/ai-provider/browser'
 import {
+  aiEffortChoice,
   aiProviderPickerGroups,
   aiProviderPickerSelection,
   aiSubscriptionModelName,
+  withAiEffort,
+  withAiEffortFitted,
   withAiProviderSelection,
+  type AiEffortChoice,
   type AiProviderPickerGroup,
   type AiProviderPickerSelection,
 } from './ai-model-picker-options'
@@ -14,7 +20,7 @@ import { AiCodexNotice } from './AiSubscriptionNotices'
 import { changeStoredAiSettings } from './ai-send-gate'
 import { ProviderLogo } from './provider-logos'
 import { useDismissablePopover } from './popover-dismiss'
-import { AI_MODEL_PICKER_STRINGS } from './strings-ai-model-picker'
+import { AI_EFFORT_STRINGS, AI_MODEL_PICKER_STRINGS } from './strings-ai-model-picker'
 import { aiSubscriptionText } from './strings-ai-subscription'
 
 /** Each app's preload exposes these under its own namespace; the panel adapts them. */
@@ -98,6 +104,7 @@ export function AiModelPicker({
   readonly onRefreshSubscriptions?: (() => void) | undefined
 }): React.JSX.Element | null {
   const strings = AI_MODEL_PICKER_STRINGS[lang] ?? AI_MODEL_PICKER_STRINGS.en
+  const effortStrings = AI_EFFORT_STRINGS[lang] ?? AI_EFFORT_STRINGS.en
   const [settings, setSettings] = useState<AiSettings | null>(null)
   const [open, setOpen] = useState(false)
   const [popStyle, setPopStyle] = useState<React.CSSProperties>({})
@@ -137,6 +144,8 @@ export function AiModelPicker({
     return aiProviderPickerGroups(settings, subscriptionStatuses ?? {})
   }, [settings, subscriptionStatuses])
   const picked = settings ? aiProviderPickerSelection(settings, subscriptionStatuses ?? {}) : null
+  // asked only while Solar Free is the one picked: no other chip needs it
+  const freeSolarStatus = useFreeSolarStatus(picked?.provider === FREE_PARTNER_ID)
   const current: AiProviderPickerSelection | null = picked
   const sameGroup = (g: { id: string; endpoint?: string | undefined }) =>
     g.id === current?.provider && (g.id !== 'custom' || g.endpoint === current?.endpoint)
@@ -162,19 +171,27 @@ export function AiModelPicker({
     setOpen((v) => !v)
   }
 
-  const pick = (sel: AiProviderPickerSelection) => {
-    setOpen(false)
+  const save = (change: (latest: AiSettings) => AiSettings) => {
     if (!settings) return
     // shown at once on the copy at hand; written onto what is stored now, so a change another
     // window saved since this picker last read the settings is not written back
-    setSettings(withAiProviderSelection(settings, sel))
-    void changeStoredAiSettings(
-      bridge,
-      (latest) => withAiProviderSelection(latest, sel),
-      settings,
-    ).then((written) => {
+    setSettings(change(settings))
+    void changeStoredAiSettings(bridge, change, settings).then((written) => {
       if (written) setSettings(written)
     })
+  }
+
+  const pick = (sel: AiProviderPickerSelection) => {
+    setOpen(false)
+    // a level the newly picked model does not take is dropped, so the chip does not show it
+    save((latest) =>
+      withAiEffortFitted(withAiProviderSelection(latest, sel), subscriptionStatuses ?? {}),
+    )
+  }
+
+  // the list stays open: the level is picked after the model, and the row shows what is set
+  const pickEffort = (choice: AiEffortChoice, effort: AiEffort | undefined) => {
+    save((latest) => withAiEffort(latest, choice.provider, effort, choice.endpoint))
   }
 
   const manage = () => {
@@ -206,20 +223,40 @@ export function AiModelPicker({
         : aiSubscriptionText(lang, 'pickerAutoUsing', { provider: currentGroup.label })
       : modelName && currentGroup
         ? `${currentGroup.label} · ${modelName}`
-        : current.model || (currentGroup?.label ?? '')
+        : // free Solar has one model, whose wire name means nothing to the person: its name stands for it
+          (current.provider !== FREE_PARTNER_ID && current.model) || (currentGroup?.label ?? '')
   // The composer footer is narrow: under automatic the chip names the model and leaves the
   // provider to the tooltip and the list, so the model is not the part that gets cut off.
+  // Solar Free: the count of today's free conversations once it runs low, the full sentence on hover
+  const freeLow =
+    usable && current?.provider === FREE_PARTNER_ID
+      ? freeSolarLowRemaining(freeSolarStatus)
+      : undefined
+  const freeLowText =
+    freeLow !== undefined
+      ? aiSubscriptionText(lang, 'freeSolarQuotaTip', { remaining: freeLow })
+      : undefined
+  const wholeName = Boolean(usable && current?.provider === FREE_PARTNER_ID)
   const chipText =
     usable && currentGroup?.kind === 'auto' && modelName
       ? aiSubscriptionText(lang, 'pickerAutoUsing', { provider: modelName })
-      : fullText
-  const chipTip = modelName
-    ? `${strings.title}: ${fullText}${modelId ? ` (${modelId})` : ''}`
-    : strings.title
+      : freeLow !== undefined
+        ? `${fullText} · ${freeLow}`
+        : fullText
+  const effortChoice = usable ? aiEffortChoice(settings, subscriptionStatuses ?? {}) : undefined
+  const effortName = effortChoice?.current ? effortStrings.levels[effortChoice.current] : undefined
+  const withEffort = (text: string) => (effortName ? `${text} · ${effortName}` : text)
+  const chipTip = freeLowText
+    ? freeLowText
+    : modelName
+      ? `${strings.title}: ${withEffort(fullText)}${modelId ? ` (${modelId})` : ''}`
+      : strings.title
 
   return (
     <div
       className="ai-model-picker"
+      // Solar Free's chip shows its short name whole, count included: only other names shorten
+      data-whole-name={wholeName ? '' : undefined}
       onKeyDown={(e) => {
         if (e.key === 'Escape' && open) {
           e.stopPropagation()
@@ -241,10 +278,15 @@ export function AiModelPicker({
         aria-haspopup="listbox"
         aria-expanded={open}
         data-tip={chipTip}
-        aria-label={`${strings.title}: ${fullText}`}
+        aria-label={
+          freeLowText
+            ? `${strings.title}: ${fullText}, ${freeLowText}`
+            : `${strings.title}: ${withEffort(fullText)}`
+        }
       >
-        {currentUsable && currentGroup && <PickerMark group={currentGroup} />}
-        <span className="ai-model-chip-text">{chipText}</span>
+        {/* Solar Free goes without the key mark: the room is the name's */}
+        {currentUsable && currentGroup && !wholeName && <PickerMark group={currentGroup} />}
+        <span className="ai-model-chip-text">{withEffort(chipText)}</span>
         {currentUsable && picked?.metered && (
           <span className="ai-model-cost" title={paidTitle}>
             {paid}
@@ -327,7 +369,7 @@ export function AiModelPicker({
                                     model: detail.name,
                                   })
                                 : aiSubscriptionText(lang, 'pickerDefaultModel')
-                            : m || g.label}
+                            : (g.id !== FREE_PARTNER_ID && m) || g.label}
                         {detail?.concrete && (
                           <>
                             {' '}
@@ -353,6 +395,37 @@ export function AiModelPicker({
               </div>
             ))}
           </div>
+          {effortChoice && (
+            <div className="ai-effort" role="group" aria-label={effortStrings.title}>
+              <div className="ai-effort-head" data-tip={effortStrings.hint}>
+                {effortStrings.title}
+              </div>
+              <div className="ai-effort-options">
+                {[undefined, ...effortChoice.efforts].map((level) => {
+                  const selected = level === effortChoice.current
+                  const label = level
+                    ? effortStrings.levels[level]
+                    : effortChoice.defaultEffort
+                      ? effortStrings.autoNamed.replace(
+                          '{level}',
+                          effortStrings.levels[effortChoice.defaultEffort],
+                        )
+                      : effortStrings.auto
+                  return (
+                    <button
+                      key={level ?? ''}
+                      type="button"
+                      className={`ai-effort-option${selected ? ' selected' : ''}`}
+                      aria-pressed={selected}
+                      onClick={() => pickEffort(effortChoice, level)}
+                    >
+                      {label}
+                    </button>
+                  )
+                })}
+              </div>
+            </div>
+          )}
           {bridge.openModelSettings && (
             <button type="button" className="ai-model-item ai-model-manage" onClick={manage}>
               <svg

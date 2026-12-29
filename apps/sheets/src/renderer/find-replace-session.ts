@@ -13,14 +13,23 @@
  * (pinned Univer 0.25.1).
  */
 import type { IFindMatch, IFindReplaceService, IFindReplaceState } from '@univerjs/find-replace'
-import type { IRange, Nullable, Workbook } from '@univerjs/core'
+import { extractPureTextFromCell, type IRange, type Nullable, type Workbook } from '@univerjs/core'
 import { formatAddress, type RangeBounds } from '@genoffice/xlsx-gateway/domain/cell-address'
 import { scalarToText } from './lazy-find'
 
 interface FindReplaceServiceInternals {
-  _state?: { changeState(update: { replaceRevealed: boolean }): void }
+  _state?: {
+    readonly replaceString?: string
+    changeState(update: { replaceRevealed: boolean }): void
+  }
   _toggleRevealReplace?: (revealed: boolean) => void
   _model?: Nullable<{ _matches?: IFindMatch[] }>
+}
+
+/// Univer 0.25.1 omits replaceString from state$ emissions, though the
+/// replacement commands still read this live value from the state object.
+export function getReplacementText(service: IFindReplaceService): string | undefined {
+  return (service as unknown as FindReplaceServiceInternals)._state?.replaceString
 }
 
 /**
@@ -82,7 +91,9 @@ function cellContent(workbook: Workbook, sheetId: string, row: number, column: n
   const worksheet = workbook.getSheetBySheetId(sheetId)
   const cell = worksheet?.getCellRaw(row, column)
   if (!cell) return ''
-  const value = scalarToText(cell.v ?? null)
+  const value = cell.p?.body?.dataStream
+    ? extractPureTextFromCell(cell)
+    : scalarToText(cell.v ?? null)
   return value ?? cell.f ?? ''
 }
 

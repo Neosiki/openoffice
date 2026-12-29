@@ -3,6 +3,12 @@
  * rest is the initial state of the skill's source. Every AI window follows the
  * same result. Project skills of the agent window are always on.
  */
+import {
+  SKILL_EDITORS,
+  skillEditorScope,
+  skillEditorsChoiceOf,
+  type SkillEditorId,
+} from '@genoffice/agent-core/skill-editors'
 import { USER_SKILL_PRIORITY } from './constants'
 import { parseUserSkillId } from './names'
 import type {
@@ -43,10 +49,12 @@ export function normalizeUserSkillSettings(raw: unknown): UserSkillSettings {
       const parsed = parseUserSkillId(id)
       if (!parsed || parsed.source === 'project') continue
       if (!value || typeof value !== 'object' || Array.isArray(value)) continue
-      const { enabled, invoke } = value as Record<string, unknown>
+      const { enabled, invoke, editors } = value as Record<string, unknown>
       const state: UserSkillStateSetting = {}
       if (typeof enabled === 'boolean') state.enabled = enabled
       if (isInvoke(invoke)) state.invoke = invoke
+      const choice = skillEditorsChoiceOf(editors)
+      if (choice) state.editors = choice
       settings.states[id] = state
     }
   }
@@ -57,6 +65,20 @@ export function normalizeUserSkillSettings(raw: unknown): UserSkillSettings {
     settings.hiddenBuiltins = [...new Set(names)]
   }
   return settings
+}
+
+/**
+ * A scope without the editors a builtin steps aside in for now. Stepping
+ * aside in every editor it is set for leaves none, which no scope can say;
+ * that never happens with the shipped list, and the skill keeps its scope.
+ */
+function withoutEditors(
+  scope: SkillEditorId[] | undefined,
+  aside: readonly SkillEditorId[] | undefined,
+): SkillEditorId[] | undefined {
+  if (!aside || aside.length === 0) return scope
+  const left = (scope ?? [...SKILL_EDITORS]).filter((id) => !aside.includes(id))
+  return left.length > 0 ? left : scope
 }
 
 /**
@@ -73,7 +95,13 @@ export function resolveUserSkillStates(
   return skills.map((skill) => {
     const initial = initialUserSkillState(skill.source)
     if (skill.source === 'project') {
-      return { ...skill, enabled: skill.unreadable === undefined, invoke: 'auto', hidden: false }
+      return {
+        ...skill,
+        enabled: skill.unreadable === undefined,
+        invoke: 'auto',
+        hidden: false,
+        editors: skill.fileEditors,
+      }
     }
     const saved = settings.states[skill.id] ?? {}
     const isHidden = skill.source === 'builtin' && hidden.has(skill.name.toLowerCase())
@@ -82,6 +110,10 @@ export function resolveUserSkillStates(
       enabled: !isHidden && skill.unreadable === undefined && (saved.enabled ?? initial.enabled),
       invoke: saved.invoke ?? initial.invoke,
       hidden: isHidden,
+      editors: withoutEditors(
+        skillEditorScope(saved.editors, skill.fileEditors),
+        skill.stepsAsideIn,
+      ),
     }
   })
 }

@@ -97,6 +97,96 @@ describe('without a bridge or without a project (today’s behavior)', () => {
   })
 })
 
+describe('telling main that an AI runs in this window', () => {
+  it('says so before anything else, with no project chosen too', async () => {
+    const { controller, fake } = setup()
+    await controller.start()
+    const sending = controller.prepareSend()
+    // said at once, not after the reads of a send
+    expect(fake.bridge.noteRun.mock.calls).toEqual([[{ active: true }]])
+    expect(await sending).toEqual({ status: 'none' })
+    await controller.finishSend()
+    expect(fake.bridge.noteRun.mock.calls).toEqual([[{ active: true }], [{ active: false }]])
+  })
+
+  it('says it before the project is read, and that it ended although closing the run fails', async () => {
+    const { controller, fake } = setup({ selection: P1 })
+    await controller.start()
+    await controller.prepareSend()
+    expect(fake.bridge.noteRun.mock.invocationCallOrder[0]!).toBeLessThan(
+      fake.bridge.readContext.mock.invocationCallOrder[0]!,
+    )
+    fake.bridge.closeScope.mockRejectedValueOnce(new Error('gone'))
+    await controller.finishSend()
+    expect(fake.bridge.noteRun).toHaveBeenLastCalledWith({ active: false })
+  })
+
+  it('does not mind an older bridge, no bridge, or main refusing', async () => {
+    const { controller, fake } = setup({ selection: P1 })
+    await controller.start()
+    fake.bridge.noteRun.mockRejectedValue(new Error('not an AI window'))
+    expect((await controller.prepareSend()).status).toBe('ok')
+    await controller.finishSend()
+    Object.assign(fake.bridge, { noteRun: undefined })
+    expect((await controller.prepareSend()).status).toBe('ok')
+    await controller.finishSend()
+    const bare = createProjectChatController({
+      editor: 'docs',
+      bridge: null,
+      loop: () => null,
+      onOpen: () => undefined,
+    })
+    expect(await bare.prepareSend()).toEqual({ status: 'none' })
+    await bare.finishSend()
+  })
+
+  it('ends the run of a panel that goes away in the middle of it, and only then', async () => {
+    const { controller, fake } = setup({ selection: P1 })
+    await controller.start()
+    controller.dispose()
+    expect(fake.bridge.noteRun).not.toHaveBeenCalled()
+    await controller.start()
+    await controller.prepareSend()
+    controller.dispose()
+    expect(fake.bridge.noteRun).toHaveBeenLastCalledWith({ active: false })
+  })
+
+  it('says nothing any more once its panel is gone: another panel’s run may have begun', async () => {
+    const { controller, fake } = setup({ selection: P1 })
+    await controller.start()
+    await controller.prepareSend()
+    controller.dispose()
+    fake.bridge.noteRun.mockClear()
+    // the cancelled loop still reports that it is done
+    await controller.finishSend()
+    await controller.prepareSend()
+    expect(fake.bridge.noteRun).not.toHaveBeenCalled()
+    // a panel mounted twice (React's strict mode) starts the same controller again
+    await controller.start()
+    await controller.prepareSend()
+    expect(fake.bridge.noteRun.mock.calls).toEqual([[{ active: true }]])
+  })
+})
+
+describe('whether the document hides something', () => {
+  it('is asked of the panel as it is at the send', async () => {
+    const { controller, fake, loop } = setup({ selection: P1 })
+    await controller.start()
+    await controller.prepareSend()
+    controller.update({
+      editor: 'hwp',
+      loop: () => loop,
+      onOpen: () => undefined,
+      hidesSomething: () => true,
+    })
+    await controller.prepareSend()
+    expect(fake.bridge.readContext.mock.calls.map(([args]) => args)).toEqual([
+      { projectId: 'p1' },
+      { projectId: 'p1', hiding: true },
+    ])
+  })
+})
+
 describe('the chat a document opens with (spec 5.3.1)', () => {
   it('opens the chat main chose, with display entries and the model input', async () => {
     const { controller, fake, opened } = setup({
@@ -368,7 +458,147 @@ describe('the same chat in two windows (spec 5.3.3)', () => {
   })
 })
 
-describe('opening a chat on request (project screen, spec 5.12)', () => {
+describe('lines the app wrote about documents handed over', () => {
+  const NOTE = { note: 'made', id: 'd1', path: 'plan.hwpx' } as const
+  const line = (seq: number, output = JSON.stringify(NOTE)) =>
+    chatMessage({
+      seq,
+      role: 'assistant',
+      text: '',
+      editor: 'home',
+      tools: [{ name: 'project_work', summary: 'plan.hwpx was made.', output }],
+    })
+  const say = (seq: number, role: 'user' | 'assistant', text: string) =>
+    chatMessage({ seq, role, text, editor: 'home' })
+
+  async function tab(messages: ReturnType<typeof chatMessage>[]) {
+    const s = setup(
+      { selection: { projectId: 'p1', initialChatId: 'c1' }, chats: { c1: messages } },
+      { editor: 'home' },
+    )
+    await s.controller.start()
+    const comes = (message: ReturnType<typeof chatMessage>) =>
+      s.fake.emitAppended({ projectId: 'p1', chatId: 'c1', message })
+    return { ...s, comes }
+  }
+
+  it('reach the panel and not the model when the chat opens', async () => {
+    const { opened } = await tab([
+      say(1, 'user', 'make a plan'),
+      line(2),
+      say(3, 'assistant', 'It is planned.'),
+      line(4),
+      say(5, 'assistant', 'The plan agrees with the budget.'),
+      line(6),
+    ])
+    const [chat] = opened as Extract<ProjectChatOpened, { kind: 'project' }>[]
+    expect(chat!.entries.map(({ work }) => work?.note ?? null)).toEqual([
+      null,
+      'made',
+      null,
+      'made',
+      null,
+      'made',
+    ])
+    expect(chat!.entries[1]).toMatchObject({ work: NOTE, text: '' })
+    expect(chat!.entries[1]!.tools).toBeUndefined()
+    // the answer written after the last document joins the one before it
+    expect(chat!.model).toEqual([
+      { role: 'user', text: 'make a plan' },
+      { role: 'assistant', text: 'It is planned.\n\nThe plan agrees with the budget.' },
+    ])
+  })
+
+  it('reach the panel and not the model while the chat is open', async () => {
+    const { comes, remote, controller, loop } = await tab([
+      say(1, 'user', 'q'),
+      say(2, 'assistant', 'a'),
+    ])
+    comes(line(3))
+    comes(say(4, 'user', 'asked elsewhere'))
+    // neither an answer to that question nor an answer of its own
+    comes(line(5))
+    comes(say(6, 'assistant', 'answered elsewhere'))
+    comes(line(7))
+    await controller.prepareSend()
+    expect(remote.map(({ work }) => work?.note)).toEqual([
+      'made',
+      undefined,
+      'made',
+      undefined,
+      'made',
+    ])
+    expect(loop.history).toEqual([
+      { role: 'user', text: 'asked elsewhere' },
+      { role: 'assistant', text: 'answered elsewhere' },
+    ])
+  })
+
+  it('do not hide a question that still waits when the chat opens', async () => {
+    const { comes, controller, loop } = await tab([say(1, 'user', 'q'), line(2)])
+    comes(say(3, 'assistant', 'a'))
+    await controller.prepareSend()
+    expect(loop.history).toEqual([
+      { role: 'user', text: 'q' },
+      { role: 'assistant', text: 'a' },
+    ])
+  })
+
+  it('stay out of the model when this app cannot read them, and show by their record', async () => {
+    const unread = [
+      '',
+      '{',
+      'null',
+      '{"note":"later"}',
+      '{"note":"toString"}',
+      '{"note":"made","id":"d1"}',
+      '{"note":"asking","id":"d1","name":"x","count":"2"}',
+      '{"note":"stopped","count":1,"stop":{"why":"later"}}',
+      '{"note":"stopped","count":1,"stop":{"why":"failed","reason":"tired"}}',
+      '{"note":"stopped","count":1,"stop":{"why":"limit","kind":"rate-limit","resetsAt":1e300}}',
+    ]
+    const { opened, comes, loop, controller } = await tab(unread.map((o, i) => line(i + 1, o)))
+    const [chat] = opened as Extract<ProjectChatOpened, { kind: 'project' }>[]
+    expect(chat!.model).toEqual([])
+    for (const [i, entry] of chat!.entries.entries()) {
+      expect(entry.work, unread[i]).toBeUndefined()
+      expect(entry.tools?.[0]?.summary, unread[i]).toBe('plan.hwpx was made.')
+    }
+    comes({ ...line(20, '{'), text: 'words of a file' })
+    await controller.prepareSend()
+    expect(loop.history).toEqual([])
+  })
+
+  it('show in an editor as tools of the project’s tab', async () => {
+    const s = setup({
+      selection: { projectId: 'p1', initialChatId: 'c1' },
+      chats: { c1: [say(1, 'user', 'q'), say(2, 'assistant', 'a'), line(3)] },
+    })
+    await s.controller.start()
+    const [chat] = s.opened as Extract<ProjectChatOpened, { kind: 'project' }>[]
+    expect(chat!.entries[2]!.otherEditorTools).toEqual({ editor: 'home', count: 1 })
+    expect(chat!.entries[2]!.work).toBeUndefined()
+    expect(chat!.model).toHaveLength(2)
+  })
+
+  it('an answer without a question of its own reaches the model, once the run here is over', async () => {
+    const { comes, remote, controller, loop } = await tab([
+      say(1, 'user', 'q'),
+      say(2, 'assistant', 'a'),
+    ])
+    loop.busy = true
+    comes(say(3, 'assistant', 'All four agree on the date.'))
+    // work without words has nothing to tell
+    comes(say(4, 'assistant', ''))
+    expect(remote).toHaveLength(2)
+    expect(loop.history).toEqual([])
+    loop.busy = false
+    await controller.finishSend()
+    expect(loop.history).toEqual([{ role: 'assistant', text: 'All four agree on the date.' }])
+  })
+})
+
+describe('opening a chat on request (spec 5.12)', () => {
   it('opens chat X when main says so', async () => {
     const { controller, fake, opened } = setup({
       selection: P1,
@@ -399,8 +629,6 @@ describe('opening a chat on request (project screen, spec 5.12)', () => {
       chats: { c9: [chatMessage({ seq: 1 }), chatMessage({ seq: 2, role: 'assistant' })] },
     })
     const started = controller.start()
-    // the home project screen handed it over before the window's selection came back
-    controller.openChatRef({ projectId: 'p1', chatId: 'c9' })
     fake.emitOpenChat({ projectId: 'p1', chatId: 'c9' })
     await started
     expect(controller.getState().ready).toBe(true)

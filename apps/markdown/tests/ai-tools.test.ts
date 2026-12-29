@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { Editor } from '@tiptap/core'
 import { buildExtensions } from '../src/renderer/editor/extensions'
-import { buildDocContext, executeTool, markDocSeen } from '../src/renderer/ai/tools'
+import { AGENT_TOOLS, buildDocContext, executeTool, markDocSeen } from '../src/renderer/ai/tools'
 import { deriveAutoFileName } from '../src/renderer/App'
 
 // Undestroyed views leave DOMObserver flush timers that fire after jsdom teardown
@@ -193,6 +193,25 @@ describe('apply_ops replaceBlocks', () => {
   })
 })
 
+describe('apply_ops that change nothing', () => {
+  it('reports no mutation when the editor puts back the block that was deleted', () => {
+    // a heading last: the editor keeps an empty paragraph after it
+    const editor = createEditor('# A\n\nbody\n\n## B')
+    const last = editor.state.doc.childCount - 1
+    expect(editor.state.doc.child(last).type.name).toBe('paragraph')
+    expect(editor.state.doc.child(last).textContent).toBe('')
+    const before = editor.state.doc
+    const result = executeTool(editor, ops({ op: 'deleteBlocks', target: { start: last } }))
+    expect(editor.state.doc.eq(before)).toBe(true)
+    expect(result.mutated).toBe(false)
+    expect(result.output).toContain('nothing changed')
+    // a real edit afterwards is still an edit, not refused as a stale user change
+    const real = executeTool(editor, ops({ op: 'deleteBlocks', target: { start: 1 } }))
+    expect(real.mutated).toBe(true)
+    expect(editor.getMarkdown()).not.toContain('body')
+  })
+})
+
 describe('staleness guard', () => {
   it('refuses index writes after a user edit and recovers via get_document_context', () => {
     const editor = createEditor('# A')
@@ -380,6 +399,68 @@ describe('insert_image', () => {
     expect(result.isError).toBeUndefined()
     expect(result.mutated).toBe(true)
     expect(editor.getMarkdown()).toContain('![chart](assets/pic.png)')
+  })
+
+  it('accepts locally cached file:// image URLs from MCP/connector imports', async () => {
+    let fetchedUrl = ''
+    withApi({
+      fetchImage: async (u: string) => {
+        fetchedUrl = u
+        return { base64: PNG, mime: 'image/png' }
+      },
+      saveImage: async () => 'assets/from-mcp.png',
+    })
+    const editor = createEditor('# Notes')
+    const url = 'file:///tmp/genoffice-ai-images/12345678-1234-1234-1234-1234567890ab.png'
+    const result = await executeTool(editor, call('insert_image', { url, alt: 'diagram' }))
+    expect(result.isError).toBeUndefined()
+    expect(result.mutated).toBe(true)
+    expect(fetchedUrl).toBe(url)
+    expect(editor.getMarkdown()).toContain('![diagram](assets/from-mcp.png)')
+  })
+})
+
+describe('generate_image', () => {
+  it('passes a model the user named to the channel, and offers it as an optional input', async () => {
+    let received: unknown = null
+    ;(window as unknown as { markdownApi: unknown }).markdownApi = {
+      aiGenerateImage: async (op: unknown) => {
+        received = op
+        return { error: 'stop here' }
+      },
+    }
+    const editor = createEditor('# A')
+    const result = await executeTool(
+      editor,
+      call('generate_image', { prompt: 'a lighthouse', model: 'gpt-image-2' }),
+    )
+    expect(result.isError).toBe(true)
+    expect(received).toEqual({ prompt: 'a lighthouse', model: 'gpt-image-2' })
+    const tool = AGENT_TOOLS.find((tool) => tool.name === 'generate_image')!
+    expect(tool.inputSchema.properties).toHaveProperty('model')
+    expect(tool.inputSchema.required).toEqual(['prompt'])
+  })
+
+  it("passes the image tool's note on to the model with the inserted picture", async () => {
+    ;(window as unknown as { markdownApi: unknown }).markdownApi = {
+      aiGenerateImage: async () => ({
+        url: 'https://example.com/gen.png',
+        note: 'Codex picks the image model on this route',
+      }),
+      fetchImage: async () => ({
+        base64:
+          'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==',
+        mime: 'image/png',
+      }),
+      saveImage: async () => 'assets/gen.png',
+    }
+    const editor = createEditor('# A')
+    const result = await executeTool(
+      editor,
+      call('generate_image', { prompt: 'a lighthouse', model: 'gpt-image-2' }),
+    )
+    expect(result.isError).toBeUndefined()
+    expect(result.output).toContain('\nNote: Codex picks the image model on this route')
   })
 })
 

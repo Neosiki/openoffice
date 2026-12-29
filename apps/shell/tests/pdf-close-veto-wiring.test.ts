@@ -23,7 +23,7 @@ describe('PDF recovery resumes after a vetoed close', () => {
 
   it('a detached PDF window resumes when its close is denied', () => {
     const detached = source('src/main/detached-windows.ts')
-    const denied = detached.indexOf('if (await confirmDetachedClose(rec)) tearDown()')
+    const denied = detached.indexOf('(await confirmDetachedClose(rec)) &&')
     expect(denied).toBeGreaterThan(-1)
     const branch = detached.slice(denied, detached.indexOf('} catch', denied))
     expect(branch).toContain('resumeDiscardedCopies()')

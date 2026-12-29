@@ -1,0 +1,27 @@
+import type { zh } from './zh'
+
+export const ko = {
+  pdfLookGroupFind: '찾아가기',
+  pdfLookGroupRead: '읽기',
+  pdfLookGroupDocument: '문서',
+  pdfLookTitle: '보기 방식',
+  pdfLookView: '보기',
+  pdfLookPages: '쪽 그대로',
+  pdfLookText: '글만 보기',
+  pdfLookSpread: '쪽 배열',
+  pdfLookOne: '한 쪽',
+  pdfLookTwo: '두 쪽',
+  pdfLookCover: '표지 따로',
+  pdfLookFlow: '넘기는 방향',
+  pdfLookDown: '위아래로 이어서',
+  pdfLookAcross: '옆으로 한 장씩',
+  pdfLookPagesOf: '{count}쪽 중 {first}–{last}쪽',
+  pdfLookPaper: '종이 색',
+  pdfLookWhite: '흰색',
+  pdfLookCream: '미색',
+  pdfLookDark: '어둡게',
+  pdfLookSample: '가',
+  pdfLookSide: '나란히 보기',
+  pdfLookSidePane: '참고 창',
+  pdfLookSwap: '두 쪽 바꾸기',
+} as const satisfies Record<keyof typeof zh, string>

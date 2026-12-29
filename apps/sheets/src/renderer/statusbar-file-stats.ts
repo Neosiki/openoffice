@@ -12,27 +12,32 @@
  * and, when the active sheet streams from a file, recomputes the statistics
  * from the file itself through the aggregate_range channel (batched sidecar
  * reads overlaid with this session's edit journal — never the formula
- * engine, never a grid load), then overwrites the published values. When the
- * selection cannot be aggregated (sheet added this session, structural
- * row/column changes pending save, selection beyond the cell budget), the
- * upstream numbers are left untouched.
+ * engine, never a grid load), then overwrites the published values. Until
+ * they are in, a selection that goes past the loaded cells shows none: the
+ * sum of the cells that happen to be loaded is not its sum. A sheet added
+ * this session is all in the grid, so its numbers are left untouched.
  */
 import { RANGE_TYPE } from '@univerjs/core'
 import type { IRange } from '@univerjs/core'
 import { FUNCTION_NAMES_MATH, FUNCTION_NAMES_STATISTICAL } from '@univerjs/engine-formula'
 import { SheetsSelectionsService } from '@univerjs/sheets'
-import { IStatusBarService } from '@univerjs/sheets-ui'
-import type { RangeBounds } from '@genoffice/xlsx-gateway/domain/cell-address'
+import { IStatusBarService, StatusBarController } from '@univerjs/sheets-ui'
+import { rangeCellCount, type RangeBounds } from '@genoffice/xlsx-gateway/domain/cell-address'
 
 import type { RangeAggregate } from './ai/aggregate'
-import type { LazyWorkbookState, UniverRuntime } from './univer-state'
+import type { AggregateRangeOptions } from './ai/aggregate-range'
+import {
+  gridHasWorkbook,
+  lazySheetScreenExtent,
+  type LazyWorkbookState,
+  type UniverRuntime,
+} from './univer-state'
 
-/** Same per-call budget as the aggregate_range AI tool (post-clamp cells). */
-const MAX_STATUSBAR_AGGREGATE_CELLS = 1_000_000
 /** Collapses selection-drag bursts into one file read. */
 const RECOMPUTE_DEBOUNCE_MS = 150
-/** Each visible-row band is one aggregate round trip; past this the upstream numbers stay. */
+/** Each visible-row band is one aggregate round trip; past this the rows are told apart as they are read. */
 const MAX_VISIBLE_BANDS = 64
+const MAX_RENDERER_STATS_CELLS = 100_000
 
 interface StatusBarValue {
   func: string
@@ -57,6 +62,7 @@ export interface StatusBarFileStatsDeps {
   aggregate: (
     sheetId: string,
     bounds: RangeBounds,
+    options: Pick<AggregateRangeOptions, 'isRowHidden' | 'isWanted'>,
   ) => Promise<{ ok: true; aggregate: RangeAggregate } | { ok: false; error: string }>
 }
 
@@ -125,6 +131,48 @@ export function installStatusBarFileStats(deps: StatusBarFileStatsDeps): { dispo
   const statusBarService = injector.get(IStatusBarService) as unknown as StatusBarServiceLike
   const selectionsService = injector.get(SheetsSelectionsService)
 
+  const controller = injector.get(StatusBarController) as unknown as {
+    _calculateSelection: (ranges: IRange[], primary: unknown) => void
+  }
+  const calculateSelection = controller._calculateSelection
+  controller._calculateSelection = (ranges, primary) => {
+    const state = lazyWorkbookRef.current
+    const sheet = runtime.univerAPI.getActiveWorkbook()?.getActiveSheet()
+    if (!state || state.flags.preloadComplete || !sheet) {
+      calculateSelection.call(controller, ranges, primary)
+      return
+    }
+    const resident = state.loadedRanges.get(sheet.getSheetId())
+    const bounds = ranges.map((range) =>
+      selectionBounds(range, sheet.getMaxRows(), sheet.getMaxColumns()),
+    )
+    if (
+      bounds.reduce((total, range) => total + rangeCellCount(range), 0) <= MAX_RENDERER_STATS_CELLS
+    ) {
+      calculateSelection.call(controller, ranges, primary)
+      return
+    }
+    // Univer walks every cell of the selection before publishing the footer.
+    // Keep its provisional result on the resident grid. The file-side pass
+    // below still reads the original selection from the selection service.
+    const window = resident
+      ? bounds.flatMap((range) => {
+          const intersection = {
+            startRow: Math.max(range.startRow, resident.startRow),
+            endRow: Math.min(range.endRow, resident.endRow),
+            startColumn: Math.max(range.startColumn, resident.startColumn),
+            endColumn: Math.min(range.endColumn, resident.endColumn),
+          }
+          return intersection.startRow <= intersection.endRow &&
+            intersection.startColumn <= intersection.endColumn
+            ? [intersection]
+            : []
+        })
+      : []
+    if (window.length === 0) statusBarService.setState({ values: [], pattern: null })
+    else calculateSelection.call(controller, window, primary)
+  }
+
   let applying = false
   let seq = 0
   let timer: ReturnType<typeof setTimeout> | null = null
@@ -139,50 +187,51 @@ export function installStatusBarFileStats(deps: StatusBarFileStatsDeps): { dispo
     const state = lazyWorkbookRef.current
     // Only cached-value streaming mode shows a partial matrix; formula-mode
     // workbooks are fully loaded (small files) or preloading toward it.
-    if (!state || state.formulaMode) return
+    if (!state || gridHasWorkbook(state)) return
     const worksheet = runtime.univerAPI.getActiveWorkbook()?.getActiveSheet()
     if (!worksheet) return
     const sheetId = worksheet.getSheetId()
-    const sheetMeta = state.file.sheets.find((candidate) => candidate.id === sheetId)
-    // Sheets added or duplicated this session live fully in the grid — the
-    // upstream numbers are already right.
-    if (!sheetMeta) return
-    // aggregate_range refuses after structural changes; skip the round trip.
-    if ((state.editJournal.structuralOps.get(sheetId) ?? []).length > 0) return
+    const extent = lazySheetScreenExtent(state, sheetId)
+    // Sheets added this session live fully in the grid — the upstream numbers
+    // are already right.
+    if (!extent) return
     const selections = selectionsService.getCurrentSelections()
     if (!selections || selections.length === 0) return
 
     const maxRows = worksheet.getMaxRows()
     const maxColumns = worksheet.getMaxColumns()
     const sheet = worksheet.getSheet()
-    const boundsList: RangeBounds[] = []
+    const isRowHidden = (row: number): boolean => !sheet.getRowVisible(row)
+    const boundsList: { bounds: RangeBounds; isRowHidden?: (row: number) => boolean }[] = []
     for (const selection of selections) {
-      const bands = visibleRowBands(selectionBounds(selection.range, maxRows, maxColumns), (row) =>
-        sheet.getRowVisible(row),
-      )
-      if (!bands) return
-      boundsList.push(...bands)
+      const whole = selectionBounds(selection.range, maxRows, maxColumns)
+      const bands = visibleRowBands(whole, (row) => sheet.getRowVisible(row))
+      if (bands) for (const bounds of bands) boundsList.push({ bounds })
+      else boundsList.push({ bounds: whole, isRowHidden })
     }
-    // Budget on file-extent cells (the aggregate clamps the same way): a
-    // whole-column pick on a 200k-row sheet passes; select-all on a very
-    // wide sheet keeps the upstream (loaded-window) numbers.
-    const clampedCells = boundsList.reduce((total, bounds) => {
-      const endRow = Math.min(bounds.endRow, sheetMeta.rowCount - 1)
-      const endColumn = Math.min(bounds.endColumn, sheetMeta.columnCount - 1)
+    const clampedCells = boundsList.reduce((total, { bounds }) => {
+      const endRow = Math.min(bounds.endRow, extent.rows - 1)
+      const endColumn = Math.min(bounds.endColumn, extent.columns - 1)
       if (endRow < bounds.startRow || endColumn < bounds.startColumn) return total
       return total + (endRow - bounds.startRow + 1) * (endColumn - bounds.startColumn + 1)
     }, 0)
-    if (clampedCells === 0 || clampedCells > MAX_STATUSBAR_AGGREGATE_CELLS) return
+    // A single-cell selection can never show statistics (COUNTA > 1 rule),
+    // so don't spend a sidecar round trip on the most common click.
+    if (clampedCells < 2) return
 
     const signature = selectionSignature()
+    const isWanted = (): boolean => token === seq && lazyWorkbookRef.current === state
     const parts: RangeAggregate[] = []
-    for (const bounds of boundsList) {
-      const outcome = await aggregate(sheetId, bounds)
+    for (const { bounds, isRowHidden: hides } of boundsList) {
+      const outcome = await aggregate(sheetId, bounds, {
+        isWanted,
+        ...(hides ? { isRowHidden: hides } : {}),
+      })
       if (!outcome.ok) return
       parts.push(outcome.aggregate)
     }
     // A newer selection/state event supersedes this run.
-    if (token !== seq || lazyWorkbookRef.current !== state) return
+    if (!isWanted()) return
     if (runtime.univerAPI.getActiveWorkbook()?.getActiveSheet()?.getSheetId() !== sheetId) return
     if (selectionSignature() !== signature) return
 
@@ -210,13 +259,48 @@ export function installStatusBarFileStats(deps: StatusBarFileStatsDeps): { dispo
     }
   }
 
+  /** Whether the grid holds too little of the selection for its numbers to be the selection's. */
+  const goesPastLoaded = (): boolean => {
+    const state = lazyWorkbookRef.current
+    const worksheet = runtime.univerAPI.getActiveWorkbook()?.getActiveSheet()
+    if (!state || !worksheet || gridHasWorkbook(state)) return false
+    const extent = lazySheetScreenExtent(state, worksheet.getSheetId())
+    if (!extent) return false
+    const loaded = state.loadedRanges.get(worksheet.getSheetId())
+    return (selectionsService.getCurrentSelections() ?? []).some(({ range }) => {
+      const bounds = selectionBounds(range, extent.rows, extent.columns)
+      const endRow = Math.min(bounds.endRow, extent.rows - 1)
+      const endColumn = Math.min(bounds.endColumn, extent.columns - 1)
+      if (endRow < bounds.startRow || endColumn < bounds.startColumn) return false
+      return (
+        loaded === undefined ||
+        bounds.startRow < loaded.startRow ||
+        endRow > loaded.endRow ||
+        bounds.startColumn < loaded.startColumn ||
+        endColumn > loaded.endColumn
+      )
+    })
+  }
+
+  // Not from the subscription below: whoever is told after it would get the
+  // blank first and these numbers last.
+  const setState = statusBarService.setState
+  statusBarService.setState = (state) => {
+    const isPart = !applying && state !== null && state.values.length > 0 && goesPastLoaded()
+    setState.call(statusBarService, isPart ? { ...state, values: [] } : state)
+  }
+
   const subscription = statusBarService.state$.subscribe((incoming) => {
     if (applying) return
     if (timer) clearTimeout(timer)
     timer = null
     seq += 1
-    // Univer cleared the footer (single cell, no selection): nothing to overwrite
-    if (!incoming || incoming.values.length === 0) return
+    // null = Univer cleared the footer (no selection): nothing to overwrite.
+    // An EMPTY values list still schedules a recompute: on a streamed
+    // workbook a selection in a never-loaded region counts 0/1 in the grid
+    // matrix, every statistic fails its visibility rule, and the footer
+    // would stay blank even though the file has the numbers.
+    if (!incoming) return
     timer = setTimeout(() => {
       timer = null
       void recompute(incoming.pattern)
@@ -227,6 +311,8 @@ export function installStatusBarFileStats(deps: StatusBarFileStatsDeps): { dispo
     dispose() {
       if (timer) clearTimeout(timer)
       subscription.unsubscribe()
+      statusBarService.setState = setState
+      controller._calculateSelection = calculateSelection
     },
   }
 }

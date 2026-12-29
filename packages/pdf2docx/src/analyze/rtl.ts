@@ -11,6 +11,7 @@ import type { Dir, Line, PdfChar } from '../ir'
 import { rectCenterX } from '../geometry'
 import { isRtlScript } from '../script'
 import { isSpaceCode } from './lines'
+import { bracketVote, logicalFromRight, rtlBaseTest, type RtlReading } from './rtlBase'
 import { medianCharGap, spaceGapThreshold } from './words'
 
 let bidiSingleton: Bidi | null = null
@@ -92,8 +93,10 @@ function syntheticSpace(at: number, template: PdfChar): PdfChar {
  * Word gaps are inferred in visual order and materialized as real space chars,
  * so the word layer must NOT re-infer them geometrically (gaps between logical
  * neighbours are meaningless once the sequence is reordered).
+ * `reading` is given for a line that reads right to left as a whole; any other
+ * line takes its direction from its leftmost letter.
  */
-export function reorderVisualToLogical(chars: readonly PdfChar[]): PdfChar[] {
+export function reorderVisualToLogical(chars: readonly PdfChar[], reading?: RtlReading): PdfChar[] {
   // 0. PDFium expands a multi-char ToUnicode ligature glyph (e.g. U+FCCC
   // lam-meem) into consecutive chars sharing ONE glyph box, already in logical
   // order. Merge them into one cluster: left as separate chars, the RTL-run
@@ -148,6 +151,8 @@ export function reorderVisualToLogical(chars: readonly PdfChar[]): PdfChar[] {
     withSpaces.push(c)
   }
 
+  if (reading) return logicalFromRight(withSpaces, reading)
+
   // 3. UBA over the visual string; map code units back to char clusters
   const unitToChar: number[] = []
   let text = ''
@@ -179,13 +184,38 @@ export function reorderVisualToLogical(chars: readonly PdfChar[]): PdfChar[] {
   return out
 }
 
-/** Paragraph base direction: first strong-directional character wins. */
+/**
+ * How to read each of a text's right-to-left lines (undefined for the others);
+ * null when the text has none.
+ */
+export function rtlReadings(
+  lines: ReadonlyArray<readonly PdfChar[]>,
+): Array<RtlReading | undefined> | null {
+  const readsRtl = rtlBaseTest(lines)
+  if (!readsRtl) return null
+  const rtl = lines.map((chars) => readsRtl(chars))
+  const vote = lines.reduce((sum, chars, i) => sum + (rtl[i] ? bracketVote(chars) : 0), 0)
+  return rtl.map((is) => (is ? { drawnBrackets: vote > 0 } : undefined))
+}
+
+/**
+ * Paragraph base direction: first strong-directional character wins, unless
+ * the paragraph starts with a foreign word and is right-to-left otherwise. A
+ * first word that is not foreign there ("Q1: …") leads a line that does not
+ * read from the right.
+ */
 export function firstStrongDir(lines: readonly Line[]): Dir {
+  let first: Dir | undefined
+  let balance = 0
   for (const line of lines) {
     for (const span of line.spans) {
-      if (isRtlScript(span.script)) return 'rtl'
-      if (span.script !== 'common') return 'ltr'
+      if (span.script === 'common') continue
+      const rtl = isRtlScript(span.script)
+      first ??= rtl ? 'rtl' : 'ltr'
+      if (first === 'rtl') return 'rtl'
+      if (rtl && !line.readsRtl) return 'ltr'
+      balance += rtl ? span.text.length : -span.text.length
     }
   }
-  return 'ltr'
+  return balance > 0 ? 'rtl' : 'ltr'
 }

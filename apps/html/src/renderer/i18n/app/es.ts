@@ -47,6 +47,11 @@ export const es = {
   saveFailedStatus: 'Error al guardar',
   exportFailed: 'Error al exportar',
   printFailed: 'Error al imprimir: {error}',
+  printRangeEmpty:
+    'Este documento tiene {count} páginas. Escribe números de página dentro de ese intervalo.',
+  printPagesFailed: 'No se pudieron contar las páginas que se van a imprimir: {error}',
+  printLayoutSaved: 'Se guardó el resultado organizado como PDF.',
+  printLayoutSaveFailed: 'No se pudo guardar el PDF: {error}',
   exportHtmlSkipped: 'Exportado, pero {count} recurso(s) no se pudieron incrustar (p. ej. {first})',
   viewPreview: 'Vista previa',
   viewSplit: 'Dividido',
@@ -82,7 +87,7 @@ export const es = {
   previewNeedsSave:
     'Las imágenes y estilos relativos se mostrarán en la vista previa al guardar el archivo',
   inspectHint:
-    'Haz clic en un elemento de la vista previa para seleccionarlo; doble clic para editar el texto',
+    'Haz clic en un elemento de la vista previa para seleccionarlo; doble clic para editar el texto; Mayús+clic o {alt}+arrastrar para seleccionar varios',
   nodeDynamic:
     'Este elemento fue creado por el script de la página y no existe en el código; edítalo desde el código o con IA',
   nodeDynamicShort: 'generado por script',
@@ -194,4 +199,6 @@ export const es = {
   presentInTab: 'En esta pestaña',
   presentFullscreen: 'Pantalla completa',
   presentNewTab: 'Nueva pestaña',
+  base64Badge: '[datos Base64 · {size}]',
+  base64Tooltip: 'Mostrar los datos Base64 (aprox. {size})',
 } satisfies Record<keyof typeof zh, string>

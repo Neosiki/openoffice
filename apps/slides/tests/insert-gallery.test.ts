@@ -26,7 +26,10 @@ function expectUnique(ids: Map<string, string>) {
 }
 
 describe('shape gallery previews', () => {
-  const prsts = SHAPE_GALLERY.flatMap((g) => g.shapes.map((s) => s.prst))
+  // the blank action button is a plain rectangle by its definition
+  const prsts = SHAPE_GALLERY.flatMap((g) => g.shapes.map((s) => s.prst)).filter(
+    (prst) => prst !== 'actionButtonBlank',
+  )
 
   it('covers every gallery prst with non-empty path data', () => {
     for (const prst of prsts) {

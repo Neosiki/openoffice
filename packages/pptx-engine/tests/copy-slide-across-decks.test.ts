@@ -120,8 +120,8 @@ describe('copySlide / pasteSlide across decks', () => {
         { id: 'rId3', type: IMAGE_REL, target: 'ppt/media/image2.png' },
       ],
       parts: {
-        'ppt/media/image1.png': Buffer.from('AAAA-image-A').toString('base64'),
-        'ppt/media/image2.png': Buffer.from('BBBB-image-B').toString('base64'),
+        'ppt/media/image1.png': Buffer.from('AAAA-image-A'),
+        'ppt/media/image2.png': Buffer.from('BBBB-image-B'),
       },
       contentTypes: { png: 'image/png' },
     }

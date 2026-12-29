@@ -1,0 +1,722 @@
+/* A project's own tab: the AI panel's place, the head and one column of at most
+   720px. Three sizes of text (17, 14, 13) and tokens for every colour. */
+
+.project-tab {
+  display: flex;
+  height: 100vh;
+  overflow-x: auto;
+  background: var(--surface);
+  color: var(--text-primary);
+  font-family: var(--font-ui);
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+.project-main {
+  flex: 1 1 0;
+  min-width: 260px;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  zoom: var(--ui-scale);
+}
+
+.project-main:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+.project-main [hidden] {
+  display: none;
+}
+
+.project-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  padding: 12px 24px;
+  border-bottom: 1px solid var(--border);
+}
+
+.project-head h1 {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.project-path {
+  flex: 1 1 160px;
+  min-width: 0;
+  font-size: 13px;
+  color: var(--text-tertiary);
+  text-align: start;
+  overflow-wrap: anywhere;
+}
+
+[dir='rtl'] .project-path {
+  text-align: end;
+}
+
+.project-column {
+  box-sizing: border-box;
+  max-width: 768px;
+  margin: 0 auto;
+  padding: 24px;
+}
+
+/* ---- the views ---- */
+
+.project-view {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.project-view.is-documents {
+  gap: 0;
+}
+
+.project-view-head {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.project-view-head h2 {
+  margin: 0;
+  border-radius: 4px;
+  font-size: 17px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.project-back {
+  margin-inline-start: -8px;
+}
+
+[dir='rtl'] .project-back svg,
+[dir='rtl'] .project-more-files svg {
+  transform: scaleX(-1);
+}
+
+.project-lead {
+  margin: 4px 0 0;
+  font-size: 13px;
+  color: var(--text-secondary);
+}
+
+.project-view-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.project-view-foot p {
+  flex: 1 1 160px;
+  margin: 0;
+  font-size: 13px;
+  color: var(--text-secondary);
+}
+
+.project-notice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  padding: 8px 16px;
+  border: 1px solid var(--border-strong);
+  border-radius: 8px;
+  background: var(--surface-subtle);
+  font-size: 13px;
+  color: var(--text-primary);
+}
+
+.is-documents > .project-notice {
+  margin-bottom: 16px;
+}
+
+/* stays in sight: what it is about may be further down */
+.project-messages {
+  position: sticky;
+  top: 8px;
+  z-index: 1;
+}
+
+.project-messages .project-notice {
+  margin-bottom: 16px;
+}
+
+/* ---- sections ---- */
+
+.project-section + .project-section {
+  margin-top: 24px;
+}
+
+.project-section-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 8px;
+  margin-bottom: 8px;
+}
+
+.project-section-head h2 {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.project-section-head p {
+  flex: 1 1 auto;
+  margin: 0;
+  font-size: 13px;
+  color: var(--text-secondary);
+}
+
+.project-frame {
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  font-size: 13px;
+}
+
+.is-drop .project-frame {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.project-rows {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.project-rows > li + li,
+.project-frame > .project-rows + *,
+.project-line-offer + * {
+  border-top: 1px solid var(--border);
+}
+
+.project-line-offer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  padding: 8px 16px;
+}
+
+.project-line-offer p {
+  flex: 1 1 240px;
+  margin: 0;
+}
+
+.project-empty {
+  margin: 0;
+  padding: 12px 16px;
+  color: var(--text-secondary);
+}
+
+.project-faint {
+  color: var(--text-tertiary);
+  font-weight: 400;
+}
+
+/* ---- buttons ---- */
+
+.project-button,
+.project-link,
+.project-icon-button,
+.project-written,
+.project-add,
+.project-more-files {
+  box-sizing: border-box;
+  height: 28px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text-primary);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.project-button {
+  flex: none;
+  max-width: 100%;
+  padding: 0 12px;
+  border: 1px solid var(--border-strong);
+  background: var(--surface);
+}
+
+.project-button:hover {
+  background: var(--bg-hover);
+}
+
+.project-button.is-large {
+  height: 32px;
+  padding: 0 16px;
+  font-size: 14px;
+}
+
+.project-button.is-primary {
+  border-color: var(--color-btn-primary);
+  background: var(--color-btn-primary);
+  color: var(--color-btn-primary-text);
+  font-weight: 500;
+}
+
+.project-button.is-primary:hover {
+  background: var(--color-btn-primary-hover);
+}
+
+.project-button.is-danger {
+  border-color: var(--danger);
+  color: var(--danger);
+}
+
+.project-button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.project-link {
+  flex: none;
+  padding: 0 8px;
+  color: var(--accent);
+}
+
+.project-icon-button {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  padding: 0;
+  color: var(--text-secondary);
+}
+
+.project-link:hover,
+.project-icon-button:hover,
+button.project-written:hover,
+.project-add:hover,
+.project-more-files:hover {
+  background: var(--bg-hover);
+}
+
+.project-add,
+.project-more-files {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  height: 36px;
+  padding: 0 16px;
+  border-radius: 0;
+  text-align: start;
+}
+
+.project-add {
+  color: var(--accent);
+}
+
+.project-more-files {
+  color: var(--text-secondary);
+}
+
+.project-tab :is(button, input, select, h2):focus-visible,
+.project-row:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+/* the frame clips what stands outside its edge */
+.project-frame :is(.project-add, .project-more-files):focus-visible,
+.project-row:focus-visible,
+.project-pick:has(input:focus-visible) {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+/* ---- the shared content ---- */
+
+.project-shared {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+  padding: 6px 16px;
+}
+
+.project-shared-name {
+  flex: 0 0 72px;
+  color: var(--text-secondary);
+  overflow-wrap: anywhere;
+}
+
+.project-shared-value {
+  flex: 1 1 136px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.project-shared-value strong {
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.project-shared-old {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+}
+
+.project-shared-old strong {
+  font-weight: 600;
+}
+
+.project-shared-end {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 100%;
+  margin-inline-start: auto;
+}
+
+/* the same room before and after the places were counted */
+.project-written {
+  flex: none;
+  min-width: 112px;
+  max-width: 100%;
+  padding: 0 8px;
+  color: var(--text-secondary);
+  line-height: 28px;
+  text-align: end;
+  font-variant-numeric: tabular-nums;
+}
+
+span.project-written {
+  cursor: default;
+}
+
+.project-written[aria-pressed='true'],
+button.project-written[aria-pressed='true']:hover {
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.project-shared-note {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  margin: 0;
+  padding: 0 16px 6px;
+  color: var(--text-secondary);
+  overflow-wrap: anywhere;
+}
+
+.project-was {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 0 16px 8px;
+}
+
+.project-was p {
+  margin: 0;
+}
+
+/* ---- the editor of one item ---- */
+
+.project-editor {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px 16px;
+  background: var(--surface-subtle);
+}
+
+.project-field {
+  display: grid;
+  grid-template-columns: 72px minmax(0, 1fr);
+  gap: 4px 12px;
+  align-items: center;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.project-field > :is(label, legend) {
+  color: var(--text-secondary);
+}
+
+.project-field > p {
+  grid-column: 2;
+}
+
+/* a legend is never a cell of its fieldset's grid */
+fieldset.project-field {
+  display: block;
+}
+
+fieldset.project-field > legend {
+  float: inline-start;
+  width: 84px;
+  padding: 0;
+  line-height: 28px;
+}
+
+.project-kinds {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+}
+
+.project-kinds label,
+.project-switch {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 28px;
+}
+
+.project-editor :is([type='radio'], [type='checkbox']),
+.project-pick input {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  accent-color: var(--accent);
+}
+
+.project-field-line {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.project-input {
+  box-sizing: border-box;
+  flex: 1 1 200px;
+  min-width: 0;
+  max-width: 100%;
+  height: 28px;
+  padding: 0 8px;
+  border: 1px solid var(--border-strong);
+  border-radius: 6px;
+  background: var(--surface);
+  color: var(--text-primary);
+  font: inherit;
+  font-size: 14px;
+}
+
+.project-currency,
+.project-short {
+  flex: 0 1 176px;
+}
+
+.project-input[aria-invalid='true'] {
+  border-color: var(--danger);
+}
+
+.project-field-hint,
+.project-field-error {
+  margin: 0;
+  color: var(--text-secondary);
+}
+
+.project-field-error {
+  color: var(--danger);
+}
+
+.project-editor-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.project-editor-foot p {
+  flex: 1 1 200px;
+  margin: 0;
+}
+
+.project-editor-foot > .project-link {
+  margin-inline-start: -8px;
+}
+
+.project-space {
+  flex: 1 1 0;
+}
+
+/* ---- rows of documents ---- */
+
+/* as high as the line it stands in, so that both heads keep the same distance */
+.project-head-action {
+  display: inline-flex;
+  align-items: center;
+  align-self: center;
+  gap: 4px;
+  margin-block: -4px;
+}
+
+.project-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+  position: relative;
+  padding-block: 8px;
+  /* the menu button keeps its place at the end whatever wraps beside it */
+  padding-inline: 16px 48px;
+  cursor: default;
+  user-select: none;
+}
+
+.project-row:hover,
+.project-pick:hover {
+  background: var(--bg-hover-subtle);
+}
+
+.project-row-text {
+  display: flex;
+  flex: 1 1 240px;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+
+.project-row-icon {
+  display: flex;
+  flex: 0 0 28px;
+  justify-content: center;
+}
+
+.project-row-lines {
+  min-width: 0;
+}
+
+.project-row-name {
+  font-size: 14px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+[aria-labelledby='project-reference'] .project-row-name {
+  font-size: 13px;
+  font-weight: 400;
+}
+
+[aria-labelledby='project-reference'] .project-row {
+  padding-block: 4px;
+}
+
+.project-trace {
+  color: var(--accent);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.project-row-sub {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  color: var(--text-secondary);
+  overflow-wrap: anywhere;
+}
+
+.project-row-state {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 4px 8px;
+  min-width: 0;
+  min-height: 28px;
+  margin-inline-start: auto;
+  color: var(--text-secondary);
+  font-size: 13px;
+}
+
+.project-row-state strong {
+  color: var(--text-primary);
+  font-weight: 600;
+}
+
+.project-row-more {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-end: 8px;
+  display: flex;
+  align-items: center;
+}
+
+.project-pick {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+  min-height: 44px;
+  padding: 6px 16px;
+}
+
+.project-pick .project-row-name {
+  flex: 1 1 200px;
+  min-width: 0;
+}
+
+/* ---- the menu of a row ---- */
+
+.project-menu-place {
+  position: fixed;
+  z-index: 20;
+  /* as wide as its words, also when it opens near the edge */
+  width: max-content;
+  max-width: calc(100vw - 16px);
+}
+
+.project-menu {
+  box-sizing: border-box;
+  min-width: 160px;
+  max-width: 320px;
+  padding: 6px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface);
+  box-shadow: var(--shadow-md);
+  color: var(--text-primary);
+  font-family: var(--font-ui);
+  font-size: 13px;
+  zoom: var(--ui-scale);
+}
+
+.project-menu button {
+  display: block;
+  width: 100%;
+  min-height: 28px;
+  padding: 4px 12px;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
+.project-menu button:is(:hover, :focus-visible) {
+  background: var(--bg-hover);
+}
+
+.project-menu button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}

@@ -62,6 +62,7 @@ import {
   type SectionGeom,
   type TableRowBox,
 } from '../src/renderer/pagination'
+import { tileBoxes } from '../src/renderer/pagination-lines'
 import { rowFillAttrs } from '../src/renderer/editor/pagination-gaps'
 import { bodyWindowHeight, verticalPageCss } from '../src/renderer/components/PaginationPreview'
 
@@ -274,6 +275,31 @@ describe('lineBreakBoundaries', () => {
 
   it('overlapping ink keeps the ink-top cut (never below the next line start)', () => {
     expect(lineBreakBoundaries([ln(0, 24), ln(22, 46)])).toEqual([22])
+  })
+})
+
+describe('tileBoxes', () => {
+  it('tiles a text area of n strut-high lines at the line tops, whatever the ink', () => {
+    // 2355/64 px double lines whose Times New Roman ink sits 0.9px above the
+    // centre, the next-to-last stretched by a subscript (its boundary 0.6px low):
+    // the ink midpoints would have made the first line 1px short
+    const L = 2355 / 64
+    const b = [L - 0.898, 2 * L - 0.898, 3 * L + 0.6]
+    const boxes = tileBoxes(b, 4 * L, L)
+    expect(boxes.map((x) => x.height)).toEqual([L, L, L, L])
+    expect(boxes.map((x) => x.offsetInBlock)).toEqual([0, L, 2 * L, 3 * L])
+  })
+
+  it('tiles an exact paragraph by its pitch when a larger run reaches above its line', () => {
+    // three exact 14pt lines with a 20pt run each: the ink midpoints sit 10px high
+    const P = 56 / 3
+    expect(tileBoxes([8.7, 27.3], 56, P, true).map((b) => b.height)).toEqual([P, P, P])
+    expect(tileBoxes([8.7, 27.3], 56, P)[0]!.height).toBeCloseTo(8.7)
+  })
+
+  it('keeps the sampled tiling when the area is not n line heights', () => {
+    // a taller first line (a picture) makes the area one pixel more than 3 x 20
+    expect(tileBoxes([21, 41], 61, 20)).toEqual(tileBoxes([21, 41], 61))
   })
 })
 
@@ -4842,7 +4868,11 @@ describe('computeSectionedSlicesF2 — multi-cell rows split per cell (Word row 
     expect(first.rowFills![0].targetPx).toBeCloseTo(310.2)
     expect(first.rowFills![0].extraPx).toBeCloseTo(9.8)
     const attrs = rowFillAttrs(first.rowFills![0].targetPx, first.rowFills![0].extraPx)
-    expect(attrs).toEqual({ style: 'height:310px', 'data-split-extra': '9.6' })
+    expect(attrs).toEqual({
+      style: 'height:310px',
+      'data-row-fill': '1',
+      'data-split-extra': '9.6',
+    })
     const again = plan({ height: 310, contentBottom: 300.4, cells, splitExtra: 9.6 })
     expect(again.rowFills![0].targetPx).toBeCloseTo(310.2)
     expect(again.rowFills![0].extraPx).toBeCloseTo(9.8)
@@ -5650,6 +5680,18 @@ describe('page-bottom fit: the last line needs only its single-spacing extent (l
     el.style.setProperty('--doc-line-mult', '1.5')
     document.body.appendChild(el)
     try {
+      expect(lineLeadPx(el)).toBeCloseTo(10, 5)
+      // typed line grid (18pt = 24px pitch at 1.5x = 36px): half of the
+      // centered 12px extra sits below the cell and does not force a break
+      el.style.lineHeight = '36px'
+      el.style.setProperty('--doc-grid-pitch', '18pt')
+      expect(lineLeadPx(el)).toBeCloseTo(6, 5)
+      // taller snapped single cell (e.g. 2 cells = 48px > 1.5 * 24px): no multiple extra
+      el.style.lineHeight = '48px'
+      expect(lineLeadPx(el)).toBe(0)
+      // off-grid opt-out (0.0001px) restores the non-grid auto-multiple rule
+      el.style.lineHeight = '30px'
+      el.style.setProperty('--doc-grid-pitch', '0.0001px')
       expect(lineLeadPx(el)).toBeCloseTo(10, 5)
       el.classList.add('doc-lh-fixed')
       expect(lineLeadPx(el)).toBe(0)

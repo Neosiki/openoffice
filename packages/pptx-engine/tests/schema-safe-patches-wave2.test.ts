@@ -10,6 +10,9 @@
  *  - the gate itself: malformed raw parts and .rels are seen
  */
 import { describe, it, expect } from 'vitest'
+import { readFileSync } from 'node:fs'
+import { dirname, join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import JSZip from 'jszip'
 import { validatePptx, xmllintAvailable } from '../../../tools/ooxml-validate/validate-pptx.mjs'
 import {
@@ -74,7 +77,7 @@ describe.skipIf(!available && !process.env.CI)('schema-safe patches, wave 2', ()
     const cells = [...xml.matchAll(/<a:tc>[\s\S]*?<\/a:tc>/g)].map((m) => m[0])
     expect(cells.length).toBe(3)
     const c0 = cells[0]!.replace(
-      '<a:p/>',
+      /<a:p>[\s\S]*?<\/a:p>/,
       '<a:p><a:r><a:rPr lang="en-US"><a:solidFill><a:srgbClr val="FF0000"/></a:solidFill></a:rPr><a:t>hi</a:t></a:r></a:p>',
     )
     const c1 = cells[1]!.replace(
@@ -220,5 +223,28 @@ describe.skipIf(!available && !process.env.CI)('schema-safe patches, wave 2', ()
     const problems = await validatePptx(await zip.generateAsync({ type: 'uint8array' }))
     expect(problems.some((p) => p.part === 'ppt/slides/slide1.xml')).toBe(true)
     expect(problems.some((p) => p.part === 'ppt/slides/_rels/slide1.xml.rels')).toBe(true)
+  })
+
+  it('formatted notes edits and newly created notesSlide parts stay schema-clean', async () => {
+    const fixturesDir = join(dirname(fileURLToPath(import.meta.url)), 'fixtures', 'notes')
+
+    const formatted = await openPptx(readFileSync(join(fixturesDir, '01-formatted-notes.pptx')))
+    expect(setSlideNotes(formatted, 0, '인사말\n핵심 수치: 45%\n질의응답 5분')).toBe(true)
+    expect(await validatePptx(await savePptx(formatted))).toEqual([])
+
+    const emptyBr = await openPptx(readFileSync(join(fixturesDir, '02-empty-br-notes.pptx')))
+    expect(
+      setSlideNotes(
+        emptyBr,
+        0,
+        '  들여쓰기 첫 줄\n\n줄바꿈 앞줄바꿈 뒤\n마지막 문단\n새로 붙인 줄',
+      ),
+    ).toBe(true)
+    expect(setSlideNotes(emptyBr, 1, '두 번째 슬라이드 새 발표자 노트')).toBe(true)
+    expect(await validatePptx(await savePptx(emptyBr))).toEqual([])
+
+    const noNotes = await openPptx(readFileSync(join(fixturesDir, '03-no-notes-deck.pptx')))
+    expect(setSlideNotes(noNotes, 0, 'Welcome everyone\nKey point & <summary>')).toBe(true)
+    expect(await validatePptx(await savePptx(noNotes))).toEqual([])
   })
 })

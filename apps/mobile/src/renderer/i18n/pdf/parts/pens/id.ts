@@ -1,0 +1,26 @@
+import type { zh } from './zh'
+
+export const id = {
+  pdfPensBrush: 'Pena kuas',
+  pdfPensDashed: 'Pena garis putus',
+  pdfPensMoreColors: 'Warna lain',
+  pdfPensMoreColorsHint: 'Warna pilihan tersimpan di slot pena ini',
+  pdfPensRecentColors: 'Warna terakhir',
+  pdfPensColorOrange: 'Oranye',
+  pdfPensColorPurple: 'Ungu',
+  pdfPensColorGray: 'Abu-abu',
+  pdfPensColorWhite: 'Putih',
+  pdfPensToneDarkest: '{color} sangat tua',
+  pdfPensToneDark: '{color} tua',
+  pdfPensToneLight: '{color} muda',
+  pdfPensToneLightest: '{color} sangat muda',
+  pdfPensPaperDots: 'Titik',
+  pdfPensPaperCornell: 'Catatan Cornell',
+  pdfPensPaperStaff: 'Garis paranada',
+  pdfPensPaperChecklist: 'Daftar tugas',
+  pdfPensPaperWeek: 'Rencana mingguan',
+  pdfPensPaperSpacing: 'Jarak baris',
+  pdfPensPaperTone: 'Warna kertas',
+  pdfPensPaperCream: 'Krem',
+  pdfPensPaperInsert: 'Sisipkan setelah halaman {n}',
+} as const satisfies Record<keyof typeof zh, string>

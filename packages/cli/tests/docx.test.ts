@@ -483,6 +483,33 @@ describe('genoffice docx (docs editor under jsdom)', () => {
   })
 })
 
+it('applies literal replacement HTML to an existing formatted block through docs apply', async () => {
+  const dir = tempDir()
+  const md = join(dir, 'styled.md')
+  const docx = join(dir, 'styled.docx')
+  const ops = join(dir, 'rewrite.json')
+  const out = join(dir, 'rewritten.md')
+  writeFileSync(md, '**Original text** and [a link](https://example.com/old).\n')
+  expect((await run(['create', '--type', 'docx', '--from', md, '--out', docx])).code).toBe(0)
+  writeFileSync(
+    ops,
+    JSON.stringify([
+      {
+        op: 'replace_blocks',
+        startBlockIndex: 0,
+        endBlockIndex: 0,
+        html: '<p><strong>Rewritten text</strong> and <a href="https://example.com/new">a link</a>.</p>',
+      },
+    ]),
+  )
+  const applied = await run(['docs', 'apply', docx, '--ops', ops, '--json'])
+  expect(applied.code, JSON.stringify(applied.json())).toBe(0)
+  expect((await run(['convert', docx, '--to', 'md', '--out', out])).code).toBe(0)
+  expect(readFileSync(out, 'utf8')).toContain(
+    '**Rewritten text** and [a link](https://example.com/new).',
+  )
+})
+
 describe('genoffice convert docx → md', () => {
   it('round-trips headings, marks, lists and tables through the two editors', async () => {
     const dir = tempDir()
@@ -563,7 +590,12 @@ describe('docs guard rails', () => {
     const docx = join(dir, 'a.docx')
     expect((await run(['create', '--type', 'docx', '--from', md, '--out', docx])).code).toBe(0)
     const zip = await JSZip.loadAsync(readFileSync(docx))
-    expect(Object.keys(zip.files).filter((n) => n.startsWith('word/media/'))).toHaveLength(2)
+    // the embedded image as a file entry (the save writes no folder entries,
+    // so the old media/ dir entry that made this count 2 is gone)
+    expect(
+      Object.keys(zip.files).filter((n) => n.startsWith('word/media/') && !zip.files[n]!.dir),
+    ).toHaveLength(1)
+    expect(zip.files['word/media/aidocs1.png']).toBeTruthy()
   })
 })
 

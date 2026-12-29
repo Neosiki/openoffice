@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { anchorAxisMarkers } from '../src/renderer/shape-draw'
+import { anchorAxisMarkers, resolveDrawRect } from '../src/renderer/shape-draw'
 
 const col20 = () => 20
 
@@ -79,5 +79,55 @@ describe('anchorAxisMarkers', () => {
       100,
     )
     expect(rtl).toEqual(ltr)
+  })
+})
+
+describe('resolveDrawRect', () => {
+  it.each(['line', 'lineArrow', 'lineArrowDouble', 'lineBent', 'lineCurved'])(
+    'constrains %s to a horizontal, vertical or diagonal drag',
+    (kind) => {
+      expect(resolveDrawRect(100, 100, 140, 110, true, kind)).toEqual({
+        x: 100,
+        y: 100,
+        w: 41,
+        h: 0,
+      })
+      expect(resolveDrawRect(100, 100, 104, 70, true, kind)).toEqual({
+        x: 100,
+        y: 70,
+        w: 0,
+        h: 30,
+        flipV: true,
+      })
+      expect(resolveDrawRect(100, 100, 70, 140, true, kind)).toEqual({
+        x: 65,
+        y: 100,
+        w: 35,
+        h: 35,
+        flipH: true,
+      })
+    },
+  )
+
+  it('keeps a free line drag and retains square locking for filled shapes', () => {
+    expect(resolveDrawRect(100, 100, 70, 140, false, 'lineArrow')).toEqual({
+      x: 70,
+      y: 100,
+      w: 30,
+      h: 40,
+      flipH: true,
+    })
+    expect(resolveDrawRect(100, 100, 70, 140, true, 'rect')).toEqual({
+      x: 60,
+      y: 100,
+      w: 40,
+      h: 40,
+    })
+    expect(resolveDrawRect(100, 100, 70, 140, true, 'rightArrow')).toEqual({
+      x: 60,
+      y: 100,
+      w: 40,
+      h: 40,
+    })
   })
 })

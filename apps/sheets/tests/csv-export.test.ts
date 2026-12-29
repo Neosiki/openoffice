@@ -1,20 +1,18 @@
 import { readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { CellValueType, type ICellData } from '@univerjs/core'
 import { describe, expect, it } from 'vitest'
 
-import { parseCsv } from '@genoffice/xlsx-gateway/gateway/csv-import'
-import {
-  csvField,
-  csvFromDisplayRows,
-  serializeActiveSheetCsv,
-  withoutFormulaView,
-} from '../src/renderer/csv-export'
+import { isNumericCell, parseCsv } from '@genoffice/xlsx-gateway/gateway/csv-import'
+import { csvField, csvOf, serializeSheetCsv, sheetHasFormulas } from '../src/renderer/csv-export'
+import type { LazyWorkbookState } from '../src/renderer/univer-state'
 import {
   workbookExportCsvRequestSchema,
   workbookExportCsvResultSchema,
   workbookSaveResultSchema,
 } from '../src/shared/desktop-api'
+import { csvRuntime, csvSheet } from './csv-sheet-harness'
 
 const here = dirname(fileURLToPath(import.meta.url))
 const read = (rel: string) => readFileSync(join(here, '..', rel), 'utf8')
@@ -32,6 +30,22 @@ describe('csvField', () => {
     expect(csvField('line1\nline2')).toBe('"line1\nline2"')
   })
 
+  it('neutralizes formula-shaped fields only when the export opts in', () => {
+    // default off: ordinary data keeps its bytes (Excel does not hide the
+    // apostrophe on CSV open; pandas and DB imports read it as data)
+    expect(csvField('=cmd')).toBe('=cmd')
+    expect(csvField('-$1234.50')).toBe('-$1234.50')
+    expect(csvField('@handle')).toBe('@handle')
+    // opted in: the executable shapes get the text marker, ordinary data still
+    // does not
+    expect(csvField('=cmd', true)).toBe("'=cmd")
+    expect(csvField('+SUM(A1)', true)).toBe("'+SUM(A1)")
+    expect(csvField("+cmd|' /C calc'!A0", true)).toBe("'+cmd|' /C calc'!A0")
+    expect(csvField('-', true)).toBe('-')
+    expect(csvField('-$1234.50', true)).toBe('-$1234.50')
+    expect(csvField('@handle', true)).toBe('@handle')
+  })
+
   it('normalizes CR/CRLF line breaks before quoting', () => {
     expect(csvField('a\r\nb')).toBe('"a\nb"')
     expect(csvField('a\rb')).toBe('"a\nb"')
@@ -42,10 +56,17 @@ describe('csvField', () => {
   })
 })
 
-describe('csvFromDisplayRows', () => {
+const csvOfRows = (rows: readonly (readonly string[])[]): string =>
+  csvOf(
+    rows.length,
+    Math.max(0, ...rows.map((row) => row.length)),
+    (row, column) => rows[row]![column] ?? '',
+  ) as string
+
+describe('csvOf', () => {
   it('joins rows with CRLF and ends the file with one', () => {
     expect(
-      csvFromDisplayRows([
+      csvOfRows([
         ['a', 'b'],
         ['c', ''],
       ]),
@@ -53,7 +74,7 @@ describe('csvFromDisplayRows', () => {
   })
 
   it('serializes an empty grid to an empty string', () => {
-    expect(csvFromDisplayRows([])).toBe('')
+    expect(csvOfRows([])).toBe('')
   })
 
   it('round-trips through the CSV importer', () => {
@@ -62,60 +83,114 @@ describe('csvFromDisplayRows', () => {
       ['Ada, Bob', 'says "ok"', '1,234.50'],
       ['multi\nline', '', '-3'],
     ]
-    expect(parseCsv(csvFromDisplayRows(rows), ',')).toEqual(rows)
+    expect(parseCsv(csvOfRows(rows), ',')).toEqual(rows)
   })
 })
 
-function fakeCsvSheet(rows: string[][]) {
-  const columns = Math.max(1, ...rows.map((row) => row.length))
-  return {
-    getLastRow: () => rows.length - 1,
-    getLastColumn: () => columns - 1,
-    getSheetId: () => 's1',
-    getSheetName: () => 'Sheet1',
-    getRange: (row: number, column: number, numRows: number, numColumns: number) => ({
-      getDisplayValues: () =>
-        rows
-          .slice(row, row + numRows)
-          .map((cells) =>
-            Array.from({ length: numColumns }, (_, offset) => cells[column + offset] ?? ''),
-          ),
-    }),
-    getSheet: () => ({ getCellMatrix: () => ({ forValue: () => undefined }) }),
-  }
+const t = CellValueType.NUMBER
+const csvFor = (
+  cells: Parameters<typeof csvSheet>[0],
+  styles: Parameters<typeof csvRuntime>[1] = {},
+  state: unknown = null,
+): string => {
+  const sheet = csvSheet(cells)
+  const runtime = csvRuntime([sheet], styles)
+  return serializeSheetCsv(runtime, sheet, state as LazyWorkbookState | null) as string
 }
+const lines = (...rows: string[]): string => rows.map((row) => `${row}\r\n`).join('')
 
-describe('serializeActiveSheetCsv', () => {
-  it('serializes the display grid with quoting and rectangular padding', () => {
-    const sheet = fakeCsvSheet([['name', 'note'], ['a,b', 'say "hi"', 'extra'], ['solo']])
-    expect(serializeActiveSheetCsv(sheet as never, null)).toBe(
-      'name,note,\r\n"a,b","say ""hi""",extra\r\nsolo,,\r\n',
+describe('serializeSheetCsv', () => {
+  it('serializes the cells with quoting and rectangular padding', () => {
+    const cells = [['name', 'note'], ['a,b', 'say "hi"', 'extra'], ['solo'], [null, null, 'far']]
+    expect(csvFor(cells)).toBe(lines('name,note,', '"a,b","say ""hi""",extra', 'solo,,', ',,far'))
+  })
+
+  it('writes numbers with the digits they have, however narrow their column', () => {
+    const numbers = [
+      1234567890,
+      123456789012,
+      0.123456789,
+      3.14159265358979,
+      0.1 + 0.2,
+      -7,
+      1e21,
+      2.5e-9,
+    ]
+    expect(csvFor(numbers.map((v) => [{ v, t }]))).toBe(
+      lines(
+        '1234567890',
+        '123456789012',
+        '0.123456789',
+        '3.14159265358979',
+        '0.3',
+        '-7',
+        '1E+21',
+        '2.5E-09',
+      ),
     )
   })
+
+  it('leaves a CSV file as it was, whatever the numbers in it', () => {
+    const file = lines(
+      'id,phone,ratio',
+      '1234567890,01012345678,0.987654321',
+      '20240101123456,,1000000',
+    )
+    const cells = parseCsv(file, ',').map((row) =>
+      row.map((text) => (isNumericCell(text) ? { v: Number(text), t } : text)),
+    )
+    expect(csvFor(cells)).toBe(file)
+  })
+
+  it('writes formatted values as shown, without the fill that a width brings', () => {
+    const styles = {
+      money: { n: { pattern: '_($* #,##0.00_);_($* \\(#,##0.00\\);_($* "-"??_);_(@_)' } },
+      moment: { n: { pattern: 'yyyy-mm-dd h:mm' } },
+      share: { n: { pattern: '0.0%' } },
+    }
+    const cells = [
+      [{ v: 1234.5, t, s: 'money' }],
+      [{ v: 'total', s: 'money' }],
+      [{ v: 40513.35138888889, t, s: 'moment' }],
+      [{ v: 0.4567, t, s: 'share' }],
+    ]
+    expect(csvFor(cells, styles)).toBe(
+      lines('" $1,234.50 "', ' total ', '2010-12-01 8:26', '45.7%'),
+    )
+  })
+
+  it('counts days from 1904 where the workbook does', () => {
+    const cells = [[{ v: 44592, t, s: 'day' }]]
+    const styles = { day: { n: { pattern: 'yyyy-mm-dd' } } }
+    expect(csvFor(cells, styles)).toBe(lines('2022-01-31'))
+    expect(csvFor(cells, styles, { file: { date1904: true } })).toBe(lines('2026-02-01'))
+  })
+
+  it('writes TRUE and FALSE, errors, and the text of a cell with several formats', () => {
+    const rich = { p: { body: { dataStream: 'one\rtwo\r\n' } } } as ICellData
+    const boolean = CellValueType.BOOLEAN
+    expect(csvFor([[{ v: 1, t: boolean }, { v: 0, t: boolean }, '#N/A', rich]])).toBe(
+      lines('TRUE,FALSE,#N/A,"one\ntwo"'),
+    )
+  })
+
+  it("writes the file's own result where the engine has none", () => {
+    const state = {
+      file: {},
+      editJournal: { structuralOps: new Map(), cells: new Map() },
+      cachedFormulaValues: new Map([['s1', new Map([['0:0', 42.5]])]]),
+    }
+    expect(csvFor([[{ v: '#NAME?', f: '=UNKNOWN(1)' }]], {}, state)).toBe(lines('42.5'))
+  })
 })
 
-describe('withoutFormulaView', () => {
-  it('reads with the flag suspended and restores it afterwards', () => {
-    const sheets = new Set(['s1', 's2'])
-    const during = withoutFormulaView(sheets, 's1', () => sheets.has('s1'))
-    expect(during).toBe(false)
-    expect(sheets.has('s1')).toBe(true)
-  })
-
-  it('restores the flag when the read throws', () => {
-    const sheets = new Set(['s1'])
-    expect(() =>
-      withoutFormulaView(sheets, 's1', () => {
-        throw new Error('boom')
-      }),
-    ).toThrow('boom')
-    expect(sheets.has('s1')).toBe(true)
-  })
-
-  it('never adds the flag to a sheet that did not have it', () => {
-    const sheets = new Set<string>()
-    withoutFormulaView(sheets, 's1', () => undefined)
-    expect(sheets.size).toBe(0)
+describe('sheetHasFormulas', () => {
+  it('finds them in the cells, and in a large file beside them', () => {
+    expect(sheetHasFormulas(csvSheet([['1']]), null)).toBe(false)
+    expect(sheetHasFormulas(csvSheet([['1', { v: 2, f: '=1+1' }]]), null)).toBe(true)
+    expect(sheetHasFormulas(csvSheet([[{ v: 2, si: 'shared' }]]), null)).toBe(true)
+    const large = { live: { runs: new Map([['s1', { size: 3 }]]) } } as unknown as LazyWorkbookState
+    expect(sheetHasFormulas(csvSheet([['1']]), large)).toBe(true)
   })
 })
 

@@ -1,0 +1,56 @@
+From: pblsketch <239486537+pblsketch@users.noreply.github.com>
+Subject: [PATCH] fix(pdf): accept a bold stroke scaled by nearly equal axes (0106)
+
+Hancom PDF scales a page by 0.119935 across and 0.119869 down. Bold text (`2 Tr`)
+was accepted only when both stroke widths rounded to the same 1/1000pt, and a miss
+refused the whole document.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
+ tests/cases/pdf_hancom_table_text.rs                   | 15 +++++++++++++++
+ vendor/rhwp-pdf-import-backend/src/extractors/paths.rs |  9 +++++++--
+ 2 files changed, 22 insertions(+), 2 deletions(-)
+
+diff --git a/tests/cases/pdf_hancom_table_text.rs b/tests/cases/pdf_hancom_table_text.rs
+index 0ef26333a800a3a37258ba091c46f15049ae9053..2103f16cc21d20f3dd986ca1383988cab33f62ed 100644
+--- a/tests/cases/pdf_hancom_table_text.rs
++++ b/tests/cases/pdf_hancom_table_text.rs
+@@ -270,3 +270,18 @@ fn postscript_face_names_become_family_names() {
+         assert!(names.contains(&family), "{face}: {names:?}");
+     }
+ }
++
++/// Hancom scales a page by 0.119935 across and 0.119869 down.
++#[test]
++fn bold_text_on_a_nearly_even_page_scale_is_imported() {
++    let bold = |down: f32| {
++        let content = format!(
++            "q 0.119935 0 0 {down} 0 0 cm 4 w 2 Tr BT /F1 100 Tf 500 1800 Td (BOLD) Tj ET Q"
++        );
++        DocumentCore::from_pdf_bytes(&pdf("Helvetica", &content), &PdfImportOptions::default())
++    };
++    let core = bold(0.119869).unwrap();
++    assert_eq!(box_texts(controls(&core)), ["BOLD"]);
++    // A pen that is really flattened still has no HWP counterpart.
++    assert!(bold(0.1).is_err());
++}
+diff --git a/vendor/rhwp-pdf-import-backend/src/extractors/paths.rs b/vendor/rhwp-pdf-import-backend/src/extractors/paths.rs
+index 4f35cec611f01d805dcf62328f80f0e22f27a593..03d53e0c6e11d3225a55eb9c14de8fa209cdfcff 100644
+--- a/vendor/rhwp-pdf-import-backend/src/extractors/paths.rs
++++ b/vendor/rhwp-pdf-import-backend/src/extractors/paths.rs
+@@ -821,8 +821,13 @@ impl PathExtractor {
+                     || m.c * m.c + m.d * m.d <= 0.0
+                     || (m.a * m.c + m.b * m.d).abs() > scale2 * 1e-6
+                     || !width_y.is_finite()
+-                    || (f64::from(width_x) * 1000.0).round()
+-                        != (f64::from(width_y) * 1000.0).round()
++                    // Hancom PDF scales the page by 0.119935 and 0.119869, so a
++                    // bold stroke differs by 0.055% between the axes. Whether the
++                    // two widths round to the same 1/1000 pt was then chance, and
++                    // a miss refused the whole document. One such unit, or one
++                    // part in a thousand of a wide pen, is no visible anisotropy.
++                    || (f64::from(width_x) - f64::from(width_y)).abs()
++                        > (f64::from(width_x.max(width_y)) * 0.001).max(0.001)
+                     || !state.line_width.is_finite()
+                     || state.line_width < 0.0
+                     || !state.miter_limit.is_finite()

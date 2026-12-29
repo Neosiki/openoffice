@@ -45,6 +45,18 @@ export type ParagraphInfo = {
   text: string
   /** set when the paragraph sits in a table cell */
   path?: readonly CellStep[]
+  /** paragraph alignment reported by the editor (e.g. 'left', 'center', 'right', 'justify') */
+  alignment?: string
+  /** line spacing percentage when lineSpacingType is Percent */
+  lineSpacing?: number
+  /** Korean line-break unit (0 = word, 1 = char) when reported by the editor */
+  koreanBreakUnit?: number
+  /** number of rendered lines in this paragraph when reported */
+  lineCount?: number
+  /** width ratio (0..1) of the last rendered line relative to the column width */
+  lastLineFillRatio?: number
+  /** 1-based page where the paragraph starts */
+  page?: number
 }
 
 /** One cell of a table, at the grid position its top-left corner occupies. */
@@ -80,6 +92,18 @@ export type TableInfo = {
   nested?: boolean
   /** omitted when the editor could not read the cells; the merge rule skips it then */
   cells?: readonly TableCell[]
+  /** true when header row repetition across pages is enabled */
+  repeatHeader?: boolean
+  /** true when the table spans more than one page in layout */
+  spansPages?: boolean
+  /** 1-based first page on which the table appears */
+  startPage?: number
+  /** 1-based last page on which the table appears */
+  endPage?: number
+  /** true when the table is wider than its container column */
+  overflowsContainer?: boolean
+  /** true when a narrow cell (< 35mm) uses justify alignment on multi-line text */
+  hasNarrowJustifiedCell?: boolean
 }
 
 /** One picture of the document, by the position it is anchored at. */
@@ -88,6 +112,15 @@ export type PictureInfo = {
   anchor: Anchor
   /** as `TableInfo.titleAbove` */
   titleAbove: string
+  /** 1-based page where the picture appears */
+  page?: number
+}
+
+/** One form field (click-here / 누름틀) in the document. */
+export type FieldInfo = {
+  name: string
+  text: string
+  anchor: Anchor
 }
 
 export type DocumentProfile = {
@@ -98,4 +131,8 @@ export type DocumentProfile = {
   paragraphs: readonly ParagraphInfo[]
   tables: readonly TableInfo[]
   pictures: readonly PictureInfo[]
+  /** click-here form fields when reported by the editor */
+  fields?: readonly FieldInfo[]
+  /** plain-text document summary/metadata when reported */
+  summaryText?: string
 }

@@ -50,6 +50,7 @@ Karta Domů, úplně vlevo, nelze zavřít; chcete-li se z libovolného editoru 
 
 - Přetažená karta zůstane v panelu, kam jste ji pustili; druhý panel si ponechá dokument, který jste právě prohlíželi.
 - Je-li otevřený jen jeden dokument, umístí se kopie téhož dokumentu do obou panelů — můžete vidět začátek i konec zároveň. Rozdělit lze i nový, dosud neuložený dokument.
+- **Dokumenty Hangul, Word a Markdown** se rozdělují ve vlastním editoru místo otevření kopie. Oba panely zobrazují tentýž dokument, takže vyjmutí v jednom panelu a vložení do druhého hned změní oba panely. U snímků sdílejí oba panely tutéž prezentaci, takže úprava v jednom se hned ukáže v druhém.
 - Přetažením **přepážky** mezi panely změníte jejich poměr, dvojklikem je rozdělíte na polovinu a dotlačením k okraji jeden panel zavřete; dokument zůstává otevřený jako karta.
 
 ## Jedno okno AI, které sleduje fokus
@@ -60,7 +61,7 @@ Karta Domů, úplně vlevo, nelze zavřít; chcete-li se z libovolného editoru 
 - Po běžném zavření **restart aplikace bez souboru** vrátí poslední dvojici rozdělených dokumentů přesně tak, jak byla rozdělena; spuštění se souborem otevře jen tento soubor. Po náhlém vypnutí se předchozí karty vrátí tak, jak je popsáno níže.
 - Karty Domů, Nápověda a Prezentace (náhled) nemohou do panelu. Dokud je některá otevřená, oba panely se na chvíli skryjí a vrátí se při návratu na kartu dokumentu.
 
-Tři a více panelů, rozdělování v odděleném okně a živé sladění obou kopií zůstávají na později.
+Tři a více panelů, rozdělení uvnitř odpojeného okna a živá synchronizace kopií jiných dokumentů jsou odloženy na později.
 
 ## Když se aplikace nebo počítač náhle vypne
 
@@ -77,3 +78,11 @@ Dokud má dokument neuložené změny, GenOffice si přibližně každých 30 se
 Kopie se smaže, když dokument uložíte, zavřete ho tlačítkem **Neukládat** nebo zvolíte **Zahodit**, a také po 30 dnech beze změny. Po běžném zavření se GenOffice spustí jako dřív a žádné karty nevrací.
 
 **Nejde o automatické ukládání.** Automatické ukládání zapisuje změny přímo do souboru, a to až poté, co jste ho jednou uložili. Kopie pro obnovení se vašeho souboru nikdy nedotkne; uchovává jen to, co jste ještě neuložili, dokud to neuložíte nebo nezahodíte.
+
+## Automatické posouvání prostředním tlačítkem
+
+V editorech dokumentů jednou stiskněte a uvolněte prostřední tlačítko myši (kolečko): v místě klepnutí se objeví kulatá značka a zobrazení se začne posouvat. Čím dál ukazatel od značky odsunete, tím rychleji se posouvá tím směrem. Zastaví ho jakékoli tlačítko, klávesa nebo kolečko.
+
+- Když prostřední tlačítko při pohybu držíte, posouvá se jen po dobu držení. V PDF uchopí stránku a posune ji jako dřív.
+- Nad odkazy a vstupními poli funguje prostřední tlačítko jako obvykle. V Linuxu tam, kde píšete, dál vkládá text.
+- Myšlenkové mapy, diagramy a tabule automatické posouvání nemají.

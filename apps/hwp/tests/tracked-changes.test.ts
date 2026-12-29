@@ -6,6 +6,7 @@ import { readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { dirname, join } from 'node:path'
 import * as CFB from 'cfb'
+import JSZip from 'jszip'
 import { beforeAll, describe, expect, it } from 'vitest'
 import init, { HwpDocument } from '@rhwp/core'
 import { hasTrackedChanges, withoutTrackedChanges } from '../src/main/tracked-changes'
@@ -133,5 +134,51 @@ describe('withoutTrackedChanges', () => {
     expect(
       withoutTrackedChanges(new Uint8Array(CFB.write(cfb, { type: 'buffer' }) as Buffer)),
     ).toBeNull()
+  })
+})
+
+/** The document as Hangul writes it once " 지운 글" was deleted with changes tracked. */
+async function withDeletedText(doc: HwpDocument): Promise<Uint8Array> {
+  const zip = await JSZip.loadAsync(doc.exportHwpx())
+  const edit = async (name: string, change: (xml: string) => string) =>
+    zip.file(name, change(await zip.file(name)!.async('string')))
+  await edit('Contents/header.xml', (xml) =>
+    xml.replace(
+      '</hh:refList>',
+      '<hh:trackChanges itemCnt="1"><hh:trackChange type="Delete" id="1"/></hh:trackChanges>$&',
+    ),
+  )
+  await edit('Contents/section0.xml', (xml) =>
+    xml.replace(
+      ' 지운 글',
+      '<hp:deleteBegin Id="1" TcId="1"/>$&<hp:deleteEnd Id="1" TcId="1" paraend="0"/>',
+    ),
+  )
+  return zip.generateAsync({ type: 'uint8array' })
+}
+
+describe('an HWPX file with tracked changes', () => {
+  function document(line: string): HwpDocument {
+    const doc = HwpDocument.createEmpty()
+    doc.createBlankDocument()
+    doc.insertText(0, 0, 0, line)
+    return doc
+  }
+
+  it('opens as it reads now, and its save holds nothing of what was deleted', async () => {
+    const file = await withDeletedText(document('남은 글 지운 글 뒤'))
+    expect(hasTrackedChanges(file)).toBe(true)
+    expect(textOf(file)[0]).toBe('남은 글 지운 글 뒤')
+    const current = withoutTrackedChanges(file)!
+    expect(hasTrackedChanges(current)).toBe(false)
+    expect(textOf(current)[0]).toBe('남은 글 뒤')
+    const saved = await JSZip.loadAsync(new HwpDocument(current).exportHwpx())
+    expect(await saved.file('Contents/section0.xml')!.async('string')).not.toContain('지운')
+  })
+
+  it('is left alone without a record of changes', () => {
+    const plain = document('글').exportHwpx()
+    expect(hasTrackedChanges(plain)).toBe(false)
+    expect(withoutTrackedChanges(plain)).toBeNull()
   })
 })

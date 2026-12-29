@@ -2,6 +2,7 @@
 /// OOXML parts: a chart part, a drawing part (created or extended), the
 /// worksheet/drawing relationships, and the [Content_Types].xml overrides.
 
+import { bareCategories, bareNumbers } from './xlsx-chart'
 import { ensureRelationshipNamespace } from './xlsx-namespace'
 import { nextFreeRelationshipId } from './xlsx-sheets'
 
@@ -159,6 +160,7 @@ export interface VisualAddition {
 /// overlay writes, so successive additions compose.
 export interface MutablePackage {
   paths(): Promise<readonly string[]>
+  removedPaths?(): readonly string[]
   has(path: string): Promise<boolean>
   readText(path: string): Promise<string>
   write(path: string, content: string): void
@@ -793,21 +795,14 @@ function buildSeriesXml(
   const categories = series.categories.slice(0, series.values.length)
   const cat =
     categories.length === 0
-      ? ''
+      ? bareCategories(series)
       : '<c:cat>' +
         (series.categoriesRef
           ? `<c:strRef><c:f>${escapeXmlText(series.categoriesRef)}</c:f>` +
             `<c:strCache>${pointCount(categories.length)}${strPoints(categories)}</c:strCache></c:strRef>`
           : `<c:strLit>${pointCount(categories.length)}${strPoints(categories)}</c:strLit>`) +
         '</c:cat>'
-  const val =
-    '<c:val>' +
-    (series.valuesRef
-      ? `<c:numRef><c:f>${escapeXmlText(series.valuesRef)}</c:f>` +
-        `<c:numCache><c:formatCode>General</c:formatCode>` +
-        `${pointCount(series.values.length)}${numPoints(series.values)}</c:numCache></c:numRef>`
-      : `<c:numLit>${pointCount(series.values.length)}${numPoints(series.values)}</c:numLit>`) +
-    '</c:val>'
+  const val = `<c:val>${seriesValues(series)}</c:val>`
   const isPieLike = chartType === 'pie' || chartType === 'doughnut'
   const isLineLike = chartType === 'line' || chartType === 'radar'
   // Pie-likes color per slice (dPt) like the renderer; the ser-level spPr
@@ -833,6 +828,16 @@ function buildSeriesXml(
   )
 }
 
+function seriesValues({ valuesRef, values }: ChartAddSeries): string {
+  if (!valuesRef) return `<c:numLit>${pointCount(values.length)}${numPoints(values)}</c:numLit>`
+  if (values.length === 0) return bareNumbers(valuesRef)
+  return (
+    `<c:numRef><c:f>${escapeXmlText(valuesRef)}</c:f>` +
+    `<c:numCache><c:formatCode>General</c:formatCode>` +
+    `${pointCount(values.length)}${numPoints(values)}</c:numCache></c:numRef>`
+  )
+}
+
 /// Line-drawn plots color the stroke (a:ln); the rest fill the shape.
 function seriesColorXml(color: string | undefined, stroke: boolean): string {
   if (color === undefined) return ''
@@ -840,9 +845,13 @@ function seriesColorXml(color: string | undefined, stroke: boolean): string {
   return stroke ? `<c:spPr><a:ln>${fill}</a:ln></c:spPr>` : `<c:spPr>${fill}</c:spPr>`
 }
 
+/// Past this many slices none can be told by its color; Excel varies them itself.
+const MOST_COLORED_SLICES = 2_000
+
 /// Every slice gets a fill: explicit pointColors win, the Office palette
 /// cycles underneath (same order as the renderer's pieSliceColor).
 function sliceColors(series: ChartAddSeries): Readonly<Record<string, string>> {
+  if (series.values.length > MOST_COLORED_SLICES) return series.pointColors ?? {}
   return Object.fromEntries(
     series.values.map((_, idx) => [
       String(idx),
@@ -891,20 +900,15 @@ function buildScatterSeriesXml(series: ChartAddSeries, index: number): string {
   const xValues = categoriesAreNumeric ? numericCategories : series.values.map((_, i) => i)
   const xVal =
     '<c:xVal>' +
-    (categoriesAreNumeric && series.categoriesRef
-      ? `<c:numRef><c:f>${escapeXmlText(series.categoriesRef)}</c:f>` +
-        `<c:numCache><c:formatCode>General</c:formatCode>` +
-        `${pointCount(xValues.length)}${numPoints(xValues)}</c:numCache></c:numRef>`
-      : `<c:numLit>${pointCount(xValues.length)}${numPoints(xValues)}</c:numLit>`) +
+    (series.values.length === 0 && series.categoriesRef
+      ? bareNumbers(series.categoriesRef)
+      : categoriesAreNumeric && series.categoriesRef
+        ? `<c:numRef><c:f>${escapeXmlText(series.categoriesRef)}</c:f>` +
+          `<c:numCache><c:formatCode>General</c:formatCode>` +
+          `${pointCount(xValues.length)}${numPoints(xValues)}</c:numCache></c:numRef>`
+        : `<c:numLit>${pointCount(xValues.length)}${numPoints(xValues)}</c:numLit>`) +
     '</c:xVal>'
-  const yVal =
-    '<c:yVal>' +
-    (series.valuesRef
-      ? `<c:numRef><c:f>${escapeXmlText(series.valuesRef)}</c:f>` +
-        `<c:numCache><c:formatCode>General</c:formatCode>` +
-        `${pointCount(series.values.length)}${numPoints(series.values)}</c:numCache></c:numRef>`
-      : `<c:numLit>${pointCount(series.values.length)}${numPoints(series.values)}</c:numLit>`) +
-    '</c:yVal>'
+  const yVal = `<c:yVal>${seriesValues(series)}</c:yVal>`
   return (
     '<c:ser>' +
     `<c:idx val="${index}"/><c:order val="${index}"/>` +
@@ -934,7 +938,8 @@ function numPoints(values: readonly number[]): string {
 // ---- package plumbing ----
 
 /// Next free `<prefix>N<suffix>` path, scanning current entries (including
-/// entries added earlier in this same plan).
+/// entries added earlier in this same plan) and entries removed earlier in it:
+/// a name freed by a deletion in the same save cannot be written again.
 export async function allocatePartPath(
   pkg: MutablePackage,
   prefix: string,
@@ -942,7 +947,7 @@ export async function allocatePartPath(
 ): Promise<string> {
   const pattern = new RegExp(`^${prefix}(\\d+)${suffix.replace('.', '\\.')}$`)
   let max = 0
-  for (const path of await pkg.paths()) {
+  for (const path of [...(await pkg.paths()), ...(pkg.removedPaths?.() ?? [])]) {
     const match = pattern.exec(path)
     if (match) max = Math.max(max, Number(match[1]))
   }

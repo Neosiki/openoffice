@@ -52,6 +52,17 @@ describe('ProjectNoticeLine', () => {
     expect(onView).toHaveBeenLastCalledWith('memory')
   })
 
+  it('opens the project itself, not a section of it, for changed shared content', () => {
+    const onView = vi.fn()
+    show(
+      createElement(ProjectNoticeLine, { lang: 'ko', notice: { kind: 'shared-changed' }, onView }),
+    )
+    expect(text()).toBe('공통 내용이 이 앱 밖에서 바뀌었습니다')
+    expect(buttons().map((b) => b.textContent)).toEqual(['보기'])
+    act(() => buttons()[0]!.click())
+    expect(onView).toHaveBeenCalledExactlyOnceWith(undefined)
+  })
+
   it('offers [Tidy up] for long memory', () => {
     const onConsolidate = vi.fn()
     show(

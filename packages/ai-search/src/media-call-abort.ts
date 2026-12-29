@@ -16,6 +16,14 @@ export interface MediaCallSender {
 }
 
 const inFlightMediaCalls = new Map<number, Set<AbortController>>()
+const inFlightToolCalls = new Map<number, Map<string, AbortController>>()
+
+function abortAllToolCallsForSender(senderId: number): void {
+  const byCall = inFlightToolCalls.get(senderId)
+  if (!byCall) return
+  inFlightToolCalls.delete(senderId)
+  for (const controller of byCall.values()) controller.abort()
+}
 
 /**
  * Runs one media tool call for `sender`. The signal handed to `run` aborts
@@ -42,6 +50,70 @@ export async function withMediaCallSignal<T>(
       inFlightMediaCalls.delete(sender.id)
     }
   }
+}
+
+/**
+ * Runs one cancellable tool call (`ai:read-url`, `ai:web-search`) for `sender`.
+ * Combines the window-scoped media-call signal (aborts on tab destroyed or
+ * `ai:stream-cancel`) with a per-call controller keyed by `(sender.id, callId)`
+ * when `callId` is provided, so `abortToolCall(sender.id, callId)` cancels only
+ * that call without interrupting the active AI stream or sibling tool calls.
+ */
+export async function withToolCallSignal<T>(
+  sender: MediaCallSender,
+  callId: string | undefined,
+  run: (signal: AbortSignal) => T | Promise<T>,
+): Promise<T> {
+  const normalizedId =
+    typeof callId === 'string' && callId.trim() !== '' ? callId.trim() : undefined
+  if (!normalizedId) {
+    return withMediaCallSignal(sender, run)
+  }
+  return withMediaCallSignal(sender, async (windowSignal) => {
+    const callController = new AbortController()
+    let byCall = inFlightToolCalls.get(sender.id)
+    if (!byCall) {
+      byCall = new Map<string, AbortController>()
+      inFlightToolCalls.set(sender.id, byCall)
+    }
+    // If an older call somehow reused the same id on this sender, abort it first.
+    byCall.get(normalizedId)?.abort()
+    byCall.set(normalizedId, callController)
+
+    const onDestroyed = () => abortAllToolCallsForSender(sender.id)
+    if (sender.isDestroyed()) {
+      abortAllToolCallsForSender(sender.id)
+      callController.abort()
+    } else {
+      sender.once('destroyed', onDestroyed)
+    }
+
+    const combined = AbortSignal.any([windowSignal, callController.signal])
+    try {
+      return await run(combined)
+    } finally {
+      sender.removeListener('destroyed', onDestroyed)
+      if (byCall.get(normalizedId) === callController) {
+        byCall.delete(normalizedId)
+      }
+      if (!byCall.size && inFlightToolCalls.get(sender.id) === byCall) {
+        inFlightToolCalls.delete(sender.id)
+      }
+    }
+  })
+}
+
+/**
+ * Cancels one in-flight tool call started by `senderId` with `callId`
+ * (`ai:tool-cancel`). Leaves the tab's AI stream and other calls running.
+ */
+export function abortToolCall(senderId: number, callId: string): boolean {
+  const normalizedId = typeof callId === 'string' ? callId.trim() : ''
+  if (!normalizedId) return false
+  const controller = inFlightToolCalls.get(senderId)?.get(normalizedId)
+  if (!controller) return false
+  controller.abort()
+  return true
 }
 
 /**

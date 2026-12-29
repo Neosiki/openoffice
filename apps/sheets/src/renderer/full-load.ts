@@ -1,3 +1,5 @@
+import { loadsByBlocks, loadWorkbookByBlocks } from './block-load'
+import { forgetStepsOverMissingCells } from './undo-carry'
 import { preloadEntireWorkbook } from './univer-sync'
 import type { LazyWorkbookState, UniverRuntime } from './univer-state'
 
@@ -21,9 +23,36 @@ export function startFullLoad(
   if (!state || state.flags.preloadComplete) return Promise.resolve()
   const running = inFlight.get(state)
   if (running) return running
-  const load = preloadEntireWorkbook(runtime, lazyWorkbookRef, setMessage).finally(() => {
-    if (inFlight.get(state) === load) inFlight.delete(state)
-  })
+  const loadAll = loadsByBlocks(state) ? loadWorkbookByBlocks : preloadEntireWorkbook
+  // In a small workbook the load is part of opening it, and formats are all that
+  // was undone by then.
+  const isWindow = !state.formulaMode && !state.live
+  const load = loadAll(runtime, lazyWorkbookRef, setMessage)
+    .then(() => {
+      if (isWindow && state.flags.preloadComplete && lazyWorkbookRef.current === state) {
+        forgetStepsOverMissingCells(runtime)
+      }
+    })
+    .finally(() => {
+      if (inFlight.get(state) === load) inFlight.delete(state)
+    })
   inFlight.set(state, load)
   return load
+}
+
+/// Whether the whole workbook is in the grid, after a wait when it is on its
+/// way there. False for one that stays out of it: this computer has too little
+/// memory, and `onWait` is not called for a wait that would never end.
+export async function isLoadedWhole(
+  runtime: UniverRuntime,
+  lazyWorkbookRef: { current: LazyWorkbookState | null },
+  setMessage: (message: string) => void,
+  onWait: () => void,
+): Promise<boolean> {
+  const state = lazyWorkbookRef.current
+  if (!state || state.flags.preloadComplete) return true
+  if (!state.formulaMode && !state.live && !state.flags.preloadRunning) return false
+  onWait()
+  await startFullLoad(runtime, lazyWorkbookRef, setMessage)
+  return state.flags.preloadComplete
 }

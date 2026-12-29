@@ -1,0 +1,51 @@
+/* "Change to another format" (features/convert). */
+.m-pdf-convert {
+  display: flex;
+  flex-direction: column;
+  gap: var(--m-space-3);
+  padding: 0 var(--m-space-4) var(--m-space-4);
+}
+
+.m-pdf-convert:lang(ko) {
+  word-break: keep-all;
+}
+
+.m-pdf-convert h3 {
+  margin: var(--m-space-2) 0 0;
+  color: var(--text-secondary);
+  font-size: var(--m-text-body-s);
+  font-weight: 500;
+  line-height: 1.4;
+}
+
+.m-pdf-convert-note {
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: var(--m-text-body-s);
+  line-height: 1.5;
+}
+
+.m-pdf-convert-working {
+  margin: var(--m-space-2) 0 0;
+}
+
+/* four and three in a row, two where large text would cut their names */
+.m-pdf-convert .ds-choice-group-quarters {
+  grid-template-columns: repeat(
+    auto-fit,
+    minmax(max(3.5rem, calc((100% - 3 * var(--m-space-2)) / 4)), 1fr)
+  );
+}
+
+.m-pdf-convert .ds-choice-group-thirds {
+  grid-template-columns: repeat(
+    auto-fit,
+    minmax(max(4.75rem, calc((100% - 2 * var(--m-space-2)) / 3)), 1fr)
+  );
+}
+
+/* the sign over the name: four names in a phone's row have no room beside it */
+.m-pdf-convert .ds-choice {
+  flex-direction: column;
+  gap: var(--m-space-2);
+}

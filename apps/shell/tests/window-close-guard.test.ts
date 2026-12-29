@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { installWorkClosing, workHoldsQuit } from '../src/main/projects/work/ask-before-closing'
 
 /**
  * The shell window's unsaved-changes guard
@@ -19,6 +20,8 @@ const requestHtmlClose = vi.fn(() => Promise.resolve(true))
 const requestMindmapClose = vi.fn(() => Promise.resolve(true))
 const requestHwpClose = vi.fn(() => Promise.resolve(true))
 const requestEpubClose = vi.fn(() => Promise.resolve(true))
+const requestDiagramClose = vi.fn(() => Promise.resolve(true))
+const requestWhiteboardClose = vi.fn(() => Promise.resolve(true))
 
 vi.mock('../../docs/src/main/docs-main', () => ({
   docsQueryDirty: (...args: unknown[]) => docsQueryDirty(...(args as [])),
@@ -58,13 +61,38 @@ vi.mock('../../epub/src/main/epub-main', () => ({
   requestEpubClose: (...args: unknown[]) => requestEpubClose(...(args as [])),
 }))
 
+vi.mock('../../diagram/src/main/diagram-main', () => ({
+  requestDiagramClose: (...args: unknown[]) => requestDiagramClose(...(args as [])),
+}))
+
+vi.mock('../../whiteboard/src/main/whiteboard-main', () => ({
+  requestWhiteboardClose: (...args: unknown[]) => requestWhiteboardClose(...(args as [])),
+}))
+
+vi.mock('../../image/src/main/image-main', () => ({
+  requestImageClose: vi.fn(() => Promise.resolve(true)),
+}))
+
+const recordingHoldsWindow = vi.fn(() => false)
+const mayCloseDespiteRecording = vi.fn((_window: unknown) => Promise.resolve(true))
+vi.mock('../src/main/voice-shell', () => ({
+  recordingHoldsWindow: () => recordingHoldsWindow(),
+  mayCloseDespiteRecording: (window: unknown) => mayCloseDespiteRecording(window),
+}))
+const requestVoiceClose = vi.fn((_contents: unknown) => Promise.resolve(true))
+const voiceCloseCancelled = vi.fn()
+vi.mock('../../voice/src/main/voice-main', () => ({
+  requestVoiceClose: (contents: unknown) => requestVoiceClose(contents),
+  voiceCloseCancelled: () => voiceCloseCancelled(),
+}))
+
 interface TabStub {
   id: string
   webContents: { id: number }
 }
 
 /**
- * The three members the guard uses off a BrowserWindow, with Electron's close
+ * The members the guard uses off a BrowserWindow, with Electron's close
  * contract intact: a close request is cancelled only by preventDefault, and
  * the programmatic win.close() re-enters the same handler.
  */
@@ -84,8 +112,13 @@ class FakeWindow {
     this.requestClose()
   }
 
+  isVisible = (): boolean => !this.destroyed
+  isMinimized = (): boolean => false
+  isFocused = (): boolean => true
+
   destroy = (): void => {
     this.destroyed = true
+    this.handlers.get('closed')?.()
   }
 
   /** one close request (⌘Q, the red button, a program): true when cancelled */
@@ -103,7 +136,19 @@ class FakeWindow {
 }
 
 type DirtyKinds =
-  'sheets' | 'pdf' | 'markdown' | 'html' | 'mindmap' | 'hwp' | 'epub' | 'slides' | 'docs'
+  | 'sheets'
+  | 'pdf'
+  | 'markdown'
+  | 'html'
+  | 'mindmap'
+  | 'hwp'
+  | 'epub'
+  | 'diagram'
+  | 'whiteboard'
+  | 'image'
+  | 'voice'
+  | 'slides'
+  | 'docs'
 
 function fakeManager(dirty: Partial<Record<DirtyKinds, TabStub[]>> = {}) {
   return {
@@ -118,6 +163,10 @@ function fakeManager(dirty: Partial<Record<DirtyKinds, TabStub[]>> = {}) {
     dirtyHwpTabs: () => dirty.hwp ?? [],
     dirtyOrMemoHwpTabs: () => dirty.hwp ?? [],
     dirtyEpubTabs: () => dirty.epub ?? [],
+    dirtyDiagramTabs: () => dirty.diagram ?? [],
+    dirtyWhiteboardTabs: () => dirty.whiteboard ?? [],
+    dirtyImageTabs: () => dirty.image ?? [],
+    dirtyVoiceTabs: () => dirty.voice ?? [],
     dirtySlidesTabs: () => dirty.slides ?? [],
     docsTabs: () => dirty.docs ?? [],
   }
@@ -143,6 +192,8 @@ beforeEach(async () => {
     requestMindmapClose,
     requestHwpClose,
     requestEpubClose,
+    requestDiagramClose,
+    requestWhiteboardClose,
   ]) {
     ask.mockImplementation(() => Promise.resolve(true))
   }
@@ -292,6 +343,26 @@ describe('a dirty book tab', () => {
   })
 })
 
+describe('a dirty diagram tab', () => {
+  it('is activated and asked, and a cancel keeps the window open', async () => {
+    requestDiagramClose.mockResolvedValueOnce(false)
+    const win = new FakeWindow()
+    const tab = { id: 'diagram-1', webContents: { id: 12 } }
+    const manager = fakeManager({ diagram: [tab] })
+    install(win as never, manager as never)
+    expect(win.requestClose()).toBe(true)
+    await flush()
+    expect(manager.activateTab).toHaveBeenCalledWith('diagram-1')
+    expect(requestDiagramClose).toHaveBeenCalledWith(tab.webContents, win)
+    expect(win.destroyed).toBe(false)
+
+    expect(win.requestClose()).toBe(true)
+    await flush()
+    expect(requestDiagramClose).toHaveBeenCalledTimes(2)
+    expect(win.destroyed).toBe(true)
+  })
+})
+
 describe('in-flight debounce', () => {
   it('a second close while the prompt is open is cancelled and never re-prompts', async () => {
     let answer: (value: boolean) => void = () => {}
@@ -330,5 +401,164 @@ describe('failure in the prompt chain', () => {
     expect(win.requestClose()).toBe(true)
     await flush()
     expect(requestSheetsClose).toHaveBeenCalledTimes(2)
+  })
+})
+
+describe('a recording in the window', () => {
+  afterEach(() => recordingHoldsWindow.mockReturnValue(false))
+
+  it('is asked about first, and nothing else is when it goes on', async () => {
+    recordingHoldsWindow.mockReturnValue(true)
+    mayCloseDespiteRecording.mockResolvedValueOnce(false)
+    const win = new FakeWindow()
+    const onVetoed = vi.fn()
+    const docs = [{ id: 't1', webContents: { id: 1 } }]
+    install(win as never, fakeManager({ pdf: docs }) as never, { onVetoed })
+    expect(win.requestClose()).toBe(true)
+    await flush()
+    expect(mayCloseDespiteRecording).toHaveBeenCalledWith(win)
+    expect(requestPdfClose).not.toHaveBeenCalled()
+    expect(win.destroyed).toBe(false)
+    expect(onVetoed).toHaveBeenCalled()
+    expect(voiceCloseCancelled).toHaveBeenCalled()
+  })
+
+  it('that was finished lets the window close after the other questions', async () => {
+    recordingHoldsWindow.mockReturnValue(true)
+    const dirty: Partial<Record<DirtyKinds, TabStub[]>> = {}
+    mayCloseDespiteRecording.mockImplementationOnce(() => {
+      // [Later]: now it is a note that is not saved
+      dirty.voice = [{ id: 't2', webContents: { id: 2 } }]
+      recordingHoldsWindow.mockReturnValue(false)
+      return Promise.resolve(true)
+    })
+    const win = new FakeWindow()
+    install(win as never, fakeManager(dirty) as never)
+    expect(win.requestClose()).toBe(true)
+    await flush()
+    expect(requestVoiceClose).toHaveBeenCalledWith({ id: 2 })
+    expect(win.destroyed).toBe(true)
+  })
+})
+
+describe('documents the AI still writes', () => {
+  const STOP = 0
+  const KEEP = 1
+  let left: number
+  let windows: FakeWindow[]
+  const ask = vi.fn(async (_parent: unknown, _options: unknown) => STOP)
+  const stopForClosing = vi.fn(async () => void (left = 0))
+  const quit = vi.fn()
+
+  beforeEach(() => {
+    left = 2
+    windows = [new FakeWindow()]
+    installWorkClosing({
+      ...{ stopForClosing, quit, ask },
+      remaining: () => left,
+      windows: () => windows as never,
+      lang: () => 'en',
+      reveal: vi.fn(),
+      quitIsOff: vi.fn(),
+    })
+  })
+  afterEach(() => {
+    left = 0
+    recordingHoldsWindow.mockReturnValue(false)
+  })
+
+  const pdf = [{ id: 'p', webContents: { id: 1 } }]
+  const open = (dirty: Partial<Record<DirtyKinds, TabStub[]>> = {}) => {
+    const onVetoed = vi.fn()
+    install(windows[0] as never, fakeManager(dirty) as never, { onVetoed })
+    return { win: windows[0]!, onVetoed }
+  }
+
+  it('keep the window, and nothing else is asked, when the writing goes on', async () => {
+    ask.mockResolvedValueOnce(KEEP)
+    const { win, onVetoed } = open({ pdf })
+    expect(win.requestClose()).toBe(true)
+    await flush()
+    expect(requestPdfClose).not.toHaveBeenCalled()
+    expect(onVetoed).toHaveBeenCalledTimes(1)
+    expect(win.destroyed).toBe(false)
+    expect(stopForClosing).not.toHaveBeenCalled()
+  })
+
+  it('stop once the window is gone, with nothing else to ask', async () => {
+    const { win } = open()
+    expect(win.requestClose()).toBe(true)
+    await flush()
+    expect(ask).toHaveBeenCalledTimes(1)
+    expect(win.destroyed).toBe(true)
+    expect(stopForClosing).toHaveBeenCalledTimes(1)
+  })
+
+  it('are asked about before a document is, and go on when that one calls it off', async () => {
+    requestPdfClose.mockImplementationOnce(async () => {
+      expect(ask).toHaveBeenCalledTimes(1)
+      return false
+    })
+    const { win } = open({ pdf })
+    win.requestClose()
+    await flush()
+    expect(requestPdfClose).toHaveBeenCalledTimes(1)
+    expect(win.destroyed).toBe(false)
+    expect(stopForClosing).not.toHaveBeenCalled()
+    expect(left).toBe(2)
+
+    win.requestClose()
+    await flush()
+    expect(ask).toHaveBeenCalledTimes(2)
+    expect(win.destroyed).toBe(true)
+    expect(stopForClosing).toHaveBeenCalledTimes(1)
+  })
+
+  it('go on in a document’s own window without a question', () => {
+    windows.push(new FakeWindow())
+    const { win } = open()
+    expect(win.requestClose()).toBe(false)
+    expect(ask).not.toHaveBeenCalled()
+    expect(stopForClosing).not.toHaveBeenCalled()
+  })
+
+  it('are asked about at the end when the other window went while documents were asked about', async () => {
+    const other = new FakeWindow()
+    windows.push(other)
+    requestPdfClose.mockImplementationOnce(async () => {
+      expect(ask).not.toHaveBeenCalled()
+      other.destroyed = true
+      return true
+    })
+    ask.mockResolvedValueOnce(KEEP)
+    const { win } = open({ pdf })
+    win.requestClose()
+    await flush()
+    expect(ask).toHaveBeenCalledTimes(1)
+    expect(win.destroyed).toBe(false)
+  })
+
+  it('are asked about once when the app ends, before its windows close', async () => {
+    const { win } = open({ pdf })
+    expect(workHoldsQuit()).toBe(true)
+    await flush()
+    expect(quit).toHaveBeenCalledTimes(1)
+    expect(workHoldsQuit()).toBe(false)
+    win.requestClose()
+    await flush()
+    expect(requestPdfClose).toHaveBeenCalledTimes(1)
+    expect(ask).toHaveBeenCalledTimes(1)
+    expect(win.destroyed).toBe(true)
+    // what follows the last window
+    expect(workHoldsQuit()).toBe(false)
+  })
+
+  it('come before a recording', async () => {
+    recordingHoldsWindow.mockReturnValue(true)
+    ask.mockResolvedValueOnce(KEEP)
+    const { win } = open()
+    win.requestClose()
+    await flush()
+    expect(mayCloseDespiteRecording).not.toHaveBeenCalled()
   })
 })

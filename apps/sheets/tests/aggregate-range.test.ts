@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { parseRange } from '@genoffice/xlsx-gateway/domain/cell-address'
 import { aggregateWorkbookRange } from '../src/renderer/ai/aggregate-range'
 import type { WorkbookReadContext } from '../src/renderer/ai/workbook-readers'
+import type { StructuralJournalOp } from '../src/renderer/edit-journal'
 
 afterEach(() => {
   vi.unstubAllGlobals()
@@ -65,6 +66,7 @@ type BulkFillStub = {
 function lazyCtx(options: {
   rowCount: number
   columnCount: number
+  ops?: StructuralJournalOp[]
   journal?: JournalEntryStub[]
   fills?: BulkFillStub[]
   univer?: Record<string, UniverStub>
@@ -90,7 +92,7 @@ function lazyCtx(options: {
         editJournal: {
           cells: new Map([['sheet-1', entries]]),
           bulkConstantFills: new Map([['sheet-1', options.fills ?? []]]),
-          structuralOps: new Map(),
+          structuralOps: new Map(options.ops ? [['sheet-1', options.ops]] : []),
           sheets: { added: new Set(), removed: new Set() },
         },
       },
@@ -122,6 +124,8 @@ function stubReadWorkbookRange(
           rows: hiddenRows
             .filter((row) => row >= range.startRow && row <= range.endRow)
             .map((row) => ({ row, hidden: true })),
+          merges: [],
+          hyperlinks: [],
           indexedThroughRow: Number.MAX_SAFE_INTEGER,
         }),
     )
@@ -224,6 +228,39 @@ describe('aggregateWorkbookRange: lazy workbook', () => {
       expect(visible.aggregate.numericCount).toBe(2)
       expect(visible.aggregate.sum).toBe(4)
     }
+  })
+
+  it('reads the right rows of the file after rows were put in and taken out', async () => {
+    const ctx = lazyCtx({
+      rowCount: 6,
+      columnCount: 1,
+      ops: [
+        { kind: 'insert-rows', index: 1, count: 2 },
+        { kind: 'remove-rows', index: 5, count: 1 },
+      ],
+      journal: [{ row: 1, column: 0, hasValue: true, value: 1_000 }],
+    })
+    // The file has 1, 2, 4, 8, 16, 32; the fourth is gone by now.
+    stubReadWorkbookRange([0, 1, 2, 3, 4, 5].map((row) => ({ row, column: 0, value: 2 ** row })))
+    const whole = await aggregateWorkbookRange(ctx, 'sheet-1', parseRange('A1:A100'))
+    expect(whole).toMatchObject({ ok: true, aggregate: { numericCount: 6, sum: 1_055 } })
+    const end = await aggregateWorkbookRange(ctx, 'sheet-1', parseRange('A5:A7'))
+    expect(end).toMatchObject({ ok: true, aggregate: { numericCount: 3, sum: 52 } })
+  })
+
+  it('leaves out the rows it is told are hidden and stops when nobody waits', async () => {
+    const ctx = lazyCtx({ rowCount: 40_000, columnCount: 1 })
+    const read = stubReadWorkbookRange([0, 1, 2].map((row) => ({ row, column: 0, value: 1 })))
+    const odd = await aggregateWorkbookRange(ctx, 'sheet-1', parseRange('A1:A3'), {
+      isRowHidden: (row) => row === 1,
+    })
+    expect(odd).toMatchObject({ ok: true, aggregate: { nonEmpty: 2 } })
+    read.mockClear()
+    const dropped = await aggregateWorkbookRange(ctx, 'sheet-1', parseRange('A1:A40000'), {
+      isWanted: () => read.mock.calls.length === 0,
+    })
+    expect(dropped.ok).toBe(false)
+    expect(read).toHaveBeenCalledTimes(1)
   })
 
   it('overlays bulk fills on streamed file values while retaining uncovered cells', async () => {

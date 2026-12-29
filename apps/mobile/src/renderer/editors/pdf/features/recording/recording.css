@@ -1,0 +1,52 @@
+/* A recording that runs: the window of the bar's [Record] and the line over the pages. */
+.m-pdf-record {
+  display: flex;
+  flex-direction: column;
+  gap: var(--m-space-2);
+}
+
+/* the buttons go under the time when large text leaves no room beside it */
+.m-pdf-record-row,
+.m-pdf-record-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--m-space-2);
+}
+
+.m-pdf-record-now {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--m-space-2);
+  margin-inline-end: auto;
+}
+
+.m-pdf-record-now .m-pdf-record-time {
+  font-size: var(--m-text-title-m);
+  font-weight: 600;
+}
+
+.m-pdf-record-time {
+  font-variant-numeric: tabular-nums;
+}
+
+.m-pdf-record-dot {
+  flex: none;
+  width: var(--m-space-3);
+  height: var(--m-space-3);
+  border-radius: var(--m-radius-full);
+  background: var(--border-strong);
+}
+
+.m-pdf-record-dot[data-live] {
+  background: var(--danger);
+}
+
+.m-pdf-record-line {
+  flex: none;
+}
+
+.m-pdf-record-line .voice-ask {
+  margin: var(--m-space-3) var(--m-space-4);
+  background: var(--surface);
+}

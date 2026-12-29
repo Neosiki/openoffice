@@ -678,7 +678,7 @@ describe('InMemoryWorkbookAdapter', () => {
     expect(adapter.getSnapshot().sheets[0]?.visuals).toBeUndefined()
   })
 
-  it('rejects add_chart without a numeric column or over 2000 cells', () => {
+  it('rejects add_chart without a numeric column, however many cells it may have', () => {
     const adapter = createChartAdapter()
     expect(() =>
       adapter.plan({
@@ -692,14 +692,14 @@ describe('InMemoryWorkbookAdapter', () => {
     expect(() =>
       adapter.plan({
         dslVersion: 1,
-        transactionId: 'tx-chart-huge',
+        transactionId: 'tx-chart-long',
         baseRevision: 0,
-        summary: 'Chart over everything',
+        summary: 'Chart over a long column',
         operations: [
-          { op: 'add_chart', sheetId: 'sheet-1', chartType: 'line', dataRange: 'A1:Z100' },
+          { op: 'add_chart', sheetId: 'sheet-1', chartType: 'line', dataRange: 'A1:B50000' },
         ],
       }),
-    ).toThrow(/2000 cells/)
+    ).not.toThrow()
   })
 
   it('rejects a batch mixing structural and cell-content operations', () => {

@@ -16,6 +16,7 @@ import {
   recordDiskState,
   setOpenPathProbe,
   shouldDeferAutoSave,
+  splitCopyGuard,
   type SaveDiskState,
 } from '../src/save-conflict'
 import { SAVE_CONFLICT_STRINGS, saveConflictLabels } from '../src/save-conflict-labels'
@@ -60,8 +61,27 @@ describe('recordDiskState', () => {
     })
   })
 
+  it('hashes the content a caller has just read instead of reading the file again', async () => {
+    const state = await recordDiskState(doc, Buffer.from('as read'))
+    expect(state).toEqual({
+      mtimeMs: expect.any(Number),
+      size: 2,
+      hash: createHash('sha256').update('as read').digest('hex'),
+    })
+  })
+
+  it('takes the digest of content that went by in pieces in place of the content', async () => {
+    const digest = createHash('sha256').update('in pieces').digest('hex')
+    expect(await recordDiskState(doc, digest)).toEqual({
+      mtimeMs: expect.any(Number),
+      size: 2,
+      hash: digest,
+    })
+  })
+
   it('answers null when the path is not a readable file', async () => {
     expect(await recordDiskState(join(dir, 'missing.docx'))).toBeNull()
+    expect(await recordDiskState(join(dir, 'missing.docx'), Buffer.from('as read'))).toBeNull()
   })
 })
 
@@ -236,6 +256,31 @@ describe('confirmOverwriteIfConflicted', () => {
     const call = showMessageBox.mock.lastCall as unknown[]
     expect(call).toHaveLength(1)
     expect(call[0]).toMatchObject({ type: 'warning' })
+  })
+})
+
+describe('splitCopyGuard', () => {
+  const guardOf = (recorded: SaveDiskState, auto: boolean) =>
+    splitCopyGuard({ parent: null, path: doc, recorded: () => recorded, auto, lang: 'en' })
+
+  it('finds a conflict only for a copy pair, and a change for any path', async () => {
+    const guard = guardOf(await recordCurrent(), false)
+    expect(await guard.changed()).toBe(false)
+    writeFileSync(doc, 'v2 from elsewhere')
+    expect(await guard.conflicted()).toBe(false)
+    expect(await guard.changed()).toBe(true)
+    setOpenPathProbe(openInBothPanes)
+    expect(await guard.conflicted()).toBe(true)
+  })
+
+  it('asks the split-copy question, and has none for an automatic save', async () => {
+    const recorded = await recordCurrent()
+    expect(guardOf(recorded, true).ask).toBeNull()
+    const { ask } = guardOf(recorded, false)
+    showMessageBox.mockResolvedValueOnce({ response: 0 }).mockResolvedValueOnce({ response: 1 })
+    expect(await ask!()).toBe(true)
+    expect(await ask!()).toBe(false)
+    expect(lastDialogOptions()).toMatchObject({ buttons: ['Overwrite', 'Cancel'] })
   })
 })
 

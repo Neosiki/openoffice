@@ -1,4 +1,4 @@
-import { useEffect, useRef, type ReactElement } from 'react'
+import { memo, useEffect, useRef, type ReactElement } from 'react'
 import { useI18n } from '../i18n/locale'
 
 /**
@@ -9,7 +9,7 @@ import { useI18n } from '../i18n/locale'
  * withholds its first paint after each swap, which read as a white mirror.)
  * Scripts stay off through the sandbox; this is a progress view, not the document.
  */
-export function DraftPreview({ html }: { html: string }): ReactElement {
+export const DraftPreview = memo(function DraftPreview({ html }: { html: string }): ReactElement {
   const { t } = useI18n()
   const frameRef = useRef<HTMLIFrameElement>(null)
   const writtenRef = useRef('')
@@ -37,4 +37,4 @@ export function DraftPreview({ html }: { html: string }): ReactElement {
       />
     </div>
   )
-}
+})

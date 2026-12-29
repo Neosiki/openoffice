@@ -2,6 +2,7 @@
 
 import type { ReactNode } from 'react'
 import type { AnimEffectKind } from '../../shared/ipc'
+import { animClassOf } from '../animation-play'
 
 interface IconProps {
   size?: number
@@ -136,24 +137,6 @@ export function IconAlignLeft(props: IconProps) {
   )
 }
 
-export function IconDirLtr(props: IconProps) {
-  return (
-    <Svg {...props}>
-      <path d="M 4.53 5.78 h 14.94 M 4.53 9.51 h 9.96 M 4.53 16.98 h 10.65" />
-      <path d="M 14.7 14.1 l 4.35 2.88 -4.35 2.88 z" fill="currentColor" stroke="none" />
-    </Svg>
-  )
-}
-
-export function IconDirRtl(props: IconProps) {
-  return (
-    <Svg {...props}>
-      <path d="M 4.53 5.78 h 14.94 M 9.51 9.51 h 9.96 M 8.82 16.98 h 10.65" />
-      <path d="M 9.3 14.1 l -4.35 2.88 4.35 2.88 z" fill="currentColor" stroke="none" />
-    </Svg>
-  )
-}
-
 export function IconAlignCenter(props: IconProps) {
   return (
     <Svg {...props}>
@@ -174,6 +157,66 @@ export function IconAlignJustify(props: IconProps) {
   return (
     <Svg {...props}>
       <path d="M 4.53 5.78 h 14.94 M 4.53 9.51 h 14.94 M 4.53 13.25 h 14.94 M 4.53 16.98 h 14.94" />
+    </Svg>
+  )
+}
+
+/** Every line, the last one too, spread letter by letter */
+export function IconDistributed(props: IconProps) {
+  return (
+    <Svg {...props}>
+      <path d="M 4.53 4.6 v 14.8 M 19.47 4.6 v 14.8" />
+      <path d="M 8 7.4 h 1.6 M 11.2 7.4 h 1.6 M 14.4 7.4 h 1.6 M 8 12 h 1.6 M 11.2 12 h 1.6 M 14.4 12 h 1.6 M 8 16.6 h 1.6 M 11.2 16.6 h 1.6 M 14.4 16.6 h 1.6" />
+    </Svg>
+  )
+}
+
+/** A letter, and the way its lines run */
+export function IconTextDirection(props: IconProps) {
+  return (
+    <Svg {...props}>
+      <path d="M 4.2 16.6 L 8.6 5.4 L 13 16.6 M 5.7 12.9 h 5.8" />
+      <path d="M 18 5.4 v 12.6 M 15.4 15.4 L 18 18 l 2.6 -2.6" />
+    </Svg>
+  )
+}
+
+/** Where lines stand between the top and the bottom of the box */
+export function IconTextAnchor(props: IconProps) {
+  return (
+    <Svg {...props}>
+      <path d="M 4.53 4.6 h 14.94 M 4.53 19.4 h 14.94" />
+      <path d="M 7.6 10.2 h 8.8 M 7.6 13.8 h 8.8" />
+    </Svg>
+  )
+}
+
+/** Opens the dialog with everything the group has: lines of text and an arrow to the corner */
+export function IconDialog(props: IconProps) {
+  return (
+    <Svg {...props}>
+      <path d="M 3.9 6.4 h 11.1 M 3.9 11.8 h 8.4 M 3.9 17.2 h 5.7" />
+      <path d="M 14.7 14.8 h 6.6 v 6.6 M 21.3 14.8 l -6.4 6.6" />
+    </Svg>
+  )
+}
+
+/** A word put right as it is typed */
+export function IconAutoCorrect(props: IconProps) {
+  return (
+    <Svg {...props}>
+      <path d="M 3.6 15.2 L 7.6 5 l 4 10.2 M 5 11.8 h 5.2" />
+      <path d="M 3.6 19.2 h 8" />
+      <path d="M 13.8 15.6 l 2.7 2.8 l 4.6 -6" />
+    </Svg>
+  )
+}
+
+/** The font group, once it is folded into one button */
+export function IconFont(props: IconProps) {
+  return (
+    <Svg {...props}>
+      <path d="M 5.4 18.8 L 12 4.8 L 18.6 18.8 M 7.9 13.9 h 8.2" />
     </Svg>
   )
 }
@@ -436,6 +479,16 @@ export function IconShapes(props: IconProps) {
   )
 }
 
+/** Action: a click that sets something off */
+export function IconAction(props: IconProps) {
+  return (
+    <Svg {...props}>
+      <path d="M 10.6 10.6 L 19.8 14.2 15.9 15.9 14.2 19.8 Z" />
+      <path d="M 9.2 3.8 V 6.2 M 3.8 9.2 H 6.2 M 5.4 5.4 7.1 7.1 M 13 5.4 11.3 7.1 M 5.4 13 7.1 11.3" />
+    </Svg>
+  )
+}
+
 export function IconLink(props: IconProps) {
   return (
     <Svg {...props}>
@@ -451,6 +504,25 @@ export function IconComment(props: IconProps) {
     <Svg {...props}>
       <path d="M 4.51 4.87 h 14.99 v 10.22 h -8.18 L 7.23 19.18 v -4.09 h -2.73 z" />
       <path d="M 7.91 8.28 h 8.18 M 7.91 11.68 h 5.45" />
+    </Svg>
+  )
+}
+
+/** Check Accessibility: a person with arms held out */
+export function IconAccessibility(props: IconProps) {
+  return (
+    <Svg {...props}>
+      <circle cx="12" cy="5.03" r="1.7" />
+      <path d="M 5.03 8.96 L 12 10.32 L 18.97 8.96 M 12 10.32 V 14.4 M 8.6 20.02 L 12 14.4 L 15.4 20.02" />
+    </Svg>
+  )
+}
+
+/** Nothing was found */
+export function IconCheck(props: IconProps) {
+  return (
+    <Svg {...props}>
+      <path d="M 5.2 12.6 L 10 17.4 L 18.97 7.1" />
     </Svg>
   )
 }
@@ -521,6 +593,37 @@ export function IconSlideMaster(props: IconProps) {
       <rect x="4.2" y="4.8" width="12" height="8.4" rx="1.2" />
       <path d="M 6.6 7.8 h 7.2 M 6.6 10.2 h 4.8" />
       <rect x="9.6" y="15" width="9.6" height="4.8" rx="0.96" />
+    </Svg>
+  )
+}
+
+/** an upright page with the slide on top and its notes under it */
+export function IconNotesPage(props: IconProps) {
+  return (
+    <Svg {...props}>
+      <rect x="5.8" y="4" width="12.4" height="16" rx="1.2" />
+      <rect x="8.2" y="6.6" width="7.6" height="4.6" rx="0.6" />
+      <path d="M8.2 14h7.6M8.2 16.8h5" />
+    </Svg>
+  )
+}
+
+export function IconNotesMaster(props: IconProps) {
+  return (
+    <Svg {...props}>
+      <rect x="4" y="3.8" width="11" height="14.4" rx="1.2" />
+      <path d="M6.6 6.8h5.8v3.6H6.6zM6.6 13.2h5.8" />
+      <rect x="10.8" y="15" width="9.4" height="5.2" rx="1" />
+    </Svg>
+  )
+}
+
+export function IconHandoutMaster(props: IconProps) {
+  return (
+    <Svg {...props}>
+      <rect x="4" y="3.8" width="11" height="14.4" rx="1.2" />
+      <path d="M6.4 6.6h2.4v2H6.4zM10.4 6.6h2.4v2h-2.4zM6.4 11h2.4v2H6.4z" />
+      <rect x="10.8" y="15" width="9.4" height="5.2" rx="1" />
     </Svg>
   )
 }
@@ -817,6 +920,16 @@ export function IconWand(props: IconProps) {
   )
 }
 
+export function IconLanguage(props: IconProps) {
+  return (
+    <Svg {...props}>
+      <circle cx="12" cy="12" r="8" />
+      <ellipse cx="12" cy="12" rx="3.6" ry="8" />
+      <path d="M4.5 9.25h15M4.5 14.75h15" />
+    </Svg>
+  )
+}
+
 export function IconTranslate(props: IconProps) {
   return (
     <Svg {...props}>
@@ -874,6 +987,15 @@ export function IconLock(props: IconProps) {
   )
 }
 
+export function IconLockOpen(props: IconProps) {
+  return (
+    <Svg {...props}>
+      <rect x="5" y="11" width="14" height="9" rx="2" />
+      <path d="M 8 11 V 7.5 a 4 4 0 0 1 7.6 -1.7" />
+    </Svg>
+  )
+}
+
 /* ---------- View ---------- */
 
 function Magnifier({ children }: { children?: ReactNode }) {
@@ -892,6 +1014,34 @@ export function IconZoomOut(props: IconProps) {
       <Magnifier>
         <path d="M7.2 10.5 h6.6" />
       </Magnifier>
+    </Svg>
+  )
+}
+
+export function IconZoom(props: IconProps) {
+  return (
+    <Svg {...props}>
+      <Magnifier />
+    </Svg>
+  )
+}
+
+export function IconGridSettings(props: IconProps) {
+  return (
+    <Svg {...props}>
+      <rect x="4.5" y="4.5" width="15" height="15" rx="1.2" />
+      <path d="M9.5 4.5v15M14.5 4.5v15M4.5 9.5h15M4.5 14.5h15" />
+    </Svg>
+  )
+}
+
+/** the slide with a ruler and a guide, for the Show group on a narrow window */
+export function IconViewShow(props: IconProps) {
+  return (
+    <Svg {...props}>
+      <path d="M4.5 4.5h15M7.5 4.5v2M10.5 4.5v2.8M13.5 4.5v2M16.5 4.5v2.8" />
+      <rect x="4.5" y="10" width="15" height="9.5" rx="1.2" />
+      <path d="M12 10v9.5" strokeDasharray="1.6 1.6" />
     </Svg>
   )
 }
@@ -1250,11 +1400,72 @@ export function IconCursor(props: IconProps) {
   )
 }
 
+/** Lasso Select: a loop with its end hanging */
+export function IconLasso(props: IconProps) {
+  return (
+    <Svg {...props}>
+      <path
+        d="M 7.2 15.1 C 5 14 3.8 12.4 3.8 10.6 C 3.8 7.2 7.5 4.6 12 4.6 S 20.2 7.2 20.2 10.6 S 16.5 16.6 12 16.6 C 11 16.6 10.1 16.5 9.2 16.2"
+        strokeDasharray="3.2 2.2"
+      />
+      <circle cx="8.2" cy="16.4" r="1.7" />
+      <path d="M 7.8 18.1 C 7.9 19.3 7.3 20.2 6 20.6" />
+    </Svg>
+  )
+}
+
 export function IconPen(props: IconProps) {
   return (
     <Svg {...props}>
       <path d="m 3.78 20.22 1.17 -4.41 L 14.94 5.83 a 2.06 2.06 0 0 1 2.94 0 l 0.29 0.29 a 2.06 2.06 0 0 1 0 2.94 L 8.18 19.05 3.78 20.22 Z" />
       <path d="M 13.47 7.3 16.7 10.53" />
+    </Svg>
+  )
+}
+
+/** The buttons of a running show */
+export function IconShowBack(props: IconProps) {
+  return (
+    <Svg {...props}>
+      <path d="M 14.5 5.5 8 12 14.5 18.5" />
+    </Svg>
+  )
+}
+
+export function IconShowForward(props: IconProps) {
+  return (
+    <Svg {...props}>
+      <path d="M 9.5 5.5 16 12 9.5 18.5" />
+    </Svg>
+  )
+}
+
+export function IconShowGrid(props: IconProps) {
+  return (
+    <Svg {...props}>
+      <rect x="4" y="5" width="7" height="5.6" rx="1" />
+      <rect x="13" y="5" width="7" height="5.6" rx="1" />
+      <rect x="4" y="13.4" width="7" height="5.6" rx="1" />
+      <rect x="13" y="13.4" width="7" height="5.6" rx="1" />
+    </Svg>
+  )
+}
+
+export function IconShowLaser(props: IconProps) {
+  return (
+    <Svg {...props}>
+      <circle cx="12" cy="12" r="2.4" fill="currentColor" stroke="none" />
+      <path d="M 12 4.2 V 6.6 M 12 17.4 V 19.8 M 4.2 12 H 6.6 M 17.4 12 H 19.8 M 6.5 6.5 8.2 8.2 M 15.8 15.8 17.5 17.5 M 17.5 6.5 15.8 8.2 M 8.2 15.8 6.5 17.5" />
+    </Svg>
+  )
+}
+
+export function IconShowMore(props: IconProps) {
+  return (
+    <Svg {...props}>
+      <circle cx="6" cy="12" r="1.5" fill="currentColor" stroke="none" />
+      <circle cx="12" cy="12" r="1.5" fill="currentColor" stroke="none" />
+      <circle cx="18" cy="12" r="1.5" fill="currentColor" stroke="none" />
     </Svg>
   )
 }
@@ -1682,6 +1893,38 @@ export function IconEditChartData(props: IconProps) {
   )
 }
 
+export function IconAddChartElement(props: IconProps) {
+  return (
+    <Svg {...props}>
+      <path d="M 4.6 4.6 V 19.4 H 19.4" />
+      <path d="M 8.2 19.2 v -5.2 M 11.8 19.2 v -8.4 M 15.4 19.2 v -4" />
+      <path d="M 17 4.2 v 6 M 14 7.2 h 6" />
+    </Svg>
+  )
+}
+
+export function IconQuickLayout(props: IconProps) {
+  return (
+    <Svg {...props}>
+      <rect x="4.4" y="4.8" width="15.2" height="14.4" rx="1" />
+      <path d="M 9.4 7.8 h 5.2" />
+      <path d="M 7.4 16.4 v -3 M 10 16.4 v -5 M 12.6 16.4 v -3.8" />
+      <path d="M 15.6 12 h 1.8 M 15.6 14.4 h 1.8" />
+    </Svg>
+  )
+}
+
+export function IconChartColors(props: IconProps) {
+  return (
+    <Svg {...props}>
+      <path d="M 12 4.4 a 7.6 7.6 0 1 0 0 15.2 c 1.5 0 1.9 -1 1.4 -2 c -0.6 -1.3 0.1 -2.4 1.5 -2.4 h 1.9 c 1.7 0 2.8 -1.2 2.8 -3 C 19.6 7.8 16.2 4.4 12 4.4 z" />
+      <circle cx="8.2" cy="11" r="0.9" />
+      <circle cx="11" cy="7.9" r="0.9" />
+      <circle cx="15" cy="8.8" r="0.9" />
+    </Svg>
+  )
+}
+
 export function IconChangeChartType(props: IconProps) {
   return (
     <Svg {...props}>
@@ -1694,9 +1937,9 @@ export function IconChangeChartType(props: IconProps) {
   )
 }
 
-// ── Animation effect icons (Animations tab; color comes from .rb-anim-* via currentColor) ──
+// ── Animation effect icons (Animations tab) ──
 
-const ANIM_EFFECT_BODIES: Record<AnimEffectKind, ReactNode> = {
+const ANIM_EFFECT_BODIES: Partial<Record<AnimEffectKind, ReactNode>> = {
   // entrance
   appear: (
     <>
@@ -1745,6 +1988,26 @@ const ANIM_EFFECT_BODIES: Record<AnimEffectKind, ReactNode> = {
       <rect x="3.5" y="4.5" width="17" height="15" rx="1" />
       <rect x="3.5" y="4.5" width="17" height="6.4" fill="currentColor" stroke="none" />
       <path d="M12 12.6 V17.3 M9.9 15.3 L12 17.4 l2.1 -2.1" />
+    </>
+  ),
+  ascend: (
+    <>
+      <rect x="5.5" y="3.5" width="13" height="7.6" rx="1" />
+      <path d="M5.5 14.2 h13 M5.5 17.2 h13" strokeDasharray="2.4 2.2" />
+      <path d="M12 21 v-6.6 M9.4 16.8 L12 14.2 l2.6 2.6" />
+    </>
+  ),
+  shapeIn: (
+    <>
+      <rect x="3.5" y="5" width="17" height="14" rx="1" />
+      <circle cx="12" cy="12" r="4.4" fill="currentColor" stroke="none" />
+    </>
+  ),
+  fadedZoom: (
+    <>
+      <rect x="9.2" y="9.2" width="5.6" height="5.6" fill="currentColor" stroke="none" />
+      <path d="M8 8 L4.5 4.5 M4.5 8 V4.5 H8" />
+      <path d="M16 16 L19.5 19.5 M19.5 16 V19.5 H16" />
     </>
   ),
   splitIn: (
@@ -1886,8 +2149,96 @@ const ANIM_EFFECT_BODIES: Record<AnimEffectKind, ReactNode> = {
   ),
 }
 
+const ANIM_STAR =
+  'm12 4.5 2.15 4.9 5.35.5-4 3.6 1.15 5.25L12 16l-4.65 2.75 1.15-5.25-4-3.6 5.35-.5Z'
+
+/** An effect without a drawing of its own goes by PowerPoint's star: outlined, filled, or broken for an exit. */
 export function AnimEffectIcon({ kind, size }: { kind: AnimEffectKind; size?: number }) {
-  return <Svg size={size}>{ANIM_EFFECT_BODIES[kind]}</Svg>
+  const cls = animClassOf(kind)
+  return (
+    <Svg size={size}>
+      {ANIM_EFFECT_BODIES[kind] ?? (
+        <path
+          d={ANIM_STAR}
+          {...(cls === 'emphasis' ? { fill: 'currentColor' } : {})}
+          {...(cls === 'exit' ? { strokeDasharray: '2.6 2' } : {})}
+        />
+      )}
+    </Svg>
+  )
+}
+
+/** Effect Options: a shape with the ways it can go */
+export function IconEffectOptions(props: IconProps) {
+  return (
+    <Svg {...props}>
+      <rect x="4.6" y="8.4" width="8.4" height="8.4" rx="0.9" />
+      <path d="M 13.4 6 h 6 M 17.3 3.9 l 2.1 2.1 l -2.1 2.1" />
+      <path d="M 15.6 12.6 h 3.8 M 17.3 10.5 l 2.1 2.1 l -2.1 2.1" />
+      <path d="M 13.4 19.2 h 6 M 17.3 17.1 l 2.1 2.1 l -2.1 2.1" />
+    </Svg>
+  )
+}
+
+/** Trigger: a bolt */
+export function IconAnimTrigger(props: IconProps) {
+  return (
+    <Svg {...props}>
+      <path d="M 13.2 4.3 L 6.4 13.2 h 4.9 l -1 6.5 l 7.3 -9.3 h -5.2 Z" />
+    </Svg>
+  )
+}
+
+/** Move Earlier / Move Later in the animation order */
+export function IconMoveEarlier(props: IconProps) {
+  return (
+    <Svg {...props}>
+      <path d="M 12 18.6 V 6 M 6.8 11.1 L 12 5.8 l 5.2 5.3" />
+    </Svg>
+  )
+}
+
+export function IconMoveLater(props: IconProps) {
+  return (
+    <Svg {...props}>
+      <path d="M 12 5.4 V 18 M 6.8 12.9 L 12 18.2 l 5.2 -5.3" />
+    </Svg>
+  )
+}
+
+export function IconTrash(props: IconProps) {
+  return (
+    <Svg {...props}>
+      <path d="M 5.2 7.4 h 13.6 M 9.4 7.4 V 5.2 h 5.2 v 2.2 M 6.9 7.4 l 0.8 11.4 h 8.6 l 0.8 -11.4 M 10.3 10.6 v 5.2 M 13.7 10.6 v 5.2" />
+    </Svg>
+  )
+}
+
+/** How an effect starts, in the Animation Pane: on a click, with the one before it, after it */
+export function IconStartOnClick(props: IconProps) {
+  return (
+    <Svg {...props}>
+      <rect x="6.6" y="3.8" width="10.8" height="16.4" rx="5.4" />
+      <path d="M 12 3.8 v 6 M 6.6 9.8 h 10.8" />
+    </Svg>
+  )
+}
+
+export function IconStartWithPrev(props: IconProps) {
+  return (
+    <Svg {...props}>
+      <path d="M 4.6 8.6 h 13 M 14.2 5.2 l 3.4 3.4 l -3.4 3.4 M 4.6 16 h 13 M 14.2 12.6 l 3.4 3.4 l -3.4 3.4" />
+    </Svg>
+  )
+}
+
+export function IconStartAfterPrev(props: IconProps) {
+  return (
+    <Svg {...props}>
+      <circle cx="12" cy="12" r="7.6" />
+      <path d="M 12 7.4 V 12 l 3.1 1.9" />
+    </Svg>
+  )
 }
 
 /* ---------- transition gallery (drawn to the shared icon standard, replacing
@@ -1898,101 +2249,6 @@ export function IconTransNone(props: IconProps) {
     <Svg {...props}>
       <rect x="4.75" y="6" width="14.5" height="12" rx="1.5" />
       <path d="M6.5 16.5 17.5 7.5" />
-    </Svg>
-  )
-}
-
-export function IconTransMorph(props: IconProps) {
-  return (
-    <Svg {...props}>
-      <path d="M4.75 9h11.5M13.5 6.25 16.25 9l-2.75 2.75" />
-      <path d="M19.25 15H7.75M10.5 17.75 7.75 15l2.75-2.75" />
-    </Svg>
-  )
-}
-
-export function IconTransFade(props: IconProps) {
-  return (
-    <Svg {...props}>
-      <rect x="4.75" y="4.75" width="11" height="9.5" rx="1.4" strokeDasharray="2.4 2.2" />
-      <rect x="8.25" y="9.75" width="11" height="9.5" rx="1.4" />
-    </Svg>
-  )
-}
-
-export function IconTransPush(props: IconProps) {
-  return (
-    <Svg {...props}>
-      <rect x="4.75" y="6" width="14.5" height="12" rx="1.5" />
-      <path d="M12 15.5v-6M9.25 12.25 12 9.5l2.75 2.75" />
-    </Svg>
-  )
-}
-
-export function IconTransWipe(props: IconProps) {
-  return (
-    <Svg {...props}>
-      <rect x="4.75" y="6" width="14.5" height="12" rx="1.5" />
-      <path d="M7.5 12h6M11.25 9.75 13.5 12l-2.25 2.25" />
-    </Svg>
-  )
-}
-
-export function IconTransSplit(props: IconProps) {
-  return (
-    <Svg {...props}>
-      <rect x="4.75" y="6" width="14.5" height="12" rx="1.5" />
-      <path d="M12 8.5v7" />
-      <path d="M9.5 12H7M8.25 10.75 7 12l1.25 1.25M14.5 12H17M15.75 10.75 17 12l-1.25 1.25" />
-    </Svg>
-  )
-}
-
-export function IconTransCircle(props: IconProps) {
-  return (
-    <Svg {...props}>
-      <circle cx="12" cy="12" r="7.25" />
-      <circle cx="12" cy="12" r="3.25" />
-    </Svg>
-  )
-}
-
-export function IconTransCover(props: IconProps) {
-  return (
-    <Svg {...props}>
-      <path d="M14.5 8.25V6.25a1.5 1.5 0 0 0-1.5-1.5H6.25a1.5 1.5 0 0 0-1.5 1.5V13a1.5 1.5 0 0 0 1.5 1.5h2" />
-      <rect x="9.75" y="9.75" width="9.5" height="9.5" rx="1.5" />
-    </Svg>
-  )
-}
-
-export function IconTransPull(props: IconProps) {
-  return (
-    <Svg {...props}>
-      <rect x="4.75" y="4.75" width="9.5" height="9.5" rx="1.5" />
-      <path d="M9.5 15.75v2a1.5 1.5 0 0 0 1.5 1.5h6.75a1.5 1.5 0 0 0 1.5-1.5V11a1.5 1.5 0 0 0-1.5-1.5h-2" />
-    </Svg>
-  )
-}
-
-export function IconTransDissolve(props: IconProps) {
-  return (
-    <Svg {...props}>
-      <rect x="4.75" y="6" width="14.5" height="12" rx="1.5" />
-      <circle cx="9" cy="10" r="0.8" fill="currentColor" stroke="none" />
-      <circle cx="13.75" cy="9.25" r="0.8" fill="currentColor" stroke="none" />
-      <circle cx="15.75" cy="13.25" r="0.8" fill="currentColor" stroke="none" />
-      <circle cx="8.25" cy="14" r="0.8" fill="currentColor" stroke="none" />
-      <circle cx="12" cy="14.75" r="0.8" fill="currentColor" stroke="none" />
-    </Svg>
-  )
-}
-
-export function IconTransZoom(props: IconProps) {
-  return (
-    <Svg {...props}>
-      <path d="M14 4.75h5.25V10M19 5 13.75 10.25" />
-      <path d="M10 19.25H4.75V14M5 19 10.25 13.75" />
     </Svg>
   )
 }
@@ -2025,48 +2281,6 @@ export function IconAnimNone(props: IconProps) {
     <Svg {...props}>
       <circle cx="12" cy="12" r="7.25" />
       <path d="M6.9 17.1 17.1 6.9" />
-    </Svg>
-  )
-}
-
-export function IconPathRight(props: IconProps) {
-  return (
-    <Svg {...props}>
-      <path d="M4.75 12H18M14.75 8.75 18 12l-3.25 3.25" />
-    </Svg>
-  )
-}
-
-export function IconPathDown(props: IconProps) {
-  return (
-    <Svg {...props}>
-      <path d="M12 4.75V18M8.75 14.75 12 18l3.25-3.25" />
-    </Svg>
-  )
-}
-
-export function IconPathDiagonal(props: IconProps) {
-  return (
-    <Svg {...props}>
-      <path d="M5.5 5.5 18 18M18 13.4V18h-4.6" />
-    </Svg>
-  )
-}
-
-export function IconPathCircle(props: IconProps) {
-  return (
-    <Svg {...props}>
-      <circle cx="12" cy="12" r="6.75" />
-      <path d="M15.5 3.9 12.7 5.2l1.3 2.75" />
-    </Svg>
-  )
-}
-
-export function IconPathZigzag(props: IconProps) {
-  return (
-    <Svg {...props}>
-      <path d="M4.75 15.5 8.75 9.5l3.75 5.5 4.25-6.25" />
-      <path d="M17.5 12.9V8.25h-4.6" />
     </Svg>
   )
 }
@@ -2169,6 +2383,100 @@ export function IconReplacePicture(props: IconProps) {
       <circle cx="7.38" cy="12" r="1.07" />
       <path d="M 4.89 17.69 l 3.2 -3.2 2.25 2.25 1.67 -1.67 2.13 2.13" />
       <path d="M 13.79 5.6 h 5.44 m 0 0 -2.01 -1.89 m 2.01 1.89 -2.01 1.89" />
+    </Svg>
+  )
+}
+
+/** Animation painter: the format brush with a motion spark */
+export function IconAnimPainter(props: IconProps) {
+  return (
+    <Svg {...props}>
+      <rect x="8.4" y="7.8" width="2.4" height="4.2" rx="1.2" />
+      <rect x="3.6" y="12" width="12" height="8.4" rx="1.2" />
+      <path d="M 3.6 15.3 H 15.6" />
+      <path d="M 18.6 3 v 3.6 M 16.8 4.8 h 3.6 M 20.4 9.6 v 2.4 M 19.2 10.8 h 2.4" />
+    </Svg>
+  )
+}
+
+/** Selection pane: stacked layer rows */
+export function IconSelectionPane(props: IconProps) {
+  return (
+    <Svg {...props}>
+      <rect x="4.5" y="4.5" width="15" height="15" rx="1.5" />
+      <path d="M 7.5 8.5 h 9 M 7.5 12 h 9 M 7.5 15.5 h 6" />
+    </Svg>
+  )
+}
+
+/** Same width: two boxes over a double-headed width arrow */
+export function IconSameWidth(props: IconProps) {
+  return (
+    <Svg {...props}>
+      <rect x="5" y="4" width="14" height="5" rx="0.8" />
+      <rect x="5" y="11" width="14" height="5" rx="0.8" />
+      <path d="M 5 20 h 14 M 7 18.5 L 5 20 L 7 21.5 M 17 18.5 L 19 20 L 17 21.5" />
+    </Svg>
+  )
+}
+
+/** Same height: two boxes beside a double-headed height arrow */
+export function IconSameHeight(props: IconProps) {
+  return (
+    <Svg {...props}>
+      <rect x="4" y="5" width="5" height="14" rx="0.8" />
+      <rect x="11" y="5" width="5" height="14" rx="0.8" />
+      <path d="M 20 5 v 14 M 18.5 7 L 20 5 L 21.5 7 M 18.5 17 L 20 19 L 21.5 17" />
+    </Svg>
+  )
+}
+
+/** Same size: two equal boxes */
+export function IconSameSize(props: IconProps) {
+  return (
+    <Svg {...props}>
+      <rect x="3.5" y="7" width="7.5" height="10" rx="0.8" />
+      <rect x="13" y="7" width="7.5" height="10" rx="0.8" />
+    </Svg>
+  )
+}
+
+/** Change case: "Aa" */
+export function IconChangeCase(props: IconProps) {
+  return (
+    <Svg {...props}>
+      <path d="M 3 18 L 7.5 6 L 12 18 M 4.7 13.5 h 5.6" />
+      <path d="M 20 12 v 6 M 20 14.2 a 2.7 2.7 0 1 0 0 1.6" />
+    </Svg>
+  )
+}
+
+/** Selection pane eye: element shown */
+export function IconEye(props: IconProps) {
+  return (
+    <Svg {...props}>
+      <path d="M 2.5 12 C 5 7 8.5 5 12 5 C 15.5 5 19 7 21.5 12 C 19 17 15.5 19 12 19 C 8.5 19 5 17 2.5 12 Z" />
+      <circle cx="12" cy="12" r="3" />
+    </Svg>
+  )
+}
+
+/** Selection pane eye: element hidden */
+export function IconEyeOff(props: IconProps) {
+  return (
+    <Svg {...props}>
+      <path d="M 2.5 12 C 5 7 8.5 5 12 5 C 15.5 5 19 7 21.5 12 C 19 17 15.5 19 12 19 C 8.5 19 5 17 2.5 12 Z" />
+      <path d="M 4 20 L 20 4" />
+    </Svg>
+  )
+}
+
+/** Merge Shapes: two overlapping circles */
+export function IconMergeShapes(props: IconProps) {
+  return (
+    <Svg {...props}>
+      <circle cx="9" cy="12" r="5.5" />
+      <circle cx="15" cy="12" r="5.5" />
     </Svg>
   )
 }

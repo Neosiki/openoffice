@@ -2,6 +2,7 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { BrowserWindow } from 'electron'
+import { uprightPageRules } from '@genoffice/electron-utils/print-upright'
 import { MAX_PRINT_CHARS, MAX_PRINT_PAGES } from '../shared/ipc'
 import type { PrintJob, PrintPage } from '../shared/ipc'
 
@@ -37,6 +38,41 @@ export function ownIds(svg: string, prefix: string): string {
     .replace(/url\(#([^)\s]+)\)/g, (_, id: string) => `url(#${prefix}${id})`)
     .replace(/\bhref="#([^"]+)"/g, (_, id: string) => `href="#${prefix}${id}"`)
 }
+
+/** A line exactly as the engine draws a solid one: no dash, no marker, nothing else on it. */
+const SOLID_LINE =
+  /<line x1="(-?[\d.]+)" y1="(-?[\d.]+)" x2="(-?[\d.]+)" y2="(-?[\d.]+)" stroke="([^"]+)" stroke-width="([\d.]+)"\/>/g
+
+/** Ends this close (px) are level: the engine's own sums leave that much behind. */
+const LEVEL_PX = 0.005
+
+const coord = (value: number) => String(Math.round(value * 10_000) / 10_000)
+
+/**
+ * The page with its level and upright solid lines as filled bars of the same place and
+ * width. A table border is often 0.12 mm (0.36 pt); as a stroke it is smoothed into
+ * grey on the way to the printer, and a black-and-white laser printer breaks grey into
+ * dots, so the border can fade or vanish. A fill is what letters are and stays solid.
+ */
+export function solidLinesAsBars(svg: string): string {
+  return svg.replace(SOLID_LINE, (line, ...found: string[]) => {
+    const [x1, y1, x2, y2, , width] = found.map(Number)
+    const stroke = found[4]
+    const bar = (x: number, y: number, w: number, h: number) =>
+      `<rect x="${coord(x)}" y="${coord(y)}" width="${coord(w)}" height="${coord(h)}" fill="${stroke}"/>`
+    if (Math.abs(y1 - y2) <= LEVEL_PX) {
+      return bar(Math.min(x1, x2), (y1 + y2) / 2 - width / 2, Math.abs(x2 - x1), width)
+    }
+    if (Math.abs(x1 - x2) <= LEVEL_PX) {
+      return bar((x1 + x2) / 2 - width / 2, Math.min(y1, y2), width, Math.abs(y2 - y1))
+    }
+    return line
+  })
+}
+
+/** The pages as they go to a printer; a saved PDF keeps them as the editor draws them. */
+export const pagesForPrinter = (pages: PrintPage[]): PrintPage[] =>
+  pages.map((page) => ({ ...page, svg: solidLinesAsBars(page.svg) }))
 
 /** The picture types written out as files; any other picture stays in the page. */
 const IMAGE_FILE_EXT: Record<string, string> = {
@@ -89,18 +125,41 @@ const PRINT_CSP =
 
 const mm = (value: number) => `${value}mm`
 
+/** A page's size in mm, on the paper sides it is meant to be. */
+export const pageMm = (page: Pick<PrintPage, 'width' | 'height'>) => ({
+  width: sideMm(page.width),
+  height: sideMm(page.height),
+})
+
 /**
  * The HTML of the pages: each page on a paper of its own size with no margin, the page's
  * pictures pointing at `picture(i)` (a file name next to the HTML, or the data URL).
+ * `forPrinter` puts every page on upright paper, for a job a printer takes one paper for.
  */
-export function printableHtml(pages: PrintPage[], picture: (index: number) => string): string {
+export function printableHtml(
+  pages: PrintPage[],
+  picture: (index: number) => string,
+  forPrinter = false,
+): string {
   const rules: string[] = []
   const body: string[] = []
   pages.forEach((page, index) => {
-    const width = mm(sideMm(page.width))
-    const height = mm(sideMm(page.height))
-    rules.push(`@page p${index} { size: ${width} ${height}; margin: 0; }`)
-    rules.push(`.p${index} { page: p${index}; width: ${width}; height: ${height}; }`)
+    if (forPrinter) {
+      rules.push(
+        ...uprightPageRules({
+          page: `p${index}`,
+          paper: `.p${index}`,
+          sheet: `.page.p${index} > svg`,
+          ...pageMm(page),
+          unit: 'mm',
+        }),
+      )
+    } else {
+      const width = mm(sideMm(page.width))
+      const height = mm(sideMm(page.height))
+      rules.push(`@page p${index} { size: ${width} ${height}; margin: 0; }`)
+      rules.push(`.p${index} { page: p${index}; width: ${width}; height: ${height}; }`)
+    }
     const svg = ownIds(page.svg, `p${index}-`).replace(
       /\bhref="ieum-image:(\d+)"/g,
       (_, n: string) => `href="${picture(Number(n))}"`,
@@ -132,6 +191,18 @@ export type PrintWindow = Pick<BrowserWindow, 'loadFile' | 'destroy'> & {
   webContents: Pick<BrowserWindow['webContents'], 'printToPDF' | 'print'>
 }
 
+/** The job's pictures as files in `dir`: what each one is called in the HTML next to them. */
+export function writeJobImages(dir: string, images: string[]): Promise<string[]> {
+  return Promise.all(
+    images.map(async (dataUrl, index) => {
+      const file = imageFile(dataUrl, index)
+      if (!file) return dataUrl
+      await writeFile(join(dir, file.name), file.bytes)
+      return file.name
+    }),
+  )
+}
+
 /**
  * Put the job in a folder of its own (the HTML and its pictures), load it in the window
  * `createWindow` makes (hidden, scripts off) and run `use` on it. The window and the
@@ -145,14 +216,7 @@ async function withPrintWindow<T>(
   const dir = await mkdtemp(join(tmpdir(), 'ieum-hwp-print-'))
   let win: PrintWindow | undefined
   try {
-    const names = await Promise.all(
-      job.images.map(async (dataUrl, index) => {
-        const file = imageFile(dataUrl, index)
-        if (!file) return dataUrl
-        await writeFile(join(dir, file.name), file.bytes)
-        return file.name
-      }),
-    )
+    const names = await writeJobImages(dir, job.images)
     const htmlPath = join(dir, 'print.html')
     await writeFile(
       htmlPath,
@@ -188,7 +252,7 @@ export function printJobToPrinter(
   createWindow: () => PrintWindow,
 ): Promise<boolean> {
   return withPrintWindow(
-    job,
+    { ...job, pages: pagesForPrinter(job.pages) },
     createWindow,
     (win) =>
       new Promise<boolean>((resolve, reject) => {
