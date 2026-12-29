@@ -54,6 +54,20 @@ describe('readMergeDataSource', () => {
     expect(source.records).toEqual([{ Name: 'Ada', Column2: 'x', Name2: 'y' }])
   })
 
+  it('does not reuse a generated Name2 when that header is already in the file', async () => {
+    const dir = await tempDir()
+    const path = join(dir, 'recipients.csv')
+    await writeFile(path, 'Name,Name,Name2\nAda,Bea,Cyd\n', 'utf8')
+    const source = await readMergeDataSource(path)
+    expect(source.fields[0]).toBe('Name')
+    expect(source.fields[1]).toBe('Name2')
+    expect(source.fields[2]).not.toBe('Name2')
+    expect(new Set(source.fields).size).toBe(3)
+    expect(source.records).toEqual([
+      { Name: 'Ada', [source.fields[1]!]: 'Bea', [source.fields[2]!]: 'Cyd' },
+    ])
+  })
+
   it('keeps a one-column note file in one column, as Sheets opens it', async () => {
     const dir = await tempDir()
     const path = join(dir, 'notes.csv')

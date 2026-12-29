@@ -68,12 +68,13 @@ export async function readMergeDataSource(path: string): Promise<MergeDataSource
 function namedHeaders(rows: readonly (readonly string[])[]): readonly (readonly string[])[] {
   const header = rows[0]
   if (!header) return []
-  const seen = new Map<string, number>()
+  const used = new Set<string>()
   const names = header.map((raw, index) => {
-    const name = raw.trim() || `Column${index + 1}`
-    const count = seen.get(name) ?? 0
-    seen.set(name, count + 1)
-    return count === 0 ? name : `${name}${count + 1}`
+    const base = raw.trim() || `Column${index + 1}`
+    let name = base
+    for (let n = 2; used.has(name); n++) name = `${base}${n}`
+    used.add(name)
+    return name
   })
   return [names, ...rows.slice(1)]
 }
