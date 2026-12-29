@@ -64,6 +64,13 @@ describe('split-plan pure helpers', () => {
         { start: 2, end: 4 },
       ],
     })
+    expect(parseSplitRangeList('1〜2、3〜4', 10)).toEqual({
+      ok: true,
+      ranges: [
+        { start: 1, end: 2 },
+        { start: 3, end: 4 },
+      ],
+    })
     expect(parseSplitRangeList('', 5)).toEqual({ ok: false, reason: 'empty' })
     expect(parseSplitRangeList('1-a', 5)).toEqual({ ok: false, reason: 'syntax' })
     expect(parseSplitRangeList('1-6', 5)).toEqual({ ok: false, reason: 'outOfRange' })

@@ -84,7 +84,7 @@ export const MIN_SPLIT_MAX_BYTES = 10 * 1024
 export const MAX_SPLIT_MAX_BYTES = 1024 * 1024 * 1024
 
 /** Dashes accepted inside a range token */
-const RANGE_TOKEN_RE = /^(\d{1,6})\s*(?:[-‐–—~～]\s*(\d{1,6}))?$/
+const RANGE_TOKEN_RE = /^(\d{1,6})\s*(?:[-‐–—~～〜]\s*(\d{1,6}))?$/
 
 /** Windows reserved filenames that cannot be used as file or folder stems */
 const WINDOWS_RESERVED_RE = /^(con|prn|aux|nul|com[1-9]|lpt[1-9])$/i
