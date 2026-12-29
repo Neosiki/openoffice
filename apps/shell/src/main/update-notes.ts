@@ -110,17 +110,35 @@ function htmlToBlocks(html: string): UpdateNoteBlock[] {
   return blocks
 }
 
+/** Elements that are a part of a line, not a block of their own. */
+const INLINE_TAGS = new Set(
+  'a abbr b br code del em g-emoji i ins kbd mark s samp small span strike strong sub sup tt u var'.split(
+    ' ',
+  ),
+)
+
 function collectBlocks(nodes: TreeNode[], blocks: UpdateNoteBlock[]): void {
+  // text and inline elements side by side (in a table cell, a <summary>) are one paragraph
+  let line: TreeNode[] = []
+  const endLine = (): void => {
+    // the newlines GitHub puts between block tags are not paragraphs
+    const runs = finalizeRuns(collectRuns(line, {}))
+    line = []
+    if (runs.length > 0) blocks.push({ kind: 'paragraph', runs })
+  }
   for (const node of nodes) {
     if (node.nodeName === '#text') {
-      // the newlines GitHub puts between block tags are not paragraphs
-      const text = inlineText(node.value ?? '').trim()
-      if (text !== '') blocks.push({ kind: 'paragraph', runs: [{ text }] })
+      line.push(node)
       continue
     }
     if (!isElement(node)) continue
     const tag = node.tagName.toLowerCase()
     if (SKIP_TAGS.has(tag)) continue
+    if (INLINE_TAGS.has(tag)) {
+      line.push(node)
+      continue
+    }
+    endLine()
     const heading = HEADING_RE.exec(tag)
     if (heading !== null) {
       const runs = finalizeRuns(collectRuns(childNodesOf(node), {}))
@@ -155,6 +173,7 @@ function collectBlocks(nodes: TreeNode[], blocks: UpdateNoteBlock[]): void {
         break
     }
   }
+  endLine()
 }
 
 function headingLevel(value: string | undefined): 1 | 2 | 3 {

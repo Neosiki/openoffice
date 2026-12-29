@@ -149,6 +149,27 @@ describe('normalizeReleaseNotes — safe text only', () => {
     ])
   })
 
+  it('keeps a line together in a summary and a table cell', () => {
+    const notes = normalizeReleaseNotes(
+      '<details><summary>모든 <code>.hwp</code> 변경 <strong>보기</strong></summary>\n<p>내용</p></details>' +
+        '<table><tr><td><a href="x">링크</a>와 글</td><td>둘째 칸</td></tr></table>',
+    )!
+    expect(notes.sections[0]!.blocks).toEqual([
+      {
+        kind: 'paragraph',
+        runs: [
+          { text: '모든 ' },
+          { text: '.hwp', code: true },
+          { text: ' 변경 ' },
+          { text: '보기', strong: true },
+        ],
+      },
+      { kind: 'paragraph', runs: [{ text: '내용' }] },
+      { kind: 'paragraph', runs: [{ text: '링크와 글' }] },
+      { kind: 'paragraph', runs: [{ text: '둘째 칸' }] },
+    ])
+  })
+
   it('merges both flags when strong wraps code', () => {
     const notes = normalizeReleaseNotes('<p><strong><code>b</code></strong></p>')!
     expect(notes.sections[0]!.blocks).toEqual([
