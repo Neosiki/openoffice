@@ -2114,6 +2114,16 @@ function matchEntryByAuthorYear(entries, authorHint, yearToken, disambigMap) {
   return candidates[0].key
 }
 
+/** The years that follow the first one after commas: `2019, 2021` and `2020a, 2020b`, not `2019, 23쪽` */
+function followingYears(rest) {
+  const years = []
+  const next = /\s*,\s*((?:19|20)\d{2})([a-z])?(?=\s*(?:,|$))/iy
+  for (let m = next.exec(rest); m; m = next.exec(rest)) {
+    years.push(`${m[1]}${(m[2] ?? '').toLowerCase()}`)
+  }
+  return years
+}
+
 function parseParentheticalClauses(rawText) {
   const inner = rawText.slice(1, -1).trim()
   if (!inner) return []
@@ -2144,6 +2154,10 @@ function parseParentheticalClauses(rawText) {
       ? `${yearMatch[1]}${yearMatch[2] ? yearMatch[2].toLowerCase() : ''}`
       : timeMatch[0]
     parsed.push({ authorHint: beforeYear, year: yearStr })
+    if (!yearMatch) continue
+    for (const year of followingYears(clause.slice(yearMatch.index + yearMatch[0].length))) {
+      parsed.push({ authorHint: beforeYear, year })
+    }
   }
 
   return parsed
@@ -2165,7 +2179,8 @@ function parseNarrativeCitation(rawText) {
       ? noDateMatch[0]
       : undefined
   if (!year) return []
-  return [{ authorHint, year }]
+  const more = yearMatch ? followingYears(inside.slice(yearMatch.index + yearMatch[0].length)) : []
+  return [year, ...more].map((each) => ({ authorHint, year: each }))
 }
 
 function parseIeeeNumbersFromMatch(rawText) {

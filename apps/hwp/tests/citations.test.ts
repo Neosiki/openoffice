@@ -744,6 +744,28 @@ describe('six read-only citation audit checks (auditCitations)', () => {
   })
 })
 
+describe('typed citations with several years', () => {
+  it('reads each year as a work of the same author', () => {
+    const doc = makeDoc([
+      '여러 연구(홍길동, 2019, 2021)가 있다.',
+      'Smith (2020a, 2020b) says so.',
+      '한 연구(김철수, 2018, 23쪽)도 있다.',
+    ])
+    expect(
+      findPatternCitations(doc).flatMap((hit) =>
+        hit.parsedRefs.map((ref) => [ref.authorHint, ref.year]),
+      ),
+    ).toEqual([
+      ['홍길동', '2019'],
+      ['홍길동', '2021'],
+      ['Smith', '2020a'],
+      ['Smith', '2020b'],
+      ['김철수', '2018'],
+    ])
+    doc.free()
+  })
+})
+
 describe('staleness registry integration & HWP/HWPX roundtrip + submission copy stripping', () => {
   it('detects stale bibliography & IEEE numbering via defaultStalenessRegistry and refreshes cleanly', () => {
     const entries = makeSampleEntries()
