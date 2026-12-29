@@ -14,4 +14,10 @@ describe('sanitizeFileBaseName', () => {
     expect(sanitizeFileBaseName('My CON file')).toBe('My CON file')
     expect(sanitizeFileBaseName('com10')).toBe('com10')
   })
+
+  it('never cuts a character in half at the length limit', () => {
+    // the cut at 40 falls between the two halves of the emoji
+    expect(sanitizeFileBaseName(`${'가'.repeat(39)}😀 회의`)).toBe('가'.repeat(39))
+    expect(sanitizeFileBaseName('회의 😀')).toBe('회의 😀')
+  })
 })

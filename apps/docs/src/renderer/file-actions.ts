@@ -802,7 +802,13 @@ export function sanitizeFileBaseName(raw: string): string | null {
   // CON): decline them so the first save keeps the Untitled name instead of
   // proposing a file Windows cannot create (same family as the pdf/shell guards).
   if (/^(con|prn|aux|nul|com[1-9]|lpt[1-9])$/i.test(cleaned)) return null
-  return cleaned.length > 40 ? cleaned.slice(0, 40).trim() : cleaned
+  // not half of a character the cut went through, which no file name can hold
+  return cleaned.length > 40
+    ? cleaned
+        .slice(0, 40)
+        .replace(/[\ud800-\udbff]$/, '')
+        .trim()
+    : cleaned
 }
 
 /**

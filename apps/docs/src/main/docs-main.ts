@@ -6868,6 +6868,8 @@ export function sanitizeAiDocFileBase(title: string): string {
     .replace(/[/\\:*?"<>|\u0000-\u001f]/g, '_')
     .trim()
     .slice(0, 80)
+    // not half of a character the cut went through, which no file name can hold
+    .replace(/[\ud800-\udbff]$/, '')
     .trim()
   return cleaned && cleaned !== '.' && cleaned !== '..' ? cleaned : 'Untitled'
 }
