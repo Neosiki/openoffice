@@ -113,7 +113,8 @@ export function fakeProjectBridge(
       return state.selection
     }),
     adoptFolderHint: vi.fn(),
-    readContext: vi.fn(async ({ projectId }: { projectId: string }) => ({
+    noteRun: vi.fn(async (_args: { active: boolean }) => undefined),
+    readContext: vi.fn(async ({ projectId }: { projectId: string; hiding?: boolean }) => ({
       status: 'ok' as const,
       context: { ...state.context, projectId },
     })),

@@ -51,7 +51,10 @@ describe('normalizeProjectsSettings', () => {
         { id: 'p3', path: abs('c'), lastUsedAt: 'never' },
       ],
       trust: {
-        p1: { decision: 'use', hashes: { instructions: hash, memory: 'short', other: hash } },
+        p1: {
+          decision: 'use',
+          hashes: { instructions: hash, memory: 'short', bundle: hash, other: hash },
+        },
         p2: { decision: 'maybe', hashes: {} },
       },
       outsideDocuments: {
@@ -67,7 +70,9 @@ describe('normalizeProjectsSettings', () => {
     expect(value.installId).toBe('inst_1')
     expect(value.list.map((item) => item.id)).toEqual(['p1', 'p3'])
     expect(value.list[1]!.lastUsedAt).toBe(new Date(0).toISOString())
-    expect(value.trust).toEqual({ p1: { decision: 'use', hashes: { instructions: hash } } })
+    expect(value.trust).toEqual({
+      p1: { decision: 'use', hashes: { instructions: hash, bundle: hash } },
+    })
     expect(value.outsideDocuments).toEqual({
       [abs('x.docx')]: { projectId: 'p1', lastChatId: 'c1' },
       [abs('y.docx')]: { projectId: null },

@@ -10,6 +10,7 @@
 import { LocaleService, LocaleType, mergeLocales, type ILocales } from '@univerjs/core'
 import { SheetsNumfmtCellContentController } from '@univerjs/preset-sheets-core'
 
+import { t } from './i18n/locale'
 import { numfmtLocaleFor } from './i18n/numfmt-locale'
 import type { UniverRuntime } from './univer-state'
 
@@ -271,6 +272,30 @@ export function insertRowsBelowLocale(pack: LocalePack): LocalePack {
   }
 }
 
+/**
+ * Univer's Korean pack leaves what the status bar counts in English ("Sum",
+ * "Average"), while the menu that picks them has our own names.
+ */
+export function statusBarLocale(pack: LocalePack): LocalePack {
+  const sheetsUi = (pack['sheets-ui'] ?? {}) as Record<string, unknown>
+  const names = (sheetsUi.statusbar ?? {}) as Record<string, string>
+  if (names.sum !== 'Sum') return { 'sheets-ui': sheetsUi }
+  return {
+    'sheets-ui': {
+      ...sheetsUi,
+      statusbar: {
+        ...names,
+        sum: t('appStatSum'),
+        average: t('appStatAverage'),
+        min: t('appStatMin'),
+        max: t('appStatMax'),
+        count: t('appStatNumericalCount'),
+        countA: t('appStatCount'),
+      },
+    },
+  }
+}
+
 export function univerLocaleFor(lang: string): LocaleType | null {
   return UNIVER_LOCALES[lang]?.type ?? null
 }
@@ -311,6 +336,7 @@ export async function applyUniverLocale(runtime: UniverRuntime, lang: string): P
   const merged = mergeLocales(...packs) as LocalePack
   Object.assign(merged, numberAsTextAlertLocale(merged))
   Object.assign(merged, insertRowsBelowLocale(merged))
+  Object.assign(merged, statusBarLocale(merged))
   const localeService = runtime.univer.__getInjector().get(LocaleService)
   localeService.load({ [entry.type]: merged } as unknown as ILocales)
   localeService.setLocale(entry.type)

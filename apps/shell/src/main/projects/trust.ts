@@ -6,8 +6,11 @@ import {
   type ProjectForeignChat,
   type ProjectHashedFile,
   type ProjectId,
+  type ProjectSharedText,
   type ProjectTrustPrompt,
 } from '@genoffice/project-store'
+import type { StoredSharedItem } from '@genoffice/project-store/bundle-api'
+import { parseBundle, readBundleText } from './bundle/file'
 import {
   hashText,
   plainFileIn,
@@ -20,9 +23,9 @@ import { memoryHasContent } from './memory'
 /**
  * The first-time trust check (spec 5.10). Before a folder joins the list, the
  * person sees everything in it this install did not write: the instructions, the
- * memory, the root `AGENTS.md` / `CLAUDE.md`, and chats another install wrote
- * (by the chat info or by any one message). Nothing here decides; the guide
- * records the answer.
+ * memory, the root `AGENTS.md` / `CLAUDE.md`, the shared content, and chats another
+ * install wrote (by the chat info or by any one message). Nothing here decides; the
+ * guide records the answer.
  */
 
 const { dataDir, chatsDir, chatInfoExt, chatMessagesExt } = PROJECT_FOLDER_NAMES
@@ -33,22 +36,24 @@ export interface HashedTexts {
   memory: string | null
   agents: string | null
   claude: string | null
+  bundle: string | null
 }
 
 export async function readHashedTexts(root: string): Promise<HashedTexts> {
-  const [instructions, memory, agents, claude] = await Promise.all([
+  const [instructions, memory, agents, claude, bundle] = await Promise.all([
     readDataText(root, PROJECT_FOLDER_NAMES.instructionsFile),
     readDataText(root, PROJECT_FOLDER_NAMES.memoryFile),
     readFolderText(root, [PROJECT_FOLDER_NAMES.rootAgentsFile]),
     readFolderText(root, [PROJECT_FOLDER_NAMES.rootClaudeFile]),
+    readBundleText(root),
   ])
-  return { instructions, memory, agents, claude }
+  return { instructions, memory, agents, claude, bundle }
 }
 
 /** Hashes of the present texts, keyed as in the trust record */
 export function hashesOf(texts: HashedTexts): Partial<Record<ProjectHashedFile, string>> {
   const out: Partial<Record<ProjectHashedFile, string>> = {}
-  for (const file of ['instructions', 'memory', 'agents', 'claude'] as const) {
+  for (const file of ['instructions', 'memory', 'agents', 'claude', 'bundle'] as const) {
     const text = texts[file]
     if (text !== null) out[file] = hashText(text)
   }
@@ -58,6 +63,18 @@ export function hashesOf(texts: HashedTexts): Partial<Record<ProjectHashedFile, 
 /** Text worth showing: absent and blank files carry nothing */
 function shown(text: string | null): string | null {
   return text !== null && text.trim() !== '' ? text : null
+}
+
+/**
+ * A shared value in words any language reads: `2027-03-21`, `13:30`, `1,180,000 KRW`. What the
+ * trust prompt shows of a value is what an AI gets of it.
+ */
+export function sharedInWords(
+  item: Pick<StoredSharedItem, 'name' | 'kind' | 'value' | 'currency' | 'short'>,
+): ProjectSharedText {
+  const { name, kind, value, currency, short } = item
+  const text = kind === 'amount' ? `${value.toLocaleString('en-US')} ${currency}` : String(value)
+  return { name, kind, text, ...(short ? { short } : {}) }
 }
 
 interface ChatInfoLike {
@@ -175,6 +192,7 @@ export async function scanForTrust(input: TrustScanInput): Promise<TrustScan> {
     memory: memoryHasContent(texts.memory) ? texts.memory : null,
     agents: shown(texts.agents),
     claude: shown(texts.claude),
+    shared: parseBundle(texts.bundle).bundle.shared.map(sharedInWords),
     foreignChats,
   }
   const foreign =
@@ -182,6 +200,7 @@ export async function scanForTrust(input: TrustScanInput): Promise<TrustScan> {
     prompt.memory !== null ||
     prompt.agents !== null ||
     prompt.claude !== null ||
+    prompt.shared.length > 0 ||
     foreignChats.length > 0
   return { prompt, foreign, hashes: hashesOf(texts) }
 }

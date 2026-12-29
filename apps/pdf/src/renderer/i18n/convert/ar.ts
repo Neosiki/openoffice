@@ -40,6 +40,7 @@ export const ar = {
   cvOpenFolder: 'فتح المجلد',
   cvClose: 'إغلاق',
   cvWarnPageAsImage: 'صفحات أُدرجت صورًا لتعذّر قراءة نصها: {pages}',
+  cvWarnPageLost: 'صفحات لم تُضمَّن لأنها غير موجودة في ملف PDF: {pages}',
   cvWarnScannedHint:
     'يمكن تحويل الصفحات الممسوحة ضوئيًا إلى نص إذا قرأتها بالذكاء الاصطناعي أولًا.',
   cvWarnAllPagesAsImages:
@@ -63,6 +64,9 @@ export const ar = {
   cvErrFailed: 'تعذّر التحويل.',
   cvPageImageAlt: 'الصفحة {page}',
   imgExportWholePages: 'الصفحات كاملة',
+  imgExportCurrentPage: 'الصفحة الحالية فقط',
+  imgExportCurrentPageTip: 'تصدير الصفحة المعروضة كملف PNG واحد',
+  imgExportCurrentPageJpgTip: 'تصدير الصفحة المعروضة كملف JPG واحد',
   imgExportEmbedded: 'الصور داخل الصفحات فقط',
   imgExportEmbeddedTip: 'حفظ الصور الموضوعة في الصفحات ملفات PNG بدقتها الأصلية',
   imgExportFolderTitle: 'مجلد تصدير الصور',

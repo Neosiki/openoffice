@@ -53,7 +53,7 @@ test.describe('sheets: Alt+Enter turns on wrap', () => {
   })
 })
 
-/** Quick-create an AI Sheets workbook with a stubbed Save As target. */
+/** Quick-create an Sheets workbook with a stubbed Save As target. */
 async function createBlankWorkbook(videoDir: string): Promise<{
   launched: Awaited<ReturnType<typeof launchShell>>
   app: ElectronApplication
@@ -71,7 +71,7 @@ async function createBlankWorkbook(videoDir: string): Promise<{
     dialog.showSaveDialog = async () => ({ canceled: false, filePath: target })
   }, workbook)
 
-  await expect(page.locator('.quick-card').nth(1)).toContainText('AI Sheets')
+  await expect(page.locator('.quick-card').nth(1)).toContainText('Sheets')
   await page.locator('.quick-card').nth(1).click()
   const sheets = await waitForPageWithUrl(app, '://sheets/')
   await sheets.waitForFunction(() => document.body.textContent?.includes('Sheet1'), null, {

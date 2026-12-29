@@ -16,6 +16,7 @@ import type {
   SubscriptionLaunchResult,
   SubscriptionLoginMode,
   SubscriptionMeteredResult,
+  SubscriptionOffResult,
   SubscriptionStatusMap,
 } from '@genoffice/ai-provider/browser'
 import {
@@ -41,13 +42,18 @@ export interface SubscriptionApiLike {
   ): Promise<SubscriptionMeteredResult>
   onChanged(handler: (statuses: SubscriptionStatusMap) => void): () => void
   logout?(provider: AiSubscriptionProviderId): Promise<SubscriptionLaunchResult>
+  /** the shell preload alone: turn a CLI off in this app, or back on (decision 0114) */
+  setSubscriptionOff?(
+    provider: AiSubscriptionProviderId,
+    off: boolean,
+  ): Promise<SubscriptionOffResult>
   codexImageAvailable?(): Promise<boolean>
   openInstallHelp?(provider: AiSubscriptionProviderId): Promise<void>
   openConnectHelp?(path: SubscriptionConnectHelpPath | null): Promise<void>
 }
 
-/** a login or install that could not be started, or a sign-out that did not go through */
-export type SubscriptionLaunchKind = 'install' | 'login' | 'logout'
+/** a login or install that could not be started, a sign-out that did not go through, or a switch (decision 0114) that could not be stored */
+export type SubscriptionLaunchKind = 'install' | 'login' | 'logout' | 'switch'
 
 export interface SubscriptionConnection {
   readonly statuses: SubscriptionStatusMap
@@ -78,6 +84,11 @@ export interface SubscriptionConnection {
   readonly recheck: (provider: AiSubscriptionProviderId) => void
   /** "use anyway" on a metered login; resolves once the answer is in */
   readonly acceptMetered: (provider: AiSubscriptionProviderId) => Promise<void>
+  /**
+   * Stop using a CLI in this app (`true`), or use it again (`false`); it stays
+   * signed in for the rest of the PC. A bridge without the switch does nothing.
+   */
+  readonly setOff: (provider: AiSubscriptionProviderId, off: boolean) => void
   readonly openInstallHelp: (provider: AiSubscriptionProviderId) => void
   /** open the website's step-by-step connect help at the guide's path */
   readonly openConnectHelp: (path: SubscriptionConnectHelpPath | null) => void
@@ -102,6 +113,12 @@ export interface UseSubscriptionConnectionOptions {
   readonly refreshOnFocus?: boolean
   /** read `codexImageAvailable` once on mount (shell) */
   readonly readCodexImageAvailable?: boolean
+  /**
+   * Optional delay before the initial status / recheck / codex-image IPC calls
+   * start on mount, so the host can finish first paint before spawning CLIs.
+   * Live `onChanged` updates still arrive immediately.
+   */
+  readonly initialDelayMs?: number
   /**
    * How a browser page is opened when the bridge has no handler: `window`
    * opens it here (the editors), `api` asks the main process (shell, pdf).
@@ -138,7 +155,8 @@ async function attempt<T>(
  * Live connection state for as long as the calling component is mounted: the
  * statuses are read when it mounts, follow the main process's change events,
  * and are checked again each time the window regains focus after a login or an
- * install was started, since both happen in another window.
+ * install was started, since both happen in another window. A program that was
+ * not found is looked for again on every return, however it was installed.
  */
 export function useSubscriptionConnection(
   options: UseSubscriptionConnectionOptions,
@@ -198,29 +216,61 @@ export function useSubscriptionConnection(
 
   useEffect(() => {
     alive.current = true
-    void attempt(optionsRef.current.api, (api) => api.statuses()).then(apply)
-    if (optionsRef.current.checkOnMount) void check()
-    if (optionsRef.current.readCodexImageAvailable) {
-      void attempt(optionsRef.current.api, (api) =>
-        api.codexImageAvailable ? api.codexImageAvailable() : Promise.resolve(false),
-      ).then((available) => {
-        if (alive.current) setCodexImageAvailable(available === true)
+    let liveChangeSeq = 0
+    const applyLive = (next: SubscriptionStatusMap) => {
+      liveChangeSeq += 1
+      apply(next)
+    }
+    const readStatuses = () => {
+      const seenBefore = liveChangeSeq
+      void attempt(optionsRef.current.api, (api) => api.statuses()).then((next) => {
+        // Ignore a stale snapshot if a newer live onChanged event arrived while it was in flight.
+        if (liveChangeSeq === seenBefore) apply(next)
       })
     }
     let off: (() => void) | undefined
     try {
-      off = safeApi(optionsRef.current.api)?.onChanged(apply)
+      off = safeApi(optionsRef.current.api)?.onChanged(applyLive)
     } catch {
       // no event source: the statuses still follow the checks
     }
+    const runInitial = () => {
+      if (!alive.current) return
+      readStatuses()
+      if (optionsRef.current.checkOnMount) void check()
+      if (optionsRef.current.readCodexImageAvailable) {
+        void attempt(optionsRef.current.api, (api) =>
+          api.codexImageAvailable ? api.codexImageAvailable() : Promise.resolve(false),
+        ).then((available) => {
+          if (alive.current) setCodexImageAvailable(available === true)
+        })
+      }
+    }
+    const delayMs = optionsRef.current.initialDelayMs ?? 0
+    let initialTimer: ReturnType<typeof setTimeout> | null = null
+    if (delayMs > 0) {
+      initialTimer = setTimeout(() => {
+        initialTimer = null
+        runInitial()
+      }, delayMs)
+    } else {
+      runInitial()
+    }
     const onFocus = () => {
-      if (launched.current.size === 0) {
+      // A program not found may have been installed outside the app (the vendor's
+      // guide, a terminal) while the user was away. Looking again runs nothing
+      // until a program is found, so it is asked on every return.
+      const missing = (Object.keys(statusesRef.current) as AiSubscriptionProviderId[]).filter(
+        (provider) => statusesRef.current[provider]?.state === 'not-installed',
+      )
+      const wanted = new Set([...launched.current.keys(), ...missing])
+      if (wanted.size === 0) {
         if (optionsRef.current.refreshOnFocus) {
-          void attempt(optionsRef.current.api, (api) => api.statuses()).then(apply)
+          readStatuses()
         }
         return
       }
-      void check([...launched.current.keys()])
+      void check([...wanted])
       for (const [provider, state] of launched.current) {
         if (state === null) launched.current.delete(provider)
       }
@@ -228,6 +278,7 @@ export function useSubscriptionConnection(
     window.addEventListener('focus', onFocus)
     return () => {
       alive.current = false
+      if (initialTimer !== null) clearTimeout(initialTimer)
       window.removeEventListener('focus', onFocus)
       off?.()
     }
@@ -333,6 +384,26 @@ export function useSubscriptionConnection(
     },
     [apply],
   )
+  const setOff = useCallback(
+    (provider: AiSubscriptionProviderId, off: boolean) => {
+      setBusy(true)
+      setFailed((current) => ({ ...current, [provider]: undefined }))
+      void attempt(optionsRef.current.api, (api) => {
+        if (!api.setSubscriptionOff) throw new Error('no switch handler')
+        return api.setSubscriptionOff(provider, off)
+      })
+        .then((result) => {
+          if (!alive.current) return
+          // not stored: the program stays as it was, and the card says so
+          if (!result?.ok) setFailed((current) => ({ ...current, [provider]: 'switch' }))
+          apply(result?.statuses ?? null)
+        })
+        .finally(() => {
+          if (alive.current) setBusy(false)
+        })
+    },
+    [apply],
+  )
   const refresh = useCallback(
     (providers?: AiSubscriptionProviderId[]) => {
       if (optionsRef.current.refreshMode === 'statuses') {
@@ -357,6 +428,7 @@ export function useSubscriptionConnection(
     logout,
     recheck,
     acceptMetered,
+    setOff,
     openInstallHelp: openHelp,
     openConnectHelp,
     refresh,

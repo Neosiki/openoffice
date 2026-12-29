@@ -50,6 +50,13 @@ describe('runErrorCauseOf', () => {
     ).toEqual({ kind: 'rate-limit', provider: 'codex', resetsAt: 99 })
   })
 
+  it("keeps free Solar's stop code, so the notice words it", () => {
+    expect(runErrorCauseOf({ kind: 'free-ai', freeCode: 'off_topic', message: 'x' }, 'x')).toEqual({
+      kind: 'free-ai',
+      freeCode: 'off_topic',
+    })
+  })
+
   it('has no cause for a failure without a kind or with another text', () => {
     expect(runErrorCauseOf({ message: 'HTTP 500' }, 'HTTP 500')).toBeUndefined()
     expect(runErrorCauseOf({ kind: 'signed-out', message: 'old' }, 'new')).toBeUndefined()

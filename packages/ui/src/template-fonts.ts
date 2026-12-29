@@ -4,11 +4,13 @@
  * The files live in packages/ui/template-fonts/ (outside src/, so no editor build
  * imports them as an asset) and ship once in the installer as resources/template-fonts
  * (apps/shell/electron-builder.cjs); main-process code finds the folder through
- * templateFontsDir in @genoffice/electron-utils/template-fonts-dir. Every file is the
- * distributor's own, unmodified: no subsetting, no renaming, so the family a document
- * stores is the one a machine with the real font installed resolves. The folder holds
- * only these files, each family's license text and README.md, which records the
- * license evidence and the downloaded versions.
+ * templateFontsDir in @genoffice/electron-utils/template-fonts-dir. Every file keeps the
+ * distributor's name, family names and metrics: no subsetting, no renaming, so the family
+ * a document stores is the one a machine with the real font installed resolves. All but
+ * Noto Serif KR are the distributor's files byte for byte; its two CFF faces carry
+ * TrueType outlines instead (see `modified`). The folder holds only these files, each
+ * family's license text and README.md, which records the license evidence and the
+ * downloaded versions.
  *
  * Plain data and string helpers with no imports at all: renderer and main-process code
  * both read it (the main-process answer to a font URL is templateFontResponse in
@@ -50,6 +52,12 @@ export interface TemplateFontFamily {
   readonly version: string
   /** the day the files were downloaded (ISO date) */
   readonly downloaded: string
+  /**
+   * How the shipped files differ from the distributor's, when they do. Names, cmap,
+   * advances and layout tables never change; the license still applies as a Modified
+   * Version, so a family whose name is a Reserved Font Name is never modified.
+   */
+  readonly modified?: string
 }
 
 /** The readme beside the font files: font, license, distributor, version and date. */
@@ -58,10 +66,26 @@ export const TEMPLATE_FONTS_README = 'README.md'
 /**
  * Budget for the font files together (raw bytes). The installer compresses them, so its
  * growth is smaller still; the budget bounds what lands on disk. Tune it here.
+ * 60 MiB: the files total 51.1 MiB since Noto Serif KR moved to TrueType outlines (its
+ * two faces grew 15.6 MB -> 24.2 MB raw, yet compress smaller than the CFF originals),
+ * plus 6.8 MiB for the Design Diversity slide styles (decision 0199).
  */
-export const TEMPLATE_FONTS_MAX_BYTES = 45 * 1024 * 1024
+export const TEMPLATE_FONTS_MAX_BYTES = 60 * 1024 * 1024
 
 const DOWNLOADED = '2026-10-14'
+/** The faces added for the Design Diversity slide styles (decision 0199). */
+const DOWNLOADED_DD = '2026-12-04'
+const PRETENDARD_SOURCE = {
+  license: 'OFL-1.1' as const,
+  licenseFile: 'Pretendard-OFL.txt',
+  licenseUrl:
+    'https://github.com/orioncactus/pretendard/blob/v1.3.9/packages/pretendard/dist/LICENSE.txt',
+  distributorUrl: 'https://github.com/orioncactus/pretendard',
+  sourceUrl:
+    'https://github.com/orioncactus/pretendard/tree/v1.3.9/packages/pretendard/dist/public/static',
+  version: '1.309',
+  downloaded: DOWNLOADED_DD,
+}
 const GOOGLE_FONTS = 'https://github.com/google/fonts'
 const GOOGLE_FONTS_COMMIT = '66928797f271fed5ee428544e7229685e2d90127'
 const googleFonts = (dir: string) => ({
@@ -104,6 +128,10 @@ export const TEMPLATE_FONTS: readonly TemplateFontFamily[] = [
       'https://github.com/notofonts/noto-cjk/tree/f8d157532fbfaeda587e826d4cd5b21a49186f7c/Serif/SubsetOTF/KR',
     version: '2.003',
     downloaded: DOWNLOADED,
+    // Chromium's PDF export cannot embed CFF faces (it draws them as Type3 paths); the
+    // Reserved Font Name is "Source", not the family name, so the outlines may change
+    modified:
+      'CFF outlines converted to TrueType (glyf) by tools/convert-cff-to-glyf.py; file names, names, cmap, advances and layout tables unchanged',
   },
   {
     family: 'Black Han Sans',
@@ -207,6 +235,95 @@ export const TEMPLATE_FONTS: readonly TemplateFontFamily[] = [
     ...googleFonts('archivoblack'),
     version: '1.006',
     downloaded: DOWNLOADED,
+  },
+  {
+    // Pretendard's static weights name themselves as families ("Pretendard SemiBold"),
+    // which is how the slide styles and Office documents refer to them
+    family: 'Pretendard SemiBold',
+    script: 'korean',
+    faces: [{ file: 'Pretendard-SemiBold.otf', weight: 600 }],
+    ...PRETENDARD_SOURCE,
+  },
+  {
+    family: 'Pretendard Medium',
+    script: 'korean',
+    faces: [{ file: 'Pretendard-Medium.otf', weight: 500 }],
+    ...PRETENDARD_SOURCE,
+  },
+  {
+    family: 'Pretendard Light',
+    script: 'korean',
+    faces: [{ file: 'Pretendard-Light.otf', weight: 300 }],
+    ...PRETENDARD_SOURCE,
+  },
+  {
+    family: 'Archivo',
+    script: 'latin',
+    faces: [
+      { file: 'Archivo-Regular.ttf', weight: 400 },
+      { file: 'Archivo-Bold.ttf', weight: 700 },
+    ],
+    license: 'OFL-1.1',
+    licenseFile: 'Archivo-OFL.txt',
+    licenseUrl:
+      'https://github.com/Omnibus-Type/Archivo/blob/211127690e8ff106c36c935f7e5e697114cff103/OFL.txt',
+    distributorUrl: 'https://github.com/Omnibus-Type/Archivo',
+    sourceUrl:
+      'https://github.com/Omnibus-Type/Archivo/tree/211127690e8ff106c36c935f7e5e697114cff103/fonts/ttf',
+    version: '2.001',
+    downloaded: DOWNLOADED_DD,
+  },
+  {
+    family: 'IBM Plex Mono',
+    script: 'latin',
+    faces: [
+      { file: 'IBMPlexMono-Regular.ttf', weight: 400 },
+      { file: 'IBMPlexMono-Bold.ttf', weight: 700 },
+    ],
+    license: 'OFL-1.1',
+    licenseFile: 'IBMPlexMono-OFL.txt',
+    ...googleFonts('ibmplexmono'),
+    version: '2.3',
+    downloaded: DOWNLOADED_DD,
+  },
+  {
+    family: 'Geist Mono',
+    script: 'latin',
+    faces: [{ file: 'GeistMono[wght].ttf', weight: 400, variableWeight: { min: 100, max: 900 } }],
+    license: 'OFL-1.1',
+    licenseFile: 'GeistMono-OFL.txt',
+    ...googleFonts('geistmono'),
+    version: '1.701',
+    downloaded: DOWNLOADED_DD,
+  },
+  {
+    family: 'Source Serif 4',
+    script: 'latin',
+    faces: [
+      {
+        file: 'SourceSerif4[opsz,wght].ttf',
+        weight: 400,
+        variableWeight: { min: 200, max: 900 },
+      },
+    ],
+    license: 'OFL-1.1',
+    licenseFile: 'SourceSerif4-OFL.txt',
+    ...googleFonts('sourceserif4'),
+    version: '4.004',
+    downloaded: DOWNLOADED_DD,
+  },
+  {
+    family: 'Poppins',
+    script: 'latin',
+    faces: [
+      { file: 'Poppins-Regular.ttf', weight: 400 },
+      { file: 'Poppins-Bold.ttf', weight: 700 },
+    ],
+    license: 'OFL-1.1',
+    licenseFile: 'Poppins-OFL.txt',
+    ...googleFonts('poppins'),
+    version: '4.004',
+    downloaded: DOWNLOADED_DD,
   },
 ]
 

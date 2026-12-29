@@ -1,4 +1,5 @@
 import { DataValidationRenderMode } from '@univerjs/core'
+import { AddDataValidationMutation, DataValidationModel } from '@univerjs/data-validation'
 import { describe, expect, it, vi } from 'vitest'
 
 import {
@@ -9,7 +10,11 @@ import {
   shouldShowDataValidationDropdown,
 } from '../src/renderer/data-validation-dropdown'
 import { stripInvalidDataMarker } from '../src/renderer/data-validation-marker'
-import { resolveDvListSource, toUniverDvRule } from '../src/renderer/univer-sync'
+import {
+  applyDataValidations,
+  resolveDvListSource,
+  toUniverDvRule,
+} from '../src/renderer/univer-sync'
 
 const listRule = {
   ranges: [{ startRow: 1, startColumn: 4, endRow: 100, endColumn: 4 }],
@@ -91,6 +96,28 @@ describe('toUniverDvRule', () => {
     expect(resolveDvListSource('tblStaff[BADGE]', undefined)).toBe('tblStaff[BADGE]')
     expect(resolveDvListSource('otherName', file)).toBe('otherName')
     expect(resolveDvListSource('$AK$3:$AK$5', file)).toBe('$AK$3:$AK$5')
+  })
+})
+
+describe('validation rules read from the file', () => {
+  it('reach Univer as loaded rules, which its row re-measure ignores', () => {
+    const model = new DataValidationModel({ error: vi.fn() } as never)
+    const sources: string[] = []
+    model.ruleChange$.subscribe((change) => sources.push(change.source))
+    const runtime = {
+      univerAPI: {
+        syncExecuteCommand: (id: string, params: never) => {
+          expect(id).toBe(AddDataValidationMutation.id)
+          AddDataValidationMutation.handler({ get: () => model } as never, params)
+        },
+      },
+    }
+    const state = { appliedDvSheets: new Set<string>(), file: { sha256: 'abc' } }
+
+    applyDataValidations(runtime as never, state as never, 'sheet-1', [listRule] as never)
+
+    expect(model.getRules('file-abc', 'sheet-1')).toHaveLength(1)
+    expect(sources).toEqual(['patched'])
   })
 })
 
@@ -392,5 +419,86 @@ describe('active-cell data-validation chrome', () => {
     expect(harness.eventDisposes.get('selection-changed')).toHaveBeenCalledTimes(1)
     expect(harness.eventDisposes.get('active-sheet-changed')).toHaveBeenCalledTimes(1)
     expect(harness.eventDisposes.get('command-executed')).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('toUniverDvRule defaults (attributes Excel leaves out)', () => {
+  const excel = {
+    ranges: [{ startRow: 0, startColumn: 0, endRow: 19, endColumn: 0 }],
+    allowBlank: true,
+    suppressDropdown: false,
+    showInputMessage: true,
+    showErrorMessage: true,
+  }
+  const STOP = 1
+  const WARNING = 2
+  const map = (rule: object, file?: object) =>
+    toUniverDvRule({ ...excel, ...rule } as never, 'file-dv-sheet-1-0', file as never)
+
+  it('reads a missing operator as between and a missing errorStyle as stop', () => {
+    expect(map({ ruleType: 'whole', formulas: ['1', '10'] })).toMatchObject({
+      operator: 'between',
+      errorStyle: STOP,
+    })
+    for (const ruleType of ['decimal', 'date', 'textLength']) {
+      expect(map({ ruleType, formulas: ['1', '10'] })).toMatchObject({
+        operator: 'between',
+        errorStyle: STOP,
+      })
+    }
+    expect(map({ ruleType: 'list', formulas: ['"Yes,No"'] })).toMatchObject({ errorStyle: STOP })
+    expect(map({ ruleType: 'list', formulas: ["'Other sheet'!$A$1:$A$9"] })).toMatchObject({
+      errorStyle: STOP,
+    })
+    expect(map({ ruleType: 'list', formulas: ['$A:$A'] })).toMatchObject({ errorStyle: STOP })
+  })
+
+  it('keeps what the file says', () => {
+    expect(
+      map({ ruleType: 'whole', operator: 'lessThan', errorStyle: 'warning', formulas: ['5'] }),
+    ).toMatchObject({ operator: 'lessThan', errorStyle: WARNING })
+    expect(map({ ruleType: 'whole', errorStyle: 'stop', formulas: ['1', '10'] })).toMatchObject({
+      errorStyle: STOP,
+    })
+  })
+
+  it('refuses nothing while the error alert is off, as Excel', () => {
+    for (const errorStyle of [undefined, 'stop']) {
+      const rule = map({
+        ruleType: 'whole',
+        formulas: ['1', '10'],
+        showErrorMessage: false,
+        ...(errorStyle ? { errorStyle } : {}),
+      })
+      expect(rule).toMatchObject({ operator: 'between' })
+      expect(rule).not.toHaveProperty('errorStyle')
+    }
+  })
+
+  it('leaves the stop out where this app cannot judge an entry the way Excel does', () => {
+    for (const rule of [
+      { ruleType: 'custom', formulas: ['LEN(A1)>2'] },
+      { ruleType: 'time', formulas: ['0.25', '0.75'] },
+      { ruleType: 'whole', formulas: ['$Z$1', '$Z$2'] },
+      { ruleType: 'whole', formulas: ['1'] },
+      { ruleType: 'date', formulas: ['TODAY()'], operator: 'greaterThan' },
+      { ruleType: 'list', formulas: ['Fruit'] },
+      { ruleType: 'list', formulas: ['A1:A9'] },
+      { ruleType: 'list', formulas: ['INDIRECT($B$1)'] },
+      { ruleType: 'none', formulas: [] },
+    ]) {
+      expect(map(rule), JSON.stringify(rule)).not.toHaveProperty('errorStyle')
+    }
+    // A 1904 workbook's date bounds are not the serials typed dates get.
+    expect(
+      map(
+        { ruleType: 'date', formulas: ['1', '10'] },
+        { date1904: true, definedNames: [], sheets: [] },
+      ),
+    ).not.toHaveProperty('errorStyle')
+    // Types without an operator get none.
+    expect(map({ ruleType: 'list', formulas: ['"a,b"'] })).not.toHaveProperty('operator')
+    expect(map({ ruleType: 'custom', formulas: ['A1>0'] })).not.toHaveProperty('operator')
+    expect(map({ ruleType: 'none', formulas: [] })).not.toHaveProperty('operator')
   })
 })

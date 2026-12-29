@@ -3,8 +3,11 @@ import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/
 import type { Transport } from '@modelcontextprotocol/sdk/shared/transport.js'
 
 /** Anonymous Search MCP: the keyless Parallel path, also the default fallback before DuckDuckGo. */
-export async function parallelMcpSearch(query: string): Promise<unknown> {
+export async function parallelMcpSearch(query: string, signal?: AbortSignal): Promise<unknown> {
+  if (signal?.aborted) return null
   const controller = new AbortController()
+  const onAbort = () => controller.abort()
+  signal?.addEventListener('abort', onAbort, { once: true })
   // Bound the entire handshake + tool call, including streamed response bodies.
   const timer = setTimeout(() => controller.abort(), 15000)
   const client = new Client({ name: 'genoffice', version: '0.1.0' })
@@ -42,6 +45,7 @@ export async function parallelMcpSearch(query: string): Promise<unknown> {
     }
     return null
   } finally {
+    signal?.removeEventListener('abort', onAbort)
     try {
       if (transport.sessionId && !controller.signal.aborted) await transport.terminateSession()
     } catch {

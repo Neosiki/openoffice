@@ -105,7 +105,7 @@ describe('listKeyProviderModels — Anthropic', () => {
 })
 
 describe('listKeyProviderModels — OpenAI-compatible', () => {
-  it('drops non-chat, Responses-only and dated-snapshot ids, newest first', async () => {
+  it('drops non-chat, -pro, Codex and dated-snapshot ids, newest first', async () => {
     const fetchMock = fetchSequence(
       json({
         object: 'list',
@@ -131,7 +131,7 @@ describe('listKeyProviderModels — OpenAI-compatible', () => {
 
     const models = await listKeyProviderModels('openai', { apiKey: 'sk-1' }, fetchMock)
 
-    expect(models).toEqual(['gpt-5.7', 'gpt-5.6-sol', 'o4-mini'])
+    expect(models).toEqual(['gpt-6-sol', 'gpt-5.7', 'gpt-5.6-sol', 'o4-mini'])
     expect(fetchMock.mock.calls[0]![0]).toBe('https://api.openai.com/v1/models')
     expect(headerOf(fetchMock, 0, 'Authorization')).toBe('Bearer sk-1')
   })
@@ -216,6 +216,30 @@ describe('listKeyProviderModels — OpenAI-compatible', () => {
       'claude-opus-6',
     ])
     expect(fetchMock.mock.calls[0]![0]).toBe('https://opencode.ai/zen/v1/models')
+  })
+
+  it('keeps the Vercel chat models that call tools, without the batch-priced copies', async () => {
+    const entry = (id: string, type: string, tags?: string[]) => ({
+      id,
+      type,
+      ...(tags ? { tags } : {}),
+    })
+    const fetchMock = fetchSequence(
+      json({
+        data: [
+          entry('zai/glm-5.3', 'language', ['tool-use', 'reasoning']),
+          entry('zai/glm-5.3-batch', 'language', ['tool-use', 'reasoning']),
+          entry('lab/writer', 'language', ['reasoning']),
+          entry('lab/untagged', 'language'),
+          entry('lab/film', 'video', ['vision']),
+        ],
+      }),
+    )
+    expect(await listKeyProviderModels('vercel', { apiKey: 'k' }, fetchMock)).toEqual([
+      'zai/glm-5.3',
+      'lab/untagged',
+    ])
+    expect(fetchMock.mock.calls[0]![0]).toBe('https://ai-gateway.vercel.sh/v1/models')
   })
 })
 

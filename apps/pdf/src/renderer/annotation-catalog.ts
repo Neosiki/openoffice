@@ -1,4 +1,5 @@
 import type { PDFDocumentProxy } from 'pdfjs-dist'
+import { isLockedAnnot } from '../shared/saved-annots'
 import { MARKUP_TYPE_BY_ANNOT, type SavedMarkupAnnot } from './edit-state'
 import { toSavedNote, type PdfJsAnnotData, type SavedNoteAnnot } from './note-threads'
 
@@ -51,6 +52,7 @@ export async function loadSavedAnnots(
             number,
           ],
           ...(color ? { color } : {}),
+          ...(isLockedAnnot(a.annotationFlags) ? { locked: true as const } : {}),
         },
       ]
     })

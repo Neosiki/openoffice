@@ -2,6 +2,8 @@
 
 Sheets ist der Tabellen-Editor; die Berechnung läuft in einem separaten Rust-Engine-Prozess (ein Absturz dort bringt die App nie zum Absturz). Er öffnet und speichert .xlsx-Dateien; .csv und .tsv öffnen sich als Tabellen.
 
+**Überprüfen → Kennwort zum Öffnen** (`.xlsx`, `.xlsm`). Änderungen gelten beim Speichern. Bereits gespeicherte Kopien behalten ihr Passwort.
+
 ## Die Oberfläche
 
 - **Menüband**: acht Tabs, die unten einzeln aufgeführt sind.

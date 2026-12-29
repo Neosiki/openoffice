@@ -1,6 +1,6 @@
 /** Markdown writer: spec §3 format rules, each with a matching and an adjacent case. */
 import { describe, expect, it } from 'vitest'
-import { treeToMarkdown } from '../src/markdown'
+import { pageWarnings, treeToMarkdown } from '../src/markdown'
 import type { MarkdownConversion } from '../src/markdown'
 import { deriveBilingualTree, deriveTranslatedTree, sha256Hex } from '../src/tree'
 import type {
@@ -498,6 +498,19 @@ describe('page images', () => {
       'pageAsImage',
       'allPagesAsImages',
     ])
+  })
+
+  it('names a page that is missing from the file, and counts it neither as text nor as image', () => {
+    const lost = tree([pageImage(1, 'scanned', bytes(1))], {
+      pages: [pageInfo(1, 'scanned'), pageInfo(2, 'lost')],
+    })
+    expect(treeToMarkdown(lost).warnings).toEqual(pageWarnings(lost))
+    expect(pageWarnings(lost).map((w) => [w.kind, 'page' in w ? w.page : undefined])).toEqual([
+      ['pageAsImage', 1],
+      ['allPagesAsImages', undefined],
+      ['pageLost', 2],
+    ])
+    expect(pageWarnings(tree([para('body')]))).toEqual([])
   })
 })
 

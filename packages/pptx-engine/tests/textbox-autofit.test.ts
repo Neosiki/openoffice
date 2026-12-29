@@ -69,6 +69,20 @@ describe('text box autofit defaults', () => {
     expect(el.text?.autofit).toBe('shrink')
     expect(el.anchor.originalXml).toContain('<a:normAutofit/>')
   })
+
+  it('a new box has the anchor and insets it will have once it is read back', async () => {
+    const opened = await openPptx(await createBlankPptx())
+    const insets = { l: 0, t: 12700, r: 25400, b: 38100 }
+    const el = addElement(opened.deck.slides[0]!, {
+      kind: 'textbox',
+      offset: OFF,
+      bodyPr: { anchor: 'ctr', insetsEmu: insets },
+    })
+    const reopened = await openPptx(await savePptx(opened))
+    const back = reopened.deck.slides[0]!.elements[0] as TextElement
+    expect(back.text).toMatchObject({ anchor: 'middle', insets })
+    expect(el.text).toMatchObject({ anchor: 'middle', insets })
+  })
 })
 
 describe('autofitGeneratedTextBoxes', () => {

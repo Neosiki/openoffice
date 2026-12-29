@@ -1,0 +1,21 @@
+From: pblsketch <239486537+pblsketch@users.noreply.github.com>
+Subject: [PATCH] fix(query): the cell boxes of a body table are its own (0120)
+
+getTableCellBboxes took the first table on the page with the same paragraph and
+control number. A table in a cell has numbers of its own, so the selected cells of
+a body table could be drawn in the table of another cell.
+---
+diff --git a/src/document_core/commands/object_ops/table.rs b/src/document_core/commands/object_ops/table.rs
+index 2dff5dcc..66a3ed9b 100644
+--- a/src/document_core/commands/object_ops/table.rs
++++ b/src/document_core/commands/object_ops/table.rs
+@@ -60,6 +60,9 @@ fn find_table_cells(
+         if tn.section_index == Some(sec)
+             && tn.para_index == Some(ppi)
+             && tn.control_index == Some(ci)
++            // [ieum] 칸 안의 표도 제 문단 번호를 갖는다. 앞쪽 칸에 같은 번호의 표가 있으면 엉뚱한 표의 칸
++            // 자리를 돌려주어, 고른 칸이 다른 표에 그려졌다.
++            && tn.cell_context.is_none()
+         {
+             for child in &node.children {
+                 if let RenderNodeType::TableCell(ref cn) = child.node_type {

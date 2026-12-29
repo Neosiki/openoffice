@@ -12,9 +12,23 @@ export * from './subscription/env'
 export * from './subscription/locate'
 export * from './subscription/process'
 export * from './subscription/leftovers'
+export { removeTrackedTempDirsSync } from './subscription/temp-dirs'
 export * from './subscription/status'
 export * from './subscription/metered'
 export * from './subscription/models'
 export * from './subscription/service'
 export * from './subscription/launch'
 export * from './subscription/ipc'
+// Side-effect registration of Antigravity ACP status, model list, and logout sources
+export {
+  ANTIGRAVITY_TEMP_PREFIX,
+  antigravityAcpLaunchArgs,
+  clearAntigravityModelCache,
+  listAntigravitySubscriptionModels,
+  logoutAntigravityAcp,
+  parseAntigravityModels,
+  parseAntigravityTier,
+  probeAntigravityAcp,
+} from './antigravity-acp'
+// and of the GitHub Copilot ones
+export { probeCopilot } from './copilot-cli'

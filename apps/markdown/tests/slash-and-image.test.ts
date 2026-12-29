@@ -58,6 +58,14 @@ describe('resolveImageSrc', () => {
   it('returns the authored value when relative with no base dir', () => {
     expect(resolveImageSrc('assets/p.png', null)).toBe('assets/p.png')
   })
+
+  it('keeps a query or fragment off the file path and decodes percent escapes', () => {
+    expect(resolveImageSrc('assets/p.png?v=1', '/notes')).toBe('md-asset:///notes/assets/p.png?v=1')
+    expect(resolveImageSrc('assets/p.png#frag', '/notes')).toBe(
+      'md-asset:///notes/assets/p.png#frag',
+    )
+    expect(resolveImageSrc('assets/p%20x.png', '/notes')).toBe('md-asset:///notes/assets/p%20x.png')
+  })
 })
 
 describe('slash block commands inside a list (lift-first behavior)', () => {
@@ -211,6 +219,11 @@ describe('unresolveImageSrc', () => {
   it('round-trips Windows base dirs', () => {
     const url = resolveImageSrc('assets/p.png', 'C:\\notes')
     expect(unresolveImageSrc(url, 'C:\\notes')).toBe('assets/p.png')
+  })
+
+  it('keeps a query or fragment when mapping a display URL back', () => {
+    const url = resolveImageSrc('assets/p.png?v=1#frag', '/notes')
+    expect(unresolveImageSrc(url, '/notes')).toBe('assets/p.png?v=1#frag')
   })
 })
 

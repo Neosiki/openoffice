@@ -14,7 +14,15 @@ import { branded } from '../names'
 import { CliError, EXIT, type CommandResult } from '../result'
 import { didYouMean } from '../suggest'
 
-const DOMAINS: readonly GuideDomain[] = ['slides', 'docs', 'sheets', 'hwp']
+const DOMAINS: readonly GuideDomain[] = [
+  'slides',
+  'docs',
+  'sheets',
+  'hwp',
+  'diagram',
+  'map',
+  'whiteboard',
+]
 
 /**
  * Every op reference is generated from the definition the executor validates against (the pptx-ops
@@ -26,13 +34,13 @@ export const guideCommand: CommandDef = {
   summary:
     'Print the op reference, design guides and deck templates an agent needs before writing ops or specs.',
   usage:
-    'guide <slides|docs|sheets|hwp> [group|op|design|spec] [--index] [--fingerprint] | guide slides templates [<id>]',
+    'guide <slides|docs|sheets|hwp|diagram|map|whiteboard> [group|op|design|spec] [--index] [--fingerprint] | guide slides templates [<id>]',
   options: [
     { name: 'index', description: 'one-line signature of every op instead of a group guide' },
     {
       name: 'fingerprint',
       description:
-        'only the catalog fingerprint (changes with any op or field); no domain = all three',
+        'only the catalog fingerprint (changes with any op or field); no domain = all domains',
     },
   ],
   async run(args) {
@@ -44,14 +52,14 @@ export const guideCommand: CommandDef = {
     if (!isDomain(domain)) {
       throw new CliError(
         EXIT.usage,
-        'guides available for: slides, docs, sheets, hwp',
+        'guides available for: slides, docs, sheets, hwp, diagram, map, whiteboard',
         {
           usage:
-            'ieumoffice guide slides | ieumoffice guide docs | ieumoffice guide sheets | ieumoffice guide hwp',
+            'ieumoffice guide slides | ieumoffice guide docs | ieumoffice guide sheets | ieumoffice guide hwp | ieumoffice guide diagram | ieumoffice guide map | ieumoffice guide whiteboard',
         },
         {
           reason: domain === undefined ? 'missing_argument' : 'invalid_argument',
-          suggestion: 'run `ieumoffice guide slides|docs|sheets|hwp`',
+          suggestion: 'run `ieumoffice guide slides|docs|sheets|hwp|diagram|map|whiteboard`',
         },
       )
     }
@@ -61,6 +69,20 @@ export const guideCommand: CommandDef = {
     }
     if (domain === 'slides' && topic === 'templates') {
       return templatesGuide(args.positionals[2], json)
+    }
+    if (domain === 'hwp' && topic === 'lookup') {
+      const { lookupHwpGuide } =
+        await import('../../../../apps/hwp/src/renderer/ai/hwp-guide-index')
+      const query = args.positionals.slice(2).join(' ')
+      const found = lookupHwpGuide(query)
+      const lines =
+        found.matches.length > 0
+          ? found.matches.flatMap((e) => [`## ${e.title} [${e.topic}]`, e.body, ''])
+          : [`No HWP guide entries matched "${query}". Topics: ${found.topics.join(', ')}`]
+      return {
+        summary: lines.join('\n').trim(),
+        ...(json ? { detail: { query, matches: found.matches, topics: found.topics } } : {}),
+      }
     }
     const { catalog, text } = await load(domain, topic, flagBool(args, 'index'))
     if (!topic) return { summary: text(), ...(json ? { detail: { ...catalog } } : {}) }
@@ -114,6 +136,21 @@ async function load(
   index: boolean,
 ): Promise<Loaded> {
   if (domain === 'sheets') return { catalog: sheetCatalog(), text: sheetGuideText }
+  if (domain === 'diagram') {
+    const { diagramCatalog } = await import('../formats/diagram')
+    const catalog = diagramCatalog()
+    return { catalog, text: (group) => diagramGuideText(catalog, group) }
+  }
+  if (domain === 'map') {
+    const { mapCatalog, mapGuideText } = await import('../formats/map')
+    const catalog = mapCatalog()
+    return { catalog, text: (group) => mapGuideText(catalog, group) }
+  }
+  if (domain === 'whiteboard') {
+    const { whiteboardCatalog, whiteboardGuideText } = await import('../formats/whiteboard')
+    const catalog = whiteboardCatalog()
+    return { catalog, text: (group) => whiteboardGuideText(catalog, group) }
+  }
   if (domain === 'hwp') {
     const { hwpCatalog } = await import('../formats/hwp-edit')
     const catalog = await hwpCatalog()
@@ -182,6 +219,17 @@ function hwpGuideText(catalog: OpCatalog, group?: string): string {
   ].join('\n')
 }
 
+function diagramGuideText(catalog: OpCatalog, group?: string): string {
+  return [
+    'Diagram ops (ieumoffice diagram apply --ops, ieumoffice create --type drawio --ops): a JSON array; every entry is { "op": "<name>", ...fields }. They are the tools the in-app AI uses on a diagram, checked by the same rules.',
+    'Shapes, edges and pages are named by the ids `ieumoffice diagram read` lists (a page also by its name). Ops without "page" work on --page, else the first page. Later ops see what earlier ones made; a new id comes back in detail.results[].created.',
+    'A batch is all or nothing by default: one rejected op leaves the file as it was. A batch of reads writes nothing. .drawio/.dio files are edited without the app and keep untouched pages byte for byte; insert_mermaid and .drawio.svg/.drawio.png need the app.',
+    'Field notation: bare = string, n = number, bool = boolean, ? = optional, a|b = one of.',
+    '',
+    ...renderGroups(catalog, group),
+  ].join('\n')
+}
+
 function opText(entry: OpEntry): string {
   const lines = opLines(entry)
   if (entry.doc) lines.push('', entry.doc)
@@ -195,7 +243,7 @@ function opText(entry: OpEntry): string {
  * the MCP guide tool returns text only.
  */
 async function templatesGuide(id: string | undefined, json: boolean): Promise<CommandResult> {
-  const { listSlideTemplates, findSlideTemplate } =
+  const { listSlideTemplates, findSlideTemplate, presentationStyleSheet } =
     await import('@genoffice/pipelines/slides/templates')
   const all = listSlideTemplates()
   const brief = ({ id, name, scheme, description, fonts }: (typeof all)[number]) => ({
@@ -206,13 +254,16 @@ async function templatesGuide(id: string | undefined, json: boolean): Promise<Co
     fonts,
   })
   const fontList = (t: (typeof all)[number]) =>
-    [t.fonts.title, t.fonts.latinTitle, t.fonts.body].filter((f): f is string => !!f)
+    [t.fonts.title, t.fonts.latinTitle, t.fonts.body, ...(t.fonts.extra ?? [])].filter(
+      (f): f is string => !!f,
+    )
   if (id === undefined) {
     const lines = all.map((t) => {
       const fonts = [
         `title ${t.fonts.title}`,
         ...(t.fonts.latinTitle ? [`Latin title ${t.fonts.latinTitle}`] : []),
         `body ${t.fonts.body}`,
+        ...(t.fonts.extra?.length ? [`also ${t.fonts.extra.join(', ')}`] : []),
       ]
       return `${t.id} — ${t.name} (${t.scheme}): ${t.description} Fonts: ${fonts.join(', ')}.`
     })
@@ -243,9 +294,11 @@ async function templatesGuide(id: string | undefined, json: boolean): Promise<Co
   const shipped = branded(
     `These fonts ship with GenOffice: ${fontList(t).join(', ')}; a deck that names them shows in them in the app and in \`ieumoffice slides render\`.`,
   )
+  // font sizes lifted for a projected deck, as the app's page writer reads the sheet
+  const sheet = presentationStyleSheet(t.styleSheet)
   return {
-    summary: `${t.styleSheet}\n\n${shipped}`,
-    ...(json ? { detail: { ...brief(t), styleSheet: t.styleSheet } } : {}),
+    summary: `${sheet}\n\n${shipped}`,
+    ...(json ? { detail: { ...brief(t), styleSheet: sheet } } : {}),
   }
 }
 

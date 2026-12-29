@@ -165,3 +165,168 @@ for (const { ext, url, channel, fixture, part } of KINDS) {
     }
   })
 }
+
+for (const { ext, url, channel, fixture, part } of KINDS) {
+  test(`set, change and clear the open password in a .${ext} editor`, async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'genoffice-password-edit-'))
+    const filePath = join(dir, `sample.${ext}`)
+    await writeFile(filePath, await fixture())
+    const launched = await launchShell({
+      onboardingSeen: true,
+      videoDir: `edit-password-${ext}`,
+      openFile: filePath,
+    })
+    const { app } = launched
+    try {
+      const editor = await waitForPageWithUrl(app, url)
+      await editor.getByRole('button', { name: 'Review', exact: true }).click()
+      const open = async () => {
+        await editor.getByRole('button', { name: 'Password to open', exact: true }).click()
+        return editor.getByRole('dialog', { name: 'Password to open', exact: true })
+      }
+      const save = async () =>
+        app.evaluate(
+          ({ webContents }, [url, channel]) => {
+            webContents
+              .getAllWebContents()
+              .find((wc) => wc.getURL().includes(url))
+              ?.send(channel, 'save')
+          },
+          [url, channel],
+        )
+      const change = async (password: string) => {
+        const dialog = await open()
+        await dialog.getByLabel('Password to open', { exact: true }).fill(password)
+        await dialog.getByLabel('Confirm password', { exact: true }).fill(password)
+        await dialog.getByRole('button', { name: 'Apply protection' }).click()
+        await expect(dialog).toHaveCount(0)
+        if (ext === 'xlsx') {
+          await app.evaluate(({ dialog }) => {
+            dialog.showSaveDialog = async () => ({ canceled: true, filePath: '' })
+          })
+          await expect(
+            editor.evaluate(() =>
+              window.desktopApi.exportCsv({
+                fileName: 'password-check.csv',
+                content: 'test',
+                hasFormulas: false,
+              }),
+            ),
+          ).rejects.toThrow('Changes apply when you save')
+        }
+        await save()
+        await expect
+          .poll(
+            async () => {
+              try {
+                const bytes = await readFile(filePath)
+                if (!officeCrypto.isEncrypted(bytes)) return false
+                const plain = await officeCrypto.decrypt(bytes, { password })
+                return (await JSZip.loadAsync(plain)).file(part) !== null
+              } catch {
+                return false
+              }
+            },
+            { timeout: 30_000 },
+          )
+          .toBe(true)
+          .catch(async (error: Error) => {
+            const status = await editor
+              .locator('.workbook-status, .statusbar')
+              .first()
+              .textContent()
+              .catch(() => null)
+            throw new Error('Editor status after save: ' + status, { cause: error })
+          })
+      }
+      await change(PASSWORD)
+      await change('New password 2')
+      const protectedFile = test.info().outputPath(`protected.${ext}`)
+      await writeFile(protectedFile, await readFile(filePath))
+      await test
+        .info()
+        .attach(`saved.${ext}`, { path: protectedFile, contentType: 'application/octet-stream' })
+      await expect(
+        officeCrypto.decrypt(await readFile(filePath), { password: PASSWORD }),
+      ).rejects.toThrow()
+      const dialog = await open()
+      await dialog.getByRole('button', { name: 'Remove protection' }).click()
+      await expect(dialog).toHaveCount(0)
+      await save()
+      await expect
+        .poll(async () => !officeCrypto.isEncrypted(await readFile(filePath)), { timeout: 30_000 })
+        .toBe(true)
+      expect((await JSZip.loadAsync(await readFile(filePath))).file(part)).not.toBeNull()
+    } finally {
+      await closeAndSaveVideo(launched, `edit-password-${ext}`)
+    }
+  })
+}
+
+test('a password-only .xlsm save preserves the VBA payload and its relationship', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'genoffice-xlsm-password-'))
+  const filePath = join(dir, 'macro-fixture.xlsm')
+  const source = (await csvToXlsxBufferForOpen('Name,Score\nAda,10', 'Sheet1')).buffer
+  const zip = await JSZip.loadAsync(source)
+  const vba = Buffer.from('synthetic VBA archive payload')
+  const types = await zip.file('[Content_Types].xml')!.async('string')
+  const rels = await zip.file('xl/_rels/workbook.xml.rels')!.async('string')
+  zip.file(
+    '[Content_Types].xml',
+    types
+      .replace(
+        'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml',
+        'application/vnd.ms-excel.sheet.macroEnabled.main+xml',
+      )
+      .replace(
+        '</Types>',
+        '<Override PartName="/xl/vbaProject.bin" ContentType="application/vnd.ms-office.vbaProject"/></Types>',
+      ),
+  )
+  zip.file(
+    'xl/_rels/workbook.xml.rels',
+    rels.replace(
+      '</Relationships>',
+      '<Relationship Id="rIdMacroFixture" Type="http://schemas.microsoft.com/office/2006/relationships/vbaProject" Target="vbaProject.bin"/></Relationships>',
+    ),
+  )
+  zip.file('xl/vbaProject.bin', vba)
+  await writeFile(filePath, await zip.generateAsync({ type: 'nodebuffer' }))
+  const launched = await launchShell({
+    onboardingSeen: true,
+    videoDir: 'password-xlsm',
+    openFile: filePath,
+  })
+  try {
+    const { app } = launched
+    const editor = await waitForPageWithUrl(app, '://sheets/')
+    await editor.getByRole('button', { name: 'Review', exact: true }).click()
+    await editor.getByRole('button', { name: 'Password to open', exact: true }).click()
+    const dialog = editor.getByRole('dialog', { name: 'Password to open', exact: true })
+    await dialog.getByLabel('Password to open', { exact: true }).fill(PASSWORD)
+    await dialog.getByLabel('Confirm password', { exact: true }).fill(PASSWORD)
+    await dialog.getByRole('button', { name: 'Apply protection' }).click()
+    await expect(dialog).toHaveCount(0)
+    await app.evaluate(({ webContents }) => {
+      webContents
+        .getAllWebContents()
+        .find((wc) => wc.getURL().includes('://sheets/'))
+        ?.send('menu:action', 'save')
+    })
+    await expect
+      .poll(async () => officeCrypto.isEncrypted(await readFile(filePath)), { timeout: 30_000 })
+      .toBe(true)
+    const saved = await JSZip.loadAsync(
+      await officeCrypto.decrypt(await readFile(filePath), { password: PASSWORD }),
+    )
+    expect(await saved.file('xl/vbaProject.bin')!.async('nodebuffer')).toEqual(vba)
+    expect(await saved.file('xl/_rels/workbook.xml.rels')!.async('string')).toContain(
+      'Target="vbaProject.bin"',
+    )
+    expect(await saved.file('[Content_Types].xml')!.async('string')).toContain(
+      'application/vnd.ms-excel.sheet.macroEnabled.main+xml',
+    )
+  } finally {
+    await closeAndSaveVideo(launched, 'password-xlsm')
+  }
+})

@@ -1,3 +1,4 @@
+import { basename, dirname, join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import {
   backupPathFor,
@@ -29,6 +30,43 @@ describe('backupPathFor', () => {
   it('keeps the whole file name so .hwp and .hwpx twins do not share a backup', () => {
     expect(backupPathFor('C:/d/report.hwp')).toBe('C:/d/report.hwp.bak')
     expect(backupPathFor('C:/d/report.hwpx')).toBe('C:/d/report.hwpx.bak')
+    expect(backupPathFor('C:/d/report.hwpx', null)).toBe('C:/d/report.hwpx.bak')
+    expect(backupPathFor('C:/d/report.hwpx', '')).toBe('C:/d/report.hwpx.bak')
+  })
+
+  it('places backups in the configured folder with a parent tag and deterministic path hash', () => {
+    const dir = join('D:', 'hwp-backups')
+    const out = backupPathFor('C:/work/2026/report.hwpx', dir)
+    expect(dirname(out)).toBe(dir)
+    expect(basename(out)).toMatch(/^report\.hwpx\.2026\.[0-9a-f]{8}\.bak$/)
+    expect(hwpFormatOfPath(out)).toBeNull()
+    // deterministic across calls and Windows separator/case variations
+    expect(backupPathFor('c:\\Work\\2026\\report.hwpx', dir)).toBe(out)
+  })
+
+  it('prevents collisions for same-named documents in different folders and same-named parents', () => {
+    const dir = join('D:', 'hwp-backups')
+    const a = backupPathFor('C:/work/2025/report.hwpx', dir)
+    const b = backupPathFor('C:/work/2026/report.hwpx', dir)
+    const c = backupPathFor('D:/archive/2026/report.hwpx', dir)
+    const hwpTwin = backupPathFor('C:/work/2026/report.hwp', dir)
+    expect(new Set([a, b, c, hwpTwin]).size).toBe(4)
+  })
+
+  it('omits unsafe or missing parent tags and caps overly long names', () => {
+    const dir = join('D:', 'hwp-backups')
+    const fromRoot = backupPathFor('C:/report.hwpx', dir)
+    expect(basename(fromRoot)).toMatch(/^report\.hwpx\.[0-9a-f]{8}\.bak$/)
+
+    const reservedParent = backupPathFor('C:/work/CON/report.hwpx', dir)
+    expect(basename(reservedParent)).toMatch(/^report\.hwpx\.[0-9a-f]{8}\.bak$/)
+
+    const longA = backupPathFor(`C:/work/2026/${'a'.repeat(235)}1.hwpx`, dir)
+    const longB = backupPathFor(`C:/work/2026/${'a'.repeat(235)}2.hwpx`, dir)
+    expect(basename(longA).length).toBeLessThanOrEqual(240)
+    expect(basename(longB).length).toBeLessThanOrEqual(240)
+    expect(longA).not.toBe(longB)
+    expect(longA.endsWith('.bak')).toBe(true)
   })
 })
 

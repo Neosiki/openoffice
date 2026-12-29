@@ -69,11 +69,6 @@ pub fn read_styles(
         .and_then(|xf| numeric_attribute(xf, "fontId"))
         .and_then(|index| fonts.get(index))
         .and_then(|font| font.family.clone());
-    let style_xfs = document
-        .descendants()
-        .find(|node| node.has_tag_name("cellStyleXfs"))
-        .map(|node| mc_children(node, "xf"))
-        .unwrap_or_default();
     let styles = cell_xfs
         .map(|node| {
             mc_children(node, "xf")
@@ -101,27 +96,13 @@ pub fn read_styles(
                             })
                     });
                     let alignment = xf.children().find(|child| child.has_tag_name("alignment"));
-                    // Without applyProtection the xf inherits its named
-                    // style's (cellStyleXfs) protection, as Excel does.
-                    let protection_owner = if xf
-                        .attribute("applyProtection")
-                        .is_some_and(|value| value == "1" || value == "true")
-                    {
-                        Some(xf)
-                    } else {
-                        style_xfs
-                            .get(numeric_attribute(xf, "xfId").unwrap_or(0))
-                            .copied()
-                    };
-                    let protection_attr = |name: &str| {
-                        protection_owner
-                            .and_then(|owner| {
-                                owner
-                                    .children()
-                                    .find(|child| child.has_tag_name("protection"))
-                            })
-                            .and_then(|node| node.attribute(name))
-                    };
+                    // Excel goes by the cell xf's own <protection> whatever
+                    // applyProtection says, and never by the named style's.
+                    let protection = xf
+                        .children()
+                        .find(|child| child.has_tag_name("protection"));
+                    let protection_attr =
+                        |name: &str| protection.and_then(|node| node.attribute(name));
                     // Excel resolves scheme fonts against the theme; the
                     // literal <name val> is only a cached copy.
                     let font_family = match (font.scheme.as_deref(), theme_fonts) {
@@ -135,6 +116,7 @@ pub fn read_styles(
                         bold: font.bold,
                         italic: font.italic,
                         underline: font.underline,
+                        underline_style: font.underline_style,
                         strikethrough: font.strikethrough,
                         vert_align: font.vert_align,
                         wrap_text: alignment
@@ -255,6 +237,7 @@ pub(crate) fn parse_dxf(dxf: Node<'_, '_>, colors: &ColorContext) -> CellStyle {
         bold: font.bold,
         italic: font.italic,
         underline: font.underline,
+        underline_style: font.underline_style,
         strikethrough: font.strikethrough,
         vert_align: font.vert_align,
         wrap_text: false,
@@ -315,6 +298,17 @@ pub(crate) fn parse_font(font: Node<'_, '_>, colors: &ColorContext) -> FontStyle
             .children()
             .find(|node| node.has_tag_name("u"))
             .is_some_and(|node| node.attribute("val") != Some("none")),
+        underline_style: font
+            .children()
+            .find(|node| node.has_tag_name("u"))
+            .and_then(|node| node.attribute("val"))
+            // Only the OOXML variants beyond single survive; a foreign
+            // writer's token degrades to plain single instead of failing
+            // the whole load (#2912).
+            .filter(|value| {
+                *value == "double" || *value == "singleAccounting" || *value == "doubleAccounting"
+            })
+            .map(ToOwned::to_owned),
         strikethrough: font
             .children()
             .find(|node| node.has_tag_name("strike"))

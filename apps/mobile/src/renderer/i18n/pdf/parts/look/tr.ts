@@ -1,0 +1,27 @@
+import type { zh } from './zh'
+
+export const tr = {
+  pdfLookGroupFind: 'Git',
+  pdfLookGroupRead: 'Okuma',
+  pdfLookGroupDocument: 'Belge',
+  pdfLookTitle: 'Görünüm',
+  pdfLookView: 'Gösterim',
+  pdfLookPages: 'Sayfalar',
+  pdfLookText: 'Yalnızca metin',
+  pdfLookSpread: 'Sayfa düzeni',
+  pdfLookOne: 'Tek sayfa',
+  pdfLookTwo: 'İki sayfa',
+  pdfLookCover: 'Kapak ayrı',
+  pdfLookFlow: 'Sayfa çevirme yönü',
+  pdfLookDown: 'Aşağı doğru sürekli',
+  pdfLookAcross: 'Yana, tek tek',
+  pdfLookPagesOf: 'Sayfa {first}–{last} / {count}',
+  pdfLookPaper: 'Kağıt rengi',
+  pdfLookWhite: 'Beyaz',
+  pdfLookCream: 'Krem',
+  pdfLookDark: 'Koyu',
+  pdfLookSample: 'Aa',
+  pdfLookSide: 'Yan yana',
+  pdfLookSidePane: 'Başvuru',
+  pdfLookSwap: 'Sayfaları değiştir',
+} as const satisfies Record<keyof typeof zh, string>

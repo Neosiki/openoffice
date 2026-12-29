@@ -1,0 +1,285 @@
+/* A project's settings, in the middle of its tab. Buttons, notices and the head are
+   those of the tab (project.css); these are the sections and their lists. */
+
+.settings-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  border-bottom: 1px solid var(--border);
+  padding-bottom: 8px;
+}
+
+.settings-tab {
+  height: 28px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--text-secondary);
+  font: inherit;
+  cursor: pointer;
+}
+
+.settings-tab:hover {
+  background: var(--bg-hover);
+}
+
+.settings-tab[aria-selected='true'] {
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.settings-pane {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.settings-pane h3 {
+  flex-basis: 100%;
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.settings-pane > h3 {
+  margin-top: 16px;
+}
+
+.settings-pane p {
+  margin: 0;
+}
+
+.settings-lead,
+.settings-hint,
+.settings-length {
+  font-size: 13px;
+  color: var(--text-secondary);
+}
+
+.settings-part {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.settings-part + .settings-part {
+  margin-top: 16px;
+}
+
+.settings-part > .settings-hint {
+  flex-basis: 100%;
+}
+
+.settings-field {
+  display: flex;
+  flex: 1 1 240px;
+  flex-direction: column;
+  gap: 6px;
+  font-weight: 600;
+}
+
+.settings-field ~ .project-button {
+  align-self: flex-end;
+}
+
+.settings-field input,
+.settings-inline-input {
+  box-sizing: border-box;
+  width: 100%;
+  height: 28px;
+  padding: 0 8px;
+  border: 1px solid var(--border-strong);
+  border-radius: 6px;
+  background: var(--surface);
+  color: var(--text-primary);
+  font: inherit;
+  font-weight: 400;
+}
+
+.settings-path {
+  flex: 1 1 240px;
+  min-width: 0;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+
+.settings-trust {
+  display: flex;
+  flex-basis: 100%;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  font-size: 13px;
+}
+
+.settings-trust > .settings-hint {
+  flex-basis: 100%;
+  margin: 0;
+}
+
+.settings-switch {
+  display: flex;
+  flex-basis: 100%;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+}
+
+.settings-switch input {
+  flex: none;
+  margin: 0;
+  accent-color: var(--accent);
+}
+
+.settings-text {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 200px;
+  padding: 8px 12px;
+  border: 1px solid var(--border-strong);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--text-primary);
+  font: inherit;
+  resize: vertical;
+}
+
+.settings-text:focus-visible,
+.settings-field input:focus-visible,
+.settings-inline-input:focus-visible,
+.settings-switch input:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -1px;
+}
+
+.settings-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.settings-list {
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  font-size: 13px;
+  list-style: none;
+}
+
+.settings-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  min-height: 28px;
+  padding: 6px 16px;
+}
+
+.settings-row + .settings-row {
+  border-top: 1px solid var(--border);
+}
+
+.settings-row-main {
+  display: flex;
+  flex: 1 1 200px;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+  padding: 4px 0;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
+.settings-row-name,
+.settings-file-name {
+  flex: 1 1 160px;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.settings-row-main:hover .settings-row-name,
+.settings-file-open:hover {
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+/* a file name in the list opens the file in the app */
+.settings-file-open {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
+.settings-memory-text {
+  flex: 1 1 200px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.settings-file-meta {
+  flex: none;
+  color: var(--text-tertiary);
+  font-variant-numeric: tabular-nums;
+}
+
+.settings-mark {
+  flex: none;
+  padding: 0 8px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  color: var(--text-secondary);
+}
+
+.settings-row-actions {
+  display: flex;
+  flex: none;
+  gap: 4px;
+  margin-inline-start: auto;
+}
+
+.settings-also {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 16px;
+}
+
+.settings-file-text {
+  margin: 0;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  font-size: 13px;
+}
+
+.settings-file-text figcaption {
+  padding: 6px 16px;
+  border-bottom: 1px solid var(--border);
+  color: var(--text-secondary);
+}
+
+.settings-file-text pre {
+  max-height: 240px;
+  margin: 0;
+  padding: 8px 16px;
+  overflow: auto;
+  font: inherit;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}

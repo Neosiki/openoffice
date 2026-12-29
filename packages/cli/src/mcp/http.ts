@@ -6,9 +6,12 @@ import { tmpdir } from 'node:os'
 import { delimiter, join } from 'node:path'
 import { Transform } from 'node:stream'
 import { pipeline } from 'node:stream/promises'
-import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
+import { preserveHeadersForHttp } from '../dom'
+import { NodeStreamableHTTPServerTransport } from '@modelcontextprotocol/node'
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js'
 import { FileStore, MAX_TRANSFER_BYTES, mimeOf, safeName } from './files'
+import { claimsModernHttp, createModernHttp, rejectModernHttp } from './http-modern'
+import { createProtocolServer } from './protocol'
 import { stopBackgroundJobs } from '../pdf-jobs'
 import { createContext, disposeContext, type McpContext } from './run'
 import { createMcpServer, type ServeOptions } from './server'
@@ -16,7 +19,7 @@ import { createMcpServer, type ServeOptions } from './server'
 /**
  * `genoffice mcp --http <port>`: the same tools over Streamable HTTP for clients
  * on other machines. Routes:
- *   POST /mcp            the MCP session (GET for the notification stream, DELETE to end it)
+ *   POST /mcp           stateless on loopback or a legacy session (GET/DELETE for SSE/close)
  *   PUT  /files/<name>   upload a file (also POST /files?name=), reply { url, name, size }
  *   GET  /files/<id>/<name>   download an upload or a tool output
  *   GET  /health
@@ -38,8 +41,7 @@ export interface HttpHandle {
 }
 
 interface Session {
-  transport: StreamableHTTPServerTransport
-  server: McpServer
+  transport: StreamableHTTPServerTransport | NodeStreamableHTTPServerTransport
   ctx: McpContext
 }
 
@@ -66,6 +68,7 @@ export const EXPOSED_WITHOUT_TOKEN =
 
 export async function startHttp(opts: HttpServeOptions): Promise<HttpHandle> {
   const host = bindHost(opts.host)
+  const loopback = LOOPBACK_HOSTS.has(host)
   if (exposedWithoutToken(host, opts.token)) throw new Error(EXPOSED_WITHOUT_TOKEN)
   const files = new FileStore(
     join(tmpdir(), `genoffice-mcp-http-${process.pid}-${randomBytes(4).toString('hex')}`),
@@ -77,6 +80,8 @@ export async function startHttp(opts: HttpServeOptions): Promise<HttpHandle> {
   }
   const sessions = new Map<string, Session>()
   const sockets = new Set<Socket>()
+  const requests = new Set<Promise<void>>()
+  let closing: Promise<void> | undefined
   const log = opts.log
 
   const json = (res: ServerResponse, status: number, body: unknown): void => {
@@ -95,18 +100,35 @@ export async function startHttp(opts: HttpServeOptions): Promise<HttpHandle> {
     return a.length === b.length && timingSafeEqual(a, b)
   }
 
-  const baseUrlOf = (req: IncomingMessage): string => {
+  const baseUrlOf = (getHeader: (name: string) => string | undefined): string => {
     // Security: X-Forwarded-Host/Proto are client-controlled, so a poisoned
     // header would make us hand out download URLs pointing at an attacker host.
     // Ignore them by default; only honor them when the operator explicitly opts
     // in behind a trusted reverse proxy via GENOFFICE_TRUST_PROXY_HEADERS=1.
     const trustProxy = opts.env.GENOFFICE_TRUST_PROXY_HEADERS === '1'
-    const forwardedProto = trustProxy ? header(req.headers['x-forwarded-proto']) : undefined
-    const forwardedHost = trustProxy ? header(req.headers['x-forwarded-host']) : undefined
+    const forwardedProto = trustProxy ? getHeader('x-forwarded-proto') : undefined
+    const forwardedHost = trustProxy ? getHeader('x-forwarded-host') : undefined
     const proto = forwardedProto?.split(',')[0]?.trim() || 'http'
-    const hostHeader = forwardedHost?.split(',')[0]?.trim() || header(req.headers.host)
+    const hostHeader = forwardedHost?.split(',')[0]?.trim() || getHeader('host')
     return `${proto}://${hostHeader ?? `${host}:${handle.port}`}`
   }
+
+  const modern = loopback
+    ? createModernHttp(
+        files,
+        opts,
+        (request) => ({
+          cwd: files.root,
+          scratchDir: files.root,
+          env,
+          log,
+          mode: 'http',
+          files,
+          baseUrl: baseUrlOf((name) => request?.headers.get(name) ?? undefined),
+        }),
+        MAX_JSON_BYTES,
+      )
+    : undefined
 
   const openSession = async (req: IncomingMessage, body: unknown): Promise<Session> => {
     const id = randomUUID()
@@ -117,11 +139,24 @@ export async function startHttp(opts: HttpServeOptions): Promise<HttpHandle> {
       log,
       mode: 'http',
       files,
-      baseUrl: baseUrlOf(req),
+      baseUrl: baseUrlOf((name) => header(req.headers[name])),
     })
-    const server = await createMcpServer(ctx, opts)
-    const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: () => id })
-    const session: Session = { transport, server, ctx }
+    const sessionIdGenerator = () => id
+    const connectSession = async () => {
+      if (loopback) {
+        const transport = new NodeStreamableHTTPServerTransport({ sessionIdGenerator })
+        const server = await createProtocolServer(ctx, opts)
+        return { transport, connect: () => server.connect(transport) }
+      }
+      const transport = new StreamableHTTPServerTransport({ sessionIdGenerator })
+      const server = await createMcpServer(ctx, opts)
+      return { transport, connect: () => server.connect(transport) }
+    }
+    const { transport, connect } = await connectSession().catch((error: unknown) => {
+      disposeContext(ctx)
+      throw error
+    })
+    const session: Session = { transport, ctx }
     transport.onclose = () => {
       if (sessions.delete(id)) {
         disposeContext(ctx)
@@ -143,7 +178,7 @@ export async function startHttp(opts: HttpServeOptions): Promise<HttpHandle> {
     }
     sessions.set(id, session)
     try {
-      await server.connect(transport)
+      await connect()
     } catch (err) {
       sessions.delete(id)
       disposeContext(ctx)
@@ -155,6 +190,24 @@ export async function startHttp(opts: HttpServeOptions): Promise<HttpHandle> {
 
   const handleMcp = async (req: IncomingMessage, res: ServerResponse): Promise<void> => {
     const method = req.method ?? 'GET'
+    let body: unknown
+    if (method === 'POST') {
+      try {
+        body = await readJson(req)
+      } catch (error) {
+        if (!(error instanceof SyntaxError)) throw error
+        if (!claimsModernHttp(req)) {
+          rpcError(res, 400, -32700, 'Parse error')
+          return
+        }
+        // A marked request remains modern even if the JSON cannot be decoded.
+      }
+    }
+    if (claimsModernHttp(req, body)) {
+      if (modern) await modern.request(req, res, body)
+      else rejectModernHttp(req, res, body)
+      return
+    }
     const sessionId = header(req.headers['mcp-session-id'])
     const existing = sessionId ? sessions.get(sessionId) : undefined
     if (method === 'GET' || method === 'DELETE') {
@@ -176,7 +229,6 @@ export async function startHttp(opts: HttpServeOptions): Promise<HttpHandle> {
       res.end()
       return
     }
-    const body = await readJson(req)
     if (sessionId && !existing) {
       rpcError(res, 404, -32001, `Session not found: ${sessionId}`)
       return
@@ -218,21 +270,24 @@ export async function startHttp(opts: HttpServeOptions): Promise<HttpHandle> {
       return
     }
     const stored = files.expose(path)
-    const url = files.urlFor(stored, baseUrlOf(req))
+    const url = files.urlFor(
+      stored,
+      baseUrlOf((name) => header(req.headers[name])),
+    )
     log(`[mcp] upload ${stored.name} (${received} bytes) → ${url}`)
     json(res, 201, { url, name: stored.name, size: received })
   }
 
-  const handleDownload = (req: IncomingMessage, res: ServerResponse, id: string): void => {
-    const stored = files.get(id)
-    if (!stored) {
-      json(res, 404, { error: 'no such file (it may have expired)' })
-      return
-    }
-    // The file can vanish between the get() above and now; a stat failure is a
-    // gone file (404), not a server crash (500).
+  const handleDownload = async (
+    req: IncomingMessage,
+    res: ServerResponse,
+    id: string,
+  ): Promise<void> => {
+    let stored: ReturnType<FileStore['live']>
     let size: number
     try {
+      stored = files.live(id)
+      if (!stored) throw new Error('missing file')
       const st = statSync(stored.path)
       if (!st.isFile()) throw new Error('not a file')
       size = st.size
@@ -251,9 +306,14 @@ export async function startHttp(opts: HttpServeOptions): Promise<HttpHandle> {
       res.end()
       return
     }
-    const stream = createReadStream(stored.path)
-    stream.on('error', () => res.destroy())
-    stream.pipe(res)
+    const release = files.pin(stored.path)
+    try {
+      await pipeline(createReadStream(stored.path), res)
+    } catch {
+      res.destroy()
+    } finally {
+      release()
+    }
   }
 
   const route = async (req: IncomingMessage, res: ServerResponse): Promise<void> => {
@@ -263,7 +323,7 @@ export async function startHttp(opts: HttpServeOptions): Promise<HttpHandle> {
       return
     }
     // no token and a loopback bind: refuse Host headers a rebound DNS name would carry
-    if (!opts.token && LOOPBACK_HOSTS.has(host)) {
+    if (!opts.token && loopback) {
       const hostname = hostnameOf(header(req.headers.host) ?? '')
       if (!LOOPBACK_HOSTS.has(hostname)) {
         json(res, 403, { error: 'host not allowed' })
@@ -302,33 +362,57 @@ export async function startHttp(opts: HttpServeOptions): Promise<HttpHandle> {
   }
 
   const httpServer: Server = createServer((req, res) => {
-    route(req, res).catch((err) => {
+    if (closing) {
+      json(res, 503, { error: 'server is closing' })
+      return
+    }
+    const request = route(req, res).catch((err) => {
       log(`[mcp] ${req.method} ${req.url}: ${String(err)}`)
       if (!res.headersSent) json(res, 500, { error: 'internal error' })
       else res.end()
     })
+    requests.add(request)
+    const done = () => requests.delete(request)
+    void request.then(done, done)
   })
   httpServer.on('connection', (socket: Socket) => {
     sockets.add(socket)
     socket.on('close', () => sockets.delete(socket))
   })
 
+  const releaseHeaders = await preserveHeadersForHttp()
   const handle: HttpHandle = {
     url: '',
     port: opts.port,
-    async close() {
-      // a PDF job started by a tool call ends with the server ('interrupted'); what it stored stays
-      await stopBackgroundJobs()
-      for (const [id, s] of [...sessions]) {
+    close() {
+      closing ??= shutdown(true)
+      return closing
+    },
+  }
+
+  async function shutdown(stopJobs: boolean): Promise<void> {
+    try {
+      const closed = new Promise<void>((resolve) => httpServer.close(() => resolve()))
+      for (const socket of sockets) socket.destroy()
+      await modern?.stop()
+      await closed
+      await Promise.allSettled(requests)
+      // A document tool can start a background job before its request exits.
+      // Let those jobs record their final state before removing their files.
+      if (stopJobs) await stopBackgroundJobs()
+      for (const [id, s] of sessions) {
         sessions.delete(id)
         await s.transport.close().catch(() => undefined)
         disposeContext(s.ctx)
       }
-      const closed = new Promise<void>((resolve) => httpServer.close(() => resolve()))
-      for (const socket of sockets) socket.destroy()
-      await closed
-      files.dispose()
-    },
+      try {
+        modern?.dispose()
+      } finally {
+        files.dispose()
+      }
+    } finally {
+      releaseHeaders()
+    }
   }
 
   await new Promise<void>((resolve, reject) => {
@@ -341,6 +425,10 @@ export async function startHttp(opts: HttpServeOptions): Promise<HttpHandle> {
       handle.url = `http://${shown}:${handle.port}`
       resolve()
     })
+  }).catch(async (error: unknown) => {
+    // A failed bind never accepted work; leave other listeners' jobs running.
+    await shutdown(false)
+    throw error
   })
   log(`[mcp] listening on ${handle.url}/mcp (uploads: PUT ${handle.url}/files/<name>)`)
   return handle
@@ -404,7 +492,7 @@ function readJson(req: IncomingMessage): Promise<unknown> {
       try {
         resolve(JSON.parse(raw))
       } catch {
-        reject(new Error('invalid JSON body'))
+        reject(new SyntaxError('invalid JSON body'))
       }
     })
     req.on('error', reject)

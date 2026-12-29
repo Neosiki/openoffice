@@ -4,13 +4,15 @@
  * header/footer, equations, media, 3D models, and screen recording.
  * Functions take the ActionCtx built fresh per call.
  */
-import type { InsertKind, LinkTargetOp } from '../shared/ipc'
-import type { ActionCtx } from './action-context'
+import type { ActionOp, InsertKind, LinkTargetOp } from '../shared/ipc'
+import type { ActionCtx, ActionDialogState } from './action-context'
+import { focusedElement } from './active-edit'
 import { applySelectionLink, saveEditSelection, selectionLink } from './TextEditOverlay'
 import { FIT_WIDTH } from './app-constants'
 import { fileExt } from '../shared/media-kinds'
 import type { WordArtPreset } from '@genoffice/ui'
 import {
+  chartInsertDefaults,
   chartSampleData,
   iconSvg,
   type ChartPresetDef,
@@ -18,95 +20,103 @@ import {
   type SmartArtDef,
 } from './insert-presets'
 import { t } from './i18n/locale'
-import { isLineDrawKind, type DrawRect } from './draw-shape'
-import {
-  EQUATION_BODY_PR,
-  EQUATION_FONT_FAMILY,
-  EQUATION_FONT_PT,
-  equationInsertFrame,
-  graphicFrameInsertFrame,
-} from './insert-defaults'
-import { defaultShapeStyle } from './default-shape'
+import { actionButtonOf, type ActionButtonDef } from '../shared/action-buttons'
+import { drawnObject, type DrawRect } from './draw-shape'
+import { graphicFrameInsertFrame } from './insert-defaults'
+import { insertedStatusKey, isRealSmartArt } from './smartart-convert'
 import { tableInsertSpec } from './table-insert'
-import { textBoxInsertSpec } from './textbox-insert'
 import { WORDART_FONT_PT, wordArtInsertSpec } from './wordart-insert'
 import { insertSlideZooms } from './zoom-actions'
-
-/**
- * Run fn as one history batch: every edit inside collapses into a single undo
- * step. Mirrors zoom-actions' batched(), for the same reason — a gesture that
- * spans several IPC calls must not cost several ⌘Z presses.
- */
-async function batched<T>(fn: () => Promise<T>): Promise<T> {
-  const opened = await window.slidesApi.beginHistoryBatch()
-  try {
-    return await fn()
-  } finally {
-    if (opened) await window.slidesApi.endHistoryBatch()
-  }
-}
 
 /** Draw-mode commit: insert a gallery shape at the drawn box (PowerPoint click-or-drag sizing). */
 export async function insertShapeAt(
   ctx: ActionCtx,
   kind: InsertKind,
   rect: DrawRect,
-): Promise<void> {
+): Promise<string | null> {
   const { slide, current } = ctx
-  if (!slide) return
-  const isLine = isLineDrawKind(kind)
-  // The batch opens before addElement, not just around the flips: endHistoryBatch
-  // drops every snapshot past its start, so a batch opened after the insert would
-  // collapse only the flips and leave "remove the line" as a second ⌘Z.
-  await batched(async () => {
-    const r = await window.slidesApi.addElement({
-      slideIndex: current,
-      kind,
-      xPx: Math.round(rect.x),
-      yPx: Math.round(rect.y),
-      wPx: Math.round(rect.w),
-      hPx: Math.round(rect.h),
-      fitWidthPx: FIT_WIDTH,
-      ...(isLine ? { stroke: { color: '#000000', widthPt: 1 } } : defaultShapeStyle()),
-    })
-    if (!r) return
-    let updated = r.slide
-    // Connectors render top-left → bottom-right inside their box; leftward/upward drags are restored by mirroring
-    for (const axis of [
-      ...(rect.flipH ? (['h'] as const) : []),
-      ...(rect.flipV ? (['v'] as const) : []),
-    ]) {
-      const f = await window.slidesApi.flipElements({
-        slideIndex: current,
-        sourceIds: [r.sourceId],
-        axis,
+  if (!slide) return null
+  const op = { slideIndex: current, ...drawnObject(kind, rect) }
+  const r = await window.slidesApi.insertObject(op)
+  if (!r) return null
+  ctx.applySlide(current, r.slide)
+  ctx.setSelectedIds([r.sourceId])
+  const button = actionButtonOf(kind)
+  return button ? startActionButton(ctx, r.sourceId, button) : r.sourceId
+}
+
+/** An action button starts with its jump, and Action Settings opens on it, as in PowerPoint. */
+async function startActionButton(
+  ctx: ActionCtx,
+  sourceId: string,
+  { jump }: ActionButtonDef,
+): Promise<string> {
+  const linked = jump
+    ? await window.slidesApi.setActions({
+        slideIndex: ctx.current,
+        sourceId,
+        click: { link: { kind: 'action', action: jump } },
       })
-      if (f) updated = f
-    }
-    ctx.applySlide(current, updated)
-    ctx.setSelectedIds([r.sourceId])
+    : null
+  if (linked) {
+    ctx.applySlide(ctx.current, linked.slide)
+    ctx.setSelectedIds([linked.sourceId])
+  }
+  const id = linked?.sourceId ?? sourceId
+  ctx.setActionDialog({
+    sourceId: id,
+    initial: await window.slidesApi.getActions(ctx.current, id),
   })
+  return id
+}
+
+/** Insert › Action: what a click on the object or the pointer over it does in the show */
+export async function openActionSettings(ctx: ActionCtx): Promise<void> {
+  if (!ctx.slide || ctx.selectedIds.length !== 1) return
+  const sourceId = ctx.selectedIds[0]!
+  const found = ctx.findNodeCtx(sourceId)
+  if (!found) return
+  const { groupId } = found
+  ctx.setActionDialog({
+    sourceId,
+    ...(groupId ? { groupId } : {}),
+    initial: await window.slidesApi.getActions(ctx.current, sourceId, groupId),
+  })
+}
+
+export async function applyActions(
+  ctx: ActionCtx,
+  { sourceId, groupId }: ActionDialogState,
+  op: { click?: ActionOp | null; hover?: ActionOp | null },
+): Promise<void> {
+  ctx.setActionDialog(null)
+  if (op.click === undefined && op.hover === undefined) return
+  const updated = await window.slidesApi.setActions({
+    slideIndex: ctx.current,
+    sourceId,
+    ...(groupId ? { groupId } : {}),
+    ...op,
+  })
+  if (!updated) {
+    ctx.setStatus(t('ribbonStatusActionFailed'))
+    return
+  }
+  ctx.applySlide(ctx.current, updated.slide)
+  // the re-read gave the group a new id too: stay inside it, on the member
+  if (updated.groupId) ctx.setEnteredGroupId(updated.groupId)
+  ctx.setSelectedIds([updated.sourceId])
+  ctx.setStatus(t('ribbonStatusActionSet'))
 }
 
 /** Draw-mode commit for Insert > Text Box: empty one-line box at the gesture, straight into typing. */
 export async function insertTextBoxAt(ctx: ActionCtx, rect: DrawRect): Promise<void> {
-  const { slide, current } = ctx
-  if (!slide) return
-  const spec = textBoxInsertSpec(rect)
-  const r = await window.slidesApi.addElement({
-    slideIndex: current,
-    kind: 'textbox',
-    xPx: spec.x,
-    yPx: spec.y,
-    wPx: spec.w,
-    hPx: spec.h,
-    fitWidthPx: FIT_WIDTH,
-    bodyPr: spec.bodyPr,
-  })
-  if (!r) return
-  ctx.applySlide(current, r.slide)
-  ctx.setSelectedIds([r.sourceId])
-  ctx.setEditing({ sourceId: r.sourceId, discardIfEmpty: true })
+  const sourceId = await insertShapeAt(ctx, 'textbox', rect)
+  if (sourceId) ctx.setEditing({ sourceId, discardIfEmpty: true })
+}
+
+/** "Set as Default Shape", "Line" or "Text Box": new ones on the slides of its master look like it. */
+export async function setAsDefault(ctx: ActionCtx, sourceId: string): Promise<void> {
+  if (await window.slidesApi.setObjectDefault(ctx.current, sourceId)) ctx.setDirty(true)
 }
 
 export async function insertImage(ctx: ActionCtx): Promise<void> {
@@ -120,6 +130,7 @@ export async function insertImage(ctx: ActionCtx): Promise<void> {
   }
   ctx.applySlide(ctx.current, r.slide)
   ctx.setSelectedIds([r.sourceId])
+  ctx.openContextTab('pictureFormat')
 }
 
 export async function insertTable(ctx: ActionCtx, rows: number, cols: number): Promise<void> {
@@ -140,6 +151,7 @@ export async function insertTable(ctx: ActionCtx, rows: number, cols: number): P
   if (r) {
     ctx.applySlide(current, r.slide)
     ctx.setSelectedIds([r.sourceId])
+    ctx.openContextTab('tableDesign')
     ctx.setStatus(t('appStatusTableInserted', { rows, cols }))
   }
 }
@@ -176,6 +188,7 @@ export async function insertIcon(ctx: ActionCtx, def: IconDef, color: string): P
     if (r && !('error' in r)) {
       ctx.applySlide(current, r.slide)
       ctx.setSelectedIds([r.sourceId])
+      ctx.openContextTab('pictureFormat')
       ctx.setStatus(t('appStatusIconInserted', { name: def.name }))
     }
   } catch {
@@ -193,6 +206,7 @@ export async function insertChart(ctx: ActionCtx, kind: ChartPresetDef['kind']):
     kind,
     categories: data.categories,
     series: data.series,
+    ...chartInsertDefaults(kind, data, t('ribbonChartTitle')),
     xPx: frame.x,
     yPx: frame.y,
     wPx: frame.w,
@@ -202,6 +216,7 @@ export async function insertChart(ctx: ActionCtx, kind: ChartPresetDef['kind']):
   if (r) {
     ctx.applySlide(current, r.slide)
     ctx.setSelectedIds([r.sourceId])
+    ctx.openContextTab('chartDesign')
     ctx.setStatus(t('appStatusChartInserted'))
   }
 }
@@ -223,7 +238,8 @@ export async function insertSmartArt(ctx: ActionCtx, def: SmartArtDef): Promise<
   if (r) {
     ctx.applySlide(current, r.slide)
     ctx.setSelectedIds([r.sourceId])
-    ctx.setStatus(t('appStatusSmartArtInserted', { name: def.label }))
+    if (isRealSmartArt(def.layout)) ctx.openContextTab('smartArtDesign')
+    ctx.setStatus(t(insertedStatusKey(def.layout), { name: def.label }))
   }
 }
 
@@ -303,7 +319,7 @@ export async function openLinkDialog(ctx: ActionCtx): Promise<void> {
   if (!ctx.slide) return
   // Editing text: the link applies to the selection (run-level); the keep-edit ribbon
   // button / dialog keep the editor alive, saveEditSelection preserved the range
-  if (document.activeElement instanceof HTMLElement && document.activeElement.isContentEditable) {
+  if (focusedElement()?.isContentEditable) {
     saveEditSelection()
     ctx.setLinkDialog({ sourceId: null, run: true, initial: selectionLink() })
     return
@@ -342,7 +358,11 @@ export async function insertZoom(ctx: ActionCtx, target: number): Promise<void> 
 
 export async function openHeaderFooter(ctx: ActionCtx): Promise<void> {
   if (!ctx.slide) return
-  ctx.setHfDialog(await window.slidesApi.getHeaderFooter(ctx.current))
+  const [slide, pages] = await Promise.all([
+    window.slidesApi.getHeaderFooter(ctx.current),
+    window.slidesApi.getPageHeaderFooter(),
+  ])
+  ctx.setHfDialog({ ...slide, pages })
 }
 
 export async function applyHf(
@@ -366,44 +386,38 @@ export async function applyHf(
  * Equations: approximated as Cambria Math italic text (Unicode math symbols) for pptx compatibility.
  * PowerPoint drops a 1 in square centered on the slide that auto-fits the math and opens it for editing.
  */
-export async function insertEquation(ctx: ActionCtx, text: string): Promise<void> {
-  ctx.setEqDialogOpen(false)
-  const { slide, current } = ctx
-  if (!slide) return
-  const frame = equationInsertFrame(slide)
-  const r = await window.slidesApi.addElement({
-    slideIndex: current,
-    kind: 'textbox',
-    xPx: frame.x,
-    yPx: frame.y,
-    wPx: frame.w,
-    hPx: frame.h,
-    fitWidthPx: FIT_WIDTH,
-    bodyPr: EQUATION_BODY_PR,
-    paragraphs: [
-      {
-        runs: [
-          { text, fontSize: EQUATION_FONT_PT, italic: true, fontFamily: EQUATION_FONT_FAMILY },
-        ],
-      },
-    ],
-  })
-  if (r) {
-    ctx.applySlide(current, r.slide)
-    ctx.setSelectedIds([r.sourceId])
-    ctx.setEditing({ sourceId: r.sourceId })
-    ctx.setStatus(t('appStatusEquationInserted'))
-  }
-}
-
 export async function insertMediaFile(ctx: ActionCtx, kind: 'video' | 'audio'): Promise<void> {
   if (!ctx.slide) return
   const r = await window.slidesApi.insertMedia(ctx.current, kind, FIT_WIDTH)
   if (r) {
     ctx.applySlide(ctx.current, r.slide)
     ctx.setSelectedIds([r.sourceId])
+    ctx.openContextTab('pictureFormat')
     ctx.setStatus(kind === 'video' ? t('appStatusVideoInserted') : t('appStatusAudioInserted'))
   }
+}
+
+/** Insert > Audio > Record Audio */
+export async function insertRecordedAudio(
+  ctx: ActionCtx,
+  name: string,
+  wavBase64: string,
+): Promise<void> {
+  if (!ctx.slide) return
+  const slideIndex = ctx.current
+  const r = await window.slidesApi.addMediaBytes({
+    slideIndex,
+    kind: 'audio',
+    base64: wavBase64,
+    ext: 'wav',
+    fitWidthPx: FIT_WIDTH,
+    name,
+  })
+  if (!r) return
+  ctx.applySlide(slideIndex, r.slide)
+  ctx.setSelectedIds([r.sourceId])
+  ctx.openContextTab('playback')
+  ctx.setStatus(t('appStatusAudioInserted'))
 }
 
 /**
@@ -435,6 +449,7 @@ export async function insertDroppedMedia(
   if (!r) return
   ctx.applySlide(slideIndex, r.slide)
   ctx.setSelectedIds([r.sourceId])
+  ctx.openContextTab('pictureFormat')
   ctx.setStatus(
     r.warning ?? (kind === 'video' ? t('appStatusVideoInserted') : t('appStatusAudioInserted')),
   )
@@ -455,6 +470,7 @@ export async function insertModel3dFile(ctx: ActionCtx): Promise<void> {
   if (r) {
     ctx.applySlide(ctx.current, r.slide)
     ctx.setSelectedIds([r.sourceId])
+    ctx.openContextTab('pictureFormat')
     ctx.setStatus(t('appStatusModel3dInserted'))
   }
 }
@@ -499,6 +515,7 @@ export async function toggleScreenRecord(ctx: ActionCtx): Promise<void> {
       if (r) {
         ctx.applySlide(slideIndex, r.slide)
         ctx.setSelectedIds([r.sourceId])
+        ctx.openContextTab('pictureFormat')
         ctx.setStatus(t('appStatusRecordingInserted'))
       }
     }

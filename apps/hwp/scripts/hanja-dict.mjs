@@ -62,13 +62,32 @@ export function compactHanja(source) {
   return out
 }
 
+/**
+ * The bytes behind an address. A server that has a bad moment is asked again: one 503 from
+ * GitHub would otherwise stop a build that has been at work for minutes.
+ */
+export async function download(url, tries = 5, waitMs = 2_000) {
+  for (; ; tries--, waitMs *= 2) {
+    let why
+    let passes = true
+    try {
+      const response = await fetch(url)
+      if (response.ok) return Buffer.from(await response.arrayBuffer())
+      why = response.status
+      passes = why >= 500 || why === 429
+    } catch (error) {
+      why = error.message
+    }
+    if (!passes || tries <= 1) throw new Error(`${why} from ${url}`)
+    await new Promise((done) => setTimeout(done, waitMs))
+  }
+}
+
 /** Fetches hanja.txt once into the cache and stops the build if it is not the pinned file. */
 export async function fetchHanja(cacheDir) {
   const file = join(cacheDir, HANJA_COMMIT, 'hanja.txt')
   if (!existsSync(file)) {
-    const response = await fetch(HANJA_URL)
-    if (!response.ok) throw new Error(`hanja.txt: ${response.status} from ${HANJA_URL}`)
-    const bytes = Buffer.from(await response.arrayBuffer())
+    const bytes = await download(HANJA_URL)
     mkdirSync(dirname(file), { recursive: true })
     writeFileSync(file, bytes)
   }

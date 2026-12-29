@@ -23,3 +23,20 @@ describe('internetTools setting', () => {
     }
   })
 })
+
+/** Decision 0190: the address question is skipped only when the file says true. */
+describe('skipAddressCheck setting', () => {
+  const base = { provider: 'auto', providers: {} }
+
+  it('keeps an explicit true through reading and saving', () => {
+    expect(normalizeAiSettings({ ...base, skipAddressCheck: true }).skipAddressCheck).toBe(true)
+    expect(sanitizeAiSettings({ ...base, skipAddressCheck: true })?.skipAddressCheck).toBe(true)
+  })
+
+  it('reads anything but true as ask', () => {
+    for (const v of [undefined, false, 'true', 1, null]) {
+      expect(normalizeAiSettings({ ...base, skipAddressCheck: v }).skipAddressCheck).toBeUndefined()
+      expect(sanitizeAiSettings({ ...base, skipAddressCheck: v })?.skipAddressCheck).toBeUndefined()
+    }
+  })
+})

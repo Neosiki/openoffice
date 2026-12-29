@@ -115,7 +115,24 @@ export function Dropdown<K extends string>({
       return next < 0 ? reconcileActiveIndex(options, current, value) : next
     })
   }
+  // As in a native select, typing goes to the option that starts with what is typed
+  const typed = useRef({ text: '', at: 0 })
+  const typeAhead = (key: string) => {
+    const now = Date.now()
+    const text = (now - typed.current.at < 800 ? typed.current.text : '') + key.toLowerCase()
+    typed.current = { text, at: now }
+    const i = options.findIndex((o) => !o.disabled && o.label.toLowerCase().startsWith(text))
+    if (i < 0) return
+    setActive(i)
+    setOpen(true)
+  }
   const onKeyDown = (e: React.KeyboardEvent) => {
+    if (e.key.length === 1 && e.key !== ' ' && !e.ctrlKey && !e.metaKey && !e.altKey) {
+      e.preventDefault()
+      e.stopPropagation()
+      typeAhead(e.key)
+      return
+    }
     if (!open) {
       if (e.key === 'ArrowDown' || e.key === 'ArrowUp' || e.key === 'Enter' || e.key === ' ') {
         e.preventDefault()

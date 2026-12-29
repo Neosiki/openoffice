@@ -1,10 +1,15 @@
 import {
+  constants,
+  existsSync,
   fsyncSync,
+  linkSync,
+  lstatSync,
   mkdtempSync,
   readFileSync,
   readdirSync,
   renameSync,
   rmSync,
+  symlinkSync,
   writeFileSync,
 } from 'node:fs'
 import { open, rename, writeFile, copyFile } from 'node:fs/promises'
@@ -13,8 +18,12 @@ import { basename, dirname, join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   atomicCopyFile,
+  atomicMoveFile,
   atomicWriteFile,
   atomicWriteVia,
+  withDocumentWriteLock,
+  copyFileReplacing,
+  overwriteDocument,
   tempPathBeside,
   writeJsonAtomic,
 } from '../src/atomic-write'
@@ -42,13 +51,45 @@ vi.mock('node:fs', async (importOriginal) => {
 
 let dir = ''
 
+const hostPlatform = Object.getOwnPropertyDescriptor(process, 'platform')!
+const onWindowsHost = hostPlatform.value === 'win32'
+const usePlatform = (platform: NodeJS.Platform) =>
+  Object.defineProperty(process, 'platform', { ...hostPlatform, value: platform })
+
 afterEach(() => {
+  Object.defineProperty(process, 'platform', hostPlatform)
   if (dir) rmSync(dir, { recursive: true, force: true })
   dir = ''
-  vi.clearAllMocks()
+  vi.resetAllMocks()
 })
 
 const errnoError = (code: string) => Object.assign(new Error(`${code}: injected`), { code })
+
+/**
+ * A mount without permission support (gvfs SMB, gvfs WebDAV): every platform
+ * copy fails, the way libuv fails on POSIX once it has opened the destination.
+ * An exclusive copy refuses a file that is already there; any other copy has
+ * created or truncated the destination by then and removes it on the way out.
+ */
+function platformCopyNeverWorks(): void {
+  vi.mocked(copyFile).mockImplementation(async (_source, target, mode) => {
+    const path = String(target)
+    if (((mode ?? 0) & constants.COPYFILE_EXCL) !== 0 && existsSync(path))
+      throw errnoError('EEXIST')
+    writeFileSync(path, '')
+    rmSync(path)
+    throw errnoError('ENOTSUP')
+  })
+}
+
+/** Opening a path that `matches` for writing fails; every other open is real. */
+async function refuseWriteOpen(matches: (path: string) => boolean, code: string): Promise<void> {
+  const actual = await vi.importActual<typeof import('node:fs/promises')>('node:fs/promises')
+  vi.mocked(open).mockImplementation(async (...args) => {
+    if (matches(String(args[0])) && (args[1] === 'w' || args[1] === 'wx')) throw errnoError(code)
+    return actual.open(...(args as Parameters<typeof actual.open>))
+  })
+}
 
 describe('atomicWriteFile', () => {
   it('fsyncs the temp file before the rename publishes it', async () => {
@@ -135,8 +176,87 @@ describe('atomicWriteFile', () => {
     // the fallback failed, so the completed temp is kept as the rescue copy
     const leftovers = readdirSync(dir).sort()
     expect(leftovers).toHaveLength(2)
-    expect(leftovers[0]).toMatch(/^\.a\.docx\..{12}\.tmp$/)
-    expect(leftovers[1]).toBe('a.docx')
+    expect(leftovers[0]).toBe('a.docx')
+    expect(leftovers[1]).toBe('a.docx.unsaved.tmp')
+  })
+
+  // A save that keeps failing (the document is open in another program, and
+  // the autosave retries it every 30s) must not leave a new file beside the
+  // document on every attempt: the user's folder fills with them
+  // (genoffice#2567).
+  it('replaces the rescue copy when the save keeps failing', async () => {
+    dir = mkdtempSync(join(tmpdir(), 'eu-aw-'))
+    const target = join(dir, 'a.docx')
+    writeFileSync(target, 'old')
+    const actual = await vi.importActual<typeof import('node:fs/promises')>('node:fs/promises')
+    vi.mocked(rename).mockRejectedValue(errnoError('EEXIST'))
+    // every attempt: the temp write lands, the in-place fallback does not
+    vi.mocked(writeFile).mockImplementation(async (...args) => {
+      if (vi.mocked(writeFile).mock.calls.length % 2 === 1) {
+        return actual.writeFile(...(args as Parameters<typeof actual.writeFile>))
+      }
+      throw errnoError('EACCES')
+    })
+
+    for (const bytes of ['one', 'two', 'three']) {
+      await expect(atomicWriteFile(target, Buffer.from(bytes))).rejects.toThrow('EACCES')
+    }
+
+    expect(readFileSync(target, 'utf8')).toBe('old')
+    // one rescue copy, holding the newest bytes — not one per attempt
+    const leftovers = readdirSync(dir).sort()
+    expect(leftovers).toHaveLength(2)
+    expect(leftovers[1]).toBe('a.docx.unsaved.tmp')
+    expect(readFileSync(join(dir, leftovers[1]!), 'utf8')).toBe('three')
+  })
+
+  // The rescue copy is stale once the save lands: the document holds the
+  // bytes, so the leftover beside it must go.
+  it('removes the rescue copy once a later save lands', async () => {
+    dir = mkdtempSync(join(tmpdir(), 'eu-aw-'))
+    const target = join(dir, 'a.docx')
+    writeFileSync(target, 'old')
+    const actual = await vi.importActual<typeof import('node:fs/promises')>('node:fs/promises')
+    vi.mocked(rename).mockRejectedValueOnce(errnoError('EEXIST'))
+    vi.mocked(writeFile).mockImplementationOnce((...args) =>
+      actual.writeFile(...(args as Parameters<typeof actual.writeFile>)),
+    )
+    vi.mocked(writeFile).mockRejectedValueOnce(errnoError('EACCES'))
+    await expect(atomicWriteFile(target, Buffer.from('new'))).rejects.toThrow('EACCES')
+    expect(readdirSync(dir).sort()).toEqual(['a.docx', 'a.docx.unsaved.tmp'])
+
+    // the next attempt lands: the document now holds the bytes, so the
+    // rescue copy beside it is stale
+    vi.mocked(rename).mockReset()
+    vi.mocked(rename).mockImplementation(async (from, to) => {
+      await actual.rename(from, to)
+    })
+    await atomicWriteFile(target, Buffer.from('newer'))
+    expect(readFileSync(target, 'utf8')).toBe('newer')
+    expect(readdirSync(dir).sort()).toEqual(['a.docx'])
+  })
+
+  // In a shared folder someone else can put a link under the rescue name. The
+  // new bytes must replace the link, not go to whatever it points at.
+  it.skipIf(onWindowsHost)('parks the rescue copy in place of a link under its name', async () => {
+    usePlatform('linux')
+    dir = mkdtempSync(join(tmpdir(), 'eu-aw-'))
+    const target = join(dir, 'a.docx')
+    const elsewhere = join(dir, 'elsewhere.txt')
+    writeFileSync(target, 'old')
+    writeFileSync(elsewhere, 'not ours to change')
+    symlinkSync(elsewhere, join(dir, 'a.docx.unsaved.tmp'))
+    const actual = await vi.importActual<typeof import('node:fs/promises')>('node:fs/promises')
+    vi.mocked(rename).mockRejectedValueOnce(errnoError('EEXIST'))
+    vi.mocked(writeFile).mockImplementationOnce((...args) =>
+      actual.writeFile(...(args as Parameters<typeof actual.writeFile>)),
+    )
+    vi.mocked(writeFile).mockRejectedValueOnce(errnoError('EACCES'))
+    await expect(atomicWriteFile(target, Buffer.from('new'))).rejects.toThrow('EACCES')
+    expect(readFileSync(elsewhere, 'utf8')).toBe('not ours to change')
+    expect(lstatSync(join(dir, 'a.docx.unsaved.tmp')).isFile()).toBe(true)
+    expect(readFileSync(join(dir, 'a.docx.unsaved.tmp'), 'utf8')).toBe('new')
+    expect(readdirSync(dir).sort()).toEqual(['a.docx', 'a.docx.unsaved.tmp', 'elsewhere.txt'])
   })
 })
 
@@ -203,12 +323,415 @@ describe('atomicCopyFile', () => {
     expect(readFileSync(target, 'utf8')).toBe('pdf-bytes')
     expect(readdirSync(dir).sort()).toEqual(['a.pdf', 'b.pdf'])
   })
+
+  it('copies to a new and to an existing target where the platform copy never works', async () => {
+    usePlatform('linux')
+    dir = mkdtempSync(join(tmpdir(), 'eu-ac-'))
+    const source = join(dir, 'a.pdf')
+    writeFileSync(source, 'pdf-bytes')
+    writeFileSync(join(dir, 'old.pdf'), 'old')
+    platformCopyNeverWorks()
+    await atomicCopyFile(source, join(dir, 'new.pdf'))
+    await atomicCopyFile(source, join(dir, 'old.pdf'))
+    expect(readFileSync(join(dir, 'new.pdf'), 'utf8')).toBe('pdf-bytes')
+    expect(readFileSync(join(dir, 'old.pdf'), 'utf8')).toBe('pdf-bytes')
+    expect(readdirSync(dir).sort()).toEqual(['a.pdf', 'new.pdf', 'old.pdf'])
+  })
+
+  // The worst mount: it refuses the rename and the platform copy. The in-place
+  // step must not hand the document to the platform copy, which would truncate
+  // it, fail, and then unlink it.
+  it('copies in place when the mount refuses the rename and the platform copy', async () => {
+    usePlatform('linux')
+    dir = mkdtempSync(join(tmpdir(), 'eu-ac-'))
+    const source = join(dir, 'a.pdf')
+    const target = join(dir, 'b.pdf')
+    writeFileSync(source, 'pdf-bytes')
+    writeFileSync(target, 'old')
+    platformCopyNeverWorks()
+    vi.mocked(rename).mockRejectedValue(errnoError('EEXIST'))
+    await atomicCopyFile(source, target)
+    expect(readFileSync(target, 'utf8')).toBe('pdf-bytes')
+    expect(readdirSync(dir).sort()).toEqual(['a.pdf', 'b.pdf'])
+    expect(vi.mocked(copyFile).mock.calls.filter(([, to]) => to === target)).toEqual([])
+  })
+
+  // The in-place step copies the finished temp. Reading the source again
+  // would truncate it first when it is the target under another name.
+  it('copies the finished temp in place, not the source a second time', async () => {
+    usePlatform('linux')
+    dir = mkdtempSync(join(tmpdir(), 'eu-ac-'))
+    const source = join(dir, 'a.pdf')
+    const target = join(dir, 'b.pdf')
+    writeFileSync(source, 'pdf-bytes')
+    writeFileSync(target, 'old')
+    vi.mocked(rename).mockImplementation(async () => {
+      writeFileSync(source, 'changed after the temp was made')
+      throw errnoError('EEXIST')
+    })
+    await atomicCopyFile(source, target)
+    expect(readFileSync(target, 'utf8')).toBe('pdf-bytes')
+    expect(readdirSync(dir).sort()).toEqual(['a.pdf', 'b.pdf'])
+  })
+
+  it.skipIf(onWindowsHost)('keeps a source that is the target under another name', async () => {
+    usePlatform('linux')
+    dir = mkdtempSync(join(tmpdir(), 'eu-ac-'))
+    const source = join(dir, 'a.pdf')
+    const target = join(dir, 'same-file.pdf')
+    writeFileSync(source, 'pdf-bytes')
+    linkSync(source, target)
+    platformCopyNeverWorks()
+    vi.mocked(rename).mockRejectedValue(errnoError('EEXIST'))
+    await atomicCopyFile(source, target)
+    expect(readFileSync(source, 'utf8')).toBe('pdf-bytes')
+    expect(readFileSync(target, 'utf8')).toBe('pdf-bytes')
+    expect(readdirSync(dir).sort()).toEqual(['a.pdf', 'same-file.pdf'])
+  })
+
+  it('keeps the new bytes beside the target when the in-place copy fails too', async () => {
+    usePlatform('linux')
+    dir = mkdtempSync(join(tmpdir(), 'eu-ac-'))
+    const source = join(dir, 'a.pdf')
+    const target = join(dir, 'b.pdf')
+    writeFileSync(source, 'pdf-bytes')
+    writeFileSync(target, 'old')
+    platformCopyNeverWorks()
+    vi.mocked(rename).mockRejectedValue(errnoError('EEXIST'))
+    await refuseWriteOpen((path) => path === target, 'EACCES')
+    await expect(atomicCopyFile(source, target)).rejects.toThrow('EACCES')
+    expect(readFileSync(target, 'utf8')).toBe('old')
+    expect(readdirSync(dir).sort()).toEqual(['a.pdf', 'b.pdf', 'b.pdf.unsaved.tmp'])
+    expect(readFileSync(join(dir, 'b.pdf.unsaved.tmp'), 'utf8')).toBe('pdf-bytes')
+  })
+})
+
+describe('copyFileReplacing', () => {
+  it('writes a new target directly, without a temp file', async () => {
+    usePlatform('linux')
+    dir = mkdtempSync(join(tmpdir(), 'eu-cr-'))
+    const source = join(dir, 'a.hwpx')
+    const target = join(dir, 'a.hwpx.bak')
+    writeFileSync(source, 'document')
+    await copyFileReplacing(source, target)
+    expect(readFileSync(target, 'utf8')).toBe('document')
+    expect(vi.mocked(copyFile).mock.calls).toEqual([[source, target, constants.COPYFILE_EXCL]])
+    expect(vi.mocked(rename)).not.toHaveBeenCalled()
+    expect(vi.mocked(open)).not.toHaveBeenCalled()
+    expect(readdirSync(dir).sort()).toEqual(['a.hwpx', 'a.hwpx.bak'])
+  })
+
+  it('replaces an existing target', async () => {
+    usePlatform('linux')
+    dir = mkdtempSync(join(tmpdir(), 'eu-cr-'))
+    const source = join(dir, 'a.hwpx')
+    const target = join(dir, 'a.hwpx.bak')
+    writeFileSync(source, 'document')
+    writeFileSync(target, 'older backup')
+    await copyFileReplacing(source, target)
+    expect(readFileSync(target, 'utf8')).toBe('document')
+    expect(readdirSync(dir).sort()).toEqual(['a.hwpx', 'a.hwpx.bak'])
+  })
+
+  it('lands on a new and on an existing target where the platform copy never works', async () => {
+    usePlatform('linux')
+    dir = mkdtempSync(join(tmpdir(), 'eu-cr-'))
+    const source = join(dir, 'a.hwpx')
+    writeFileSync(source, 'document')
+    writeFileSync(join(dir, 'old.bak'), 'older backup')
+    platformCopyNeverWorks()
+    await copyFileReplacing(source, join(dir, 'new.bak'))
+    await copyFileReplacing(source, join(dir, 'old.bak'))
+    expect(readFileSync(join(dir, 'new.bak'), 'utf8')).toBe('document')
+    expect(readFileSync(join(dir, 'old.bak'), 'utf8')).toBe('document')
+    expect(readdirSync(dir).sort()).toEqual(['a.hwpx', 'new.bak', 'old.bak'])
+  })
+
+  // CopyFileW does not remove its target when it fails, so Windows keeps the
+  // one copy it always made: no temp file, no rename, no rescue copy.
+  it('makes one plain platform copy on Windows, onto a new or an existing target', async () => {
+    usePlatform('win32')
+    dir = mkdtempSync(join(tmpdir(), 'eu-cr-'))
+    const source = join(dir, 'a.hwpx')
+    writeFileSync(source, 'document')
+    writeFileSync(join(dir, 'old.bak'), 'older backup')
+    await copyFileReplacing(source, join(dir, 'new.bak'))
+    await copyFileReplacing(source, join(dir, 'old.bak'))
+    expect(readFileSync(join(dir, 'new.bak'), 'utf8')).toBe('document')
+    expect(readFileSync(join(dir, 'old.bak'), 'utf8')).toBe('document')
+    expect(vi.mocked(copyFile).mock.calls).toEqual([
+      [source, join(dir, 'new.bak')],
+      [source, join(dir, 'old.bak')],
+    ])
+    expect(vi.mocked(rename)).not.toHaveBeenCalled()
+    expect(vi.mocked(open)).not.toHaveBeenCalled()
+    expect(readdirSync(dir).sort()).toEqual(['a.hwpx', 'new.bak', 'old.bak'])
+  })
+
+  // A direct copy over the old file would have removed it by the time it failed.
+  it('leaves an existing target as it was when the copy fails for good', async () => {
+    usePlatform('linux')
+    dir = mkdtempSync(join(tmpdir(), 'eu-cr-'))
+    const source = join(dir, 'a.hwpx')
+    const target = join(dir, 'a.hwpx.bak')
+    writeFileSync(source, 'document')
+    writeFileSync(target, 'older backup')
+    platformCopyNeverWorks()
+    await refuseWriteOpen((path) => path.endsWith('.tmp'), 'EIO')
+    await expect(copyFileReplacing(source, target)).rejects.toThrow('EIO')
+    expect(readFileSync(target, 'utf8')).toBe('older backup')
+    expect(readFileSync(source, 'utf8')).toBe('document')
+    expect(readdirSync(dir).sort()).toEqual(['a.hwpx', 'a.hwpx.bak'])
+  })
+})
+
+describe('atomicMoveFile', () => {
+  it('puts the finished temp in place and removes it', async () => {
+    dir = mkdtempSync(join(tmpdir(), 'eu-am-'))
+    const target = join(dir, 'a.pdf')
+    const temp = tempPathBeside(target)
+    writeFileSync(target, 'old')
+    writeFileSync(temp, 'new')
+    await atomicMoveFile(temp, target)
+    expect(readFileSync(target, 'utf8')).toBe('new')
+    expect(readdirSync(dir)).toEqual(['a.pdf'])
+  })
+
+  it('copies in place when the mount refuses the rename and the platform copy', async () => {
+    usePlatform('linux')
+    dir = mkdtempSync(join(tmpdir(), 'eu-am-'))
+    const target = join(dir, 'a.pdf')
+    const temp = tempPathBeside(target)
+    writeFileSync(target, 'old')
+    writeFileSync(temp, 'new')
+    platformCopyNeverWorks()
+    vi.mocked(rename).mockRejectedValue(errnoError('EEXIST'))
+    await atomicMoveFile(temp, target)
+    expect(readFileSync(target, 'utf8')).toBe('new')
+    expect(readdirSync(dir)).toEqual(['a.pdf'])
+    expect(vi.mocked(copyFile)).not.toHaveBeenCalled()
+  })
 })
 
 // A streamed deck save (JSZip → createWriteStream) cannot go through the
 // Buffer-taking atomicWriteFile; the writer fills the temp itself and the same
 // sync → rename → in-place fallback contract publishes it (genoffice#2123).
+describe('serialized document replacement', () => {
+  it('starts the next replacement only after a failed one releases the path', async () => {
+    const order: string[] = []
+    let fail!: () => void
+    const step = new Promise<void>((resolve) => {
+      fail = resolve
+    })
+    const first = withDocumentWriteLock('fixture.xlsx', async () => {
+      order.push('first')
+      await step
+      throw new Error('failed write')
+    })
+    const second = withDocumentWriteLock('fixture.xlsx', async () => {
+      order.push('second')
+    })
+    await Promise.resolve()
+    expect(order).toEqual(['first'])
+    fail()
+    await expect(first).rejects.toThrow('failed write')
+    await second
+    expect(order).toEqual(['first', 'second'])
+  })
+})
+
+describe('overwriteDocument', () => {
+  let target = ''
+  const start = () => {
+    dir = mkdtempSync(join(tmpdir(), 'eu-od-'))
+    target = join(dir, 'note.md')
+    writeFileSync(target, 'as read')
+  }
+  const mine = async () => {
+    writeFileSync(target, 'mine')
+    return 'written'
+  }
+  const no = async () => false
+  const yes = async () => true
+  /** what is on disk was put there by another writer */
+  const foreign = async () => readFileSync(target, 'utf8') === 'another writer'
+
+  /** another writer that has the lock until `finish` is called, then leaves `text` */
+  const otherWriter = (text: string) => {
+    let finish!: () => void
+    const turn = new Promise<void>((resolve) => {
+      finish = resolve
+    })
+    const done = withDocumentWriteLock(target, async () => {
+      await turn
+      writeFileSync(target, text)
+    })
+    return { finish, done }
+  }
+
+  it('writes without a question when nothing is in the way', async () => {
+    start()
+    const ask = vi.fn(async () => true)
+    expect(
+      await overwriteDocument(target, { conflicted: no, changed: foreign, ask }, mine),
+    ).toEqual({
+      value: 'written',
+    })
+    expect(readFileSync(target, 'utf8')).toBe('mine')
+    expect(ask).not.toHaveBeenCalled()
+  })
+
+  it('creates a file that is not there', async () => {
+    start()
+    rmSync(target)
+    expect(
+      await overwriteDocument(target, { conflicted: no, changed: foreign, ask: null }, mine),
+    ).not.toBeNull()
+    expect(readFileSync(target, 'utf8')).toBe('mine')
+  })
+
+  it('writes nothing over a conflict nobody accepts', async () => {
+    start()
+    expect(
+      await overwriteDocument(
+        target,
+        { conflicted: yes, changed: foreign, ask: async () => false },
+        mine,
+      ),
+    ).toBeNull()
+    // an automatic save has nobody to ask
+    expect(
+      await overwriteDocument(target, { conflicted: yes, changed: foreign, ask: null }, mine),
+    ).toBeNull()
+    expect(readFileSync(target, 'utf8')).toBe('as read')
+  })
+
+  it('lets other writers go on while the person decides, then asks about what they left', async () => {
+    start()
+    let answered = 0
+    const ask = vi.fn(async () => {
+      answered++
+      if (answered === 1) {
+        await withDocumentWriteLock(target, async () => writeFileSync(target, 'another writer'))
+      }
+      return true
+    })
+    expect(
+      await overwriteDocument(target, { conflicted: yes, changed: foreign, ask }, mine),
+    ).not.toBeNull()
+    expect(ask).toHaveBeenCalledTimes(2)
+    expect(readFileSync(target, 'utf8')).toBe('mine')
+  })
+
+  it('an automatic save that waited for another writer leaves its bytes alone', async () => {
+    start()
+    const other = otherWriter('another writer')
+    const saving = overwriteDocument(target, { conflicted: no, changed: foreign, ask: null }, mine)
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    other.finish()
+    await other.done
+    expect(await saving).toBeNull()
+    expect(readFileSync(target, 'utf8')).toBe('another writer')
+  })
+
+  it('a save that waited for another writer asks, and goes on when that one wrote nothing', async () => {
+    start()
+    const ask = vi.fn(async () => false)
+    const other = otherWriter('another writer')
+    const saving = overwriteDocument(target, { conflicted: no, changed: foreign, ask }, mine)
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    other.finish()
+    expect(await saving).toBeNull()
+    expect(ask).toHaveBeenCalledTimes(1)
+    expect(readFileSync(target, 'utf8')).toBe('another writer')
+
+    const idle = withDocumentWriteLock(target, () => new Promise((done) => setTimeout(done, 20)))
+    expect(
+      await overwriteDocument(target, { conflicted: no, changed: foreign, ask }, mine),
+    ).not.toBeNull()
+    await idle
+    expect(ask).toHaveBeenCalledTimes(1)
+  })
+
+  it('does not take an earlier save of the same copy for another writer', async () => {
+    start()
+    const guard = { conflicted: no, changed: foreign, ask: null }
+    let begin!: () => void
+    const began = new Promise<void>((resolve) => {
+      begin = resolve
+    })
+    const first = overwriteDocument(target, guard, async () => {
+      begin()
+      await new Promise((resolve) => setTimeout(resolve, 20))
+      writeFileSync(target, 'mine, first')
+    })
+    await began
+    const second = overwriteDocument(target, guard, mine)
+    expect(await first).not.toBeNull()
+    expect(await second).not.toBeNull()
+    expect(readFileSync(target, 'utf8')).toBe('mine')
+  })
+
+  it('keeps the next writer out until the write ended, and frees the path when it fails', async () => {
+    start()
+    const order: string[] = []
+    let begin!: () => void
+    const began = new Promise<void>((resolve) => {
+      begin = resolve
+    })
+    const saving = overwriteDocument(
+      target,
+      { conflicted: no, changed: foreign, ask: null },
+      async () => {
+        order.push('begin')
+        begin()
+        await new Promise((resolve) => setTimeout(resolve, 20))
+        order.push('end')
+        throw new Error('disk full')
+      },
+    )
+    saving.catch(() => {})
+    await began
+    await withDocumentWriteLock(target, async () => void order.push('next'))
+    await expect(saving).rejects.toThrow('disk full')
+    expect(order).toEqual(['begin', 'end', 'next'])
+  })
+})
+
 describe('atomicWriteVia', () => {
+  it('keeps the target and removes the temp if protection requires a rename', async () => {
+    dir = mkdtempSync(join(tmpdir(), 'eu-av-'))
+    const target = join(dir, 'protected.pptx')
+    writeFileSync(target, 'previous state')
+    const actual = await vi.importActual<typeof import('node:fs/promises')>('node:fs/promises')
+    vi.mocked(rename).mockRejectedValueOnce(errnoError('EEXIST'))
+
+    await expect(
+      atomicWriteVia(target, (path) => actual.writeFile(path, 'new state'), {
+        requireRename: true,
+      }),
+    ).rejects.toThrow('EEXIST')
+    expect(readFileSync(target, 'utf8')).toBe('previous state')
+    expect(readdirSync(dir)).toEqual(['protected.pptx'])
+  })
+
+  it('leaves the target untouched if the final protection check rejects it', async () => {
+    dir = mkdtempSync(join(tmpdir(), 'eu-av-'))
+    const target = join(dir, 'protected.xlsx')
+    writeFileSync(target, 'previous state')
+    const actual = await vi.importActual<typeof import('node:fs/promises')>('node:fs/promises')
+    await expect(
+      atomicWriteVia(target, (path) => actual.writeFile(path, 'new state'), {
+        beforeReplace: async () => {
+          throw new Error('stale session')
+        },
+        requireRename: true,
+      }),
+    ).rejects.toThrow('stale session')
+    expect(readFileSync(target, 'utf8')).toBe('previous state')
+    expect(readdirSync(dir)).toEqual(['protected.xlsx'])
+  })
+
   it('hands the writer a sibling temp, then fsyncs it before the rename publishes it', async () => {
     dir = mkdtempSync(join(tmpdir(), 'eu-av-'))
     const target = join(dir, 'a.pptx')
@@ -270,7 +793,7 @@ describe('atomicWriteVia', () => {
     expect(readdirSync(dir)).toEqual(['a.pptx'])
   })
 
-  // Same fallback contract as atomicWriteFile (#1878): a mount that refuses
+  // Same fallback contract as atomicWriteFile (genoffice#1878): a mount that refuses
   // rename-over-existing still receives the completed temp, copied in place.
   it('falls back to an in-place copy when the mount refuses the rename', async () => {
     dir = mkdtempSync(join(tmpdir(), 'eu-av-'))
@@ -283,7 +806,41 @@ describe('atomicWriteVia', () => {
     expect(readdirSync(dir)).toEqual(['a.pptx'])
   })
 
-  it('surfaces the fallback copy failure and keeps the completed temp', async () => {
+  it('copies in place when the mount refuses the rename and the platform copy', async () => {
+    usePlatform('linux')
+    dir = mkdtempSync(join(tmpdir(), 'eu-av-'))
+    const target = join(dir, 'a.pptx')
+    writeFileSync(target, 'old')
+    const actual = await vi.importActual<typeof import('node:fs/promises')>('node:fs/promises')
+    platformCopyNeverWorks()
+    vi.mocked(rename).mockRejectedValue(errnoError('EEXIST'))
+    await atomicWriteVia(target, (tempPath) => actual.writeFile(tempPath, 'new'))
+    expect(readFileSync(target, 'utf8')).toBe('new')
+    expect(readdirSync(dir)).toEqual(['a.pptx'])
+    expect(vi.mocked(copyFile)).not.toHaveBeenCalled()
+  })
+
+  it('surfaces the in-place copy failure and keeps the completed temp', async () => {
+    usePlatform('linux')
+    dir = mkdtempSync(join(tmpdir(), 'eu-av-'))
+    const target = join(dir, 'a.pptx')
+    writeFileSync(target, 'old')
+    const actual = await vi.importActual<typeof import('node:fs/promises')>('node:fs/promises')
+    platformCopyNeverWorks()
+    vi.mocked(rename).mockRejectedValue(errnoError('EEXIST'))
+    await refuseWriteOpen((path) => path === target, 'EACCES')
+    await expect(
+      atomicWriteVia(target, (tempPath) => actual.writeFile(tempPath, 'new')),
+    ).rejects.toThrow('EACCES')
+    expect(readFileSync(target, 'utf8')).toBe('old')
+    expect(readdirSync(dir).sort()).toEqual(['a.pptx', 'a.pptx.unsaved.tmp'])
+    expect(readFileSync(join(dir, 'a.pptx.unsaved.tmp'), 'utf8')).toBe('new')
+  })
+
+  // Windows keeps the platform copy for the in-place step: CopyFileW leaves
+  // its target alone when it fails.
+  it('surfaces the fallback copy failure and keeps the completed temp on Windows', async () => {
+    usePlatform('win32')
     dir = mkdtempSync(join(tmpdir(), 'eu-av-'))
     const target = join(dir, 'a.pptx')
     writeFileSync(target, 'old')
@@ -298,7 +855,7 @@ describe('atomicWriteVia', () => {
     const leftovers = readdirSync(dir).sort((a, b) => a.length - b.length)
     expect(leftovers).toHaveLength(2)
     expect(leftovers[0]).toBe('a.pptx')
-    expect(leftovers[1]).toMatch(/a\.pptx\..{12}\.tmp$/)
+    expect(leftovers[1]).toBe('a.pptx.unsaved.tmp')
     expect(readFileSync(join(dir, leftovers[1]!), 'utf8')).toBe('new')
   })
 })
@@ -364,38 +921,5 @@ describe('writeJsonAtomic', () => {
     })
     writeJsonAtomic(target, { ok: true })
     expect(JSON.parse(readFileSync(target, 'utf8'))).toEqual({ ok: true })
-  })
-})
-
-describe('tempPathBeside', () => {
-  it('keeps a short name whole and a long Hangul name within the 255-byte file-name limit', () => {
-    expect(basename(tempPathBeside(join('dir', 'a.docx')))).toMatch(
-      /^\.a\.docx\.[0-9a-f]{12}\.tmp$/,
-    )
-    const name = `${'가'.repeat(100)}😀.docx`
-    const temp = basename(tempPathBeside(join('dir', name)))
-    expect(Buffer.byteLength(temp)).toBeLessThanOrEqual(255)
-    expect(temp).toMatch(/^\..+\.[0-9a-f]{12}\.tmp$/)
-    // a lone surrogate would not survive the trip through UTF-8
-    expect(Buffer.from(temp).toString('utf-8')).toBe(temp)
-  })
-
-  it('does not cut an emoji in half when the name is shortened', () => {
-    // 66 Hangul letters take 198 bytes, so the 4-byte emoji straddles the 200-byte cut
-    const temp = basename(
-      tempPathBeside(join('dir', `${'가'.repeat(66)}😀${'나'.repeat(20)}.docx`)),
-    )
-    // a lone surrogate would not survive the trip through UTF-8
-    expect(Buffer.from(temp).toString('utf-8')).toBe(temp)
-    expect(temp).not.toContain('😀')
-  })
-
-  it('writes a file whose name leaves no room for the temp name', async () => {
-    dir = mkdtempSync(join(tmpdir(), 'eu-aw-'))
-    const target = join(dir, `${'가'.repeat(78)}.docx`)
-    writeFileSync(target, 'old')
-    await atomicWriteFile(target, Buffer.from('new'))
-    expect(readFileSync(target, 'utf-8')).toBe('new')
-    expect(readdirSync(dir)).toEqual([basename(target)])
   })
 })

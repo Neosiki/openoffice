@@ -2,6 +2,8 @@
 
 Sheets is de spreadsheet-editor; de berekeningen draaien in een apart proces met een engine in Rust (een crash daar brengt de app nooit naar beneden). Het opent en bewaart .xlsx-bestanden; .csv en .tsv openen als tabel.
 
+**Controleren → Wachtwoord om te openen** (`.xlsx`, `.xlsm`). Wijzigingen worden toegepast bij het opslaan. Eerder opgeslagen kopieën behouden hun wachtwoord.
+
 ## De interface
 
 - **Lint**: acht tabs, die hieronder één voor één worden behandeld.

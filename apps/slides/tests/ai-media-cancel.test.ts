@@ -36,6 +36,7 @@ vi.mock('../src/main/shaped-metrics', () => ({
   complexScriptOf: () => null,
   initShapedMetrics: () => {},
   gtMeasure: (t: string) => ({ width: t.length * 8 }),
+  gtVersion: () => 0,
   shapedFamily: () => null,
   shapedMeasure: () => ({ width: 0 }),
 }))
@@ -139,5 +140,33 @@ describe.each(CALLS)('$channel, cancelling', ({ channel, tool, op, done }) => {
     other.answer(done)
     expect(await other.result).toEqual(done)
     await stopped.result
+  })
+})
+
+describe('ai:generate-image, model', () => {
+  it('hands a model the user named to the tool unchanged', async () => {
+    generateImageTool.mockResolvedValue({ url: 'file:///fake/out.png' })
+    await handlers.get('ai:generate-image')!(
+      { sender: new FakeContents() },
+      { prompt: 'a red kite', model: 'gpt-image-2' },
+    )
+    expect(generateImageTool.mock.calls.at(-1)![1]).toMatchObject({
+      prompt: 'a red kite',
+      model: 'gpt-image-2',
+    })
+  })
+
+  it("trims a named model, leaves a blank one out, and answers with the tool's note", async () => {
+    generateImageTool.mockResolvedValue({ url: 'file:///fake/out.png', note: 'Codex picks' })
+    const generate = handlers.get('ai:generate-image')!
+    const sender = new FakeContents()
+    const result = await generate({ sender }, { prompt: 'a red kite', model: ' gpt-image-2 ' })
+    expect(generateImageTool.mock.calls.at(-1)![1]).toMatchObject({ model: 'gpt-image-2' })
+    expect(result).toEqual({ url: 'file:///fake/out.png', note: 'Codex picks' })
+    // a non-string or blank model from the renderer is not a model name
+    await generate({ sender }, { prompt: 'a red kite', model: 42 })
+    expect(generateImageTool.mock.calls.at(-1)![1]).not.toHaveProperty('model')
+    await generate({ sender }, { prompt: 'a red kite', model: '   ' })
+    expect(generateImageTool.mock.calls.at(-1)![1]).not.toHaveProperty('model')
   })
 })

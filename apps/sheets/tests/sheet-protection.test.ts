@@ -90,6 +90,26 @@ describe('locked cell detection', () => {
     ).toBe(true)
   })
 
+  it('types into a merged cell by the lock of its first cell, as Excel does', () => {
+    const merge = { startRow: 0, endRow: 3, startColumn: 1, endColumn: 1 }
+    const mergeAt = (row: number, column: number) =>
+      column === 1 && row <= merge.endRow ? merge : null
+    // B1 is unlocked; B2:B4 under the merge are not.
+    expect(rangesTouchLockedCell([merge], lookup())).toBe(true)
+    expect(rangesTouchLockedCell([merge], { ...lookup(), mergeAt })).toBe(false)
+    // A covered cell on its own, and a locked cell next to the merge, still block.
+    expect(rangesTouchLockedCell([cell(1, 1)], { ...lookup(), mergeAt })).toBe(true)
+    expect(rangesTouchLockedCell([{ ...merge, startColumn: 0 }], { ...lookup(), mergeAt })).toBe(
+      true,
+    )
+    // The first cell locked: the unlocked cells under the merge do not open it.
+    const below = {
+      ...lookup(),
+      getCell: (row: number) => (row > 0 ? { custom: { [CELL_LOCKED_KEY]: false } } : null),
+    }
+    expect(rangesTouchLockedCell([merge], { ...below, mergeAt })).toBe(true)
+  })
+
   it('keeps allow-edit ranges editable and clips whole-column selections', () => {
     expect(rangesTouchLockedCell([cell(5, 3)], lookup(true, ['D6:D10 F1']))).toBe(false)
     expect(rangesTouchLockedCell([cell(5, 3)], lookup(true, ['$D$6:$D$10']))).toBe(false)

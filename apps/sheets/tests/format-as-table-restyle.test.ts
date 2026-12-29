@@ -51,7 +51,13 @@ function harness(fileTable = false, named = true) {
       return true
     }),
   }
+  const services = {
+    __tempBatchingUndoRedo: () => ({ dispose: () => undefined }),
+    pushUndoRedo: vi.fn(),
+    registerCommand: () => ({ dispose: () => undefined }),
+  }
   const workbook = {
+    getId: () => 'unit',
     getActiveSheet: () => worksheet,
     getSheetBySheetId: () => worksheet,
     getActiveRange: () => ({
@@ -90,7 +96,10 @@ function harness(fileTable = false, named = true) {
   } as unknown as LazyWorkbookState
   const refs = {
     univerRef: {
-      current: { univerAPI: { getActiveWorkbook: () => workbook } } as unknown as UniverRuntime,
+      current: {
+        univer: { __getInjector: () => ({ get: () => services }) },
+        univerAPI: { getActiveWorkbook: () => workbook },
+      } as unknown as UniverRuntime,
     },
     lazyWorkbookRef: { current: state },
   }

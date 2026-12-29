@@ -74,11 +74,14 @@ export interface AnnotItem {
   seq: number
   /** annotation color (document data); null when it has none */
   color: Rgb | null
-  /** text under a markup, a note's first two lines, a card's passage; '' for other kinds */
+  /**
+   * text under a markup, a note's or text box's first two lines, a card's passage;
+   * '' for other kinds
+   */
   text: string
   /** a card's first answer line */
   detail?: string
-  /** a note's whole text and its replies' texts (export) */
+  /** a note's or text box's whole text, and a note's replies' texts (export) */
   memo?: string
   replyTexts?: readonly string[]
   /** a card's whole answer (export) */
@@ -108,6 +111,8 @@ export interface SavedMarkupRecord {
   createdMs: number | null
   /** the text under the quads */
   text: string
+  /** isLockedAnnot (shared/saved-annots.ts) */
+  locked?: true
 }
 
 export interface OtherAnnotRecord {
@@ -118,6 +123,10 @@ export interface OtherAnnotRecord {
   rect: Rect
   color: Rgb | null
   createdMs: number | null
+  /** a text box's (FreeText) /Contents; absent for the other kinds */
+  contents?: string
+  /** isLockedAnnot (shared/saved-annots.ts) */
+  locked?: true
 }
 
 export interface PageAnnotScan {
@@ -332,7 +341,9 @@ export function buildAnnotItems(o: AnnotBuildInput): AnnotItem[] {
       page: a.pageIndex,
       rect: a.rect,
       color: a.color,
-      text: '',
+      // a text box (FreeText) shows its text like a note does
+      text: a.contents ? firstLines(a.contents, 2) : '',
+      ...(a.contents ? { memo: a.contents } : {}),
       createdMs: a.createdMs,
       target: { type: 'location' },
     })

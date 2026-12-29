@@ -56,6 +56,10 @@ const FAILURE_KEYS: Record<Exclude<FreeAiConnectFailure, 'cancelled'>, StringKey
   network: 'freeFailedNetwork',
 }
 
+export function freeAiFailureMessage(reason: FreeAiConnectFailure): StringKey | undefined {
+  return reason === 'cancelled' ? undefined : FAILURE_KEYS[reason]
+}
+
 const DESCRIPTION_KEYS: Record<FreeAiProviderId, StringKey> = {
   openrouter: 'freeOpenRouterDesc',
   gemini: 'freeGeminiDesc',
@@ -105,10 +109,7 @@ export function freeAiCardView(
     }
   }
   // a cancelled attempt leaves the card as it was before the press
-  const failed =
-    attempt.phase === 'failed' && attempt.reason !== 'cancelled'
-      ? FAILURE_KEYS[attempt.reason]
-      : undefined
+  const failed = attempt.phase === 'failed' ? freeAiFailureMessage(attempt.reason) : undefined
   return {
     provider,
     state: 'idle',

@@ -40,6 +40,7 @@ export const hi = {
   cvOpenFolder: 'फ़ोल्डर खोलें',
   cvClose: 'बंद करें',
   cvWarnPageAsImage: 'पाठ न पढ़ पाने के कारण चित्र के रूप में रखे गए पृष्ठ: {pages}',
+  cvWarnPageLost: 'PDF फ़ाइल में मौजूद न होने के कारण शामिल न किए गए पृष्ठ: {pages}',
   cvWarnScannedHint: 'स्कैन किए गए पृष्ठों को पहले AI से पढ़वाने पर वे पाठ बन सकते हैं।',
   cvWarnAllPagesAsImages:
     'सभी पृष्ठ चित्र के रूप में रखे गए। पृष्ठों को पहले AI से पढ़वाने पर वे पाठ बन सकते हैं।',
@@ -64,6 +65,9 @@ export const hi = {
   cvErrFailed: 'रूपांतरण नहीं हो सका।',
   cvPageImageAlt: 'पृष्ठ {page}',
   imgExportWholePages: 'पूरे पृष्ठ',
+  imgExportCurrentPage: 'केवल वर्तमान पृष्ठ',
+  imgExportCurrentPageTip: 'देखे जा रहे पृष्ठ को एक PNG फ़ाइल के रूप में निर्यात करें',
+  imgExportCurrentPageJpgTip: 'देखे जा रहे पृष्ठ को एक JPG फ़ाइल के रूप में निर्यात करें',
   imgExportEmbedded: 'केवल पृष्ठों के अंदर के चित्र',
   imgExportEmbeddedTip:
     'पृष्ठों में रखे चित्रों को उनके मूल रिज़ॉल्यूशन में PNG फ़ाइलों के रूप में सहेजें',

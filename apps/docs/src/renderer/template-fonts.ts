@@ -30,6 +30,14 @@ export const TEMPLATE_LINE_FACTORS: Readonly<Record<string, number>> = {
   'Space Grotesk': 1.276,
   'Playfair Display': 1.333,
   'Archivo Black': 1.088,
+  'Pretendard SemiBold': 1.5514,
+  'Pretendard Medium': 1.5514,
+  'Pretendard Light': 1.5514,
+  Archivo: 1.088,
+  'IBM Plex Mono': 1.3,
+  'Geist Mono': 1.3,
+  'Source Serif 4': 1.371,
+  Poppins: 1.5,
 }
 
 type FontFaceCtor = new (

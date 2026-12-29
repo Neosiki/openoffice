@@ -8,6 +8,7 @@
  * are classified by name and code rather than by class, so this module does
  * not load the PDF packages.
  */
+import type { PageResult } from '../../../../../packages/pdf2docx/src/pipeline'
 import type { DocumentTree, InlineRun } from '../../../../../packages/pdf-structure/src/tree/types'
 import type { PageFingerprint } from '../../../../../packages/pdf-structure/src/tree/extract'
 import type { MarkdownWarning } from '../../../../../packages/pdf-structure/src/markdown/write'
@@ -18,6 +19,11 @@ import type {
   PdfStructureFailure,
   PdfStructuredTextPage,
 } from '../../../../pdf/src/shared/ipc'
+import type {
+  PiiCandidate,
+  PiiEraseOptions,
+  PiiFindOptions,
+} from '../../../../pdf/src/main/pii-mask'
 
 /** the document a job reads */
 export interface JobSource {
@@ -64,10 +70,24 @@ export type StructureJob =
   | { op: 'fingerprints'; source: JobSource }
   /** the PDF tools window's blank-page candidates (apps/pdf/src/main/blank-pages.ts) */
   | { op: 'blankPages'; source: JobSource }
+  /** the PDF tools window's personal-information candidates (apps/pdf/src/main/pii-mask.ts) */
+  | { op: 'piiFind'; source: JobSource; options: PiiFindOptions }
+  /** erase the rows the person picked; the markers stay in the main process (same file) */
+  | { op: 'piiErase'; source: JobSource; picked: PiiCandidate[]; options: PiiEraseOptions }
   /** the PDF tools window's add password, remove password and repair (apps/pdf/src/main/qpdf.ts, repair.ts) */
   | { op: 'encrypt'; source: JobSource; userPassword: string; ownerPassword?: string }
   | { op: 'decrypt'; source: JobSource; password: string }
   | { op: 'repair'; source: JobSource }
+  | { op: 'optimize'; source: JobSource; linearize: boolean; stripMetadata: boolean }
+  | { op: 'ocrPdf'; source: JobSource; reocrExisting: boolean }
+  | { op: 'renderThumbs'; source: JobSource; startPage: number; endPage: number; longSide: number }
+  | { op: 'renderPages'; source: JobSource; pages: number[]; dpi: 150 | 200 | 300 }
+  | {
+      op: 'convertDoc'
+      source: JobSource
+      format: 'docx' | 'xlsx' | 'pptx' | 'hwpx'
+      outPath: string
+    }
   | { op: 'writeBack'; source: JobSource; tree?: DocumentTree; outPath: string; payload: unknown }
 
 export type StructureOp = StructureJob['op']
@@ -84,6 +104,8 @@ export interface ProcessSetup {
   hbSubsetWasmPath?: string
   /** qpdf wasm on disk (wasm-path.ts qpdfWasmPath); adding and removing a password needs it */
   qpdfWasmPath?: string
+  /** rhwp wasm on disk (@genoffice/file-parse rhwpWasmPath); PDF -> HWPX conversion needs it */
+  rhwpWasmPath?: string
 }
 
 export interface RunMessage {
@@ -130,6 +152,8 @@ export interface MarkdownJobValue {
 export interface EpubJobValue {
   docHash: string
   outPath: string
+  /** pages kept as pictures, or missing from the PDF */
+  warnings: MarkdownWarning[]
   /** as MarkdownJobValue.translation */
   translation?: TranslationReport
 }
@@ -152,6 +176,48 @@ export interface WriteBackJobValue {
   report: unknown
 }
 
+export interface OptimizeJobValue {
+  bytes: Uint8Array
+}
+
+export interface OcrPdfJobValue {
+  bytes: Uint8Array
+  ocredPages: number
+  skippedPages: number
+}
+
+export interface RenderThumbsJobValue {
+  pageCount: number
+  thumbs: {
+    page: number
+    widthPt: number
+    heightPt: number
+    /** 0, 90, 180 or 270: the turned size above already includes it */
+    rotation: number
+    width: number
+    height: number
+    bgra: Uint8Array
+  }[]
+}
+
+export interface RenderPagesJobValue {
+  pageCount: number
+  pages: {
+    page: number
+    width: number
+    height: number
+    bgra: Uint8Array
+  }[]
+}
+
+export interface ConvertDocJobValue {
+  outPath: string
+  pages: number
+  warnings: string[]
+  pageResults: PageResult[]
+  scannedDocument: boolean
+}
+
 // ── validation ──
 
 const ERROR_CODES: ReadonlySet<string> = new Set<PdfStructureErrorCode>([
@@ -168,6 +234,7 @@ const ERROR_CODES: ReadonlySet<string> = new Set<PdfStructureErrorCode>([
   'not-available',
   'process-exited',
   'store-write-failed',
+  'protection-not-kept',
   'failed',
 ])
 
@@ -210,9 +277,16 @@ const OPS: ReadonlySet<string> = new Set<StructureOp>([
   'fingerprints',
   'writeBack',
   'blankPages',
+  'piiFind',
+  'piiErase',
   'encrypt',
   'decrypt',
   'repair',
+  'optimize',
+  'ocrPdf',
+  'renderThumbs',
+  'renderPages',
+  'convertDoc',
 ])
 
 /** the child's view of the parent's message; null when it is not a run message */
@@ -226,6 +300,7 @@ export function parseRunMessage(raw: unknown): RunMessage | null {
   if (setup.hbSubsetWasmPath !== undefined && typeof setup.hbSubsetWasmPath !== 'string')
     return null
   if (setup.qpdfWasmPath !== undefined && typeof setup.qpdfWasmPath !== 'string') return null
+  if (setup.rhwpWasmPath !== undefined && typeof setup.rhwpWasmPath !== 'string') return null
   if (!isRecord(job) || typeof job.op !== 'string' || !OPS.has(job.op)) return null
   if (!isRecord(job.source) || typeof job.source.pdfPath !== 'string') return null
   return raw as unknown as RunMessage
@@ -254,7 +329,11 @@ export function errorMessageOf(err: unknown): Extract<ChildMessage, { type: 'err
   }
   if (name === 'AssetConflictError') return { type: 'error', error: 'asset-conflict', message }
   if (name === 'NotAvailableError') return { type: 'error', error: 'not-available', message }
-  // a translated PDF cannot be written into an encrypted source
+  // a translated PDF that could not carry the source's password and restrictions is not written
+  if (name === 'ProtectionNotKeptError') {
+    return { type: 'error', error: 'protection-not-kept', message }
+  }
+  // the writer itself takes plain bytes only
   if (name === 'WritebackEncryptedError') return { type: 'error', error: 'unsupported', message }
   if (name === 'AbortError') return { type: 'error', error: 'cancelled', message }
   return { type: 'error', error: 'failed', message }

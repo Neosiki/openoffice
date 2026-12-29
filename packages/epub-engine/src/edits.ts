@@ -31,6 +31,8 @@ export type BlockEdit =
   | { op: 'replace'; blockId: string; text: string; dropRuby?: boolean }
   /** Insert a new block of the same tag and attributes (minus id) after this one. */
   | { op: 'insert_after'; blockId: string; text: string }
+  /** A picture of its own after this block, in a `figure` (EPUB 3) or a `div` (EPUB 2). */
+  | { op: 'insert_picture'; blockId: string; src: string; alt: string; tag: 'figure' | 'div' }
   /** Delete the block; an id it had survives as an empty span in a flowing sibling. */
   | { op: 'delete'; blockId: string }
   /** Enter: split the block at a plain-text offset. */
@@ -293,6 +295,38 @@ function insertAfter(map: OpenChapter, block: ChapterBlock, text: string): EditR
   return { ok: true, replacements: [{ start: el.end, end: el.end, text: markup }] }
 }
 
+const escapeAttribute = (text: string): string =>
+  text
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    // eslint-disable-next-line no-control-regex -- characters XML 1.0 does not allow
+    .replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\ufffe\uffff]/g, '')
+
+function insertPicture(
+  map: OpenChapter,
+  block: ChapterBlock,
+  edit: Extract<BlockEdit, { op: 'insert_picture' }>,
+): EditReplacements {
+  // a list takes only list items, so a picture cannot stand between two of them
+  if (!block.flowing || block.kind === 'li') {
+    return refuse('not-flowing', `cannot insert a picture after a ${block.kind}`)
+  }
+  const { source } = map
+  const el = block.element
+  const ws = source.slice(leadingWhitespace(source, el.start), el.start)
+  // the namespace prefix the chapter writes its elements with, if any
+  const prefix = el.name.slice(0, el.name.length - el.local.length)
+  const tag = prefix + edit.tag
+  // a book without a rule for pictures would let a wide one run off a small screen
+  const img = `<${prefix}img src="${escapeAttribute(edit.src)}" alt="${escapeAttribute(edit.alt)}" style="max-width: 100%"/>`
+  return {
+    ok: true,
+    replacements: [{ start: el.end, end: el.end, text: `${ws}<${tag}>${img}</${tag}>` }],
+  }
+}
+
 function nearestFlowingSibling(
   map: OpenChapter,
   block: ChapterBlock,
@@ -385,6 +419,8 @@ export function blockEditReplacements(map: OpenChapter, edit: BlockEdit): EditRe
       return replaceText(map, block, edit.text, edit.dropRuby === true)
     case 'insert_after':
       return insertAfter(map, block, edit.text)
+    case 'insert_picture':
+      return insertPicture(map, block, edit)
     case 'delete':
       return deleteBlock(map, block)
     case 'split':

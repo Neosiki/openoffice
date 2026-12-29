@@ -1,4 +1,4 @@
-import { createContext, useContext, useMemo, useState } from 'react'
+import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react'
 import type { ReactNode } from 'react'
 import { createI18n, htmlDir, htmlLang, productName, type Lang, type Params } from '@genoffice/i18n'
 import { strings } from './strings'
@@ -17,6 +17,14 @@ const LocaleContext = createContext<LocaleValue>({ lang: 'zh', setLang: () => {}
 
 export function LocaleProvider({ initial, children }: { initial: Lang; children: ReactNode }) {
   const [lang, setLangState] = useState<Lang>(initial)
+  const show = useCallback((next: Lang) => {
+    setLangState(next)
+    document.documentElement.lang = htmlLang(next)
+    document.documentElement.dir = htmlDir(next)
+    document.title = productName(next)
+  }, [])
+  // switched in another window of the app: home's settings, while a project's tab is open
+  useEffect(() => window.aiOffice?.onLanguageChanged?.(show), [show])
   const value = useMemo<LocaleValue>(
     () => ({
       lang,
@@ -24,17 +32,12 @@ export function LocaleProvider({ initial, children }: { initial: Lang; children:
         // the main process rejects when app-settings.json is unwritable; a language
         // committed here first would survive only until the next launch
         window.aiOffice.setLanguage(next).then(
-          () => {
-            setLangState(next)
-            document.documentElement.lang = htmlLang(next)
-            document.documentElement.dir = htmlDir(next)
-            document.title = productName(next)
-          },
+          () => show(next),
           (err: unknown) => console.warn('language not saved', err),
         )
       },
     }),
-    [lang],
+    [lang, show],
   )
   return <LocaleContext.Provider value={value}>{children}</LocaleContext.Provider>
 }
@@ -70,6 +73,7 @@ const DATE_LOCALES: Record<Lang, string> = {
   hi: 'hi-IN',
   'zh-TW': 'zh-TW',
   vi: 'vi-VN',
+  tr: 'tr-TR',
 }
 
 export function useI18n(): I18n {

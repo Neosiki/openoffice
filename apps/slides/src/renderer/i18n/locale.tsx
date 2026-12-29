@@ -11,6 +11,9 @@ export type TFunc = (key: StringKey, params?: Params) => string
 // mirror for non-React modules (insert-presets, konva-adapter, AI tools …);
 // set before first render and on every language switch
 let moduleLang: Lang = 'zh'
+/** a text in a language other than the one of the app */
+export const tIn = (lang: Lang, key: StringKey, params?: Params): string =>
+  translate(lang, key, params)
 export const getLang = (): Lang => moduleLang
 export const setModuleLang = (lang: Lang): void => {
   moduleLang = lang
@@ -40,6 +43,7 @@ const AI_LANG_DIRECTIVES: Record<Lang, string> = {
   hi: '\n\nउपयोगकर्ता के संदेश की भाषा में ही उत्तर दें; यदि भाषा निर्धारित न हो सके, तो हिंदी में उत्तर दें।',
   'zh-TW': '\n\n用與使用者訊息相同的語言回覆；無法判斷使用者訊息的語言時，用繁體中文回覆。',
   vi: '\n\nTrả lời bằng ngôn ngữ của tin nhắn người dùng; nếu không xác định được, hãy trả lời bằng tiếng Việt.',
+  tr: '\n\nYanıtı kullanıcının iletisinin dilinde ver; dil belirlenemiyorsa Türkçe yanıtla.',
 }
 
 /** appended to the agent system prompt: replies follow the user's message language, falling back to the UI language */
@@ -70,6 +74,7 @@ export const DATE_LOCALES: Record<Lang, string> = {
   hi: 'hi-IN',
   'zh-TW': 'zh-TW',
   vi: 'vi-VN',
+  tr: 'tr-TR',
 }
 
 const LocaleContext = createContext<Lang>('zh')

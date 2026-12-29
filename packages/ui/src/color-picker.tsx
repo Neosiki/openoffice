@@ -1,4 +1,6 @@
 import {
+  createContext,
+  useContext,
   useRef,
   useState,
   type InputHTMLAttributes,
@@ -104,6 +106,23 @@ export const STANDARD_COLORS: readonly ColorSwatch[] = [
   { name: 'Purple', hex: '7030A0' },
 ]
 
+/** A theme colour a pick links to: a slot plus PowerPoint's shade modifiers. */
+export interface ThemeColorPick {
+  scheme: string
+  lumMod?: number
+  lumOff?: number
+}
+
+export interface ThemePaletteCell extends ThemeColorPick {
+  /** #RRGGBB the cell shows */
+  hex: string
+}
+
+/** The document's theme grid (the ten slots, then the shade rows); replaces the Office defaults. */
+export const ColorPickerThemeContext = createContext<
+  readonly (readonly ThemePaletteCell[])[] | null
+>(null)
+
 export interface ColorPickerStrings {
   themeColors: string
   standardColors: string
@@ -111,6 +130,9 @@ export interface ColorPickerStrings {
   recentColors?: string | undefined
   /** Omit to hide the "More Colors…" native-picker row. */
   moreColors?: string | undefined
+  /** Label of the "pick a color from the screen" row; omit to hide it (also hidden where
+      the browser has no EyeDropper API). */
+  eyedropper?: string | undefined
   /** Label of the full-width top button ("Automatic" / "No Fill"…); omit to hide it. */
   auto?: string | undefined
   /** Tooltip for a theme shade cell (1-based row/column); defaults to the hex value. */
@@ -127,14 +149,52 @@ export interface ColorPickerProps {
   className?: string | undefined
   /** Recently used colors (#RRGGBB), most recent first; shown when strings.recentColors is set. */
   recentColors?: readonly string[] | undefined
-  /** Named/shade/custom pick emits "#RRGGBB" (uppercase); the auto button emits null. */
-  onPick: (hex: string | null) => void
+  /** Named/shade/custom pick emits "#RRGGBB" (uppercase); the auto button emits null.
+      A cell of the document's theme grid also gives its theme link. */
+  onPick: (hex: string | null, theme?: ThemeColorPick) => void
   /** Merged onto the hidden native input; lets callers override onChange (debounce,
       selection restore) or hook onPointerDown (e.g. arming the input). */
   moreInputProps?: InputHTMLAttributes<HTMLInputElement> | undefined
 }
 
 const normalizeHex = (hex: string): string => `#${hex.replace(/^#/, '').toUpperCase()}`
+
+interface EyeDropperLike {
+  open: () => Promise<{ sRGBHex: string }>
+}
+type EyeDropperCtor = new () => EyeDropperLike
+
+const eyeDropperCtor = (): EyeDropperCtor | undefined =>
+  typeof window === 'undefined'
+    ? undefined
+    : (window as unknown as { EyeDropper?: EyeDropperCtor }).EyeDropper
+
+/** Whether a color can be picked from the screen here (Chromium EyeDropper API) */
+export function canPickScreenColor(): boolean {
+  return !!eyeDropperCtor()
+}
+
+/** #RRGGBB of a pixel picked anywhere on screen; null when cancelled (Esc) or unavailable */
+export async function pickScreenColor(): Promise<string | null> {
+  const Ctor = eyeDropperCtor()
+  if (!Ctor) return null
+  try {
+    const r = await new Ctor().open()
+    return eyedropperHex(r.sRGBHex)
+  } catch {
+    return null
+  }
+}
+
+/** EyeDropper result ("#rrggbb", or "rgb(a)(…)" when the picked pixel is translucent) → #RRGGBB */
+export function eyedropperHex(value: string): string | null {
+  const hex = /^#([0-9a-f]{6})/i.exec(value)
+  if (hex) return normalizeHex(hex[1]!)
+  const rgb = /^rgba?\((\d+),\s*(\d+),\s*(\d+)/.exec(value)
+  if (!rgb) return null
+  const h = (n: string) => Math.min(255, parseInt(n, 10)).toString(16).padStart(2, '0')
+  return normalizeHex(`${h(rgb[1]!)}${h(rgb[2]!)}${h(rgb[3]!)}`)
+}
 
 /** The shared Word-style color picker panel: Automatic/None, theme colors with
     tint/shade grid, standard colors and a "More Colors…" native picker entry.
@@ -147,6 +207,7 @@ export function ColorPicker({
   onPick,
   moreInputProps,
 }: ColorPickerProps): ReactElement {
+  const palette = useContext(ColorPickerThemeContext)
   const current = value ? normalizeHex(value) : null
   const isSelected = (hex: string): boolean => current === `#${hex}`
   const rootRef = useRef<HTMLDivElement>(null)
@@ -156,23 +217,43 @@ export function ColorPicker({
     hex: string
     title: string
     key: string
+    theme?: ThemeColorPick
+  }
+  const themeCell = (cell: ThemePaletteCell, title: string, key: string): Cell => {
+    const { hex, ...theme } = cell
+    const bare = hex.replace(/^#/, '').toUpperCase()
+    return { hex: bare, title, key: `${key}-${bare}`, theme }
   }
   const named = (c: ColorSwatch): Cell => ({
     hex: c.hex,
     title: strings.colorName?.(c) ?? c.name,
     key: c.hex,
   })
-  const rows: Cell[][] = [
-    THEME_COLORS.map(named),
-    ...THEME_COLOR_SHADES.map((row, r) =>
-      row.map((hex, c) => ({
-        hex,
-        title: strings.shadeTip?.(r + 1, c + 1) ?? `#${hex}`,
-        key: `${r}-${c}-${hex}`,
-      })),
-    ),
-    STANDARD_COLORS.map(named),
-  ]
+  const rows: Cell[][] = palette
+    ? [
+        ...palette.map((row, r) =>
+          row.map((cell, c) =>
+            themeCell(
+              cell,
+              (r && strings.shadeTip?.(r, c + 1)) || `#${cell.hex.replace(/^#/, '').toUpperCase()}`,
+              `${r}-${c}`,
+            ),
+          ),
+        ),
+        STANDARD_COLORS.map(named),
+      ]
+    : [
+        THEME_COLORS.map(named),
+        ...THEME_COLOR_SHADES.map((row, r) =>
+          row.map((hex, c) => ({
+            hex,
+            title: strings.shadeTip?.(r + 1, c + 1) ?? `#${hex}`,
+            key: `${r}-${c}-${hex}`,
+          })),
+        ),
+        STANDARD_COLORS.map(named),
+      ]
+  const shadeCount = palette ? palette.length - 1 : THEME_COLOR_SHADES.length
   const showRecent = Boolean(strings.recentColors && recentColors && recentColors.length > 0)
   if (showRecent) {
     rows.push(
@@ -263,7 +344,7 @@ export function ColorPicker({
             onMouseDown={(e) => e.preventDefault()}
             onFocus={() => setFocusPos(pos)}
             onKeyDown={(e) => moveFocus(e, r, c)}
-            onClick={() => onPick(`#${cell.hex}`)}
+            onClick={() => onPick(`#${cell.hex}`, cell.theme)}
           />
         )
       })}
@@ -287,11 +368,11 @@ export function ColorPicker({
         {gridRow(0)}
       </div>
       <div className="gcp-theme-shades" role="grid" aria-label={strings.themeColors}>
-        {THEME_COLOR_SHADES.map((_, r) => gridRow(r + 1))}
+        {Array.from({ length: shadeCount }, (_, r) => gridRow(r + 1))}
       </div>
       <div className="gcp-section-title">{strings.standardColors}</div>
       <div className="gcp-standard-row" role="grid" aria-label={strings.standardColors}>
-        {gridRow(THEME_COLOR_SHADES.length + 1)}
+        {gridRow(shadeCount + 1)}
       </div>
       {showRecent && (
         <>
@@ -300,6 +381,36 @@ export function ColorPicker({
             {gridRow(rows.length - 1)}
           </div>
         </>
+      )}
+      {strings.eyedropper && canPickScreenColor() && (
+        <button
+          type="button"
+          className="gcp-eyedropper"
+          onMouseDown={(e) => e.preventDefault()}
+          onClick={() => {
+            void pickScreenColor().then((hex) => {
+              if (hex) onPick(hex)
+            })
+          }}
+        >
+          <span className="gcp-more-icon">
+            <svg
+              width="16"
+              height="16"
+              viewBox="0 0 16 16"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              aria-hidden="true"
+            >
+              <path d="M10.2 3.3a1.6 1.6 0 0 1 2.3 0l.2.2a1.6 1.6 0 0 1 0 2.3l-1.4 1.4-2.5-2.5Z" />
+              <path d="M8.8 4.7 11.3 7.2M10 6 4.6 11.4 3.5 13.5l-1 .1.1-1 2.1-1.1L10.1 6" />
+            </svg>
+          </span>
+          {strings.eyedropper}
+        </button>
       )}
       {strings.moreColors && (
         <label className="gcp-more">
