@@ -146,6 +146,9 @@ const hasDir = (name: string): boolean => /[\\/]/.test(name)
 
 const slashes = (path: string): string => path.split(sep).join('/')
 
+/** One spelling for names that differ in case or in how their letters are composed (NFD on a Mac). */
+const folded = (name: string): string => name.normalize('NFC').toLowerCase()
+
 export interface ResolveOptions {
   /** absolute path of the document holding the links; '' for an untitled one */
   fromPath: string
@@ -214,6 +217,10 @@ export async function resolveWikiLinks(
         if (hasDir(key)) wantedPaths.push(key)
       }
     }
+    /** the nearest file for each wanted name in another case or form; an exact one goes first */
+    const alike = new Map<string, string>()
+    const wantedAlike = new Set([...wanted.keys()].map(folded))
+    const wantedPathsAlike = wantedPaths.map(folded)
     if (wanted.size > 0) {
       let queue: { dir: string; depth: number }[] = [{ dir: options.root, depth: 0 }]
       let budget = MAX_ENTRIES
@@ -241,6 +248,17 @@ export async function resolveWikiLinks(
                 }
               }
             }
+            const [fileAlike, stemAlike] = [folded(file), folded(stem)]
+            const dirAlike = wantedPathsAlike.length > 0 ? `/${folded(relDir)}/` : ''
+            for (const key of [
+              fileAlike,
+              stemAlike,
+              ...wantedPathsAlike.filter((path) =>
+                [fileAlike, stemAlike].some((name) => `${dirAlike}${name}`.endsWith(`/${path}`)),
+              ),
+            ]) {
+              if (wantedAlike.has(key) && !alike.has(key)) alike.set(key, join(dir, file))
+            }
             const satisfied: string[] = []
             for (const key of names) {
               const items = wanted.get(key)
@@ -262,6 +280,11 @@ export async function resolveWikiLinks(
           }
         }
         queue = next
+      }
+      for (const [key, items] of wanted) {
+        const path = alike.get(folded(key))
+        if (path === undefined) continue
+        for (const { raw, fragment } of items) out.set(raw, { path, fragment, found: true })
       }
     }
   }

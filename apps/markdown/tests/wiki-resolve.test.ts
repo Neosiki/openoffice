@@ -235,3 +235,24 @@ describe('staying inside the vault', () => {
     })
   })
 })
+
+describe('a name in another case or form', () => {
+  const NFD = '회의록'.normalize('NFD')
+  beforeAll(() => {
+    write('Work/Project Plan.md')
+    write('Work/deep/project plan.md')
+    write(`Mac/${NFD}.md`)
+  })
+  const pathOf = async (target: string) =>
+    (await resolve([target], join(root, 'Alpha.md'))).get(target)?.path
+
+  it('leads to the nearest note when no name is the same', async () => {
+    expect(await pathOf('PROJECT plan')).toBe(join(root, 'Work', 'Project Plan.md'))
+    expect(await pathOf('회의록')).toBe(join(root, 'Mac', `${NFD}.md`))
+    expect(await pathOf('mac/회의록')).toBe(join(root, 'Mac', `${NFD}.md`))
+  })
+
+  it('gives way to the same name further down', async () => {
+    expect(await pathOf('project plan')).toBe(join(root, 'Work', 'deep', 'project plan.md'))
+  })
+})
