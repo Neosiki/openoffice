@@ -1095,11 +1095,15 @@ export function exportBibTeX(entries, options = {}) {
 
 const RIS_LINE_RE = /^([A-Z][A-Z0-9])\s{1,2}-(?:\s(.*))?$/
 const RIS_KO_SINGLE_NAME_RE = /^[\uAC00-\uD7A3]{2,4}$/
+// A one-syllable surname (or one of the two-syllable ones), a space and the given name
+const RIS_KO_SPACED_NAME_RE =
+  /^(?:[\uAC00-\uD7A3]|남궁|황보|제갈|사공|선우|서문|독고|동방)\s(?:[\uAC00-\uD7A3]{1,2}|[\uAC00-\uD7A3]\s[\uAC00-\uD7A3])$/
 
 /**
  * Parse a single RIS author/editor value (`AU`, `A1`, `ED`, `A2`):
  * - Strings containing a comma (`Smith, John`) are parsed as personal `{ family, given }`.
  * - Comma-less single Korean Hangul names (2-4 syllables) or single tokens keep personal `literal`.
+ * - A Korean name with a space after the surname (`김 철수`) is a person, kept without the space.
  * - Comma-less multi-word strings (e.g. `World Health Organization`) are treated as
  *   organization authors (`{ literal, isOrganization: true }`) rather than split into family/given.
  */
@@ -1111,6 +1115,9 @@ function parseRisAuthor(raw) {
   }
   if (RIS_KO_SINGLE_NAME_RE.test(trimmed) || !/\s/.test(trimmed)) {
     return { literal: trimmed }
+  }
+  if (RIS_KO_SPACED_NAME_RE.test(trimmed)) {
+    return { literal: trimmed.replace(/\s/g, '') }
   }
   return { literal: trimmed, isOrganization: true }
 }

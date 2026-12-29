@@ -998,6 +998,26 @@ describe('duplicate detection and import preview planning', () => {
   })
 })
 
+describe('Korean names with a space in a RIS file', () => {
+  it('reads them as people', () => {
+    const names = ['김 철수', '홍 길 동', '남궁 민수', '이영희']
+    const res = parseRis(
+      `TY  - JOUR\n${names.map((n) => `AU  - ${n}`).join('\n')}\nTI  - 제목\nER  - `,
+    )
+    expect(res.entries[0]?.authors).toEqual([
+      { literal: '김철수' },
+      { literal: '홍길동' },
+      { literal: '남궁민수' },
+      { literal: '이영희' },
+    ])
+  })
+
+  it('still reads an organization as one', () => {
+    const res = parseRis('TY  - RPRT\nAU  - 한국 교육개발원\nTI  - 보고서\nER  - ')
+    expect(res.entries[0]?.authors).toEqual([{ literal: '한국 교육개발원', isOrganization: true }])
+  })
+})
+
 describe('PR #686 review edge cases (verbatim BibTeX, comments, RIS orgs/order, chapters, CSL, NFC)', () => {
   it('preserves ~ and -- verbatim in BibTeX url and doi across export/import roundtrips', () => {
     const entry = makeEntry({
