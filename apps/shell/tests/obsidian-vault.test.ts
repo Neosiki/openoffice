@@ -134,19 +134,6 @@ describe('validateVaultFolder & suggestVaultName', () => {
   })
 })
 
-describe('pictures of a note with parentheses in their names', () => {
-  it('finds them with the whole name', () => {
-    const note =
-      '(![첫째](사진(1).png) ![](assets/plan(2)_v(3).jpg "제목") ![](a.png)) ![](<b (4).png>)'
-    expect(extractMarkdownImageRefs(note).map((ref) => ref.target)).toEqual([
-      '사진(1).png',
-      'assets/plan(2)_v(3).jpg',
-      'a.png',
-      'b (4).png',
-    ])
-  })
-})
-
 describe('security boundaries', () => {
   const vaults = (): VaultEntryLike[] => [
     { id: 'a', name: 'Personal', path: vaultA, enabled: true },
@@ -276,6 +263,19 @@ describe('security boundaries', () => {
     expect(failTrash).toHaveBeenCalledTimes(1)
     // File must still exist on disk
     expect(await readFile(join(vaultA, 'Roadmap.md'), 'utf8')).toContain('# Roadmap')
+  })
+})
+
+describe('pictures of a note with parentheses in their names', () => {
+  it('finds them with the whole name', () => {
+    const note =
+      '(![첫째](사진(1).png) ![](assets/plan(2)_v(3).jpg "제목") ![](a.png)) ![](<b (4).png>)'
+    expect(extractMarkdownImageRefs(note).map((ref) => ref.target)).toEqual([
+      '사진(1).png',
+      'assets/plan(2)_v(3).jpg',
+      'a.png',
+      'b (4).png',
+    ])
   })
 })
 
