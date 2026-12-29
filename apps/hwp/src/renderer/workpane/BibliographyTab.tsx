@@ -313,10 +313,20 @@ function formStateFromEntry(entry: BibEntry): EntryFormState {
   }
 }
 
+const KOREAN_FULL_NAME = /^[가-힣]{2,4}$/
+/** Family names of two syllables: "남궁, 민수" is one person. */
+const LONG_FAMILY_NAME = /^(?:남궁|독고|동방|사공|서문|선우|제갈|황보)$/
+
+/** Authors are parted by semicolons; Korean full names also by commas ("김철수, 이영희"). */
 function splitAuthorInput(raw: string): string[] {
   return raw
     .split(/[;\n]+/)
-    .map((part) => part.trim())
+    .flatMap((part) => {
+      const names = part.split(/[,，、]/).map((name) => name.trim())
+      const isList =
+        names.every((name) => KOREAN_FULL_NAME.test(name)) && !LONG_FAMILY_NAME.test(names[0]!)
+      return isList ? names : [part.trim()]
+    })
     .filter((part) => part.length > 0)
 }
 

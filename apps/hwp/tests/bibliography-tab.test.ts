@@ -392,7 +392,10 @@ describe('BibliographyTab', () => {
     })
     await act(async () => {
       setInputValue(container.querySelector('[data-testid="bib-title-input"]')!, '새로운 논문')
-      setInputValue(container.querySelector('[data-testid="bib-author-input"]')!, '이영희')
+      setInputValue(
+        container.querySelector('[data-testid="bib-author-input"]')!,
+        '이영희, 김철수; Smith, Jane; 박, 민수; 남궁, 민수',
+      )
       setInputValue(container.querySelector('[data-testid="bib-year-input"]')!, '2025')
     })
     await act(async () => {
@@ -401,7 +404,7 @@ describe('BibliographyTab', () => {
     expect(api.bibAdd).toHaveBeenCalledWith(
       expect.objectContaining({
         title: '새로운 논문',
-        authors: ['이영희'],
+        authors: ['이영희', '김철수', 'Smith, Jane', '박, 민수', '남궁, 민수'],
         year: '2025',
       }),
     )
