@@ -1,4 +1,4 @@
-import { type ElementEntry, type ParseMap } from '../document/parse-map'
+import { plainSourceText, type ElementEntry, type ParseMap } from '../document/parse-map'
 import type { RedactionProjection } from './redact'
 
 /**
@@ -45,15 +45,7 @@ export function truncate(text: string, max: number): string {
 
 /** sourceText's collapsing, applied to the projection: it keeps entities and inline tags */
 function projectedExcerpt(proj: RedactionProjection, entry: ElementEntry): string {
-  return proj
-    .projectRange(entry.inner[0], entry.inner[1])
-    .replace(/<[^>]*>/g, '')
-    .replace(/&nbsp;/g, ' ')
-    .replace(/&amp;/g, '&')
-    .replace(/&lt;/g, '<')
-    .replace(/&gt;/g, '>')
-    .replace(/\s+/g, ' ')
-    .trim()
+  return plainSourceText(proj.projectRange(entry.inner[0], entry.inner[1]))
 }
 
 /** collapsed text content, or the tag when the element carries none (img, hr, empty div) */

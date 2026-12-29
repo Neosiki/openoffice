@@ -410,15 +410,37 @@ export function childrenOf(map: ParseMap, sid: number): readonly ElementEntry[] 
   return idx.childrenBySid.get(sid) ?? []
 }
 
-/** plain text of the element's source content, tags stripped and whitespace collapsed */
-export function sourceText(text: string, e: ElementEntry): string {
-  return text
-    .slice(e.inner[0], e.inner[1])
+const NAMED_SIGNS: Record<string, string> = {
+  nbsp: ' ',
+  amp: '&',
+  lt: '<',
+  gt: '>',
+  quot: '"',
+  apos: "'",
+  middot: '·',
+  hellip: '…',
+  ndash: '–',
+  mdash: '—',
+  lsquo: '‘',
+  rsquo: '’',
+  ldquo: '“',
+  rdquo: '”',
+}
+
+/** Source text without its tags, each character reference decoded once and whitespace collapsed */
+export function plainSourceText(source: string): string {
+  return source
     .replace(/<[^>]*>/g, '')
-    .replace(/&nbsp;/g, ' ')
-    .replace(/&amp;/g, '&')
-    .replace(/&lt;/g, '<')
-    .replace(/&gt;/g, '>')
+    .replace(/&(?:#(\d{1,7})|#x([\da-f]{1,6})|([a-z]+));/gi, (reference, dec, hex, name) => {
+      if (name) return NAMED_SIGNS[name] ?? reference
+      const code = dec ? Number(dec) : parseInt(hex, 16)
+      return code > 0 && code <= 0x10ffff ? String.fromCodePoint(code) : reference
+    })
     .replace(/\s+/g, ' ')
     .trim()
+}
+
+/** plain text of the element's source content, tags stripped and whitespace collapsed */
+export function sourceText(text: string, e: ElementEntry): string {
+  return plainSourceText(text.slice(e.inner[0], e.inner[1]))
 }

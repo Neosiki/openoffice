@@ -1,10 +1,11 @@
 import { describe, expect, it } from 'vitest'
-import { buildParseMap } from '../src/renderer/document/parse-map'
+import { buildParseMap, sourceText } from '../src/renderer/document/parse-map'
 import { buildProjection } from '../src/renderer/ai/redact'
 import {
   buildQueueInstruction,
   buildQueueSummary,
   buildSelectionInstruction,
+  excerptOf,
   liveItems,
   resolveQueue,
   resolveQueueItem,
@@ -118,5 +119,17 @@ describe('buildQueueInstruction', () => {
         'make it bold',
       ].join('\n'),
     )
+  })
+})
+
+describe('character references in an excerpt', () => {
+  it('are decoded once, as the page shows them', () => {
+    const source =
+      '<html><body><p>Write &amp;lt;b&amp;gt; &quot;here&quot;, it&#39;s &#x2019;ok&#8217; &unknown;</p></body></html>'
+    const map = buildParseMap(source, 1)
+    const p = [...map.bySid.values()].find((e) => e.tag === 'p')!
+    const shown = 'Write &lt;b&gt; "here", it\'s ’ok’ &unknown;'
+    expect(sourceText(source, p)).toBe(shown)
+    expect(excerptOf(buildProjection(source, map), p)).toBe(shown)
   })
 })
