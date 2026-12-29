@@ -44,6 +44,16 @@ describe('createWikiNote', () => {
     expect(await readFile(join(root, 'folder', 'Deep', 'Note.md'), 'utf8')).toBe('')
   })
 
+  it('a dot in the title is no file type', async () => {
+    const root = await scratch()
+    for (const name of ['2026.11.03 회의록', 'v1.2', 'Node.js 정리', '3. 마무리']) {
+      const made = await createWikiNote(name, { root, fromDir: root })
+      expect(made, name).toMatchObject({ path: join(root, `${name}.md`), target: name })
+    }
+    for (const name of ['tool.exe', 'song.mp3', 'pack.7z'])
+      expect(await createWikiNote(name, { root, fromDir: root }), name).toBeNull()
+  })
+
   it('an untitled document creates at the vault root', async () => {
     const root = await scratch()
     const made = await createWikiNote('Note', { root, fromDir: '' })

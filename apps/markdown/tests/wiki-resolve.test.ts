@@ -55,6 +55,21 @@ describe('splitTarget', () => {
 })
 
 describe('resolveWikiLinks', () => {
+  it('finds a note with a dot in its title beside a document outside the root', async () => {
+    const beside = mkdtempSync(join(tmpdir(), 'wikiresolve-beside-'))
+    try {
+      writeFileSync(join(beside, '2026.11.03 회의록.md'), '')
+      const map = await resolve(['2026.11.03 회의록'], join(beside, 'note.md'))
+      expect(map.get('2026.11.03 회의록')).toEqual({
+        path: join(beside, '2026.11.03 회의록.md'),
+        fragment: '',
+        found: true,
+      })
+    } finally {
+      rmSync(beside, { recursive: true, force: true })
+    }
+  })
+
   it('a note in the document directory beats one nested deeper', async () => {
     const map = await resolve(['Alpha'], join(root, 'sub', 'note.md'))
     expect(map.get('Alpha')).toEqual({

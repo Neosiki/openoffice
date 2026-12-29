@@ -11,9 +11,9 @@
  * being is empty: it is a destination, not a document.
  */
 import { mkdir, stat, writeFile } from 'node:fs/promises'
-import { dirname, extname, isAbsolute, join } from 'node:path'
+import { dirname, isAbsolute, join } from 'node:path'
 
-import { splitTarget } from './wiki-resolve'
+import { splitTarget, targetExtension } from './wiki-resolve'
 
 /** characters no file name can carry; Windows names the set, the rest inherit it */
 const ILLEGAL_NAME_CHARS = /[/\\:*?"<>|]/g
@@ -101,7 +101,7 @@ export async function createWikiNote(
   const base = segments[segments.length - 1]!
   // resolution's own candidate rule, mirrored exactly: an extension is the
   // file as written, a bare stem stands for `<stem>.md`
-  const ext = extname(base).toLowerCase()
+  const ext = targetExtension(base).toLowerCase()
   if (ext && !NOTE_EXTS.has(ext)) return null
   const fileName = ext ? base : `${base}.md`
   const dir =

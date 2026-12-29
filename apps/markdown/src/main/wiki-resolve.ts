@@ -129,9 +129,18 @@ function escapesVault(name: string): boolean {
   return name.split(/[\\/]/).some((segment) => segment === '..')
 }
 
+/**
+ * The file type a target spells out, or ''. A dot in a title (`2026.11.03 Minutes`,
+ * `v1.2 plan`) starts none: a type is a few Latin letters and digits, not digits alone.
+ */
+export function targetExtension(name: string): string {
+  const ext = extname(name)
+  return /^\.(?=[a-z0-9]*[a-z])[a-z0-9]{1,10}$/i.test(ext) ? ext : ''
+}
+
 /** the candidates a bare name can stand for, in the order they are tried */
 function candidatePaths(dir: string, name: string): string[] {
-  if (extname(name)) return [join(dir, name)]
+  if (targetExtension(name)) return [join(dir, name)]
   return NOTE_EXTS.map((ext) => join(dir, `${name}${ext}`))
 }
 
