@@ -262,6 +262,13 @@ describe('path policy helpers', () => {
     expect(sanitizeFileBase('...')).toBe('Untitled')
   })
 
+  it('keeps away from the device names Windows reserves, with an extension too', () => {
+    for (const reserved of ['CON', 'nul', 'Aux', 'COM1', 'lpt9', 'PRN.report', 'COM\u00b9'])
+      expect(sanitizeFileBase(reserved)).toBe(`_${reserved}`)
+    expect(sanitizeFileBase('My CON file')).toBe('My CON file')
+    expect(sanitizeFileBase('com10')).toBe('com10')
+  })
+
   it('rejects a relative explicit path', () => {
     expect(() =>
       resolveTargetPath({ version: 'x', defaultSaveDir: () => dir }, 't', 'relative.docx'),
