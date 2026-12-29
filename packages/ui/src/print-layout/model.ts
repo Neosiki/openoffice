@@ -282,15 +282,16 @@ export function labelPresetText(lang: Lang, preset: LabelPreset): string {
 }
 
 /**
- * Reads "1-3, 5" into ranges. Accepts hyphen and en dash, ignores spaces.
+ * Reads "1-3, 5" into ranges. Accepts the dashes and separators people type
+ * ("1~3、5"), ignores spaces.
  * Returns null for empty text, zero, reversed or malformed parts.
  */
 export function parsePrintRanges(text: string): PrintPageRange[] | null {
-  const parts = text.split(',').map((p) => p.trim())
+  const parts = text.split(/[,，、;；]/).map((p) => p.trim())
   if (parts.length === 0 || parts.some((p) => p === '')) return null
   const out: PrintPageRange[] = []
   for (const part of parts) {
-    const m = /^(\d+)\s*(?:[-–]\s*(\d+))?$/.exec(part)
+    const m = /^(\d+)\s*(?:[-‐–—~～〜]\s*(\d+))?$/.exec(part)
     if (!m) return null
     const from = Number(m[1])
     const to = m[2] === undefined ? from : Number(m[2])

@@ -248,6 +248,16 @@ describe('parsePrintRanges', () => {
     expect(parsePrintRanges('2–4')).toEqual([{ from: 2, to: 4 }])
   })
 
+  it('reads the dashes and separators people type', () => {
+    for (const text of ['1~3, 5', '1～3、5', '1 〜 3；5'])
+      expect(parsePrintRanges(text), text).toEqual([
+        { from: 1, to: 3 },
+        { from: 5, to: 5 },
+      ])
+    expect(parsePrintRanges('3~1')).toBeNull()
+    expect(parsePrintRanges('1~')).toBeNull()
+  })
+
   it('rejects empty, reversed and malformed text', () => {
     expect(parsePrintRanges('')).toBeNull()
     expect(parsePrintRanges('3-1')).toBeNull()
