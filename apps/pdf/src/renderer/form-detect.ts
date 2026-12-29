@@ -50,8 +50,15 @@ const itemRect = (it: DetectTextItem): Rect => [it.x, it.y - it.h * 0.25, it.x +
 const sameLine = (a: DetectTextItem, b: DetectTextItem) =>
   Math.abs(a.y - b.y) < Math.max(a.h, b.h) * 0.6
 
+// Forms spread short labels out (`서 명`), and `순서 명칭` or `일자리` is another word.
+const KOREAN_SIGNATURE = /(?<![가-힣])서\s?명(?![가-힣])|서명(?=\s*(?:$|[:：()]|또는))|날인/
+const KOREAN_DATE =
+  /(?<![가-힣])(?:날\s?짜|일\s?자)(?![가-힣])|생\s?년\s?월\s?일|(?:작성|신청|접수|발급|계약|입사|시작|종료)\s?일자?(?![가-힣])|日付|記入日/
+
 /** Field kind implied by the label text; plain text otherwise */
 function kindForLabel(label: string): { kind: FormFieldKind; dateFormat?: string } {
+  if (KOREAN_SIGNATURE.test(label)) return { kind: 'signature' }
+  if (KOREAN_DATE.test(label)) return { kind: 'text', dateFormat: 'yyyy-mm-dd' }
   if (/\b(sign(ature)?|signed by)\b|\u7b7e\u540d|\u7c3d\u540d|\u7f72\u540d/i.test(label))
     return { kind: 'signature' }
   if (/\b(date|dob|birth(day)?)\b|\u65e5\u671f|\u5e74\u6708\u65e5|\u751f\u65e5/i.test(label))

@@ -95,3 +95,35 @@ describe('detectFormFields', () => {
     expect(nameFromLabel('\u59d3\u540d\uff1a')).toBe('')
   })
 })
+
+describe('Korean labels', () => {
+  const kindOf = (label: string) => {
+    const [field] = detectFormFields({
+      ...base,
+      items: [item(`${label} ________________`, 72, 700, 300)],
+      shapes: [],
+    })
+    return field!.kind === 'signature' ? 'signature' : (field!.dateFormat ?? 'text')
+  }
+
+  it.each(['서명', '서 명:', '신청인 (서명 또는 인)', '대표자 서명:', '날인'])(
+    '%s is signed',
+    (label) => {
+      expect(kindOf(label)).toBe('signature')
+    },
+  )
+
+  it.each(['날짜:', '일 자:', '생년월일', '생 년 월 일:', '작성일', '신청일자:', '계약 일:'])(
+    '%s takes a date',
+    (label) => {
+      expect(kindOf(label)).toBe('yyyy-mm-dd')
+    },
+  )
+
+  it.each(['성명:', '순서 명칭:', '일자리:', '설명:', '제품명:', '요일:'])(
+    '%s takes text',
+    (label) => {
+      expect(kindOf(label)).toBe('text')
+    },
+  )
+})
