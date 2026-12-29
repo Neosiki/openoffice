@@ -8,6 +8,7 @@ import {
 } from '../src/main/mcp-client/obsidian-tools'
 import {
   executeObsidianTool,
+  extractFrontmatterAndTags,
   listVaultNotesForPicker,
   suggestVaultName,
   validateVaultFolder,
@@ -130,6 +131,20 @@ describe('validateVaultFolder & suggestVaultName', () => {
   it('suggests case-insensitively unique vault names', () => {
     expect(suggestVaultName('Notes', ['notes', 'Notes-2'])).toBe('Notes-3')
     expect(suggestVaultName('  ', [])).toBe('Vault')
+  })
+})
+
+describe('extractFrontmatterAndTags', () => {
+  it('reads an empty tags property as no tags, not as the property under it', () => {
+    const empty = extractFrontmatterAndTags(
+      '---\ntags:\nauthor: Alice\ncreated: 2026-12-29\n---\nBody #real\n',
+    )
+    expect(empty.tags).toEqual(['real'])
+    expect(extractFrontmatterAndTags('---\r\ntags: \r\nauthor: Bo\r\n---\r\n').tags).toEqual([])
+    expect(extractFrontmatterAndTags('---\ntags: work, home\nauthor: Bo\n---\n').tags).toEqual([
+      'work',
+      'home',
+    ])
   })
 })
 

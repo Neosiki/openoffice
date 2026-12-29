@@ -370,7 +370,8 @@ export function extractFrontmatterAndTags(text: string): { frontmatter: string; 
           if (item) tags.add(item.toLowerCase())
         }
       } else {
-        const single = frontmatter.match(/^tags\s*:\s*([^\r\n[]+)/im)
+        // on the same line only: an empty `tags:` must not take the next property for its value
+        const single = frontmatter.match(/^tags[ \t]*:[ \t]*([^\r\n[]+)/im)
         if (single?.[1]) {
           for (const raw of single[1].split(/[,\s]+/)) {
             const cleaned = raw.trim().replace(/^['"#]+|['"]+$/g, '')
