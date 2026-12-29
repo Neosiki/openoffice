@@ -47,6 +47,11 @@ const CR_GUARD = '\uFDD0'
 const LF_GUARD = '\uFDD1'
 const GUARD_PATTERN = /[\uFDD0\uFDD1]/g
 
+function tableEscape(text: string, at: number): boolean {
+  const next = text[at + 1]
+  return text[at] === "'" && next !== undefined && "[]'#@".includes(next)
+}
+
 /// CR/LF inside "..." literals become guard characters; everything else is
 /// untouched so _nodeMaker still flattens the between-token breaks.
 export function guardLiteralNewlines(formula: string): string {
@@ -84,9 +89,12 @@ export function guardLiteralNewlines(formula: string): string {
           at += 1
         } else inSingle = false
       }
+    } else if (bracketDepth > 0 && tableEscape(formula, at)) {
+      out += formula[at + 1]!
+      at += 1
     } else if (char === '"' && bracketDepth === 0) {
       inDouble = true
-    } else if (char === "'") {
+    } else if (char === "'" && bracketDepth === 0) {
       inSingle = true
     } else if (char === '[') {
       bracketDepth += 1
@@ -130,9 +138,12 @@ function buildSlotMap(body: string): number[] {
           at += 1
         } else inSingle = false
       }
+    } else if (bracketDepth > 0 && tableEscape(body, at)) {
+      map.push(at + 1)
+      at += 1
     } else if (char === '"' && bracketDepth === 0) {
       inDouble = true
-    } else if (char === "'") {
+    } else if (char === "'" && bracketDepth === 0) {
       inSingle = true
     } else if (char === '[') {
       bracketDepth += 1
