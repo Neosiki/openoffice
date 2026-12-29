@@ -14,6 +14,15 @@ describe('extractTags', () => {
     ].join('')
     expect(extractTags(text)).toEqual(['work', 'work/urgent'])
   })
+  it('keeps a tag whole whose vowels are marks', () => {
+    const accented = 'résumé'.normalize('NFD')
+    expect(extractTags(`#กำลังใจ #हिन्दी/शब्द #${accented} #회의`)).toEqual([
+      'กำลังใจ',
+      'हिन्दी/शब्द',
+      accented,
+      '회의',
+    ])
+  })
   it('skips pure numbers after the hash (they are rarely tags)', () => {
     expect(extractTags('issue #123 fixed')).toEqual([])
   })

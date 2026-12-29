@@ -93,7 +93,7 @@ const WIKI_TARGET_RE = /!?\[\[([^[|\n]+?)(?:\|[^[|\n]*)?\]\]/g
  * extractWikiTargets uses — and not the fragment of a link destination or a
  * URL (`[x](#heading)`, `https://a.b/#top`), which are anchors, not tags.
  */
-const TAG_RE = /(^|[^\w#/])#(\p{L}[\p{L}\p{N}/_-]*)/gu
+const TAG_RE = /(^|[^\w#/])#(\p{L}[\p{L}\p{M}\p{N}/_-]*)/gu
 
 export function extractTags(text: string): string[] {
   const out: string[] = []
