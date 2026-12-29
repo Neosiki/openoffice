@@ -127,6 +127,12 @@ describe('문서 통계의 수', () => {
     expect(stats.pages).toBe(1)
   })
 
+  it('counts Han characters outside the basic plane', () => {
+    const doc = documentWithTable()
+    doc.insertText(0, 0, 0, '𠮷田 𫝆 漢 🎉 ')
+    expect(documentStats(bridgeOf(doc) as never).hanja).toBe(2 + 4)
+  })
+
   it('counts a table cell as a paragraph and one line as one line', () => {
     const doc = documentWithTable()
     const stats = documentStats(bridgeOf(doc) as never)

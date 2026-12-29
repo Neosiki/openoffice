@@ -30,8 +30,11 @@ const MAX_NESTED_LOOKUPS = 100000
 /** A sheet of 원고지 holds this many characters. */
 const SHEET_CHARS = 200
 
-/** Han characters: CJK unified ideographs, their extension A and the compatibility block. */
-const HANJA = /[\u3400-\u4DBF\u4E00-\u9FFF\uF900-\uFAFF]/gu
+/**
+ * Han characters: CJK unified ideographs, their extension A, the compatibility block, and the
+ * two planes that hold every later extension.
+ */
+const HANJA = /[\u3400-\u4DBF\u4E00-\u9FFF\uF900-\uFAFF\u{20000}-\u{3FFFF}]/gu
 /** What a blank counts as in 글자(공백 포함) but not in 글자(공백 제외). */
 const BLANK = /[ \t\u00A0\u3000]/g
 /** Line breaks end a line; they are not characters of the text. */
