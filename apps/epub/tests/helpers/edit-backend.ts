@@ -9,6 +9,7 @@ import {
   applyBlockEdits,
   applyReplacements,
   openChapter,
+  relativeHref,
   remapChapter,
   validateReplacements,
   type ChapterMap,
@@ -144,7 +145,20 @@ export class FakeBook {
     const target = this.editable(request.spineIndex)
     if ('ok' in target) return target
     const map = target.map as OpenChapter
-    const applied = applyBlockEdits(map, request.edits)
+    const applied = applyBlockEdits(
+      map,
+      request.edits.map((edit) =>
+        edit.op === 'insert_picture'
+          ? {
+              op: edit.op,
+              blockId: edit.blockId,
+              src: relativeHref(target.path, edit.path),
+              alt: edit.alt,
+              tag: 'figure' as const,
+            }
+          : edit,
+      ),
+    )
     if (!applied.ok) {
       return {
         ok: false,

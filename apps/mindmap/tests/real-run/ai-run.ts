@@ -202,8 +202,8 @@ async function main(): Promise<void> {
   let failure: unknown = null
   try {
     await page.waitForSelector('.mm-sheet-host:not([hidden]) me-tpc')
-    const button = page.locator('.mm-tools-end [data-action="ai"]')
-    check((await button.count()) === 1, 'the AI button sits at the far end of the toolbar')
+    const button = page.locator('.mm-tools-ai [data-action="ai"]')
+    check((await button.count()) === 1, 'the AI button sits first in the toolbar')
     if ((await page.locator('.ai-dock.collapsed').count()) > 0) await button.click()
     await page.waitForSelector('.ai-dock:not(.collapsed) .ai-panel-title')
     await shot(page, '01-panel-open')
@@ -255,7 +255,7 @@ async function main(): Promise<void> {
     await shot(page, '04-after-write-map')
 
     // the newest turn back: the sheet it added goes
-    await page.locator('[data-action="ai-turn-undo"]').last().click()
+    await page.locator('[data-action="ai-changes-revert"]').last().click()
     await page.waitForTimeout(600)
     check(
       (await page.locator('.mm-sheet-host').count()) === 1,

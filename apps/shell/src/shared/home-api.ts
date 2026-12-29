@@ -16,10 +16,15 @@ import type {
   FreeAiConnectResult,
   FreeAiProviderId,
   FreeAiQuota,
+  FreePartnerEnableResult,
+  FreePartnerStatus,
 } from '@genoffice/ai-provider'
 import type { UpdateChannel, UpdateUiState } from './update-api'
+import type { RecentFileSettings } from './recent-file-settings'
 import type { KbFileInfo, KbReadPage, KbSearchHit } from '@genoffice/agent-core'
 import type { AiPanelPrefs } from '@genoffice/ui/ai-panel-prefs'
+import type { SlidesAiFonts } from '@genoffice/ui/slides-ai-fonts'
+import type { FontFamilyInfo } from '@genoffice/ui'
 
 /** UI language; kept self-contained here (mirrors Lang in @genoffice/i18n) */
 
@@ -45,6 +50,7 @@ export type UiLanguage =
   | 'hi'
   | 'zh-TW'
   | 'vi'
+  | 'tr'
 
 /** UI theme preference */
 export type UiTheme = 'light' | 'dark' | 'system'
@@ -55,6 +61,9 @@ export type UiTheme = 'light' | 'dark' | 'system'
  * behavior; 'light'/'dark' pin the paper regardless of the UI theme.
  */
 export type DocTheme = 'follow' | 'light' | 'dark'
+
+/** Format a brand-new Hangul document is first saved as (Settings › General). */
+export type HwpDefaultFormat = 'hwp' | 'hwpx'
 
 /** mirrors AUTHOR_NAME_MAX in @genoffice/electron-utils (the renderer cannot import it) */
 export const AUTHOR_NAME_MAX = 120
@@ -204,6 +213,11 @@ export interface DefaultAppStatus {
   manualOnly: boolean
 }
 
+/** The part of the tool report (`AiToolCapabilities`) Settings reads */
+export interface HomeToolCapabilities {
+  imageGeneration: { available: boolean }
+}
+
 export interface HomeApi {
   /** unified recents across document types, newest first (paged) */
   recents(query?: RecentQuery): Promise<RecentPage>
@@ -232,9 +246,13 @@ export interface HomeApi {
   kbSearch(query: { q: string; limit?: number }, scope?: string): Promise<KbSearchHit[]>
   /** one page of a corpus file's parsed text (path must be in kbList; with `scope`, in the run's group) */
   kbRead(path: string, offset: number, scope?: string): Promise<KbReadPage>
+  /** the panel holds an empty conversation from here on (not when a saved chat is opened) */
+  kbNewConversation(): Promise<void>
   /** open a run narrowed to one starred group; main mints the scope and keeps the narrowing.
-   *  Rejects when the group has no starred files (the run must not widen to all) */
-  kbOpenScope(group: string): Promise<string>
+   *  Rejects when the group has no starred files (the run must not widen to all).
+   *  With a project chosen in the home ask: `{ group, projectId }`, the project folder
+   *  plus the starred part (null: every starred file) */
+  kbOpenScope(group: string | { group?: string | null; projectId: string }): Promise<string>
   /** the narrowed run is over */
   kbCloseScope(scope: string): Promise<void>
   /** write the AI's markdown as a new .md / .docx in the save folder; resolves to its path */
@@ -268,12 +286,22 @@ export interface HomeApi {
   newHtml(opts?: NewFileOpts): Promise<void>
   /** open a new, untitled mind map tab */
   newMindmap(opts?: NewFileOpts): Promise<void>
+  /** open a new, untitled one-page diagram tab; its first save proposes .drawio */
+  newDiagram(opts?: NewFileOpts): Promise<void>
+  newWhiteboard(opts?: NewFileOpts): Promise<void>
+  newVoice(opts?: NewFileOpts): Promise<void>
+  /** opens the picture on the clipboard as a new one, or says that there is none */
+  pasteImage(): Promise<void>
   /** open a blank HWP editor tab; the file is named at its first save */
   newHwp(opts?: NewFileOpts): Promise<void>
   /** create a blank single-page PDF in the default save folder and open it */
   newPdf(opts?: NewFileOpts): Promise<void>
   /** drop entries from the recent list (does not touch the files) */
   removeRecent(paths: string[]): Promise<void>
+  recentFileSettings(): Promise<RecentFileSettings>
+  setRecentFileSetting(key: keyof RecentFileSettings, enabled: boolean): Promise<RecentFileSettings>
+  clearRecentFiles(): Promise<void>
+  onRecentFilesChanged(handler: (settings: RecentFileSettings) => void): () => void
   /** unstar files in bulk (Starred view selection bar); the recents list and the files are untouched */
   unstarPaths(paths: string[]): Promise<void>
   /** reveal the file in Finder / Explorer */
@@ -312,6 +340,8 @@ export interface HomeApi {
   getLanguage(): Promise<UiLanguage>
   /** switch + persist the UI language; main rebuilds its menus to match */
   setLanguage(lang: UiLanguage): Promise<void>
+  /** the UI language was switched in any window (a project's tab stays open through it) */
+  onLanguageChanged(handler: (lang: UiLanguage) => void): () => void
   /** current update channel (persisted in userData/app-settings.json; default 'stable') */
   getUpdateChannel(): Promise<UpdateChannel>
   /** switch + persist the update channel; triggers an immediate update check */
@@ -320,7 +350,7 @@ export interface HomeApi {
   getAutoUpdateCheck(): Promise<boolean>
   setAutoUpdateCheck(on: boolean): Promise<void>
   /** a tab asked for the settings modal (composer model chip → AI Model section) */
-  onOpenSettings(handler: (target: { section: string }) => void): () => void
+  onOpenSettings(handler: (target: { section: string; field?: string }) => void): () => void
   /** app version (from package.json / electron app.getVersion) */
   getAppVersion(): Promise<string>
   /** live updater state (null until an update was first seen); Settings → About */
@@ -367,10 +397,36 @@ export interface HomeApi {
   getAiPanelPrefs(): Promise<AiPanelPrefs>
   /** merge + persist; broadcasts 'app:ai-panel-prefs-changed' to all web contents */
   setAiPanelPrefs(patch: Partial<AiPanelPrefs>): Promise<AiPanelPrefs>
+  /** they changed in any window: the AI panel of a project's tab follows */
+  onAiPanelPrefsChanged(handler: (prefs: AiPanelPrefs) => void): () => void
+  /** zoom (percent) every editor starts a document at; persisted as `docDefaultZoom` */
+  getDocDefaultZoom(): Promise<number>
+  setDocDefaultZoom(percent: number): Promise<number>
+  /** interface scale (1 = 100%), the same value as View → Interface Zoom */
+  getUiScale(): Promise<number>
+  setUiScale(scale: number): Promise<number>
   /** effective default save folder for new/untitled files (configured in userData/app-settings.json, falls back to <Documents>/GenOffice) */
   getDefaultSaveDir(): Promise<string>
   /** directory picker to change the default save folder; resolves to the new folder, or null when canceled or the pick was unusable */
   pickDefaultSaveDir(): Promise<string | null>
+  /** format offered by the first save of a new Hangul document (userData/app-settings.json) */
+  getHwpDefaultFormat(): Promise<HwpDefaultFormat>
+  /** persist the choice; an unknown value is stored as HWP */
+  setHwpDefaultFormat(format: HwpDefaultFormat): Promise<HwpDefaultFormat>
+  /** custom folder for Hangul .bak backups, or null when kept beside the document (userData/app-settings.json) */
+  getHwpBackupDir?(): Promise<string | null>
+  /** persist the custom folder, or null to keep .bak backups beside the document */
+  setHwpBackupDir?(dir: string | null): Promise<string | null>
+  /** directory picker to choose the Hangul backup folder; resolves to the new folder, or null when canceled or unusable */
+  pickHwpBackupDir?(): Promise<string | null>
+  /** fonts AI slide generation uses when the request names none (userData/app-settings.json) */
+  getSlidesAiFonts?(): Promise<SlidesAiFonts>
+  /** persist the choice; resolves to the value as stored (unknown parts fall back to the defaults) */
+  setSlidesAiFonts?(fonts: SlidesAiFonts): Promise<SlidesAiFonts>
+  /** Korean names and similar details of installed families, read from the font files */
+  fontFamilyInfo?(
+    families: readonly string[],
+  ): Promise<ReadonlyArray<readonly [string, FontFamilyInfo]>>
   /** who opens .docx/.xlsx/.pptx today (Settings → General "default app" row) */
   getDefaultAppStatus(): Promise<DefaultAppStatus>
   /** claim the Office types (mac/linux) or open the system Default Apps page (win); resolves to the refreshed status */
@@ -426,6 +482,12 @@ export interface HomeApi {
   cancelLocalTest(testId: string): Promise<boolean>
   /** one-shot round trip against the given (possibly unsaved) settings — the settings-UI connection test */
   testAiSettings(settings: AiSettings): Promise<AiChatResponse>
+  /**
+   * What the tool report (`ai:tool-capabilities`, answered by the docs main)
+   * says about image generation on the screen path right now; null when it
+   * gave no answer. Only the part Settings reads is passed on.
+   */
+  aiToolCapabilities(): Promise<HomeToolCapabilities | null>
   /** image generation / media analysis provider catalog */
   getAiMediaProviders(): AiMediaProviderMeta[]
   /** credential check for a (possibly unsaved) media provider */
@@ -440,13 +502,14 @@ export interface HomeApi {
     provider: AiSearchProviderId
     apiKey: string
   }): Promise<{ ok: boolean; error?: string }>
+  openAiModelSettings(): Promise<void>
   /**
    * Make a free connection: OpenRouter through its browser sign-in (resolves
    * once the browser came back, failed or was cancelled), Gemini by checking a
-   * pasted key. On success the main process has stored it as the AI in use.
+   * pasted key. Advanced settings pass activate: false to save without selecting it.
    */
   connectFreeAi(
-    input: { provider: 'openrouter' } | { provider: 'gemini'; apiKey: string },
+    input: { provider: 'openrouter'; activate?: false } | { provider: 'gemini'; apiKey: string },
   ): Promise<FreeAiConnectResult>
   /** stop an OpenRouter browser sign-in that is still waiting */
   cancelFreeAiConnect(): Promise<void>
@@ -456,6 +519,18 @@ export interface HomeApi {
   getFreeAiQuota(provider: FreeAiProviderId): Promise<FreeAiQuota | null>
   /** open the provider's page where a key is made */
   openFreeAiKeyPage(provider: FreeAiProviderId): Promise<void>
+  /**
+   * Turn free Solar on: the main process asks for its install token (with the
+   * proof of work when asked) and saves the switch only when that worked.
+   * The token itself never comes back here.
+   */
+  enableFreeSolar(): Promise<FreePartnerEnableResult>
+  /** turn free Solar off; the token is kept for the next time */
+  disableFreeSolar(): Promise<FreePartnerStatus>
+  /** where free Solar stands; `refresh` asks the service for today's quota */
+  getFreeSolarStatus(refresh?: boolean): Promise<FreePartnerStatus>
+  /** told whenever free Solar's state changes (a chat answer's quota, a stop) */
+  onFreeSolarChanged(handler: (status: FreePartnerStatus) => void): () => void
 }
 
 export interface AiCatalogEntry extends AiProviderMeta {
@@ -553,9 +628,17 @@ export const HOME_CHANNELS = {
   newMarkdown: 'home:new-markdown',
   newHtml: 'home:new-html',
   newMindmap: 'home:new-mindmap',
+  pasteImage: 'home:paste-image',
+  newDiagram: 'home:new-diagram',
+  newWhiteboard: 'home:new-whiteboard',
+  newVoice: 'home:new-voice',
   newHwp: 'home:new-hwp',
   newPdf: 'home:new-pdf',
   removeRecent: 'home:remove-recent',
+  recentFileSettings: 'home:recent-file-settings',
+  setRecentFileSetting: 'home:set-recent-file-setting',
+  clearRecentFiles: 'home:clear-recent-files',
+  recentFilesChanged: 'home:recent-files-changed',
   revealPath: 'home:reveal-path',
   renameFile: 'home:rename-file',
   duplicateFile: 'home:duplicate-file',
@@ -596,10 +679,21 @@ export const HOME_CHANNELS = {
   setAuthorName: 'home:set-author-name',
   getAiPanelPrefs: 'home:get-ai-panel-prefs',
   setAiPanelPrefs: 'home:set-ai-panel-prefs',
+  getDocDefaultZoom: 'home:get-doc-default-zoom',
+  setDocDefaultZoom: 'home:set-doc-default-zoom',
+  getUiScale: 'home:get-ui-scale',
+  setUiScale: 'home:set-ui-scale',
   getDefaultSaveDir: 'home:get-default-save-dir',
   getDefaultAppStatus: 'home:get-default-app-status',
   setDefaultApp: 'home:set-default-app',
   pickDefaultSaveDir: 'home:pick-default-save-dir',
+  getHwpDefaultFormat: 'home:get-hwp-default-format',
+  setHwpDefaultFormat: 'home:set-hwp-default-format',
+  getHwpBackupDir: 'home:get-hwp-backup-dir',
+  setHwpBackupDir: 'home:set-hwp-backup-dir',
+  pickHwpBackupDir: 'home:pick-hwp-backup-dir',
+  getSlidesAiFonts: 'home:get-slides-ai-fonts',
+  setSlidesAiFonts: 'home:set-slides-ai-fonts',
   openGitHubRepo: 'home:open-github-repo',
   openFeedbackSurvey: 'home:open-feedback-survey',
   openLicenseNotices: 'home:open-license-notices',

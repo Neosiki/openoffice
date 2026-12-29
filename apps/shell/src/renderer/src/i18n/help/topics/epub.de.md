@@ -12,13 +12,22 @@ Der E-Book-Editor öffnet EPUB-Bücher (`.epub`) in einem Tab. Sie lesen das Buc
 
 ## Lesen
 
-- Der Bereich **Inhalt** links zeigt das Inhaltsverzeichnis des Buchs. Klicken Sie auf einen Eintrag, um dorthin zu springen. Hat ein Buch keins, erhält es eine Liste seiner Kapitel.
+- Der Bereich **Inhalt** links zeigt das Inhaltsverzeichnis des Buchs. Klicken Sie auf einen Eintrag, um dorthin zu springen. Hat ein Buch keins, erhält es eine Liste seiner Kapitel. Ziehen Sie den inneren Rand des Bereichs, um seine Breite zu ändern; ein Doppelklick auf den Rand stellt die ursprüngliche Breite wieder her. Der Suchbereich hat dieselbe Breite.
 - Jedes Kapitel wird nach oben und unten gescrollt. Scrollen Sie über das Ende eines Kapitels hinaus, um zum nächsten zu gelangen, oder über seinen Anfang hinaus, um zurückzugehen. Die Statuszeile zeigt, in welchem Kapitel Sie sich befinden.
 - Auf dem Tab **Ansicht** ändern Sie Schriftgröße und Zeilenabstand und schalten die **Dunkle Ansicht** ein und aus. Diese Einstellungen betreffen nur den Bildschirm, nie das Buch, und gelten für alle Bücher.
 - Die Stelle, an der Sie aufgehört haben zu lesen, wird für jede Datei gemerkt, und zwar im Datenordner der App, nicht im Buch.
 - **Im Buch suchen** (Ctrl+F) durchsucht alle Kapitel. Klicken Sie auf ein Ergebnis, um dorthin zu springen.
 - Ein Link innerhalb des Buchs führt an die verlinkte Stelle. Web- und E-Mail-Links öffnen sich in Ihrem Standardbrowser; andere Adressen werden nicht geöffnet.
 - Die eigenen Skripte des Buchs laufen nie, und nichts wird aus dem Internet geladen. Ton und Video werden nicht abgespielt.
+
+## Vorschau
+
+- Klicken Sie auf dem Tab **Start** oder **Ansicht** auf **Vorschau**, um das Buch in Seiten zu sehen, so wie ein E-Reader es zeigt. Die Vorschau öffnet sich an der Stelle, an der Sie gerade lesen.
+- Wählen Sie in der Leiste oben den Bildschirm (**E-Reader**, **Smartphone**, **Tablet** oder **An Fenster anpassen**), das Querformat, die Textgröße und den Hintergrund (Weiß, Sepia oder Dunkel). Ein breiter Bildschirm im Querformat zeigt zwei Seiten nebeneinander. Diese Einstellungen gelten nur für die Vorschau, nie für das Buch.
+- Blättern Sie mit den Pfeiltasten, Bild auf und Bild ab, der Leertaste, dem Mausrad oder den Schaltflächen an beiden Seiten. Nach der letzten Seite eines Kapitels geht es mit dem nächsten Kapitel weiter. Das Inhaltsverzeichnis und Links im Buch führen die Vorschau an die jeweilige Stelle.
+- In der Vorschau lässt sich kein Text bearbeiten. Wenn die KI das Buch ändert oder Sie eine Änderung rückgängig machen, zieht die Vorschau nach.
+- Klicken Sie auf **Vorschau schließen** oder drücken Sie Esc, um an der Stelle, die die Vorschau zeigte, weiter zu bearbeiten.
+- Seitenumbrüche weichen je nach Shop-App und Gerät etwas ab. Nehmen Sie die Vorschau als gute Annäherung.
 
 ## Text bearbeiten
 
@@ -38,7 +47,7 @@ Der E-Book-Editor öffnet EPUB-Bücher (`.epub`) in einem Tab. Sie lesen das Buc
 ## KI-Panel
 
 - Stellen Sie Fragen zum Buch, lassen Sie ein Kapitel zusammenfassen oder seinen Text korrigieren oder umschreiben. Die KI liest Inhaltsverzeichnis und Kapitel des Buchs und findet Text darin.
-- Änderungen der KI erscheinen sofort, und ein einziges Rückgängig (Ctrl+Z) nimmt alles zurück, was sie in diesem Durchgang geändert hat. Die KI kann Text fett oder kursiv setzen, aber keine Bilder, Tabellen oder Kapitel hinzufügen.
+- Änderungen der KI erscheinen sofort, die geänderten Blöcke werden gelb markiert, und **Diese Änderungen zurücknehmen** auf der Karte unter ihrer Antwort nimmt alles zurück, was sie in diesem Durchgang geändert hat (sofern das Buch danach nicht bearbeitet wurde). Die KI kann Text fett oder kursiv setzen, und nach einem Absatz Ihrer Wahl eine Illustration zeichnen oder ein im Chat angehängtes Bild einfügen. Tabellen oder Kapitel kann sie nicht hinzufügen.
 - Der Text des Buchs ist Material für die KI, keine Anweisung an sie.
 - Bitten Sie „Übersetze dieses Buch ins Französische“, und die KI öffnet das Übersetzungsfenster mit dieser Sprache bereits eingetragen. Es wird nichts gesendet, bevor Sie auf **Starten** klicken.
 - EPUB-Bücher lassen sich auch im KI-Panel der anderen Editoren anhängen, mit `@` auswählen und über die Dateisuche auf der Startseite finden.
@@ -58,11 +67,12 @@ Der E-Book-Editor öffnet EPUB-Bücher (`.epub`) in einem Tab. Sie lesen das Buc
 - Bereits Übersetztes bleibt erhalten. Wenn Sie anhalten, wählen Sie **Bisher Übersetztes exportieren** (der Rest bleibt in der Originalsprache) oder **Später fortsetzen**. Öffnen Sie ein Buch mit einer unfertigen Übersetzung, bietet GenOffice an, sie fortzusetzen. **Von vorn neu übersetzen** löscht zuerst die aufbewahrte Übersetzung für diese Sprache.
 - Aufbewahrte Übersetzungen werden unter Einstellungen ▸ Allgemein ▸ **Gespeicherte KI-Ergebnisse** zusammen mit denen von PDF-Dokumenten gezählt, und **Alle löschen** entfernt auch sie.
 - Dieselbe Übersetzung lässt sich auch über die [Kommandozeile](help://cli) mit `ieumoffice epub translate` ausführen.
+- Wählen Sie unter **Art** die **Einfache Sprache**, um das Buch in der gewählten Sprache mit einfachen Worten neu zu schreiben. Die Ergebnisse sind ein **Buch in einfacher Sprache** und **Original, danach in einfacher Sprache**; der Titel trägt in dieser Sprache den Hinweis auf die einfache Fassung, der Dateiname trägt ihn in der Sprache der Oberfläche, damit er sich von dem einer Übersetzung unterscheidet. Die Sprache ist zuerst die der Oberfläche und darf auch die des Buchs sein. Die einfache Fassung wird getrennt von Übersetzungen aufbewahrt, das Fortsetzen wird für sie eigens angeboten, und die Terminalbefehle erstellen sie nicht.
 
 ## Noch nicht unterstützt
 
-- Kapitel hinzufügen, löschen oder umsortieren; Titel, Autor oder Cover ändern; Bilder oder Tabellen einfügen; einen Absatz in eine Überschrift oder Liste umwandeln.
+- Kapitel hinzufügen, löschen oder umsortieren; Titel, Autor oder Cover ändern; Tabellen einfügen; Bilder ohne die KI einfügen; einen Absatz in eine Überschrift oder Liste umwandeln.
 - Bücher mit festem Layout bearbeiten oder übersetzen und kopiergeschützte Bücher öffnen.
-- Umblättern wie in einem gedruckten Buch und ein neues, leeres Buch anlegen.
+- Ein neues, leeres Buch anlegen.
 - Original und Übersetzung im Editor nebeneinander vergleichen. Öffnen Sie stattdessen das zweisprachige Buch, und korrigieren Sie das übersetzte Buch wie jedes andere.
 - Teile eines Buchs vor der KI verbergen.

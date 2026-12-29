@@ -10,7 +10,6 @@ import {
   TEXT_COLORS,
   adaptToHancom,
   deleteLine,
-  equalizeTableCells,
   hancomCellBlockKey,
   hancomCellKey,
   hancomChordKey,
@@ -20,8 +19,7 @@ import {
   hancomTableObjectKey,
   letterOf,
   MAIN_PROCESS_KEYS,
-  resizeRowColumnBlock,
-  resizeSelectedCell,
+  quickCorrectTyped,
   studioCommandIds,
   withHancomLabel,
 } from '../studio-plugin/hancom-keys.mjs'
@@ -511,6 +509,63 @@ describe("Ctrl+Y, Hangul's line deletion (as Hancom Hangul 2024 does it)", () =>
   })
 })
 
+describe("Hangul's Ctrl+PageUp/PageDown: the start and the end of the document", () => {
+  const withCtrlKeys = () => {
+    const ih = handler() as ReturnType<typeof handler> & { handleCtrlKey: ReturnType<typeof vi.fn> }
+    ih.handleCtrlKey = vi.fn()
+    return ih
+  }
+
+  it("hands Ctrl+PageDown to the studio's Ctrl+End and Ctrl+PageUp to its Ctrl+Home", () => {
+    for (const [pressed, studio] of [
+      ['PageDown', 'End'],
+      ['PageUp', 'Home'],
+    ]) {
+      const ih = withCtrlKeys()
+      const e = key({ key: pressed, code: pressed, ctrlKey: true })
+      expect(hancomContextKey(ih, e)).toBe(true)
+      expect(e.preventDefault).toHaveBeenCalled()
+      expect(ih.handleCtrlKey).toHaveBeenCalledTimes(1)
+      expect(ih.handleCtrlKey.mock.calls[0][0]).toMatchObject({
+        key: studio,
+        code: studio,
+        ctrlKey: true,
+        shiftKey: false,
+        altKey: false,
+      })
+    }
+  })
+
+  it('keeps Shift, so the block grows to the edge, and takes Cmd on a Mac as the other keys do', () => {
+    const ih = withCtrlKeys()
+    expect(hancomContextKey(ih, key({ key: 'PageDown', shiftKey: true, ctrlKey: true }))).toBe(true)
+    expect(ih.handleCtrlKey.mock.calls[0][0]).toMatchObject({ key: 'End', shiftKey: true })
+    expect(hancomContextKey(ih, key({ key: 'PageUp', metaKey: true }))).toBe(true)
+    expect(ih.handleCtrlKey.mock.calls[1][0]).toMatchObject({ key: 'Home', metaKey: true })
+  })
+
+  it('leaves PageUp/PageDown without Ctrl, and with Alt, to the studio', () => {
+    const ih = withCtrlKeys()
+    for (const e of [
+      key({ key: 'PageDown' }),
+      key({ key: 'PageDown', ctrlKey: true, altKey: true }),
+      key({ key: 'PageUp', shiftKey: true }),
+    ]) {
+      expect(hancomContextKey(ih, e)).toBe(false)
+      expect(e.preventDefault).not.toHaveBeenCalled()
+    }
+    expect(ih.handleCtrlKey).not.toHaveBeenCalled()
+  })
+
+  it("the studio's Ctrl+End does not come back here", () => {
+    const ih = withCtrlKeys()
+    // the studio calls this module again from its handleCtrlKey, now with End
+    ih.handleCtrlKey.mockImplementation((e: Key) => hancomContextKey(ih, e))
+    expect(hancomContextKey(ih, key({ key: 'PageDown', ctrlKey: true }))).toBe(true)
+    expect(ih.handleCtrlKey).toHaveBeenCalledTimes(1)
+  })
+})
+
 describe("Hangul's table row keys inside a cell", () => {
   const inCell = (enabled = ['ieum:table-insert-row-below', 'table:delete-row']) => {
     const ih = handler(enabled)
@@ -524,20 +579,6 @@ describe("Hangul's table row keys inside a cell", () => {
     expect(hancomContextKey(ih, e)).toBe(true)
     expect(e.preventDefault).toHaveBeenCalled()
     expect(ih.dispatcher.dispatch).toHaveBeenCalledWith('ieum:table-insert-row-below')
-  })
-
-  it('puts the new row after a merged cell, reading its span live', () => {
-    const ih = inCell()
-    ih.wasm.getCellInfo = vi.fn(() => ({ row: 2, col: 0, rowSpan: 4, colSpan: 2 }))
-    ih.wasm.insertTableRow = vi.fn(() => ({ ok: true, rowCount: 7, colCount: 3 }))
-    ih.wasm.mergeTableCells = vi.fn(() => ({ ok: true }))
-    ih.executeOperation = vi.fn((desc: { operation: (w: typeof ih.wasm) => unknown }) =>
-      desc.operation(ih.wasm),
-    )
-    const command = hancomCommands('ko').find((c) => c.id === 'ieum:table-insert-row-below')!
-    command.execute({ getInputHandler: () => ih, wasm: ih.wasm })
-    expect(ih.wasm.insertTableRow).toHaveBeenCalledWith(0, 1, 0, 5, true)
-    expect(ih.wasm.mergeTableCells).toHaveBeenCalledWith(0, 1, 0, 6, 0, 6, 1)
   })
 
   it('deletes the row for Ctrl+Backspace, not the word before', () => {
@@ -576,25 +617,48 @@ describe("Hangul's table row keys inside a cell", () => {
     expect(e.preventDefault).not.toHaveBeenCalled()
   })
 
-  it('does not page-break in a table that sits in a cell (Phase 2)', () => {
-    const ih = inCell()
-    ih.getCursorPosition = () => ({
-      sectionIndex: 0,
-      paragraphIndex: 0,
-      charOffset: 0,
-      parentParaIndex: 1,
-      controlIndex: 0,
-      cellIndex: 0,
-      cellParaIndex: 0,
-      cellPath: [
+  it('takes the row keys in a table that sits in a cell too, for that table', () => {
+    const nested = () => {
+      const ih = inCell()
+      ih.getCursorPosition = () => ({
+        sectionIndex: 0,
+        paragraphIndex: 0,
+        charOffset: 0,
+        parentParaIndex: 1,
+        controlIndex: 0,
+        cellIndex: 0,
+        cellParaIndex: 0,
+        cellPath: [
+          { controlIndex: 0, cellIndex: 0, cellParaIndex: 0 },
+          { controlIndex: 1, cellIndex: 0, cellParaIndex: 0 },
+        ],
+      })
+      return ih
+    }
+    const enter = key({ key: 'Enter', code: 'Enter', ctrlKey: true })
+    const ih = nested()
+    expect(hancomContextKey(ih, enter)).toBe(true)
+    expect(enter.preventDefault).toHaveBeenCalled()
+    // the dispatcher hands the command the inner table (nestedTableCommand)
+    expect(ih.dispatcher.dispatch).toHaveBeenCalledWith('ieum:table-insert-row-below')
+    const back = nested()
+    // the inner table's rows, read by its path: the last row stays
+    back.wasm.getTableDimensionsByPath = vi.fn(() => ({ rowCount: 1, colCount: 2, cellCount: 2 }))
+    expect(
+      hancomContextKey(back, key({ key: 'Backspace', code: 'Backspace', ctrlKey: true })),
+    ).toBe(true)
+    expect(back.wasm.getTableDimensionsByPath).toHaveBeenCalledWith(
+      0,
+      1,
+      JSON.stringify([
         { controlIndex: 0, cellIndex: 0, cellParaIndex: 0 },
         { controlIndex: 1, cellIndex: 0, cellParaIndex: 0 },
-      ],
-    })
-    const e = key({ key: 'Enter', code: 'Enter', ctrlKey: true })
-    expect(hancomContextKey(ih, e)).toBe(true)
-    expect(e.preventDefault).toHaveBeenCalled()
-    expect(ih.dispatcher.dispatch).not.toHaveBeenCalled()
+      ]),
+    )
+    expect(back.dispatcher.dispatch).not.toHaveBeenCalled()
+    back.wasm.getTableDimensionsByPath = vi.fn(() => ({ rowCount: 3, colCount: 2, cellCount: 6 }))
+    hancomContextKey(back, key({ key: 'Backspace', code: 'Backspace', ctrlKey: true }))
+    expect(back.dispatcher.dispatch).toHaveBeenCalledWith('table:delete-row')
   })
 })
 
@@ -670,17 +734,17 @@ describe('H/W in a cell block', () => {
     expect(e.preventDefault).not.toHaveBeenCalled()
   })
 
-  it('does not take Ctrl/Alt/Shift combinations', () => {
+  it('does nothing with Ctrl, Alt or Shift: Shift+H is a capital letter, which a block ignores', () => {
     const ih = handler(['table:cell-height-equal', 'table:cell-width-equal'])
     ih.cursor.isInCellSelectionMode = () => true
-    for (const init of [
-      { ctrlKey: true },
-      { metaKey: true },
-      { altKey: true },
-      { shiftKey: true },
-    ]) {
-      expect(hancomCellBlockKey(ih, key({ key: 'h', code: 'KeyH', ...init }))).toBe(false)
-    }
+    const press = (init: object) => hancomCellBlockKey(ih, key({ key: 'h', code: 'KeyH', ...init }))
+    expect([{ ctrlKey: true }, { metaKey: true }, { altKey: true }].map(press)).toEqual([
+      false,
+      false,
+      false,
+    ])
+    expect(press({ key: 'H', shiftKey: true })).toBe(true)
+    expect(ih.dispatcher.dispatch).not.toHaveBeenCalled()
   })
 })
 
@@ -691,29 +755,12 @@ describe('Phase 1B cell keys', () => {
     return ih
   }
 
-  it('selects the whole column for F7 and the whole row for F8', () => {
-    for (const [keyName, expected] of [
-      ['F7', { anchor: [0, 2], focus: [2, 2] }],
-      ['F8', { anchor: [1, 0], focus: [1, 2] }],
-    ] as const) {
+  it('leaves F7 and F8 to 편집 용지 and 맞춤법 without a cell block, as Hangul does', () => {
+    for (const keyName of ['F7', 'F8']) {
       const ih = inCell()
-      ih.getCursorPosition = () => ({
-        sectionIndex: 0,
-        paragraphIndex: 0,
-        charOffset: 0,
-        parentParaIndex: 1,
-        controlIndex: 0,
-        cellIndex: 5,
-        cellParaIndex: 0,
-      })
-      ih.cursor.getCellSelectionFocus = () => ({ row: 1, col: 2 })
-      ih.cursor.getCellTableContext = () => ({ sec: 0, ppi: 1, ci: 0, rowCount: 3, colCount: 3 })
       const e = key({ key: keyName, code: keyName })
-      expect(hancomCellKey(ih, e), keyName).toBe(true)
-      expect(e.preventDefault).toHaveBeenCalled()
-      expect(ih.cursor.setCellSelectionAnchor).toHaveBeenCalledWith(...expected.anchor)
-      expect(ih.cursor.setCellSelectionFocus).toHaveBeenCalledWith(...expected.focus)
-      expect(ih.updateCellSelection).toHaveBeenCalled()
+      expect(hancomCellKey(ih, e), keyName).toBe(false)
+      expect(e.preventDefault).not.toHaveBeenCalled()
     }
   })
 
@@ -791,6 +838,18 @@ describe('Phase 1B cell block keys', () => {
     expect(ih.updateCellSelection).toHaveBeenCalled()
   })
 
+  it('keeps the block on a key that only changes the keyboard (한/영, CapsLock …)', () => {
+    for (const name of ['HangulMode', 'HanjaMode', 'CapsLock', 'NumLock', 'ScrollLock']) {
+      const ih = inBlock()
+      ih.cursor.exitCellSelectionMode = vi.fn()
+      const e = key({ key: name, code: name === 'HangulMode' ? 'Lang1' : name })
+      // taken, so the studio does not close the block on it; the key still does its own work
+      expect(hancomCellBlockKey(ih, e), name).toBe(true)
+      expect(e.preventDefault, name).not.toHaveBeenCalled()
+      expect(ih.cursor.exitCellSelectionMode, name).not.toHaveBeenCalled()
+    }
+  })
+
   it('copies the cells for Ctrl+C and cuts them for Ctrl+X', () => {
     const area = {
       value: '',
@@ -840,6 +899,22 @@ describe('Phase 1B cell block keys', () => {
     expect(ih.dispatcher.dispatch).toHaveBeenCalledWith('ieum:table-row-column-resize', {
       direction: 'down',
     })
+  })
+
+  it('lets the repeats of a held arrow go that came while the last step was still at work', () => {
+    const ih = inBlock(['ieum:table-block-resize'])
+    const press = (init: object) =>
+      hancomCellBlockKey(ih, key({ key: 'ArrowRight', code: 'ArrowRight', altKey: true, ...init }))
+    const now = vi.spyOn(performance, 'now')
+    now.mockReturnValue(500)
+    press({ timeStamp: 100 })
+    // pressed at 130 and at 460 while the step took until 500, at 530 after it
+    for (const timeStamp of [130, 460, 530]) expect(press({ timeStamp, repeat: true })).toBe(true)
+    expect(ih.dispatcher.dispatch).toHaveBeenCalledTimes(2)
+    // a press of its own is never let go
+    press({ timeStamp: 200 })
+    expect(ih.dispatcher.dispatch).toHaveBeenCalledTimes(3)
+    now.mockRestore()
   })
 
   it('resizes one cell for Shift+arrow', () => {
@@ -922,424 +997,6 @@ describe('Ctrl+Tab in a table cell', () => {
   })
 })
 
-describe('equal cell sizes (H/W)', () => {
-  function table(
-    widths: number[][],
-    heights: number[][],
-    options: { spans?: boolean; nested?: boolean; range?: Record<string, number> } = {},
-  ) {
-    const rows = widths.length
-    const cols = widths[0].length
-    const cells = []
-    for (let row = 0; row < rows; row += 1) {
-      for (let col = 0; col < cols; col += 1) {
-        cells.push({
-          cellIdx: row * cols + col,
-          row,
-          col,
-          rowSpan: options.spans && row === 0 && col === 1 ? 2 : 1,
-          colSpan: 1,
-          width: widths[row][col],
-          height: heights[row][col],
-        })
-      }
-    }
-    const wasm = {
-      getTableDimensions: () => ({ rowCount: rows, colCount: cols, cellCount: cells.length }),
-      getCellInfo: (_s: number, _p: number, _c: number, i: number) => cells[i],
-      getCellProperties: (_s: number, _p: number, _c: number, i: number) => cells[i],
-      getTableCellBboxes: () =>
-        cells.map((cell) => ({
-          cellIdx: cell.cellIdx,
-          row: cell.row,
-          col: cell.col,
-          w: cell.width / 75,
-          h: cell.height / 75,
-        })),
-      resizeTableCells: vi.fn(() => ({ ok: true })),
-      resizeTableCell: vi.fn(() => ({ ok: true, moved: true })),
-    }
-    const ih = {
-      cursor: {
-        isInCellSelectionMode: () => true,
-        getCellTableContext: () => ({
-          sec: 0,
-          ppi: 1,
-          ci: 0,
-          ...(options.nested
-            ? {
-                cellPath: [
-                  { controlIndex: 0, cellIndex: 0, cellParaIndex: 0 },
-                  { controlIndex: 1, cellIndex: 0, cellParaIndex: 0 },
-                ],
-              }
-            : {}),
-        }),
-        getSelectedCellRange: () =>
-          options.range ?? { startRow: 0, startCol: 0, endRow: rows - 1, endCol: cols - 1 },
-      },
-      getCursorPosition: () => ({
-        sectionIndex: 0,
-        paragraphIndex: 0,
-        charOffset: 0,
-        parentParaIndex: 1,
-        controlIndex: 0,
-        cellIndex: 0,
-        cellParaIndex: 0,
-      }),
-      executeOperation: vi.fn((desc: { operation: (w: typeof wasm) => unknown }) =>
-        desc.operation(wasm),
-      ),
-      updateCellSelection: vi.fn(),
-    }
-    return { services: { getInputHandler: () => ih, wasm }, wasm, ih }
-  }
-
-  it('gives every cell of the selected columns the same width, as one snapshot', () => {
-    const { services, wasm, ih } = table(
-      [
-        [1500, 3000],
-        [1500, 3000],
-      ],
-      [
-        [1500, 1500],
-        [1500, 1500],
-      ],
-    )
-    expect(equalizeTableCells(services, 'width')).toBe(true)
-    expect(ih.executeOperation).toHaveBeenCalledTimes(1)
-    expect(ih.executeOperation.mock.calls[0][0]).toMatchObject({
-      kind: 'snapshot',
-      operationType: 'equalizeColumnWidths',
-    })
-    // the engine moves the next boundary, so each column is one call inside the snapshot
-    expect(wasm.resizeTableCells).toHaveBeenCalledTimes(2)
-    expect(wasm.resizeTableCells.mock.calls[0][3]).toEqual([
-      { cellIdx: 0, widthDelta: 750 },
-      { cellIdx: 2, widthDelta: 750 },
-    ])
-    expect(wasm.resizeTableCells.mock.calls[1][3]).toEqual([
-      { cellIdx: 1, widthDelta: -750 },
-      { cellIdx: 3, widthDelta: -750 },
-    ])
-    expect(ih.updateCellSelection).toHaveBeenCalled()
-  })
-
-  it('gives every cell of the selected rows the same height, as one snapshot', () => {
-    const { services, wasm } = table(
-      [
-        [1500, 1500],
-        [1500, 1500],
-      ],
-      [
-        [1500, 1500],
-        [3000, 3000],
-      ],
-    )
-    expect(equalizeTableCells(services, 'height')).toBe(true)
-    expect(wasm.resizeTableCells.mock.calls[0][3]).toEqual([
-      { cellIdx: 0, heightDelta: 1500 },
-      { cellIdx: 1, heightDelta: 1500 },
-    ])
-  })
-
-  it('leaves a table with merged cells alone and says why', () => {
-    const { services, wasm } = table(
-      [
-        [1000, 3000],
-        [1000, 3000],
-      ],
-      [
-        [1000, 1000],
-        [1000, 1000],
-      ],
-      { spans: true },
-    )
-    const showToast = vi.fn()
-    hancomCommands('ko', { showToast })
-    expect(equalizeTableCells(services, 'width')).toBe(false)
-    expect(wasm.resizeTableCells).not.toHaveBeenCalled()
-    expect(showToast).toHaveBeenCalled()
-  })
-
-  it('leaves a partial row block alone and says why', () => {
-    const { services, wasm } = table(
-      [
-        [1500, 1500],
-        [1500, 1500],
-      ],
-      [
-        [1500, 1500],
-        [3000, 3000],
-      ],
-      { range: { startRow: 1, startCol: 0, endRow: 1, endCol: 1 } },
-    )
-    const showToast = vi.fn()
-    hancomCommands('ko', { showToast })
-    expect(equalizeTableCells(services, 'height')).toBe(false)
-    expect(wasm.resizeTableCells).not.toHaveBeenCalled()
-    expect(showToast).toHaveBeenCalled()
-  })
-
-  it('leaves a table inside a cell to Phase 2', () => {
-    const { services, wasm } = table([[1000, 3000]], [[1000, 1000]], { nested: true })
-    expect(equalizeTableCells(services, 'width')).toBe(false)
-    expect(wasm.resizeTableCells).not.toHaveBeenCalled()
-  })
-
-  it('writes nothing when the sizes are already equal', () => {
-    const { services, ih } = table(
-      [
-        [1500, 1500],
-        [1500, 1500],
-      ],
-      [
-        [1500, 1500],
-        [1500, 1500],
-      ],
-    )
-    expect(equalizeTableCells(services, 'width')).toBe(false)
-    expect(equalizeTableCells(services, 'height')).toBe(false)
-    expect(ih.executeOperation).not.toHaveBeenCalled()
-  })
-
-  it('Ctrl+Right widens every cell of the selected column as one snapshot', () => {
-    const { services, wasm, ih } = table(
-      [
-        [1500, 1500],
-        [1500, 1500],
-        [1500, 1500],
-      ],
-      [
-        [1500, 1500],
-        [1500, 1500],
-        [1500, 1500],
-      ],
-      { range: { startRow: 0, startCol: 1, endRow: 2, endCol: 1 } },
-    )
-    expect(resizeRowColumnBlock(services, 'right')).toBe(true)
-    expect(ih.executeOperation).toHaveBeenCalledTimes(1)
-    expect(ih.executeOperation.mock.calls[0][0]).toMatchObject({
-      kind: 'snapshot',
-      operationType: 'resizeRowColumnBlock',
-    })
-    expect(wasm.resizeTableCells.mock.calls[0][3]).toEqual([
-      { cellIdx: 1, widthDelta: 300 },
-      { cellIdx: 3, widthDelta: 300 },
-      { cellIdx: 5, widthDelta: 300 },
-    ])
-    expect(ih.updateCellSelection).toHaveBeenCalled()
-  })
-
-  it('Ctrl+Down changes every cell of the selected row and the table height', () => {
-    const { services, wasm } = table(
-      [
-        [1500, 1500],
-        [1500, 1500],
-        [1500, 1500],
-      ],
-      [
-        [1500, 1500],
-        [1500, 1500],
-        [1500, 1500],
-      ],
-      { range: { startRow: 1, startCol: 0, endRow: 1, endCol: 1 } },
-    )
-    expect(resizeRowColumnBlock(services, 'down')).toBe(true)
-    expect(wasm.resizeTableCells.mock.calls[0][3]).toEqual([
-      { cellIdx: 2, heightDelta: 300 },
-      { cellIdx: 3, heightDelta: 300 },
-    ])
-  })
-
-  it('Ctrl+Left shrinks the selected column', () => {
-    const { services, wasm } = table(
-      [
-        [1500, 1500],
-        [1500, 1500],
-      ],
-      [
-        [1500, 1500],
-        [1500, 1500],
-      ],
-      { range: { startRow: 0, startCol: 0, endRow: 1, endCol: 0 } },
-    )
-    expect(resizeRowColumnBlock(services, 'left')).toBe(true)
-    expect(wasm.resizeTableCells.mock.calls[0][3]).toEqual([
-      { cellIdx: 0, widthDelta: -300 },
-      { cellIdx: 2, widthDelta: -300 },
-    ])
-  })
-
-  it('leaves merged cells and tables inside a cell alone', () => {
-    const merged = table(
-      [
-        [1500, 1500],
-        [1500, 1500],
-      ],
-      [
-        [1500, 1500],
-        [1500, 1500],
-      ],
-      { spans: true },
-    )
-    const showToast = vi.fn()
-    hancomCommands('ko', { showToast })
-    expect(resizeRowColumnBlock(merged.services, 'right')).toBe(false)
-    expect(merged.wasm.resizeTableCells).not.toHaveBeenCalled()
-    expect(showToast).toHaveBeenCalled()
-
-    const nested = table(
-      [
-        [1500, 1500],
-        [1500, 1500],
-      ],
-      [
-        [1500, 1500],
-        [1500, 1500],
-      ],
-      { nested: true },
-    )
-    expect(resizeRowColumnBlock(nested.services, 'right')).toBe(false)
-    expect(nested.wasm.resizeTableCells).not.toHaveBeenCalled()
-  })
-
-  it('Shift+Right moves one cell and its next cell as one snapshot', () => {
-    const { services, wasm, ih } = table(
-      [
-        [1500, 1500],
-        [1500, 1500],
-      ],
-      [
-        [1500, 1500],
-        [1500, 1500],
-      ],
-    )
-    expect(resizeSelectedCell(services, 'right')).toBe(true)
-    expect(ih.executeOperation).toHaveBeenCalledTimes(1)
-    expect(ih.executeOperation.mock.calls[0][0]).toMatchObject({
-      kind: 'snapshot',
-      operationType: 'resizeTableCell',
-    })
-    expect(wasm.resizeTableCell).toHaveBeenCalledWith(0, 1, 0, 0, 0, false, true)
-    expect(ih.updateCellSelection).toHaveBeenCalled()
-  })
-
-  it('Shift+Down moves the current cell height and the next cell height back', () => {
-    const { services, wasm } = table(
-      [
-        [1500, 1500],
-        [1500, 1500],
-      ],
-      [
-        [1500, 1500],
-        [1500, 1500],
-      ],
-    )
-    expect(resizeSelectedCell(services, 'down')).toBe(true)
-    expect(wasm.resizeTableCell).toHaveBeenCalledWith(0, 1, 0, 0, 0, true, true)
-  })
-
-  it('keeps a Shift+arrow at the last cell as no change', () => {
-    const { services, wasm, ih } = table(
-      [
-        [1500, 1500],
-        [1500, 1500],
-      ],
-      [
-        [1500, 1500],
-        [1500, 1500],
-      ],
-    )
-    wasm.resizeTableCell = vi.fn(() => ({ ok: true, moved: false }))
-    expect(resizeSelectedCell(services, 'right')).toBe(false)
-    expect(ih.updateCellSelection).not.toHaveBeenCalled()
-  })
-
-  it('leaves a table inside a cell alone for Shift+arrow', () => {
-    const { services, wasm } = table(
-      [
-        [1500, 1500],
-        [1500, 1500],
-      ],
-      [
-        [1500, 1500],
-        [1500, 1500],
-      ],
-      { nested: true },
-    )
-    expect(resizeSelectedCell(services, 'right')).toBe(false)
-    expect(wasm.resizeTableCell).not.toHaveBeenCalled()
-  })
-
-  it('leaves a table with actual merged cells alone for Shift+arrow', () => {
-    const { services, wasm } = table(
-      [
-        [1500, 1500],
-        [1500, 1500],
-      ],
-      [
-        [1500, 1500],
-        [1500, 1500],
-      ],
-      { spans: true },
-    )
-    const showToast = vi.fn()
-    hancomCommands('ko', { showToast })
-    expect(resizeSelectedCell(services, 'right')).toBe(false)
-    expect(wasm.resizeTableCell).not.toHaveBeenCalled()
-    expect(showToast).toHaveBeenCalled()
-  })
-
-  it('continues a grid this editor made with Shift+arrow', () => {
-    const { services, wasm } = table(
-      [
-        [1500, 1500],
-        [1500, 1500],
-      ],
-      [
-        [1500, 1500],
-        [1500, 1500],
-      ],
-    )
-    expect(resizeSelectedCell(services, 'right')).toBe(true)
-    const original = wasm.getCellInfo
-    wasm.getCellInfo = vi.fn((...args: [number, number, number, number]) => {
-      const info = original(...args)
-      return args[3] === 0 ? { ...info, colSpan: 2 } : info
-    })
-    expect(resizeSelectedCell(services, 'right')).toBe(true)
-    expect(wasm.resizeTableCell).toHaveBeenCalledTimes(2)
-  })
-
-  it('does not trust the mark in another editor', () => {
-    const first = table(
-      [
-        [1500, 1500],
-        [1500, 1500],
-      ],
-      [
-        [1500, 1500],
-        [1500, 1500],
-      ],
-    )
-    expect(resizeSelectedCell(first.services, 'right')).toBe(true)
-    const second = table(
-      [
-        [1500, 1500],
-        [1500, 1500],
-      ],
-      [
-        [1500, 1500],
-        [1500, 1500],
-      ],
-      { spans: true },
-    )
-    expect(resizeSelectedCell(second.services, 'right')).toBe(false)
-    expect(second.wasm.resizeTableCell).not.toHaveBeenCalled()
-  })
-})
-
 describe('against the studio source the build fetched', () => {
   const core = JSON.parse(
     readFileSync(join(__dirname, '..', '..', '..', 'vendor', 'rhwp-core', 'package.json'), 'utf8'),
@@ -1415,5 +1072,59 @@ describe('against the studio source the build fetched', () => {
     expect(match({ key: 'M', code: 'KeyM', ctrlKey: true, shiftKey: true })).toBe(
       'format:align-justify',
     )
+  })
+})
+
+describe("빠른 교정: straight quotes become curly ones (Hangul's 입력 자동 서식)", () => {
+  /** The editor's input handler as far as the correction reads it: the caret and the text before it. */
+  const typing = (
+    before: string,
+    options: { composing?: boolean; header?: boolean; footnote?: boolean } = {},
+  ) => ({
+    isComposing: options.composing === true,
+    cursor: {
+      isInHeaderFooter: () => options.header === true,
+      isInFootnote: () => options.footnote === true,
+    },
+    getCursorPosition: () => ({ sectionIndex: 0, paragraphIndex: 0, charOffset: before.length }),
+    getTextAt: (pos: { charOffset: number }, count: number) =>
+      before.slice(pos.charOffset, pos.charOffset + count),
+  })
+
+  it('opens after a blank or at the start of a paragraph, as Hangul does', () => {
+    expect(quickCorrectTyped(typing('그는 '), '"', 'insertText')).toBe('“')
+    expect(quickCorrectTyped(typing(''), '"', 'insertText')).toBe('“')
+    expect(quickCorrectTyped(typing('	'), '"', 'insertText')).toBe('“')
+    expect(quickCorrectTyped(typing('("'), '"', 'insertText')).toBe('”')
+  })
+
+  it('closes after any other character', () => {
+    expect(quickCorrectTyped(typing('안녕'), '"', 'insertText')).toBe('”')
+    expect(quickCorrectTyped(typing('word'), "'", 'insertText')).toBe('’')
+    expect(quickCorrectTyped(typing('그는 '), "'", 'insertText')).toBe('‘')
+  })
+
+  it('leaves what is pasted or dropped, and what the IME is composing', () => {
+    expect(quickCorrectTyped(typing('그는 '), '"', 'insertFromPaste')).toBe('"')
+    expect(quickCorrectTyped(typing('그는 '), '"', 'insertFromDrop')).toBe('"')
+    expect(quickCorrectTyped(typing('그는 ', { composing: true }), '"', 'insertText')).toBe('"')
+    expect(
+      quickCorrectTyped(typing('그는 ', { composing: true }), '한', 'insertCompositionText'),
+    ).toBe('한')
+  })
+
+  it('leaves a header, a footer and a note as they are', () => {
+    expect(quickCorrectTyped(typing('머리말 ', { header: true }), '"', 'insertText')).toBe('"')
+    expect(quickCorrectTyped(typing('각주 ', { footnote: true }), '"', 'insertText')).toBe('"')
+  })
+
+  it('leaves every other character alone', () => {
+    expect(quickCorrectTyped(typing('그는 '), 'a', 'insertText')).toBe('a')
+    expect(quickCorrectTyped(typing('그는 '), '“', 'insertText')).toBe('“')
+  })
+
+  it('reads Ctrl+Q,I (and Ctrl+Q,D) for 문서 정보, as Hangul does', () => {
+    expect(CHORDS.q.i).toBe('ieum:document-info')
+    expect(CHORDS.q.d).toBe('ieum:document-info')
   })
 })

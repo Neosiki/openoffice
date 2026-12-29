@@ -245,16 +245,18 @@ function settle(): Promise<void> {
 }
 
 describe('the local AI card', () => {
-  it('shows the empty state and where it sits: after the free cards, before "AI to use"', async () => {
+  it('shows the empty state and where it sits: after the subscription cards, before "AI to use"', async () => {
     install(settingsWith())
     await openAi()
     expect(host.textContent).toContain('No local server is registered yet')
     expect(button('Add server')).toBeTruthy()
     const card = host.querySelector('[data-local-ai]')!
-    const free = host.querySelector('.free-ai-title')!
+    const subscriptions = host.querySelector('.set-sub-cards')!
     const use = host.querySelector('.set-field[data-ai-use]')
     expect(card).toBeTruthy()
-    expect(free.compareDocumentPosition(card) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(
+      subscriptions.compareDocumentPosition(card) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy()
     if (use) {
       expect(card.compareDocumentPosition(use) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
     }

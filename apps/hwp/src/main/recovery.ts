@@ -22,6 +22,7 @@ import { BrowserWindow, app, dialog, ipcMain } from 'electron'
 import type { WebContents } from 'electron'
 import {
   createRecoveryStore,
+  isHeadlessMode,
   isUntitledIdentity,
   newUntitledRecoveryId,
   registerRecoveryEditor,
@@ -35,6 +36,7 @@ import type {
   RecoveryWriteTicket,
 } from '@genoffice/electron-utils'
 import { getUiLang } from '@genoffice/i18n'
+import { readHwpDefaultFormat } from './default-format'
 import { tm } from './dialog-strings'
 import { applySaveFixes } from './save-fixes'
 import type { SaveBase } from './save-fixes'
@@ -62,6 +64,8 @@ export interface HwpRecoveryHost {
   saveBaseOf(wcId: number): SaveBase
   /** the view's mirrored unsaved-changes flag */
   isDirty(wcId: number): boolean
+  isProtected?(wcId: number): boolean
+  isExternallyProtected?(wcId: number): Promise<boolean>
   /** the view holds unsaved changes (a restored copy) */
   markDirty(wcId: number): void
   /** queue `path` as the file the view opens and saves to */
@@ -132,7 +136,8 @@ export function hwpRecoveryIdentityOf(wcId: number): RecoveryIdentity | null {
   if (path) return { kind: 'hwp', filePath: path }
   let identity = untitledIdentityByWc.get(wcId)
   if (!identity) {
-    const format = host.untitledCopyOf(wcId)?.format ?? 'hwp'
+    // a new document's copy follows the format its first save would offer
+    const format = host.untitledCopyOf(wcId)?.format ?? readHwpDefaultFormat(app)
     identity = { kind: 'hwp', untitledId: newUntitledRecoveryId(), ext: `.${format}` }
     untitledIdentityByWc.set(wcId, identity)
   }
@@ -193,6 +198,9 @@ export async function hwpRecoveryOnRead(
   const wcId = sender.id
   const current = host
   if (!current) return null
+  // a headless export converts the file on disk; it neither asks about a copy left for
+  // that file (there is no one to answer) nor uses or settles it
+  if (isHeadlessMode()) return null
   // an untitled copy (a template's, or a recovery copy opened as a new document)
   if (!current.savePathOf(wcId)) {
     if (untitledRestoreByWc.has(wcId)) {
@@ -318,6 +326,18 @@ export function hwpRecoveryBeforeSave(wcId: number): RecoveryIdentity | null {
   return hwpRecoveryIdentityOf(wcId)
 }
 
+export function hwpRecoveryClearForProtection(wcId: number, path: string): void {
+  turnByWc.delete(wcId)
+  const target = recoveryStore()
+  const file: RecoveryIdentity = { kind: 'hwp', filePath: path }
+  for (const identity of [hwpRecoveryIdentityOf(wcId), file]) {
+    if (!identity) continue
+    if (target.deleteCopy(identity, 'saved') === 'refused' || target.copyInfo(identity)) {
+      throw new Error('hwp: could not remove the previous recovery copy')
+    }
+  }
+}
+
 /** a save landed: the document's copy goes, and the document is the saved file from now on */
 export function hwpRecoverySaved(wcId: number, before: RecoveryIdentity | null): void {
   turnByWc.delete(wcId)
@@ -432,6 +452,9 @@ function validBytes(data: unknown, format: unknown): data is Uint8Array {
 
 /** why this view may not take a copy now, or null */
 function copyBarred(wcId: number): boolean {
+  if (host?.isProtected?.(wcId)) return true
+  // a headless export's hidden view converts the file and goes; it keeps no copy
+  if (isHeadlessMode()) return true
   return unprotectableByWc.has(wcId) || dontSaveByWc.has(wcId) || blockedByWc.has(wcId)
 }
 
@@ -468,6 +491,7 @@ export function registerHwpRecoveryIpc(): void {
       turnByWc.delete(wcId)
       if (!turn || !host) return 'superseded'
       if (copyBarred(wcId) || e.sender.isDestroyed()) return 'refused'
+      if (await host.isExternallyProtected?.(wcId)) return 'refused'
       if (format !== turn.format || !validBytes(data, format)) return 'refused'
       const identity = hwpRecoveryIdentityOf(wcId)
       if (!identity) return 'refused'
@@ -495,8 +519,8 @@ export function registerHwpRecoveryIpc(): void {
     (e, passwordProtected: unknown): RecoveryOpenedResult => {
       const wcId = e.sender.id
       let notice: string | null = null
-      if (passwordProtected === true) {
-        unprotectableByWc.add(wcId)
+      if (passwordProtected === true) unprotectableByWc.add(wcId)
+      if (passwordProtected === true || host?.isProtected?.(wcId)) {
         if (!noticeShownByWc.has(wcId)) {
           noticeShownByWc.add(wcId)
           notice = unprotectableNoticeText(getUiLang())
@@ -573,7 +597,7 @@ const contract: RecoveryEditorContract = {
   },
 
   isUnprotectable(contents) {
-    return unprotectableByWc.has(contents.id)
+    return unprotectableByWc.has(contents.id) || host?.isProtected?.(contents.id) === true
   },
 }
 

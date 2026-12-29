@@ -63,10 +63,10 @@ describe('create xlsx input validation', () => {
   })
 
   for (const [label, data, message] of [
-    ['object cell', '[[{"price":100}]]', 'cell A1'],
-    ['array cell', '[[[1,2]]]', 'cell A1'],
-    ['positive numeric overflow', '[[1e400]]', 'cell A1'],
-    ['negative numeric overflow', '[[-1e400]]', 'cell A1'],
+    ['object cell', '[[{"price":100}]]', 'A1'],
+    ['array cell', '[[[1,2]]]', 'A1'],
+    ['positive numeric overflow', '[[1e400]]', 'A1'],
+    ['negative numeric overflow', '[[-1e400]]', 'A1'],
     ['numeric row', '[123]', 'row 1'],
     ['null row', '[null]', 'row 1'],
     ['object row', '[{}]', 'row 1'],
@@ -78,7 +78,7 @@ describe('create xlsx input validation', () => {
     [
       'invalid later sheet',
       '{"sheets":[{"name":"First","rows":[[1]]},{"name":"Second","rows":[[{}]]}]}',
-      'sheets[1].rows',
+      'A1',
     ],
   ]) {
     it(`rejects ${label} without creating a workbook`, async () => {
@@ -89,6 +89,20 @@ describe('create xlsx input validation', () => {
       expect(existsSync(output)).toBe(false)
     })
   }
+
+  it('puts the sheet and cell in detail for a non-finite JSON value', async () => {
+    const { result } = await create('[[1e400]]')
+    expect(result.json().detail).toMatchObject({ cell: 'A1' })
+    expect(result.json().message).not.toContain('sheets[0].rows')
+  })
+
+  it('does not count trailing nulls toward the 16384-column limit', async () => {
+    const row = Array(16_385).fill(null)
+    row[0] = 'keep'
+    const { result, output } = await create(JSON.stringify([row]))
+    expect(result.code).toBe(0)
+    expect(existsSync(output)).toBe(true)
+  })
 
   for (const extension of ['json', 'csv']) {
     for (const columns of [16_384, 16_385]) {
@@ -118,6 +132,21 @@ describe('create xlsx input validation', () => {
       expect(existsSync(output)).toBe(count === 1_048_576)
       if (count > 1_048_576) expect(result.json().error).toBe('invalid_argument')
     }
+  })
+
+  it('rejects a non-finite --cells value through the shared cell writer', async () => {
+    const dir = tempDir()
+    const table = join(dir, 't.json')
+    const book = join(dir, 't.xlsx')
+    writeFileSync(table, '[[1]]')
+    expect((await run(['create', '--type', 'xlsx', '--from', table, '--out', book])).code).toBe(0)
+    const cells = join(dir, 'cells.json')
+    writeFileSync(cells, '[{"cell":"B2","value":1e400}]')
+    const applied = await run(['sheet', 'apply', book, '--cells', cells, '--json'])
+    expect(applied.code).toBe(1)
+    expect(applied.json().error).toBe('invalid_argument')
+    expect(applied.json().detail).toMatchObject({ cell: 'B2' })
+    expect(applied.json().message).toContain('B2')
   })
 
   it('validates before --force can replace an existing workbook', async () => {

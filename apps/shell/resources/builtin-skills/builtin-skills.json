@@ -43,5 +43,215 @@
     "license": "MIT",
     "agentOnly": true,
     "modified": true
+  },
+  {
+    "name": "administration-report",
+    "source": "ieumoffice",
+    "path": "",
+    "commit": "",
+    "license": "Apache-2.0",
+    "agentOnly": false,
+    "modified": false,
+    "fallbackFor": "hangeul-gosu",
+    "fallbackInEditors": ["hwp"]
+  },
+  {
+    "name": "administration-report-draft",
+    "source": "ieumoffice",
+    "path": "",
+    "commit": "",
+    "license": "Apache-2.0",
+    "agentOnly": false,
+    "modified": false,
+    "fallbackFor": "hangeul-gosu",
+    "fallbackInEditors": ["hwp"]
+  },
+  {
+    "name": "docx",
+    "source": "anthropics/skills",
+    "path": "skills/docx",
+    "commit": "2c5958ecac7cee2b583967a2c4981d0f4a75c579",
+    "license": "Apache-2.0",
+    "agentOnly": true,
+    "modified": false
+  },
+  {
+    "name": "pptx",
+    "source": "anthropics/skills",
+    "path": "skills/pptx",
+    "commit": "2c5958ecac7cee2b583967a2c4981d0f4a75c579",
+    "license": "Apache-2.0",
+    "agentOnly": true,
+    "modified": false
+  },
+  {
+    "name": "xlsx",
+    "source": "anthropics/skills",
+    "path": "skills/xlsx",
+    "commit": "2c5958ecac7cee2b583967a2c4981d0f4a75c579",
+    "license": "Apache-2.0",
+    "agentOnly": true,
+    "modified": false
+  },
+  {
+    "name": "pdf",
+    "source": "anthropics/skills",
+    "path": "skills/pdf",
+    "commit": "2c5958ecac7cee2b583967a2c4981d0f4a75c579",
+    "license": "Apache-2.0",
+    "agentOnly": true,
+    "modified": false
+  },
+  {
+    "name": "hwp-document",
+    "source": "ieumoffice",
+    "path": "",
+    "commit": "",
+    "license": "Apache-2.0",
+    "agentOnly": false,
+    "modified": false,
+    "fallbackFor": "hangeul-gosu"
+  },
+  {
+    "name": "hwp-exam-paper",
+    "source": "ieumoffice",
+    "path": "",
+    "commit": "",
+    "license": "Apache-2.0",
+    "agentOnly": false,
+    "modified": false
+  },
+  {
+    "name": "hwp-worksheet",
+    "source": "ieumoffice",
+    "path": "",
+    "commit": "",
+    "license": "Apache-2.0",
+    "agentOnly": false,
+    "modified": false,
+    "fallbackFor": "hangeul-gosu"
+  },
+  {
+    "name": "school-documents",
+    "source": "ieumoffice",
+    "path": "",
+    "commit": "",
+    "license": "Apache-2.0",
+    "agentOnly": false,
+    "modified": false,
+    "fallbackFor": "hangeul-gosu"
+  },
+  {
+    "name": "hwp-official-prose",
+    "source": "ieumoffice",
+    "path": "",
+    "commit": "",
+    "license": "Apache-2.0",
+    "agentOnly": false,
+    "modified": false,
+    "fallbackFor": "hangeul-gosu"
+  },
+  {
+    "name": "hangeul-gosu",
+    "source": "yoorrard/hangeul-gosu",
+    "path": "",
+    "commit": "658db257d755d8397b2056cc7aaaf3bb23eb418e",
+    "license": "MIT",
+    "agentOnly": false,
+    "modified": true,
+    "requires": ["bundled-python"],
+    "basicBody": "ieumoffice-basic.md"
+  },
+  {
+    "name": "mindmap",
+    "source": "ieumoffice",
+    "path": "",
+    "commit": "",
+    "license": "Apache-2.0",
+    "agentOnly": false,
+    "modified": false
+  },
+  {
+    "name": "drawio-design",
+    "source": "MitchStares/drawio-design",
+    "path": "skills/drawio-design",
+    "commit": "980162d60d5d87c0b67308e0fabfcd3ff7f24b1e",
+    "license": "MIT",
+    "agentOnly": false,
+    "modified": true,
+    "basicBody": "ieumoffice-basic.md"
+  },
+  {
+    "name": "diagram",
+    "source": "ieumoffice",
+    "path": "",
+    "commit": "",
+    "license": "Apache-2.0",
+    "agentOnly": false,
+    "modified": false,
+    "fallbackFor": "drawio-design"
+  },
+  {
+    "name": "whiteboard",
+    "source": "ieumoffice",
+    "path": "",
+    "commit": "",
+    "license": "Apache-2.0",
+    "agentOnly": false,
+    "modified": false
+  },
+  {
+    "name": "html-document",
+    "source": "ieumoffice",
+    "path": "",
+    "commit": "",
+    "license": "Apache-2.0",
+    "agentOnly": false,
+    "modified": false
+  },
+  {
+    "name": "general-report",
+    "source": "ieumoffice",
+    "path": "",
+    "commit": "",
+    "license": "Apache-2.0",
+    "agentOnly": false,
+    "modified": false
+  },
+  {
+    "name": "project-proposal",
+    "source": "ieumoffice",
+    "path": "",
+    "commit": "",
+    "license": "Apache-2.0",
+    "agentOnly": false,
+    "modified": false
+  },
+  {
+    "name": "public-notice",
+    "source": "ieumoffice",
+    "path": "",
+    "commit": "",
+    "license": "Apache-2.0",
+    "agentOnly": false,
+    "modified": false
+  },
+  {
+    "name": "presentation-deck",
+    "source": "ieumoffice",
+    "path": "",
+    "commit": "",
+    "license": "Apache-2.0",
+    "agentOnly": false,
+    "modified": false
+  },
+  {
+    "name": "table-summary",
+    "source": "ieumoffice",
+    "path": "",
+    "commit": "",
+    "license": "Apache-2.0",
+    "agentOnly": false,
+    "modified": false
   }
 ]

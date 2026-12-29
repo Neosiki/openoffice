@@ -33,6 +33,10 @@ export const en = {
   appPageBreakPreviewOn: 'Page Break Preview on.',
   appPageBreakPreviewOff: 'Page Break Preview off.',
   appPageWatermark: 'Page {page}',
+  appPageBreakDragRow: 'Row {row}',
+  appPageBreakDragCol: 'Column {col}',
+  appPageBreakMoved: 'page break moved to {target}',
+  appPageBreakFitScale: 'scaled to {scale}% to fit page',
   appUnprotectWorkbook: 'Unprotect Workbook',
   appProtectWorkbookTitle: 'Lock the workbook structure (no password)',
   appWorkbookProtectionWillWrite:
@@ -101,8 +105,10 @@ export const en = {
   appChartNoRepoint: 'This chart does not support repointing its data ranges.',
   appKeepOneSeries: 'Keep at least one series.',
   appNoCategoriesToSwitch: 'No categories to switch.',
-  appComboNoSelectData: 'Changing the data source of a combo chart is not supported yet.',
+  appSelectDataUnsupported: 'Changing the data source of this chart type is not supported.',
   appSeriesName: 'Series Name',
+  appSeriesType: 'Series Type',
+  appSecondaryAxis: 'Secondary Axis',
   appValuesRange: 'Values Range',
   appCategoriesRange: 'Categories Range',
   appKeepUnchanged: 'Keep unchanged',
@@ -125,7 +131,6 @@ export const en = {
   appDeleteChart: 'Delete Chart',
   appMoreSeries: '+{count} more series…',
   appMoreItems: '+{count} more…',
-  appTruncationNote: 'First {shown} of {total}',
   appGoToButtonTitle: 'Go To (⌘G)',
   appPivotChartHintIn: 'Create a PivotChart from the current PivotTable',
   appPivotChartHintOut: 'Select a cell inside the PivotTable output first, then pick a chart type',
@@ -181,6 +186,10 @@ export const en = {
   appInvalidGroupField: 'Invalid grouping field.',
   appInvalidPageField: 'Invalid report filter field.',
   appPivotPageItemMissing: 'Report filter item "{item}" is not a member of field "{label}".',
+  appInvalidPivotBaseField: 'A "show values as" base field must sit on Rows or Columns.',
+  appPivotBaseFieldMissing: 'The "show values as" mode of a value field needs a base field.',
+  appPivotBaseFieldNotAxis: 'Base field "{label}" must sit on the pivot rows or columns.',
+  appPivotBaseItemMissing: 'Base item "{item}" is not a member of field "{label}".',
   appInvalidLabelFilterField: 'The label filter field is invalid.',
   appInvalidValueFieldIndex: 'Value field index {index} is invalid.',
   appInvalidValueField: 'Invalid value field.',
@@ -271,6 +280,10 @@ export const en = {
   appSaveSecondCanceled:
     'The second save phase was canceled — the structure is saved; PivotTables/tables/defined names are not written yet.',
   appSavedTwoPhase: 'Saved.',
+  appFormulaKeptOldResult:
+    'Some formulas could not be recalculated and still show their previous results ({cells}). Check them before you print or send this file.',
+  appSavedFormulasStale:
+    'Saved. Some formulas could not be recalculated and keep their previous results; Excel recalculates them when it opens the file.',
   appSaveSecondFailed:
     'The structure is saved, but the second phase (PivotTables/tables/defined names) failed: {reason}',
   appReadyInitial: 'Ready for a local, deterministic AI command.',
@@ -309,11 +322,11 @@ export const en = {
     'This range contains formulas that are not live in this large workbook — sorting or moving it would save them as plain values. Pick a range without formulas.',
   appSortRangeTooLarge: 'This range is too large to sort or move in one step — select fewer cells.',
   appDialogCancel: 'Cancel',
+  appArrayFormulaStays: 'Cells that belong to an array formula cannot be moved or sorted.',
   appPivotSheetNoMove: 'This sheet contains a PivotTable — moving ranges is not supported yet.',
   appMergeOverTable:
     'The selection overlaps an Excel table — merging cells inside a table is not supported yet.',
-  appTableFilterNoEdit:
-    "This sheet's filter belongs to an Excel table — editing it cannot be saved yet.",
+  appFilterToggleFailed: 'The filter was not applied — select the range with your data first.',
   appAutofillStreaming: 'Autofill into an area that is still streaming in is not allowed yet.',
   appDvNeedsIndexed:
     'Editing data validation needs this sheet fully indexed first — try again in a moment.',
@@ -361,22 +374,27 @@ export const en = {
   appTableNameUsed: 'Table name "{name}" was already used this session.',
   appTableNameInFile: 'Table name "{name}" is already used by a table in the file.',
   appTableOverlapsSession: 'The range overlaps table "{name}" created this session.',
+  appTableOverlapsFile: 'The range overlaps table "{name}" in the file.',
+  appTableAlreadyInTable:
+    'The selection is already in table "{name}". Pick a style from Table Design to change it.',
   appTablesNeedFile: 'Open an XLSX file first — tables are written into the file.',
   appTableSelectRange: 'Select the data range first — headers in its first row.',
   appTableCreated: 'Table created — save with ⌘S.',
   appTableCreateFailed: 'Unable to create the table.',
   appPivotOnAddedSheet: 'Pivots on sheets added this session are not supported yet — save first.',
   appPivotSourceNeedsRows: 'The pivot source needs a header row plus data rows.',
-  appPivotSourceRowLimit: 'The pivot source is limited to 10,000 data rows.',
+  appPivotSourceRowLimit: 'The pivot source is limited to 1,048,575 data rows.',
+  appPivotNoRoom:
+    'The pivot table does not fit on the sheet there. Choose a cell higher up or another sheet.',
   appPivotSourceColLimit: 'The pivot source is limited to 200 columns.',
   appPivotHeaderBlank: 'Every source header cell must be non-blank.',
   appPivotHeaderDuplicate: 'Source header names must be unique.',
   appPivotFieldNotHeader: 'Field "{label}" is not a source header.',
-  appPivotTooManyRowItems: 'The pivot has more than 10,000 row items.',
+  appPivotTooManyRowItems: 'The pivot has more than 1,048,575 row items.',
   appPivotTooManyColItems: 'The pivot has more than 1,000 column items.',
   appPivotTooManyColLines: 'The pivot has more than 1,000 column lines.',
   appPivotNeedsValues: 'The pivot needs one values entry.',
-  appPivotTooManyRowLines: 'The pivot has more than 20,000 row lines.',
+  appPivotTooManyRowLines: 'The pivot has more than 1,048,575 row lines.',
   appPivotOverlapSource:
     'The pivot output would overlap its source range — pick another targetCell.',
   appPivotOverlapExisting: 'The pivot output would overlap an existing pivot on the target sheet.',
@@ -438,6 +456,7 @@ export const en = {
   appGridlinesHidden: 'Gridlines hidden.',
   appGridlinesShown: 'Gridlines shown.',
   appShowingFormulas: 'Showing formulas — toggle again for values.',
+  appShowingFormulasActive: 'Showing formulas',
   appShowingValues: 'Showing calculated values.',
   appTraceNoFormula: 'Trace Precedents: the active cell has no formula.',
   appTraceNoRefs: 'Trace Precedents: this formula has no cell references.',
@@ -464,6 +483,7 @@ export const en = {
   appAutofnSelectCells: 'Select the cells to aggregate — {fn} goes in the row below.',
   appRowBelowStreaming: 'The row below is still streaming in — try again in a moment.',
   appAutofnInserted: '{fn} inserted below the selection.',
+  appAutofnNoRoom: 'There is no empty row below the data for the result.',
   appSortedCustom: 'Sorted by your custom levels.',
   appDedupeNeedsFullLoad:
     'Removing duplicates needs the fully-loaded mode — this workbook is too large and streams partially.',
@@ -513,6 +533,7 @@ export const en = {
   appHfUpdated: 'Header & footer updated — save with ⌘S.',
   appPdfNeedsFullLoad: 'PDF export needs the fully loaded workbook — wait for loading to finish.',
   appPdfRendering: 'Rendering the PDF…',
+  appPdfPages: 'Creating the PDF… {done} of {total} pages',
   appPdfCanceled: 'PDF export canceled.',
   appPdfExported: 'Exported {path}.',
   appPdfExportFailed: 'Unable to export the PDF.',
@@ -528,6 +549,9 @@ export const en = {
     'CSV export needs the fully loaded workbook — wait for loading to finish.',
   appCsvExportTooLarge: 'The sheet is too large to export as CSV.',
   appCsvExportCanceled: 'CSV export canceled.',
+  appOdsExported: 'Exported {path}.',
+  appOdsExportCanceled: 'ODS export canceled.',
+  appOdsExportFailed: 'ODS export failed.',
   appCsvExported: 'Exported {path}.',
   appCsvExportedActiveOnly:
     'CSV holds a single sheet — exported the active sheet "{name}" to {path}.',
@@ -541,11 +565,14 @@ export const en = {
   appSavingEdits: 'Saving {count} edit(s)…',
   appSaveCanceled: 'Save canceled.',
   appSaved: 'Saved.',
+  appEditWhileSaving: 'Saving is in progress. Try again when it is done.',
+  appTypedWhileSaving: 'Cells typed during the save are not saved yet.',
+  appChangeWhileSavingLost: 'A change made during the save was not kept. Please make it again.',
+  appSaveOtherWorkbook: 'This save was for a workbook that is no longer open, so it was cancelled.',
+  appPictureSheetGone: 'The sheet the picture was dropped on no longer exists.',
   appSaveFailed: 'Unable to save the workbook.',
   appCfRuleUnsaveable:
     'This conditional formatting rule cannot be saved to xlsx — switch to another rule type.',
-  appSaveErrX14Dv:
-    'This sheet has extended (x14) data validation; editing its validation rules is not supported yet.',
   appSaveErrMultiSelectList:
     'Multi-select list validation cannot be saved to xlsx — delete the rule before saving.',
   appSaveErrX14Cf:
@@ -562,18 +589,28 @@ export const en = {
     'The file was changed on disk by another program — save aborted; reopen the file and try again.',
   appSaveErrTargetLocked:
     'The file could not be replaced — it looks locked by another program (open in Excel, or being scanned/synced). Close it there and save again.',
+  appSaveErrProcessEnded:
+    'The program that writes the workbook ended before it was done, perhaps for lack of memory. The file has not changed: close other programs and save again.',
+  appSheetTooLargeToSave:
+    'A sheet of this workbook is larger than {limit} MB uncompressed. Changes made on it cannot be saved.',
   appSaveErrStylesheetLimited:
     "This workbook's stylesheet is missing basic structure, so style changes cannot be saved.",
   appSaveErrPackageGuard:
     "Saving would change the workbook's package structure — aborted to protect the file.",
+  appSaveErrSheetNotFound:
+    'A sheet this save refers to was not found in the workbook. The save was stopped and the file was left as it was.',
+  appSaveErrSheetNameReused:
+    'A new sheet uses the old name of a sheet you renamed, so this cannot be saved. Give the new sheet another name for now, save, then rename it. The file was left as it was.',
   appSaveErrChartUnsupported:
     'This chart type does not support that edit; save aborted — undo the chart change.',
   appSaveErrMoveOverlap:
     'A formula, formatted range, drawing, or table spans the moved rows; save aborted — undo the move.',
+  appSaveErrPushedOff:
+    'The inserted rows or columns push cells that are in use off the end of the sheet; save aborted — undo the insert.',
   appFromTextCsvTitle: 'Import a CSV/text file into the current selection',
   appCsvImported: 'Imported {rows} rows × {columns} columns from the file into {cell}.',
   appCsvEmpty: 'The CSV file has no data.',
-  appCsvTooLarge: 'CSV is too large — over 50,000 cells; use Open to load it as a new workbook.',
+  appCsvTooLarge: 'The CSV does not fit into this sheet. Use Open to load it as a new workbook.',
   appCsvImportFailed: 'CSV import failed.',
   appNoNotesOnSheet: 'No comments on this sheet.',
   appNotePrevTitle: 'Jump to the previous comment',
@@ -625,10 +662,12 @@ export const en = {
   appCopyLoadingRange: 'Loading {range} for copy…',
   appCopyValuesOnly:
     '{range} copied as values only ({cells} cells): styles are kept only up to {max} cells.',
+  appCopyPlainElsewhere:
+    '{cells} cells copied: other programs get the values without formats. In this workbook the formats and formulas are pasted too.',
   appSheetStillIndexing: 'The sheet is still indexing — try again in a moment.',
   appPrintNothing: 'The sheet has nothing to print.',
   appPrintTooLarge:
-    'The print range is too large — set a smaller print area on the Page Layout tab.',
+    'There are too many pages to print at once. Print a range of pages at a time, or export to PDF.',
   appPrintBadArea: 'Invalid print area "{area}".',
   appPrintBadTitles: 'Invalid print titles "{titles}".',
   appPrintTitlesLimit: 'Print titles repeat at most 21 rows.',
@@ -671,6 +710,13 @@ export const en = {
   appSaveAs: 'Save As',
   appUndo: 'Undo',
   appRedo: 'Redo',
+  appQuickAccessCustomize: 'Customize Quick Access Toolbar',
+  appQuickAccessHint:
+    'Press Alt and a number to run the button in that position, counting from the left.',
+  appQuickAccessMoveEarlier: 'Move earlier',
+  appQuickAccessMoveLater: 'Move later',
+  appQuickAccessReset: 'Reset to default',
+  appQuickAccessFull: 'The toolbar holds up to 10 buttons.',
   appUnsavedEditOne: '● {count} unsaved edit',
   appUnsavedEditMany: '● {count} unsaved edits',
   appSavedState: 'Saved',
@@ -1122,6 +1168,11 @@ export const en = {
   appCalcManualOn: 'Manual calculation on — use Calculate Now to update.',
   appCalcAutoOn: 'Automatic calculation on.',
   appRecalculated: 'Recalculated.',
+  appCalculating: 'Calculating… {count} formulas left.',
+  appWaitsForLoad: 'This runs once the whole workbook has loaded.',
+  appWaitsForResults: 'This runs once the calculation is finished.',
+  appFormulaNotHere:
+    'This workbook is too large to be in memory as a whole, so this formula cannot be calculated here. Excel calculates it when it opens the file.',
   appCalculateNowTitle: 'Recalculate the whole workbook',
   appCalculateSheetTitle: 'Recalculate the active sheet only',
   appCalculateNow: 'Calculate Now',
@@ -1132,6 +1183,8 @@ export const en = {
   appRefreshAll: 'Refresh All',
   appWorkbookNoPivot: 'No pivot tables in this workbook.',
   appRefreshAllTitle: 'Refresh every pivot table',
+  appQueriesConnections: 'Queries & Connections',
+  appQueriesConnectionsTitle: "List the workbook's queries and data connections",
   appErrorCheckingDetail: 'Scan the sheet for error values',
   appErrorsFound: '{count} errors — at {cell}: {value}',
   appCheckingErrors: 'Scanning the whole sheet for errors…',
@@ -1166,6 +1219,7 @@ export const en = {
   appGroupForecast: 'Forecast',
   appWhatIfAnalysis: 'What-If Analysis',
   appGoalSeek: 'Goal Seek',
+  appDataTable: 'Data Table',
   appWhatIfTitle: 'Solve an input for a target value',
   appGoalSeekNeedsFormula: 'Set cell must contain a formula.',
   appGoalSeekByCellNotNumber: 'By changing cell must hold a plain number or be empty.',
@@ -1279,6 +1333,8 @@ export const en = {
   appBorderBottom: 'Bottom border',
   appBorderLeft: 'Left border',
   appBorderRight: 'Right border',
+  appBorderDiagonalDown: '＼ Diagonal down',
+  appBorderDiagonalUp: '／ Diagonal up',
   appBorderNone: 'No border',
   appBorderColor: 'Border color',
   appGroupAlignment: 'Alignment',
@@ -1501,4 +1557,40 @@ export const en = {
   appVisualFlipV: 'Flip Vertical',
   appVisualFlipH: 'Flip Horizontal',
   appCtxPasteVisual: 'Paste Picture or Shape',
+
+  // ── Spelling check (F7 / Review ▸ Proofing) ──
+  appSpellTitle: 'Spelling',
+  appSpellBtnDetail: 'Check sheet text (F7)',
+  appSpellToggle: 'Check Spelling',
+  appSpellToggleTip:
+    'Enable the spelling check (F7 and the Review button); when off, comment boxes stop showing spelling squiggles',
+  appSpellOn: 'Spelling check turned on.',
+  appSpellOff: 'Spelling check is off. Turn it on in Review ▸ Proofing.',
+  appSpellRecheck: 'Recheck',
+  appSpellNone: 'No suspected misspellings found.',
+  appSpellFindings: '{count} suspected misspellings. Click a row to locate it.',
+  appSpellTruncated: 'Too many text cells; only the earlier ones were checked.',
+  appSpellColWord: 'Suspect',
+  appSpellIgnore: 'Ignore',
+  appSpellIgnoreAll: 'Ignore All',
+  appSpellLearn: 'Add to Dictionary',
+  appSpellNoSuggestions: 'No suggestions',
+  appSpellIgnoredAll: '"{word}" will not be flagged again this session.',
+  appSpellLearned: '"{word}" was added to the dictionary.',
+  appSpellChanged: 'Corrected {address}.',
+  appSpellChangeFailed: 'Could not correct {address}.',
+  appSpellUnavailable: 'Spell checking is unavailable in this window.',
+  appSpellReplaceAll: 'Replace All with "{suggestion}"',
+  appSpellChangedAll: 'Corrected {count} cells of "{word}".',
+
+  // ── ODS import ──
+  appOdsImportNotice: 'Opened the ODS as an xlsx copy. Saving writes an xlsx file.',
+  appOdsFormulasDropped: '{count} formulas were kept as values only.',
+  appWorkbookLoadFailedTitle: 'Could not open new workbook',
+  appWorkbookLoadFailedBody:
+    'Creating or loading the workbook file failed. Editing is paused to prevent data loss.',
+  appWorkbookLoadRetry: 'Retry',
+  appChartFilterApplied: 'Filter applied: {value}',
+  appChartFilterCleared: 'Filter cleared: {value}',
+  appChartFilterBroken: 'Linked filter cell not found; click filter was cleared.',
 } satisfies Record<keyof typeof zh, string>

@@ -31,4 +31,21 @@ describe('isDocEmpty', () => {
     expect(isDocEmpty('<body><svg viewBox="0 0 1 1"></svg></body>')).toBe(false)
     expect(isDocEmpty('<body>plain text without tags</body>')).toBe(false)
   })
+
+  it('reads a < that opens no tag as text the page shows', () => {
+    // the browser draws a `<` and then the picture
+    expect(isDocEmpty('<<img src="a.png">')).toBe(false)
+    expect(isDocEmpty('<body><<p></p></body>')).toBe(false)
+    expect(isDocEmpty('<body>< ></body>')).toBe(false)
+    expect(isDocEmpty('<body><></body>')).toBe(false)
+    expect(isDocEmpty('<body><')).toBe(false)
+  })
+
+  it('does not take a media tag name spelled inside other markup for media', () => {
+    // an attribute value, one unknown element named `x<img`, a bogus comment: nothing is drawn
+    expect(isDocEmpty('<div title="<img"></div>')).toBe(true)
+    expect(isDocEmpty('<x<img>')).toBe(true)
+    expect(isDocEmpty('<!<img>')).toBe(true)
+    expect(isDocEmpty('</<svg>')).toBe(true)
+  })
 })

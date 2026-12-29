@@ -3,9 +3,9 @@
  * Such a file names a provider that no longer exists in its selection slots
  * and carries a switch that was removed. Every slot holding an unknown id
  * (a removed one is simply unknown now) falls to its default, fields this
- * build does not know are left out so the next save no longer writes them,
- * and nothing here throws: an old file must never greet the user with an
- * error.
+ * build does not know are left out of what the app works with (the settings
+ * writers keep them in the file, see withStoredUnknownFields), and nothing
+ * here throws: an old file must never greet the user with an error.
  *
  * Unknown ids are treated the way the IPC guard (ai-settings-guard.ts) treats
  * them on save: a provider config under an unknown id is dropped. The guard
@@ -21,6 +21,7 @@ import {
   readUrlSettingsOf,
   resolveAiSettings,
   sanitizeMeteredAccepted,
+  subscriptionNoticeVersionOf,
 } from './providers'
 import { AI_SEARCH_PROVIDERS } from './search-settings'
 import type {
@@ -74,7 +75,10 @@ function normalizeMedia(media: AiMediaSettings): AiMediaSettings {
   const video: unknown = media.videoAnalysisProvider
   return {
     imageProvider:
-      image === 'codex' || image === 'none' || mediaKeyProvider(image, 'image')
+      image === 'codex' ||
+      image === 'antigravity' ||
+      image === 'none' ||
+      mediaKeyProvider(image, 'image')
         ? (image as AiImageProviderSelection)
         : DEFAULT_AI_IMAGE_PROVIDER,
     analysisProvider:
@@ -144,6 +148,17 @@ export function normalizeAiSettings(
       resolved.headlessSubscriptionConsentVersion,
     ),
     subscriptionNoticeSeen: resolved.subscriptionNoticeSeen === true,
+    subscriptionNoticeVersion: subscriptionNoticeVersionOf(
+      resolved.subscriptionNoticeVersion,
+      resolved.subscriptionNoticeSeen,
+    ),
+    pdfSendNoticeSeen:
+      typeof resolved.pdfSendNoticeSeen === 'number' &&
+      Number.isInteger(resolved.pdfSendNoticeSeen) &&
+      resolved.pdfSendNoticeSeen > 0
+        ? resolved.pdfSendNoticeSeen
+        : 0,
     ...(resolved.internetTools === false ? { internetTools: false } : {}),
+    ...(resolved.skipAddressCheck === true ? { skipAddressCheck: true } : {}),
   }
 }

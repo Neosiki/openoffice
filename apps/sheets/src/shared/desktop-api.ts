@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import type { DocumentPasswordStatus } from '@genoffice/electron-utils/document-password'
 
 import {
   HEADER_FOOTER_PICTURE_POSITION,
@@ -6,18 +7,25 @@ import {
   MAX_CREATE_DOCUMENT_TITLE_CHARS,
   MAX_CSV_EXPORT_CHARS,
   MAX_PDF_TEMPLATE_CHARS,
+  MAX_PRINT_HTML_CHARS,
   MAX_SAVE_EDITS,
   MAX_SAVE_EDITS_TOTAL,
+  MAX_SAVE_RANGES,
+  MAX_SAVE_STRUCTURAL_OPS,
   SAVE_EDITS_CHUNK_JSON_MAX,
   SAVE_EDITS_CHUNK_MAX,
 } from './ipc-channels'
+import { MAX_GRID_ROWS } from '@genoffice/xlsx-gateway/shared/grid-bounds'
 import { ADDABLE_SHAPE_TYPES } from '@genoffice/xlsx-gateway/shared/shape-types'
+import type { PrintLayoutBridge } from '@genoffice/electron-utils/print-layout-bridge'
 import {
   PIVOT_AGGREGATIONS,
   PIVOT_SHOW_DATA_AS,
 } from '@genoffice/xlsx-gateway/domain/pivot-value-modes'
 import {
   CHART_CATEGORY_WIRE_MAX,
+  CHART_COPY_MAX_VALUES,
+  CHART_SERIES_MAX,
   CHART_TEXT_WIRE_MAX,
   drawingAnchorSchema,
   hexColorSchema,
@@ -34,6 +42,7 @@ import type {
   AiStreamChunk,
   AiStreamRequest,
 } from '@genoffice/ai-provider'
+import { AI_EFFORTS } from '@genoffice/ai-provider/browser'
 import type { AiToolCapabilities } from '@genoffice/ai-search'
 import type { AiPanelPrefs, FontFamilyInfo } from '@genoffice/ui'
 import type { SubscriptionApi } from './subscription-api'
@@ -41,6 +50,7 @@ import type { SubscriptionApi } from './subscription-api'
 // edit schemas shared with the xlsx gateway package; re-exported so IPC consumers keep one import site
 export {
   CHART_CATEGORY_WIRE_MAX,
+  CHART_COPY_MAX_VALUES,
   CHART_TEXT_WIRE_MAX,
   MAX_PATCH_ENTRY_BYTES,
   editableBorderStyleSchema,
@@ -89,6 +99,103 @@ export const sheetThreadSchema = z
 export type SheetThread = z.infer<typeof sheetThreadSchema>
 export type SheetThreadReply = z.infer<typeof sheetThreadReplySchema>
 
+const sheetProtectionAllowSchema = z
+  .object({
+    selectLockedCells: z.boolean(),
+    selectUnlockedCells: z.boolean(),
+    formatCells: z.boolean(),
+    formatColumns: z.boolean(),
+    formatRows: z.boolean(),
+    insertColumns: z.boolean(),
+    insertRows: z.boolean(),
+    insertHyperlinks: z.boolean(),
+    deleteColumns: z.boolean(),
+    deleteRows: z.boolean(),
+    sort: z.boolean(),
+    autoFilter: z.boolean(),
+    pivotTables: z.boolean(),
+    objects: z.boolean(),
+    scenarios: z.boolean(),
+  })
+  .strict()
+const sheetPasswordHashSchema = z.union([
+  z.object({ legacy: z.string().min(1).max(8) }).strict(),
+  z
+    .object({
+      algorithmName: z.string().min(1).max(32),
+      hashValue: z.string().max(1024),
+      saltValue: z.string().max(1024),
+      spinCount: z.number().int().nonnegative(),
+    })
+    .strict(),
+])
+const sheetProtectionSchema = z
+  .object({
+    protected: z.boolean(),
+    hasPassword: z.boolean(),
+    /// Absent from stale sidecar binaries.
+    allow: sheetProtectionAllowSchema.optional(),
+    password: sheetPasswordHashSchema.optional(),
+  })
+  .strict()
+  .nullable()
+const protectedRangesSchema = z
+  .array(
+    z
+      .object({
+        name: z.string().min(1),
+        sqref: z.string().min(1),
+        hasPassword: z.boolean(),
+      })
+      .strict(),
+  )
+  .max(1_024)
+
+/// OOXML customFilter comparison operators; absent means "equal". Wildcard
+/// matching (contains / begins with) is encoded in the value string itself.
+const customFilterOperatorSchema = z.enum([
+  'equal',
+  'notEqual',
+  'greaterThan',
+  'greaterThanOrEqual',
+  'lessThan',
+  'lessThanOrEqual',
+])
+
+/// One filter column's criteria — shared by the save snapshot
+/// (WorkbookFilterState) and the open-time restore (WorkbookRangeResult).
+const filterColumnStateSchema = z
+  .object({
+    /// 0-based offset from the filter range's first column, per OOXML.
+    colId: z.number().int().nonnegative().max(16_383),
+    /// Filter values are cell texts, so they share the cell's 32,767 cap.
+    values: z.array(z.string().max(32_767)).max(10_000).optional(),
+    blank: z.boolean().optional(),
+    customs: z
+      .object({
+        and: z.boolean().optional(),
+        filters: z
+          .array(
+            z
+              .object({
+                val: z.union([z.string().max(32_767), z.number().finite()]),
+                operator: customFilterOperatorSchema.optional(),
+              })
+              .strict(),
+          )
+          .min(1)
+          .max(2),
+      })
+      .strict()
+      .optional(),
+  })
+  .strict()
+  .refine(
+    (column) =>
+      column.values !== undefined || column.blank !== undefined || column.customs !== undefined,
+    { message: 'A filter column needs values, a blank flag, or custom criteria.' },
+  )
+
 const worksheetMetadataSchema = z
   .object({
     id: z.string().min(1),
@@ -98,6 +205,11 @@ const worksheetMetadataSchema = z
     /// Uncompressed worksheet XML size reported by the sidecar. Optional for
     /// compatibility with an older sidecar binary.
     sourceXmlBytes: z.number().int().nonnegative().optional(),
+    /// Worksheet protection from the metadata pass. Absent for old sidecars.
+    protection: z
+      .object({ sheetProtection: sheetProtectionSchema, protectedRanges: protectedRangesSchema })
+      .strict()
+      .optional(),
     /// Cells with a value, formula or style (rowCount x columnCount is only
     /// the bounding box). Optional for compatibility with an older sidecar.
     storedCellCount: z.number().int().nonnegative().optional(),
@@ -167,6 +279,10 @@ const worksheetMetadataSchema = z
           /// autoFilter has live criteria: Excel re-ranks row stripes by
           /// visible order while a filter hides rows.
           filterActive: z.boolean().optional(),
+          /// The table part's own per-column criteria (same shape as the
+          /// sheet level's autoFilterColumns), read back for the open-time
+          /// restore so an Excel-table filter survives the round trip.
+          filterColumns: z.array(filterColumnStateSchema).max(1_000).optional(),
           /// table/@displayName (falling back to @name) — the structured-reference token.
           name: z.string().optional(),
           /// tableColumn/@name in column order, for the formula engine's titleMap.
@@ -398,6 +514,8 @@ const cellStyleSchema = z
     bold: z.boolean(),
     italic: z.boolean(),
     underline: z.boolean(),
+    /// font <u val> beyond single; absent for single (a bare <u/> is single).
+    underlineStyle: z.enum(['double', 'singleAccounting', 'doubleAccounting']).optional(),
     strikethrough: z.boolean(),
     /// font <vertAlign val>; absent for baseline.
     vertAlign: z.enum(['superscript', 'subscript']).optional(),
@@ -434,36 +552,6 @@ const cellStyleSchema = z
     hidden: z.boolean().optional(),
   })
   .strict()
-const sheetProtectionAllowSchema = z
-  .object({
-    selectLockedCells: z.boolean(),
-    selectUnlockedCells: z.boolean(),
-    formatCells: z.boolean(),
-    formatColumns: z.boolean(),
-    formatRows: z.boolean(),
-    insertColumns: z.boolean(),
-    insertRows: z.boolean(),
-    insertHyperlinks: z.boolean(),
-    deleteColumns: z.boolean(),
-    deleteRows: z.boolean(),
-    sort: z.boolean(),
-    autoFilter: z.boolean(),
-    pivotTables: z.boolean(),
-    objects: z.boolean(),
-    scenarios: z.boolean(),
-  })
-  .strict()
-const sheetPasswordHashSchema = z.union([
-  z.object({ legacy: z.string().min(1).max(8) }).strict(),
-  z
-    .object({
-      algorithmName: z.string().min(1).max(32),
-      hashValue: z.string().max(1024),
-      saltValue: z.string().max(1024),
-      spinCount: z.number().int().nonnegative(),
-    })
-    .strict(),
-])
 /// c:txPr//a:defRPr shorthand shared by the chart title and data labels.
 const chartTextStyleSchema = z
   .object({
@@ -574,6 +662,10 @@ const visualObjectSchema = z
               marker: z.string().optional(),
               /// Parent plot group (barChart, lineChart, ...) of the series.
               plot: z.string().optional(),
+              /// Combo Select Data: the series rides the secondary axis
+              /// pair (edit-pipeline only; a reload infers it from the
+              /// group).
+              secondaryAxis: z.boolean().optional(),
               /// Label mode the series resolves to: its own `c:dLbls`, else
               /// the plot element's.
               dataLabels: z
@@ -662,6 +754,11 @@ const visualObjectSchema = z
         /// c:chartSpace/c:spPr and c:plotArea/c:spPr fills (flat colors).
         chartAreaFill: z.string().optional(),
         plotAreaFill: z.string().optional(),
+        /// Session-added charts only: part path of the PivotTable the chart
+        /// was created from (`xl/pivotTables/…`). The save resolves it into a
+        /// chartSpace <c:pivotSource> so Excel recognizes the PivotChart.
+        /// The sidecar never emits this field.
+        pivotTablePath: z.string().min(1).max(255).optional(),
       })
       .strict()
       .optional(),
@@ -755,6 +852,8 @@ const visualObjectSchema = z
                   bold: z.boolean().optional(),
                   italic: z.boolean().optional(),
                   underline: z.boolean().optional(),
+                  /// a:rPr/@u beyond single ("dbl" et al.); display-only.
+                  underlineStyle: z.string().max(32).optional(),
                   size: z.number().finite().optional(),
                   /// a:rPr cap — all | small (display-only; `text` keeps its casing).
                   caps: z.enum(['all', 'small']).optional(),
@@ -821,6 +920,12 @@ export const workbookFileSchema = z
     /// Converted .xls import: the first save opens a Save As dialog,
     /// so background flows (AutoSave) must not trigger mode 'save'.
     needsSaveAs: z.boolean().optional(),
+    /// Opened from an .ods import: the copy is an .xlsx, so the first save is a
+    /// Save As to the original's .xlsx sibling and the footer says so.
+    odsConverted: z.literal(true).optional(),
+    /// Formulas the .ods conversion could not translate; those cells kept their
+    /// value only. Absent for every other open.
+    formulasDropped: z.number().int().nonnegative().optional(),
     /// The shell's "New spreadsheet" before its first save: still needsSaveAs
     /// for Ctrl+S, but AutoSave and the recovery copy keep running (a quiet
     /// save writes the backing temp file in place, no dialog).
@@ -871,6 +976,10 @@ export const workbookRangeRequestSchema = z
   .object({
     sessionId: z.string().uuid(),
     sheetId: z.string().min(1),
+    // Interactive reads never wait in the sidecar command queue. Status
+    // requests return only progress when the visible cells are already loaded.
+    mode: z.enum(['viewport', 'status']).optional(),
+    rows: z.array(z.number().int().nonnegative()).min(1).max(512).optional(),
     range: z
       .object({
         startRow: z.number().int().nonnegative(),
@@ -887,12 +996,138 @@ export const workbookRangeRequestSchema = z
       context.addIssue({ code: 'custom', message: 'Range boundaries are reversed.' })
       return
     }
-    const rows = range.endRow - range.startRow + 1
+    if (
+      request.rows?.some(
+        (row, i, rows) =>
+          row < range.startRow || row > range.endRow || (i > 0 && row <= rows[i - 1]!),
+      )
+    ) {
+      context.addIssue({ code: 'custom', message: 'Invalid sparse row selection.' })
+    }
+    const rows = request.rows?.length ?? range.endRow - range.startRow + 1
     const columns = range.endColumn - range.startColumn + 1
     if (rows * columns > MAX_RANGE_CELLS) {
       context.addIssue({ code: 'custom', message: `Range exceeds ${MAX_RANGE_CELLS} cells.` })
     }
   })
+
+/// A band of whole rows. The engine bounds the answer; the caller sizes the band.
+export const workbookBlockRequestSchema = z
+  .object({
+    sessionId: z.string().uuid(),
+    sheetId: z.string().min(1),
+    startRow: z.number().int().min(0).max(1_048_575),
+    endRow: z.number().int().min(0).max(1_048_575),
+    /// Only the merges and the links, for any number of rows.
+    marksOnly: z.boolean().optional(),
+  })
+  .strict()
+  .refine((request) => request.startRow <= request.endRow, {
+    message: 'Block boundaries are reversed.',
+  })
+
+const filterRow = z.number().int().min(0).max(1_048_575)
+const filterColumn = z
+  .object({
+    fileColumn: z.number().int().min(0).max(16_383).nullable(),
+    overrides: z
+      .array(
+        z
+          .object({
+            startRow: filterRow,
+            endRow: filterRow,
+            value: cellScalarSchema,
+          })
+          .strict(),
+      )
+      .max(1_048_576),
+    predicate: z
+      .discriminatedUnion('kind', [
+        z
+          .object({
+            kind: z.literal('values'),
+            values: z.array(z.string()).max(1_048_576),
+            blank: z.boolean(),
+          })
+          .strict(),
+        z
+          .object({
+            kind: z.literal('conditions'),
+            and: z.boolean(),
+            conditions: z
+              .array(
+                z
+                  .object({
+                    value: z.union([z.string(), z.number()]),
+                    operator: z
+                      .enum([
+                        'equal',
+                        'notEqual',
+                        'greaterThan',
+                        'greaterThanOrEqual',
+                        'lessThan',
+                        'lessThanOrEqual',
+                      ])
+                      .optional(),
+                  })
+                  .strict(),
+              )
+              .max(2),
+          })
+          .strict(),
+      ])
+      .optional(),
+  })
+  .strict()
+
+export const workbookFilterRequestSchema = z
+  .object({
+    sessionId: z.string().uuid(),
+    sheetId: z.string().min(1),
+    startRow: filterRow,
+    endRow: filterRow,
+    spans: z
+      .array(z.object({ startRow: filterRow, endRow: filterRow, fileStartRow: filterRow }).strict())
+      .max(1_048_576),
+    criteria: z.array(filterColumn).max(16_384),
+    page: z
+      .object({
+        column: filterColumn,
+        query: z.string().max(32_767),
+        offset: z.number().int().min(0).max(1_048_576),
+        limit: z.number().int().min(1).max(200),
+      })
+      .strict()
+      .optional(),
+  })
+  .strict()
+
+export const workbookFilterResultSchema = z
+  .object({
+    ready: z.boolean(),
+    hidden: z.string().max(174_764).optional(),
+    page: z
+      .object({
+        total: z.number().int().min(0).max(1_048_576),
+        values: z
+          .array(
+            z
+              .object({
+                text: z.string(),
+                count: z.number().int().min(1).max(1_048_576),
+                styleIndex: z.number().int().nonnegative().optional(),
+              })
+              .strict(),
+          )
+          .max(200),
+      })
+      .strict()
+      .optional(),
+  })
+  .strict()
+
+export type WorkbookFilterRequest = z.infer<typeof workbookFilterRequestSchema>
+export type WorkbookFilterResult = z.infer<typeof workbookFilterResultSchema>
 
 const workbookCellRecordSchema = z
   .object({
@@ -906,51 +1141,6 @@ const workbookCellRecordSchema = z
     rich: z.array(richRunSchema).optional(),
   })
   .strict()
-
-/// OOXML customFilter comparison operators; absent means "equal". Wildcard
-/// matching (contains / begins with) is encoded in the value string itself.
-const customFilterOperatorSchema = z.enum([
-  'equal',
-  'notEqual',
-  'greaterThan',
-  'greaterThanOrEqual',
-  'lessThan',
-  'lessThanOrEqual',
-])
-
-/// One filter column's criteria — shared by the save snapshot
-/// (WorkbookFilterState) and the open-time restore (WorkbookRangeResult).
-const filterColumnStateSchema = z
-  .object({
-    /// 0-based offset from the filter range's first column, per OOXML.
-    colId: z.number().int().nonnegative().max(16_383),
-    /// Filter values are cell texts, so they share the cell's 32,767 cap.
-    values: z.array(z.string().max(32_767)).max(10_000).optional(),
-    blank: z.boolean().optional(),
-    customs: z
-      .object({
-        and: z.boolean().optional(),
-        filters: z
-          .array(
-            z
-              .object({
-                val: z.union([z.string().max(32_767), z.number().finite()]),
-                operator: customFilterOperatorSchema.optional(),
-              })
-              .strict(),
-          )
-          .min(1)
-          .max(2),
-      })
-      .strict()
-      .optional(),
-  })
-  .strict()
-  .refine(
-    (column) =>
-      column.values !== undefined || column.blank !== undefined || column.customs !== undefined,
-    { message: 'A filter column needs values, a blank flag, or custom criteria.' },
-  )
 
 export const workbookRangeResultSchema = z
   .object({
@@ -979,6 +1169,9 @@ export const workbookRangeResultSchema = z
           .object({
             row: z.number().int().nonnegative(),
             column: z.number().int().nonnegative(),
+            /// The last cell of a link that covers a range; absent on one cell.
+            endRow: z.number().int().nonnegative().optional(),
+            endColumn: z.number().int().nonnegative().optional(),
             target: z.string(),
           })
           .strict(),
@@ -1013,16 +1206,7 @@ export const workbookRangeResultSchema = z
       .max(MAX_RANGE_CELLS),
     /// Sheet-wide, delivered complete-only (like autoFilter). null = no
     /// <sheetProtection> element in the worksheet.
-    sheetProtection: z
-      .object({
-        protected: z.boolean(),
-        hasPassword: z.boolean(),
-        /// Absent from stale sidecar binaries.
-        allow: sheetProtectionAllowSchema.optional(),
-        password: sheetPasswordHashSchema.optional(),
-      })
-      .strict()
-      .nullable(),
+    sheetProtection: sheetProtectionSchema,
     /// Manual page breaks (0-based index of the row/column after the break);
     /// sheet-wide, complete-only.
     rowBreaks: z.array(z.number().int().nonnegative()).max(1_024),
@@ -1087,17 +1271,7 @@ export const workbookRangeResultSchema = z
       .nullish()
       .default(null),
     /// Allow-edit ranges (<protectedRanges>); sheet-wide, complete-only.
-    protectedRanges: z
-      .array(
-        z
-          .object({
-            name: z.string().min(1),
-            sqref: z.string().min(1),
-            hasPassword: z.boolean(),
-          })
-          .strict(),
-      )
-      .max(1_024),
+    protectedRanges: protectedRangesSchema,
     indexedThroughRow: z.number().int().nonnegative().nullable(),
     indexingComplete: z.boolean(),
   })
@@ -1272,6 +1446,8 @@ export const workbookRecalcResultSchema = z
             column: z.number().int().nonnegative(),
             formatted: z.string(),
             number: z.number().optional(),
+            /// Set when the result is a boolean (`=A1>3`), which has no number.
+            boolean: z.boolean().optional(),
             isError: z.boolean().optional(),
             isFormula: z.boolean(),
           })
@@ -1302,9 +1478,10 @@ export const workbookCellEditSchema = z
     message: 'A style-only edit needs a style delta or a reset.',
   })
 
-/// One constant value painted over a rectangular range. Large lazy-workbook
-/// fills stay declarative through renderer journal, IPC, and save planning
-/// instead of allocating one object per cell.
+/// Content for a rectangular range: one constant value, `values` of its cells,
+/// or a formula filled from the first cell. Large lazy-workbook fills stay
+/// declarative through renderer journal, IPC, and save planning instead of
+/// allocating one object per cell.
 export const workbookBulkConstantFillSchema = z
   .object({
     sheetId: z.string().min(1),
@@ -1313,21 +1490,50 @@ export const workbookBulkConstantFillSchema = z
     startColumn: z.number().int().nonnegative().max(16_383),
     endColumn: z.number().int().nonnegative().max(16_383),
     value: cellScalarSchema,
+    /// In place of `value`: one for each cell, row by row (cell-list.ts).
+    values: z.string().optional(),
+    formula: z.string().min(1).max(8_192).optional(),
   })
   .strict()
   .refine((fill) => fill.endRow >= fill.startRow && fill.endColumn >= fill.startColumn, {
     message: 'Invalid bulk constant-fill range.',
   })
 
+/// One format for a rectangular range, under the edits of single cells. Like
+/// the constant fills it stays one entry from the journal to the file, however
+/// many cells it covers.
+export const workbookRangeStyleSchema = z
+  .object({
+    sheetId: z.string().min(1),
+    startRow: z.number().int().nonnegative().max(1_048_575),
+    endRow: z.number().int().nonnegative().max(1_048_575),
+    startColumn: z.number().int().nonnegative().max(16_383),
+    endColumn: z.number().int().nonnegative().max(16_383),
+    style: workbookStyleEditSchema.optional(),
+    /// Back to the default format before `style` applies.
+    styleReset: z.literal(true).optional(),
+    /// The range is whole columns: their blank cells show the format of the
+    /// column (`set-col-style`) and are not written.
+    wholeColumns: z.literal(true).optional(),
+  })
+  .strict()
+  .refine((range) => range.endRow >= range.startRow && range.endColumn >= range.startColumn, {
+    message: 'Invalid range of a format.',
+  })
+  .refine((range) => range.style !== undefined || range.styleReset === true, {
+    message: 'A range format needs a style delta or a reset.',
+  })
+
 /// One structural operation, in the coordinate space produced by all
-/// preceding operations (they replay in order at save time).
+/// preceding operations (they replay in order at save time). One operation can
+/// insert, delete, move or sort every row of a sheet.
 export const workbookStructuralOpSchema = z.union([
   z
     .object({
       sheetId: z.string().min(1),
       kind: z.enum(['insert-rows', 'remove-rows', 'insert-cols', 'remove-cols']),
       index: z.number().int().nonnegative().max(1_048_575),
-      count: z.number().int().positive().max(10_000),
+      count: z.number().int().positive().max(1_048_576),
     })
     .strict(),
   z
@@ -1335,7 +1541,7 @@ export const workbookStructuralOpSchema = z.union([
       sheetId: z.string().min(1),
       kind: z.literal('move-rows'),
       index: z.number().int().nonnegative().max(1_048_575),
-      count: z.number().int().positive().max(10_000),
+      count: z.number().int().positive().max(1_048_576),
       /// Pre-move insertion row; must lie outside the moved block.
       before: z.number().int().nonnegative().max(1_048_576),
     })
@@ -1343,6 +1549,15 @@ export const workbookStructuralOpSchema = z.union([
     .refine((op) => op.before < op.index || op.before > op.index + op.count, {
       message: 'A row move target must lie outside the moved block.',
     }),
+  z
+    .object({
+      sheetId: z.string().min(1),
+      kind: z.literal('reorder-rows'),
+      area: cellAreaSchema,
+      /// For each row of the area, from the top: the row its cells came from.
+      from: z.array(z.number().int().nonnegative().max(1_048_575)).min(1).max(1_048_576),
+    })
+    .strict(),
   z
     .object({
       sheetId: z.string().min(1),
@@ -1361,9 +1576,7 @@ export const workbookStructuralOpSchema = z.union([
       size: z.union([z.number().positive().max(500), z.null()]),
     })
     .strict()
-    .refine((op) => op.end >= op.start && op.end - op.start < 100_000, {
-      message: 'Invalid axis span.',
-    }),
+    .refine((op) => op.end >= op.start, { message: 'Invalid axis span.' }),
   z
     .object({
       sheetId: z.string().min(1),
@@ -1375,9 +1588,7 @@ export const workbookStructuralOpSchema = z.union([
       style: workbookStyleEditSchema,
     })
     .strict()
-    .refine((op) => op.end >= op.start && op.end - op.start < 100_000, {
-      message: 'Invalid axis span.',
-    }),
+    .refine((op) => op.end >= op.start, { message: 'Invalid axis span.' }),
   z
     .object({
       sheetId: z.string().min(1),
@@ -1387,9 +1598,7 @@ export const workbookStructuralOpSchema = z.union([
       hidden: z.boolean(),
     })
     .strict()
-    .refine((op) => op.end >= op.start && op.end - op.start < 100_000, {
-      message: 'Invalid axis span.',
-    }),
+    .refine((op) => op.end >= op.start, { message: 'Invalid axis span.' }),
   z
     .object({
       sheetId: z.string().min(1),
@@ -1402,9 +1611,7 @@ export const workbookStructuralOpSchema = z.union([
       collapsed: z.boolean().optional(),
     })
     .strict()
-    .refine((op) => op.end >= op.start && op.end - op.start < 100_000, {
-      message: 'Invalid axis span.',
-    }),
+    .refine((op) => op.end >= op.start, { message: 'Invalid axis span.' }),
   z
     .object({
       sheetId: z.string().min(1),
@@ -1533,7 +1740,7 @@ export const workbookFilterStateSchema = z
       })
       .strict()
       .nullable(),
-    hiddenRows: z.array(z.number().int().nonnegative().max(1_048_575)).max(100_000),
+    hiddenRows: z.array(z.number().int().nonnegative().max(1_048_575)).max(1_048_576),
     visibilityRange: cellAreaSchema,
   })
   .strict()
@@ -1636,11 +1843,19 @@ export const workbookVisualAddSchema = z
             z
               .object({
                 name: z.string().max(CHART_TEXT_WIRE_MAX),
-                categories: z.array(z.string().max(CHART_CATEGORY_WIRE_MAX)).max(1_000),
-                values: z.array(z.number().finite()).max(1_000),
+                categories: z
+                  .array(z.string().max(CHART_CATEGORY_WIRE_MAX))
+                  .max(CHART_COPY_MAX_VALUES),
+                values: z.array(z.number().finite()).max(CHART_COPY_MAX_VALUES),
                 valuesRef: z.string().max(512).optional(),
                 categoriesRef: z.string().max(512).optional(),
                 color: hexColorSchema.optional(),
+                /// Combo chart: plot group the series joins ('lineChart' =
+                /// line, anything else / absent = column). Untagged series
+                /// keep Insert Chart's combo shape.
+                plot: z.enum(['barChart', 'lineChart']).optional(),
+                /// Combo chart: the series rides the secondary axis pair.
+                secondaryAxis: z.boolean().optional(),
                 /// Per-point fills (`c:dPt`), keyed by 0-based point index.
                 pointColors: z.record(z.string().regex(/^[0-9]{1,3}$/), hexColorSchema).optional(),
                 explosionPct: z.number().int().min(0).max(400).optional(),
@@ -1651,7 +1866,7 @@ export const workbookVisualAddSchema = z
               .strict(),
           )
           .min(1)
-          .max(24),
+          .max(CHART_SERIES_MAX),
         legend: z.enum(['none', 'right', 'bottom', 'top', 'left']).optional(),
         dataLabels: z.enum(['none', 'value', 'percent', 'category-percent']).optional(),
         dataLabelPosition: z.enum(['center', 'inside-end', 'outside-end']).optional(),
@@ -1674,6 +1889,9 @@ export const workbookVisualAddSchema = z
           .optional(),
         gapWidthPct: z.number().int().min(0).max(500).optional(),
         holeSizePct: z.number().int().min(10).max(90).optional(),
+        /// PivotChart marker: part path of the PivotTable the chart is bound
+        /// to; the save writes chartSpace <c:pivotSource> from it.
+        pivotTablePath: z.string().min(1).max(255).optional(),
         altText: visualAddPropertiesShape.altText,
         editAs: visualAddPropertiesShape.editAs,
       })
@@ -1833,16 +2051,16 @@ export const workbookPivotAddSchema = z
     /// lists (parallel), and the selected member per field (null = all).
     pageFieldIndices: z.array(z.number().int().nonnegative()).max(4).optional(),
     pageLevelItems: z
-      .array(z.array(z.string().max(255)).max(10_000))
+      .array(z.array(z.string().max(255)).max(MAX_GRID_ROWS))
       .max(4)
       .optional(),
     pageItems: z.array(z.number().int().nonnegative().nullable()).max(4).optional(),
     /// Distinct row/column item captions in baked (first-appearance) order.
-    rowItems: z.array(z.string().max(255)).min(1).max(10_000),
+    rowItems: z.array(z.string().max(255)).min(1).max(MAX_GRID_ROWS),
     /// Deduplicated member lists per row level (required for multi-level rows;
     /// omissible for single level = [rowItems]).
     rowLevelItems: z
-      .array(z.array(z.string().max(255)).max(10_000))
+      .array(z.array(z.string().max(255)).max(MAX_GRID_ROWS))
       .max(8)
       .optional(),
     /// Row-by-row layout of the output data rows (required for multi-level rows):
@@ -1857,7 +2075,7 @@ export const workbookPivotAddSchema = z
           })
           .strict(),
       )
-      .max(20_000)
+      .max(MAX_GRID_ROWS)
       .optional(),
     columnItems: z.array(z.string().max(255)).max(1_000).optional(),
     /// Multi-level columns: column dimension field indices (outer → inner). Takes
@@ -1915,7 +2133,10 @@ export const workbookPivotAddSchema = z
       .optional(),
     /// Filter-hidden member indices per row/column level (matching level items
     /// order).
-    rowHiddenItems: z.array(z.array(z.number().int().nonnegative()).max(10_000)).max(8).optional(),
+    rowHiddenItems: z
+      .array(z.array(z.number().int().nonnegative()).max(MAX_GRID_ROWS))
+      .max(8)
+      .optional(),
     colHiddenItems: z.array(z.array(z.number().int().nonnegative()).max(1_000)).max(8).optional(),
     /// Grouping rules for dimension fields (dates by year/quarter/month, numbers by
     /// fixed-step intervals).
@@ -1952,6 +2173,12 @@ export const workbookPivotAddSchema = z
             numFmt: z.string().min(1).max(255).optional(),
             /// "Show values as" mode; absent = plain aggregate value.
             showDataAs: z.enum(PIVOT_SHOW_DATA_AS).optional(),
+            /// "Show values as" base field (index into fieldNames; must sit on
+            /// rows/columns); present for the base-field modes.
+            baseFieldIndex: z.number().int().nonnegative().max(199).optional(),
+            /// Base item index within the base field's member list; present for
+            /// difference / percentDiff / percentOf.
+            baseItemIndex: z.number().int().nonnegative().max(9_999).optional(),
             /// Custom data-field caption; absent = "Sum of <field>".
             name: z.string().min(1).max(255).optional(),
             /// Calculated field: formula (referencing source field names) plus the new
@@ -2020,6 +2247,7 @@ export const workbookSaveRequestSchema = z
     /// change is the workbook bytes themselves, so the request is valid with
     /// an otherwise empty payload (like an explicit Save As).
     restoreWriteBack: z.boolean().optional(),
+    applyOpenPassword: z.literal(true).optional(),
     /// Background save (AutoSave, AI-run autosave): an unsaved new workbook
     /// then writes its backing file in place instead of asking where to save.
     quiet: z.boolean().optional(),
@@ -2032,8 +2260,9 @@ export const workbookSaveRequestSchema = z
     /// carries the transfer id and an empty edits array, and the main process
     /// splices the accumulated chunks back in before applying.
     editsTransferId: z.string().uuid().optional(),
-    bulkConstantFills: z.array(workbookBulkConstantFillSchema).max(1_000).optional(),
-    structuralOps: z.array(workbookStructuralOpSchema).max(1_000),
+    bulkConstantFills: z.array(workbookBulkConstantFillSchema).max(MAX_SAVE_RANGES).optional(),
+    rangeStyles: z.array(workbookRangeStyleSchema).max(MAX_SAVE_RANGES).optional(),
+    structuralOps: z.array(workbookStructuralOpSchema).max(MAX_SAVE_STRUCTURAL_OPS),
     chartEdits: z.array(workbookChartEditSchema).max(100),
     visualEdits: z.array(workbookVisualEditSchema).max(100),
     visualAdditions: z.array(workbookVisualAddSchema).max(50),
@@ -2069,6 +2298,22 @@ export const workbookSaveRequestSchema = z
           .strict(),
       )
       .max(MAX_SAVE_EDITS),
+    /// The same for a stretch of a column, `count` values from `row` on
+    /// (cell-list.ts).
+    formulaColumns: z
+      .array(
+        z
+          .object({
+            sheetId: z.string().min(1),
+            column: z.number().int().nonnegative().max(16_383),
+            row: z.number().int().nonnegative().max(1_048_575),
+            count: z.number().int().positive().max(1_048_576),
+            values: z.string(),
+          })
+          .strict(),
+      )
+      .max(MAX_SAVE_RANGES)
+      .optional(),
     /// pivotCacheDefinition paths to flag refreshOnLoad (recomputed pivots).
     pivotCacheRefreshPaths: z.array(z.string().regex(/^xl\/[A-Za-z0-9._/-]+\.xml$/)).max(100),
     /// Pivot output-area expansion after layout growth: on save, the
@@ -2180,7 +2425,9 @@ export const workbookSaveRequestSchema = z
       .strict()
       .nullable()
       .default(null),
-    /// Full allow-edit-range snapshots for sheets whose set changed.
+    /// Full allow-edit-range snapshots for sheets whose set changed. A range may
+    /// carry its password as the hash the renderer already computed (legacy or
+    /// spi form, see SheetPasswordHash); the file never hands hashes back.
     protectedRangeStates: z
       .array(
         z
@@ -2192,6 +2439,7 @@ export const workbookSaveRequestSchema = z
                   .object({
                     name: z.string().min(1).max(255),
                     sqref: z.string().min(1).max(1_024),
+                    password: sheetPasswordHashSchema.optional(),
                   })
                   .strict(),
               )
@@ -2209,9 +2457,11 @@ export const workbookSaveRequestSchema = z
       // with nothing to apply: they write the unchanged workbook to a path.
       request.mode === 'save-as' ||
       request.restoreWriteBack === true ||
+      request.applyOpenPassword === true ||
       request.editsTransferId !== undefined ||
       request.edits.length > 0 ||
       (request.bulkConstantFills?.length ?? 0) > 0 ||
+      (request.rangeStyles?.length ?? 0) > 0 ||
       request.structuralOps.length > 0 ||
       request.chartEdits.length > 0 ||
       request.visualEdits.length > 0 ||
@@ -2240,6 +2490,23 @@ export const workbookSaveRequestSchema = z
     message: 'Sheet operations need the final sheet order.',
   })
 
+/// ODS export of the whole workbook. The main process converts a private
+/// temp copy, warns about the features ODS cannot hold, and only then moves
+/// the finished package onto `targetPath` (a Save As pick authorized for one
+/// export). The open session is never re-targeted and never saved.
+export const workbookExportOdsRequestSchema = z
+  .object({
+    sessionId: z.string().uuid(),
+    /// Write straight to this path (from the Save As dialog's ODS pick).
+    targetPath: z.string().min(1).max(4096).optional(),
+    /// The pending edits, as a save request for the same session: the main
+    /// process writes them into its private copy so the export shows what
+    /// is on screen without saving the workbook. Absent → the last saved
+    /// state is exported.
+    workbook: workbookSaveRequestSchema.optional(),
+  })
+  .strict()
+
 export const workbookSaveResultSchema = z.union([
   z
     .object({
@@ -2248,6 +2515,14 @@ export const workbookSaveResultSchema = z.union([
       /// written; the renderer serializes the active sheet to this path via
       /// the CSV export channel instead.
       csvSaveAsPath: z.string().min(1).optional(),
+      /// The user picked PDF in the Save As dialog: no xlsx was written; the
+      /// renderer lays out the active sheet and exports it to this path (the
+      /// main process authorized it for one PDF export).
+      pdfSaveAsPath: z.string().min(1).optional(),
+      /// The user picked ODS in the Save As dialog: no xlsx was written; the
+      /// renderer asks the main process to export the workbook to this path
+      /// (authorized once, exactly like the PDF pick).
+      odsSaveAsPath: z.string().min(1).optional(),
     })
     .strict(),
   z
@@ -2255,6 +2530,7 @@ export const workbookSaveResultSchema = z.union([
       canceled: z.literal(false),
       file: workbookFileSchema,
       touchedEntries: z.array(z.string()).max(MAX_SAVE_EDITS),
+      passwordPending: z.boolean().optional(),
     })
     .strict(),
 ])
@@ -2326,6 +2602,35 @@ export const workbookPivotRequestSchema = z
     cachePath: z.string().regex(/^xl\/[A-Za-z0-9._/-]+\.xml$/),
   })
   .strict()
+
+export const workbookQueriesRequestSchema = z
+  .object({
+    sessionId: z.string().uuid(),
+  })
+  .strict()
+
+/** Data › Queries & Connections (read-only): one entry per connection in xl/connections.xml */
+export const workbookQueriesResultSchema = z
+  .array(
+    z
+      .object({
+        name: z.string().max(1_000),
+        kind: z.enum(['powerQuery', 'web', 'text', 'database', 'other']),
+        source: z.string().max(4_000).optional(),
+        description: z.string().max(4_000).optional(),
+        destination: z
+          .object({
+            sheet: z.string().max(1_000),
+            table: z.string().max(1_000).optional(),
+            range: z.string().max(100),
+            rows: z.number().int().min(0),
+          })
+          .strict()
+          .optional(),
+      })
+      .strict(),
+  )
+  .max(1_000)
 
 const pivotLayoutLineSchema = z
   .object({
@@ -2403,6 +2708,10 @@ export const workbookPivotDefinitionSchema = z
             subtotal: z.string().max(32),
             /// "Show values as" mode; the parser only carries it over when supported.
             showDataAs: z.enum(PIVOT_SHOW_DATA_AS).optional(),
+            /// Base field (cache-field index) / base item (fieldItems index) of
+            /// the "show values as" calculation; present for the base modes.
+            baseField: z.number().int().nonnegative().max(1_000).optional(),
+            baseItem: z.number().int().nonnegative().max(100_000).optional(),
             /// Calculated-field formula (carried when fld points at a cacheField with a
             /// formula).
             formula: z.string().max(2_048).optional(),
@@ -2463,6 +2772,7 @@ export const workbookMediaResultSchema = z
 export type WorkbookFile = z.infer<typeof workbookFileSchema>
 export type WorkbookCellEdit = z.infer<typeof workbookCellEditSchema>
 export type WorkbookBulkConstantFill = z.infer<typeof workbookBulkConstantFillSchema>
+export type WorkbookRangeStyle = z.infer<typeof workbookRangeStyleSchema>
 export type WorkbookStructuralOp = z.infer<typeof workbookStructuralOpSchema>
 export type WorkbookHyperlinkEdit = z.infer<typeof workbookHyperlinkEditSchema>
 export type WorkbookCfState = z.infer<typeof workbookCfStateSchema>
@@ -2477,6 +2787,7 @@ export type WorkbookSaveEditsChunk = z.infer<typeof workbookSaveEditsChunkSchema
 export type WorkbookSaveEditsAbort = z.infer<typeof workbookSaveEditsAbortSchema>
 export type WorkbookSaveResult = z.infer<typeof workbookSaveResultSchema>
 export type WorkbookRangeRequest = z.infer<typeof workbookRangeRequestSchema>
+export type WorkbookBlockRequest = z.infer<typeof workbookBlockRequestSchema>
 export type WorkbookFormulaCellsRequest = z.infer<typeof workbookFormulaCellsRequestSchema>
 export type WorkbookFormulaCellsResult = z.infer<typeof workbookFormulaCellsResultSchema>
 export type WorkbookFindCellsRequest = z.infer<typeof workbookFindCellsRequestSchema>
@@ -2488,11 +2799,54 @@ export type WorkbookRangeResult = z.infer<typeof workbookRangeResultSchema>
 /// The sheet's saved print settings as parsed from the file.
 export type WorkbookPagePrintSettings = NonNullable<WorkbookRangeResult['pageSetup']>
 export type WorkbookRecalcRequest = z.infer<typeof workbookRecalcRequestSchema>
+
+export const externalLinksRequestSchema = z.object({ path: z.string().min(1) }).strict()
+export type ExternalLinksRequest = z.infer<typeof externalLinksRequestSchema>
+
+export const externalLinkStatusSchema = z
+  .object({
+    index: z.number().int().positive(),
+    rawTarget: z.string(),
+    source: z.string().nullable(),
+    reachable: z.boolean(),
+    sheetNames: z.array(z.string()),
+  })
+  .strict()
+export type ExternalLinkStatus = z.infer<typeof externalLinkStatusSchema>
+
+export const externalLinksResultSchema = z
+  .object({ links: z.array(externalLinkStatusSchema) })
+  .strict()
+export type ExternalLinksResult = z.infer<typeof externalLinksResultSchema>
+
+// One external-formula cell of an update report. `row` and `column` are
+// 0-based in the report; IronCalc, which computed the value, addresses the
+// same cells 1-based.
+export const externalLinkCellSchema = z
+  .object({
+    sheet: z.string(),
+    row: z.number().int().nonnegative(),
+    column: z.number().int().nonnegative(),
+    formatted: z.string(),
+    number: z.number().nullable().optional(),
+    formula: z.string(),
+  })
+  .strict()
+
+export const externalLinksUpdateResultSchema = z
+  .object({
+    links: z.array(externalLinkStatusSchema),
+    cells: z.array(externalLinkCellSchema),
+  })
+  .strict()
+export type ExternalLinksUpdateResult = z.infer<typeof externalLinksUpdateResultSchema>
 export type WorkbookRecalcResult = z.infer<typeof workbookRecalcResultSchema>
 export type WorkbookMediaRequest = z.infer<typeof workbookMediaRequestSchema>
 export type WorkbookMediaResult = z.infer<typeof workbookMediaResultSchema>
 export type WorkbookPivotRequest = z.infer<typeof workbookPivotRequestSchema>
 export type WorkbookPivotDefinition = z.infer<typeof workbookPivotDefinitionSchema>
+export type WorkbookQueriesRequest = z.infer<typeof workbookQueriesRequestSchema>
+export type WorkbookQueriesResult = z.infer<typeof workbookQueriesResultSchema>
 export type LocalImageRequest = z.infer<typeof localImageRequestSchema>
 export type LocalImageResult = z.infer<typeof localImageResultSchema>
 export type ScreenSourcesResult = z.infer<typeof screenSourcesResultSchema>
@@ -2512,12 +2866,23 @@ export type WorkbookConditionalRule = z.infer<typeof conditionalRuleSchema>
 // site, which has every known provider key once merged through
 // resolveAiSettings/defaultAiSettings. ----
 
+// how hard the model thinks (decision 0096): the levels a model takes are the fixed list, and
+// the settings reader drops any other; the chosen level is a plain string in the type
+const aiEffortSchema = z.enum(AI_EFFORTS)
+const aiModelEffortSchema = z
+  .object({ efforts: z.array(aiEffortSchema), defaultEffort: aiEffortSchema.optional() })
+  .strict()
+
 const aiProviderConfigSchema = z
   .object({
     apiKey: z.string(),
     model: z.string(),
     baseUrl: z.string().optional(),
     cliPath: z.string().optional(),
+    // the vendor's live model list (decision 0087); the main process keeps its own copy on write
+    models: z.array(z.string()).optional(),
+    effort: z.string().optional(),
+    modelEfforts: z.record(z.string(), aiModelEffortSchema).optional(),
   })
   .strict()
 
@@ -2543,6 +2908,8 @@ const aiLocalModelProfileSchema = z
     visionSource: aiLocalValueSourceSchema.optional(),
     checkedAt: z.number().int().positive().optional(),
     notes: z.string().max(500).optional(),
+    efforts: z.array(aiEffortSchema).optional(),
+    defaultEffort: aiEffortSchema.optional(),
   })
   .strict()
 
@@ -2557,6 +2924,7 @@ const aiCustomEndpointSchema = z
     kind: z.literal('local').optional(),
     modelProfiles: z.record(z.string().max(256), aiLocalModelProfileSchema).optional(),
     timeoutMs: z.number().int().min(60_000).max(600_000).optional(),
+    effort: z.string().optional(),
   })
   .strict()
 
@@ -2591,9 +2959,38 @@ export const aiSettingsInputSchema = z
     // subscription connection (this object is .strict(): a key missing here
     // would make every save of settings that carry it fail)
     meteredAccepted: z.record(z.string(), z.boolean()).optional(),
+    // decision 0114: only a vendor CLI, and only a literal true, turns one off
+    subscriptionOff: z
+      .object({
+        'claude-code': z.literal(true).optional(),
+        codex: z.literal(true).optional(),
+        antigravity: z.literal(true).optional(),
+      })
+      .strict()
+      .optional(),
+    // free Solar's switch: only a literal true; the main process keeps the stored value on save
+    freePartnerOn: z.literal(true).optional(),
+    // free Solar's two consent boxes; the main process keeps the stored value on save
+    freePartnerDataConsent: z
+      .object({
+        personal: z.boolean(),
+        use: z.boolean(),
+        at: z.string().max(40).optional(),
+        version: z.string().max(40).optional(),
+        agreedAt: z.string().max(40).optional(),
+        withdrawnAt: z.string().max(40).optional(),
+        withdrawalPending: z.literal(true).optional(),
+      })
+      .strict()
+      .optional(),
     headlessSubscriptionEnabled: z.boolean().optional(),
     headlessSubscriptionConsentVersion: z.number().int().nonnegative().optional(),
     subscriptionNoticeSeen: z.boolean().optional(),
+    subscriptionNoticeVersion: z.number().int().nonnegative().optional(),
+    pdfSendNoticeSeen: z.number().int().nonnegative().optional(),
+    readUrl: z.object({ githubToken: z.string().optional() }).strict().optional(),
+    internetTools: z.boolean().optional(),
+    skipAddressCheck: z.boolean().optional(),
   })
   .strict()
 
@@ -2671,6 +3068,7 @@ export const aiStreamRequestSchema = z
     messages: z.array(agentMessageSchema).max(MAX_AI_MESSAGES),
     tools: z.array(agentToolDefSchema).max(MAX_AI_TOOLS).optional(),
     maxTokens: z.number().int().positive().optional(),
+    interactive: z.literal(true).optional(),
   })
   .strict()
 
@@ -2690,7 +3088,7 @@ const pdfPageVariantSchema = z
 export const workbookExportPdfRequestSchema = z
   .object({
     fileName: z.string().min(1).max(255),
-    html: z.string().min(1).max(20_000_000),
+    html: z.string().min(1).max(MAX_PRINT_HTML_CHARS),
     landscape: z.boolean(),
     pageSize: z.union([
       z.enum(['A3', 'A4', 'A5', 'Legal', 'Letter', 'Tabloid']),
@@ -2726,11 +3124,27 @@ export const workbookExportPdfRequestSchema = z
     /// Headless export mode only (--headless-export): write here instead of
     /// opening the save dialog. Ignored by a normal GUI session.
     outPath: z.string().min(1).max(4096).optional(),
+    /// Save As › PDF: the path the Save As dialog returned for this tab. The
+    /// main process accepts it once, only if that dialog produced it.
+    saveAsPath: z.string().min(1).max(4096).optional(),
+    /// Export only: one of the consecutive parts a job too large for one
+    /// window is sent in. The main process keeps the parts in order and
+    /// writes the joined PDF when the last arrives; the save dialog (or
+    /// `outPath`) belongs to part 0.
+    part: z
+      .object({
+        id: z.string().min(1).max(64),
+        index: z.number().int().min(0),
+        last: z.boolean(),
+      })
+      .strict()
+      .optional(),
     /// Print only: silent print on this printer ('' = the system default);
     /// absent opens the system print dialog.
     deviceName: z.string().max(255).optional(),
     copies: z.number().int().min(1).max(999).optional(),
     collate: z.boolean().optional(),
+    duplex: z.enum(['simplex', 'longEdge', 'shortEdge']).optional(),
   })
   .strict()
 
@@ -2789,6 +3203,45 @@ export const workbookExportCsvResultSchema = z.union([
 
 export type WorkbookExportCsvRequest = z.infer<typeof workbookExportCsvRequestSchema>
 export type WorkbookExportCsvResult = z.infer<typeof workbookExportCsvResultSchema>
+
+const odsDroppedCountsSchema = z
+  .object({
+    charts: z.number().int().min(0),
+    images: z.number().int().min(0),
+    conditionalFormats: z.number().int().min(0),
+    validations: z.number().int().min(0),
+    pivots: z.number().int().min(0),
+    comments: z.number().int().min(0),
+    macros: z.number().int().min(0),
+    shapes: z.number().int().min(0),
+    slicers: z.number().int().min(0),
+    sparklines: z.number().int().min(0),
+  })
+  .strict()
+
+export const workbookExportOdsResultSchema = z.union([
+  z
+    .object({
+      canceled: z.literal(true),
+      /// Why nothing was written, so the renderer can stay quiet when the
+      /// main process already showed a dialog.
+      reason: z.enum(['canceled', 'encrypted', 'original', 'failed', 'unreadable']).optional(),
+    })
+    .strict(),
+  z
+    .object({
+      canceled: z.literal(false),
+      path: z.string().min(1),
+      sheets: z.number().int().min(0),
+      cells: z.number().int().min(0),
+      formulasDropped: z.number().int().min(0),
+      dropped: odsDroppedCountsSchema,
+    })
+    .strict(),
+])
+
+export type WorkbookExportOdsRequest = z.infer<typeof workbookExportOdsRequestSchema>
+export type WorkbookExportOdsResult = z.infer<typeof workbookExportOdsResultSchema>
 
 /// AI create_document: a new standalone file written into the default save
 /// folder (no dialog) under a unique sanitized name and opened in a new tab.
@@ -2906,6 +3359,9 @@ export interface McpCommandResult {
 }
 
 export interface DesktopApi {
+  /** Memory of the computer: how much of a large workbook is kept loaded goes
+   *  by it. Absent where the host cannot tell (the phone app). */
+  readonly systemMemoryBytes?: number
   /** open any shell-routed document path (an AI answer's filenav citation) */
   openSourcePath(path: string): Promise<void>
   /** Korean name and Hangul coverage of the enumerated families (read from the font
@@ -2955,17 +3411,28 @@ export interface DesktopApi {
   /// process death, never for a session it closed or swapped on purpose.
   onSidecarCrashed(callback: () => void): () => void
   readWorkbookRange(request: WorkbookRangeRequest): Promise<WorkbookRangeResult>
+  /** The answer's JSON text (sheet-block.ts reads it). Absent on the phone,
+      which loads a sheet by ranges. */
+  readWorkbookBlock?(request: WorkbookBlockRequest): Promise<string>
   readWorkbookFormulas(request: WorkbookFormulaCellsRequest): Promise<WorkbookFormulaCellsResult>
+  filterWorkbookRows(request: WorkbookFilterRequest): Promise<WorkbookFilterResult>
   findWorkbookCells(request: WorkbookFindCellsRequest): Promise<WorkbookFindCellsResult>
   readWorkbookRowOutline(request: WorkbookFormulaCellsRequest): Promise<WorkbookRowOutlineResult>
   recalcWorkbook(request: WorkbookRecalcRequest): Promise<WorkbookRecalcResult>
   readWorkbookMedia(request: WorkbookMediaRequest): Promise<WorkbookMediaResult>
   readPivotDefinition(request: WorkbookPivotRequest): Promise<WorkbookPivotDefinition>
+  /** Data › Queries & Connections: the workbook's connections and where each loads (read-only) */
+  readWorkbookQueries(request: WorkbookQueriesRequest): Promise<WorkbookQueriesResult>
   readLocalImage(request: LocalImageRequest): Promise<LocalImageResult>
   captureScreenSources(): Promise<ScreenSourcesResult>
   /// null when the source vanished between listing and capture.
   captureScreenSource(request: ScreenCaptureRequest): Promise<ScreenCaptureResult | null>
   saveWorkbookEdits(request: WorkbookSaveRequest): Promise<WorkbookSaveResult>
+  openPasswordStatus(sessionId: string): Promise<DocumentPasswordStatus | null>
+  requestOpenPassword(
+    sessionId: string,
+    value: string | null,
+  ): Promise<DocumentPasswordStatus | null>
   /// Chunked upload of a large save's cell edits (above MAX_SAVE_EDITS):
   /// begin a transfer, send ordered slices, then reference the transfer via
   /// editsTransferId in the following save/recovery request.
@@ -2989,8 +3456,14 @@ export interface DesktopApi {
   ): Promise<{ renamed: boolean; name?: string }>
   exportPdf(request: WorkbookExportPdfRequest): Promise<WorkbookExportPdfResult>
   printWorkbook(request: WorkbookExportPdfRequest): Promise<WorkbookPrintResult>
+  /// The Print dialog's shared layout panel (`sheets:print-layout-*`); the
+  /// editor part of each request is the request `printWorkbook` would get,
+  /// without the printer fields.
+  printLayout: PrintLayoutBridge<WorkbookExportPdfRequest>
   listPrinters(): Promise<PrinterInfo[]>
   exportCsv(request: WorkbookExportCsvRequest): Promise<WorkbookExportCsvResult>
+  /// Export the whole workbook as an ODS copy; the session stays .xlsx.
+  exportOds(request: WorkbookExportOdsRequest): Promise<WorkbookExportOdsResult>
   /// First Save of a CSV session: native "keep this format?" dialog.
   confirmCsvSave(): Promise<'csv' | 'xlsx' | 'cancel'>
   /// AI create_document: write a new standalone file into the default save
@@ -3017,6 +3490,12 @@ export interface DesktopApi {
   /// Returns true once when this tab was opened via "New Spreadsheet" from the
   /// shell home.
   consumeNewBlankWorkbook(): Promise<boolean>
+  /// Main -> renderer notification when creating or loading a new file-backed workbook fails.
+  onWorkbookLoadFailed?(callback: (payload: { reason: string }) => void): () => void
+  /// Pulls a pending workbook load error emitted before the renderer mounted.
+  consumeWorkbookLoadError?(): Promise<{ reason: string } | null>
+  /// Retries creating/loading the file-backed new workbook for this tab.
+  retryWorkbookLoad?(): Promise<{ ok: boolean }>
   /// MCP visible-grid bridge (see renderer/mcp-bridge.ts): the shell pushes one
   /// command at a time; the renderer executes it and reports the correlated
   /// result. onMcpCommand returns unsubscribe.
@@ -3050,13 +3529,19 @@ export interface DesktopApi {
   /// What the image and search tools can do right now (sheets-owned channel)
   aiToolCapabilities(): Promise<AiToolCapabilities>
   /// Web search (main-process Serper/DuckDuckGo, shared with docs/slides)
-  webSearch(query: string, maxResults?: number): Promise<WebSearchResult>
+  webSearch(query: string, maxResults?: number, callId?: string): Promise<WebSearchResult>
   /// Read one web page as text (shared ai:read-url handler), paged by character offset
-  readUrl(url: string, offset?: number): Promise<ReadUrlResult>
+  readUrl(url: string, offset?: number, callId?: string): Promise<ReadUrlResult>
+  /// Cancel a single in-flight read_url / web_search call without aborting the AI stream
+  cancelToolCall?(callId: string): Promise<void>
   /// Image search (same shared main-process channel as docs/slides)
   imageSearch(query: string, maxResults?: number): Promise<ImageSearchResponse>
   /// AI image generation (sheets-owned channel)
-  generateImage(op: { prompt: string; aspectRatio?: string }): Promise<GenerateImageResult>
+  generateImage(op: {
+    prompt: string
+    aspectRatio?: string
+    model?: string
+  }): Promise<GenerateImageResult>
   /// Downloads an image URL in the main process (SSRF-guarded); null on failure
   fetchImage(url: string): Promise<{ base64: string; mime: string } | null>
   onAiStream(handler: (chunk: AiStreamChunk) => void): () => void
@@ -3076,7 +3561,15 @@ export interface DesktopApi {
 }
 
 export type MenuAction =
-  'open' | 'save' | 'save-as' | 'print' | 'export-pdf' | 'export-csv' | 'undo' | 'redo'
+  | 'open'
+  | 'save'
+  | 'save-as'
+  | 'print'
+  | 'export-pdf'
+  | 'export-csv'
+  | 'export-ods'
+  | 'undo'
+  | 'redo'
 
 export interface WebSearchResult {
   results: Array<{ title: string; url: string; snippet: string }>
@@ -3120,4 +3613,6 @@ export type ReadUrlResult =
 export interface GenerateImageResult {
   url?: string
   error?: string
+  /** the shared tool's remark for the model (e.g. Codex picked the image model) */
+  note?: string
 }

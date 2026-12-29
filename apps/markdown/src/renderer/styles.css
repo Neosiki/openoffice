@@ -2,19 +2,18 @@
  * Chrome tokens (surface/text/border/…, AI panel --color-*) come from
  * @genoffice/ui/tokens.css; nothing here may shadow those names. */
 :root {
-  --accent: #185abd;
-  --accent-dark: #124a9e;
-  --accent-soft: #e8f1fb;
+  --accent: var(--brand-accent);
+  --accent-dark: var(--brand-accent-hover);
+  --accent-soft: var(--brand-accent-soft);
   --word-blue: var(--accent);
 
   --md-link: #0a69da;
   --md-code-bg: #f6f8fa;
   --md-code-inline-bg: rgb(129 139 152 / 14%);
   --md-table-header-bg: #f6f8fa;
-  --md-ai-changed: rgb(255 213 79 / 40%);
   --md-ai-anchor-bg: rgb(80 128 220 / 14%);
   --md-ai-anchor-line: #5080dc;
-  --md-on-accent: #ffffff;
+  --md-on-accent: var(--brand-on-accent);
   --md-selection: color-mix(in srgb, var(--accent) 10%, transparent);
   --md-text-selection: color-mix(in srgb, var(--accent) 32%, transparent);
   --md-focus: var(--accent);
@@ -41,21 +40,25 @@
   --md-diagram-bg: #ffffff;
   /* preview paper under an explicit light document page (genoffice#1811) */
   --md-paper-light: #ffffff;
+  /* the print preview's sheet: the document, white in both app themes */
+  --md-print-paper: var(--md-paper-light);
 }
 
 [data-theme='dark'] {
-  --accent: #4a9eff;
-  --accent-dark: #3a8eef;
-  --accent-soft: #1e3a5f;
+  --accent: var(--brand-accent);
+  /* the dark accent is light: white on it does not read */
+  --md-on-accent: var(--brand-on-accent);
+  --image-host-on-accent: #141414;
+  --accent-dark: var(--brand-accent-hover);
+  --accent-soft: var(--brand-accent-soft);
 
   --md-link: #4a9eff;
   --md-code-bg: #23272e;
   --md-code-inline-bg: rgb(129 139 152 / 22%);
   --md-table-header-bg: #282c32;
-  --md-ai-changed: rgb(255 213 79 / 28%);
   --md-ai-anchor-bg: rgb(96 148 240 / 22%);
   --md-ai-anchor-line: #6a9aec;
-  --md-on-accent: #ffffff;
+  --md-on-accent: var(--brand-on-accent);
   --md-selection: color-mix(in srgb, var(--accent) 20%, transparent);
   --md-text-selection: color-mix(in srgb, var(--accent) 40%, transparent);
   --md-focus: var(--accent);
@@ -81,18 +84,19 @@
 
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme='light']):not([data-theme='dark']) {
-    --accent: #4a9eff;
-    --accent-dark: #3a8eef;
-    --accent-soft: #1e3a5f;
+    --accent: var(--brand-accent);
+    --md-on-accent: var(--brand-on-accent);
+    --image-host-on-accent: #141414;
+    --accent-dark: var(--brand-accent-hover);
+    --accent-soft: var(--brand-accent-soft);
 
     --md-link: #4a9eff;
     --md-code-bg: #23272e;
     --md-code-inline-bg: rgb(129 139 152 / 22%);
     --md-table-header-bg: #282c32;
-    --md-ai-changed: rgb(255 213 79 / 28%);
     --md-ai-anchor-bg: rgb(96 148 240 / 22%);
     --md-ai-anchor-line: #6a9aec;
-    --md-on-accent: #ffffff;
+    --md-on-accent: var(--brand-on-accent);
     --md-selection: color-mix(in srgb, var(--accent) 20%, transparent);
     --md-text-selection: color-mix(in srgb, var(--accent) 40%, transparent);
     --md-focus: var(--accent);
@@ -132,7 +136,7 @@
 }
 
 :root:lang(ko) {
-  --ui-cjk: 'Apple SD Gothic Neo', 'Malgun Gothic';
+  --ui-cjk: 'UI Pretendard', 'Apple SD Gothic Neo', 'Malgun Gothic';
 }
 
 :root:lang(zh-TW) {
@@ -216,21 +220,21 @@ button {
    theme re-scopes the paper's ink to the light values, so body copy, code,
    tables and links read as on the light theme. Dark behaves as Follow. */
 html[data-doc-theme='light'] .doc-page {
-  --accent: #185abd;
-  --accent-dark: #124a9e;
-  --accent-soft: #e8f1fb;
+  --accent: #4338ca;
+  --accent-dark: #3730a3;
+  --accent-soft: #eef0ff;
   --surface: #ffffff;
   --border: #e3e6ea;
-  --border-strong: #d9d9d9;
+  --border-strong: #d7dbe0;
   --text: #242424;
   --text-secondary: #606366;
   --text-muted: #616870;
   --text-primary: #232425;
-  --text-tertiary: #909499;
-  --text-dim: #605e5c;
+  --text-tertiary: #6b7079;
+  --text-dim: #5c6066;
   --surface-subtle: #f6f7f9;
   --bg-content: #fafafa;
-  --border-subtle: #efefef;
+  --border-subtle: #eef0f2;
   --hover: #f5f5f5;
   --pressed: #edebe9;
   --active-bg: #eaeaea;
@@ -241,7 +245,6 @@ html[data-doc-theme='light'] .doc-page {
   --md-code-bg: #f6f8fa;
   --md-code-inline-bg: rgb(129 139 152 / 14%);
   --md-table-header-bg: #f6f8fa;
-  --md-ai-changed: rgb(255 213 79 / 40%);
   --md-ai-anchor-bg: rgb(80 128 220 / 14%);
   --md-ai-anchor-line: #5080dc;
   --md-selection: color-mix(in srgb, var(--accent) 10%, transparent);
@@ -291,6 +294,19 @@ html[data-doc-theme='light'] .doc-page {
   font-size: 16px;
   line-height: 1.75;
   word-wrap: break-word;
+}
+
+/* the reader's view font (editor-font.ts) beats a paper theme's face; code,
+   math and diagrams set their own and keep them */
+html[data-md-font] .doc-page .doc-editor,
+html[data-md-font] .doc-page .doc-editor :is(h1, h2, h3, h4, h5, h6) {
+  font-family:
+    var(--md-editor-font),
+    'Segoe UI',
+    -apple-system,
+    BlinkMacSystemFont,
+    var(--ui-cjk),
+    sans-serif;
 }
 
 .doc-editor > *:first-child {
@@ -400,6 +416,22 @@ html[data-doc-theme='light'] .doc-page {
   color: var(--text-muted);
 }
 
+/* An aliased link shows only its display text: the `[[target|` prefix and the
+ * closing `]]` are covered by the alias display pass's inline decorations and
+ * taken out of the flow. The words underneath are document text; only the view
+ * hides them. */
+.wiki-alias-hidden {
+  display: none;
+}
+
+/* A `^id` block marker is document text that other notes link to; it reads as
+ * an address, not as prose, so the view dims it the way Obsidian does. */
+.md-block-id {
+  color: var(--text-muted);
+  font-size: 0.82em;
+  opacity: 0.8;
+}
+
 /* GFM footnotes. The reference shows the label as written and jumps to its
  * definition; the definition keeps its label in a fixed slot beside the body
  * column. A separator opens the first definition of a run, echoing GitHub's
@@ -452,6 +484,71 @@ html[data-doc-theme='light'] .doc-page {
   transition: background 0.6s ease;
 }
 
+/* Obsidian-style ![[embeds]]. The literal renders as a card: a resolved one
+ * shows its source, an unresolved one stays dashed so the typo is visible.
+ * A resolved picture swaps the literal for the picture itself (the widget the
+ * resolver adds next to the node); the node's own text is hidden then. */
+.wiki-embed {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  max-width: 100%;
+  padding: 2px 9px;
+  border: 1px dashed var(--border-strong);
+  border-radius: 8px;
+  background: var(--surface-subtle);
+  color: var(--text-secondary);
+  font-size: 0.94em;
+  vertical-align: baseline;
+  cursor: pointer;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.wiki-embed-resolved {
+  border-style: solid;
+  border-color: var(--border);
+  color: var(--md-link);
+  background: var(--surface);
+}
+
+.wiki-embed-resolved.wiki-embed-image {
+  display: none;
+}
+
+.wiki-embed-img {
+  display: block;
+  max-width: min(100%, 480px);
+  max-height: 420px;
+  height: auto;
+  border-radius: 6px;
+  border: 1px solid var(--border);
+}
+
+.wiki-suggest-item {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.wiki-suggest-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.wiki-suggest-path {
+  flex-shrink: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12px;
+  color: var(--text-tertiary);
+}
+
 .doc-editor img {
   max-width: 100%;
   height: auto;
@@ -476,6 +573,9 @@ html[data-doc-theme='light'] .doc-page {
   padding: 6px 10px;
   vertical-align: top;
   text-align: start;
+  /* break-word does not lower a cell's min-content width, so one long inline
+     code token would pin its column and push the table past the page */
+  overflow-wrap: anywhere;
 }
 
 /* cells hold paragraph nodes — the document paragraph margin would bloat rows */
@@ -506,7 +606,7 @@ html[data-doc-theme='light'] .doc-page {
   display: flex;
   align-items: center;
   gap: 2px;
-  padding: 5px 10px 0;
+  padding: 4px 12px 0;
   /* docs/slides size this row with their menu tabs (13px semibold labels,
      7/6 padding + 2.5px underline ⇒ 39px measured); markdown has no menu
      tabs, so pin the row so the toolbar bottom edge lines up across tabs */
@@ -517,6 +617,13 @@ html[data-doc-theme='light'] .doc-page {
 /* While a popover is open the row must deliver presses (drag regions swallow
    them), so outside-press dismissal can see presses on the blank band */
 html.genoffice-popover-open .ribbon-tabs {
+  -webkit-app-region: no-drag;
+}
+
+/* Same for the wiki graph: its header (close button included) covers the
+   strip, so while the overlay is up the row has to yield or the press is
+   taken for a window drag and the graph cannot be closed */
+html.markdown-graph-open .ribbon-tabs {
   -webkit-app-region: no-drag;
 }
 
@@ -544,6 +651,19 @@ html.genoffice-popover-open .ribbon-tabs {
   overflow-x: auto;
   overflow-y: hidden;
   scrollbar-width: none;
+}
+
+/* the step after the AI labels: the band and its groups close up their spacing */
+.ribbon-body.tight {
+  padding-inline: 6px;
+}
+
+.ribbon-body.tight > .ribbon-group {
+  padding-inline: 2px;
+}
+
+.ribbon-body.tight > .rb-sep {
+  margin-inline: 2px;
 }
 
 .ribbon-body::-webkit-scrollbar {
@@ -601,7 +721,7 @@ html.genoffice-popover-open .ribbon-tabs {
 .autosave-toggle {
   display: flex;
   align-items: center;
-  gap: 5px;
+  gap: 6px;
   cursor: pointer;
   margin-left: 4px;
   margin-right: 4px;
@@ -656,7 +776,7 @@ html.genoffice-popover-open .ribbon-tabs {
   align-items: center;
   justify-content: center;
   min-width: 28px;
-  height: 30px;
+  height: 28px;
   padding: 0 4px;
   white-space: nowrap;
   border: none;
@@ -707,7 +827,7 @@ html.genoffice-popover-open .ribbon-tabs {
   border: none;
   background: none;
   border-radius: 4px;
-  padding: 4px 7px 6px;
+  padding: 4px 8px 6px;
   font-size: 12px;
   white-space: nowrap;
   cursor: pointer;
@@ -724,7 +844,7 @@ html.genoffice-popover-open .ribbon-tabs {
   /* same icon-row box as docs: full button width with horizontal bleed */
   align-self: stretch;
   border-radius: 4px;
-  padding: 3px 4px;
+  padding: 4px 4px;
   margin: 0 -4px;
 }
 
@@ -738,10 +858,24 @@ html.genoffice-popover-open .ribbon-tabs {
   background: var(--hover);
 }
 
-/* neutral gray open state, same control across docs/sheets/slides ribbons */
+/* a band too narrow even with the view tools folded shows the entry's icon
+   alone. The label is clipped, not removed: it keeps its line, so the icon
+   sits level with its labelled neighbours, and it still names the button. */
+.rb-big.ai-entry.compact > :not(.rb-big-icon) {
+  width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+}
+
+/* indigo AI group: glyphs in the accent; open/selected = soft indigo plate
+   + indigo label, same across every editor ribbon */
+.rb-big.ai-entry .rb-big-icon {
+  color: var(--accent);
+}
+
 .rb-big.ai-entry.active {
-  background: var(--active-bg);
-  color: var(--text-primary);
+  background: var(--accent-soft);
+  color: var(--accent);
 }
 
 .ai-feature-icon {
@@ -749,7 +883,7 @@ html.genoffice-popover-open .ribbon-tabs {
   place-items: center;
   width: 28px;
   height: 28px;
-  color: var(--color-brand-secondary);
+  color: var(--accent);
 }
 
 .ai-feature-icon svg {
@@ -760,7 +894,7 @@ html.genoffice-popover-open .ribbon-tabs {
 /* typographic letterform glyphs (B/I/U/S): 15px/600 like the docs inline row */
 .rb-mono {
   font-family: 'SF Mono', Menlo, Consolas, monospace;
-  font-size: 11.5px;
+  font-size: 12px;
 }
 
 /* block-style picker (shared @genoffice/ui gs-dd dropdown): same box as the
@@ -772,10 +906,56 @@ html.genoffice-popover-open .ribbon-tabs {
 
 .rb-style .gs-dd-btn {
   height: 28px;
-  padding: 0 7px;
+  padding: 0 8px;
   border-color: var(--color-border-strong);
   color: var(--text-primary);
   font-size: 13px;
+}
+
+/* the step after the spacing: the box clips the style name, its ScreenTip reads it in full */
+.rb-style.gs-dd.narrow {
+  min-width: 0;
+  width: 72px;
+}
+
+/* view font picker: the block-style picker's box */
+.rb-font.gs-dd {
+  width: 112px;
+}
+
+.rb-font .gs-dd-btn {
+  height: 28px;
+  padding: 0 8px;
+  border-color: var(--color-border-strong);
+  color: var(--text-primary);
+  font-size: 13px;
+}
+
+/* More: the view tools that no longer fit the band, in a floating row under
+   the button (the slides ribbon's collapsed-group flyout). Fixed + anchored so
+   the ribbon-body clip cannot cut it off; it opens leftward from the window edge. */
+.rb-more-wrap {
+  position: relative;
+  display: inline-flex;
+  anchor-name: --rb-more-anchor;
+  anchor-scope: --rb-more-anchor;
+}
+
+.rb-more-pop {
+  position: fixed;
+  position-anchor: --rb-more-anchor;
+  top: calc(anchor(bottom) + 6px);
+  right: anchor(right);
+  position-try-fallbacks: flip-inline;
+  z-index: 30;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 6px 8px;
+  background: var(--surface);
+  border: 1px solid var(--border-strong);
+  border-radius: 10px;
+  box-shadow: 0 8px 24px var(--md-shadow-color);
 }
 
 /* Anchor for the link popover, which is position: fixed so it escapes the
@@ -807,22 +987,22 @@ html.genoffice-popover-open .ribbon-tabs {
 
 .rb-link-pop input {
   width: 240px;
-  height: 26px;
+  height: 28px;
   border: 1px solid var(--border-strong);
   border-radius: 5px;
   padding: 0 8px;
-  font-size: 12.5px;
+  font-size: 13px;
   outline: none;
 }
 
 .rb-link-pop button {
-  height: 26px;
+  height: 28px;
   border: none;
   border-radius: 5px;
   background: var(--color-btn-primary);
   color: var(--color-btn-primary-text);
-  font-size: 12.5px;
-  padding: 0 10px;
+  font-size: 13px;
+  padding: 0 12px;
   cursor: pointer;
 }
 
@@ -838,7 +1018,7 @@ html.genoffice-popover-open .ribbon-tabs {
   min-width: 180px;
   max-height: 320px;
   overflow-y: auto;
-  padding: 5px;
+  padding: 4px;
   background: var(--surface);
   border: 1px solid var(--border-strong);
   border-radius: 10px;
@@ -852,8 +1032,8 @@ html.genoffice-popover-open .ribbon-tabs {
   border: none;
   background: transparent;
   border-radius: 6px;
-  padding: 6px 10px;
-  font-size: 13.5px;
+  padding: 6px 12px;
+  font-size: 14px;
   color: var(--text);
   cursor: pointer;
 }
@@ -863,7 +1043,7 @@ html.genoffice-popover-open .ribbon-tabs {
 }
 
 .slash-empty {
-  padding: 8px 10px;
+  padding: 8px 12px;
   color: var(--text-muted);
   font-size: 13px;
 }
@@ -951,7 +1131,7 @@ html.genoffice-popover-open .ribbon-tabs {
 /* ---- frontmatter panel ---- */
 
 .fm-panel {
-  margin-bottom: 20px;
+  margin-bottom: 16px;
   border: 1px solid var(--border);
   border-radius: 8px;
   background: var(--bg-content);
@@ -960,10 +1140,8 @@ html.genoffice-popover-open .ribbon-tabs {
 
 .fm-title {
   padding: 6px 12px 0;
-  font-size: 11.5px;
+  font-size: 12px;
   font-weight: 600;
-  letter-spacing: 0.4px;
-  text-transform: uppercase;
   color: var(--text-muted);
 }
 
@@ -973,9 +1151,9 @@ html.genoffice-popover-open .ribbon-tabs {
   border: none;
   background: transparent;
   resize: vertical;
-  padding: 6px 12px 10px;
+  padding: 6px 12px 8px;
   font-family: 'SF Mono', Menlo, Consolas, monospace;
-  font-size: 12.5px;
+  font-size: 13px;
   line-height: 1.6;
   color: var(--text);
   outline: none;
@@ -999,7 +1177,7 @@ html.genoffice-popover-open .ribbon-tabs {
   display: flex;
   align-items: baseline;
   flex-wrap: wrap;
-  gap: 4px 10px;
+  gap: 4px 8px;
   width: 100%;
   max-width: 860px;
   margin: 0 auto;
@@ -1008,15 +1186,13 @@ html.genoffice-popover-open .ribbon-tabs {
 }
 
 .source-title {
-  font-size: 11.5px;
+  font-size: 12px;
   font-weight: 600;
-  letter-spacing: 0.4px;
-  text-transform: uppercase;
   color: var(--text-muted);
 }
 
 .source-hint {
-  font-size: 11.5px;
+  font-size: 12px;
   color: var(--text-muted);
 }
 
@@ -1030,7 +1206,7 @@ html.genoffice-popover-open .ribbon-tabs {
   background: var(--surface);
   color: var(--text);
   font-family: 'SF Mono', Menlo, Consolas, monospace;
-  font-size: 12.5px;
+  font-size: 13px;
   line-height: 1.65;
   outline: none;
   resize: none;
@@ -1150,7 +1326,7 @@ html.genoffice-popover-open .ribbon-tabs {
   justify-content: space-between;
   align-items: center;
   gap: 8px;
-  padding: 10px 12px 10px 14px;
+  padding: 8px 12px 8px 16px;
   border-bottom: 1px solid var(--color-border-default);
   font-weight: 600;
   font-size: 14px;
@@ -1160,7 +1336,7 @@ html.genoffice-popover-open .ribbon-tabs {
 .ai-panel-title {
   display: flex;
   align-items: center;
-  gap: 7px;
+  gap: 6px;
   white-space: nowrap;
 }
 
@@ -1174,8 +1350,8 @@ html.genoffice-popover-open .ribbon-tabs {
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 26px;
-  height: 26px;
+  width: 28px;
+  height: 28px;
   flex-shrink: 0;
   border: none;
   background: none;
@@ -1189,6 +1365,24 @@ html.genoffice-popover-open .ribbon-tabs {
 .ai-header-btn:hover {
   background: var(--color-bg-subtle);
   color: var(--color-text-primary);
+}
+
+/* icon buttons in the composer footer beside the model picker (the MCP server button) */
+.ai-attach-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  flex-shrink: 0;
+  padding: 0;
+  border: none;
+  background: transparent;
+  cursor: pointer;
+}
+
+.ai-attach-btn:hover {
+  filter: brightness(0.7);
 }
 
 .ai-chat {
@@ -1214,8 +1408,8 @@ html.genoffice-popover-open .ribbon-tabs {
 }
 
 .ai-chat-empty {
-  margin-top: 36px;
-  padding: 0 10px;
+  margin-top: 32px;
+  padding: 0 12px;
   text-align: center;
   font-family: var(--gs-font-sans);
 }
@@ -1271,7 +1465,7 @@ html.genoffice-popover-open .ribbon-tabs {
 .ai-msg {
   position: relative;
   margin: 0;
-  font-size: 16px;
+  font-size: 14px;
   line-height: 1.6;
   white-space: pre-wrap;
   overflow-wrap: break-word;
@@ -1321,7 +1515,7 @@ html.genoffice-popover-open .ribbon-tabs {
 .ai-md .ai-md-h {
   font-weight: 700;
   line-height: 1.3;
-  margin: 20px 0 8px;
+  margin: 16px 0 8px;
 }
 
 .ai-md .ai-md-h:first-child {
@@ -1330,19 +1524,19 @@ html.genoffice-popover-open .ribbon-tabs {
 
 .ai-md ul,
 .ai-md ol {
-  margin-bottom: 20px;
-  padding-left: 20px;
+  margin-bottom: 16px;
+  padding-left: 24px;
 }
 
 .ai-md li {
-  margin-left: 20px;
+  margin-left: 16px;
   line-height: 28px;
 }
 
 /* inline code: neutral gray chip (deliberately not red), 2px below body size */
 .ai-md code {
   border-radius: 4px;
-  padding: 1px 6px;
+  padding: 2px 6px;
   background: var(--color-bg-subtle);
   color: var(--color-text-secondary);
   font-family: ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace;
@@ -1579,8 +1773,8 @@ html.genoffice-popover-open .ribbon-tabs {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 26px;
-  height: 26px;
+  width: 28px;
+  height: 28px;
   padding: 0;
   border: none;
   border-radius: 6px;
@@ -1962,10 +2156,10 @@ html.genoffice-popover-open .ribbon-tabs {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 3px;
-  height: 30px;
-  min-width: 30px;
-  padding: 5px;
+  gap: 4px;
+  height: 28px;
+  min-width: 28px;
+  padding: 4px;
   border: none;
   border-radius: 8px;
   background: transparent;
@@ -1994,82 +2188,6 @@ html.genoffice-popover-open .ribbon-tabs {
   transform: scale(0.98);
 }
 
-/* Version snapshots footer (same as docs) */
-.ai-versions {
-  border-top: 1px solid var(--border);
-  padding: 8px 14px 10px;
-  max-height: 150px;
-  overflow-y: auto;
-}
-
-.ai-versions-title {
-  display: flex;
-  align-items: center;
-  gap: 5px;
-  font-size: 11.5px;
-  font-weight: 600;
-  color: var(--text-dim);
-  margin-bottom: 4px;
-}
-
-.ai-version-row {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 8px;
-  font-size: 12px;
-  padding: 4px 8px;
-  margin: 0 -8px;
-  border-radius: 6px;
-}
-
-.ai-version-row:hover {
-  background: var(--hover);
-}
-
-.ai-version-label {
-  display: flex;
-  align-items: baseline;
-  gap: 8px;
-  overflow: hidden;
-  white-space: nowrap;
-  color: var(--text);
-  min-width: 0;
-}
-
-.ai-version-label > :last-child {
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.ai-version-time {
-  flex-shrink: 0;
-  font-size: 11px;
-  color: var(--text-dim);
-  font-variant-numeric: tabular-nums;
-}
-
-.ai-version-rollback {
-  flex-shrink: 0;
-  border: none;
-  background: none;
-  color: var(--word-blue);
-  font-size: 12px;
-  padding: 2px 8px;
-  border-radius: 5px;
-  cursor: pointer;
-}
-
-.ai-version-rollback:hover {
-  background: var(--active-bg);
-}
-
-.ai-version-rollback:disabled {
-  color: var(--text-dim);
-  cursor: default;
-  background: none;
-}
-
 /* Composer floats over the chat scroll area — no top border (agent-shell §4.6) */
 .ai-composer {
   border-top: none;
@@ -2083,7 +2201,7 @@ html.genoffice-popover-open .ribbon-tabs {
   border: 1px solid var(--color-border-default);
   border-radius: var(--radius-16);
   background: var(--color-bg-page);
-  box-shadow: 0 6px 30px var(--md-shadow-soft);
+  box-shadow: 0 1px 3px var(--md-shadow-soft);
   transition:
     border-color var(--transition-fast),
     box-shadow var(--transition-fast);
@@ -2098,8 +2216,8 @@ html.genoffice-popover-open .ribbon-tabs {
   border: none;
   background: none;
   border-radius: var(--radius-16) var(--radius-16) 0 0;
-  padding: 12px 14px 4px;
-  font-size: 16px;
+  padding: 12px 16px 4px;
+  font-size: 14px;
   font-family: inherit;
   line-height: 24px;
   outline: none;
@@ -2117,7 +2235,7 @@ html.genoffice-popover-open .ribbon-tabs {
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 4px 8px 8px 10px;
+  padding: 4px 8px 8px 12px;
 }
 
 .ai-input-hint {
@@ -2135,8 +2253,8 @@ html.genoffice-popover-open .ribbon-tabs {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 36px;
-  height: 36px;
+  width: 32px;
+  height: 32px;
   padding: 0;
   margin-left: auto;
   flex-shrink: 0;
@@ -2256,7 +2374,7 @@ html.genoffice-popover-open .ribbon-tabs {
   border: 1px solid var(--md-error-border);
   border-radius: 4px;
   background: none;
-  padding: 1px 8px;
+  padding: 2px 8px;
   font-size: 12px;
   color: var(--md-error);
   cursor: pointer;
@@ -2275,7 +2393,7 @@ html.genoffice-popover-open .ribbon-tabs {
   align-items: center;
   padding: 0 12px;
   height: 24px;
-  font-size: 11.5px;
+  font-size: 12px;
   color: var(--text-dim);
   background: var(--surface-subtle);
   border-top: 1px solid var(--border);
@@ -2290,7 +2408,7 @@ html.genoffice-popover-open .ribbon-tabs {
 }
 
 .status-item {
-  margin-right: 14px;
+  margin-right: 12px;
   flex-shrink: 0;
 }
 
@@ -2357,6 +2475,35 @@ html.genoffice-popover-open .ribbon-tabs {
   min-width: 0;
 }
 
+/* the editor's box, and while split (창 나누기, decision 0228) its live copy and the divider */
+.editor-panes {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+
+.live-split-mirror {
+  cursor: default;
+  user-select: none;
+}
+
+/* the copy only takes presses as a whole; nothing in it reacts on its own */
+.live-split-mirror * {
+  pointer-events: none !important;
+}
+
+.live-split-divider {
+  background: var(--border);
+  touch-action: none;
+}
+
+.live-split-divider:hover,
+.live-split-divider.dragging {
+  background: var(--accent);
+}
+
 /* ---- document outline sidebar (PDF bookmark parity) ---- */
 
 .md-outline {
@@ -2385,15 +2532,15 @@ html.genoffice-popover-open .ribbon-tabs {
 }
 
 .md-outline-title {
-  padding: 2px 10px 8px;
+  padding: 2px 12px 8px;
   font-size: 12px;
   font-weight: 600;
   color: var(--text-muted);
 }
 
 .md-outline-empty {
-  padding: 2px 10px;
-  font-size: 12.5px;
+  padding: 2px 12px;
+  font-size: 13px;
   color: var(--text-muted);
 }
 
@@ -2408,10 +2555,10 @@ html.genoffice-popover-open .ribbon-tabs {
   border: none;
   background: none;
   text-align: left;
-  padding-top: 5px;
-  padding-bottom: 5px;
+  padding-top: 4px;
+  padding-bottom: 4px;
   padding-right: 8px;
-  font-size: 12.5px;
+  font-size: 13px;
   line-height: 1.35;
   color: var(--text);
   border-radius: 4px;
@@ -2423,14 +2570,6 @@ html.genoffice-popover-open .ribbon-tabs {
 
 .md-outline-item:hover {
   background: var(--hover);
-}
-
-/* ---- transient AI-change highlight ---- */
-
-.doc-editor .ai-changed {
-  background: var(--md-ai-changed);
-  border-radius: 2px;
-  transition: background 300ms cubic-bezier(0.4, 0, 0.2, 1);
 }
 
 /* ---- code block chrome ---- */
@@ -2466,7 +2605,7 @@ html.genoffice-popover-open .ribbon-tabs {
   height: 22px;
   border-radius: 5px;
   color: var(--text-secondary);
-  font-size: 11.5px;
+  font-size: 12px;
   padding: 0 4px;
 }
 
@@ -2476,7 +2615,7 @@ html.genoffice-popover-open .ribbon-tabs {
   border-radius: 5px;
   background: var(--surface);
   color: var(--text-secondary);
-  font-size: 11.5px;
+  font-size: 12px;
   padding: 0 8px;
   cursor: pointer;
   outline: none;
@@ -2507,6 +2646,10 @@ html.genoffice-popover-open .ribbon-tabs {
   background: var(--md-diagram-bg);
   text-align: center;
   cursor: text;
+  /* a diagram wider than the column keeps its natural size and scrolls; the
+     scrollbar follows the paper, which stays white under the dark UI */
+  overflow-x: auto;
+  color-scheme: light;
 }
 
 .md-diagram:not(.md-diagram-collapsed) .md-diagram-preview {
@@ -2519,19 +2662,161 @@ html.genoffice-popover-open .ribbon-tabs {
 }
 
 .md-diagram-preview svg {
-  max-width: 100%;
   height: auto;
 }
 
 .md-diagram-error {
   margin-top: 6px;
-  padding: 6px 10px;
+  padding: 6px 12px;
   border: 1px solid var(--md-error-border);
   border-radius: 6px;
   background: var(--md-error-bg);
   color: var(--md-error);
-  font-size: 12.5px;
+  font-size: 13px;
   white-space: pre-wrap;
+}
+
+/* ---- selection formatting ---- */
+
+.md-format-bar {
+  position: fixed;
+  z-index: 36;
+  width: max-content;
+  max-width: calc(100vw - 16px);
+  padding: 4px;
+  border: 1px solid var(--border-strong);
+  border-radius: 9px;
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: var(--shadow-menu);
+}
+
+.md-format-row,
+.md-format-actions {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.md-format-row {
+  flex-wrap: wrap;
+}
+
+.md-format-actions {
+  padding-inline-start: 4px;
+  margin-inline-start: 2px;
+  border-inline-start: 1px solid var(--border);
+}
+
+.md-format-style {
+  width: 112px;
+}
+
+.md-format-style .gs-dd-btn,
+.md-format-btn {
+  height: 28px;
+}
+
+.md-format-style .gs-dd-value kbd {
+  display: none;
+}
+
+.md-format-style .gs-dd-value > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.md-format-style .gs-dd-pop {
+  min-width: 216px;
+}
+
+.md-format-style .gs-dd-item {
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.md-format-style kbd {
+  color: var(--text-muted);
+  font-size: 11px;
+  white-space: nowrap;
+  direction: ltr;
+}
+
+.md-format-btn {
+  display: grid;
+  width: 30px;
+  place-items: center;
+  border: none;
+  border-radius: 5px;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+
+.md-format-btn span {
+  display: grid;
+  place-items: center;
+}
+
+.md-format-btn[aria-pressed='true'] {
+  background: var(--accent-soft);
+  color: var(--accent-dark);
+}
+
+.md-format-btn:hover:not(:disabled) {
+  background: var(--hover);
+}
+
+.md-format-btn:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.md-format-btn mark {
+  padding-inline: 2px;
+  border-radius: 2px;
+  background: var(--accent-soft);
+  color: inherit;
+  font-size: 12px;
+}
+
+.md-format-link {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 2px 2px;
+  margin-block-start: 4px;
+  border-block-start: 1px solid var(--border);
+}
+
+.md-format-link input,
+.md-format-link button {
+  min-height: 29px;
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+}
+
+.md-format-link input {
+  flex: 1;
+  min-width: 0;
+  padding-inline: 6px;
+}
+
+.md-format-link button {
+  padding-inline: 8px;
+  cursor: pointer;
+}
+
+.md-format-link button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.md-format-link button:hover:not(:disabled) {
+  background: var(--hover);
 }
 
 /* ---- floating table menu ---- */
@@ -2553,8 +2838,8 @@ html.genoffice-popover-open .ribbon-tabs {
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 26px;
-  height: 26px;
+  width: 28px;
+  height: 28px;
   border: none;
   border-radius: 5px;
   background: transparent;
@@ -2580,7 +2865,7 @@ html.genoffice-popover-open .ribbon-tabs {
   width: 1px;
   height: 16px;
   background: var(--border);
-  margin: 0 3px;
+  margin: 0 2px;
 }
 
 /* ---- block gutter (+ and grip) & block menu ---- */
@@ -2621,7 +2906,7 @@ html.genoffice-popover-open .ribbon-tabs {
   position: absolute;
   z-index: 30;
   min-width: 150px;
-  padding: 5px;
+  padding: 4px;
   background: var(--surface);
   border: 1px solid var(--border-strong);
   border-radius: 10px;
@@ -2635,7 +2920,7 @@ html.genoffice-popover-open .ribbon-tabs {
   border: none;
   background: transparent;
   border-radius: 6px;
-  padding: 6px 10px;
+  padding: 6px 12px;
   font-size: 13px;
   color: var(--text);
   cursor: pointer;
@@ -2700,7 +2985,7 @@ div.tiptap-mathematics-render {
   flex-direction: column;
   gap: 8px;
   width: 400px;
-  padding: 10px;
+  padding: 8px;
   background: var(--surface);
   border: 1px solid var(--border-strong);
   border-radius: 10px;
@@ -2715,7 +3000,7 @@ div.tiptap-mathematics-render {
   color: var(--text);
   padding: 6px 8px;
   font-family: 'SF Mono', Menlo, Consolas, monospace;
-  font-size: 12.5px;
+  font-size: 13px;
   line-height: 1.5;
   outline: none;
 }
@@ -2748,11 +3033,11 @@ div.tiptap-mathematics-render {
 }
 
 .md-math-actions button {
-  height: 26px;
+  height: 28px;
   border: none;
   border-radius: 5px;
-  font-size: 12.5px;
-  padding: 0 10px;
+  font-size: 13px;
+  padding: 0 12px;
   cursor: pointer;
 }
 
@@ -2773,17 +3058,17 @@ div.tiptap-mathematics-render {
 /* ---- selection scope chip in the AI composer header ---- */
 
 .ai-scope-row {
-  margin-bottom: 7px;
+  margin-bottom: 6px;
 }
 
 .ai-scope-hint {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
-  padding: 3px 10px;
+  gap: 6px;
+  padding: 4px 12px;
   border-radius: var(--radius-30);
   background: var(--accent-soft);
-  font-size: 11.5px;
+  font-size: 12px;
   color: var(--accent-dark);
   font-weight: 500;
 }
@@ -2818,11 +3103,11 @@ div.tiptap-mathematics-render {
 
 .ai-scope-preview {
   margin-top: 6px;
-  padding: 7px 10px;
+  padding: 6px 12px;
   border: 1px solid var(--color-border-default);
   border-radius: var(--radius-8);
   background: var(--color-bg-page);
-  font-size: 11.5px;
+  font-size: 12px;
   line-height: 1.5;
   color: var(--color-text-secondary);
   max-height: 96px;
@@ -2865,8 +3150,8 @@ div.tiptap-mathematics-render {
   z-index: 59;
   display: inline-flex;
   align-items: center;
-  gap: 5px;
-  padding: 5px 10px;
+  gap: 6px;
+  padding: 4px 12px;
   border: 1px solid var(--border);
   border-radius: 999px;
   background: var(--surface);
@@ -2924,14 +3209,14 @@ div.tiptap-mathematics-render {
 
 .ai-ask-pop-title {
   padding-right: 24px;
-  font-size: 12.5px;
+  font-size: 13px;
   font-weight: 600;
   color: var(--text);
 }
 
 .ai-ask-pop-sub {
   margin-top: -4px;
-  font-size: 11.5px;
+  font-size: 12px;
   color: var(--text-dim);
   overflow: hidden;
   text-overflow: ellipsis;
@@ -2941,7 +3226,7 @@ div.tiptap-mathematics-render {
 .ai-ask-pop-input {
   width: 100%;
   box-sizing: border-box;
-  padding: 7px 10px;
+  padding: 6px 12px;
   border: 1px solid var(--border);
   border-radius: var(--radius-8);
   background: var(--color-bg-page);
@@ -2962,12 +3247,12 @@ div.tiptap-mathematics-render {
 }
 
 .ai-ask-chip {
-  padding: 3px 9px;
+  padding: 4px 8px;
   border: 1px solid var(--border);
   border-radius: 999px;
   background: transparent;
   color: var(--color-text-secondary);
-  font-size: 11.5px;
+  font-size: 12px;
   cursor: pointer;
 }
 
@@ -2984,7 +3269,7 @@ div.tiptap-mathematics-render {
 
 .ai-ask-cancel,
 .ai-ask-confirm {
-  padding: 5px 12px;
+  padding: 4px 12px;
   border-radius: var(--radius-6);
   font-size: 12px;
   cursor: pointer;
@@ -3034,7 +3319,7 @@ div.tiptap-mathematics-render {
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 8px 10px;
+  padding: 8px 12px;
 }
 
 .ai-queue-title {
@@ -3064,7 +3349,7 @@ div.tiptap-mathematics-render {
 }
 
 .ai-queue-hint {
-  padding: 0 10px 6px;
+  padding: 0 12px 6px;
   font-size: 11px;
   color: var(--text-dim);
 }
@@ -3114,7 +3399,7 @@ div.tiptap-mathematics-render {
 }
 
 .ai-queue-target {
-  margin-right: 5px;
+  margin-right: 4px;
   color: var(--text-dim);
 }
 
@@ -3165,23 +3450,23 @@ div.tiptap-mathematics-render {
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 6px 10px 8px;
+  padding: 6px 12px 8px;
 }
 
 .ai-queue-confirm {
   flex: 1;
   min-width: 0;
-  font-size: 11.5px;
+  font-size: 12px;
   color: var(--text-dim);
 }
 
 .ai-queue-discard {
-  padding: 4px 10px;
+  padding: 4px 12px;
   border: 1px solid var(--border);
   border-radius: var(--radius-6);
   background: transparent;
   color: var(--color-text-secondary);
-  font-size: 11.5px;
+  font-size: 12px;
   cursor: pointer;
 }
 
@@ -3196,7 +3481,7 @@ div.tiptap-mathematics-render {
   border-radius: var(--radius-6);
   background: var(--accent);
   color: var(--md-on-accent);
-  font-size: 11.5px;
+  font-size: 12px;
   cursor: pointer;
 }
 
@@ -3254,7 +3539,7 @@ div.tiptap-mathematics-render {
 }
 
 .ai-partial-card .ai-queue-hint {
-  padding: 0 10px 4px;
+  padding: 0 12px 4px;
   font-size: 12px;
   color: var(--color-text-secondary);
 }
@@ -3318,7 +3603,7 @@ div.tiptap-mathematics-render {
 
 .image-host-title {
   margin: 0;
-  font-size: 15px;
+  font-size: 17px;
   color: var(--text);
 }
 
@@ -3344,7 +3629,7 @@ div.tiptap-mathematics-render {
 .image-host-input {
   flex: 1;
   box-sizing: border-box;
-  height: 26px;
+  height: 28px;
   min-width: 0;
   padding: 0 6px;
   border: 1px solid var(--border-strong);
@@ -3372,7 +3657,7 @@ div.tiptap-mathematics-render {
 }
 
 .image-host-btn {
-  height: 26px;
+  height: 28px;
   padding: 0 12px;
   border: 1px solid var(--border-strong);
   border-radius: 3px;
@@ -3438,7 +3723,7 @@ div.tiptap-mathematics-render {
   display: block;
   width: 100%;
   text-align: left;
-  padding: 7px 10px;
+  padding: 6px 12px;
   font-size: 13px;
   border: 0;
   border-radius: 5px;
@@ -3462,7 +3747,7 @@ div.tiptap-mathematics-render {
 
 .redact-dialog-card {
   width: min(420px, 92vw);
-  padding: 20px;
+  padding: 16px;
   border-radius: 10px;
   background: var(--surface);
   border: 1px solid var(--border);
@@ -3470,7 +3755,7 @@ div.tiptap-mathematics-render {
 }
 
 .redact-dialog-title {
-  font-size: 15px;
+  font-size: 17px;
   font-weight: 600;
   margin: 0 0 6px;
 }
@@ -3478,7 +3763,7 @@ div.tiptap-mathematics-render {
 .redact-dialog-desc {
   font-size: 12px;
   color: var(--text-muted);
-  margin: 0 0 14px;
+  margin: 0 0 12px;
   line-height: 1.5;
 }
 
@@ -3490,14 +3775,14 @@ div.tiptap-mathematics-render {
   border-bottom: 2px solid var(--redact-rule);
   border-radius: 2px;
   padding: 4px 6px;
-  margin-bottom: 14px;
+  margin-bottom: 12px;
   word-break: break-all;
 }
 
 .redact-dialog-input {
   width: 100%;
   box-sizing: border-box;
-  padding: 7px 9px;
+  padding: 6px 8px;
   font-size: 14px;
   border-radius: 6px;
   border: 1px solid var(--border);
@@ -3509,11 +3794,11 @@ div.tiptap-mathematics-render {
   display: flex;
   justify-content: flex-end;
   gap: 8px;
-  margin-top: 14px;
+  margin-top: 12px;
 }
 
 .redact-dialog-btn {
-  padding: 6px 14px;
+  padding: 6px 16px;
   font-size: 13px;
   border-radius: 6px;
   border: 1px solid var(--border);
@@ -3537,19 +3822,25 @@ div.tiptap-mathematics-render {
 
 .md-theme-wrap {
   position: relative;
+  anchor-name: --md-theme-anchor;
+  anchor-scope: --md-theme-anchor;
 }
 
+/* fixed + anchored like .rb-link-pop: the ribbon body clips both axes, so an
+   absolute menu below the band was cut off at the band's bottom edge */
 .md-theme-menu {
-  position: absolute;
-  top: calc(100% + 6px);
-  left: 0;
+  position: fixed;
+  position-anchor: --md-theme-anchor;
+  top: calc(anchor(bottom) + 6px);
+  left: anchor(left);
+  position-try-fallbacks: flip-inline;
   z-index: 30;
   min-width: 190px;
-  padding: 5px;
+  padding: 4px;
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: 10px;
-  box-shadow: var(--md-page-shadow);
+  box-shadow: var(--shadow-menu);
 }
 
 .md-theme-item {
@@ -3558,7 +3849,7 @@ div.tiptap-mathematics-render {
   justify-content: space-between;
   gap: 12px;
   width: 100%;
-  padding: 6px 10px;
+  padding: 6px 12px;
   border: none;
   border-radius: 6px;
   background: none;
@@ -3601,7 +3892,7 @@ div.tiptap-mathematics-render {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 2px 10px 8px;
+  padding: 2px 12px 8px;
 }
 
 .md-backlinks-title {
@@ -3624,8 +3915,8 @@ div.tiptap-mathematics-render {
 }
 
 .md-backlinks-empty {
-  padding: 2px 10px;
-  font-size: 12.5px;
+  padding: 2px 12px;
+  font-size: 13px;
   color: var(--text-muted);
 }
 
@@ -3640,8 +3931,8 @@ div.tiptap-mathematics-render {
   border: none;
   background: none;
   text-align: left;
-  padding: 5px 8px;
-  font-size: 12.5px;
+  padding: 4px 8px;
+  font-size: 13px;
   line-height: 1.35;
   color: var(--text);
   border-radius: 4px;
@@ -3664,8 +3955,16 @@ div.tiptap-mathematics-render {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: 11.5px;
+  font-size: 12px;
   color: var(--text-muted);
+}
+
+/* a tag's notes hang under the tag row: indent + a hairline rail, no bullets */
+.md-tags-notes {
+  list-style: none;
+  margin: 0 0 4px 8px;
+  padding: 0 0 0 8px;
+  border-left: 1px solid var(--border);
 }
 
 /* ---- graph view ---- */
@@ -3682,7 +3981,7 @@ div.tiptap-mathematics-render {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 10px 14px;
+  padding: 8px 16px;
   border-bottom: 1px solid var(--border);
 }
 
@@ -3695,9 +3994,9 @@ div.tiptap-mathematics-render {
 /* the node cap cut the vault: say so rather than let a 400-of-3000 draw
    read as the whole vault */
 .graph-truncated {
-  font-size: 11px;
-  color: var(--text-tertiary);
-  margin-left: 10px;
+  font-size: 12px;
+  color: var(--text-secondary);
+  margin-left: 8px;
 }
 
 .graph-close {
@@ -3739,4 +4038,240 @@ div.tiptap-mathematics-render {
   justify-content: center;
   font-size: 13px;
   color: var(--text-muted);
+}
+
+/* ---- print preview: the PDF the export writes, one page at a time ---- */
+
+.md-print-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  background: var(--color-bg-overlay);
+}
+
+.md-print-dialog {
+  display: flex;
+  flex-direction: column;
+  width: min(980px, 94vw);
+  height: min(760px, 92vh);
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: var(--shadow-modal-strong);
+}
+
+.md-print-dialog:focus {
+  outline: none;
+}
+
+.md-print-header {
+  flex: none;
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--border);
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.md-print-body {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+}
+
+.md-print-preview {
+  position: relative;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  flex: 1;
+  min-width: 0;
+  overflow: auto;
+  padding: 16px;
+  background: var(--canvas);
+}
+
+.md-print-canvas {
+  display: block;
+  flex: none;
+  margin: auto;
+  background: var(--md-print-paper);
+  box-shadow: var(--md-page-shadow);
+}
+
+.md-print-canvas[hidden] {
+  display: none;
+}
+
+/* the page layout diagram in place of the page while the layout moves the faces */
+.md-print-schematic {
+  margin: auto;
+}
+
+.md-print-overlay {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  background: color-mix(in srgb, var(--canvas) 82%, transparent);
+  color: var(--text-secondary);
+  font-size: 13px;
+  text-align: center;
+}
+
+.md-print-overlay.error {
+  background: var(--md-error-bg);
+  color: var(--md-error);
+}
+
+.md-print-options {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  flex: none;
+  width: 280px;
+  overflow-y: auto;
+  padding: 16px;
+  border-left: 1px solid var(--border);
+  background: var(--surface);
+}
+
+.md-print-nav {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  color: var(--text-secondary);
+}
+
+.md-print-gap {
+  flex: 1;
+}
+
+.md-print-button {
+  height: 28px;
+  padding: 0 12px;
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.md-print-button:hover:not(:disabled) {
+  background: var(--hover);
+}
+
+.md-print-button:focus-visible {
+  outline: 2px solid var(--md-focus-ring-blue);
+  outline-offset: 1px;
+}
+
+.md-print-button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.md-print-button.active {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.md-print-button.primary {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--md-on-accent);
+}
+
+.md-print-button.primary:hover:not(:disabled) {
+  border-color: var(--accent-dark);
+  background: var(--accent-dark);
+}
+
+.md-print-fieldset {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  font-size: 13px;
+}
+
+.md-print-fieldset legend {
+  margin-bottom: 2px;
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+
+.md-print-fieldset label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.md-print-range {
+  box-sizing: border-box;
+  width: 100%;
+  padding: 6px 8px;
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+}
+
+.md-print-range.invalid {
+  border-color: var(--md-error-border);
+}
+
+.md-print-hint {
+  color: var(--md-error);
+  font-size: 12px;
+}
+
+.md-print-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+
+.md-print-field select {
+  height: 28px;
+  padding: 0 6px;
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+}
+
+.md-print-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  flex: none;
+  padding: 12px 16px;
+  border-top: 1px solid var(--border);
+}
+
+.md-print-saved {
+  align-self: center;
+  margin-right: auto;
+  color: var(--text-secondary);
+  font-size: 13px;
 }

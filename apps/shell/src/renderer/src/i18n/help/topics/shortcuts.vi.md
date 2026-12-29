@@ -12,10 +12,14 @@ Mỗi trình soạn thảo có tổ hợp phím riêng, và chỉ vài tổ hợ
 | Thu gọn / mở rộng Ribbon — mọi trình soạn thảo            | ⌥⌘R   | Ctrl+F1         |
 | Ruy-băng gọn — chỉ Docs                                   | ⌥⌘K   | Ctrl+Alt+K      |
 | Mở bảng Phím tắt — chỉ Word                               | ⌘/    | Ctrl+/          |
+| Mở Cài đặt — mọi thẻ trừ Word                             | ⌘,    | Ctrl+,          |
+| Chuyển lên dòng phía trên tài liệu — trong tài liệu       | ⌃F6   | Ctrl+F6         |
 
 - **F1 mở sổ tay này**, không phải bảng phím tắt. Nó thuộc về menu ứng dụng, nên hoạt động như nhau kể cả từ Word, Sheets, Slides, PDF hay thẻ Trang chủ.
 - **Phím bật/tắt Ribbon là `Ctrl+F1`, hoặc `⌥⌘R` trên macOS.** Nhấn `F1` trần không làm gì — F1 là sổ tay, còn phím của Ribbon cố ý không dùng chung với nó. `Ctrl+F1` cũng được chấp nhận trên macOS, dù `⌥⌘R` mới là phím mà Office for Mac dùng.
 - **Bảng Phím tắt là của riêng Word** (`⌘/`). Nó liệt kê đúng bảng Word ở dưới đây. Không trình soạn thảo nào khác có bảng đó.
+- **`⌘,` mở Cài đặt** (`Ctrl+,` trên Windows và Linux), giống hầu hết ứng dụng Mac. Trong thẻ Word, tổ hợp này vẫn là chỉ số dưới, nên ở đó hãy mở Cài đặt từ menu ứng dụng trên Mac, hoặc từ Menu (☰) ▸ Cài đặt… trên Windows và Linux.
+- **`Ctrl+F6` dùng được khi có một dòng phía trên tài liệu**, chẳng hạn dòng báo nội dung dùng chung đã đổi. Phím này chuyển đến dòng đó, Esc quay lại tài liệu. Khi không có dòng nào, phím được chuyển cho trình soạn thảo. Xem [Dự án](help://projects).
 
 ![Bảng Phím tắt của riêng Word: hành động ở bên trái, tổ hợp phím ở bên phải, chia theo nhóm Tệp, Chỉnh sửa, Định dạng văn bản, Định dạng đoạn văn, Chèn, Rà soát và công cụ, Xem](img/word-shortcuts.png)
 
@@ -278,18 +282,19 @@ Phím lọc của Excel là Ctrl+Shift+L, không làm gì trên Windows hay Linu
 
 ### Cửa sổ
 
-| Hành động                                                    | macOS         | Windows / Linux  |
-| ------------------------------------------------------------ | ------------- | ---------------- |
-| Lưu sổ làm việc                                              | ⌘S            | Ctrl+S           |
-| Lưu dưới dạng                                                | ⇧⌘S           | Ctrl+Shift+S     |
-| Mở sổ làm việc                                               | ⌘O            | Ctrl+O           |
-| In                                                           | ⌘P            | Ctrl+P           |
-| Đóng sổ làm việc (macOS) / Thoát ứng dụng (Windows và Linux) | ⌘W            | Ctrl+Q           |
-| Mở Hướng dẫn sử dụng                                         | F1            | F1               |
-| Phóng to                                                     | ⌘=            | Ctrl+=           |
-| Thu phóng bằng lăn chuột                                     | ⌘ + lăn chuột | Ctrl + lăn chuột |
-| Hiện hoặc ẩn công thức trong các ô                           | ⌘`            | Ctrl+`           |
-| Mở rộng hoặc thu gọn thanh công thức                         | ⌘⇧U           | Ctrl+Shift+U     |
+| Hành động                                                                  | macOS         | Windows / Linux  |
+| -------------------------------------------------------------------------- | ------------- | ---------------- |
+| Lưu sổ làm việc                                                            | ⌘S            | Ctrl+S           |
+| Lưu dưới dạng                                                              | ⇧⌘S           | Ctrl+Shift+S     |
+| Mở sổ làm việc                                                             | ⌘O            | Ctrl+O           |
+| In                                                                         | ⌘P            | Ctrl+P           |
+| Đóng sổ làm việc (macOS) / Thoát ứng dụng (Windows và Linux)               | ⌘W            | Ctrl+Q           |
+| Mở Hướng dẫn sử dụng                                                       | F1            | F1               |
+| Phóng to                                                                   | ⌘=            | Ctrl+=           |
+| Thu phóng bằng lăn chuột                                                   | ⌘ + lăn chuột | Ctrl + lăn chuột |
+| Hiện hoặc ẩn công thức trong các ô                                         | ⌘`            | Ctrl+`           |
+| Mở rộng hoặc thu gọn thanh công thức                                       | ⌘⇧U           | Ctrl+Shift+U     |
+| Chạy nút trên Thanh công cụ Truy nhập Nhanh theo vị trí (thứ 1 đến thứ 10) |               | Alt+1 … Alt+0    |
 
 ## Slides
 
@@ -312,20 +317,24 @@ GenOffice Slides là một trình soạn thảo trình chiếu kiểu PowerPoint
 
 ### Chỉnh sửa
 
-| Hành động                                             | macOS  | Windows / Linux |
-| ----------------------------------------------------- | ------ | --------------- |
-| Trang chiếu mới                                       | ⇧⌘N    | Ctrl+M          |
-| Tìm (không dùng khi đang soạn văn bản trong một hình) | ⌘F     | Ctrl+F          |
-| Chú thích vùng chọn bằng AI (khi đã chọn hình)        | ⌘K     | Ctrl+K          |
-| Phóng to                                              | ⌘=     | Ctrl+=          |
-| Thu nhỏ                                               | ⌘-     | Ctrl+-          |
-| Kích thước thật (100%)                                | ⌘0     | Ctrl+0          |
-| Chọn tất cả                                           | ⌘A     | Ctrl+A          |
-| Chuyển vùng chọn hình tới trước / sau                 | ⇥ / ⇧⇥ | Tab / Shift+Tab |
+| Hành động                                                                 | macOS  | Windows / Linux |
+| ------------------------------------------------------------------------- | ------ | --------------- |
+| Trang chiếu mới                                                           | ⇧⌘N    | Ctrl+M          |
+| Tìm (không dùng khi đang soạn văn bản trong một hình)                     | ⌘F     | Ctrl+F          |
+| Chú thích vùng chọn bằng AI (khi đã chọn hình)                            | ⌘K     | Ctrl+K          |
+| Phóng to                                                                  | ⌘=     | Ctrl+=          |
+| Thu nhỏ                                                                   | ⌘-     | Ctrl+-          |
+| Kích thước thật (100%)                                                    | ⌘0     | Ctrl+0          |
+| Chọn tất cả                                                               | ⌘A     | Ctrl+A          |
+| Chuyển vùng chọn hình tới trước / sau                                     | ⇥ / ⇧⇥ | Tab / Shift+Tab |
+| Lặp lại thao tác cuối (định dạng, tô màu, đường kẻ, căn chỉnh, nhân bản…) | F4     | F4              |
+| Hiện/ẩn Ngăn chọn                                                         | ⌥F10   | Alt+F10         |
 
 Trang chiếu mới là chỗ chia theo nền tảng còn lại. Mỗi nền tảng có phím riêng và phím của nền tảng kia không làm gì: ⇧⌘N trên macOS, Ctrl+M trên Windows và Linux. `⌘M` không thể đảm nhiệm việc đó trên macOS vì đó là phím Thu nhỏ của hệ thống.
 
 Chọn tất cả phụ thuộc vào tiêu điểm: khi khung hình thu nhỏ, khung dàn ý hay bộ sắp xếp có tiêu điểm, nó chọn mọi trang chiếu, còn ở bất kỳ nơi nào khác nó chọn mọi phần tử trên trang chiếu hiện tại. Tab luân phiên qua các hình trên trang chiếu, và chỉ khi chính vùng vẽ trang chiếu có tiêu điểm.
+
+F4 cũng hoạt động bên trong hộp văn bản, áp dụng định dạng cuối cùng cho văn bản đang chọn.
 
 ### Định dạng văn bản
 
@@ -336,6 +345,7 @@ Những phím này tác động tới văn bản của một hình đang chọn,
 | Đậm                                   | ⌘B    | Ctrl+B          |
 | Nghiêng                               | ⌘I    | Ctrl+I          |
 | Gạch chân                             | ⌘U    | Ctrl+U          |
+| Mở hộp thoại Phông chữ                | ⌘T    | Ctrl+T          |
 | Căn trái                              | ⌘L    | Ctrl+L          |
 | Căn giữa                              | ⌘E    | Ctrl+E          |
 | Căn phải                              | ⌘R    | Ctrl+R          |
@@ -355,6 +365,7 @@ Các phím thang phông cũng nhận phím . và , khi giữ Shift, dành cho nh
 | Cắt                                       | ⌘X          | Ctrl+X             |
 | Dán                                       | ⌘V          | Ctrl+V             |
 | Chỉ dán định dạng                         | ⇧⌘V         | Ctrl+Shift+V       |
+| Dán đặc biệt                              | ⌃⌘V         | Ctrl+Alt+V         |
 | Chỉ sao chép định dạng (khi đã chọn hình) | ⇧⌘C         | Ctrl+Shift+C       |
 | Nhân bản tại chỗ (khi đã chọn hình)       | ⌘D          | Ctrl+D             |
 | Nhóm vùng chọn (khi đã chọn hình)         | ⌘G          | Ctrl+G             |
@@ -399,19 +410,19 @@ Tab mang hai nghĩa khác nhau: ô kế tiếp bên trong một bảng, và hạ
 
 ### Trình chiếu
 
-| Hành động                       | macOS             | Windows / Linux                      |
-| ------------------------------- | ----------------- | ------------------------------------ |
-| Bắt đầu từ đầu                  | F5                | F5                                   |
-| Bắt đầu từ trang chiếu hiện tại | ⇧F5 hoặc ⌘⏎       | ⇧F5                                  |
-| Trang chiếu kế tiếp             | → ↓ ␣ ⏎ Page Down | Right, Down, Space, Enter, Page Down |
-| Trang chiếu trước               | ← ↑ Page Up       | Left, Up, Page Up                    |
-| Trang chiếu đầu                 | Home              | Home                                 |
-| Trang chiếu cuối                | End               | End                                  |
-| Tới trang chiếu N               | nhập N, rồi ⏎     | nhập N, rồi Enter                    |
-| Màn hình đen                    | B hoặc .          | B hoặc .                             |
-| Màn hình trắng                  | W hoặc ,          | W hoặc ,                             |
-| Khôi phục sau khi tắt màn hình  | phím bất kỳ       | phím bất kỳ                          |
-| Kết thúc trình chiếu            | Esc               | Esc                                  |
+| Hành động                           | macOS             | Windows / Linux                      |
+| ----------------------------------- | ----------------- | ------------------------------------ |
+| Bắt đầu từ đầu                      | F5                | F5                                   |
+| Bắt đầu từ trang chiếu hiện tại     | ⇧F5 hoặc ⌘⏎       | ⇧F5                                  |
+| Hiệu ứng hoặc trang chiếu tiếp theo | → ↓ ␣ ⏎ Page Down | Right, Down, Space, Enter, Page Down |
+| Hiệu ứng hoặc trang chiếu trước     | ← ↑ Page Up       | Left, Up, Page Up                    |
+| Trang chiếu đầu                     | Home              | Home                                 |
+| Trang chiếu cuối                    | End               | End                                  |
+| Tới trang chiếu N                   | nhập N, rồi ⏎     | nhập N, rồi Enter                    |
+| Màn hình đen                        | B hoặc .          | B hoặc .                             |
+| Màn hình trắng                      | W hoặc ,          | W hoặc ,                             |
+| Khôi phục sau khi tắt màn hình      | phím bất kỳ       | phím bất kỳ                          |
+| Kết thúc trình chiếu                | Esc               | Esc                                  |
 
 Bắt đầu từ trang chiếu hiện tại dùng cả ⌘⏎ lẫn ⇧F5 trên macOS. Trên Windows, cùng phím đó vẫn dành riêng để chuyển giữa các ô giữ chỗ.
 
@@ -439,18 +450,19 @@ PDF không có menu riêng, nên mọi tổ hợp phím bên dưới đi theo th
 | Hoàn tác          | ⌘Z    | Ctrl+Z          |
 | Làm lại           | ⇧⌘Z   | Ctrl+Shift+Z    |
 | Tìm (mở tìm kiếm) | ⌘F    | Ctrl+F          |
+| Thay thế          | ⌃H    | Ctrl+H          |
 | In                | ⌘P    | Ctrl+P          |
 
 Hoàn tác và Làm lại chuyển bước trong lịch sử tài liệu; khi con trỏ nằm trong một ô nhập, chúng để `⌘Z` lại cho ô đó. `⌘P` mở đúng hộp thoại in trong ứng dụng như nút In trên thanh công cụ.
 
 ### Xem
 
-| Hành động            | macOS         | Windows / Linux  |
-| -------------------- | ------------- | ---------------- |
-| Phóng to             | ⌘=            | Ctrl+=           |
-| Thu nhỏ              | ⌘-            | Ctrl+-           |
-| Vừa chiều rộng       | ⌘0            | Ctrl+0           |
-| Thu phóng (liên tục) | ⌘ + lăn chuột | Ctrl + lăn chuột |
+| Hành động              | macOS         | Windows / Linux  |
+| ---------------------- | ------------- | ---------------- |
+| Phóng to               | ⌘=            | Ctrl+=           |
+| Thu nhỏ                | ⌘-            | Ctrl+-           |
+| Vừa chiều rộng         | ⌘0            | Ctrl+0           |
+| Thu phóng (mỗi nấc 5%) | ⌘ + lăn chuột | Ctrl + lăn chuột |
 
 Phóng to cũng nhận ⌘+ và Ctrl++.
 
@@ -627,6 +639,8 @@ Các phím này hoạt động khi thẻ HWP/HWPX ở phía trước và tài li
 | Tìm tiếp           | ⌃L          | Ctrl+L                       |
 | Tìm ngược          | ⌃Q, L       | Ctrl+Q, L                    |
 | Đi tới             | ⌥G          | Alt+G                        |
+| Về đầu tài liệu    | ⌃⇞          | Ctrl+PageUp                  |
+| Về cuối tài liệu   | ⌃⇟          | Ctrl+PageDown                |
 | So sánh tài liệu   | ⌥⇧V         | Alt+Shift+V                  |
 
 ### Ký tự
@@ -690,21 +704,38 @@ Các phím này hoạt động khi thẻ HWP/HWPX ở phía trước và tài li
 | Chuỗi ngày/giờ                          | ⌃K, D       | Ctrl+K, D          |
 | Chỉnh sửa đối tượng, trường hoặc bảng/ô | ⌃N, K       | Ctrl+N, K          |
 | Ký hiệu                                 | ⌃F10 / ⌥F10 | Ctrl+F10 / Alt+F10 |
+| Chuyển sang Hanja                       | F9          | Phím Hanja / F9    |
 
 ### Bảng
 
-| Hành động       | macOS        | Windows / Linux        |
-| --------------- | ------------ | ---------------------- |
-| Thêm hàng/cột   | ⌥⏎ / ⌥Insert | Alt+Enter / Alt+Insert |
-| Xóa hàng/cột    | ⌥⌫           | Alt+Delete             |
-| Tách ô          | F5 → S       | F5 → S                 |
-| Hợp nhất ô      | F5 → M       | F5 → M                 |
-| Tổng khối       | F5 → ⇧⌘S     | F5 → Ctrl+Shift+S      |
-| Trung bình khối | F5 → ⌃⇧A     | F5 → Ctrl+Shift+A      |
-| Tích khối       | F5 → ⌃⇧P     | F5 → Ctrl+Shift+P      |
-| Tách bảng       | ⌃N, A        | Ctrl+N, A              |
-| Nối bảng        | ⌃N, Z        | Ctrl+N, Z              |
-| Công thức tính  | ⌃N, F        | Ctrl+N, F              |
+| Hành động                                         | macOS            | Windows / Linux        |
+| ------------------------------------------------- | ---------------- | ---------------------- |
+| Thêm hàng/cột                                     | ⌥⏎ / ⌥Insert     | Alt+Enter / Alt+Insert |
+| Xóa hàng/cột                                      | ⌥⌫               | Alt+Delete             |
+| Chọn cả hàng / cả cột                             | F5 → F8 / F7     | F5 → F8 / F7           |
+| Tách ô                                            | F5 → S           | F5 → S                 |
+| Hợp nhất ô                                        | F5 → M           | F5 → M                 |
+| Thuộc tính bảng/ô                                 | F5 → P           | F5 → P                 |
+| Viền / tô nền, từng ô                             | F5 → L / C       | F5 → L / C             |
+| Viền / tô nền, các ô như một                      | F5 → B / F       | F5 → B / F             |
+| Bằng chiều cao hàng / chiều rộng cột              | F5 → H / W       | F5 → H / W             |
+| Đổi kích thước các ô đã chọn (giữ nguyên cỡ bảng) | F5 → ⇧ + mũi tên | F5 → Shift + mũi tên   |
+| Đổi kích thước hàng/cột (giữ nguyên cỡ bảng)      | F5 → ⌥ + mũi tên | F5 → Alt + mũi tên     |
+| Đổi kích thước hàng/cột (cỡ bảng cũng đổi)        | F5 → ⌘ + mũi tên | F5 → Ctrl + mũi tên    |
+| Tự động điền bảng                                 | F5 → A           | F5 → A                 |
+| Quay lại sửa ô                                    | F5 → ⏎           | F5 → Enter             |
+| Thụt lề treo nhanh (trong ô)                      | ⌃⇧⇥              | Ctrl+Shift+Tab         |
+| Tổng khối                                         | F5 → ⇧⌘S         | F5 → Ctrl+Shift+S      |
+| Trung bình khối                                   | F5 → ⌃⇧A         | F5 → Ctrl+Shift+A      |
+| Tích khối                                         | F5 → ⌃⇧P         | F5 → Ctrl+Shift+P      |
+| Tách bảng                                         | ⌃N, A            | Ctrl+N, A              |
+| Nối bảng                                          | ⌃N, Z            | Ctrl+N, Z              |
+| Lật bảng                                          | Esc → T          | Esc → T                |
+| Công thức tính                                    | ⌃N, F            | Ctrl+N, F              |
+
+Khi chọn nhiều ô trong một khối ô, các phím đổi kích thước sẽ áp dụng cho mọi ô đã chọn. Trên bàn phím MacBook, F5 là fn+F5. Bạn cũng có thể kéo chuột qua các ô để chọn khối ô. Khi không có khối ô, nhấn Shift+mũi tên bên trong một ô sẽ mở rộng vùng chọn văn bản, và khi vượt sang ô kế bên sẽ mở rộng vùng chọn ô.
+
+Kéo một đường kẻ của bảng bằng chuột chỉ thay đổi các hàng hoặc cột ở hai bên đường đó, còn kích thước bảng giữ nguyên. Khi giữ Ctrl (⌘ trên macOS), chỉ phía trước đường kẻ thay đổi và kích thước bảng thay đổi theo. Khi giữ Shift, chỉ cạnh của ô nằm dưới con trỏ di chuyển.
 
 ### Tính toán bảng
 
@@ -745,3 +776,5 @@ Chỉ hoạt động khi con trỏ ở trong một ô bảng trống. Có phím 
 | Đi tới thẻ Trang chủ (ngoài bảng) | ⇧⌘H   | Ctrl+Shift+H    |
 
 Phím ghi là `Ctrl+N,T` nghĩa là nhấn Ctrl+N, nhả ra rồi nhấn T. `F5 → S` nghĩa là chọn khối ô bằng F5 rồi nhấn S. `Ctrl+1 … Ctrl+0` là kiểu thứ nhất đến thứ mười của tài liệu; `Ctrl+Alt+1 … Ctrl+Alt+0` áp dụng cùng các kiểu đó. Khi chọn một khối ô, `Ctrl+Shift+S` (trên macOS `⇧⌘S`) là tổng khối; ngoài khối, phím này lưu thành tên mới.
+
+Với chuột, giống như trong Hangul, nhấp đúp chọn một từ, nhấp ba lần chọn cả đoạn, còn nhấp đúp rồi giữ và kéo sẽ mở rộng vùng chọn theo từng từ. Điều này cũng áp dụng khi sửa đầu trang, chân trang hoặc chú thích cuối trang. Sao chép một khối ô (`Ctrl+C`) sẽ sao chép cả chữ trong ô lẫn chính bảng, nên khi dán vào phần thân văn bản sẽ tạo lại đúng bảng đó. Dán khi chỉ đặt con trỏ trong một ô của bảng khác sẽ mở hộp thoại Paste Cells: ghi đè bắt đầu từ ô đó (các ô vượt ra ngoài bảng bị bỏ) hoặc chèn các ô ở trên, dưới, bên trái hoặc bên phải. Overwrite thay cả đường kẻ và màu nền của ô; Overwrite the contents only giữ nguyên chúng. Kéo tay cầm ở góc của ảnh sẽ giữ nguyên tỉ lệ; hình vẽ hoặc hộp văn bản giữ tỉ lệ khi bạn nhấn giữ `Shift` trong lúc kéo góc. Nhấn `Shift` khi đang di chuyển đối tượng để chỉ di chuyển theo chiều ngang hoặc dọc, và nhấn `Esc` khi đang di chuyển hoặc đổi kích thước để đưa đối tượng về chỗ cũ. Khi đang chọn một đối tượng, các phím mũi tên di chuyển nó 0,2 mm và `Shift`+mũi tên đổi kích thước 1 mm. `Tab` và `Shift+Tab` chọn đối tượng kế tiếp và trước đó trên trang, `Shift+PageUp` và `Shift+PageDown` đưa đối tượng lên trên cùng hoặc xuống dưới cùng, còn `Shift+Home` và `Shift+End` đặt đối tượng trước hoặc sau văn bản. `G` và `U` nhóm và bỏ nhóm, `L` và `C` mở thẻ Đường và Tô màu trong thuộc tính đối tượng, còn `Ctrl+E` xóa đối tượng. Để chọn một đối tượng nằm dưới đối tượng khác, hãy giữ `Alt` và nhấp; mỗi lần nhấp tiếp theo sẽ chọn đối tượng nằm dưới kế tiếp. Giữ `Shift` và kéo góc của ảnh sẽ cắt ảnh theo đúng tỉ lệ hiện tại, còn giữ `Ctrl` và kéo một đối tượng sẽ để nguyên đối tượng đó và đặt một bản sao ở chỗ bạn thả chuột.

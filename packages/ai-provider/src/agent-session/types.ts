@@ -5,6 +5,9 @@
  */
 import type { AiRunErrorKind, AiSubscriptionCliId } from '../types'
 
+/** The programs agent mode runs; Copilot works in the AI panel only (decision 0267) */
+export type AgentCliId = Exclude<AiSubscriptionCliId, 'copilot'>
+
 /**
  * When the app asks the person before the program acts.
  * - `ask-commands`: file edits inside the project folder go ahead; every command asks.
@@ -35,8 +38,16 @@ export type AgentActionKind =
   | 'write'
   /** run a command or a script */
   | 'command'
-  /** a tool of the app's own MCP server (open documents) */
+  /**
+   * a tool of the app's own MCP server (open documents), or of this session's
+   * relay of a person's MCP server (user MCP spec 9): the relay asks itself
+   */
   | 'app-tool'
+  /**
+   * a call that reaches the app's relay of a person's MCP server, when the
+   * tool's permission is `ask` and the relay asks the person (user MCP spec 9)
+   */
+  | 'mcp-tool'
   /** load a skill's instructions */
   | 'skill'
   /** search the web (the program's own search tool) */
@@ -66,12 +77,14 @@ export interface AgentAction {
   target?: string | undefined
   /** the site (host name, lower case) of a page address, when it has one */
   host?: string | undefined
+  /** the person's MCP server an `mcp-tool` action calls */
+  server?: string | undefined
 }
 
 /** A request shown to the person; `id` is answered with `AgentPermissionAnswer` */
 export interface AgentPermissionRequest extends AgentAction {
   id: string
-  provider: AiSubscriptionCliId
+  provider: AgentCliId
 }
 
 /**
@@ -112,7 +125,7 @@ export type AgentSessionEvent =
   /** the program reported what it runs with; the session checked it */
   | {
       type: 'started'
-      provider: AiSubscriptionCliId
+      provider: AgentCliId
       model?: string | undefined
       skills: string[]
     }
@@ -124,10 +137,50 @@ export type AgentSessionEvent =
   | { type: 'permission'; request: AgentPermissionRequest }
   /** the program finished answering one message; the session stays open for the next */
   | { type: 'turn-done'; ok: boolean }
+  /**
+   * documents were opened after the session started; the program's rules were
+   * built at the start and cannot protect these. `paths` is what the window may
+   * count, never program output.
+   */
+  | { type: 'documents-unprotected'; paths: string[] }
   /** the session ended with a failure; `kind` follows the app's run errors */
   | { type: 'error'; kind?: AiRunErrorKind | undefined; message: string }
   /** the program is gone (stopped, failed, or idle) */
   | { type: 'ended' }
+
+/**
+ * One relay of a person's MCP server for a session (user MCP spec 9): an MCP
+ * server of the app on loopback with a token of this session, named like the
+ * person's server. The program gets the address and the token, never the
+ * server's own address, keys or environment.
+ */
+export interface AgentMcpRelay {
+  /** the person's server name; the program's tool names are `mcp__<name>__<tool>` */
+  name: string
+  url: string
+  token: string
+  /** the tools the relay lists at the start, as the program names them after `mcp__<name>__` */
+  tools: string[]
+}
+
+/**
+ * What the app adds to the environment of a session's program, so the
+ * commands it runs find the app's own runtime (the bundled Python) and the
+ * app's window-less page render. Applied after the sanitising: it never
+ * brings back a stripped variable and never replaces PATH.
+ */
+export interface AgentCommandEnv {
+  /** folders put first on PATH, in this order */
+  pathPrepend: string[]
+  /** variables set for the program and the commands it runs */
+  vars: Record<string, string>
+  /**
+   * folders commands must be able to read and run besides those on PATH (the
+   * runtime's own folder, the app's install folder); Codex's sandbox gets them
+   * as readable folders
+   */
+  readableDirs: string[]
+}
 
 export interface AgentSessionOptions {
   /** absolute path of the project folder; the program's working directory */
@@ -135,12 +188,16 @@ export interface AgentSessionOptions {
   mode: AgentPermissionMode
   /** model id as the program takes it; empty for the program's default */
   model: string
+  /** how hard the model thinks (`AI_EFFORTS`); absent for the program's default */
+  effort?: string | undefined
   /** the user's own path to the CLI (settings), if any */
   cliPath?: string | undefined
   /** text the app adds to the program's own instructions (language, app tools, project notes) */
   instructions: string
-  /** absolute paths of documents open in tabs, at the start; kept current with `setOpenDocuments` */
+  /** absolute paths of documents open in tabs when the program's rules are built */
   openDocuments: string[]
+  /** current open tabs for app-side permission decisions, independent of the program's rules */
+  getOpenDocuments?: (() => readonly string[]) | undefined
   /** absolute paths the program must not read or write (sign-in stores, app data, …) */
   protectedPaths: string[]
   /**
@@ -150,12 +207,16 @@ export interface AgentSessionOptions {
   skillBundleDir?: string | undefined
   /** the app's own MCP server for open documents, if the session may use it */
   appMcp?: { url: string; token: string } | undefined
+  /** the relays of the person's MCP servers that were on when the session started */
+  userMcpRelays?: AgentMcpRelay[] | undefined
   /** a folder the session may write its own files into (settings, MCP config) */
   sessionDir: string
+  /** additions to the program's environment; nothing is added when absent */
+  commandEnv?: AgentCommandEnv | undefined
 }
 
 export interface AgentSession {
-  readonly provider: AiSubscriptionCliId
+  readonly provider: AgentCliId
   /** send the person's next message; resolves when the program accepted it */
   send(text: string): Promise<void>
   /** answer a pending permission request */

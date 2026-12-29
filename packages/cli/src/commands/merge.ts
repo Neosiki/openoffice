@@ -22,7 +22,15 @@ import {
 } from '../formats/pptx'
 import { readSheet, workbookSummary, writeWorkbook } from '../formats/xlsx'
 import { runWorkbookDsl } from '../formats/xlsx-dsl'
-import { extension, readInput, resolveInput, resolveOutput, writeOutput } from '../fs'
+import {
+  extension,
+  readInput,
+  readTextFile,
+  resolveInput,
+  resolveOutput,
+  stripBom,
+  writeOutput,
+} from '../fs'
 import { readOpsStream } from '../ops-input'
 import type { OpenedPptx } from '@genoffice/pptx-engine'
 import type { TableModel } from '@genoffice/docx-engine'
@@ -31,6 +39,8 @@ import { CliError, EXIT, type CommandResult } from '../result'
 
 // keys may be in any script (Korean, Japanese, ...); ASCII-only \w left them unfilled and unreported
 const PLACEHOLDER = /\{\{\s*([\p{L}\p{M}\p{N}_.-]+)\s*\}\}/gu
+/** One Unicode form for Map keys so NFD template placeholders match NFC --data keys. */
+const formKey = (key: string): string => key.normalize('NFC')
 const FORMATS = ['docx', 'pptx', 'xlsx'] as const
 type Format = (typeof FORMATS)[number]
 
@@ -42,11 +52,12 @@ interface Hit {
   key: string
   location: Record<string, string | number | boolean>
   /** set while scanning when no fill path reaches the spot */
-  reason?: 'unreachable_nested' | 'formula_cell'
+  reason?: 'unreachable_nested' | 'formula_cell' | 'unsupported_location'
 }
 
 interface Unresolved extends Omit<Hit, 'reason'> {
-  reason: 'no_key' | 'split_placeholder' | 'unreachable_nested' | 'formula_cell'
+  reason:
+    'no_key' | 'split_placeholder' | 'unreachable_nested' | 'formula_cell' | 'unsupported_location'
 }
 
 interface Merged {
@@ -102,6 +113,11 @@ export const mergeCommand: CommandDef = {
     const nested = report.unresolved.some((u) => u.reason === 'unreachable_nested')
     const nestedRemedy =
       format === 'docx' ? 'fill the nested Word tables in Word' : 'ungroup the nested groups'
+    const sideParts = report.unresolved.some((u) => u.reason === 'unsupported_location')
+    const remedy = [
+      ...(nested ? [nestedRemedy] : []),
+      ...(sideParts ? ['fill Word headers, footers or notes in Word'] : []),
+    ].join(' and ')
     if (flagBool(args, 'strict') && report.unresolved.length) {
       throw new CliError(
         EXIT.usage,
@@ -109,8 +125,8 @@ export const mergeCommand: CommandDef = {
         { unresolved_placeholders: report.unresolved, unused_keys: report.unused },
         {
           reason: 'unresolved_placeholder',
-          suggestion: nested
-            ? `${nestedRemedy}, or drop --strict to write anyway`
+          suggestion: remedy
+            ? `${remedy}, or drop --strict to write anyway`
             : 'add the keys listed in detail.unresolved_placeholders to --data, or drop --strict to write anyway',
         },
       )
@@ -135,7 +151,7 @@ export const mergeCommand: CommandDef = {
         {
           code: 'unresolved_placeholder',
           message: `${report.unresolved.length} placeholders were left in place: ${shown.join(', ')}${report.unresolved.length > shown.length ? ', …' : ''}`,
-          suggestion: `${nested ? nestedRemedy : 'add the missing keys to --data'}${inFormula ? ', move a placeholder out of a formula into a plain text cell' : ''}, or pass --strict to fail instead`,
+          suggestion: `${remedy || 'add the missing keys to --data'}${inFormula ? ', move a placeholder out of a formula into a plain text cell' : ''}, or pass --strict to fail instead`,
         },
       ]
     }
@@ -163,11 +179,10 @@ function readData(
       ? [readOpsStream(0, 'stdin'), 'stdin']
       : /^[[{]/.test(trimmed)
         ? [trimmed, '--data']
-        : [readFileSync(resolveInput(spec, ctx), 'utf-8'), spec]
+        : [readTextFile(resolveInput(spec, ctx)), spec]
   let parsed: unknown
   try {
-    // UTF-8 data files may start with a BOM; preserve U+FEFF inside values.
-    parsed = JSON.parse(text.replace(/^\uFEFF/, ''))
+    parsed = JSON.parse(stripBom(text))
   } catch (err) {
     throw new CliError(
       EXIT.usage,
@@ -194,27 +209,56 @@ function isRecord(v: unknown): v is Record<string, unknown> {
 
 function flatten(obj: Record<string, unknown>, prefix: string, out: Values, ignored: string[]) {
   for (const [k, v] of Object.entries(obj)) {
-    const key = prefix ? `${prefix}.${k}` : k
+    const key = formKey(prefix ? `${prefix}.${k}` : k)
     if (isRecord(v)) flatten(v, key, out, ignored)
-    else if (v === null || ['string', 'number', 'boolean'].includes(typeof v))
+    else if (v === null || ['string', 'number', 'boolean'].includes(typeof v)) {
+      if (out.has(key)) {
+        throw new CliError(
+          EXIT.usage,
+          `--data: multiple entries flatten to ${JSON.stringify(key)}`,
+          { key },
+          {
+            reason: 'invalid_argument',
+            suggestion: 'use one unambiguous value for each flattened key',
+          },
+        )
+      }
+      if (
+        typeof v === 'number' &&
+        (!Number.isFinite(v) || (Number.isInteger(v) && !Number.isSafeInteger(v)))
+      ) {
+        throw new CliError(
+          EXIT.usage,
+          `--data: ${JSON.stringify(key)} is non-finite or an unsafe integer`,
+          { key },
+          {
+            reason: 'invalid_argument',
+            suggestion: 'pass exact large values as JSON strings',
+          },
+        )
+      }
       out.set(key, v as Scalar)
-    else ignored.push(key)
+    } else ignored.push(key)
   }
 }
 
 function textOf(v: Scalar): string {
-  return v === null ? '' : String(v).replace(/\0/g, '')
+  return v === null ? '' : String(v).replace(/\0/g, '').replace(/\r\n?/g, '\n')
 }
 
 function hits(text: string): Array<Pick<Hit, 'placeholder' | 'key'>> {
-  return [...text.matchAll(PLACEHOLDER)].map((m) => ({ placeholder: m[0], key: m[1]! }))
+  return [...text.matchAll(PLACEHOLDER)].map((m) => ({
+    placeholder: m[0],
+    key: formKey(m[1]!),
+  }))
 }
 
 /** every placeholder with a value swapped for it in one pass, the rest left as written */
 function substitute(text: string, values: Values): string {
-  return text.replace(PLACEHOLDER, (m, key: string) =>
-    values.has(key) ? textOf(values.get(key)!) : m,
-  )
+  return text.replace(PLACEHOLDER, (m, key: string) => {
+    const k = formKey(key)
+    return values.has(k) ? textOf(values.get(k)!) : m
+  })
 }
 
 const locKey = (location: Hit['location']): string => JSON.stringify(location)
@@ -226,7 +270,9 @@ const occurrences = (text: string, part: string): number => text.split(part).len
  * that arrived inside a value is output, not a leftover. The rescan only tells
  * which provided placeholders are still at their spot: where the text is not
  * the expected substitution, the occurrences beyond the expected text's own
- * are placeholders the run-level replace could not match (split over runs).
+ * are placeholders the replace could not reach — a marker the flat per-
+ * paragraph match cannot span (interrupted by a line break or an inline
+ * object, or crossing a block boundary), still reported as split_placeholder.
  */
 function describe(merged: Merged, values: Values) {
   const leftover = new Map<string, number>()
@@ -348,6 +394,17 @@ function scanDocx(doc: OpenDocument): {
       return false
     })
   }
+  // These parts are preserved verbatim; body find/replace cannot fill them.
+  const unsupported = (location: Hit['location'], text: string) => {
+    for (const h of hits(text)) found.push({ ...h, location, reason: 'unsupported_location' })
+  }
+  for (const [relationship, part] of Object.entries(doc.parsed.hfParts ?? {}))
+    unsupported({ part: 'header/footer', relationship }, part.text)
+  for (const [kind, notes] of [
+    ['footnote', doc.side.footnotes],
+    ['endnote', doc.side.endnotes],
+  ] as const)
+    for (const note of notes) unsupported({ part: kind, note: note.id }, note.text)
   return { found, tables, texts }
 }
 
@@ -360,22 +417,36 @@ function nestedDocxHits(table: TableModel): Array<Pick<Hit, 'placeholder' | 'key
   )
 }
 
-function escapeHtml(s: string): string {
-  return s
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
+/** Replace visible text only; placeholders in link targets and other attributes are literal. */
+function substituteHtml(html: string, values: Values): string {
+  const container = document.createElement('div')
+  container.innerHTML = html
+  const walker = document.createTreeWalker(container, NodeFilter.SHOW_TEXT)
+  const nodes: Text[] = []
+  while (walker.nextNode()) nodes.push(walker.currentNode as Text)
+  for (const node of nodes) {
+    const text = node.data
+    if (!hits(text).some((h) => values.has(h.key))) continue
+    const fragment = document.createDocumentFragment()
+    substitute(text, values)
+      .split('\n')
+      .forEach((line, index) => {
+        if (index) fragment.append(document.createElement('br'))
+        fragment.append(document.createTextNode(line))
+      })
+    node.replaceWith(fragment)
+  }
+  return container.innerHTML
 }
 
 /**
  * Word splits a placeholder over several runs whenever the formatting changes
- * inside it; findReplace matches within one run, so what it misses is rescanned
- * and reported as split_placeholder. findReplace reaches neither table cells
- * nor a line break (a hardBreak only comes in through HTML), so a table with a
- * provided placeholder and a paragraph whose value spans lines are round-tripped
- * through replace_blocks on their restricted HTML; the rest is one findReplace
- * pass.
+ * inside it; findReplace matches across those runs within one paragraph, and
+ * what it still cannot reach is rescanned and reported as split_placeholder.
+ * findReplace reaches neither table cells nor a line break (a hardBreak only
+ * comes in through HTML), so a table with a provided placeholder and a
+ * paragraph whose value spans lines are round-tripped through replace_blocks
+ * on their restricted HTML; the rest is one findReplace pass.
  */
 async function mergeDocx(path: string, values: Values, output: string): Promise<Merged> {
   const source = readInput(path)
@@ -404,9 +475,7 @@ async function mergeDocx(path: string, values: Values, output: string): Promise<
         op: 'replace_blocks',
         startBlockIndex: block,
         endBlockIndex: block,
-        html: blockRangeHtml(doc, block, block).replace(PLACEHOLDER, (m, key: string) =>
-          values.has(key) ? escapeHtml(textOf(values.get(key)!)).replace(/\n/g, '<br>') : m,
-        ),
+        html: substituteHtml(blockRangeHtml(doc, block, block), values),
       })
     }
     if (ops.length) await applyDocOps(doc, ops, { mode: 'best_effort' })

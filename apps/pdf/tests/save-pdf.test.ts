@@ -29,6 +29,7 @@ import {
   mergePdfBytes,
   readStaticFormFills,
   replacePagesBytes,
+  saveRequestHasEdits,
   savePdfToPath,
   setPageSizeBytes,
   splitPagesBytes,
@@ -87,10 +88,76 @@ describe('extractPagesBytes', () => {
     expect(out.getPage(1).getWidth()).toBe(100)
   })
 
+  it('copies a repeated page index only once', async () => {
+    const bytes = await makePdf([
+      [100, 100],
+      [200, 200],
+    ])
+    const out = await PDFDocument.load(await extractPagesBytes(bytes, [0, 0, 1]))
+    expect(out.getPageCount()).toBe(2)
+    expect(out.getPage(0).getWidth()).toBe(100)
+    expect(out.getPage(1).getWidth()).toBe(200)
+  })
+
   it('silently drops out-of-range page indices', async () => {
     const bytes = await makePdf([[100, 100]])
     const out = await PDFDocument.load(await extractPagesBytes(bytes, [-1, 0, 5]))
     expect(out.getPageCount()).toBe(1)
+  })
+
+  it('counts the seat of a page that is missing from the file', async () => {
+    const doc = await PDFDocument.load(
+      await makePdf([
+        [100, 100],
+        [200, 200],
+        [300, 300],
+      ]),
+    )
+    doc.context.delete(doc.getPage(1).ref)
+    const bytes = await doc.save()
+    const out = await PDFDocument.load(await extractPagesBytes(bytes, [0, 2]))
+    expect(out.getPages().map((p) => p.getWidth())).toEqual([100, 300])
+    // never the next page in its place
+    await expect(extractPagesBytes(bytes, [1])).rejects.toThrow('could not load page 2')
+    await expect(extractPagesBytes(bytes, [0, 1])).rejects.toThrow('could not load page 2')
+  })
+
+  it('needs no count in the page list', async () => {
+    const doc = await PDFDocument.load(await makePdf([[100, 100]]))
+    doc.catalog.Pages().delete(PDFName.of('Count'))
+    const bytes = await doc.save()
+    const out = await PDFDocument.load(await extractPagesBytes(bytes, [0]))
+    expect(out.getPageCount()).toBe(1)
+  })
+})
+
+describe('page work on a PDF that has lost page 2 of 4', () => {
+  const lostPage = async () => {
+    const doc = await PDFDocument.load(
+      await makePdf([
+        [100, 100],
+        [200, 200],
+        [300, 300],
+        [400, 400],
+      ]),
+    )
+    doc.context.delete(doc.getPage(1).ref)
+    return doc.save()
+  }
+
+  it('crops the chosen pages and no others', async () => {
+    const half = { l: 0, t: 0, r: 0.5, b: 1 }
+    const out = await PDFDocument.load(await cropPagesBytes(await lostPage(), [1, 2], half))
+    expect(out.getPages().map((p) => p.getCropBox().width)).toEqual([100, 150, 400])
+  })
+
+  it('puts the other pages where the chosen one was', async () => {
+    const other = await makePdf([[50, 50]])
+    const { merged, removed } = await replacePagesBytes(await lostPage(), other, [2])
+    const out = await PDFDocument.load(merged)
+    expect(removed).toBe(1)
+    expect(out.getPages().map((p) => p.getWidth())).toEqual([100, 50, 400])
+    await expect(replacePagesBytes(await lostPage(), other, [1])).rejects.toThrow('no valid pages')
   })
 })
 
@@ -513,6 +580,14 @@ describe('static form fill metadata', () => {
   })
 })
 
+describe('saveRequestHasEdits', () => {
+  it('counts a protection change, which rewrites the file', () => {
+    expect(saveRequestHasEdits(request())).toBe(false)
+    expect(saveRequestHasEdits(request({ protectionDirty: false }))).toBe(false)
+    expect(saveRequestHasEdits(request({ protectionDirty: true }))).toBe(true)
+  })
+})
+
 describe('savePdfToPath', () => {
   const sha256 = (path: string) => createHash('sha256').update(readFileSync(path)).digest('hex')
   const highlight = {
@@ -874,6 +949,31 @@ describe('applySaveRequest', () => {
     const out = await PDFDocument.load(saved)
     expect(out.getPageCount()).toBe(2)
     expect(out.getPages().map((p) => p.getWidth())).toEqual([300, 100])
+  })
+
+  it('rejects a pageOrder that duplicates an index instead of dropping a real page', async () => {
+    // issue #2784: with only the length checked, [0, 0] passed as a two-page
+    // order rebuilt the tree with page 0 twice — the original 200 pt page was
+    // gone and the call returned bytes with no failure indication
+    const bytes = await makePdf([
+      [100, 400],
+      [200, 400],
+    ])
+    await expect(apply(bytes, request({ pageOrder: [0, 0] }))).rejects.toThrow(
+      /permutation of the surviving pages/,
+    )
+  })
+
+  it('rejects a pageOrder with an out-of-range or missing index', async () => {
+    const bytes = await makePdf([
+      [100, 400],
+      [200, 400],
+      [300, 400],
+    ])
+    await expect(apply(bytes, request({ pageOrder: [0, 9] }))).rejects.toThrow(/permutation/)
+    // an omitted page: not a permutation either — the request names a reorder
+    // it cannot express, and silently keeping the old order would hide that
+    await expect(apply(bytes, request({ pageOrder: [0, 1] }))).rejects.toThrow(/permutation/)
   })
 
   it('skips the reorder when deleting every page leaves the guarded last page', async () => {
@@ -1278,6 +1378,174 @@ describe('applySaveRequest', () => {
     expect(out.getForm().getTextField('cjk').getText()).toBe('中文测试')
     const needAppearances = out.getForm().acroForm.dict.get(PDFName.of('NeedAppearances'))
     expect(String(needAppearances)).toBe('true')
+  })
+})
+
+describe('outline replacement', () => {
+  it('writes a bookmark tree the read path (pdf.js) resolves to pages', async () => {
+    const bytes = await makePdf([
+      [612, 792],
+      [612, 792],
+    ])
+    const saved = await apply(
+      bytes,
+      request({
+        outline: [
+          { title: 'Cover', pageIndex: 0 },
+          {
+            title: 'Part 1',
+            pageIndex: 1,
+            children: [{ title: 'Section', pageIndex: 1, top: 700 }],
+          },
+        ],
+      }),
+    )
+    const loadingTask = getDocument({ data: saved.slice() })
+    try {
+      const pdfJsDoc = await loadingTask.promise
+      const outline = await pdfJsDoc.getOutline()
+      expect(outline).toHaveLength(2)
+      expect(outline![0]!.title).toBe('Cover')
+      expect(outline![1]!.title).toBe('Part 1')
+      expect(outline![1]!.items).toHaveLength(1)
+      expect(outline![1]!.items![0]!.title).toBe('Section')
+      const pageOf = async (dest: unknown): Promise<number> => {
+        const array = dest as Array<{ num: number }>
+        return pdfJsDoc.getPageIndex({ num: array[0]!.num, gen: array[0]!.gen ?? 0 })
+      }
+      expect(await pageOf(outline![0]!.dest)).toBe(0)
+      expect(await pageOf(outline![1]!.dest)).toBe(1)
+      expect(await pageOf(outline![1]!.items![0]!.dest)).toBe(1)
+    } finally {
+      await loadingTask.destroy()
+    }
+  })
+
+  it('rejects entries pointing past the document and empty titles', () => {
+    const bytes = makePdf([[612, 792]])
+    return Promise.all([
+      bytes.then(async (b) => {
+        await expect(
+          apply(b, request({ outline: [{ title: 'x', pageIndex: 5 }] })),
+        ).rejects.toThrow(/points at page/)
+      }),
+      bytes.then(async (b) => {
+        await expect(
+          apply(b, request({ outline: [{ title: '  ', pageIndex: 0 }] })),
+        ).rejects.toThrow(/non-empty title/)
+      }),
+    ]).then(() => undefined)
+  })
+
+  it('drops a bookmark whose page the same save deletes', async () => {
+    const bytes = await makePdf([
+      [612, 792],
+      [612, 792],
+      [612, 792],
+    ])
+    const saved = await apply(
+      bytes,
+      request({
+        outline: [
+          { title: 'Cover', pageIndex: 0 },
+          { title: 'Doomed', pageIndex: 1 },
+        ],
+        deletedPages: [1],
+      }),
+    )
+    const loadingTask = getDocument({ data: saved.slice() })
+    try {
+      const pdfJsDoc = await loadingTask.promise
+      const outline = await pdfJsDoc.getOutline()
+      expect(outline!.map((o) => o.title)).toEqual(['Cover'])
+    } finally {
+      await loadingTask.destroy()
+    }
+  })
+
+  it('drops the children of a bookmark whose page the same save deletes', async () => {
+    const bytes = await makePdf([
+      [612, 792],
+      [612, 792],
+    ])
+    const saved = await apply(
+      bytes,
+      request({
+        outline: [
+          {
+            title: 'Part 1',
+            pageIndex: 0,
+            children: [{ title: 'Section', pageIndex: 1 }],
+          },
+        ],
+        deletedPages: [1],
+      }),
+    )
+    const loadingTask = getDocument({ data: saved.slice() })
+    try {
+      const pdfJsDoc = await loadingTask.promise
+      const outline = await pdfJsDoc.getOutline()
+      expect(outline!.map((o) => o.title)).toEqual(['Part 1'])
+      // the child hung off the dropped entry, so it goes with it
+      expect(outline![0]!.items ?? []).toHaveLength(0)
+    } finally {
+      await loadingTask.destroy()
+    }
+  })
+
+  it('keeps a surviving bookmark on the page it named, even when a page before it goes', async () => {
+    const bytes = await makePdf([
+      [612, 792],
+      [612, 792],
+      [612, 792],
+    ])
+    const saved = await apply(
+      bytes,
+      request({
+        outline: [
+          { title: 'Cover', pageIndex: 0 },
+          { title: 'Back', pageIndex: 2 },
+        ],
+        deletedPages: [1],
+      }),
+    )
+    const loadingTask = getDocument({ data: saved.slice() })
+    try {
+      const pdfJsDoc = await loadingTask.promise
+      const outline = await pdfJsDoc.getOutline()
+      const pageOf = async (dest: unknown): Promise<number> => {
+        const array = dest as Array<{ num: number }>
+        return pdfJsDoc.getPageIndex({ num: array[0]!.num, gen: array[0]!.gen ?? 0 })
+      }
+      expect(outline!.map((o) => o.title)).toEqual(['Cover', 'Back'])
+      // the third page is now the second, and the bookmark still names it
+      expect(await pageOf(outline![1]!.dest)).toBe(1)
+    } finally {
+      await loadingTask.destroy()
+    }
+  })
+
+  it("leaves the file's own bookmarks alone when every edited entry went with a deleted page", async () => {
+    const bytes = await makePdf([
+      [612, 792],
+      [612, 792],
+    ])
+    const withOutline = await apply(bytes, request({ outline: [{ title: 'Keep', pageIndex: 0 }] }))
+    const saved = await apply(
+      withOutline,
+      request({
+        outline: [{ title: 'Doomed', pageIndex: 1 }],
+        deletedPages: [1],
+      }),
+    )
+    const loadingTask = getDocument({ data: saved.slice() })
+    try {
+      const pdfJsDoc = await loadingTask.promise
+      const outline = await pdfJsDoc.getOutline()
+      expect(outline!.map((o) => o.title)).toEqual(['Keep'])
+    } finally {
+      await loadingTask.destroy()
+    }
   })
 })
 

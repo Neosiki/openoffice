@@ -38,6 +38,12 @@ import type { UniverRuntime } from './univer-state'
 /// budget, #### overflow, `*x` fill) measures against `width - CELL_INSET_PX`.
 export const CELL_INSET_PX = 5
 
+/// Excel lets a number spill into the cell margins before hashing — only the
+/// gridline is off limits (Calibri 11 "123456789", 63px, shows in the 64px
+/// default column; an Aptos Narrow "2026/8/10", 66px GDI, shows in
+/// the 69px default column).
+export const HASH_INSET_PX = 1
+
 /// Shares the per-workbook max-digit-width with characterWidthToPixels
 /// (univer-sync.ts), so a column imported as N chars yields a budget of
 /// floor(N) regardless of the render font.
@@ -124,31 +130,18 @@ export function formatForMeasure(pattern: string | undefined, value: number): st
 }
 
 const formatInfoCache = new Map<string, { type: string; maxDecimals: number; scale: number }>()
+const FIXED_DECIMALS = new Set(['number', 'grouped', 'percent', 'currency'])
 
-/**
- * Excel rounds the value's 15-significant-digit decimal literal half away
- * from zero; numfmt rounds the binary double (`Math.round(v * 10^d)`), so
- * 1.005 → "1.00" and -2.5 under `0` → "-2". Returns the decimal-rounded
- * value when the two disagree, else null. Only single-section fixed-decimal
- * patterns qualify — per-sign sections can carry different decimal counts.
- */
-export function decimalRoundForPattern(pattern: string, value: number): number | null {
-  if (!Number.isFinite(value) || pattern.includes(';')) return null
-  let info = formatInfoCache.get(pattern)
-  if (!info) {
-    try {
-      info = numfmt.getFormatInfo(pattern) as { type: string; maxDecimals: number; scale: number }
-    } catch {
-      return null
-    }
-    formatInfoCache.set(pattern, info)
-  }
-  if (info.type !== 'number' && info.type !== 'grouped' && info.type !== 'percent') return null
-  const decimals = info.maxDecimals
-  if (!Number.isInteger(decimals) || decimals < 0 || decimals > 14) return null
-  const scaled = value * (info.scale || 1)
-  const text = scaled.toPrecision(15)
-  if (text.includes('e') || text.includes('E')) return null
+/** The part of a pattern a number is shown by; null: conditions of its own tell. */
+function sectionFor(pattern: string, value: number): string | null {
+  if (!pattern.includes(';')) return pattern
+  if (/\[[<>=]/.test(pattern)) return null
+  const [positive, negative] = patternSections(pattern)
+  return (value < 0 ? negative : undefined) ?? positive ?? null
+}
+
+/// `text` is a number written out, with more decimals than are asked for.
+function halfUp(text: string, decimals: number): number | null {
   const dot = text.indexOf('.')
   if (dot === -1) return null
   const cut = dot + 1 + decimals
@@ -156,10 +149,65 @@ export function decimalRoundForPattern(pattern: string, value: number): number |
   const digit = text.charCodeAt(cut) - 48
   if (digit < 0 || digit > 9) return null
   const truncated = Number(text.slice(0, cut).replace(/\.$/, ''))
-  const step = (scaled < 0 ? -1 : 1) * 10 ** -decimals
-  const rounded = digit >= 5 ? truncated + step : truncated
-  return rounded / (info.scale || 1)
+  const step = (text.startsWith('-') ? -1 : 1) * 10 ** -decimals
+  return digit >= 5 ? truncated + step : truncated
 }
+
+/// Where the fraction comes to a whole, numfmt writes it as "1/1" next to the
+/// whole number below.
+function wholeForFraction(section: string, value: number): number | null {
+  if (Number.isInteger(value) || !/(?<!\d)1 *\/ *1(?!\d)/.test(safeFormat(section, value) ?? '')) {
+    return null
+  }
+  return Math.sign(value) * Math.ceil(Math.abs(value))
+}
+
+/// One digit before the point: 0.00E+00.
+const PLAIN_EXPONENT = /(?<![0#?.])0(?:\.[0#?]+)?E[+-]/i
+
+/**
+ * Excel rounds the value's 15-significant-digit decimal literal half away
+ * from zero; numfmt rounds the binary double (`Math.round(v * 10^d)`), so
+ * 1.005 → "1.00" and -2.5 under `0` → "-2". Returns the decimal-rounded
+ * value when the two disagree, else null.
+ */
+export function decimalRoundForPattern(pattern: string, value: number): number | null {
+  if (!Number.isFinite(value)) return null
+  const section = sectionFor(pattern, value)
+  if (section === null) return null
+  let info = formatInfoCache.get(section)
+  if (!info) {
+    try {
+      info = numfmt.getFormatInfo(section) as { type: string; maxDecimals: number; scale: number }
+    } catch {
+      return null
+    }
+    formatInfoCache.set(section, info)
+  }
+  const decimals = info.maxDecimals
+  if (!Number.isInteger(decimals) || decimals < 0 || decimals > 14) return null
+  if (info.type === 'fraction') return wholeForFraction(section, value)
+  if (info.type === 'scientific') {
+    if (!PLAIN_EXPONENT.test(section)) return null
+    const [mantissa = '', exponent] = value.toExponential(14).split('e')
+    const rounded = halfUp(mantissa, decimals)
+    return rounded === null ? null : Number(`${rounded}e${exponent}`)
+  }
+  if (!FIXED_DECIMALS.has(info.type)) return null
+  const scale = info.scale || 1
+  const text = (value * scale).toPrecision(15)
+  // Written with an exponent it is too small for any of the decimals, or large.
+  const isTiny = /e-/.test(text) && decimals < 6
+  const rounded = isTiny ? 0 : text.includes('e') ? null : halfUp(text, decimals)
+  if (rounded === null) return null
+  // What rounds to 0 has no sign, but it is still shown by the part for its own.
+  if (rounded === 0) return section === pattern ? 0 : null
+  return rounded / scale
+}
+
+/** A value to hand to the formatter, which then shows it rounded as Excel does. */
+const roundedFor = <T>(pattern: string, value: T): T | number =>
+  typeof value === 'number' ? (decimalRoundForPattern(pattern, value) ?? value) : value
 
 /// Splits a format pattern on the `;` section separators outside quotes.
 function patternSections(pattern: string): string[] {
@@ -302,7 +350,8 @@ export function expandAsteriskFill(
 ): string | null {
   const rewrite = fillRewriteForPattern(pattern)
   if (!rewrite) return null
-  const marked = safeFormat(rewrite.pattern, value)
+  const shown = roundedFor(pattern, value)
+  const marked = safeFormat(rewrite.pattern, shown)
   if (marked === null) return null
   const sentinels = marked.match(FILL_SENTINEL_RANGE)
   if (sentinels === null || sentinels.length !== 1) return null
@@ -314,7 +363,7 @@ export function expandAsteriskFill(
   const tail = marked.slice(at + 1)
   // The sentinel must be the only difference from the plain render — a
   // literal dropped into a digit run can change grouping or scaling.
-  if (head + tail !== safeFormat(pattern, value)) return null
+  if (head + tail !== safeFormat(pattern, shown)) return null
   const fill = rawFill === ' ' ? '\u00a0' : rawFill
   const count = fillRepeatCount(columnWidthPx, measure(head + tail), measure(fill))
   if (count <= 0) return null
@@ -341,11 +390,13 @@ export function exponentialDecimalRepair(pattern: string, value: number): string
   const percent = pattern.endsWith('%')
   const scaled = percent ? value * 100 : value
   if (!Number.isFinite(scaled)) return null
-  const text = scaled.toLocaleString('en-US', {
+  const signed = scaled.toLocaleString('en-US', {
     minimumFractionDigits: decimals,
     maximumFractionDigits: decimals,
     useGrouping: pattern.includes(','),
   })
+  // What rounds to 0 has no sign.
+  const text = signed.replace(/^-(?=[0.,]+$)/, '')
   return percent ? `${text}%` : text
 }
 
@@ -406,27 +457,31 @@ export function overflowHashes(
   calibrated = scale !== 1,
 ): string | null {
   if (display === '') return null
-  const available = columnWidthPx - CELL_INSET_PX
-  // A calibrated (GDI-normalized) measurement follows Excel's real rule — a
-  // digit width of slack before hashing (prod refs pin it in both
-  // directions: 36.3px content hashes in a 42px cell, 75.5px shows in 98px).
-  // A genuine local face measuring at its GDI width counts as calibrated:
-  // its scale clamps to exactly 1 but the numbers are true. Uncalibrated
-  // measurements keep a 5% noise band instead: macOS glyph advances run a
-  // few percent wide of Excel's GDI metrics (Arial bold "2026/8/30"
-  // measures 65.2px here vs ≤63px in Excel), and a borderline spurious ####
-  // loses the whole value while a clip loses a few pixels.
-  const limit = calibrated ? available - measure('0') * scale : available * 1.05
-  if (measure(display) * scale <= limit) return null
+  const available = columnWidthPx - HASH_INSET_PX
+  // Calibrated measurements follow Excel's rule exactly, with GDI's
+  // whole-pixel advances. Uncalibrated ones keep a 5% noise band: macOS
+  // advances run a few percent wide of GDI, and a spurious #### loses the
+  // whole value while a clip loses a few pixels.
+  const fits = calibrated
+    ? gdiWidth(display, measure, scale) <= available
+    : measure(display) * scale <= available * 1.05
+  if (fits) return null
   return hashFill(columnWidthPx, measure)
+}
+
+/// Excel's width of a numeric display: GDI advances per glyph, each rounded
+/// to whole pixels (numbers do not kern, so the sum equals the run width).
+export function gdiWidth(display: string, measure: (text: string) => number, scale = 1): number {
+  let total = 0
+  for (const glyph of display) total += Math.round(measure(glyph) * scale)
+  return total
 }
 
 /// True for the faces whose GDI digit width is pinned em-exactly: when
 /// the genuine face is installed the scale clamps to exactly 1, but the
-/// measurement still matches Excel, so the digit-slack rule (not the noise
-/// band) applies. Deliberately NOT the wider MDW table — extending Excel's
-/// digit-slack semantics to every Calibri cell needs more calibration
-/// samples than the one Yu Gothic ref that pinned it.
+/// measurement still matches Excel, so the exact GDI rule (not the noise
+/// band) applies. Deliberately NOT the wider MDW table — extending the
+/// exact rule to every Calibri cell needs more calibration samples.
 export function hasGdiDigitCalibration(family: string | undefined): boolean {
   return family !== undefined && SUBSTITUTED_DIGIT_PER_PT[family] !== undefined
 }
@@ -657,6 +712,27 @@ export function fixFormattedValue(
   return null
 }
 
+/**
+ * What a value shows under a format in a column with room for it: without the
+ * `####`, the shortened General number and the `*x` fill that a column's width
+ * brings. `isDate1904`: the value is a serial of a workbook that counts from 1904.
+ */
+export function shownUnder(
+  pattern: string,
+  value: string | number,
+  locale: string,
+  isDate1904 = false,
+): string {
+  if (typeof value === 'number' && isDate1904 && isCalendarDatePattern(pattern)) {
+    return safeFormat(pattern, value + DATE_1904_OFFSET) ?? String(value)
+  }
+  const shown =
+    typeof value === 'number'
+      ? String(numfmt.format(dropEmptyCurrency(pattern), value, { locale, throws: false }))
+      : value
+  return fixFormattedValue(pattern, value, shown) ?? shown
+}
+
 const JA_FONT_FAMILY =
   /(?:ＭＳ|MS)\s*(?:UI\s+)?[PＰ]?\s*(?:ゴシック|明朝|Gothic|Mincho)|Meiryo|メイリオ|Yu\s?(?:Gothic|Mincho)|游ゴシック|游明朝|Hiragino|ヒラギノ|BIZ\s?UD|Noto\s(?:Sans|Serif)\s(?:JP|CJK\s?JP)/i
 
@@ -699,6 +775,10 @@ export function nonTextDisplayLabel(cell: Pick<ICellData, 'v' | 't'>): string | 
   if (typeof cell.v === 'string' && ERROR_TYPE_SET.has(cell.v as ErrorType)) return cell.v
   return null
 }
+
+/// On a cell that shows another result than the model has (partial-formulas.ts):
+/// that result.
+export const SHOWN_RESULT_KEY = 'ieumShownResult'
 
 export function installNumberFormatFix(
   runtime: UniverRuntime,
@@ -764,7 +844,7 @@ export function installNumberFormatFix(
       if (cell.t === CellValueType.FORCE_STRING) {
         return next(cell)
       }
-      const rawValue = location.rawData?.v
+      const rawValue = cell.custom?.[SHOWN_RESULT_KEY] ?? location.rawData?.v
       if (rawValue === undefined || rawValue === null || typeof rawValue === 'boolean') {
         return next(cell)
       }
@@ -845,7 +925,7 @@ export function installNumberFormatFix(
         const key = `CF ${cfPattern} ${cfValue}`
         let text = cache.get(key)
         if (text === undefined) {
-          text = safeFormat(cfPattern, cfValue)
+          text = safeFormat(cfPattern, roundedFor(cfPattern, cfValue))
           if (cache.size > 50_000) cache.clear()
           cache.set(key, text)
         }

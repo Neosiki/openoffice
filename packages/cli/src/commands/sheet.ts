@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { basename } from 'node:path'
-import { flagBool, flagString } from '../args'
+import { assertOptionValues, flagBool, flagString } from '../args'
 import {
   cellEditsFromInputs,
   READ_WHERE,
@@ -9,11 +9,15 @@ import {
   writeWorkbook,
   type CellInput,
   type ReadWhere,
+  readExternalLinks,
+  updateExternalLinkCaches,
+  breakExternalLinks,
+  recalcWorkbook,
 } from '../formats/xlsx'
 import { checkWorkbook, SHEET_CHECKS } from '../formats/xlsx-check'
 import { runWorkbookDsl, SUPPORTED_DSL_OPS, type DslOutcome } from '../formats/xlsx-dsl'
 import { hasGatewayPayloads, type GatewayPayloads } from '../formats/xlsx-gateway-ops'
-import { readInput, resolveInput, resolveOutput } from '../fs'
+import { readInput, readTextFile, resolveInput, resolveOutput, stripBom } from '../fs'
 import type { CommandContext, CommandDef } from '../registry'
 import { checkResult } from '../check'
 import { CliError, EXIT, type CommandResult, type Warning } from '../result'
@@ -31,11 +35,16 @@ import type { OpFailure } from '../op-errors'
 
 const FORMULAS_NOT_CACHED = (message: string): Warning => ({ code: 'formulas_not_cached', message })
 const FORMULA_ERRORS = (message: string): Warning => ({ code: 'formula_errors', message })
+const DEPENDENTS_NOT_RECALCULATED = (message: string): Warning => ({
+  code: 'dependents_not_recalculated',
+  message,
+})
 
 export const sheetCommand: CommandDef = {
   name: 'sheet',
   summary: 'Read or edit an .xlsx with the same write path the app uses.',
-  usage: 'sheet <read|apply|check> <file.xlsx> (--cells <file|-> | --ops <file|->) [options]',
+  usage:
+    'sheet <read|apply|links|check|recalc> <file.xlsx> (--cells <file|-> | --ops <file|->) [options]',
   options: [
     { name: 'sheet', value: 'name', description: 'worksheet (default: the active one)' },
     { name: 'range', value: 'A1:D20', description: 'read: cell range (default: up to 500×100)' },
@@ -61,6 +70,11 @@ export const sheetCommand: CommandDef = {
         'read: also return cell formats (bold, fill, number format, alignment) by address, column widths and row heights',
     },
     {
+      name: 'notes',
+      description:
+        "read: list the sheet's notes and threaded comments (sheet, A1 address, author, text; threads and replies add id, parentId, date, done)",
+    },
+    {
       name: 'cells',
       value: 'file',
       description:
@@ -74,14 +88,30 @@ export const sheetCommand: CommandDef = {
     },
     { name: 'dry-run', description: 'apply --ops: validate and print the plan without writing' },
     ...BATCH_OPTIONS,
-    { name: 'out', value: 'path', description: 'apply: write here instead of in place' },
+    {
+      name: 'out',
+      value: 'path',
+      description: 'apply/links/recalc: write here instead of in place',
+    },
     {
       name: 'force',
       description:
-        'apply: overwrite an existing --out file, or write while GenOffice has the file open',
+        'apply/links/recalc: overwrite an existing --out file, or write while GenOffice has the file open',
+    },
+    {
+      name: 'update',
+      description:
+        "links: re-read reachable sources and write the computed values as the formulas' cached values (formulas untouched)",
+    },
+    {
+      name: 'break',
+      value: 'indices',
+      description:
+        "links: break these 1-based link indices (comma-separated) — formulas become their cached values, the links' parts are removed and surviving links renumber",
     },
   ],
   async run(args, ctx) {
+    assertOptionValues(args, sheetCommand.options)
     const [verb, file] = args.positionals
     switch (verb) {
       case 'read':
@@ -90,10 +120,14 @@ export const sheetCommand: CommandDef = {
         return apply(file, args, ctx)
       case 'check':
         return check(file, ctx)
+      case 'links':
+        return links(file, args, ctx)
+      case 'recalc':
+        return recalc(file, args, ctx)
       default:
         throw new CliError(
           EXIT.usage,
-          'expected "sheet read <file>", "sheet apply <file>" or "sheet check <file>"',
+          'expected "sheet read <file>", "sheet apply <file>", "sheet links <file>", "sheet check <file>", or "sheet recalc <file>"',
           undefined,
           {
             reason: verb === undefined ? 'missing_argument' : 'invalid_argument',
@@ -118,6 +152,57 @@ async function check(file: string | undefined, ctx: CommandContext): Promise<Com
   )
 }
 
+/**
+ * Recalculates every formula with the local engine and writes the results as
+ * the formulas' cached values: what a workbook a library wrote without cached
+ * values needs before it is read, checked or sent. Errors the formulas compute
+ * are findings, not a failure: the exit code is 0 and the agent decides.
+ */
+async function recalc(
+  file: string | undefined,
+  args: Args,
+  ctx: CommandContext,
+): Promise<CommandResult> {
+  const path = resolveInput(file, ctx)
+  const output = resolveOutput(flagString(args, 'out'), ctx, {
+    fallback: path,
+    force: flagBool(args, 'force'),
+    // in-place recalculation overwrites by design; --out onto another existing file needs --force
+    fresh: flagString(args, 'out') !== undefined,
+  })
+  const report = await recalcWorkbook(path, output)
+  const errorCount = Object.values(report.errors).reduce((sum, cells) => sum + cells.length, 0)
+  const warnings: Warning[] = []
+  if (report.uncomputed.length)
+    warnings.push({
+      code: 'formulas_not_computed',
+      message: `${report.uncomputed.length} formula(s) the local engine could not compute (${list(report.uncomputed)}); they keep the file's cached value, or none, and recalculate when the file opens in Excel`,
+    })
+  if (report.disagreed.length)
+    warnings.push({
+      code: 'engine_disagrees',
+      message: `${report.disagreed.length} formula(s) the local engine computes as an error where the file caches a value (${list(report.disagreed)}); the file's value is kept`,
+    })
+  if (report.spills.length)
+    warnings.push({
+      code: 'spills_not_refreshed',
+      message: `${report.spills.length} array spill cell(s) changed but cannot be rewritten (${list(report.spills)}); they refresh when the file opens in Excel`,
+    })
+  return {
+    summary:
+      `recalculated ${report.recalculated} of ${report.formulas} formula(s)` +
+      (errorCount
+        ? `; ${errorCount} compute an error (${Object.keys(report.errors).join(', ')})`
+        : '; no errors'),
+    outputPath: output,
+    detail: { ...report },
+    ...(warnings.length ? { warnings } : {}),
+  }
+}
+
+const list = (cells: readonly string[]) =>
+  cells.slice(0, 3).join(', ') + (cells.length > 3 ? ', …' : '')
+
 async function read(
   file: string | undefined,
   args: Args,
@@ -130,6 +215,7 @@ async function read(
     sheet: flagString(args, 'sheet'),
     range: flagString(args, 'range'),
     formats: flagBool(args, 'formats'),
+    notes: flagBool(args, 'notes'),
     cols: flagString(args, 'cols'),
     maxRows: positiveInt(flagString(args, 'max-rows'), '--max-rows'),
     where,
@@ -188,6 +274,81 @@ function positiveInt(value: string | undefined, flag: string): number | undefine
   return n
 }
 
+async function links(
+  file: string | undefined,
+  args: Args,
+  ctx: CommandContext,
+): Promise<CommandResult> {
+  const path = resolveInput(file, ctx)
+  const breakFlag = flagString(args, 'break')
+  const update = flagBool(args, 'update')
+  if (breakFlag !== undefined && update) {
+    throw new CliError(
+      EXIT.usage,
+      '--break and --update cannot combine: an update re-reads the sources, a break severs them',
+      undefined,
+      { reason: 'invalid_argument' },
+    )
+  }
+  // --break and --update write, so they honour --out/--force, the allowed
+  // write roots and the "open in GenOffice" guard like apply does
+  const writeOutput = () =>
+    resolveOutput(flagString(args, 'out'), ctx, {
+      fallback: path,
+      force: flagBool(args, 'force'),
+      // in-place edits overwrite by design; --out onto another existing file needs --force
+      fresh: flagString(args, 'out') !== undefined,
+    })
+  if (breakFlag !== undefined) {
+    const indices = [
+      ...new Set(
+        breakFlag.split(',').map((part) => {
+          const n = Number(part.trim())
+          if (!Number.isInteger(n) || n < 1)
+            throw new CliError(
+              EXIT.usage,
+              `--break takes 1-based link indices (got ${part.trim()})`,
+              undefined,
+              { reason: 'invalid_argument' },
+            )
+          return n
+        }),
+      ),
+    ].sort((a, b) => a - b)
+    const output = writeOutput()
+    const result = await breakExternalLinks(path, output, indices)
+    return {
+      summary: `broke ${result.removedLinks} link(s): formulas are now literals, surviving links renumbered`,
+      outputPath: output,
+      detail: { broken: indices, ...result },
+    }
+  }
+  if (update) {
+    const output = writeOutput()
+    const result = await updateExternalLinkCaches(path, output)
+    return {
+      summary:
+        `updated ${result.updated} formula cache(s) from ${result.reachable} reachable link(s)` +
+        (result.broken > 0 ? `; ${result.broken} broken link(s) kept their cached values` : ''),
+      outputPath: output,
+      detail: result,
+    }
+  }
+  const links = await readExternalLinks(path)
+  const reachable = links.filter((link) => link.reachable).length
+  return {
+    summary:
+      links.length === 0
+        ? `${basename(path)} has no external links`
+        : `${basename(path)}: ${links.length} external link(s), ${reachable} reachable`,
+    detail: {
+      links,
+      units:
+        'index is the [n] formulas use; source is the resolved path; reachable = the file exists',
+    },
+  }
+}
+
 async function apply(
   file: string | undefined,
   args: Args,
@@ -196,6 +357,22 @@ async function apply(
   const path = resolveInput(file, ctx)
   const cellsSpec = flagString(args, 'cells')
   const opsSpec = flagString(args, 'ops')
+  if (cellsSpec && opsSpec) {
+    throw new CliError(EXIT.usage, 'choose either --cells or --ops, not both', undefined, {
+      reason: 'invalid_argument',
+    })
+  }
+  if (cellsSpec) {
+    const unsupported = ['dry-run', ...BATCH_OPTIONS.map((option) => option.name)].find((name) =>
+      flagBool(args, name),
+    )
+    if (unsupported) {
+      throw new CliError(EXIT.usage, `--${unsupported} requires --ops, not --cells`, undefined, {
+        reason: 'invalid_argument',
+        suggestion: 'use --ops for a dry run or a non-atomic batch; nothing was written',
+      })
+    }
+  }
   if (!cellsSpec && !opsSpec)
     throw new CliError(EXIT.usage, 'missing --cells <file|-> or --ops <file|->', undefined, {
       reason: 'missing_argument',
@@ -205,8 +382,9 @@ async function apply(
 }
 
 function readJsonList(spec: string, flag: string, ctx: CommandContext): unknown[] {
-  const text =
-    spec === '-' ? readFileSync(0, 'utf-8') : readFileSync(resolveInput(spec, ctx), 'utf-8')
+  const text = stripBom(
+    spec === '-' ? readFileSync(0, 'utf-8') : readTextFile(resolveInput(spec, ctx)),
+  )
   let parsed: unknown
   try {
     parsed = JSON.parse(text)
@@ -417,12 +595,18 @@ async function applyCells(
   }
 }
 
-function writeWarnings(w: { warning?: string; formulaError?: string; notes?: Warning[] }): {
+function writeWarnings(w: {
+  warning?: string
+  formulaError?: string
+  dependentsWarning?: string
+  notes?: Warning[]
+}): {
   warnings?: Warning[]
 } {
   const warnings = [
     ...(w.warning ? [FORMULAS_NOT_CACHED(w.warning)] : []),
     ...(w.formulaError ? [FORMULA_ERRORS(w.formulaError)] : []),
+    ...(w.dependentsWarning ? [DEPENDENTS_NOT_RECALCULATED(w.dependentsWarning)] : []),
     ...(w.notes ?? []),
   ]
   return warnings.length ? { warnings } : {}

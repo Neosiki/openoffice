@@ -150,6 +150,9 @@ function hashObjects(m: PdfiumModule, objects: number[], hash: Sha256, counts: n
   }
 }
 
+/** the fingerprint of a page that is not in the file: nothing to tell it by */
+export const LOST_PAGE_FINGERPRINT = new Sha256().update(`unloadable`).hex()
+
 /**
  * Content hash of one page: its text (whitespace-normalized), the raw bytes
  * of every image object, the object census and the page size. Nothing about
@@ -158,7 +161,7 @@ function hashObjects(m: PdfiumModule, objects: number[], hash: Sha256, counts: n
  */
 export function pageFingerprint(m: PdfiumModule, doc: number, index: number): string {
   const page = m._FPDF_LoadPage(doc, index)
-  if (!page) return new Sha256().update(`unloadable`).hex()
+  if (!page) return LOST_PAGE_FINGERPRINT
   try {
     const hash = new Sha256()
     const w = Math.round(m._FPDF_GetPageWidthF(page))

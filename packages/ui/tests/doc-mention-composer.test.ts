@@ -177,7 +177,7 @@ const picker = () => host.querySelector('.ai-doc-mention-picker')
 const rowTexts = () =>
   [...host.querySelectorAll('.ai-doc-mention-picker [role="option"]')].map((r) => r.textContent)
 const activeRow = () =>
-  host.querySelector('.ai-doc-mention-picker [role="option"][aria-selected="true"]')?.textContent
+  host.querySelector('.ai-doc-mention-picker [role="option"].is-active')?.textContent
 
 describe('AiComposer with docs: opening', () => {
   it('opens on @ with the groups, greyed reasons and the "Find more…" row last', async () => {
@@ -487,6 +487,73 @@ describe('AiComposer with docs: picking', () => {
     expect(h.pickMore).toHaveBeenCalledTimes(1)
   })
 
+  it('keeps checks across searches and commits once, even without matches', async () => {
+    okList()
+    const h = mount()
+    type('@옆')
+    await flush()
+    expect(key('Tab').defaultPrevented).toBe(true)
+    type('@초안')
+    act(() => host.querySelector<HTMLElement>('.ai-doc-mention-name')!.click())
+    type('@zzz')
+    expect(picker()?.textContent).toContain('2개 첨부')
+    key('Enter')
+    await flush()
+    expect(h.attach).toHaveBeenCalledTimes(1)
+    expect(h.attach).toHaveBeenCalledWith([ITEMS[0]!.path, ITEMS[4]!.path])
+    expect(textarea().value).toBe('@옆 보고서.docx @계획 초안.hwpx ')
+    expect(picker()).toBeNull()
+  })
+
+  it('toggles by checkbox, ignores disabled rows and only inserts accepted paths', async () => {
+    okList()
+    const h = mount({ accept: (paths) => paths.slice(1) })
+    type('@')
+    await flush()
+    const checks = host.querySelectorAll<HTMLElement>('.ai-doc-mention-check')
+    for (const i of [0, 1, 2, 0, 0]) act(() => checks[i]!.click())
+    expect(host.querySelectorAll('[aria-selected="true"]')).toHaveLength(2)
+    act(() => host.querySelector<HTMLElement>('.ai-doc-mention-more')!.click())
+    await flush()
+    expect(h.attach).toHaveBeenCalledWith([ITEMS[1]!.path, ITEMS[0]!.path])
+    expect(textarea().value).toBe('@옆 보고서.docx ')
+  })
+
+  it('cancels checked paths on Escape and starts a fresh selection for a new @', async () => {
+    okList()
+    const h = mount()
+    type('@')
+    await flush()
+    key('Tab')
+    key('Escape')
+    expect(picker()).toBeNull()
+    type('@ @계획')
+    await flush()
+    key('Enter')
+    await flush()
+    expect(h.attach).toHaveBeenCalledWith([ITEMS[1]!.path])
+  })
+
+  it('caps the selection at twenty and lets a checked row free a slot', async () => {
+    okList(Array.from({ length: 21 }, (_, i) => doc('item' + i + '.md')))
+    const h = mount()
+    type('@')
+    await flush()
+    const checks = host.querySelectorAll<HTMLElement>('.ai-doc-mention-check')
+    for (const check of checks) act(() => check.click())
+    expect(host.querySelectorAll('[aria-selected="true"]')).toHaveLength(20)
+    expect(checks[20]!.parentElement?.getAttribute('aria-disabled')).toBe('true')
+    key('ArrowUp')
+    key('ArrowUp')
+    expect(activeRow()).toContain('item19.md')
+    key('Tab')
+    act(() => checks[20]!.click())
+    key('Enter')
+    await flush()
+    expect(h.attach.mock.calls[0]?.[0]).toHaveLength(20)
+    expect(h.attach.mock.calls[0]?.[0].at(-1)).toContain('item20.md')
+  })
+
   it('Enter attaches and puts @name in place of what was typed; the next Enter sends', async () => {
     okList()
     const h = mount()
@@ -515,6 +582,30 @@ describe('AiComposer with docs: picking', () => {
     await flush()
     expect(h.attach).toHaveBeenCalledWith(['C:\\docs\\옆 보고서.docx'])
     expect(textarea().value).toBe('@옆 보고서.docx ')
+  })
+
+  it('shows the project files between open and recent documents; picking one attaches it', async () => {
+    okList([
+      doc('계획서.docx', { group: 'open' }),
+      doc('회의록.hwpx', { group: 'project', path: 'D:\\과제\\회의록.hwpx', dir: 'D:\\과제' }),
+      doc('지난 보고서.docx', { group: 'recent' }),
+    ])
+    const h = mount()
+    type('@')
+    await flush()
+    const groups = [...host.querySelectorAll('.ai-doc-mention-group-label')].map(
+      (g) => g.textContent,
+    )
+    expect(groups).toEqual(['열린 문서', '이 프로젝트의 파일', '최근 문서'])
+    type('@회의')
+    await flush()
+    const row = [...host.querySelectorAll('.ai-doc-mention-picker [role="option"]')].find((r) =>
+      r.textContent?.includes('회의록.hwpx'),
+    ) as HTMLElement
+    act(() => row.click())
+    await flush()
+    expect(h.attach).toHaveBeenCalledWith(['D:\\과제\\회의록.hwpx'])
+    expect(textarea().value).toBe('@회의록.hwpx ')
   })
 
   it('a refused attachment leaves the typed text alone', async () => {

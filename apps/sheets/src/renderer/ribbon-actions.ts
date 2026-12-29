@@ -4,39 +4,65 @@
  * go stale. Page-layout, export and save flows stay in App and arrive here
  * as callbacks.
  */
+import { zoomSheet } from './sheet-zoom'
 import {
   BaselineOffset,
   BooleanNumber,
   BorderStyleTypes,
+  BorderType,
+  CanceledError,
   EDITOR_ACTIVATED,
+  extractPureTextFromCell,
   FOCUSING_EDITOR_INPUT_FORMULA,
   FOCUSING_EDITOR_STANDALONE,
   IContextService,
+  IUndoRedoService,
+  IUniverInstanceService,
+  RANGE_TYPE,
+  UniverInstanceType,
   WrapStrategy,
+  type DocumentDataModel,
   type ICellData,
+  type IObjectMatrixPrimitiveType,
+  type IRange,
   type IStyleData,
 } from '@univerjs/core'
+import { DocSelectionManagerService } from '@univerjs/docs'
 import {
+  SetInlineFormatBoldCommand,
+  SetInlineFormatFontFamilyCommand,
+  SetInlineFormatFontSizeCommand,
+  SetInlineFormatItalicCommand,
+  SetInlineFormatStrikethroughCommand,
   SetInlineFormatSubscriptCommand,
   SetInlineFormatSuperscriptCommand,
+  SetInlineFormatTextColorCommand,
+  SetInlineFormatUnderlineCommand,
 } from '@univerjs/docs-ui'
 import { IRenderManagerService, SHEET_VIEWPORT_KEY } from '@univerjs/engine-render'
 import { SheetSkeletonManagerService } from '@univerjs/preset-sheets-core'
+import { ClearSelectionAllCommand, ReorderRangeCommand } from '@univerjs/sheets'
 import { columnLabel, formatAddress } from '@genoffice/xlsx-gateway/domain/cell-address'
 import type { WorkbookOperation } from '@genoffice/xlsx-gateway/domain/workbook-dsl'
 import type { ApplyOutcome } from '@genoffice/xlsx-gateway/domain/workbook.types'
 import { SET_ROW_IS_AUTO_HEIGHT_COMMAND } from './autofit-multi-row'
 import { CELL_HIDDEN_KEY, CELL_LOCKED_KEY, effectiveSheetProtection } from './sheet-protection'
 import { fullColumnSpans, fullRowSpans } from './autofit-selection'
+import { dataRange, hasTitleRow } from './data-region'
 import { applyFormatPainterClick } from './format-painter'
-import { nextSheetName } from './op-executor'
+import { excelCellHasValue } from './filled-cell'
+import { firstEmptyRow } from './file-edges'
+import { growGridTo } from './grid-growth'
+import { nextSheetName } from './new-sheet-name'
 import { handleInsertNotePicture } from './note-picture-actions'
 import {
+  comboSeriesSetDefaults,
   transposeChartSeries,
   type ChartSeriesVisualState,
 } from '@genoffice/xlsx-gateway/domain/chart-visual'
 import {
   applyFlashFillTemplate,
+  flashFillFirstSource,
   inferFlashFillTemplate,
 } from '@genoffice/xlsx-gateway/domain/flash-fill'
 import type {
@@ -67,9 +93,11 @@ import {
 } from './table-design-actions'
 import { outlineSummarySettings, setOutlineSummary } from './outline-actions'
 import { handleVisualCommand, type VisualArrangeContext } from './visual-arrange-actions'
-import { dedupeRows } from './dedupe'
+import { splitDuplicates, type DedupeValue } from './dedupe'
+import type { WideEdits } from './wide-edits'
 import { runStreamedErrorCheck } from './error-checking'
 import {
+  plainCellValue,
   hyperlinkEditAt,
   isSheetRemoved,
   journalSize,
@@ -84,10 +112,12 @@ import {
 } from './edit-journal'
 import { applyShowFormulasView, formulaViewSheets } from './formula-view'
 import { t } from './i18n/locale'
-import { requestCellsAction } from './insert-delete-cells'
+import { requestCellsAction, selectedLines } from './insert-delete-cells'
 import { applyRightToLeftView, sheetIsRightToLeft } from './sheet-rtl-view'
 import type { CellsMode } from './insert-delete-cells'
 import { mergeWorkbooksIntoCurrent } from './merge-workbooks'
+import { expandOverMerges, planRibbonMerge, type RibbonMergePlan } from './merge-selection'
+import { openActiveDataValidationDropdown } from './data-validation-dropdown'
 import {
   handleOpenSlicerPicker,
   handleOpenTimelinePicker,
@@ -108,15 +138,18 @@ import {
   normalizeLinkTarget,
   topUndoElement,
   pushVisualUndo,
+  fileHyperlinkAt,
   revealCellBelowFreeze,
   queueSparklineInstall,
   workbookStructureLocked,
 } from './univer-sync'
 import {
   BORDER_COMMAND_TYPES,
+  lazySheetMeta,
   type ActiveWorkbook,
   type LazyWorkbookState,
   type UniverRuntime,
+  type UniverWorksheet,
 } from './univer-state'
 import {
   handleInsertChart,
@@ -127,9 +160,44 @@ import {
   type VisualActionContext,
 } from './visual-actions'
 import type { ChartDialogKind, ChartEditData, ShapeEditChanges } from './WorkbookVisuals'
+import { workbookData } from './workbook-data'
 import { clampZoomPercent, clampZoomRatio, stepZoomPercent } from './zoom-range'
 
 /** The App refs/state the ribbon dispatcher needs; built fresh per call. */
+function cellHasContent(worksheet: UniverWorksheet, row: number, column: number): boolean {
+  if (row >= worksheet.getMaxRows() || column >= worksheet.getMaxColumns()) return false
+  return excelCellHasValue(worksheet.getSheet().getCellRaw(row, column) || null)
+}
+
+/**
+ * The first row from `row` on with nothing in any of the columns: a total must
+ * not take the place of data. A sheet the grid holds in part is looked up in
+ * the file. null: the workbook was closed meanwhile.
+ */
+async function firstFreeRow(
+  ctx: RibbonCommandContext,
+  worksheet: UniverWorksheet,
+  columns: readonly number[],
+  row: number,
+): Promise<number | null> {
+  const state = ctx.lazyWorkbookRef.current
+  const sheetId = worksheet.getSheetId()
+  const inFile =
+    state && !state.flags.preloadComplete && lazySheetMeta(state, sheetId) ? state : null
+  const isCurrent = (): boolean => ctx.lazyWorkbookRef.current === state
+  let free = row
+  for (let at = 0, clear = 0; clear < columns.length; at = (at + 1) % columns.length) {
+    const column = columns[at]!
+    let empty: number | null = free
+    if (inFile) empty = await firstEmptyRow(inFile, sheetId, { row: free, column }, isCurrent)
+    else while (cellHasContent(worksheet, empty, column)) empty += 1
+    if (empty === null) return null
+    clear = empty === free ? clear + 1 : 1
+    free = empty
+  }
+  return free
+}
+
 export interface RibbonCommandContext {
   univerRef: { readonly current: UniverRuntime | null }
   lazyWorkbookRef: { current: LazyWorkbookState | null }
@@ -151,6 +219,9 @@ export interface RibbonCommandContext {
     readonly canLabel: boolean
     readonly seriesCount: number
     readonly categoryCount: number
+    /// Current chart type echo ('combo' for a bar+line combo) — drives the
+    /// combo tagging of Switch Row/Column.
+    readonly currentType: string | null
     /// Current series (pending edits applied) for Switch Row/Column.
     readonly series: readonly ChartSeriesVisualState[]
   } | null
@@ -163,6 +234,8 @@ export interface RibbonCommandContext {
   setEquationDialogOpen: (open: boolean) => void
   openRecommendedCharts: () => void
   setPendingEdits: (count: number) => void
+  /// Changes over a great many cells as one (wide-edits.ts).
+  wideEditsRef: { readonly current: WideEdits | null }
   visualContext: () => VisualActionContext
   dataToolsContext: () => DataToolsContext
   tableDesignContext: () => TableDesignContext
@@ -170,6 +243,76 @@ export interface RibbonCommandContext {
   pivotContext: () => PivotActionContext
   handlePageLayoutCommand: (rest: string) => void
   handleExportPdf: () => Promise<boolean>
+}
+
+/** Runs a command, and says that it is done only when it was: a gate that
+ * refuses it has said why. */
+async function runAndTell(
+  ctx: RibbonCommandContext,
+  runtime: UniverRuntime,
+  id: string,
+  params: object,
+  done: string,
+): Promise<void> {
+  try {
+    if (await runtime.univerAPI.executeCommand(id, params)) ctx.setMessage(done)
+  } catch (error) {
+    if (!(error instanceof CanceledError)) throw error
+  }
+}
+
+/** Moves the rows of the range that repeat another out of it, as Excel does:
+ * the rest move up with their formats and formulas. Returns how many there
+ * were; null when a gate refused. */
+function removeDuplicates(
+  ctx: RibbonCommandContext,
+  runtime: UniverRuntime,
+  worksheet: UniverWorksheet,
+  area: IRange,
+  hasHeader: boolean,
+): number | null {
+  const { startRow, endRow, startColumn, endColumn } = area
+  const sheet = worksheet.getSheet()
+  const cells = sheet.getCellMatrix()
+  const columns = Array.from({ length: endColumn - startColumn + 1 }, (_c, at) => startColumn + at)
+  const valueAt = (row: number, column: number): DedupeValue => {
+    const cell = cells.getValue(row, column)
+    if (cell?.p) return extractPureTextFromCell(cell)
+    return (plainCellValue(cell?.v, cell?.t) as DedupeValue | undefined) ?? null
+  }
+  const count = endRow - startRow + 1
+  const { kept, repeated } = splitDuplicates(
+    count,
+    (at) => columns.map((column) => valueAt(startRow + at, column)),
+    hasHeader,
+  )
+  if (repeated.length === 0) return 0
+  const from = [...kept, ...repeated].map((at) => startRow + at)
+  const unitId = sheet.getUnitId()
+  const subUnitId = worksheet.getSheetId()
+  const state = ctx.lazyWorkbookRef.current
+  const merged = sheet
+    .getMergeData()
+    .some((merge) => merge.startRow <= endRow && merge.endRow >= startRow)
+  if (state && !state.formulaMode && ctx.wideEditsRef.current && !merged) {
+    const at = { unitId, sheetId: subUnitId }
+    const done = ctx.wideEditsRef.current.rearrange(at, area, from, repeated.length)
+    return done ? repeated.length : null
+  }
+  const tail = { ...area, startRow: endRow - repeated.length + 1 }
+  const order = Object.fromEntries(from.map((row, at) => [startRow + at, row]))
+  const undo = runtime.univer.__getInjector().get(IUndoRedoService).__tempBatchingUndoRedo(unitId)
+  try {
+    const run = (id: string, params: object): boolean =>
+      runtime.univerAPI.syncExecuteCommand(id, { unitId, subUnitId, ...params }) as boolean
+    if (!run(ReorderRangeCommand.id, { range: area, order })) return null
+    return run(ClearSelectionAllCommand.id, { ranges: [tail] }) ? repeated.length : null
+  } catch (error) {
+    if (!(error instanceof CanceledError)) throw error
+    return null
+  } finally {
+    undo.dispose()
+  }
 }
 
 /// Resolves interned style references and merges row/col/sheet styles —
@@ -187,12 +330,86 @@ function selectionStyle(
 /// edit session itself; the FOCUSING_* bits follow DOM focus, which the
 /// clicked ribbon button holds at this point.
 function cellEditorHoldsText(runtime: UniverRuntime): boolean {
-  const context = runtime.univer.__getInjector().get(IContextService)
+  const context = runtime.univer?.__getInjector()?.get(IContextService)
+  if (!context) return false
   return (
     context.getContextValue(EDITOR_ACTIVATED) &&
     !context.getContextValue(FOCUSING_EDITOR_INPUT_FORMULA) &&
     !context.getContextValue(FOCUSING_EDITOR_STANDALONE)
   )
+}
+
+/// Font size of the run under the cell editor's caret or selection, for the
+/// grow/shrink buttons to step from; undefined when the run sets none.
+function inlineFontSizeAtCaret(runtime: UniverRuntime): number | undefined {
+  const injector = runtime.univer.__getInjector()
+  const active = injector.get(DocSelectionManagerService).getActiveTextRange()
+  const doc = injector
+    .get(IUniverInstanceService)
+    .getCurrentUnitOfType<DocumentDataModel>(UniverInstanceType.UNIVER_DOC)
+  const runs = doc?.getBody()?.textRuns
+  if (!active || !runs) return undefined
+  const run = runs.find(({ st, ed }) => active.startOffset >= st && active.endOffset <= ed)
+  return run?.ts?.fs
+}
+
+const INLINE_FONT_COMMANDS = new Set([
+  'bold',
+  'italic',
+  'underline',
+  'strike',
+  'font-family',
+  'font-size',
+  'font-size-step',
+  'font-color',
+])
+
+/// The editor-side form of a font command while the cell editor holds text:
+/// the selected characters take the format (a caret arms the typing style),
+/// as in Excel. Without it, bolding a heading inside a cell bolded the whole
+/// cell. Null keeps the cell-level path: the explicit :on/:off forms come
+/// from Format Cells, and double underline has no inline form.
+function inlineFontCommand(
+  runtime: UniverRuntime,
+  range: NonNullable<ReturnType<ActiveWorkbook['getActiveRange']>>,
+  name: string,
+  argument: string,
+): { id: string; params?: object } | null {
+  if (!INLINE_FONT_COMMANDS.has(name) || !cellEditorHoldsText(runtime)) return null
+  switch (name) {
+    case 'bold':
+      return argument ? null : { id: SetInlineFormatBoldCommand.id }
+    case 'italic':
+      return argument ? null : { id: SetInlineFormatItalicCommand.id }
+    case 'underline':
+      return argument ? null : { id: SetInlineFormatUnderlineCommand.id }
+    case 'strike':
+      return argument ? null : { id: SetInlineFormatStrikethroughCommand.id }
+    case 'font-family':
+      return argument
+        ? { id: SetInlineFormatFontFamilyCommand.id, params: { value: argument } }
+        : null
+    case 'font-size': {
+      const size = Number(argument)
+      return Number.isFinite(size) && size > 0 && size <= 409
+        ? { id: SetInlineFormatFontSizeCommand.id, params: { value: size } }
+        : null
+    }
+    case 'font-size-step': {
+      const current = inlineFontSizeAtCaret(runtime) ?? range.getFontSize() ?? 11
+      return {
+        id: SetInlineFormatFontSizeCommand.id,
+        params: { value: stepFontSize(current, argument === '-1' ? -1 : 1) },
+      }
+    }
+    default:
+      // 'auto' clears the run's color back to the cell's, like Univer's own
+      // reset-range-text-color inside the editor
+      return {
+        id: SetInlineFormatTextColorCommand.id,
+        params: { value: argument === 'auto' ? null : argument },
+      }
+  }
 }
 
 /// Commands whose wire format is `name:argument:extra` (three segments).
@@ -249,6 +466,15 @@ export function handleRibbonCommand(ctx: RibbonCommandContext, command: string):
   if (!runtime) return
   if (command === 'undo' || command === 'redo') {
     void runtime.univerAPI[command]()
+    return
+  }
+  if (command === 'redo-or-repeat') {
+    // Excel's Ctrl+Y semantics: Redo when there is something to redo,
+    // otherwise repeat the last action on the current selection (F4's
+    // command). Keeps "Ctrl+Y after typing" doing what Excel users expect.
+    const undoRedo = runtime.univer.__getInjector().get(IUndoRedoService)
+    if (undoRedo.pitchTopRedoElement()) void runtime.univerAPI.redo()
+    else void runtime.univerAPI.executeCommand('sheet.command.repeat-last-action')
     return
   }
   if (command.startsWith('error:')) {
@@ -351,8 +577,18 @@ export function handleRibbonCommand(ctx: RibbonCommandContext, command: string):
       const seriesSet = transposeChartSeries(ctx.selectedChart?.series ?? [], (n) =>
         t('appSeriesN', { n }),
       )
-      if (seriesSet) ctx.chartEditRef.current(editKey, { seriesSet })
-      else ctx.setMessage(t('appNoCategoriesToSwitch'))
+      if (!seriesSet) {
+        ctx.setMessage(t('appNoCategoriesToSwitch'))
+      } else {
+        // A transposed combo keeps Insert Chart's shape; an untagged set
+        // would collapse it into plain bars.
+        ctx.chartEditRef.current(editKey, {
+          seriesSet:
+            ctx.selectedChart?.currentType === 'combo'
+              ? comboSeriesSetDefaults(seriesSet)
+              : seriesSet,
+        })
+      }
     }
     return
   }
@@ -378,13 +614,22 @@ export function handleRibbonCommand(ctx: RibbonCommandContext, command: string):
     case 'find':
       void runtime.univerAPI.executeCommand('ui.operation.open-find-dialog')
       return
+    case 'dv-dropdown-open':
+      openActiveDataValidationDropdown(runtime)
+      return
+    case 'scroll-to-active': {
+      const active = runtime.univerAPI.getActiveWorkbook()?.getActiveCell()
+      if (worksheet && active) worksheet.scrollToCell(active.getRow(), active.getColumn())
+      return
+    }
     case 'copy':
     case 'cut':
     case 'paste':
       // The sheet clipboard implementation registers on the shared UI
       // command ids; paste falls back to the internal copy cache when the
-      // Clipboard API is unavailable.
-      void runtime.univerAPI.executeCommand(`univer.command.${command}`)
+      // Clipboard API is unavailable. Univer's permission check reads the
+      // parameters of a paste, so there have to be some.
+      void runtime.univerAPI.executeCommand(`univer.command.${command}`, {})
       return
     case 'paste-special:value':
       // Excel's Paste Special: Univer ships each variant as its own sheet
@@ -597,12 +842,12 @@ export function handleRibbonCommand(ctx: RibbonCommandContext, command: string):
         ctx.setMessage(t('appClearLinksTooLarge'))
         return
       }
-      const fileLinks = state.hyperlinkTargets.get(sheetId)
       const ops: WorkbookOperation[] = []
       for (let row = startRow; row <= endRow; row += 1) {
         for (let column = startColumn; column <= endColumn; column += 1) {
           const journaled = hyperlinkEditAt(state.editJournal, sheetId, row, column)
-          const target = journaled === undefined ? fileLinks?.get(`${row}:${column}`) : journaled
+          const target =
+            journaled === undefined ? fileHyperlinkAt(state, sheetId, row, column) : journaled
           if (target) {
             ops.push({
               op: 'set_hyperlink',
@@ -636,9 +881,24 @@ export function handleRibbonCommand(ctx: RibbonCommandContext, command: string):
           : 'sheet.command.numfmt.subtract.decimal.command',
       )
       return
-    case 'filter-toggle':
-      void runtime.univerAPI.executeCommand('sheet.command.smart-toggle-filter')
+    case 'filter-toggle': {
+      // While the sheet is still loading the App.tsx gate already explains the
+      // decline, so stay quiet rather than talk over it.
+      const lazy = ctx.lazyWorkbookRef.current
+      const stillLoading = lazy !== null && !lazy.flags.preloadComplete
+      void runtime.univerAPI.executeCommand('sheet.command.smart-toggle-filter').then((ok) => {
+        if (ok !== false || stillLoading) return
+        // A canceling protection guard also answers false and has already spoken.
+        const state = ctx.lazyWorkbookRef.current
+        const sheetId = worksheet?.getSheetId()
+        if (state && sheetId) {
+          const protection = effectiveSheetProtection(state, sheetId)
+          if (!protection || (protection.protected && !protection.allow.autoFilter)) return
+        }
+        ctx.setMessage(t('appFilterToggleFailed'))
+      })
       return
+    }
     case 'autofit-row-height':
     case 'autofit-col-width': {
       if (!worksheet) return
@@ -859,7 +1119,7 @@ export function handleRibbonCommand(ctx: RibbonCommandContext, command: string):
         command === 'zoom-reset'
           ? 100
           : stepZoomPercent(Math.round(worksheet.getZoom() * 100), command === 'zoom-in' ? 1 : -1)
-      worksheet.zoom(percent / 100)
+      zoomSheet(runtime, worksheet, percent / 100)
       ctx.setMessage(t('appZoom', { percent }))
       return
     }
@@ -1087,15 +1347,19 @@ export function handleRibbonCommand(ctx: RibbonCommandContext, command: string):
         )
         return
       }
-      const result = collectDependents(workbook.getSnapshot(), worksheet.getSheetName(), {
-        row,
-        column,
-      })
+      const live = ctx.lazyWorkbookRef.current?.live
+      const target = { startRow: row, endRow: row, startColumn: column, endColumn: column }
+      const result = collectDependents(
+        workbookData(workbook),
+        worksheet.getSheetName(),
+        { row, column },
+        live?.ready ? live.readersOf({ sheetId: worksheet.getSheetId(), ...target }) : [],
+      )
       const loadedNote =
         ctx.lazyWorkbookRef.current && !ctx.lazyWorkbookRef.current.flags.preloadComplete
           ? t('appLoadedRegionOnly')
           : ''
-      if (result.cells.length === 0 && result.offSheet === 0) {
+      if (result.count === 0 && result.offSheet === 0) {
         ctx.setMessage(t('appTraceNoDependents', { note: loadedNote }))
         return
       }
@@ -1103,13 +1367,16 @@ export function handleRibbonCommand(ctx: RibbonCommandContext, command: string):
         ...installTraceArrows(
           runtime,
           worksheet,
-          result.cells.map((cell) => ({ from: { row, column }, to: cell })),
-          [],
+          [
+            ...result.cells,
+            ...result.stretches.map((area) => ({ row: area.startRow, column: area.startColumn })),
+          ].map((cell) => ({ from: { row, column }, to: cell })),
+          result.stretches,
           idPrefix,
         ),
       )
       ctx.setMessage(
-        t('appTracedDependents', { count: result.cells.length, note: loadedNote }) +
+        t('appTracedDependents', { count: result.count, note: loadedNote }) +
           (result.offSheet > 0 ? ` ${t('appTraceOffSheetDeps', { count: result.offSheet })}` : ''),
       )
       return
@@ -1130,9 +1397,12 @@ export function handleRibbonCommand(ctx: RibbonCommandContext, command: string):
     case 'workbook-statistics': {
       const workbook = runtime.univerAPI.getActiveWorkbook()
       if (!workbook) return
-      const snapshot = workbook.getSnapshot()
+      const snapshot = workbookData(workbook)
       let cells = 0
       let formulas = 0
+      for (const kept of ctx.lazyWorkbookRef.current?.live?.runs.values() ?? []) {
+        formulas += kept.size
+      }
       for (const sheet of Object.values(snapshot.sheets)) {
         for (const row of Object.values(sheet.cellData ?? {})) {
           for (const cell of Object.values(row ?? {}) as (ICellData | null | undefined)[]) {
@@ -1214,32 +1484,41 @@ export function handleRibbonCommand(ctx: RibbonCommandContext, command: string):
     case 'delete-row-here':
     case 'insert-col-here':
     case 'delete-col-here': {
-      const active = runtime.univerAPI.getActiveWorkbook()?.getActiveRange()
-      if (!worksheet || !active) {
+      const selected = worksheet?.getSelection()?.getActiveRangeList()
+      if (!worksheet || !selected?.length) {
         ctx.setMessage(t('appSelectCellFirst'))
         return
       }
+      const isRow = command === 'insert-row-here' || command === 'delete-row-here'
+      const isInsert = command === 'insert-row-here' || command === 'insert-col-here'
+      const all = isRow ? worksheet.getMaxRows() : worksheet.getMaxColumns()
+      // As many lines as are selected, as in Excel. A sheet has no room for as
+      // many again as it has, so a whole column takes one row.
+      const lines = selectedLines(
+        selected.map((range) => range.getRange()),
+        isRow ? 'row' : 'column',
+      ).map(({ start, count }) => ({ start, count: isInsert && count >= all ? 1 : count }))
       if (ctx.lazyWorkbookRef.current) {
         const sheetId = worksheet.getSheetId()
-        const row = active.getRow() + 1
-        const column = columnLabel(active.getColumn())
-        const op: WorkbookOperation =
-          command === 'insert-row-here'
-            ? { op: 'insert_rows', sheetId, row, count: 1 }
-            : command === 'delete-row-here'
-              ? { op: 'delete_rows', sheetId, row, count: 1 }
-              : command === 'insert-col-here'
-                ? { op: 'insert_cols', sheetId, column, count: 1 }
-                : { op: 'delete_cols', sheetId, column, count: 1 }
-        void ctx.runOps([op], null)
+        const ops = lines.map(({ start, count }): WorkbookOperation => {
+          if (isRow) {
+            const op = isInsert ? ('insert_rows' as const) : ('delete_rows' as const)
+            return { op, sheetId, row: start + 1, count }
+          }
+          const op = isInsert ? ('insert_cols' as const) : ('delete_cols' as const)
+          return { op, sheetId, column: columnLabel(start), count }
+        })
+        void ctx.runOps(ops, null)
         return
       }
       try {
         // BeforeCommandExecute gating decides whether the workbook allows it.
-        if (command === 'insert-row-here') worksheet.insertRowsBefore(active.getRow(), 1)
-        else if (command === 'delete-row-here') worksheet.deleteRows(active.getRow(), 1)
-        else if (command === 'insert-col-here') worksheet.insertColumnsBefore(active.getColumn(), 1)
-        else worksheet.deleteColumns(active.getColumn(), 1)
+        for (const { start, count } of lines) {
+          if (command === 'insert-row-here') worksheet.insertRowsBefore(start, count)
+          else if (command === 'delete-row-here') worksheet.deleteRows(start, count)
+          else if (command === 'insert-col-here') worksheet.insertColumnsBefore(start, count)
+          else worksheet.deleteColumns(start, count)
+        }
       } catch {
         // A canceled structural command already surfaced its own message.
       }
@@ -1308,8 +1587,18 @@ export function handleRibbonCommand(ctx: RibbonCommandContext, command: string):
     void handleInsertPivotChart(ctx.visualContext(), command.slice('insert-pivot-chart:'.length))
     return
   }
-  if (command === 'slicer-open') {
-    handleOpenSlicerPicker(ctx.pivotContext())
+  if (
+    command === 'slicer-open' ||
+    command === 'slicer-open:pivot' ||
+    command === 'slicer-open:cell'
+  ) {
+    const mode =
+      command === 'slicer-open:pivot'
+        ? 'pivot'
+        : command === 'slicer-open:cell'
+          ? 'cell'
+          : undefined
+    handleOpenSlicerPicker(ctx.pivotContext(), mode)
     return
   }
   if (command === 'timeline-open') {
@@ -1331,7 +1620,9 @@ export function handleRibbonCommand(ctx: RibbonCommandContext, command: string):
     return
   }
   if (command === 'format-as-table') {
-    handleFormatAsTable(ctx.dataToolsContext(), 'TableStyleMedium2')
+    const existing = selectedTableEcho(ctx.tableDesignContext())
+    if (existing) ctx.setMessage(t('appTableAlreadyInTable', { name: existing.name }))
+    else handleFormatAsTable(ctx.dataToolsContext(), 'TableStyleMedium2')
     return
   }
   if (command.startsWith('page-layout:')) {
@@ -1372,7 +1663,7 @@ export function handleRibbonCommand(ctx: RibbonCommandContext, command: string):
     const raw = Number(command.slice('zoom:'.length))
     if (worksheet && Number.isFinite(raw)) {
       const percent = clampZoomPercent(raw)
-      worksheet.zoom(percent / 100)
+      zoomSheet(runtime, worksheet, percent / 100)
       ctx.setMessage(t('appZoom', { percent }))
     }
     return
@@ -1453,12 +1744,20 @@ export function handleRibbonCommand(ctx: RibbonCommandContext, command: string):
     const sheetId = sheet?.getSheetId()
     if (!state || !sheet || !sheetId || isSheetRemoved(state.editJournal, sheetId)) return
     if (range.getRow() !== 0 || range.getHeight() < sheet.getMaxRows()) return
+    // The grid of a large workbook ends with its data: a range down to the last
+    // row there is not a whole column.
+    const { rangeType } = range.getRange()
+    const isColumns = rangeType === RANGE_TYPE.COLUMN || rangeType === RANGE_TYPE.ALL
+    if (state.live?.ready && !isColumns) return
     const op = {
       kind: 'set-col-style' as const,
       start: range.getColumn(),
       end: range.getColumn() + range.getWidth() - 1,
       style: delta,
     }
+    // A change over a great many cells has recorded it already (wide-edits.ts).
+    const last = state.editJournal.structuralOps.get(sheetId)?.at(-1)
+    if (JSON.stringify(last) === JSON.stringify(op)) return
     recordStructuralOp(state.editJournal, sheetId, op)
     ctx.setPendingEdits(journalSize(state.editJournal))
     // ⌘Z must also retract the column default, or a save after undo would
@@ -1481,6 +1780,12 @@ export function handleRibbonCommand(ctx: RibbonCommandContext, command: string):
     )
   }
   try {
+    const inline = inlineFontCommand(runtime, range, name, argument)
+    if (inline) {
+      void runtime.univerAPI.executeCommand(inline.id, inline.params)
+      ctx.setMessage(t('appAppliedToSelection'))
+      return
+    }
     const style = selectionStyle(range)
     switch (name) {
       case 'bold':
@@ -1675,42 +1980,72 @@ export function handleRibbonCommand(ctx: RibbonCommandContext, command: string):
       }
       case 'merge': {
         const sheet = runtime.univerAPI.getActiveWorkbook()?.getActiveSheet()
-        // Merge Across stays on Univer's command: there is no merge_across op
-        // yet, and one merge_cells per row would fan a whole-column selection
-        // out into a million ops.
-        if (ctx.lazyWorkbookRef.current && sheet && argument !== 'across') {
+        const selection = range.getRange()
+        const merges = sheet?.getSheet().getMergeData() ?? []
+        if (argument === 'across') {
+          // Merge Across stays on Univer's command: there is no merge_across
+          // op yet, and one merge_cells per row would fan a whole-column
+          // selection out into a million ops. isForceMerge replaces merges
+          // already in the rows instead of refusing the whole command.
+          const box = expandOverMerges(selection, merges)
+          const target = sheet
+            ? sheet.getRange(
+                box.startRow,
+                box.startColumn,
+                box.endRow - box.startRow + 1,
+                box.endColumn - box.startColumn + 1,
+              )
+            : range
+          target.mergeAcross({ isForceMerge: true })
+          break
+        }
+        const plan: RibbonMergePlan =
+          argument === 'unmerge'
+            ? { kind: 'unmerge', range: selection }
+            : planRibbonMerge(selection, merges, argument === 'center' ? 'center' : 'cells')
+        if (plan.kind === 'none') break
+        const box = plan.range
+        if (ctx.lazyWorkbookRef.current && sheet) {
           const sheetId = sheet.getSheetId()
-          const top = range.getRow()
-          const left = range.getColumn()
-          const bottom = top + range.getHeight() - 1
-          const right = left + range.getWidth() - 1
-          const a1 = `${columnLabel(left)}${top + 1}:${columnLabel(right)}${bottom + 1}`
-          const ops: WorkbookOperation[] =
-            argument === 'unmerge'
-              ? [{ op: 'unmerge_cells', sheetId, range: a1 }]
-              : [{ op: 'merge_cells', sheetId, range: a1 }]
-          if (argument === 'center') {
-            // The merged cell renders its anchor's format; formatting only the
-            // anchor also keeps whole-column merges under the range-op cap.
-            ops.push({
-              op: 'format_range',
-              sheetId,
-              range: `${columnLabel(left)}${top + 1}`,
-              format: { horizontalAlign: 'center' },
-            })
+          const anchor = `${columnLabel(box.startColumn)}${box.startRow + 1}`
+          const a1 = `${anchor}:${columnLabel(box.endColumn)}${box.endRow + 1}`
+          const ops: WorkbookOperation[] = []
+          // One plan is one undo step, so replacing merges and merging the
+          // whole box come back together on ⌘Z.
+          if (plan.kind === 'unmerge' || plan.replacesMerges) {
+            ops.push({ op: 'unmerge_cells', sheetId, range: a1 })
+          }
+          if (plan.kind === 'merge') {
+            ops.push({ op: 'merge_cells', sheetId, range: a1 })
+            if (argument === 'center') {
+              // The merged cell renders its anchor's format; formatting only
+              // the anchor also keeps whole-column merges under the range-op cap.
+              ops.push({
+                op: 'format_range',
+                sheetId,
+                range: anchor,
+                format: { horizontalAlign: 'center' },
+              })
+            }
           }
           // return, not break: the post-switch notice must not land before
           // the async apply (or over a gate refusal)
           void ctx.runOps(ops, t('appAppliedToSelection'))
           return
         }
-        if (argument === 'unmerge') {
-          range.breakApart()
-        } else if (argument === 'across') {
-          range.mergeAcross()
+        const target = sheet
+          ? sheet.getRange(
+              box.startRow,
+              box.startColumn,
+              box.endRow - box.startRow + 1,
+              box.endColumn - box.startColumn + 1,
+            )
+          : range
+        if (plan.kind === 'unmerge') {
+          target.breakApart()
         } else {
-          range.merge()
-          if (argument === 'center') range.setHorizontalAlignment('center')
+          target.merge({ isForceMerge: plan.replacesMerges })
+          if (argument === 'center') target.setHorizontalAlignment('center')
         }
         break
       }
@@ -1769,14 +2104,22 @@ export function handleRibbonCommand(ctx: RibbonCommandContext, command: string):
         range.setFontColor((argument === 'auto' ? null : argument) as unknown as string)
         break
       case 'sort': {
-        if (range.getHeight() < 2) {
+        if (!worksheet) return
+        const sheet = worksheet.getSheet()
+        const area = dataRange(sheet, range.getRange())
+        if (area.endRow === area.startRow) {
           ctx.setMessage(t('appSortSelectRows'))
           return
         }
-        // Set the outcome message first: if the streaming gate cancels the
-        // sort command, its explanation lands afterwards and wins.
-        ctx.setMessage(argument === 'asc' ? t('appSortedAsc') : t('appSortedDesc'))
-        range.sort({ column: 0, ascending: argument === 'asc' })
+        const params = {
+          unitId: runtime.univerAPI.getActiveWorkbook()?.getId(),
+          subUnitId: worksheet.getSheetId(),
+          range: area,
+          orderRules: [{ type: argument === 'asc' ? 'asc' : 'desc', colIndex: range.getColumn() }],
+          hasTitle: hasTitleRow(sheet, area),
+        }
+        const done = argument === 'asc' ? t('appSortedAsc') : t('appSortedDesc')
+        void runAndTell(ctx, runtime, 'sheet.command.sort-range', params, done)
         return
       }
       case 'autofn': {
@@ -1787,38 +2130,46 @@ export function handleRibbonCommand(ctx: RibbonCommandContext, command: string):
         }
         const startRow = range.getRow()
         const startColumn = range.getColumn()
-        const lastRow = startRow + range.getHeight() - 1
-        // Same protection as manual edits: never write into a row whose
-        // original content has not streamed in yet (see BeforeSheetEditStart).
-        const state = ctx.lazyWorkbookRef.current
-        if (state && !state.flags.preloadComplete) {
+        const columns = Array.from({ length: range.getWidth() }, (_unused, at) => startColumn + at)
+        const selectedTo = startRow + range.getHeight() - 1
+        // An empty last row of the selection is where the results go.
+        const total = columns.every((column) => !cellHasContent(worksheet, selectedTo, column))
+          ? selectedTo
+          : null
+        const lastRow = total === null ? selectedTo : total - 1
+        const writeTo = (row: number): void => {
           const sheetId = worksheet.getSheetId()
-          const sheet = state.file.sheets.find((candidate) => candidate.id === sheetId)
-          const loaded = state.loadedRanges.get(sheetId)
-          const targetInData = sheet !== undefined && lastRow + 1 < sheet.rowCount
-          const targetLoaded =
-            loaded !== undefined && lastRow + 1 >= loaded.startRow && lastRow + 1 <= loaded.endRow
-          if (targetInData && !targetLoaded) {
-            ctx.setMessage(t('appRowBelowStreaming'))
+          if (!growGridTo(runtime, sheetId, row + 1, startColumn + range.getWidth())) {
+            ctx.setMessage(t('appAutofnNoRoom'))
             return
           }
+          for (const column of columns) {
+            const letter = columnLabel(column)
+            worksheet
+              .getRange(row, column)
+              .setFormula(`=${argument}(${letter}${startRow + 1}:${letter}${lastRow + 1})`)
+          }
+          ctx.setMessage(t('appAutofnInserted', { fn: argument }))
         }
-        for (let column = startColumn; column < startColumn + range.getWidth(); column += 1) {
-          const letter = columnLabel(column)
-          worksheet
-            .getRange(lastRow + 1, column)
-            .setFormula(`=${argument}(${letter}${startRow + 1}:${letter}${lastRow + 1})`)
+        if (total !== null) {
+          writeTo(total)
+          return
         }
-        ctx.setMessage(t('appAutofnInserted', { fn: argument }))
+        void firstFreeRow(ctx, worksheet, columns, lastRow + 1).then((row) => {
+          if (row !== null) writeTo(row)
+        })
         return
       }
       case 'merge-workbooks': {
         const runtime = ctx.univerRef.current
         if (!runtime) return
+        // a save waits for the merge (see VisualActionContext.runEdit)
+        const edits = ctx.visualContext()
         void mergeWorkbooksIntoCurrent({
           runtime,
           lazyWorkbookRef: ctx.lazyWorkbookRef,
           setMessage: ctx.setMessage,
+          ...(edits.runEdit ? { runEdit: edits.runEdit } : {}),
         })
         return
       }
@@ -1858,10 +2209,30 @@ export function handleRibbonCommand(ctx: RibbonCommandContext, command: string):
         }
         return
       }
+      case 'copy-above': {
+        // Excel's Ctrl+' / Ctrl+Shift+": the cell above's formula text verbatim
+        // (no reference shift) or its value only, into the ACTIVE cell.
+        if (!worksheet) return
+        const active = runtime.univerAPI.getActiveWorkbook()?.getActiveCell()
+        const row = active?.getRow() ?? range.getRow()
+        const column = active?.getColumn() ?? range.getColumn()
+        if (row <= 0) return
+        const above = worksheet.getRange(row - 1, column).getCellData()
+        const target = worksheet.getRange(row, column)
+        if (argument === 'formula') {
+          const formula = above?.f
+          if (typeof formula === 'string' && formula.length > 0) target.setValue({ f: formula })
+          else if (above?.v !== undefined && above.v !== null) target.setValue(above.v)
+        } else if (above?.v !== undefined && above.v !== null) {
+          target.setValue(above.v)
+        }
+        return
+      }
       case 'sort-custom': {
         // `argument` = header flag, `extra` = "12a,3d" (colIndex + order).
         if (!worksheet) return
-        if (range.getHeight() < 2) {
+        const area = dataRange(worksheet.getSheet(), range.getRange())
+        if (area.endRow === area.startRow) {
           ctx.setMessage(t('appSortSelectRows'))
           return
         }
@@ -1871,19 +2242,15 @@ export function handleRibbonCommand(ctx: RibbonCommandContext, command: string):
           return [{ type: parsed[2] === 'd' ? 'desc' : 'asc', colIndex: Number(parsed[1]) }]
         })
         if (orderRules.length === 0) return
-        ctx.setMessage(t('appSortedCustom'))
-        void runtime.univerAPI.executeCommand('sheet.command.sort-range', {
+        const params = {
           unitId: runtime.univerAPI.getActiveWorkbook()?.getId(),
           subUnitId: worksheet.getSheetId(),
-          range: {
-            startRow: range.getRow(),
-            endRow: range.getRow() + range.getHeight() - 1,
-            startColumn: range.getColumn(),
-            endColumn: range.getColumn() + range.getWidth() - 1,
-          },
+          range: area,
           orderRules,
           hasTitle: argument === '1',
-        })
+        }
+        const done = t('appSortedCustom')
+        void runAndTell(ctx, runtime, 'sheet.command.sort-range', params, done)
         return
       }
       case 'remove-duplicates': {
@@ -1892,41 +2259,18 @@ export function handleRibbonCommand(ctx: RibbonCommandContext, command: string):
         const sheetId = worksheet.getSheetId()
         // Same data-dependency gate as sorting: partially streamed rows
         // would dedupe against data the user never saw.
-        if (
-          state &&
-          !state.editJournal.sheets.added.has(sheetId) &&
-          (!state.formulaMode || !state.flags.preloadComplete)
-        ) {
+        if (state && !state.editJournal.sheets.added.has(sheetId) && !state.flags.preloadComplete) {
           ctx.setMessage(t('appDedupeNeedsFullLoad'))
           return
         }
-        if (range.getHeight() < 2) {
+        const area = dataRange(worksheet.getSheet(), range.getRange())
+        if (area.endRow === area.startRow) {
           ctx.setMessage(t('appDedupeSelectRows'))
           return
         }
-        const values = range.getValues().map((row) => row.map((value) => value ?? null))
-        const { rows, removed } = dedupeRows(values, argument === '1')
-        if (removed === 0) {
-          ctx.setMessage(t('appNoDuplicates'))
-          return
-        }
-        while (rows.length < values.length) {
-          rows.push(Array.from({ length: range.getWidth() }, () => null))
-        }
-        const startRow = range.getRow()
-        const startColumn = range.getColumn()
-        // Only rewrite rows that actually change, so formulas in rows that
-        // stay put survive; moved rows land as their computed values.
-        for (const [offset, row] of rows.entries()) {
-          const current = values[offset]
-          if (current && row.every((value, index) => value === current[index])) continue
-          worksheet
-            .getRange(startRow + offset, startColumn, 1, range.getWidth())
-            // null clears the cell (the facade type omits it, the runtime
-            // treats it as a full delete — same as Clear All).
-            .setValues([[...row]] as unknown as ICellData[][])
-        }
-        ctx.setMessage(t('appDuplicatesRemoved', { count: removed }))
+        const removed = removeDuplicates(ctx, runtime, worksheet, area, argument === '1')
+        if (removed === 0) ctx.setMessage(t('appNoDuplicates'))
+        else if (removed !== null) ctx.setMessage(t('appDuplicatesRemoved', { count: removed }))
         return
       }
       case 'link-set':
@@ -1990,7 +2334,13 @@ export function handleRibbonCommand(ctx: RibbonCommandContext, command: string):
           ctx.setMessage(t('appFlashFillNeedsRows'))
           return
         }
-        const firstSource = Math.max(0, targetColumn - 6)
+        const firstSource = flashFillFirstSource(targetColumn, (column) =>
+          (
+            worksheet.getRange(startRow, column, rowCount, 1).getValues() as (
+              string | number | boolean | null | undefined
+            )[][]
+          ).some(([value]) => String(value ?? '').trim() !== ''),
+        )
         const grid = worksheet
           .getRange(startRow, firstSource, rowCount, targetColumn - firstSource + 1)
           .getValues() as (string | number | boolean | null | undefined)[][]
@@ -2107,8 +2457,7 @@ export function handleRibbonCommand(ctx: RibbonCommandContext, command: string):
         }
         const delimiter = Number(argument)
         if (!Number.isInteger(delimiter) || delimiter <= 0) return
-        ctx.setMessage(t('appSplitIntoColumns'))
-        void runtime.univerAPI.executeCommand('sheet.command.split-text-to-columns', {
+        const params = {
           range: {
             startRow: range.getRow(),
             endRow: range.getRow() + range.getHeight() - 1,
@@ -2116,7 +2465,9 @@ export function handleRibbonCommand(ctx: RibbonCommandContext, command: string):
             endColumn: range.getColumn(),
           },
           delimiter,
-        })
+        }
+        const done = t('appSplitIntoColumns')
+        void runAndTell(ctx, runtime, 'sheet.command.split-text-to-columns', params, done)
         return
       }
       case 'border': {
@@ -2128,11 +2479,33 @@ export function handleRibbonCommand(ctx: RibbonCommandContext, command: string):
         const borderStyle =
           BORDER_LINE_STYLE_TYPES[stylePart] ??
           (argument === 'thick-outer' ? BorderStyleTypes.MEDIUM : BorderStyleTypes.THIN)
-        range.setBorder(
-          type,
-          borderStyle,
-          /^#[0-9a-fA-F]{6}$/.test(colorPart) ? colorPart : '#000000',
-        )
+        const color = /^#[0-9a-fA-F]{6}$/.test(colorPart) ? colorPart : '#000000'
+        if (type === BorderType.TLBR || type === BorderType.BLTR) {
+          if (!worksheet) return
+          const sheet = worksheet.getSheet()
+          const { startRow, endRow, startColumn, endColumn } = range.getRange()
+          const key = type === BorderType.TLBR ? 'tl_br' : 'bl_tr'
+          const opposite = key === 'tl_br' ? 'bl_tr' : 'tl_br'
+          const stroke = { s: borderStyle, cl: { rgb: color } }
+          const values: IObjectMatrixPrimitiveType<ICellData> = {}
+          // XLSX uses one stroke for both directions; match that on the grid.
+          for (let row = startRow; row <= endRow; row += 1) {
+            for (let column = startColumn; column <= endColumn; column += 1) {
+              const merge = sheet.getMergedCell(row, column)
+              if (merge && (row !== merge.startRow || column !== merge.startColumn)) continue
+              const existing = sheet.getComposedCellStyle(row, column).bd?.[opposite]
+              const bd = {
+                [key]: stroke,
+                ...(existing && existing.s !== BorderStyleTypes.NONE ? { [opposite]: stroke } : {}),
+              }
+              const rowValues = (values[row] ??= {})
+              rowValues[column] = { s: { bd } }
+            }
+          }
+          range.setValues(values)
+        } else {
+          range.setBorder(type, borderStyle, color)
+        }
         break
       }
       default:

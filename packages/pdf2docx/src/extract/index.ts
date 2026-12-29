@@ -18,6 +18,7 @@ import {
 import type { PdfChar, PageRender, RawPath, RawSubpath } from '../ir'
 import { pageAnchorName } from '../ir'
 import { isEastAsianScript, scriptOf } from '../script'
+import { PageOpenError } from './lost-page'
 import type { PdfiumModule } from './pdfium'
 import {
   BITMAP_FORMAT_BGR,
@@ -44,6 +45,8 @@ import {
 import { familyFromPsName, italicFromPsName, SUBSET_PREFIX, weightFromPsName } from './fontname'
 import type { PsNameWeight } from './fontname'
 import { encodeRgbaPng } from './png'
+import { liesOnItsHead, setUpright } from './upside-down'
+import { isWrittenDown } from './written-down'
 
 export { withPdfDocument, withAlloc, PdfLoadError } from './pdfium'
 export type { PdfiumModule, PdfLoadErrorCode } from './pdfium'
@@ -75,6 +78,8 @@ export interface ExtractedPage {
   degraded: boolean
   degradedReason?: string
   scanned: boolean
+  /** the page object is not in the file: an empty seat (lost-page.ts) */
+  lost?: boolean
   hasStructTree: boolean
   render?: PageRender
   /** vector-illustration regions rasterized into `images` (their chars/paths are dropped) */
@@ -456,7 +461,10 @@ function readChars(m: PdfiumModule, textPage: number): PdfChar[] {
       const info = font ?? lastFont
       chars.push({
         code,
-        text: code > 0 ? String.fromCodePoint(code) : '',
+        // malformed/crafted PDFs surface sentinels above Unicode's ceiling
+        // (0xFFFFFFFF, 0x110000); degrade to '' like other malformed chars —
+        // fromCodePoint would throw RangeError on them
+        text: code > 0 && code <= 0x10ffff ? String.fromCodePoint(code) : '',
         box,
         looseBox,
         originX,
@@ -790,7 +798,13 @@ export function jpegSofComponents(data: Uint8Array): number {
   while (i + 3 < data.length) {
     if (data[i] !== 0xff) return 0
     const marker = data[i + 1]!
-    if (marker === 0xd8 || (marker >= 0xd0 && marker <= 0xd7)) {
+    // Any number of 0xFF fill bytes may precede a marker (ITU T.81 B.1.1.2)
+    if (marker === 0xff) {
+      i += 1
+      continue
+    }
+    // Standalone markers (SOI, RSTn, TEM) carry no length field
+    if (marker === 0xd8 || (marker >= 0xd0 && marker <= 0xd7) || marker === 0x01) {
       i += 2
       continue
     }
@@ -1883,7 +1897,11 @@ export function renderPagePng(m: PdfiumModule, page: number, scale: number): Pag
   if (!bitmap) return null
   try {
     m._FPDFBitmap_FillRect(bitmap, 0, 0, width, height, 0xffffffff)
-    m._FPDF_RenderPageBitmap(bitmap, page, 0, 0, width, height, 0, 0)
+    // FPDF_ANNOT (1): a mark-up drawn in the app is saved as an annotation with
+    // an appearance stream, not as page content. Without the flag the bitmap is
+    // blank wherever the page holds only drawings, and a rasterized page loses
+    // them; the bytes on disk already carry them, so the render must too.
+    m._FPDF_RenderPageBitmap(bitmap, page, 0, 0, width, height, 0, 1 /* FPDF_ANNOT */)
     const px = bitmapToRgba(m, bitmap)
     if (!px) return null
     return {
@@ -2695,7 +2713,7 @@ export function extractPage(
   options: ExtractOptions = {},
 ): ExtractedPage {
   const page = m._FPDF_LoadPage(doc, pageIndex)
-  if (!page) throw new Error(`could not load page ${pageIndex + 1}`)
+  if (!page) throw new PageOpenError(pageIndex)
   try {
     const widthPt = m._FPDF_GetPageWidthF(page)
     const heightPt = m._FPDF_GetPageHeightF(page)
@@ -2981,6 +2999,12 @@ export function extractPage(
       ).length
       if (textChars.length >= BAD_UNICODE_MIN_CHARS && upsideDown / textChars.length > 0.5) {
         for (const c of chars) c.angle = normalizeAngle(c.angle - Math.PI)
+        // …unless the page really lies on its head: then its content turns too
+        if (liesOnItsHead(chars, upsideDown, textChars.length)) {
+          const boxes = images.map((img) => img.box)
+          if (contentBox) boxes.push(contentBox)
+          chars = setUpright({ chars, boxes, paths }, rotateToDisplay(2, widthPt, heightPt))
+        }
       }
     }
 
@@ -3039,6 +3063,11 @@ export function extractPage(
       const before = chars.length
       chars = chars.filter((c) => c.isGenerated || Math.abs(c.angle) <= ANGLED_CHAR_RAD)
       rotatedDropped = before - chars.length
+    }
+    // after the turns above: what still runs from top to bottom was written so
+    if (!quality.scanned && !quality.degraded && isWrittenDown(chars)) {
+      quality.degraded = true
+      quality.reason = 'vertical-text'
     }
     const needsRender = quality.scanned || quality.degraded
     const render = needsRender

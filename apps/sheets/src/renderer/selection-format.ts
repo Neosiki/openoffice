@@ -24,6 +24,7 @@ export interface SelectionFormat {
   readonly bold: boolean
   readonly italic: boolean
   readonly underline: boolean
+  readonly doubleUnderline: boolean
   readonly strike: boolean
   readonly vertAlign: 'superscript' | 'subscript' | null
   readonly wrap: boolean
@@ -84,11 +85,13 @@ export function toSelectionFormat(
   link: string | null = null,
 ): SelectionFormat {
   return {
-    fontFamily: style.ff ?? null,
+    // The canvas-only leading-digit escape is not part of the font's name.
+    fontFamily: style.ff?.replace(/^\\3([0-9]) /, '$1') ?? null,
     fontSize: style.fs ?? null,
     bold: style.bl === BooleanNumber.TRUE,
     italic: style.it === BooleanNumber.TRUE,
     underline: style.ul?.s === BooleanNumber.TRUE,
+    doubleUnderline: style.ul?.s === BooleanNumber.TRUE && style.ul.t === 10,
     strike: style.st?.s === BooleanNumber.TRUE,
     vertAlign:
       style.va === BaselineOffset.SUPERSCRIPT
@@ -119,6 +122,7 @@ export function selectionFormatEquals(
     a.bold === b.bold &&
     a.italic === b.italic &&
     a.underline === b.underline &&
+    a.doubleUnderline === b.doubleUnderline &&
     a.strike === b.strike &&
     a.vertAlign === b.vertAlign &&
     a.wrap === b.wrap &&
@@ -143,16 +147,35 @@ export function numberFormatLabel(pattern: string): string {
   if (isAccountingPattern(pattern)) return 'Accounting'
   // Accounting is currency plus the aligning fill/padding tokens (_( and *).
   const quoted = pattern.match(/"[^"]*"/g)?.join('') ?? ''
-  const currency = /[$¥€£]/.test(bare + quoted) || /\[\$[^\-\]]/.test(pattern)
-  if (currency && bare.includes('_(') && bare.includes('*')) return 'Accounting'
   // Currency symbols appear bare ($#,##0), quoted ("$"#,##0), or as a
   // [$<symbol>-<locale>] prefix — a plain [$-409] locale tag is not one.
+  const currency = /[$¥€£₩]/.test(bare + quoted) || /\[\$[^\-\]]/.test(pattern)
+  if (currency && bare.includes('_(') && bare.includes('*')) return 'Accounting'
   if (currency) return 'Currency'
   if (/E[+-]/i.test(bare)) return 'Scientific'
   if (/\?\/[?\d]/.test(bare)) return 'Fraction'
-  if (/[hs]/i.test(bare) && !/[yd]/i.test(bare)) return 'Time'
+  // Elapsed hours/minutes/seconds are bracketed tokens, not color/locale tags.
+  const elapsed = /\[(?:h{1,2}|m{1,2}|s{1,2})\]/i.test(pattern.replace(/\\[\s\S]|"[^"]*"/g, ''))
+  if ((elapsed || /[hs]/i.test(bare)) && !/[yd]/i.test(bare)) return 'Time'
   if (/[ymdhs]/i.test(bare)) return 'Date'
   if (bare.includes('@')) return 'Text'
   if (/[0#?]/.test(bare)) return 'Number'
   return 'Custom'
+}
+
+/**
+ * Which alignment buttons read as pressed, as on Excel's Home tab. A cell
+ * without a vertical alignment draws its text at the bottom, so Bottom Align
+ * reads pressed; one without a horizontal alignment is General, which none of
+ * Left, Center and Right stands for. Nothing is pressed without a selection.
+ */
+export function alignmentEcho(format: SelectionFormat | null): {
+  vertical: string | null
+  horizontal: string | null
+} {
+  if (!format) return { vertical: null, horizontal: null }
+  return {
+    vertical: format.verticalAlignment ?? 'bottom',
+    horizontal: format.horizontalAlignment,
+  }
 }

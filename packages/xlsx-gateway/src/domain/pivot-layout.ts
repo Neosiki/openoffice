@@ -1,3 +1,4 @@
+import { MAX_GRID_ROWS } from '../shared/grid-bounds'
 import { allowedByValueFilter, matchesLabelFilter, type PivotFilterDef } from './pivot-filters'
 import { evaluatePivotFormula, parsePivotFormula } from './pivot-formula'
 import { groupValue, type PivotFieldGrouping } from './pivot-grouping'
@@ -5,6 +6,8 @@ import {
   defaultDataFieldCaption,
   normalizePivotPageFields,
   showDataAsIsPercent,
+  showDataAsNeedsBaseField,
+  showDataAsNeedsBaseItem,
   type PivotAggregation,
   type PivotShowDataAs,
 } from './pivot-value-modes'
@@ -16,9 +19,19 @@ export type PivotScalar = string | number | boolean | null
 /// refresh total the same thing. A cell holding the text "42" is a number to
 /// both; blank, empty and unparseable cells are not.
 function numericValue(value: PivotScalar): number | null {
-  if (value === null || value === '') return null
-  const numeric = typeof value === 'number' ? value : Number(String(value).trim())
+  if (value === null) return null
+  if (typeof value === 'number') return Number.isFinite(value) ? value : null
+  const text = String(value).trim()
+  // Number('') is 0: whitespace-only text is a string cell, not the number zero.
+  if (text === '') return null
+  const numeric = Number(text)
   return Number.isFinite(numeric) ? numeric : null
+}
+
+function pushTo<T>(groups: Map<string, T[]>, key: string, value: T): void {
+  const group = groups.get(key)
+  if (group) group.push(value)
+  else groups.set(key, [value])
 }
 
 export type PivotLayoutErrorCode =
@@ -37,10 +50,13 @@ export type PivotLayoutErrorCode =
   | 'tooManyRowLines'
   | 'needsValues'
   | 'pageItemMissing'
+  | 'baseFieldMissing'
+  | 'baseFieldNotAxis'
+  | 'baseItemMissing'
 
 const MESSAGES: Record<PivotLayoutErrorCode, string> = {
   sourceNeedsRows: 'The pivot source needs a header row plus data rows.',
-  sourceRowLimit: 'The pivot source is limited to 10,000 data rows.',
+  sourceRowLimit: 'The pivot source is limited to 1,048,575 data rows.',
   sourceColLimit: 'The pivot source is limited to 200 columns.',
   headerBlank: 'Every source header cell must be non-blank.',
   headerDuplicate: 'Source header names must be unique.',
@@ -48,12 +64,15 @@ const MESSAGES: Record<PivotLayoutErrorCode, string> = {
   calcFieldNameClash: 'The calculated field "{name}" cannot share a name with a source header.',
   calcFieldNameDuplicate: 'Calculated field names must be unique.',
   valueFilterFieldMissing: 'The value filter references value field {index}, which does not exist.',
-  tooManyRowItems: 'The pivot has more than 10,000 row items.',
+  tooManyRowItems: 'The pivot has more row items than a sheet has rows.',
   tooManyColItems: 'The pivot has more than 1,000 column items.',
   tooManyColLines: 'The pivot has more than 1,000 column lines.',
-  tooManyRowLines: 'The pivot has more than 20,000 row lines.',
+  tooManyRowLines: 'The pivot has more row lines than a sheet has rows.',
   needsValues: 'The pivot needs one values entry.',
   pageItemMissing: 'Report filter item "{item}" is not a member of field "{label}".',
+  baseFieldMissing: 'The "show values as" mode of a value field needs a base field.',
+  baseFieldNotAxis: 'Base field "{label}" must sit on the pivot rows or columns.',
+  baseItemMissing: 'Base item "{item}" is not a member of field "{label}".',
 }
 
 export class PivotLayoutError extends Error {
@@ -78,6 +97,10 @@ export interface PivotLayoutValue {
   agg: PivotAggregation
   numFmt?: string | undefined
   showDataAs?: PivotShowDataAs | undefined
+  /** "show values as" base field (a row/column dimension field index) */
+  baseFieldIndex?: number | undefined
+  /** base item's index within the base field's member list */
+  baseItemIndex?: number | undefined
   /** custom caption; absent = "Sum of <field>" */
   name?: string | undefined
   formula?: string | undefined
@@ -128,9 +151,23 @@ export type PivotLayoutSpec = Pick<
   'rowFields' | 'columnField' | 'pageFields' | 'values' | 'groupings' | 'filters'
 >
 
+/// Resolved "show values as" base field: which axis level it lives on, that
+/// level's members, the visible member indexes (display order, filter-hidden
+/// members excluded), and the base item for the difference/percent modes.
+export interface ResolvedShowAsBase {
+  readonly axis: 'row' | 'column'
+  readonly level: number
+  readonly items: readonly string[]
+  readonly visible: readonly number[]
+  /** visible member label -> its position in `visible` */
+  readonly visiblePositions: ReadonlyMap<string, number>
+  readonly baseItemIndex: number | undefined
+}
+
 export { AGG_CAPTIONS } from './pivot-value-modes'
 
-export const PIVOT_SOURCE_ROW_LIMIT = 10_001
+/// A source is as long as a sheet can be; the header row is one of them.
+export const PIVOT_SOURCE_ROW_LIMIT = MAX_GRID_ROWS
 export const PIVOT_SOURCE_COL_LIMIT = 200
 
 /**
@@ -203,6 +240,9 @@ export function buildPivotLayout(
       // percent modes default to 0.00%, matching dataField numFmtId=10
       numFmt: value.numFmt ?? (showDataAsIsPercent(value.showDataAs) ? '0.00%' : undefined),
       showDataAs: value.showDataAs,
+      baseFieldLabel: value.baseField,
+      baseItemLabel: value.baseItem,
+      base: undefined as ResolvedShowAsBase | undefined,
       name: value.name?.trim() || undefined,
       ...(isCalc ? { formula: value.formula, calcName: value.field } : {}),
       caption: value.name?.trim() || defaultDataFieldCaption(value.agg, value.field),
@@ -239,14 +279,9 @@ export function buildPivotLayout(
   const allDataRows = grid.slice(1)
   // Page (report filter) members come from every source row; a selected item
   // then narrows the rows the rest of the report sees, as in Excel.
-  const pageLevelItems: string[][] = pageFieldIndices.map((fieldIdx) => {
-    const items: string[] = []
-    for (const row of allDataRows) {
-      const label = String(row[fieldIdx] ?? '')
-      if (!items.includes(label)) items.push(label)
-    }
-    return items
-  })
+  const pageLevelItems: string[][] = pageFieldIndices.map((fieldIdx) => [
+    ...new Set(allDataRows.map((row) => String(row[fieldIdx] ?? ''))),
+  ])
   const pageItems: (number | null)[] = pageSpecs.map((page, index) => {
     if (page.item === undefined) return null
     const at = pageLevelItems[index]!.indexOf(page.item)
@@ -264,14 +299,14 @@ export function buildPivotLayout(
   for (const row of allDataRows) {
     rowFieldIndices.forEach((fieldIdx, level) => {
       const { label: key, sort } = dimGroupValue(fieldIdx, row)
-      if (!levelItems[level]!.includes(key)) {
+      if (!levelSortKeys[level]!.has(key)) {
         levelItems[level]!.push(key)
         levelSortKeys[level]!.set(key, sort)
       }
     })
     columnFieldIndices.forEach((fieldIdx, level) => {
       const { label: key, sort } = dimGroupValue(fieldIdx, row)
-      if (!colLevelItems[level]!.includes(key)) {
+      if (!colLevelSortKeys[level]!.has(key)) {
         colLevelItems[level]!.push(key)
         colLevelSortKeys[level]!.set(key, sort)
       }
@@ -300,12 +335,16 @@ export function buildPivotLayout(
     sortGroupedLevel(colLevelItems[level]!, fieldIdx, colLevelSortKeys[level]!),
   )
   const rowItems = levelItems[0] ?? []
-  if (levelItems.some((items) => items.length > 10_000)) {
+  if (levelItems.some((items) => items.length >= MAX_GRID_ROWS)) {
     throw new PivotLayoutError('tooManyRowItems')
   }
   if (colLevelItems.some((items) => items.length > 1_000)) {
     throw new PivotLayoutError('tooManyColItems')
   }
+  const indexMembers = (items: readonly string[]): Map<string, number> =>
+    new Map(items.map((member, index) => [member, index]))
+  const memberIndexes = levelItems.map(indexMembers)
+  const colMemberIndexes = colLevelItems.map(indexMembers)
 
   const aggregate = (
     rows: readonly (readonly PivotScalar[])[],
@@ -403,12 +442,11 @@ export function buildPivotLayout(
     const labelRows = dataRows.filter(rowVisible)
     const hidden = hiddenByField.get(filter.field) ?? new Set<string>()
     const candidates = membersOfField(filter.field).filter((member) => !hidden.has(member))
+    const rowsByMember = new Map<string, (readonly PivotScalar[])[]>()
+    for (const row of labelRows) pushTo(rowsByMember, dimValue(filter.field, row), row)
     const totals = candidates.map((member) => ({
       key: member,
-      total: aggregate(
-        labelRows.filter((row) => dimValue(filter.field, row) === member),
-        spec,
-      ),
+      total: aggregate(rowsByMember.get(member) ?? [], spec),
     }))
     const kept = allowedByValueFilter(filter, totals)
     for (const member of candidates) {
@@ -429,25 +467,109 @@ export function buildPivotLayout(
   const rowHiddenItems = hiddenIndexesOf(rowFieldIndices, levelItems)
   const colHiddenItems = hiddenIndexesOf(columnFieldIndices, colLevelItems)
 
+  // "Show values as" base fields: resolved against the axis levels once member
+  // lists and filter-hidden items are known. A base field outside the axes, or
+  // a base item outside the base field's members, fails closed.
+  for (const spec of valueSpecs) {
+    const mode = spec.showDataAs
+    if (mode === undefined || !showDataAsNeedsBaseField(mode)) continue
+    const label = spec.baseFieldLabel
+    if (label === undefined) throw new PivotLayoutError('baseFieldMissing')
+    const fieldIdx = fieldIndex(label)
+    const rowLevel = rowFieldIndices.indexOf(fieldIdx)
+    const columnLevel = columnFieldIndices.indexOf(fieldIdx)
+    if (rowLevel < 0 && columnLevel < 0) {
+      throw new PivotLayoutError('baseFieldNotAxis', { label })
+    }
+    const axis: 'row' | 'column' = rowLevel >= 0 ? 'row' : 'column'
+    const level = rowLevel >= 0 ? rowLevel : columnLevel
+    const items = axis === 'row' ? levelItems[level]! : colLevelItems[level]!
+    const hidden = new Set(axis === 'row' ? rowHiddenItems[level]! : colHiddenItems[level]!)
+    let baseItemIndex: number | undefined
+    if (showDataAsNeedsBaseItem(mode)) {
+      const itemLabel = spec.baseItemLabel ?? ''
+      baseItemIndex = items.indexOf(itemLabel)
+      if (baseItemIndex < 0) {
+        throw new PivotLayoutError('baseItemMissing', { item: itemLabel, label })
+      }
+    }
+    const visible = items.flatMap((_, index) => (hidden.has(index) ? [] : [index]))
+    spec.base = {
+      axis,
+      level,
+      items,
+      visible,
+      visiblePositions: indexMembers(visible.map((index) => items[index]!)),
+      baseItemIndex,
+    }
+  }
+
+  // Buckets are keyed by member indexes: joined labels could collide.
+  const bucketKey = (
+    indexes: readonly ReadonlyMap<string, number>[],
+    path: readonly string[],
+  ): string => path.map((member, level) => indexes[level]!.get(member)).join()
+  // per visible row: the bucket key of each prefix length
+  const rowPrefixKeys: string[][] = []
+  const colPrefixKeys: string[][] = []
   for (const row of visibleRows) {
     const path: string[] = []
+    const prefixKeys = ['']
     rowFieldIndices.forEach((fieldIdx) => {
       path.push(dimValue(fieldIdx, row))
       comboKeys.add(joinPath(path))
+      prefixKeys.push(bucketKey(memberIndexes, path))
     })
+    rowPrefixKeys.push(prefixKeys)
     const colPath: string[] = []
+    const colKeys = ['']
     columnFieldIndices.forEach((fieldIdx) => {
       colPath.push(dimValue(fieldIdx, row))
       colComboKeys.add(joinPath(colPath))
+      colKeys.push(bucketKey(colMemberIndexes, colPath))
     })
+    colPrefixKeys.push(colKeys)
+  }
+
+  // Splitting at every separator gives the same children as probing the combo
+  // keys with each member, even when a label contains the separator.
+  const childLabels = (keys: ReadonlySet<string>): Map<string, string[]> => {
+    const children = new Map<string, string[]>()
+    for (const key of keys) {
+      for (let at = key.indexOf('\u0000'); at >= 0; at = key.indexOf('\u0000', at + 1)) {
+        pushTo(children, key.slice(0, at), key.slice(at + 1))
+      }
+    }
+    return children
+  }
+  /** visits the members that occur below `path`, in display order */
+  const eachMemberBelow = (
+    path: readonly string[],
+    levelMembers: readonly (readonly string[])[],
+    indexes: readonly ReadonlyMap<string, number>[],
+    keys: ReadonlySet<string>,
+    children: ReadonlyMap<string, readonly string[]>,
+    visit: (member: string, memberIndex: number) => void,
+  ): void => {
+    const members = levelMembers[path.length]!
+    if (path.length === 0) {
+      members.forEach((member, memberIndex) => {
+        if (keys.has(member)) visit(member, memberIndex)
+      })
+      return
+    }
+    ;(children.get(joinPath(path)) ?? [])
+      .flatMap((label) => indexes[path.length]!.get(label) ?? [])
+      .sort((a, b) => a - b)
+      .forEach((memberIndex) => visit(members[memberIndex]!, memberIndex))
   }
 
   // column lines (without the grand-total column): data columns on every level, a subtotal column after each non-leaf member
   const colLines: PivotLayoutLine[] = []
   const colLinePaths: string[][] = []
+  const colChildren = childLabels(colComboKeys)
   const emitColLevel = (path: string[], indices: number[], depth: number): void => {
-    colLevelItems[depth]!.forEach((member, memberIndex) => {
-      if (!colComboKeys.has(joinPath([...path, member]))) return
+    const visit = (member: string, memberIndex: number): void => {
       if (depth === colLevels - 1) {
         colLines.push({ t: 'data', members: [...indices, memberIndex] })
         colLinePaths.push([...path, member])
@@ -456,21 +578,69 @@ export function buildPivotLayout(
         colLines.push({ t: 'default', members: [...indices, memberIndex] })
         colLinePaths.push([...path, member])
       }
-    })
+    }
+    eachMemberBelow(path, colLevelItems, colMemberIndexes, colComboKeys, colChildren, visit)
   }
   if (colLevels > 0) emitColLevel([], [], 0)
   if (colLines.length > 1_000) throw new PivotLayoutError('tooManyColLines')
 
-  const bucketRows = (prefix: readonly string[], colPrefix: readonly string[]): PivotScalar[][] =>
-    visibleRows.filter((row) => {
-      for (let level = 0; level < prefix.length; level += 1) {
-        if (dimValue(rowFieldIndices[level]!, row) !== prefix[level]) return false
+  // Visible rows in source order, grouped on first use per pair of prefix lengths.
+  const bucketsByShape = new Map<number, Map<string, (readonly PivotScalar[])[]>>()
+  const bucketRows = (
+    prefix: readonly string[],
+    colPrefix: readonly string[],
+  ): readonly (readonly PivotScalar[])[] => {
+    const shape = prefix.length * (colLevels + 1) + colPrefix.length
+    let buckets = bucketsByShape.get(shape)
+    if (buckets === undefined) {
+      buckets = new Map()
+      for (const [index, row] of visibleRows.entries()) {
+        const rowKey = rowPrefixKeys[index]![prefix.length]!
+        const colKey = colPrefixKeys[index]![colPrefix.length]!
+        pushTo(buckets, `${rowKey};${colKey}`, row)
       }
-      for (let level = 0; level < colPrefix.length; level += 1) {
-        if (dimValue(columnFieldIndices[level]!, row) !== colPrefix[level]) return false
-      }
-      return true
-    }) as PivotScalar[][]
+      bucketsByShape.set(shape, buckets)
+    }
+    const key = `${bucketKey(memberIndexes, prefix)};${bucketKey(colMemberIndexes, colPrefix)}`
+    return buckets.get(key) ?? []
+  }
+
+  // "Show values as" cells share denominators, so each bucket is totalled once per value.
+  const bucketTotals = new Map(
+    valueSpecs.map((spec) => [spec, new Map<readonly unknown[], number | null>()]),
+  )
+  const aggregateBucket = (
+    prefix: readonly string[],
+    colPrefix: readonly string[],
+    spec: (typeof valueSpecs)[number],
+  ): number | null => {
+    const rows = bucketRows(prefix, colPrefix)
+    if (spec.showDataAs === undefined || rows.length === 0) return aggregate(rows, spec)
+    const totals = bucketTotals.get(spec)!
+    let total = totals.get(rows)
+    if (total === undefined) {
+      total = aggregate(rows, spec)
+      totals.set(rows, total)
+    }
+    return total
+  }
+
+  // Running-total / rank accumulations per (value spec × group): the group is
+  // every coordinate except the base-field level, so the cumulative restarts
+  // for each new outer member of the base axis and each other-axis group —
+  // Excel's reset rule.
+  const showAsAccumulations = new Map<
+    string,
+    { cum: number[]; values: (number | null)[]; sorted?: number[] }
+  >()
+  const axisAggregate = (
+    spec: (typeof valueSpecs)[number],
+    ownPrefix: readonly string[],
+    otherPrefix: readonly string[],
+  ): number | null =>
+    spec.base?.axis === 'row'
+      ? aggregateBucket(ownPrefix, otherPrefix, spec)
+      : aggregateBucket(otherPrefix, ownPrefix, spec)
 
   const applyShowDataAs = (
     raw: number | null,
@@ -478,27 +648,103 @@ export function buildPivotLayout(
     prefix: readonly string[],
     colPrefix: readonly string[],
   ): number | null => {
-    if (spec.showDataAs === undefined || raw === null) return raw
+    const mode = spec.showDataAs
+    if (mode === undefined || raw === null) return raw
     const ratio = (base: number | null): number | null =>
       base === null || base === 0 ? null : raw / base
-    switch (spec.showDataAs) {
+    const base = spec.base
+    // Per-axis prefixes of the base-field modes: `own` is the axis holding the
+    // base field; a cell whose own prefix does not fix the base level (a
+    // subtotal or grand total spanning it) shows blank, as in Excel.
+    const ownPrefix = base?.axis === 'column' ? colPrefix : prefix
+    const otherPrefix = base?.axis === 'column' ? prefix : colPrefix
+    const ownFixed = base !== undefined && ownPrefix.length > base.level
+    const replaceItem = (item: string): readonly string[] => {
+      const at = base!.level
+      return [...ownPrefix.slice(0, at), item, ...ownPrefix.slice(at + 1)]
+    }
+    const parentScope = (): readonly string[] => ownPrefix.slice(0, base!.level)
+    switch (mode) {
       case 'percentOfTotal':
-        return ratio(aggregate(bucketRows([], []), spec))
+        return ratio(aggregateBucket([], [], spec))
       case 'percentOfRow':
-        return ratio(aggregate(bucketRows(prefix, []), spec))
+        return ratio(aggregateBucket(prefix, [], spec))
       case 'percentOfCol':
-        return ratio(aggregate(bucketRows([], colPrefix), spec))
+        return ratio(aggregateBucket([], colPrefix, spec))
       case 'percentOfParentRow':
-        return ratio(aggregate(bucketRows(prefix.slice(0, -1), colPrefix), spec))
+        return ratio(aggregateBucket(prefix.slice(0, -1), colPrefix, spec))
       case 'percentOfParentCol':
-        return ratio(aggregate(bucketRows(prefix, colPrefix.slice(0, -1)), spec))
+        return ratio(aggregateBucket(prefix, colPrefix.slice(0, -1), spec))
       case 'index': {
-        const grand = aggregate(bucketRows([], []), spec)
-        const rowTotal = aggregate(bucketRows(prefix, []), spec)
-        const colTotal = aggregate(bucketRows([], colPrefix), spec)
+        const grand = aggregateBucket([], [], spec)
+        const rowTotal = aggregateBucket(prefix, [], spec)
+        const colTotal = aggregateBucket([], colPrefix, spec)
         if (grand === null || rowTotal === null || colTotal === null) return null
         const denominator = rowTotal * colTotal
         return denominator === 0 ? null : (raw * grand) / denominator
+      }
+      case 'difference':
+      case 'percentDiff':
+      case 'percentOf': {
+        if (!base || !ownFixed || base.baseItemIndex === undefined) return null
+        const baseItem = base.items[base.baseItemIndex]!
+        // Difference and % difference are blank for the base item itself;
+        // "% Of" shows the natural raw/raw = 100%.
+        if (mode !== 'percentOf' && ownPrefix[base.level] === baseItem) return null
+        const baseValue = axisAggregate(spec, replaceItem(baseItem), otherPrefix)
+        if (baseValue === null) return null
+        if (mode === 'difference') return raw - baseValue
+        if (baseValue === 0) return null
+        return mode === 'percentOf' ? raw / baseValue : (raw - baseValue) / baseValue
+      }
+      case 'percentOfParent': {
+        if (!base) return null
+        return ratio(axisAggregate(spec, parentScope(), otherPrefix))
+      }
+      case 'runTotal':
+      case 'percentOfRunningTotal':
+      case 'rankAscending':
+      case 'rankDescending': {
+        if (!base || !ownFixed) return null
+        const groupKey =
+          `${spec.caption}\u0000${otherPrefix.join('\u0000')}\u0000` +
+          [...ownPrefix.slice(0, base.level), ...ownPrefix.slice(base.level + 1)].join('\u0000')
+        let acc = showAsAccumulations.get(groupKey)
+        if (acc === undefined) {
+          // Values per visible base item (item display order), then cumulative.
+          const values = base.visible.map((index) =>
+            axisAggregate(spec, replaceItem(base.items[index]!), otherPrefix),
+          )
+          let sum = 0
+          const cum = values.map((value) => (sum += value ?? 0))
+          acc = { cum, values }
+          showAsAccumulations.set(groupKey, acc)
+        }
+        const at = base.visiblePositions.get(ownPrefix[base.level]!)
+        if (at === undefined) return null
+        if (mode === 'runTotal') return acc.cum[at] ?? null
+        if (mode === 'percentOfRunningTotal') {
+          const denominator = axisAggregate(spec, parentScope(), otherPrefix)
+          return denominator === null || denominator === 0 ? null : acc.cum[at]! / denominator
+        }
+        // RANK.EQ-style ties: equal values share the smaller rank.
+        const ascending = mode === 'rankAscending'
+        const isBetter = (value: number): boolean => (ascending ? value < raw : value > raw)
+        acc.sorted ??= acc.values
+          .filter((value): value is number => value !== null && !Number.isNaN(value))
+          .sort((a, b) => (a < b ? -1 : a > b ? 1 : 0))
+        const { sorted } = acc
+        // binary search for the edge of the better values
+        let low = 0
+        let high = sorted.length
+        while (low < high) {
+          const middle = (low + high) >> 1
+          if (isBetter(sorted[middle]!) === ascending) low = middle + 1
+          else high = middle
+        }
+        const own = acc.values[at]
+        const better = ascending ? low : sorted.length - low
+        return better + (own != null && isBetter(own) ? 0 : 1)
       }
     }
   }
@@ -506,16 +752,16 @@ export function buildPivotLayout(
   const valueCells = (prefix: readonly string[]): (number | null)[] => {
     if (colLevels === 0) {
       return valueSpecs.map((spec) =>
-        applyShowDataAs(aggregate(bucketRows(prefix, []), spec), spec, prefix, []),
+        applyShowDataAs(aggregateBucket(prefix, [], spec), spec, prefix, []),
       )
     }
     const spec = valueSpecs[0]
     if (!spec) throw new PivotLayoutError('needsValues')
     return [
       ...colLinePaths.map((colPrefix) =>
-        applyShowDataAs(aggregate(bucketRows(prefix, colPrefix), spec), spec, prefix, colPrefix),
+        applyShowDataAs(aggregateBucket(prefix, colPrefix, spec), spec, prefix, colPrefix),
       ),
-      applyShowDataAs(aggregate(bucketRows(prefix, []), spec), spec, prefix, []),
+      applyShowDataAs(aggregateBucket(prefix, [], spec), spec, prefix, []),
     ]
   }
 
@@ -562,9 +808,9 @@ export function buildPivotLayout(
   }
   const rowLines: PivotLayoutLine[] = []
   const pendingLabels: (string | null)[] = new Array(Math.max(0, levels - 1)).fill(null)
+  const rowChildren = childLabels(comboKeys)
   const emitLevel = (path: string[], indices: number[], depth: number): void => {
-    levelItems[depth]!.forEach((member, memberIndex) => {
-      if (!comboKeys.has(joinPath([...path, member]))) return
+    const visit = (member: string, memberIndex: number): void => {
       if (depth === levels - 1) {
         const rowLabels: (string | null)[] = [...pendingLabels, member]
         pendingLabels.fill(null)
@@ -580,10 +826,11 @@ export function buildPivotLayout(
         matrix.push([...subtotalLabels, ...valueCells([...path, member])])
         rowLines.push({ t: 'default', members: [...indices, memberIndex] })
       }
-    })
+    }
+    eachMemberBelow(path, levelItems, memberIndexes, comboKeys, rowChildren, visit)
   }
   emitLevel([], [], 0)
-  if (rowLines.length > 20_000) throw new PivotLayoutError('tooManyRowLines')
+  if (rowLines.length >= MAX_GRID_ROWS) throw new PivotLayoutError('tooManyRowLines')
   matrix.push([
     ...rowFieldsArray.map((_, i) => (i === 0 ? labels.grandTotal : '')),
     ...valueCells([]),
@@ -617,14 +864,28 @@ export function buildPivotLayout(
       ...(filterEntries.length > 0
         ? { filters: filterEntries, rowHiddenItems, colHiddenItems }
         : {}),
-      values: valueSpecs.map((spec) => ({
-        fieldIndex: spec.fieldIndex,
-        agg: spec.agg,
-        ...(spec.numFmt ? { numFmt: spec.numFmt } : {}),
-        ...(spec.showDataAs ? { showDataAs: spec.showDataAs } : {}),
-        ...(spec.name !== undefined ? { name: spec.name } : {}),
-        ...(spec.formula !== undefined ? { formula: spec.formula, calcName: spec.calcName! } : {}),
-      })),
+      values: valueSpecs.map((spec) => {
+        const baseFieldIndex =
+          spec.base === undefined
+            ? undefined
+            : spec.base.axis === 'row'
+              ? rowFieldIndices[spec.base.level]!
+              : columnFieldIndices[spec.base.level]!
+        return {
+          fieldIndex: spec.fieldIndex,
+          agg: spec.agg,
+          ...(spec.numFmt ? { numFmt: spec.numFmt } : {}),
+          ...(spec.showDataAs ? { showDataAs: spec.showDataAs } : {}),
+          ...(baseFieldIndex !== undefined ? { baseFieldIndex } : {}),
+          ...(spec.base?.baseItemIndex !== undefined
+            ? { baseItemIndex: spec.base.baseItemIndex }
+            : {}),
+          ...(spec.name !== undefined ? { name: spec.name } : {}),
+          ...(spec.formula !== undefined
+            ? { formula: spec.formula, calcName: spec.calcName! }
+            : {}),
+        }
+      }),
     },
   }
 }

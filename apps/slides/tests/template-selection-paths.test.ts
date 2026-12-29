@@ -53,7 +53,7 @@ vi.mock('electron', () => ({
   webContents: { getAllWebContents: () => [], fromId: () => null },
   Menu: { buildFromTemplate: () => ({}), setApplicationMenu: () => {} },
   session: {
-    defaultSession: { protocol: {}, setDisplayMediaRequestHandler: () => {} },
+    defaultSession: { protocol: { handle: () => {} }, setDisplayMediaRequestHandler: () => {} },
   },
   nativeImage: {},
   net: {},
@@ -68,6 +68,7 @@ vi.mock('../src/main/shaped-metrics', () => ({
   complexScriptOf: () => null,
   initShapedMetrics: () => {},
   gtMeasure: (t: string) => ({ width: t.length * 8 }),
+  gtVersion: () => 0,
   shapedFamily: () => null,
   shapedMeasure: () => ({ width: 0 }),
 }))

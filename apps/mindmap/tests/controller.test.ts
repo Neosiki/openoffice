@@ -38,6 +38,8 @@ const STRINGS: MapStrings = {
   menuLabel: '라벨',
   menuNote: '메모',
   menuLink: '링크',
+  menuInsertPicture: '그림 넣기',
+  menuRemovePicture: '그림 지우기',
   decoration: {
     priority: [1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => `우선순위 ${n}`),
     progress: [0, 13, 25, 38, 50, 63, 75, 88, 100].map((percent) => `진행 ${percent}%`),
@@ -97,6 +99,29 @@ function press(target: EventTarget, key: string, init: KeyboardEventInit = {}): 
   )
 }
 
+function release(target: EventTarget, key: string): void {
+  target.dispatchEvent(new KeyboardEvent('keyup', { key, bubbles: true, cancelable: true }))
+}
+
+/** A mouse pointer event; jsdom has no PointerEvent of its own. */
+function pointer(target: EventTarget, type: string, init: MouseEventInit = {}): MouseEvent {
+  const event = new MouseEvent(type, { bubbles: true, cancelable: true, button: 0, ...init })
+  Object.defineProperty(event, 'pointerId', { value: 1 })
+  Object.defineProperty(event, 'pointerType', { value: 'mouse' })
+  target.dispatchEvent(event)
+  return event
+}
+
+function click(target: EventTarget, init: MouseEventInit = {}): void {
+  pointer(target, 'pointerdown', init)
+  pointer(target, 'pointerup', init)
+}
+
+/** Gives an element a box on screen; jsdom lays nothing out. */
+function placeAt(element: Element, left: number, width: number): void {
+  element.getBoundingClientRect = () => new DOMRect(left, 100, width, 30)
+}
+
 function topicEl(el: HTMLElement, id: string): HTMLElement {
   const found = el.querySelector<HTMLElement>(`[data-nodeid="me${id}"]`)
   if (!found) throw new Error(`topic ${id} is not drawn`)
@@ -132,11 +157,158 @@ describe('opening', () => {
   })
 })
 
+describe('picking several topics', () => {
+  const picked = (controller: MapController) => controller.selectedTopicIds().sort()
+
+  it('a click while Tab is held adds a topic to the selection, and adds no topic below', async () => {
+    const { controller, mind, el, attached, doc } = await mount()
+    mind.selectNode(mind.findEle(IDS.a))
+    const below = attached().map((topic) => topic.children?.attached?.length ?? 0)
+    press(mind.container, 'Tab')
+    press(mind.container, 'Tab', { repeat: true })
+    click(topicEl(el, IDS.b))
+    click(topicEl(el, IDS.c))
+    release(mind.container, 'Tab')
+    await settle()
+    expect(picked(controller)).toEqual([IDS.a, IDS.b, IDS.c].sort())
+    expect(attached().map((topic) => topic.children?.attached?.length ?? 0)).toEqual(below)
+    expect(doc.changed).toBe(false)
+  })
+
+  it('a second click while Tab is held takes the topic out again', async () => {
+    const { controller, mind, el } = await mount()
+    mind.selectNode(mind.findEle(IDS.a))
+    press(mind.container, 'Tab')
+    click(topicEl(el, IDS.b))
+    click(topicEl(el, IDS.a))
+    release(mind.container, 'Tab')
+    expect(picked(controller)).toEqual([IDS.b])
+  })
+
+  it('a click while Shift is held adds a topic to the selection too', async () => {
+    const { controller, mind, el } = await mount()
+    mind.selectNode(mind.findEle(IDS.a))
+    click(topicEl(el, IDS.b), { shiftKey: true })
+    expect(picked(controller)).toEqual([IDS.a, IDS.b].sort())
+  })
+
+  it('Tab while a title is typed is left to the edit box', async () => {
+    const { mind, el, attached } = await mount()
+    const gamma = mind.findEle(IDS.c)
+    mind.selectNode(gamma)
+    await mind.beginEdit(gamma)
+    const box = el.querySelector<HTMLElement>('#input-box')!
+    const down = new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true })
+    box.dispatchEvent(down)
+    release(box, 'Tab')
+    await settle()
+    expect(attached(attached()[2]!)).toHaveLength(0)
+  })
+})
+
+describe('the width of a topic box', () => {
+  it('setWidth gives the box a width the file keeps, as one step', async () => {
+    const { controller, el, attached, doc } = await mount()
+    expect(controller.setWidth(IDS.b, 260)).toBe(true)
+    await settle()
+    expect(attached()[1]!.customWidth).toBe(260)
+    expect(controller.topic(IDS.b)!.width).toBe(260)
+    const box = topicEl(el, IDS.b)
+    expect(box.style.width).toBe('260px')
+    expect(box.style.maxWidth).toBe('none')
+    expect(doc.changed).toBe(true)
+    // the same width again is not a step, and a width no box can have is none
+    expect(controller.setWidth(IDS.b, 260)).toBe(false)
+    expect(controller.setWidth(IDS.b, -3)).toBe(false)
+    controller.undo()
+    expect('customWidth' in attached()[1]!).toBe(false)
+    expect(topicEl(el, IDS.b).style.width).toBe('')
+    expect(doc.changed).toBe(false)
+  })
+
+  it('dragging the grip of a selected topic widens it, and undo narrows it again', async () => {
+    const { controller, mind, el, attached } = await mount()
+    mind.selectNode(mind.findEle(IDS.b))
+    const box = topicEl(el, IDS.b)
+    placeAt(box, 200, 120)
+    // inside the box, a few pixels from its right edge
+    pointer(box, 'pointermove', { clientX: 316 })
+    expect(mind.container.dataset.mmResize).toBe('grip')
+    const down = pointer(box, 'pointerdown', { clientX: 316 })
+    expect(down.defaultPrevented).toBe(true)
+    pointer(mind.container, 'pointermove', { clientX: 380, buttons: 1 })
+    expect(box.style.width).toBe('184px')
+    // nothing is written while the mouse still moves
+    expect('customWidth' in attached()[1]!).toBe(false)
+    pointer(mind.container, 'pointerup', { clientX: 380 })
+    await settle()
+    expect(attached()[1]!.customWidth).toBe(184)
+    expect(controller.canUndo).toBe(true)
+    controller.undo()
+    expect('customWidth' in attached()[1]!).toBe(false)
+  })
+
+  it('a topic that is not selected has no grip, and the middle of a box is no grip', async () => {
+    const { mind, el, attached } = await mount()
+    const box = topicEl(el, IDS.b)
+    placeAt(box, 200, 120)
+    pointer(box, 'pointermove', { clientX: 316 })
+    expect(mind.container.dataset.mmResize).toBeUndefined()
+    mind.selectNode(mind.findEle(IDS.b))
+    placeAt(topicEl(el, IDS.b), 200, 120)
+    pointer(topicEl(el, IDS.b), 'pointermove', { clientX: 260 })
+    expect(mind.container.dataset.mmResize).toBeUndefined()
+    await settle()
+    expect('customWidth' in attached()[1]!).toBe(false)
+  })
+
+  it('Esc while dragging leaves the box as it was', async () => {
+    const { mind, el, attached } = await mount()
+    mind.selectNode(mind.findEle(IDS.b))
+    const box = topicEl(el, IDS.b)
+    placeAt(box, 200, 120)
+    pointer(box, 'pointerdown', { clientX: 318 })
+    pointer(mind.container, 'pointermove', { clientX: 400, buttons: 1 })
+    expect(box.style.width).not.toBe('')
+    press(mind.container, 'Escape')
+    pointer(mind.container, 'pointerup', { clientX: 400 })
+    await settle()
+    expect(box.style.width).toBe('')
+    expect('customWidth' in attached()[1]!).toBe(false)
+  })
+
+  it('a double click on the grip gives the box the width of its text again', async () => {
+    const { mind, el, attached, controller } = await mount()
+    controller.setWidth(IDS.b, 300)
+    await settle()
+    mind.selectNode(mind.findEle(IDS.b))
+    const box = topicEl(el, IDS.b)
+    placeAt(box, 200, 300)
+    box.dispatchEvent(new MouseEvent('dblclick', { bubbles: true, cancelable: true, clientX: 497 }))
+    await settle()
+    expect('customWidth' in attached()[1]!).toBe(false)
+    expect(topicEl(el, IDS.b).style.width).toBe('')
+  })
+
+  it('a width the file holds is drawn when the map opens, and opening changes nothing', async () => {
+    const sheet = richSheet()
+    sheet.rootTopic.children!.attached![1]!.customWidth = 222
+    const { el, doc, controller } = await mount([sheet])
+    expect(topicEl(el, IDS.b).style.width).toBe('222px')
+    controller.flush()
+    expect(doc.changed).toBe(false)
+  })
+})
+
 describe('shortcuts', () => {
   it('Tab adds a child topic with an id the file can keep', async () => {
     const { controller, mind, root, attached } = await mount()
     mind.selectNode(mind.findEle(IDS.c))
     press(mind.container, 'Tab')
+    // the topic comes when the key does: a click while it is held picks topics instead
+    await settle()
+    expect(attached(attached()[2]!)).toHaveLength(0)
+    release(mind.container, 'Tab')
     await settle()
     const gamma = attached()[2]!
     expect(attached(gamma)).toHaveLength(1)
@@ -148,6 +320,37 @@ describe('shortcuts', () => {
     expect(root().structureClass).toBe(FISHBONE)
     expect(controller.canUndo).toBe(true)
   })
+
+  it.each([
+    ['left', { left: 'auto', right: '880px' }],
+    ['right', { left: '20px', right: '' }],
+  ] as const)(
+    'on the %s of the centre the box a new title is typed in grows away from the parent',
+    async (layout, pinned) => {
+      // jsdom lays nothing out: every topic is 100px wide at 20px, in a sheet 1000px wide
+      vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockReturnValue(100)
+      vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(1000)
+      vi.spyOn(HTMLElement.prototype, 'offsetLeft', 'get').mockReturnValue(20)
+      vi.spyOn(HTMLElement.prototype, 'offsetParent', 'get').mockImplementation(function (
+        this: HTMLElement,
+      ) {
+        return this.parentElement?.closest('me-nodes') ?? null
+      })
+      try {
+        const { controller, mind, el } = await mount()
+        controller.setLayout(layout)
+        await settle()
+        mind.selectNode(mind.findEle(IDS.c))
+        press(mind.container, 'Tab')
+        release(mind.container, 'Tab')
+        await settle()
+        const box = el.querySelector<HTMLElement>('#input-box')!
+        expect({ left: box.style.left, right: box.style.right }).toEqual(pinned)
+      } finally {
+        vi.restoreAllMocks()
+      }
+    },
+  )
 
   it('Enter adds a sibling after the selected topic', async () => {
     const { mind, attached } = await mount()
@@ -269,7 +472,7 @@ describe('deleting', () => {
     mind.selectNode(mind.findEle(IDS.a))
     press(mind.container, 'Delete')
     await settle()
-    expect(host.confirmDelete).toHaveBeenCalledExactlyOnceWith(3)
+    expect(host.confirmDelete).toHaveBeenCalledExactlyOnceWith(2)
     expect(attached().map((child) => child.id)).toEqual([IDS.a, IDS.b, IDS.c])
     expect(doc.changed).toBe(false)
   })
@@ -279,7 +482,7 @@ describe('deleting', () => {
     mind.selectNode(mind.findEle(IDS.a))
     press(mind.container, 'Delete')
     await settle()
-    expect(host.confirmDelete).toHaveBeenCalledExactlyOnceWith(3)
+    expect(host.confirmDelete).toHaveBeenCalledExactlyOnceWith(2)
     expect(attached().map((child) => child.id)).toEqual([IDS.b, IDS.c])
     expect(JSON.stringify(doc.sheets[0])).not.toContain(IDS.callout)
   })
@@ -292,6 +495,29 @@ describe('deleting', () => {
     expect(attached()).toHaveLength(3)
     expect(await controller.removeTopics([IDS.b], 'refuse')).toEqual({ ok: true })
     expect(attached().map((child) => child.id)).toEqual([IDS.a, IDS.c])
+  })
+
+  it('the user is not asked about a boundary the map draws; a caller that may not ask still counts it', async () => {
+    const sheet = plainSheet()
+    const branches = [
+      'cccccccc-cccc-4ccc-8ccc-ccccccccccc1',
+      'cccccccc-cccc-4ccc-8ccc-ccccccccccc2',
+    ]
+    // a boundary on screen around both branches
+    Object.assign(sheet.rootTopic, { boundaries: [{ id: 'drawn', range: '(0,1)' }] })
+    const { controller, mind, host, doc, attached } = await mount([sheet])
+    expect(await controller.removeTopics(branches, 'refuse')).toEqual({
+      ok: false,
+      reason: 'preserved',
+      preserved: 1,
+    })
+    expect(attached()).toHaveLength(2)
+    mind.selectNodes(branches.map((id) => mind.findEle(id)))
+    press(mind.container, 'Delete')
+    await settle()
+    expect(host.confirmDelete).not.toHaveBeenCalled()
+    expect(attached()).toHaveLength(0)
+    expect(doc.sheets[0]!.rootTopic).not.toHaveProperty('boundaries')
   })
 
   it('the central topic is never deleted', async () => {
@@ -482,6 +708,81 @@ describe('summaries, relationships and the layout', () => {
     controller.setLayout('right')
     expect(root().structureClass).toBe('org.xmind.ui.logic.right')
     expect(controller.layout).toBe('right')
+  })
+
+  it('a tree and a timeline are written as the classes of the format and marked on the map', async () => {
+    const { controller, mind, root } = await mount()
+    controller.setLayout('tree')
+    expect(root().structureClass).toBe('org.xmind.ui.tree.right')
+    expect(controller.layout).toBe('tree')
+    expect(mind.direction).toBe(1)
+    expect(mind.container.dataset.mmStructure).toBe('tree')
+
+    controller.setLayout('timeline')
+    expect(root().structureClass).toBe('org.xmind.ui.timeline.horizontal')
+    expect(controller.layout).toBe('timeline')
+    expect(mind.direction).toBe(3)
+    expect(mind.container.dataset.mmStructure).toBe('timeline')
+
+    // the same direction as a tree, drawn as it is
+    controller.setLayout('right')
+    expect(root().structureClass).toBe('org.xmind.ui.logic.right')
+    expect(controller.layout).toBe('right')
+    expect(mind.container.dataset.mmStructure).toBeUndefined()
+  })
+
+  it('in a timeline the arrow keys move the way the map looks, ahead of the library', async () => {
+    const { controller, mind } = await mount()
+    const selected = () => controller.selectedTopicIds()
+    controller.setLayout('timeline')
+    mind.selectNode(mind.findEle(IDS.a1))
+    // the topics below a main topic stand in a column
+    press(mind.container, 'ArrowDown')
+    expect(selected()).toEqual([IDS.a2])
+    press(mind.container, 'ArrowUp')
+    press(mind.container, 'ArrowUp')
+    expect(selected()).toEqual([IDS.a])
+    // the main topics stand in a row after the central topic
+    press(mind.container, 'ArrowRight')
+    expect(selected()).toEqual([IDS.b])
+    press(mind.container, 'ArrowLeft')
+    press(mind.container, 'ArrowLeft')
+    expect(selected()).toEqual([IDS.root])
+    press(mind.container, 'ArrowRight')
+    expect(selected()).toEqual([IDS.a])
+    press(mind.container, 'ArrowDown')
+    expect(selected()).toEqual([IDS.a1])
+    press(mind.container, 'ArrowLeft')
+    expect(selected()).toEqual([IDS.a])
+  })
+
+  it('outside a timeline the arrow keys are the library’s', async () => {
+    const { controller, mind } = await mount()
+    controller.setLayout('down')
+    mind.selectNode(mind.findEle(IDS.a1))
+    // the library's rule for the downward layout: down goes below, right to the next one
+    press(mind.container, 'ArrowRight')
+    expect(controller.selectedTopicIds()).toEqual([IDS.a2])
+    controller.setLayout('tree')
+    mind.selectNode(mind.findEle(IDS.a1))
+    press(mind.container, 'ArrowDown')
+    expect(controller.selectedTopicIds()).toEqual([IDS.a2])
+  })
+
+  it('a tree stays a tree through an edit and an undo', async () => {
+    const { controller, mind, root } = await mount()
+    controller.setLayout('tree')
+    controller.edit((top) => {
+      top.children![0]!.topic = 'Renamed'
+    })
+    await settle()
+    expect(controller.canUndo).toBe(true)
+    expect(controller.layout).toBe('tree')
+    expect(root().structureClass).toBe('org.xmind.ui.tree.right')
+    expect(controller.undo()).toBe(true)
+    expect(controller.layout).toBe('tree')
+    expect(root().structureClass).toBe('org.xmind.ui.tree.right')
+    expect(mind.container.dataset.mmStructure).toBe('tree')
   })
 
   it('folding with the handle is written without becoming a history step', async () => {
@@ -733,6 +1034,83 @@ describe('cut and paste', () => {
     await settle()
   }
 
+  it.each([
+    ['tabs', 'One\n\tTwo\n\t\tThree\nFour'],
+    ['four spaces', 'One\n    Two\n        Three\nFour'],
+    ['two spaces', 'One\n  Two\n    Three\nFour'],
+    ['an indented start', '    One\n      Two\n        Three\nFour'],
+    ['Markdown list', '- One\n  * Two\n    1. Three\n2. Four'],
+  ])('pastes a %s outline as a single undo step', async (_kind, text) => {
+    const { controller, mind, attached, doc } = await mount()
+    expect(controller.setBranchLine({ color: '#00AA00', width: 4 }, [IDS.c])).toEqual({ ok: true })
+    const original = JSON.stringify(doc.sheets[0])
+    await paste(mind, IDS.c, text)
+    const branches = attached(attached()[2]!)
+    expect(branches.map((branch) => branch.title)).toEqual(['One', 'Four'])
+    expect(attached(branches[0]!)[0]!.title).toBe('Two')
+    const grandchild = attached(attached(branches[0]!)[0]!)[0]!
+    expect(grandchild.title).toBe('Three')
+    expect(controller.topicLine(grandchild.id)?.own).toEqual({ color: '#00aa00', width: '4pt' })
+    const edited = JSON.stringify(doc.sheets[0])
+    controller.undo()
+    expect(JSON.stringify(doc.sheets[0])).toBe(original)
+    controller.redo()
+    expect(JSON.stringify(doc.sheets[0])).toBe(edited)
+  })
+
+  it('keeps headings as topics, including an H1 with one child, and attaches their notes', async () => {
+    const { controller, mind, attached } = await mount()
+    await paste(
+      mind,
+      IDS.c,
+      [
+        '# First',
+        'First note',
+        '## Child',
+        'Child note',
+        '~~~md',
+        '# code, not a branch',
+        '~~~',
+        '###### Deep',
+        'Deep note',
+        '# Second',
+        'Second note',
+      ].join('\r\n'),
+    )
+    const branches = attached(attached()[2]!)
+    expect(branches.map((branch) => branch.title)).toEqual(['First', 'Second'])
+    const child = attached(branches[0]!)[0]!
+    const deep = attached(child)[0]!
+    expect(child.title).toBe('Child')
+    expect(deep.title).toBe('Deep')
+    expect(controller.topic(branches[0]!.id)?.note).toBe('First note')
+    expect(controller.topic(branches[1]!.id)?.note).toBe('Second note')
+    expect(controller.topic(child.id)?.note).toBe('Child note\n~~~md\n# code, not a branch\n~~~')
+    expect(controller.topic(deep.id)?.note).toBe('Deep note')
+  })
+
+  it('leaves single-line, unselected, editing and file pastes to their current behavior', async () => {
+    const { mind, doc } = await mount()
+    const original = JSON.stringify(doc.sheets[0])
+    const text = 'A\nB'
+    mind.container.dispatchEvent(clipboardEvent('paste', text).event)
+    await paste(mind, IDS.c, 'one line\n')
+
+    const input = document.createElement('div')
+    input.id = 'input-box'
+    mind.nodes.append(input)
+    input.dispatchEvent(clipboardEvent('paste', text).event)
+    input.remove()
+
+    const filePaste = new Event('paste', { bubbles: true, cancelable: true })
+    Object.defineProperty(filePaste, 'clipboardData', {
+      value: { getData: () => text, files: [new File([''], 'image.png', { type: 'image/png' })] },
+    })
+    mind.container.dispatchEvent(filePaste)
+    expect(filePaste.defaultPrevented).toBe(false)
+    expect(JSON.stringify(doc.sheets[0])).toBe(original)
+  })
+
   it('a cut topic pasted in the same sheet arrives as the original source topic, whole', async () => {
     const { controller, mind, el, doc, host, attached } = await mount()
     const original = JSON.stringify(doc.sheets[0])
@@ -745,7 +1123,7 @@ describe('cut and paste', () => {
     })
 
     const clipboard = await cut(mind, IDS.a)
-    expect(host.confirmDelete).toHaveBeenCalledExactlyOnceWith(3)
+    expect(host.confirmDelete).toHaveBeenCalledExactlyOnceWith(2)
     expect(attached().map((source) => source.id)).toEqual([IDS.b, IDS.c])
     const afterCut = JSON.stringify(doc.sheets[0])
 
@@ -876,30 +1254,105 @@ describe("the map's own menu", () => {
       '라벨',
       '메모',
       '링크',
+      '그림 넣기',
+      '그림 지우기',
     ])
     controller.setStrings({
       ...STRINGS,
       newTopic: 'New topic',
       menu: { ...STRINGS.menu, addChild: 'Add subtopic', summary: 'Summary' },
       menuLink: 'Link',
+      menuInsertPicture: 'Insert picture',
+      menuRemovePicture: 'Remove picture',
     })
     const texts = menuTexts(el)
     expect(texts[0]).toBe('Add subtopic')
     expect(texts[6]).toBe('Summary')
-    expect(texts.at(-1)).toBe('Link')
+    expect(texts.at(-3)).toBe('Link')
+    expect(texts.at(-2)).toBe('Insert picture')
+    expect(texts.at(-1)).toBe('Remove picture')
     expect(controller.mind.newTopicName).toBe('New topic')
   })
 
-  it('asks the host for the label, note or link of the selected topic', async () => {
+  it('asks the host for the label, note, link or a new picture of the selected topic', async () => {
     const { mind, el, host } = await mount()
     mind.selectNode(mind.findEle(IDS.c))
     const items = [...el.querySelectorAll<HTMLElement>('.context-menu .menu-list > li')]
+    items.at(-5)!.click()
     items.at(-3)!.click()
-    items.at(-1)!.click()
+    items.at(-2)!.click()
     expect(host.onRequest.mock.calls).toEqual([
       ['label', IDS.c],
       ['link', IDS.c],
+      ['picture', IDS.c],
     ])
+  })
+
+  it('offers to remove a picture only on a topic that has one, and removes it', async () => {
+    const { mind, el, doc } = await mount()
+    const entry = () => el.querySelector<HTMLElement>('.context-menu .menu-list > li:last-child')!
+    const openOn = (id: string) => {
+      mind.selectNode(mind.findEle(id))
+      mind.bus.fire('showContextMenu', { target: topicEl(el, id) } as unknown as MouseEvent)
+    }
+    openOn(IDS.c)
+    expect(entry().classList.contains('disabled')).toBe(true)
+    openOn(IDS.a)
+    expect(entry().classList.contains('disabled')).toBe(false)
+    entry().click()
+    await settle()
+    expect(doc.sheets[0]!.rootTopic.children!.attached![0]!.image).toBeUndefined()
+  })
+})
+
+describe('removing a picture', () => {
+  it('takes it off the topic as one step that undoes back to the original bytes', async () => {
+    const { controller, doc, original, attached, el } = await mount()
+    const alpha = () => attached()[0]!
+    expect(alpha().image).toEqual({ src: 'xap:resources/picture.png', width: 40, height: 30 })
+    const before = copyOf(doc.sheets[0])
+
+    expect(controller.removePicture(IDS.a)).toBe(true)
+    await settle()
+    expect(alpha().image).toBeUndefined()
+    expect(topicEl(el, IDS.a).querySelector('img')).toBeNull()
+    // nothing else of the topic or the sheet moved
+    const after = copyOf(doc.sheets[0]) as { rootTopic: { children: { attached: unknown[] } } }
+    const expected = copyOf(before) as typeof after
+    delete (expected.rootTopic.children.attached[0] as { image?: unknown }).image
+    expect(after).toEqual(expected)
+    expect(doc.changed).toBe(true)
+
+    expect(controller.undo()).toBe(true)
+    await settle()
+    expect(doc.sheets[0]).toEqual(before)
+    expect(await doc.save()).toEqual(original)
+
+    expect(controller.redo()).toBe(true)
+    await settle()
+    expect(alpha().image).toBeUndefined()
+  })
+
+  it('turns down a topic without a picture and changes nothing', async () => {
+    const { controller, doc } = await mount()
+    expect(controller.removePicture(IDS.c)).toBe(false)
+    expect(controller.removePicture('00000000-0000-4000-8000-000000000000')).toBe(false)
+    await settle()
+    expect(doc.changed).toBe(false)
+  })
+
+  it('a state that merely lacks the picture never deletes it', async () => {
+    const { controller, mind, attached } = await mount()
+    // the library's data loses the picture without the user asking (as a bug might)
+    const alpha = mind.nodeData.children![0]!
+    alpha.metadata = { ...(alpha.metadata as object), image: null }
+    controller.flush()
+    await settle()
+    expect(attached()[0]!.image).toEqual({
+      src: 'xap:resources/picture.png',
+      width: 40,
+      height: 30,
+    })
   })
 })
 

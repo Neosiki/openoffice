@@ -8,6 +8,7 @@
  *
  * Thresholds are pdf2docx's (STITCH_* in pipeline.ts) — keep them in sync.
  */
+import { wordGoesOn } from '../../../pdf2docx/src/analyze/wordwrap'
 import type { IrPage, PageColumn, TextBlock } from '../../../pdf2docx/src/ir'
 import { lineFontSize, lineWidth, type Draft, type TextDraft } from './draft'
 
@@ -98,6 +99,8 @@ export function joinAcrossPages(
     const head = curDrafts[0]
     if (!joinable(tail) || !joinable(head) || head.segments.length !== 1) continue
     if (!shouldJoin(prev, cur, tail, head)) continue
+    const [last, first] = [tail.segments.at(-1)!.lines.at(-1)!, head.segments[0]!.lines[0]!]
+    if (wordGoesOn(prev, last, first)) head.segments[0]!.continuesWord = true
     tail.segments.push(...head.segments)
     curDrafts.shift()
     // a page holding nothing but the continuation passes the joined draft

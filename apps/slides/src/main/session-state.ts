@@ -7,24 +7,37 @@
 import { BrowserWindow, webContents } from 'electron'
 import type { WebContents } from 'electron'
 import { join } from 'node:path'
+import { randomUUID } from 'node:crypto'
 import type { RecoveryIdentity, SaveDiskState } from '@genoffice/electron-utils'
+import { DocumentPassword } from '@genoffice/electron-utils/document-password'
 import {
+  loadPart,
   materializeSlide,
   parseClrMap,
   parseTheme,
+  partHead,
   resolveSchemeColor,
+  setViewSettings,
+  type EmbeddedFontFace,
   type OpenedPptx,
+  type PageMasterKind,
+  type Part,
   type Slide,
+  type SlideSize,
+  type SlideElement,
+  type TextElement,
+  type ViewSettings,
 } from '@genoffice/pptx-engine'
 import {
   buildRenderSlide,
   type FontMetricsProvider,
   type RenderSlide,
 } from '@genoffice/pptx-render'
-import { createSystemFontMetrics, resetFontRegistry } from './fonts'
+import { createSystemFontMetrics, deckFontsFrom, resetFontRegistry, type DeckFonts } from './fonts'
 import { tiffToPng } from './tiff-decode'
 import { neutralizeJpegOrientation } from './jpeg-orientation'
 import { displayMime } from './media-mime'
+import type { DeckView, SlideUpdate } from '../shared/ipc'
 
 export interface RuntimePaths {
   preloadPath: string
@@ -32,6 +45,21 @@ export interface RuntimePaths {
   rendererFilePath?: string | undefined
   /** Shell router used to open exported PDFs in a new GenOffice tab. */
   openGeneratedPath?: (path: string) => boolean
+  /**
+   * Project folders (spec 6): the folder an untitled document's save dialog
+   * opens in for this view, or null for the default save folder.
+   */
+  newDocumentDir?: (webContentsId: number) => Promise<string | null>
+  /**
+   * Project folders (spec 6): write a new deck the AI made for this view into
+   * the project its panel chose (the shell picks the folder and a free name,
+   * never over a file); resolves to the path written, or null without a project.
+   */
+  writeNewDocument?: (
+    webContentsId: number,
+    fileName: string,
+    bytes: Uint8Array,
+  ) => Promise<string | null>
 }
 
 export const runtime: RuntimePaths = {
@@ -45,6 +73,12 @@ export function configureSlidesRuntime(paths: RuntimePaths): void {
   runtime.rendererDevUrl = paths.rendererDevUrl
   runtime.rendererFilePath = paths.rendererFilePath
   runtime.openGeneratedPath = paths.openGeneratedPath
+  runtime.newDocumentDir = paths.newDocumentDir
+  runtime.writeNewDocument = paths.writeNewDocument
+}
+
+export function openPasswordOf(session: Session): DocumentPassword {
+  return (session.openPassword ??= new DocumentPassword())
 }
 
 // One session per renderer process (standalone window or shell tab), keyed by webContents.id
@@ -54,14 +88,15 @@ export interface Session {
   fitWidthPx: number
   undoStack: HistorySnapshot[]
   redoStack: HistorySnapshot[]
+  /** What the renderer shows and has picked, as it last told */
+  view?: DeckView | undefined
+  /** Grid and guides as set in this session: undo does not take them back */
+  deckView?: Partial<Omit<ViewSettings, 'showGuides'>>
   /** Split-view save guard (@genoffice/electron-utils/save-conflict): the disk
    *  snapshot of `path` this deck last read or wrote. Recorded at open and
    *  after every successful save. */
   diskState?: SaveDiskState
-  /** The deck was opened from a password-protected file: every write of it
-   *  (save, Save As, recovery copy, AI draft) is re-encrypted with this
-   *  password. Held in memory only. */
-  password?: string
+  openPassword?: DocumentPassword
   /** Nested history transaction used to collapse an AI tool/run into one undo step. */
   historyBatch?: {
     depth: number
@@ -86,16 +121,37 @@ export interface Session {
   /** Monotonic count of metaDirty transitions, so a save can tell a notes/comments
       edit committed while its write was streaming from one the write carried. */
   metaRev?: number
+  /** How often the deck has become its file: a state in the history that is clean is so for one of these */
+  saveSeq?: number
+  /** The last arrow-key nudge: what it was, when, and the undo step it is in */
+  nudge?: { what: string; at: number; step: HistorySnapshot } | undefined
   /** Transform preview gesture in progress (the first preview already pushed an undo snapshot; later previews/final commit do not) */
   transformPreview?: boolean
   /** Redo stack as it was before the preview gesture's pushHistory cleared it; a cancel puts it back */
   previewRedo?: HistorySnapshot[]
+  /** Width of the object before the preview gesture (EMU) */
+  previewFrom?: number
   /** The part currently edited in master view (exception to the fidelity rule: only that part is written back) */
-  masterEdit?: { partPath: string; slide: Slide } | null
+  masterEdit?: {
+    partPath: string
+    slide: Slide
+    /** the notes or handout master, on the page of those and not a slide */
+    page?: {
+      kind: PageMasterKind
+      size: SlideSize
+      fitWidthPx: number
+      /** PowerPoint's own is shown: the deck has none until the first edit writes it */
+      pending: boolean
+    }
+  } | null
+  /** Undo in the master views: the step they were entered on, and how many are taken back */
+  masterSteps?: { floor: HistorySnapshot | undefined; taken: number } | undefined
   /** A history-state notification is already queued for this session (coalesces per task) */
   historyNotifyScheduled?: boolean
   /** A deck-changed broadcast is already queued for this session (coalesces per task) */
   deckBroadcastScheduled?: boolean
+  /** One entry per queued edit; null requires a full resync, otherwise patches coalesce. */
+  deckBroadcastUpdates?: Array<SlideUpdate | null>
   /** Monotonic sequence of the last journaled op entry (collab groundwork) */
   opSeq?: number
   /** Applied-op journal, capped ring — the attachment point for a future sync transport */
@@ -107,6 +163,21 @@ export const sessions = new Map<number, Session>()
 export function markMetaDirty(session: Session): void {
   session.metaDirty = true
   session.metaRev = (session.metaRev ?? 0) + 1
+}
+
+export function sessionDirty(session: Session): boolean {
+  return (
+    !!session.metaDirty ||
+    session.opened.deck.slides.some(
+      (s) => s.structureDirty || s.elements.some((el) => el.dirty || el.dirtyTransform),
+    )
+  )
+}
+
+/** The deck is what its file says now; `metaRev` is what the write carried of the archive-only edits. */
+export function markSaved(session: Session, metaRev: number): void {
+  if ((session.metaRev ?? 0) === metaRev) session.metaDirty = false
+  session.saveSeq = (session.saveSeq ?? 0) + 1
 }
 
 // ── Op journal (collab groundwork) ──────────────────────────────────────
@@ -149,13 +220,17 @@ export function journalOps(
 // The document's source of truth lives in the main process (deck.slides mutated in place +
 // archive.entries surgery), so history lives here too: snapshot both before every edit.
 // slides needs a deep copy (elements are mutated in place); entries only needs a shallow Map
-// copy (byte Buffers are never mutated in place, only replaced wholesale).
+// copy (parts are never changed in place, only replaced wholesale).
 export interface HistorySnapshot {
   slides: Slide[]
-  entries: Map<string, Uint8Array>
+  entries: Map<string, Part>
   size: { cx: number; cy: number }
   /** archive-only edits (notes, theme) flag the session, so undo must restore that too */
   metaDirty: boolean
+  /** the save this state is the file of (Session.saveSeq); null when it was never saved */
+  savedAs: number | null
+  /** what the edit between this state and its neighbor in the stack was made on */
+  view?: DeckView | undefined
 }
 const MAX_HISTORY = 50
 
@@ -166,9 +241,11 @@ function trimHistory(stack: HistorySnapshot[]): void {
 export function takeSnapshot(session: Session): HistorySnapshot {
   return {
     slides: structuredClone(session.opened.deck.slides),
-    entries: new Map(session.opened.archive.entries),
+    entries: new Map(session.opened.archive.entries.parts()),
     size: { ...session.opened.deck.size },
     metaDirty: !!session.metaDirty,
+    savedAs: sessionDirty(session) ? null : (session.saveSeq ?? 0),
+    view: session.view,
   }
 }
 
@@ -179,6 +256,7 @@ function cloneSnapshot(snap: HistorySnapshot): HistorySnapshot {
     entries: new Map(snap.entries),
     size: { ...snap.size },
     metaDirty: snap.metaDirty,
+    savedAs: snap.savedAs,
   }
 }
 
@@ -193,6 +271,7 @@ export function scheduleHistoryNotify(session: Session): void {
   session.historyNotifyScheduled = true
   setImmediate(() => {
     session.historyNotifyScheduled = false
+    pruneMediaSources(session)
     // A shared session (second window on the same file, presenter audience) has
     // several attached webContents; the undo/redo button states change for all.
     for (const id of attachedIds(session)) {
@@ -232,14 +311,28 @@ export function editorAttachedIds(session: Session): number[] {
  * receives the same state again.
  */
 export function scheduleDeckBroadcast(session: Session): void {
+  ;(session.deckBroadcastUpdates ??= []).push(null)
   if (session.deckBroadcastScheduled) return
   session.deckBroadcastScheduled = true
   setImmediate(() => {
     session.deckBroadcastScheduled = false
+    const updates = session.deckBroadcastUpdates ?? []
+    session.deckBroadcastUpdates = undefined
     const ids = attachedIds(session)
     if (ids.length < 2) return
+    const last = updates.at(-1)
+    const partial = last && updates.every((update) => update !== null)
+    const changed = new Map<string | undefined, RenderSlide>()
+    if (partial) {
+      for (const update of updates) {
+        for (const slide of update!.slides) changed.set(slide.partPath, slide)
+      }
+    }
     const payload = {
-      slides: buildAllRenderSlides(session.opened, session.fitWidthPx),
+      ...(partial ? { order: last.order } : {}),
+      slides: partial
+        ? [...changed.values()].filter((s) => last.order.includes(s.partPath!))
+        : buildAllRenderSlides(session.opened, session.fitWidthPx),
       size: { cx: session.opened.deck.size.cx, cy: session.opened.deck.size.cy },
     }
     for (const id of ids) webContents.fromId(id)?.send('slides:deck-changed', payload)
@@ -252,6 +345,21 @@ export function pushHistory(session: Session): void {
   trimHistory(session.undoStack)
   session.redoStack = []
   scheduleHistoryNotify(session)
+}
+
+/** Undo (-1) or redo (1) one step; false when there is none */
+export function stepHistory(session: Session, by: -1 | 1): boolean {
+  settleStaleHistoryBatch(session)
+  const [from, to] =
+    by < 0 ? [session.undoStack, session.redoStack] : [session.redoStack, session.undoStack]
+  const step = from.pop()
+  if (!step) return false
+  to.push({ ...takeSnapshot(session), view: step.view })
+  restoreSnapshot(session, step)
+  session.view = step.view
+  scheduleHistoryNotify(session)
+  scheduleDeckBroadcast(session)
+  return true
 }
 
 /** Begin a nestable transaction. Individual edit handlers keep their normal rollback behavior. */
@@ -298,6 +406,8 @@ export function carryHistoryForReplacement(
   replacement.redoStack = previous.redoStack
   replacement.historyBatch = previous.historyBatch
   replacement.aiSnapshots = previous.aiSnapshots
+  // none of the states of the old deck is what the new one's file says
+  replacement.saveSeq = (previous.saveSeq ?? 0) + 1
   scheduleHistoryNotify(replacement)
 }
 
@@ -330,10 +440,12 @@ export function restoreSnapshot(session: Session, snap: HistorySnapshot): void {
   const fresh = cloneSnapshot(snap)
   session.opened.deck.slides = fresh.slides
   session.opened.deck.size = fresh.size
-  session.metaDirty = fresh.metaDirty
-  const entries = session.opened.archive.entries
-  entries.clear()
-  for (const [k, v] of fresh.entries) entries.set(k, v)
+  // a state that was the file before a later save is not what the file says any more
+  session.metaDirty =
+    fresh.metaDirty || (fresh.savedAs !== null && fresh.savedAs !== (session.saveSeq ?? 0))
+  session.opened.archive.entries.restore(fresh.entries)
+  if (session.deckView && setViewSettings(session.opened, session.deckView))
+    session.metaDirty = true
   // The journal cannot express a snapshot jump as ops; mark the divergence so a
   // future consumer knows to full-resync rather than replay across it.
   if (session.opLog?.length) {
@@ -410,17 +522,39 @@ export function dialogParent(): BrowserWindow | undefined {
 
 // ── RenderSlide rebuild helpers ─────────────────────────────────────────
 
-/** Precise system-font metrics (lazily built, shared process-wide; unmatched fonts fall back to heuristics per run). */
+/** Embedded faces by the package they came in, which a deck keeps when it is read again */
+const deckFonts = new WeakMap<OpenedPptx['archive'], DeckFonts>()
+
+/** Makes a deck's embedded faces known; before its first layout. */
+export function adoptDeckFonts(opened: OpenedPptx, faces: EmbeddedFontFace[]): void {
+  if (faces.length) deckFonts.set(opened.archive, deckFontsFrom(faces))
+}
+
+export const deckFontsOf = (opened: OpenedPptx | undefined): DeckFonts | undefined =>
+  opened && deckFonts.get(opened.archive)
+
+/** Precise system-font metrics (lazily built, shared process-wide; unmatched fonts fall back to
+ *  heuristics per run), and those of the decks that bring faces of their own. */
 let fontMetrics: FontMetricsProvider | null = null
-export function getFontMetrics(): FontMetricsProvider {
-  if (!fontMetrics) fontMetrics = createSystemFontMetrics()
-  return fontMetrics
+let deckMetrics = new WeakMap<DeckFonts, FontMetricsProvider>()
+export function getFontMetrics(opened?: OpenedPptx): FontMetricsProvider {
+  const own = deckFontsOf(opened)
+  if (!own) return (fontMetrics ??= createSystemFontMetrics())
+  let metrics = deckMetrics.get(own)
+  if (!metrics) deckMetrics.set(own, (metrics = createSystemFontMetrics(own)))
+  return metrics
+}
+
+/** Text has to be measured anew: a face it was measured with is no longer used. */
+export function dropFontMetrics(): void {
+  fontMetrics = null
+  deckMetrics = new WeakMap()
 }
 
 /** Drop the cached metrics (and its font registry) after the user font store changes. */
 export function resetFontMetrics(): void {
   resetFontRegistry()
-  fontMetrics = null
+  dropFontMetrics()
 }
 
 export function buildAllRenderSlides(opened: OpenedPptx, fitWidthPx: number): RenderSlide[] {
@@ -428,10 +562,40 @@ export function buildAllRenderSlides(opened: OpenedPptx, fitWidthPx: number): Re
     buildRenderSlide(s, opened.deck.size, {
       fitWidthPx,
       media: makeMediaResolver(opened, s.path),
-      metrics: getFontMetrics(),
+      metrics: getFontMetrics(opened),
       slideNo: i + 1,
     }),
   )
+}
+
+/** Insertions only change new pages and shifted slide-number fields. Order is cheap
+ * metadata; unchanged render trees stay in the renderer, keyed by their part path. */
+export function buildSlideUpdate(session: Session, before: string[], changed: number[] = []) {
+  const previous = new Map(before.map((path, i) => [path, i]))
+  const hasNumber = (el: SlideElement): boolean =>
+    el.type === 'group'
+      ? el.children.some(hasNumber)
+      : !!(el as TextElement).text?.paragraphs.some((p) =>
+          p.runs.some((r) => r.field === 'slidenum'),
+        )
+  const update: SlideUpdate = {
+    order: session.opened.deck.slides.map((s) => s.path),
+    slides: session.opened.deck.slides.flatMap((s, i) => {
+      const oldIndex = previous.get(s.path)
+      const renumber =
+        oldIndex !== undefined &&
+        oldIndex !== i &&
+        [...s.elements, ...(s.decorations ?? [])].some(hasNumber)
+      return oldIndex === undefined || changed.includes(i) || renumber
+        ? [rebuildSlide(session, i)!]
+        : []
+    }),
+  }
+  // The transaction just queued this edit. Supply its partial state to other attached
+  // windows too; any unrelated edit in the same task still forces a full resync.
+  const pending = session.deckBroadcastUpdates
+  if (pending?.length) pending[pending.length - 1] = update
+  return update
 }
 
 /** Office theme-class slot (MsftOfcThm_<slot>_Fill/_Stroke) → schemeClr name. */
@@ -487,35 +651,170 @@ export function retintThemedSvg(svg: string, opened: OpenedPptx, slidePath?: str
   )
 }
 
-/** Image mediaRef -> dataUrl (lazily decoded). TIFF is transcoded to PNG for display
-    (Chromium can't decode it); the archive keeps the original bytes for save fidelity.
-    The mime comes from magic-byte sniffing first (legacy decks mislabel media — a PNG
-    stored as .emf must not enter the EMF parser), extension second. */
+type MediaSource = {
+  opened: WeakRef<OpenedPptx>
+  part: WeakRef<Part>
+  mediaRef: string
+  slidePath?: string
+  /** Of a film or a sound */
+  mime?: string
+}
+const mediaSources = new Map<string, MediaSource>()
+const mediaUrls = new WeakMap<OpenedPptx, Map<string, string>>()
+const mediaCleanup = new FinalizationRegistry<Map<string, string>>((urls) => {
+  for (const url of urls.values()) mediaSources.delete(url)
+})
+const partVersions = new WeakMap<Part, number>()
+let nextPartVersion = 0
+function partVersion(part: Part | undefined): number {
+  if (!part) return 0
+  let version = partVersions.get(part)
+  if (version === undefined) partVersions.set(part, (version = ++nextPartVersion))
+  return version
+}
+
+/** Every part of a deck, and of what its history can bring back */
+export function sessionParts(session: Session): Set<Part> {
+  const snapshots = [
+    ...session.undoStack,
+    ...session.redoStack,
+    ...(session.previewRedo ?? []),
+    ...(session.historyBatch ? [session.historyBatch.before] : []),
+    ...(session.aiSnapshots?.values() ?? []),
+  ]
+  const parts = new Set(session.opened.archive.entries.unread())
+  for (const snapshot of snapshots) for (const part of snapshot.entries.values()) parts.add(part)
+  return parts
+}
+
+/** Keep archive and rollback media, including media used by masters, layouts and notes. */
+export function pruneMediaSources(session: Session): void {
+  const urls = mediaUrls.get(session.opened)
+  if (!urls) return
+  const retained = sessionParts(session)
+  for (const [key, url] of urls) {
+    const part = mediaSources.get(url)?.part.deref()
+    if (!part || !retained.has(part)) {
+      urls.delete(key)
+      mediaSources.delete(url)
+    }
+  }
+}
+
+/** The opaque URL a part is served under, always the same for one part (and mime and context). */
+function mediaUrl(
+  opened: OpenedPptx,
+  part: Part,
+  mime: string,
+  source: Pick<MediaSource, 'mediaRef' | 'slidePath' | 'mime'>,
+  context = '',
+): string {
+  let urls = mediaUrls.get(opened)
+  if (!urls) {
+    urls = new Map()
+    mediaUrls.set(opened, urls)
+    mediaCleanup.register(opened, urls)
+  }
+  const key = `${partVersion(part)}:${mime}:${context}`
+  let url = urls.get(key)
+  if (!url) {
+    url = `genoffice-slide-media://archive/${randomUUID()}?mime=${encodeURIComponent(mime)}`
+    urls.set(key, url)
+    mediaSources.set(url, { opened: new WeakRef(opened), part: new WeakRef(part), ...source })
+  }
+  return url
+}
+
+/** Resolve opaque media URLs without cloning image bytes across the IPC boundary.
+ * Weak references leave archive/history responsible for the lifetime of the bytes.
+ * A replacement gets a new URL; undo reuses the original URL and decoded image. */
 export function makeMediaResolver(opened: OpenedPptx, slidePath?: string) {
-  const cache = new Map<string, string | undefined>()
   return (mediaRef: string): string | undefined => {
-    if (cache.has(mediaRef)) return cache.get(mediaRef)
-    const bytes = opened.archive.readBytes(mediaRef)
-    let url: string | undefined
-    if (bytes) {
-      const mime = displayMime(mediaRef, bytes)
-      if (mime === 'image/tiff') {
-        const decoded = tiffToPng(bytes)
-        if (decoded) url = `data:image/png;base64,${Buffer.from(decoded.png).toString('base64')}`
-      } else if (mime === 'image/svg+xml') {
-        let text = Buffer.from(bytes).toString('utf8')
-        if (text.includes('MsftOfcThm_')) text = retintThemedSvg(text, opened, slidePath)
-        url = `data:${mime};base64,${Buffer.from(text, 'utf8').toString('base64')}`
-      } else {
-        // PowerPoint ignores EXIF orientation; Chromium applies it on decode — neutralize
-        // the flag so rotated-pixel JPEGs with a shape-level rot don't double-rotate
-        const served = mime === 'image/jpeg' ? neutralizeJpegOrientation(bytes) : bytes
-        url = `data:${mime};base64,${Buffer.from(served).toString('base64')}`
+    const part = opened.archive.entries.part(mediaRef)
+    if (!part) return undefined
+    let mime: string
+    try {
+      mime = displayMime(mediaRef, partHead(part))
+    } catch {
+      // its file cannot be read: the slide is shown without the picture
+      return undefined
+    }
+    let context = ''
+    // SVG theme classes depend on the live theme and clrMap, including per-slide overrides.
+    if (mime === 'image/svg+xml') {
+      const path = slidePath ?? opened.deck.slides[0]?.path
+      if (path) {
+        const chain = opened.archive.resolveSlideChain(path)
+        context = [path, chain.layoutPath, chain.masterPath, chain.themePath]
+          .map((p) => `${p}:${partVersion(p ? opened.archive.entries.part(p) : undefined)}`)
+          .join('|')
       }
     }
-    cache.set(mediaRef, url)
-    return url
+    return mediaUrl(opened, part, mime, { mediaRef, ...(slidePath ? { slidePath } : {}) }, context)
   }
+}
+
+/** Where a player gets a film or a sound of the deck; null when the deck has no such part. */
+export function playedMediaUrl(opened: OpenedPptx, mediaRef: string, mime: string): string | null {
+  const part = opened.archive.entries.part(mediaRef)
+  return part ? mediaUrl(opened, part, mime, { mediaRef, mime }) : null
+}
+
+export function playedMedia(url: string): { part: Part; mime: string } | null {
+  const source = mediaSources.get(url)
+  const part = source?.part.deref()
+  return part && source?.mime ? { part, mime: source.mime } : null
+}
+
+/** Lets so many run at a time; the others wait for their turn. */
+function inTurn(most: number): <T>(work: () => Promise<T>) => Promise<T> {
+  let running = 0
+  const waiting: Array<() => void> = []
+  return async (work) => {
+    if (running < most) running++
+    else await new Promise<void>((resolve) => waiting.push(resolve))
+    try {
+      return await work()
+    } finally {
+      const next = waiting.shift()
+      if (next) next()
+      else running--
+    }
+  }
+}
+
+/** A view asks for all the pictures of its deck at once, and they may be longer than memory */
+const pictureRead = inTurn(4)
+
+/** Display-only conversion; the original archive bytes are untouched for PPTX save. */
+export async function readSlideMedia(
+  url: string,
+): Promise<{ body: Uint8Array; mime: string } | null> {
+  const source = mediaSources.get(url)
+  const opened = source?.opened.deref()
+  const part = source?.part.deref()
+  if (!source || !opened || !part) return null
+  let bytes: Uint8Array
+  try {
+    bytes = await pictureRead(() => loadPart(part))
+  } catch (error) {
+    console.warn('[slides] a picture cannot be read:', error)
+    return null
+  }
+  let mime = displayMime(source.mediaRef, bytes)
+  let body = bytes
+  if (mime === 'image/tiff') {
+    const decoded = tiffToPng(bytes)
+    if (!decoded) return null
+    body = decoded.png
+    mime = 'image/png'
+  } else if (mime === 'image/svg+xml') {
+    const text = Buffer.from(bytes).toString('utf8')
+    body = Buffer.from(retintThemedSvg(text, opened, source.slidePath), 'utf8')
+  } else if (mime === 'image/jpeg') {
+    body = neutralizeJpegOrientation(bytes)
+  }
+  return { body, mime }
 }
 
 /** Rebuild a single page's RenderSlide (sent back to the renderer after an edit). */
@@ -525,7 +824,7 @@ export function rebuildSlide(session: Session, slideIndex: number): RenderSlide 
   return buildRenderSlide(slide, session.opened.deck.size, {
     fitWidthPx: session.fitWidthPx,
     media: makeMediaResolver(session.opened, slide.path),
-    metrics: getFontMetrics(),
+    metrics: getFontMetrics(session.opened),
     slideNo: slideIndex + 1,
   })
 }
@@ -541,7 +840,7 @@ export function rebuildSlideWithReparse(session: Session, slideIndex: number): R
   return buildRenderSlide(fresh, session.opened.deck.size, {
     fitWidthPx: session.fitWidthPx,
     media: makeMediaResolver(session.opened, fresh.path),
-    metrics: getFontMetrics(),
+    metrics: getFontMetrics(session.opened),
     slideNo: slideIndex + 1,
   })
 }

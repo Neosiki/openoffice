@@ -1,0 +1,26 @@
+import type { zh } from './zh'
+
+export const ja = {
+  pdfPensBrush: '筆ペン',
+  pdfPensDashed: '点線ペン',
+  pdfPensMoreColors: 'その他の色',
+  pdfPensMoreColorsHint: '選んだ色はこのペン枠に残ります',
+  pdfPensRecentColors: '最近使った色',
+  pdfPensColorOrange: 'オレンジ',
+  pdfPensColorPurple: '紫',
+  pdfPensColorGray: 'グレー',
+  pdfPensColorWhite: '白',
+  pdfPensToneDarkest: 'とても濃い{color}',
+  pdfPensToneDark: '濃い{color}',
+  pdfPensToneLight: '薄い{color}',
+  pdfPensToneLightest: 'とても薄い{color}',
+  pdfPensPaperDots: 'ドット',
+  pdfPensPaperCornell: 'コーネル式',
+  pdfPensPaperStaff: '五線譜',
+  pdfPensPaperChecklist: 'やること',
+  pdfPensPaperWeek: '週間計画',
+  pdfPensPaperSpacing: '行間',
+  pdfPensPaperTone: '用紙の色',
+  pdfPensPaperCream: 'クリーム色',
+  pdfPensPaperInsert: '{n}ページの後に入れる',
+} as const satisfies Record<keyof typeof zh, string>

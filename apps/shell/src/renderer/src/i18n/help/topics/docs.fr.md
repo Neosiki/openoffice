@@ -19,7 +19,7 @@ Onglets : **Accueil / Insertion / Dessin / Mise en page / Création / Référenc
 - **Révision** : **Éditeur** relit tout le document — orthographe, grammaire et ponctuation ; **Traduire** ; vérification orthographique ; commentaires (**Commentaires par IA** traite ceux qui sont ouverts) ; suivi des modifications avec les vues Toutes les marques / Marques simples, accepter/refuser, et **Résumé IA des révisions** ; comptage des mots ; **Comparer** avec un autre fichier ; **Protéger le document**.
 - **Affichage** : cinq façons de regarder le fichier — **Page**, **Web**, **Plan**, **Mode Lecture** et **Aperçu des pages** ; zoom arrière/avant/100 %/largeur de la page/une page ; **Volet IA** ; **Mode sombre** ; règle, quadrillage et volet de navigation ; **Nouvel onglet**, **Fractionner** et **Changer d'onglet** ; la boîte de dialogue de **raccourcis clavier** consultable.
   - **Mode sombre** assombrit la page et le canevas autour d’elle, jamais le ruban — la séparation de Word entre une surface d’édition sombre et une fenêtre sombre. Le choix est mémorisé et l’emporte sur le thème de l’application dans tous les cas.
-  - **Fractionner** ouvre un second volet en dessous qui défile indépendamment et reflète le premier ; fermez-le avec le × sur son bord.
+  - **Fractionner** affiche un document dans deux volets l’un au-dessus de l’autre. Chaque volet défile indépendamment, et une modification dans l’un apparaît aussitôt dans l’autre. Cliquez sur l’autre volet pour y continuer la modification. Appuyez de nouveau sur **Fractionner** ou poussez la ligne entre les volets jusqu’au bord pour fermer.
 
 ## Le volet de navigation
 
@@ -42,6 +42,7 @@ Clic droit n’importe où dans le corps — le menu correspond à ce que vous a
 - **Presse-papiers** : couper / copier / coller / **collier en texte brut**.
 - **Police, paragraphe** : changer la police et la taille, gras/italique/souligné, alignement/retrait/interligne sans passer par le ruban.
 - **Synonymes** : liste des synonymes du mot sélectionné ; cliquez sur l’un pour remplacer.
+- **Expliquer en mots simples** (IA) : envoie la sélection au panneau IA pour qu’elle soit expliquée en mots simples, dans la langue de l’interface, et l’exécute aussitôt. Sans sélection, l’élément est désactivé, et le texte masqué à l’IA n’est pas envoyé.
 - **Traduire** (IA) : traduit la sélection vers la langue cible (anglais, chinois simplifié, japonais, coréen, français, allemand, espagnol, …) via le panneau IA.
 - **Nouveau commentaire** : attache un commentaire à la sélection.
 - **Orthographe** (sur un mot mal orthographié) : remplacements suggérés, tout ignorer, ajouter au dictionnaire, définir la langue de correction.
@@ -66,7 +67,7 @@ Clic droit n’importe où dans le corps — le menu correspond à ce que vous a
 ## IA
 
 - Bouton IA du ruban et panneau latéral : réécriture, développement, traduction, résumé, insertion de tableaux prédéfinis, plus des instructions libres.
-- Chaque tour de l’IA enregistre d’abord un instantané ; vous pouvez revenir en arrière depuis la liste des versions, et ce retour en arrière est lui-même annulable.
+- Les endroits modifiés par l’IA sont marqués en jaune. **Annuler ces modifications**, sur la carte sous sa réponse, défait ce tour en entier (les tours suivants sont défaits aussi), et ce retour en arrière est lui-même annulable.
 
 ## Enregistrement et export
 
@@ -76,4 +77,4 @@ Clic droit n’importe où dans le corps — le menu correspond à ce que vous a
 
 ## Impression
 
-ctrl+P via la boîte de dialogue du système, pages en WYSIWYG.
+ctrl+P ouvre la fenêtre d’impression. Choisissez l’imprimante, le nombre de copies, le recto verso et la plage (sélection comprise) ; **Mise en page** propose plusieurs pages par feuille, livret, affiche, étiquettes, faces paires ou impaires et niveaux de gris (voir [Opérations sur les fichiers](help://file-ops)).

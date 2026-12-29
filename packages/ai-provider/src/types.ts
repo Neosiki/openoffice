@@ -4,11 +4,15 @@ import type {
   AgentToolDef,
   IpcStreamErrorKind,
 } from '@genoffice/agent-core'
+import type { AiEffort, AiModelEffort } from './effort'
+import type { FreePartnerStopCode } from './free-partner'
 
 export type AiProviderId =
   | 'codex'
   | 'claude-code'
   | 'chatgpt'
+  | 'antigravity'
+  | 'copilot'
   | 'anthropic'
   | 'gemini'
   | 'deepseek'
@@ -26,13 +30,21 @@ export type AiProviderId =
   | 'xai'
   | 'mistral'
   | 'upstage'
+  | 'exaone'
   | 'openrouter'
   | 'requesty'
   | 'opper'
   | 'cheaperinference'
   | 'atlascloud'
+  | 'runcrate'
+  | 'cloudgpu'
+  | 'siliconflow'
+  | 'ppio'
   | 'opencode-zen'
   | 'opencode-go'
+  | 'commandcode'
+  | 'vercel'
+  | 'upstage-free'
   | 'custom'
 
 /**
@@ -40,16 +52,21 @@ export type AiProviderId =
  * locally installed, already signed-in vendor CLIs, and the ChatGPT plan
  * reached directly with the app's own sign-in (decision 0081)
  */
-export type AiSubscriptionProviderId = 'claude-code' | 'codex' | 'chatgpt'
+export type AiSubscriptionProviderId =
+  'claude-code' | 'codex' | 'chatgpt' | 'antigravity' | 'copilot'
 
 /** The subscription providers behind a vendor CLI: found, installed, updated and signed in through the program */
-export type AiSubscriptionCliId = 'claude-code' | 'codex'
+export type AiSubscriptionCliId = 'claude-code' | 'codex' | 'antigravity' | 'copilot'
 
 /** What the provider setting holds: `auto` (first ready subscription) or one provider id */
 export type AiProviderSelection = 'auto' | AiProviderId
 
+/**
+ * `off`: the person turned the program off in this app (decision 0114). The
+ * app then asks the program nothing, so there is nothing detected to report.
+ */
 export type AiSubscriptionState =
-  'checking' | 'not-installed' | 'signed-out' | 'ready' | 'metered' | 'error'
+  'checking' | 'not-installed' | 'signed-out' | 'ready' | 'metered' | 'error' | 'off'
 
 /** how the CLI is signed in; `unknown` is handled as `metered` */
 export type AiSubscriptionLoginMethod = 'subscription' | 'metered' | 'unknown'
@@ -74,6 +91,10 @@ export interface AiSubscriptionModel {
   resolved?: string | undefined
   /** this is the model an empty selection runs on */
   isDefault?: boolean | undefined
+  /** the effort levels the CLI takes for this model; absent when it takes none or does not tell */
+  efforts?: AiEffort[] | undefined
+  /** the level the CLI runs this model at when none is chosen, when it tells */
+  defaultEffort?: AiEffort | undefined
 }
 
 /**
@@ -111,6 +132,12 @@ export interface AiSubscriptionStatus {
   /** a login the app started is under way; absent otherwise */
   signingIn?: AiSubscriptionSigningIn | undefined
   /**
+   * The first check came back with nothing (`error`) and the program is being
+   * asked once more: what is shown is the failure, and a request held for the
+   * check waits for the second answer. In memory only.
+   */
+  rechecking?: boolean | undefined
+  /**
    * A login the app started has ended without signing the CLI in: it exited,
    * or ran past the limit for a browser sign-in nobody finished. `signed-out`
    * only, in memory only. The card uses it to offer the CLI's window (where a
@@ -119,6 +146,73 @@ export interface AiSubscriptionStatus {
    * a sign-in.
    */
   loginUnfinished?: boolean | undefined
+  /**
+   * Why the app's own ChatGPT sign-in ended without a connection (decision
+   * 0081), beside `loginUnfinished`. Fixed names only: no token, code or text
+   * OpenAI sent. In memory only, like `loginUnfinished`.
+   */
+  loginFailure?: AiSubscriptionLoginFailure | undefined
+}
+
+/** timeout: nobody finished in time; denied: OpenAI refused or its answer did not check out; no-plan: signed in without allowing the plan; network: OpenAI could not be reached */
+export const AI_SUBSCRIPTION_LOGIN_FAILURE_REASONS = [
+  'timeout',
+  'denied',
+  'no-plan',
+  'network',
+] as const
+
+export type AiSubscriptionLoginFailureReason =
+  (typeof AI_SUBSCRIPTION_LOGIN_FAILURE_REASONS)[number]
+
+/**
+ * Which step of the app's ChatGPT sign-in failed, for the help text a user
+ * copies: fixed names, never anything OpenAI or the browser sent.
+ */
+export const AI_SUBSCRIPTION_LOGIN_FAILURE_STEPS = [
+  /** no browser took the sign-in page */
+  'browser',
+  /** the waiting server could not start */
+  'loopback',
+  /** the browser came back with an `error` */
+  'callback-error',
+  /** the browser came back without a code or a client id */
+  'callback-incomplete',
+  /** signing an issued client id in again, the browser came back naming another one */
+  'callback-client-mismatch',
+  /** the token endpoint refused the code (400, 401, 403) */
+  'token-refused',
+  /** refused as `invalid_grant`, and again after signing in once more with the issued client id */
+  'token-refused-again',
+  /** the code went out twice (the first try failed on the way) and was refused as used */
+  'token-resent',
+  /** the token endpoint answered another failing status */
+  'token-http',
+  /** the token endpoint could not be reached */
+  'token-unreachable',
+  /** the token answer lacked the access or refresh token, or was no JSON */
+  'token-unreadable',
+  /** the token answer had no ID token */
+  'id-token-missing',
+  /** OpenAI's signing keys could not be read */
+  'signing-keys',
+  /** the ID token failed a check: signature, issuer, audience, expiry or nonce */
+  'id-token-invalid',
+  /** the token answer named no scope at all */
+  'scope-missing',
+  /** the token answer named scopes, without the plan's */
+  'plan-scope-missing',
+] as const
+
+export type AiSubscriptionLoginFailureStep = (typeof AI_SUBSCRIPTION_LOGIN_FAILURE_STEPS)[number]
+
+export interface AiSubscriptionLoginFailure {
+  reason: AiSubscriptionLoginFailureReason
+  step?: AiSubscriptionLoginFailureStep | undefined
+  /** the token endpoint's HTTP status, when it answered with a failure */
+  httpStatus?: number | undefined
+  /** the token endpoint's OAuth error code, identifier-shaped */
+  oauthError?: string | undefined
 }
 
 export type AiSubscriptionStatuses = Partial<Record<AiSubscriptionProviderId, AiSubscriptionStatus>>
@@ -145,6 +239,24 @@ export interface AiProviderConfig {
   baseUrl?: string | undefined
   /** optional Codex CLI override; empty means auto-detect the current authenticated install */
   cliPath?: string | undefined
+  /**
+   * key providers: the chat models the vendor listed for this key, newest first
+   * where it dates them (decision 0087). Written by the main process only; the
+   * pickers show it after the fixed catalog.
+   */
+  models?: string[] | undefined
+  /**
+   * how hard the model thinks (`AI_EFFORTS`, decision 0096). Absent or empty
+   * runs the program's or vendor's own default; a level the model does not
+   * take is not handed on.
+   */
+  effort?: string | undefined
+  /**
+   * key providers: the levels each listed model takes, by model id, as the
+   * vendor's list reported them. Written by the main process with `models`;
+   * on `custom`, mirrored from the active local server's model profile.
+   */
+  modelEfforts?: Record<string, AiModelEffort> | undefined
 }
 
 /** Where one value of a local model profile came from */
@@ -171,6 +283,10 @@ export interface AiLocalModelProfile {
   checkedAt?: number | undefined
   /** license, model card address and other notes (trimmed, max 500 characters) */
   notes?: string | undefined
+  /** the effort levels the server reports for the model (Ollama's `thinking.values`) */
+  efforts?: AiEffort[] | undefined
+  /** the level the server runs the model at when none is sent */
+  defaultEffort?: AiEffort | undefined
 }
 
 /** One user-hosted OpenAI-compatible server; the active one is mirrored into `providers.custom` */
@@ -188,6 +304,8 @@ export interface AiCustomEndpoint {
   modelProfiles?: Record<string, AiLocalModelProfile> | undefined
   /** first-response limit in milliseconds (60,000..600,000); absent means the 300,000 default */
   timeoutMs?: number | undefined
+  /** how hard the model thinks on this server (`AI_EFFORTS`); mirrored into `providers.custom` */
+  effort?: string | undefined
 }
 
 /** Live picker data returned by Codex app-server's model/list method. */
@@ -208,20 +326,32 @@ export interface AiProviderMeta {
 
 /** Image generation / media analysis backends (separate from the chat provider) */
 export type AiMediaProviderId =
-  'openai' | 'gemini' | 'doubao' | 'glm' | 'xai' | 'qwen' | 'minimax' | 'deepseek' | 'custom'
+  | 'openai'
+  | 'gemini'
+  | 'doubao'
+  | 'glm'
+  | 'xai'
+  | 'qwen'
+  | 'minimax'
+  | 'deepseek'
+  | 'stability'
+  | 'bfl'
+  | 'microsoft'
+  | 'custom'
 
 /** Media backends configured with a key (or a base URL): every entry of the AI_MEDIA_PROVIDERS catalog */
 export type AiMediaKeyProviderId = AiMediaProviderId
 
-/** generate_image choice: the Codex subscription, a key provider, or `none` (first configured key provider) */
-export type AiImageProviderSelection = 'codex' | 'none' | AiMediaProviderId
+/** generate_image choice: the Codex or Antigravity subscription, a key provider, or `none` (no preference) */
+export type AiImageProviderSelection = 'codex' | 'antigravity' | 'none' | AiMediaProviderId
 /** analyze_media choice for images: `chat` shows the image to the current AI provider */
 export type AiAnalysisProviderSelection = 'chat' | AiMediaProviderId
 /** analyze_media choice for video/audio: `none` or a video-capable key provider */
 export type AiVideoAnalysisProviderSelection = 'none' | AiMediaProviderId
 
 /** wire shape of the image endpoint */
-export type AiImageProtocol = 'openai-images' | 'gemini' | 'dashscope' | 'minimax'
+export type AiImageProtocol =
+  'openai-images' | 'gemini' | 'dashscope' | 'minimax' | 'stability' | 'bfl' | 'mai'
 /** wire shape of the understanding endpoint */
 export type AiAnalysisProtocol = 'openai-chat' | 'gemini'
 
@@ -323,6 +453,37 @@ export interface AiSettings {
   /** per subscription provider: the user accepted a metered (pay-as-you-go) CLI login; absent = false */
   meteredAccepted?: Partial<Record<AiSubscriptionProviderId, boolean>> | undefined
   /**
+   * The vendor CLIs the person turned off in this app (decision 0114): the app
+   * neither checks nor runs them, and the program stays signed in for the rest
+   * of the PC. Absent or no entry = on. Only the main process writes it.
+   */
+  subscriptionOff?: Partial<Record<AiSubscriptionCliId, true>> | undefined
+  /**
+   * The person turned on the free AI with no sign-in (`upstage-free`). Only the
+   * main process writes it, after the install token was had; absent = off.
+   */
+  freePartnerOn?: true | undefined
+  /**
+   * The person let Upstage keep their Solar Free conversations: two separate
+   * optional boxes (use of the conversations, personal information in them),
+   * when they last changed, the wording version a box was last ticked under,
+   * and when a box was last ticked and last unticked (ISO times). Requests
+   * carry `X-Data-Collection: allow` only with both ticked. Only the main
+   * process writes it, and it stays in this file; absent = both off.
+   */
+  freePartnerDataConsent?:
+    | {
+        personal: boolean
+        use: boolean
+        at?: string | undefined
+        version?: string | undefined
+        agreedAt?: string | undefined
+        withdrawnAt?: string | undefined
+        /** the service has not taken the withdrawal notice yet */
+        withdrawalPending?: true | undefined
+      }
+    | undefined
+  /**
    * headless callers (terminal commands, MCP) may use subscription providers; absent = false.
    * Reads as false unless `headlessSubscriptionConsentVersion` is the current consent version.
    */
@@ -335,10 +496,29 @@ export interface AiSettings {
   /** the first-connection notice has been shown; absent = false */
   subscriptionNoticeSeen?: boolean | undefined
   /**
+   * Which version of the first-connection notice was acknowledged. The notice
+   * is shown again when its wording gains something new (the PDF sentence is
+   * version 2); old files that only carry `subscriptionNoticeSeen` read as the
+   * previous version, so those users see the addition once.
+   */
+  subscriptionNoticeVersion?: number | undefined
+  /**
+   * Which version of the PDF editor's extra sentence was acknowledged. It is
+   * kept separately because the general notice may have been acknowledged in
+   * another editor, where that sentence is not shown.
+   */
+  pdfSendNoticeSeen?: number | undefined
+  /**
    * "Let AI use internet tools" (decision 0062): only false turns the editors'
    * outbound tools off; absent = on. The terminal command and MCP do not read it.
    */
   internetTools?: boolean | undefined
+  /**
+   * "Fetch new addresses without asking" (decision 0190): only true skips the
+   * question about an address that has not appeared in the conversation;
+   * absent = ask.
+   */
+  skipAddressCheck?: boolean | undefined
 }
 
 /** pre-provider settings shape (single OpenAI-compatible endpoint); migrated into "custom" */
@@ -369,6 +549,8 @@ export interface AiStreamRequest {
   messages: AgentMessage[]
   tools?: AgentToolDef[]
   maxTokens?: number
+  /** a turn of the person's conversation; absent on a one-off text request (agent-core's AgentStreamRequest) */
+  interactive?: true
 }
 
 /** Token usage a provider reported for one model turn. Both fields are best-effort:
@@ -377,6 +559,10 @@ export interface AiStreamRequest {
 export interface AiTokenUsage {
   inputTokens?: number
   outputTokens?: number
+  /** share of inputTokens served from the provider's prompt cache */
+  cacheReadTokens?: number
+  /** share of inputTokens written to the prompt cache this turn (Anthropic bills it at a premium) */
+  cacheWriteTokens?: number
 }
 
 export interface AiStreamChunk {
@@ -389,6 +575,7 @@ export interface AiStreamChunk {
     | 'delta'
     | 'reasoning'
     | 'tool-call'
+    | 'acp-tool-call'
     | 'usage'
     | 'subscription-usage'
     | 'input-truncated'
@@ -398,6 +585,10 @@ export interface AiStreamChunk {
   text?: string
   /** complete parsed tool call (emitted once its arguments finish streaming) */
   toolCall?: AgentToolCall
+  /** correlation id for an 'acp-tool-call' chunk; echoed back over ai:acp-tool-result */
+  callId?: string
+  /** true on 'done' when an ACP-native session already executed its own tool loop */
+  acpNative?: boolean
   error?: string
   /** machine-readable error cause ('timeout', exhausted 'credits', 'network' connectivity failure, 'overloaded' capacity/rate limit, or a subscription cause); lets the renderer localize the message */
   errorCode?: AiRunErrorKind
@@ -405,6 +596,10 @@ export interface AiStreamChunk {
   errorProvider?: AiSubscriptionProviderId
   /** epoch milliseconds: when the limit resets ('rate-limit', when reported) or calls are allowed again ('headless-limit') */
   errorResetsAt?: number
+  /** why the free AI (`upstage-free`) stopped, on errorCode 'free-ai' */
+  errorFreeCode?: FreePartnerStopCode
+  /** the shell's check that refused the run, by its name ('drive', 'ai-off'); see ai-run-guard */
+  refusedBy?: string
   /** normalized stop reason carried on 'done' ('max_tokens' = output cut off by the token limit) */
   stopReason?: string
   /** tokens the provider billed for this turn, carried on 'usage' (always sent before 'done') */

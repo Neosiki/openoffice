@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { CopyElementsOp, DeleteElementsOp } from '../src/shared/ipc'
 import type { ActionCtx } from '../src/renderer/action-context'
 import {
+  clipText,
   copySelected,
   cutSelected,
   deleteSelected,
@@ -74,6 +75,19 @@ describe('copy selected slide elements', () => {
     expect(renderSelectionToPngBase64).not.toHaveBeenCalled()
     expect(api.copyElementsImage).not.toHaveBeenCalled()
     expect(ctx.setHasClipboard).not.toHaveBeenCalled()
+  })
+})
+
+describe('the clipboard buttons of the ribbon while text is edited', () => {
+  it('are for the text in the box, and for the box itself otherwise', () => {
+    const { ctx } = setup()
+    const nativeClipboard = vi.fn()
+    vi.stubGlobal('window', { slidesApi: { nativeClipboard } })
+    expect(clipText(ctx, 'cut')).toBe(false)
+    expect(nativeClipboard).not.toHaveBeenCalled()
+    for (const open of [{ editing: { sourceId: 'a' } }, { editingCell: { sourceId: 't' } }])
+      expect(clipText({ ...ctx, ...open } as unknown as ActionCtx, 'cut')).toBe(true)
+    expect(nativeClipboard.mock.calls).toEqual([['cut'], ['cut']])
   })
 })
 

@@ -1,11 +1,20 @@
 import { LocaleType } from '@univerjs/core'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 
 import {
+  applyNumfmtLocale,
+  applyUniverLocale,
   insertRowsBelowLocale,
   numberAsTextAlertLocale,
+  statusBarLocale,
   univerLocaleFor,
 } from '../src/renderer/univer-locales'
+import { setModuleLang } from '../src/renderer/i18n/locale'
+import { numfmtLocaleFor } from '../src/renderer/i18n/numfmt-locale'
+
+vi.mock('@univerjs/preset-sheets-core', () => ({
+  SheetsNumfmtCellContentController: class SheetsNumfmtCellContentController {},
+}))
 
 describe('univerLocaleFor', () => {
   it('maps every app language Univer has packs for', () => {
@@ -65,6 +74,24 @@ describe('numberAsTextAlertLocale', () => {
   })
 })
 
+describe('statusBarLocale', () => {
+  const statusBarOf = (pack: Record<string, unknown>) =>
+    (pack['sheets-ui'] as { statusbar: Record<string, string> }).statusbar
+
+  it('names what the Korean pack has in English, and leaves the other packs alone', async () => {
+    setModuleLang('ko')
+    const korean = (await import('@univerjs/preset-sheets-core/locales/ko-KR')).default
+    expect(statusBarOf(statusBarLocale(korean))).toEqual({
+      ...statusBarOf(korean),
+      ...{ sum: '합계', average: '평균', min: '최소값', max: '최대값' },
+      ...{ count: '숫자 셀 수', countA: '개수' },
+    })
+    const german = (await import('@univerjs/preset-sheets-core/locales/de-DE')).default
+    expect(statusBarOf(statusBarLocale(german))).toBe(statusBarOf(german))
+    setModuleLang('en')
+  })
+})
+
 describe('insertRowsBelowLocale', () => {
   it('rewords the English insert-rows-after entry to "rows below"', async () => {
     const core = (await import('@univerjs/preset-sheets-core/locales/en-US')).default as Record<
@@ -100,5 +127,43 @@ describe('insertRowsBelowLocale', () => {
     >
     const patched = insertRowsBelowLocale(core)
     expect(patched['sheets-ui']).toBe(core['sheets-ui'])
+  })
+})
+
+describe('numfmt locale', () => {
+  it('maps UI languages to numfmt tags, with English for Malay', () => {
+    expect(numfmtLocaleFor('ko')).toBe('ko-KR')
+    expect(numfmtLocaleFor('zh-TW')).toBe('zh-TW')
+    expect(numfmtLocaleFor('he')).toBe('he-IL')
+    expect(numfmtLocaleFor('ms')).toBe('en')
+    expect(numfmtLocaleFor('not-a-language')).toBe('en')
+  })
+
+  function fakeRuntime(setNumfmtLocal: (locale: string) => void) {
+    return {
+      univer: {
+        __getInjector: () => ({
+          get: () => ({ setNumfmtLocal }),
+        }),
+      },
+    } as never
+  }
+
+  it('passes the UI language to Univer’s number-format controller', () => {
+    const seen: string[] = []
+    applyNumfmtLocale(
+      fakeRuntime((locale) => seen.push(locale)),
+      'ko',
+    )
+    expect(seen).toEqual(['ko-KR'])
+  })
+
+  it('still localizes number formats where Univer has no UI pack', async () => {
+    const seen: string[] = []
+    await applyUniverLocale(
+      fakeRuntime((locale) => seen.push(locale)),
+      'nl',
+    )
+    expect(seen).toEqual(['nl-NL'])
   })
 })

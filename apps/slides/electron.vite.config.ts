@@ -28,6 +28,38 @@ const workspaceAlias = {
     here,
     '../../packages/pptx-engine/src/chart-workbook.ts',
   ),
+  '@genoffice/pptx-engine/transition-kinds': resolve(
+    here,
+    '../../packages/pptx-engine/src/transition-kinds.ts',
+  ),
+  '@genoffice/pptx-engine/chart-subkind': resolve(
+    here,
+    '../../packages/pptx-engine/src/chart-subkind.ts',
+  ),
+  '@genoffice/pptx-engine/preset-shape': resolve(
+    here,
+    '../../packages/pptx-engine/src/preset-shape.ts',
+  ),
+  '@genoffice/pptx-engine/anim-presets': resolve(
+    here,
+    '../../packages/pptx-engine/src/anim-presets.ts',
+  ),
+  '@genoffice/pptx-engine/anim-behaviors': resolve(
+    here,
+    '../../packages/pptx-engine/src/anim-behaviors.ts',
+  ),
+  '@genoffice/pptx-engine/chart-part': resolve(
+    here,
+    '../../packages/pptx-engine/src/chart-part.ts',
+  ),
+  '@genoffice/pptx-engine/chartex-build': resolve(
+    here,
+    '../../packages/pptx-engine/src/chartex-build.ts',
+  ),
+  '@genoffice/pptx-engine/package-file': resolve(
+    here,
+    '../../packages/pptx-engine/src/package-file.ts',
+  ),
   '@genoffice/pptx-engine': resolve(here, '../../packages/pptx-engine/src/index.ts'),
   '@genoffice/pptx-ops/op-docs': resolve(here, '../../packages/pptx-ops/src/op-docs.ts'),
   '@genoffice/pptx-ops/font-size': resolve(here, '../../packages/pptx-ops/src/font-size.ts'),
@@ -44,6 +76,10 @@ const workspaceAlias = {
   '@genoffice/pipelines/slides/templates': resolve(
     here,
     '../../packages/pipelines/src/slides/templates/index.ts',
+  ),
+  '@genoffice/pipelines/slides/writer-prompt': resolve(
+    here,
+    '../../packages/pipelines/src/slides/writer-prompt.ts',
   ),
   '@genoffice/pipelines/slides': resolve(here, '../../packages/pipelines/src/slides/index.ts'),
   // Metafile (EMF/WMF) rasterizer shared with the docs engine (renderer-only: needs canvas)
@@ -67,7 +103,10 @@ export default defineConfig({
           '@genoffice/pipelines',
           '@genoffice/ai-search',
           '@genoffice/file-parse',
+          // file-parse reads hiding marks through agent-core's TS source
+          '@genoffice/agent-core',
           '@genoffice/electron-utils',
+          '@genoffice/print-layout',
           'opentype.js',
         ],
       }),

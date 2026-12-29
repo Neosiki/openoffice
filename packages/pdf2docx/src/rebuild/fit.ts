@@ -97,6 +97,11 @@ const MEASURABLE_SCRIPTS = new Set(['latin', 'common', 'arabic', ...CJK_SCRIPTS]
 const DEFAULT_LATIN_STANDIN = 'Arial'
 const CALIBRI_VS_ARIAL = 0.95
 
+/** Word draws a super- or subscript at about this share of its run's size */
+const SCRIPT_SIZE_RATIO = 2 / 3
+const drawnSizePt = (s: Span): number =>
+  s.vertAlign ? s.vertAlign.basePt * SCRIPT_SIZE_RATIO : s.fontSize
+
 /** measured width of one span in the output face, script-dispatched */
 const spanWidthPt = (
   s: Span,
@@ -152,7 +157,7 @@ const measureLine = (
     if (s.noteRef !== undefined || s.invisible) continue
     const text = i === spans.length - 1 ? s.text.replace(/ +$/, '') : s.text
     if (text.length === 0) continue
-    const size = s.fontSize * sizeScale
+    const size = drawnSizePt(s) * sizeScale
     const w = spanWidthPt(s, text, size, measure)
     if (w === null) return null
     const cps = [...text].length
@@ -230,6 +235,9 @@ export function preflightFitBlock(
     for (const span of line.spans) {
       if (span.noteRef !== undefined) continue
       if (shrinkPt > 0) span.fontSize = Math.max(floorPt, span.fontSize * scale)
+      if (shrinkPt > 0 && span.vertAlign) {
+        span.vertAlign = { ...span.vertAlign, basePt: span.vertAlign.basePt * scale }
+      }
       if (spacing < -0.01) span.charSpacingPt = (span.charSpacingPt ?? 0) + spacing
     }
   }

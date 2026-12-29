@@ -1,39 +1,79 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import {
   AgentLoop,
-  CREATE_DOCUMENT_TOOL,
   USE_SKILL_TOOL,
   USER_SKILL_TOOL_NAMES,
-  composeSkills,
+  composeWithGuards,
   createDocumentSkill,
   createIpcTransport,
   createKnowledgeBaseSkill,
+  type AgentToolCall,
+  type AgentTransport,
   type CreateDocumentFormat,
   type KbFileInfo,
+  type ToolExecution,
+  windowMcpState,
+  windowMcpUsableServers,
 } from '@genoffice/agent-core'
 import {
+  AiAssistantBody,
   AiBlockedNotice,
   AiComposer,
   AiConnectPrompt,
+  AiFirstConnectionNotice,
+  AiNextSteps,
+  AiPanelHeader,
+  AiQuestionCard,
+  AiQuestionReceipt,
+  isQuestionToolActivity,
   AiToolsUnsupportedNotice,
-  AiTypingIndicator,
+  AiReplyProgress,
   AiUsageChip,
+  useAiInlineQuestions,
   addTokenUsage,
   aiContextConfirmText,
   aiRunErrorText,
+  aiSendGate,
   aiSubscriptionText,
+  consolidateProjectMemory,
   createFileNav,
-  Markdown,
+  McpPermissionCard,
+  McpServerButton,
+  useMcpWindow,
   NO_SKILL_USE,
+  ProjectChatMenu,
+  ProjectMemoryConsolidatedLine,
+  ProjectMemoryEventLine,
+  memoryLineGone,
+  memoryRemoveOutcome,
+  type ProjectMemoryRemoveOutcome,
+  ProjectNoticeLine,
+  ProjectNoticeList,
+  ProjectToolSummaryLine,
   SentSkillChips,
+  panelProjectSkill,
   panelUserSkills,
+  undoProjectMemoryConsolidation,
   useComposerSkills,
+  useProjectChat,
   useSkillProposals,
   useSkillTemplates,
   type AiTokenUsageView,
+  type ProjectChatEntry,
+  type ProjectChatOpened,
+  type ProjectMemoryLine,
   type SkillChipRef,
   type SkillUse,
 } from '@genoffice/ui'
+import type {
+  ProjectEditor,
+  ProjectId,
+  ProjectListItem,
+  ProjectNotice,
+  ProjectScreenSection,
+  ToolActivity,
+} from '@genoffice/project-store'
+import type { WorkAi } from '@genoffice/project-store/work-api'
 import type { AiSettings } from '@genoffice/ai-provider'
 import {
   AI_SUBSCRIPTION_PROVIDERS,
@@ -41,7 +81,7 @@ import {
   localContextLimit,
   localModelCapabilities,
   selectAiProvider,
-  type AiSubscriptionProviderId,
+  type AiProviderId,
 } from '@genoffice/ai-provider/browser'
 import {
   askBlockedRunOf,
@@ -50,8 +90,37 @@ import {
   withContinuedProvider,
   type AskBlockedRun,
 } from './kb-ask-connection'
+import {
+  appLineOf,
+  askScopeFailure,
+  isProjectTool,
+  lastSaid,
+  openAskScope,
+  projectToolNote,
+  startedToolNote,
+  storedProposals,
+  storedRules,
+  storedToolNotes,
+  toolRecordOf,
+  withRemote,
+  type AppLine,
+  type AskToolLabels,
+  type ToolNote,
+} from './kb-ask-project'
+import { kbAskProjectText } from './kb-ask-project-strings'
+import { projectTabText } from './i18n/project-tab'
+import type { ProjectAi } from './project/project-ai'
+import { SharedProposalCard } from './project/SharedProposalCard'
+import type { ShowView } from './project/views'
+import { lineText } from './project/work/line-text'
+import { continueProjectWith, workToolsOf } from './project/work/panel-run'
+import { DraftOffer, OwnAiLine } from './project/work/PanelParts'
+import { ProposedRule } from './project/work/RuleCard'
+import type { Work } from './project/work/use-work'
+import { WorkLine } from './project/work/WorkLine'
+import { settingsWith } from '../../shared/project-ai-pick'
 import { useI18n } from './locale'
-import { changeAiSettings } from './settings-ai'
+import { CODEX_MAY_KEEP_HISTORY, changeAiSettings } from './settings-ai'
 import type { SubscriptionConnection } from './subscription-client'
 import { aiConnectHint } from './subscription-status'
 import sendEnterOn from './assets/send-enter-on.png'
@@ -59,27 +128,27 @@ import sendEnterOff from './assets/send-enter-off.png'
 import sendStop from './assets/send-stop.png'
 
 /**
- * The home screen's knowledge-base ask panel: chat with the reader's starred
- * corpus without opening a document. First app-side consumer of the shell's
- * kb:* gateway — the loop, streaming and rendering reuse what every editor's
- * AI panel uses (AgentLoop + createIpcTransport + Markdown with a filenav
- * nav), so answers cite the folder and file they came from and clicking a
- * citation opens that file in the app that owns it.
+ * The question panel of the shell, in two places.
  *
- * The conversation lives in memory only; it does not survive a restart (the
- * editor panels persist through project-store — wiring that here is a
- * deliberate later step, not an oversight). An empty corpus gets an
- * onboarding hero instead of a bare hint: the only useful move there is
- * going to Recents and starring files, so the panel says so and offers the
- * jump as a button.
+ * On home it asks the reader's starred files, all or one group, without opening
+ * a document. The conversation lives in memory only; it does not survive a
+ * restart. An empty corpus gets an onboarding hero instead of a bare hint: the
+ * only useful move there is going to Recents and starring files, so the panel
+ * says so and offers the jump as a button.
+ *
+ * In a project's own tab (`project`) it belongs to that project: the chats are
+ * kept in its folder through the shared project chat hook, the head has the
+ * [chat ▾] menu, and a run reads the project folder plus the starred scope
+ * chosen under the head (spec 5.5).
+ *
+ * The loop, streaming and rendering reuse what every editor's AI panel uses
+ * (AgentLoop + createIpcTransport + Markdown with a filenav nav), so answers
+ * cite the folder and file they came from and clicking a citation opens that
+ * file in the app that owns it.
  */
 
-/** one tool a turn used, badge-shaped; the icon follows the call name */
-interface ToolNote {
-  label: string
-  /** 'skill': "<title> skill used"; 'create': a new document was made */
-  kind: 'search' | 'read' | 'skill' | 'create'
-}
+/** the editor id a project's tab records its chats under: older versions of the app know it */
+const HOME_EDITOR: ProjectEditor = 'home'
 
 interface AskMessage {
   role: 'user' | 'assistant'
@@ -99,6 +168,86 @@ interface AskMessage {
   skills?: SkillChipRef[]
   /** skill cards the model proposed in this answer (keys of useSkillProposals) */
   skillProposals?: string[]
+  /** "remembered / changed / removed" lines of a project chat (spec 5.6) */
+  memory?: ProjectMemoryLine[]
+  /** the numbers of the shared content changes the model proposed: a card each */
+  proposals?: string[]
+  /** rules for the instructions the model proposed: a card each */
+  rules?: string[]
+  /** the app wrote this about documents handed over: a quiet line and no answer */
+  line?: AppLine
+  /** tools another editor ran for this message: one summary line, never expanded (spec 5.3.2) */
+  otherTools?: { editor: ProjectEditor; fileRef?: string; count: number }
+  /** read back from a saved chat: its question cards are read-only */
+  restored?: boolean
+  /** the question card calls of a saved answer, drawn as read-only cards */
+  questions?: ToolActivity[]
+}
+
+/** a question card call keeps its input and output up to the store's own cut (question card spec 5.1) */
+const QUESTION_TOOL_FIELD_MAX_CHARS = 16_000
+
+/** a tool call's input as the chat keeps it (undefined when it cannot be written out) */
+function toolInputText(input: unknown): string | undefined {
+  if (input === undefined || input === null) return undefined
+  try {
+    const text = typeof input === 'string' ? input : JSON.stringify(input)
+    return text ? text.slice(0, QUESTION_TOOL_FIELD_MAX_CHARS) : undefined
+  } catch {
+    return undefined
+  }
+}
+
+/**
+ * One tool record of a run as the project chat keeps it: a question card call
+ * also keeps its input and output, so the chat opened again draws its card;
+ * every other tool is kept as `toolRecordOf` says.
+ */
+function askToolRecordOf(call: AgentToolCall, execution: ToolExecution): ToolActivity {
+  const record = toolRecordOf(call, execution)
+  if (!isQuestionToolActivity(call)) return record
+  const input = toolInputText(call.input)
+  return {
+    ...record,
+    ...(input !== undefined ? { input } : {}),
+    ...(execution.output
+      ? { output: execution.output.slice(0, QUESTION_TOOL_FIELD_MAX_CHARS) }
+      : {}),
+  }
+}
+
+/** a person-triggered memory consolidation that went through ("N → M [undo]") */
+interface ConsolidatedMemory {
+  projectId: ProjectId
+  before: number
+  after: number
+  backupName: string
+}
+
+/** The project a panel in a project's own tab belongs to */
+export interface AskedProject {
+  item: ProjectListItem
+  /** "[View]" on a notice: a section of the settings, or the documents without one */
+  onView: (section?: ProjectScreenSection) => void
+  /** the first-connection notice was read; here it stands in the panel, as in the editors */
+  onNoticeAcknowledge: () => void
+  /** proposed values were taken over: these shared items had another one before */
+  onTaken: (shared: string[]) => void
+  /** the documents handed to its AI, and the settings of that */
+  work: Work
+  /** the app's own AI settings; `aiSettings` of the panel has the AI of the project in them */
+  appSettings: AiSettings | null
+  /** the AI the project has for its conversation; null: the app's choice */
+  talkAi: WorkAi | null
+  /** the settings the documents are written with, when the project has another AI for that */
+  writeSettings: AiSettings | null
+  /** something in the middle of the tab waits for an AI to be connected */
+  connectAsked: ProjectAi['connectAsked']
+  onShow: ShowView
+  /** the project has no instructions, and a draft of them can be made */
+  offersDraft: boolean
+  /** the buttons at the end of the head */
+  headActions: ReactNode
 }
 
 export function KbAskPanel({
@@ -108,9 +257,10 @@ export function KbAskPanel({
   aiSettings,
   noticeDue,
   onOpenAiSettings,
+  project = null,
 }: {
   onOpenPath: (path: string) => void
-  onGoToRecents: () => void
+  onGoToRecents?: () => void
   /** the live subscription connection: the connect prompt shows it and acts on it */
   connection: SubscriptionConnection
   /** the AI settings as last read; null until they are */
@@ -119,14 +269,26 @@ export function KbAskPanel({
   noticeDue: boolean
   /** open Settings on its AI section, where a connection is made */
   onOpenAiSettings: () => void
+  /** in a project's own tab: its project; home has none */
+  project?: AskedProject | null
 }): React.JSX.Element {
   const { t, lang } = useI18n()
   const [messages, setMessages] = useState<AskMessage[]>([])
   const [draft, setDraft] = useState('')
+  const inlineQuestions = useAiInlineQuestions()
   const [busy, setBusy] = useState(false)
   const [corpusCount, setCorpusCount] = useState<number | null>(null)
   const corpusRef = useRef<KbFileInfo[]>([])
+  /** the app's settings, as every request reads them */
   const settingsRef = useRef<AiSettings | null>(null)
+  /** the AI the running request goes to; another one picked meanwhile is for the next question */
+  const runPickRef = useRef<WorkAi | null>(null)
+  const runSettings = (): AiSettings | null =>
+    settingsRef.current && settingsWith(settingsRef.current, runPickRef.current)
+  /** the question the run answers, in the person's own words */
+  const runSaidRef = useRef('')
+  /** what the app itself was set to then */
+  const runAppProviderRef = useRef<AiSettings['provider'] | undefined>(undefined)
   const loopRef = useRef<AgentLoop<unknown> | null>(null)
   const scrollRef = useRef<HTMLDivElement>(null)
   /** bumped by Stop: an ask still refreshing the corpus must not start its run */
@@ -136,12 +298,15 @@ export function KbAskPanel({
   /** tokens billed across the panel's session (the composer chip) */
   const [sessionUsage, setSessionUsage] = useState<AiTokenUsageView | undefined>(undefined)
   /** a send was refused for want of a connection: the connect prompt stays until one can run */
-  const [connectAsked, setConnectAsked] = useState(false)
+  const [connectFor, setConnectFor] = useState<'talk' | 'write' | null>(null)
   /** a question sent while the connection was still being checked: it waits for the answer */
   const heldRef = useRef<string | null>(null)
+  /** this window's MCP servers (user MCP spec 7.5); the chips name the ones not usable now */
+  const mcpWindow = useMcpWindow()
   /** the skills called with `/` or `$` in the composer, and the text a question gets for them */
   const skills = useComposerSkills({
     lang,
+    usableMcpServers: mcpWindow.state?.usableServers(),
     // a chip whose skill has a template opens its copy in a new tab (spec 9.7)
     onTemplateSkill: (request) => skillTemplatesRef.current.onTemplateSkill(request),
   })
@@ -180,16 +345,135 @@ export function KbAskPanel({
   const runScopeRef = useRef<string | undefined>(undefined)
   /** that scope while main still holds it open */
   const openScopeRef = useRef<string | undefined>(undefined)
+  const aiSettingsRef = useRef(aiSettings)
+  aiSettingsRef.current = aiSettings
+  /** the chat transport, for the person-triggered memory consolidation */
+  const transportRef = useRef<AgentTransport | null>(null)
+  /** a run's question and answer are the last two messages and the answer is on its way */
+  const runActiveRef = useRef(false)
+  /** the answer text and tool records of the run in flight, for the project chat */
+  const runTextRef = useRef('')
+  const runToolsRef = useRef<ToolActivity[]>([])
+  const projectRef = useRef(project)
+  projectRef.current = project
+  const projectId: ProjectId | null = project?.item.id ?? null
+  /** what the last send of the project brought up (changed, long, cut, sync folder) */
+  const [projectNotices, setProjectNotices] = useState<ProjectNotice[]>([])
+  /** a write into the project failed outside the chat records (consolidation, a send's context) */
+  const [unwritableNotice, setUnwritableNotice] = useState(false)
+  const [consolidated, setConsolidated] = useState<ConsolidatedMemory | null>(null)
+  const [consolidating, setConsolidating] = useState(false)
+  const [actFailed, setActFailed] = useState(false)
+  const toolLabels = (): AskToolLabels => ({
+    search: t('askToolSearch'),
+    read: t('askToolRead'),
+    create: t('askToolCreate'),
+  })
+
+  const askMessageOf = (entry: ProjectChatEntry): AskMessage => {
+    const line = appLineOf(entry)
+    return line ? { role: 'assistant', text: '', toolNotes: [], line } : saidMessageOf(entry)
+  }
+  const saidMessageOf = (entry: ProjectChatEntry): AskMessage => ({
+    role: entry.role,
+    text: entry.text,
+    toolNotes:
+      entry.role === 'assistant'
+        ? storedToolNotes(
+            entry.tools?.filter((tool) => !isQuestionToolActivity(tool)),
+            toolLabels(),
+          )
+        : [],
+    restored: true,
+    ...(entry.role === 'assistant' && entry.tools?.some(isQuestionToolActivity)
+      ? { questions: entry.tools.filter(isQuestionToolActivity) }
+      : {}),
+    ...(entry.skills && entry.skills.length > 0 ? { skills: entry.skills } : {}),
+    ...(entry.memory.length > 0 ? { memory: entry.memory } : {}),
+    proposals: storedProposals(entry.tools),
+    rules: storedRules(entry.tools),
+    ...(entry.otherEditorTools ? { otherTools: entry.otherEditorTools } : {}),
+  })
+
+  /** what was read before is in no request from here on: main may forget it was from Drive */
+  const beginConversation = (): void => {
+    if (typeof window.aiOffice?.kbNewConversation !== 'function') return
+    void window.aiOffice.kbNewConversation().catch(() => undefined)
+  }
+
+  /** a run in flight belongs to the chat on screen: leaving that chat stops it */
+  const abandonRun = (): void => {
+    if (!busy && !runActiveRef.current) return
+    runActiveRef.current = false
+    askSeqRef.current++
+    loopRef.current?.cancel()
+    endRunScope()
+    void projectChatRef.current.finishSend()
+    setBusy(false)
+  }
+
+  /** the project chat hook opened a chat of the project (home never has one) */
+  const showOpenedChat = (opened: ProjectChatOpened): void => {
+    if (opened.kind === 'document') return
+    const loop = loopRef.current
+    setProjectNotices([])
+    setUnwritableNotice(false)
+    setConsolidated(null)
+    setActFailed(false)
+    abandonRun()
+    // question cards belong to their chat: an open one answers skip, the shown chat's go
+    inlineQuestions.resetConversation()
+    setNewLine(null)
+    setMessages(opened.entries.map(askMessageOf))
+    loop?.reset()
+    // another chat shows: no MCP choices of the one before (user MCP spec 7.6)
+    windowMcpState()?.newConversation()
+    loop?.restore(opened.model)
+    if (opened.kind === 'project' && opened.isNew) beginConversation()
+  }
+
+  /** the newest line of the app that came while the chat was open, for a screen reader */
+  const [newLine, setNewLine] = useState<AppLine | null>(null)
+  /** another window, or the app, recorded a message in the open chat: shown now */
+  const showRemoteMessage = (entry: ProjectChatEntry): void => {
+    const message = askMessageOf(entry)
+    setMessages((prev) => withRemote(prev, message, runActiveRef.current))
+    if (message.line) setNewLine(message.line)
+  }
+
+  const projectChat = useProjectChat({
+    editor: HOME_EDITOR,
+    loop: () => loopRef.current,
+    onOpen: showOpenedChat,
+    onRemoteMessage: showRemoteMessage,
+  })
+  const projectChatRef = useRef(projectChat)
+  projectChatRef.current = projectChat
+  /** until the project's chat is open a question would go out without it: it waits */
+  const chatReady = project === null || projectChat.ready
   /** the provider a question would run on right now (null until the settings are read) */
   const providerChoice = aiSettings ? selectAiProvider(aiSettings, connection.statuses) : null
   const aiConnected = providerChoice?.connected === true
-  const connectPromptOpen = connectAsked && providerChoice !== null && !providerChoice.connected
+  // documents may be written with another AI, and then that one is offered for connecting
+  const writeChoice = project?.writeSettings
+    ? selectAiProvider(project.writeSettings, connection.statuses)
+    : providerChoice
+  const promptChoice = connectFor === 'write' ? writeChoice : connectFor && providerChoice
+  const connectPromptOpen = !!promptChoice && !promptChoice.connected
   // why the selected AI cannot run right now; null when it can
   const connectHint = aiConnectHint(aiSettings, connection.statuses)
   // once a provider can run again the connect prompt has done its job
   useEffect(() => {
-    if (aiConnected) setConnectAsked(false)
+    if (aiConnected) setConnectFor((asked) => (asked === 'talk' ? null : asked))
   }, [aiConnected])
+  const writeConnected = writeChoice?.connected === true
+  useEffect(() => {
+    if (writeConnected) setConnectFor((asked) => (asked === 'write' ? null : asked))
+  }, [writeConnected])
+  const asked = project?.connectAsked
+  useEffect(() => {
+    if (asked && asked.count > 0) setConnectFor(asked.ai)
+  }, [asked])
 
   const refreshSettings = (): void => {
     void window.aiOffice
@@ -227,6 +511,8 @@ export function KbAskPanel({
   }
 
   useEffect(() => {
+    // home's conversation lives as long as this panel
+    if (!projectRef.current) beginConversation()
     refreshGroups()
     // one corpus snapshot per mount; sends refresh it again (see ask()).
     // A bridge without the kb channel (defensive: the shell always exposes
@@ -246,26 +532,32 @@ export function KbAskPanel({
     const docSkill = createDocumentSkill({
       create: (request) => window.aiOffice.kbCreateDocument(request),
     })
+    const transport = createIpcTransport<AiSettings>({
+      onStream: (listener) => window.aiOffice.onAiStream(listener),
+      start: (request) => window.aiOffice.aiStream(request),
+      cancel: (requestId) => void window.aiOffice.aiStreamCancel(requestId),
+      getSettings: () => runSettings() as AiSettings,
+      unknownErrorText: () => t('askUnknownError'),
+      // the subscription causes are worded once for every AI surface of the suite
+      errorText: (cause) => aiRunErrorText(langRef.current, cause),
+      // a local model's window: the transport warns at 80% and asks once per run
+      contextLimit: (settings) => localContextLimit(settings),
+      confirmContext: (warning) => window.confirm(aiContextConfirmText(langRef.current, warning)),
+      onStreamError: (error) => {
+        streamErrorRef.current = askBlockedRunOf(error)
+      },
+    })
+    transportRef.current = transport
     loopRef.current = new AgentLoop({
-      transport: createIpcTransport<AiSettings>({
-        onStream: (listener) => window.aiOffice.onAiStream(listener),
-        start: (request) => window.aiOffice.aiStream(request),
-        cancel: (requestId) => void window.aiOffice.aiStreamCancel(requestId),
-        getSettings: () => settingsRef.current as AiSettings,
-        unknownErrorText: () => t('askUnknownError'),
-        // the subscription causes are worded once for every AI surface of the suite
-        errorText: (cause) => aiRunErrorText(langRef.current, cause),
-        // a local model's window: the transport warns at 80% and asks once per run
-        contextLimit: (settings) => localContextLimit(settings),
-        confirmContext: (warning) => window.confirm(aiContextConfirmText(langRef.current, warning)),
-        onStreamError: (error) => {
-          streamErrorRef.current = askBlockedRunOf(error)
-        },
-      }),
+      transport,
       // a local model that reported no tool support answers in text only
-      toolsAllowed: () =>
-        settingsRef.current ? localModelCapabilities(settingsRef.current).tools !== false : true,
-      skill: composeSkills('kb+skills', '', [
+      toolsAllowed: () => {
+        const settings = runSettings()
+        return settings ? localModelCapabilities(settings).tools !== false : true
+      },
+      // the outbound guards and the person's MCP servers as in the editors, without Drive
+      // (user MCP spec 7.2)
+      skill: composeWithGuards('kb+skills', '', () => loopRef.current?.messages ?? [], [
         createKnowledgeBaseSkill({
           listFiles: () => corpusRef.current,
           // a narrowed run's calls carry its scope; main keeps them to the group
@@ -280,6 +572,8 @@ export function KbAskPanel({
           messages: () => loopRef.current?.messages ?? [],
           // a template skill the model used offers its new document (spec 5.7)
           onUsed: (skill) => skillTemplatesRef.current.onUsed(skill),
+          // use_skill names the MCP servers it expects that are not usable now (spec 8)
+          mcpServerUsable: (name) => windowMcpUsableServers().has(name),
           onProposal: (proposal) => {
             skillCardsRef.current.add(proposal)
             patchLast((last) => ({
@@ -287,25 +581,53 @@ export function KbAskPanel({
             }))
           },
         }),
-        docSkill,
+        // the chosen project folder (spec 5.4, 5.5): adds nothing unless the send's
+        // prepareSend found a project; the run's knowledge scope covers the folder too
+        ...panelProjectSkill({
+          run: projectChatRef.current.run,
+          lang: () => langRef.current,
+          onMemoryEdit: (line) => patchLast((last) => ({ memory: [...(last.memory ?? []), line] })),
+          // the cards belong to a project's own tab
+          ...(projectRef.current && window.projectBundleApi
+            ? {
+                proposals: {
+                  propose: (args) => window.projectBundleApi!.propose(args),
+                  onProposed: (id) =>
+                    patchLast((last) => ({ proposals: [...(last.proposals ?? []), id] })),
+                },
+                ...workToolsOf({
+                  chat: () => projectChatRef.current.chat,
+                  said: () => runSaidRef.current,
+                  onProposal: (id) =>
+                    patchLast((last) => ({ proposals: [...(last.proposals ?? []), id] })),
+                  onRule: (id) => patchLast((last) => ({ rules: [...(last.rules ?? []), id] })),
+                }),
+              }
+            : {}),
+        }),
+        // a project hands its documents over instead (project_make_documents)
+        ...(projectRef.current ? [] : [docSkill]),
+        inlineQuestions.askQuestionsSkill,
       ]),
       events: {
-        onText: (text) => patchLast({ text }),
+        onText: (text) => {
+          runTextRef.current = text
+          patchLast({ text })
+        },
         onToolStart: (call) => {
-          // the skill tools show their own line once they ran
-          if (USER_SKILL_TOOL_NAMES.has(call.name)) return
+          // the skill and project tools show their own line once they ran
+          if (USER_SKILL_TOOL_NAMES.has(call.name) || isProjectTool(call.name)) return
           patchLast((last) => ({
-            toolNotes: [
-              ...last.toolNotes,
-              call.name === 'search_knowledge_base'
-                ? { label: t('askToolSearch'), kind: 'search' as const }
-                : call.name === CREATE_DOCUMENT_TOOL
-                  ? { label: t('askToolCreate'), kind: 'create' as const }
-                  : { label: t('askToolRead'), kind: 'read' as const },
-            ],
+            toolNotes: [...last.toolNotes, startedToolNote(call.name, toolLabels())],
           }))
         },
         onToolExecuted: ({ call, execution }) => {
+          if (runActiveRef.current) runToolsRef.current.push(askToolRecordOf(call, execution))
+          if (isProjectTool(call.name)) {
+            const note = projectToolNote(call.name, execution.summary, execution.isError)
+            if (note) patchLast((last) => ({ toolNotes: [...last.toolNotes, note] }))
+            return
+          }
           if (call.name !== USE_SKILL_TOOL || execution.isError) return
           patchLast((last) => ({
             toolNotes: [...last.toolNotes, { label: execution.summary, kind: 'skill' as const }],
@@ -313,6 +635,20 @@ export function KbAskPanel({
         },
         onDone: () => {
           endRunScope()
+          // the answer joins the project chat (a stopped run keeps what came so far)
+          if (runActiveRef.current) {
+            runActiveRef.current = false
+            const text = runTextRef.current
+            const tools = runToolsRef.current
+            if (text || tools.length > 0) {
+              projectChatRef.current.persist({
+                role: 'assistant',
+                text,
+                ...(tools.length > 0 ? { tools } : {}),
+              })
+            }
+          }
+          void projectChatRef.current.finishSend()
           finishLast()
         },
         onUsage: (usage) => {
@@ -322,6 +658,9 @@ export function KbAskPanel({
         },
         onError: (error) => {
           endRunScope()
+          // a failed run records no answer; the question stays unanswered in the chat
+          runActiveRef.current = false
+          void projectChatRef.current.finishSend()
           const blocked = streamErrorRef.current
           streamErrorRef.current = null
           if (blocked) {
@@ -330,7 +669,7 @@ export function KbAskPanel({
             if (blocked.provider && isSubscriptionProvider(blocked.provider)) {
               connectionRef.current.recheck(blocked.provider)
             }
-            setConnectAsked(true)
+            setConnectFor('talk')
           }
           patchLast((last) => ({
             // a blocked run keeps what was answered so far; the notice under it says why it stopped
@@ -345,46 +684,53 @@ export function KbAskPanel({
       },
     })
     return () => {
+      // a question still being prepared must not start without its panel
+      // eslint-disable-next-line react-hooks/exhaustive-deps -- a counter: its latest value is meant
+      askSeqRef.current++
       loopRef.current?.cancel()
       endRunScope()
+      if (!projectRef.current) beginConversation()
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps -- mount-only; the loop reads live refs
   }, [])
 
   useEffect(() => {
     scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight })
-  }, [messages, connectPromptOpen])
+  }, [messages, connectPromptOpen, noticeDue])
 
   const patchLast = (
     patch: Partial<AskMessage> | ((last: AskMessage) => Partial<AskMessage>),
   ): void => {
     setMessages((prev) => {
-      if (prev.length === 0 || prev[prev.length - 1]!.role !== 'assistant') return prev
-      const last = prev[prev.length - 1]!
+      const at = lastSaid(prev)
+      const last = prev[at]
+      if (last?.role !== 'assistant') return prev
       const delta = typeof patch === 'function' ? patch(last) : patch
-      return [...prev.slice(0, -1), { ...last, ...delta }]
+      return prev.map((message, i) => (i === at ? { ...last, ...delta } : message))
     })
   }
 
   const finishLast = (): void => {
     setMessages((prev) => {
-      if (prev.length === 0) return prev
-      const last = prev[prev.length - 1]!
-      return [...prev.slice(0, -1), { ...last, streaming: false }]
+      const at = lastSaid(prev)
+      return prev.map((message, i) => (i === at ? { ...message, streaming: false } : message))
     })
     setBusy(false)
   }
 
-  /** `again`: a question asked before, sent once more; `known`: settings just written, ahead of the props;
+  /** `again`: a question asked before, sent once more; `known`: the AI just chosen for it, ahead of
+      the props (the settings with it, and the project's own pick among them);
       `skillUse`: the chosen skills (their text goes to the model, their chips onto the question) */
   const ask = async (
     again?: string,
-    known?: AiSettings,
+    known?: { settings: AiSettings; talkAi: WorkAi | null },
     skillUse: SkillUse = NO_SKILL_USE,
   ): Promise<void> => {
     const instruction = (again ?? draft).trim()
     if (!instruction || busy) return
-    const gate = askSendGate(known ?? aiSettings, connection.statuses, noticeDue)
+    const gate = chatReady
+      ? askSendGate(known?.settings ?? aiSettings, connection.statuses, noticeDue)
+      : 'checking'
     heldRef.current = gate === 'checking' ? instruction : null
     heldSkillUseRef.current = gate === 'checking' ? skillUse : NO_SKILL_USE
     if (gate !== 'run') {
@@ -393,10 +739,15 @@ export function KbAskPanel({
       // (the first-connection notice). Asked while the connection was still being
       // checked, it is held and starts by itself when the check says it can run.
       if (again !== undefined) setDraft(instruction)
-      if (gate === 'connect') setConnectAsked(true)
+      if (gate === 'connect') setConnectFor('talk')
       return
     }
     streamErrorRef.current = null
+    runPickRef.current = known ? known.talkAi : (project?.talkAi ?? null)
+    runSaidRef.current = instruction
+    runAppProviderRef.current = project?.appSettings?.provider
+    // a new question closes a card still waiting and allows one card in this run
+    inlineQuestions.supersedeOpen()
     // a held question was left in the composer while it waited: it is sent now
     if (again === undefined || draft.trim() === instruction) setDraft('')
     skills.consume(skillUse)
@@ -412,25 +763,34 @@ export function KbAskPanel({
     refreshSettings()
     const seq = ++askSeqRef.current
     runUsageRef.current = undefined
+    /** nothing is sent: the question shows with why */
+    const stopWith = (text: string, isError = true): void => {
+      setMessages((prev) => [
+        ...prev,
+        asked,
+        { role: 'assistant', text, toolNotes: [], ...(isError ? { isError: true } : {}) },
+      ])
+      setBusy(false)
+    }
     // a narrowed ask: main mints this run's scope for the chosen group and keeps
     // every call of the run inside it. A group that has no files any more runs
-    // nothing; it never widens to every starred file.
+    // nothing; it never widens to every starred file. In a project's tab the
+    // scope also covers its folder (spec 5.5): the group choice still applies
+    // to the starred part.
     const group = scopeGroup
+    const runProject = projectId
     refreshGroups()
     let scope: string | undefined
-    if (group !== null) {
-      try {
-        scope = await window.aiOffice.kbOpenScope(group)
-      } catch {
-        if (askSeqRef.current !== seq) return
-        setMessages((prev) => [
-          ...prev,
-          asked,
-          { role: 'assistant', text: t('askScopeGone'), toolNotes: [], isError: true },
-        ])
-        setBusy(false)
-        return
-      }
+    try {
+      scope = await openAskScope(window.aiOffice, group, runProject)
+    } catch (error) {
+      if (askSeqRef.current !== seq) return
+      stopWith(
+        askScopeFailure(error, runProject) === 'group-gone'
+          ? t('askScopeGone')
+          : projectTabText(langRef.current, 'ai', 'folderGone'),
+      )
+      return
     }
     runScopeRef.current = scope
     openScopeRef.current = scope
@@ -439,47 +799,75 @@ export function KbAskPanel({
       return
     }
     // freshly starred files are answerable this very turn
+    let listed = true
     try {
       const files =
         scope === undefined ? await window.aiOffice.kbList() : await window.aiOffice.kbList(scope)
       corpusRef.current = files
-      if (scope === undefined) setCorpusCount(files.length)
+      if (group === null) setCorpusCount(files.length)
       else setScopeCount(files.length)
     } catch {
       // keep the mount snapshot; a narrowed run never falls back to the full list
+      listed = false
       if (scope !== undefined) corpusRef.current = []
     }
     if (askSeqRef.current !== seq) {
       endRunScope()
       return
     }
-    if (corpusRef.current.length === 0) {
+    // with a project the folder is there to read even when nothing is starred
+    if (corpusRef.current.length === 0 && (runProject === null || !listed)) {
       endRunScope()
-      setMessages((prev) => [
-        ...prev,
-        asked,
-        scope === undefined
-          ? { role: 'assistant', text: t('askEmptyCorpus'), toolNotes: [] }
-          : { role: 'assistant', text: t('askScopeGone'), toolNotes: [], isError: true },
-      ])
-      setBusy(false)
+      if (runProject !== null) stopWith(t('askUnknownError'))
+      else if (scope === undefined) stopWith(t('askEmptyCorpus'), false)
+      else stopWith(t('askScopeGone'))
       return
     }
+    // the project's context for this request, read now and fixed for the run
+    const prepared = await projectChatRef.current.prepareSend()
+    // whoever stopped it ended the run and its scope; doing it here could end the next one's
+    if (askSeqRef.current !== seq) return
+    // in a project's tab "none" means that the project is not there any more
+    if (prepared.status !== 'ok' && (prepared.status !== 'none' || runProject !== null)) {
+      endRunScope()
+      void projectChatRef.current.finishSend()
+      stopWith(
+        prepared.status === 'failed'
+          ? t('askUnknownError')
+          : projectTabText(langRef.current, 'ai', 'folderGone'),
+      )
+      return
+    }
+    const notices = prepared.status === 'ok' ? prepared.notices : []
+    setProjectNotices(notices.filter((notice) => notice.kind !== 'unwritable'))
+    if (notices.some((notice) => notice.kind === 'unwritable')) setUnwritableNotice(true)
+    setActFailed(false)
+    runTextRef.current = ''
+    runToolsRef.current = []
+    runActiveRef.current = true
     setMessages((prev) => [
       ...prev,
       asked,
       { role: 'assistant', text: '', toolNotes: [], streaming: true },
     ])
+    // with a project the question joins its chat; without one it stays in memory as before
+    projectChatRef.current.persist({
+      role: 'user',
+      text: instruction,
+      ...(skillUse.chips.length > 0 ? { skills: skillUse.chips } : {}),
+    })
     try {
       // the skill text rides with this question only; the question shows the chips
       await loopRef.current!.run(instruction + skillUse.text)
     } catch {
+      runActiveRef.current = false
+      void projectChatRef.current.finishSend()
       finishLast()
     }
   }
 
   // The gate moved: start the question that waited in front of the status check, or drop it.
-  const gateNow = askSendGate(aiSettings, connection.statuses, noticeDue)
+  const gateNow = chatReady ? askSendGate(aiSettings, connection.statuses, noticeDue) : 'checking'
   useEffect(() => {
     const held = heldRef.current
     if (held === null) return
@@ -488,18 +876,30 @@ export function KbAskPanel({
     heldRef.current = null
     if (step === 'start') void ask(held, undefined, heldSkillUseRef.current)
     // the check answered "not connected": the prompt takes over
-    else if (gateNow === 'connect') setConnectAsked(true)
+    else if (gateNow === 'connect') setConnectFor('talk')
     // eslint-disable-next-line react-hooks/exhaustive-deps -- only a move of the gate matters
   }, [gateNow])
 
-  /** "Continue with <provider>" on a blocked run: select that provider and ask the question again */
-  const continueWith = (provider: AiSubscriptionProviderId): void => {
+  /** "Continue with <provider>" on a blocked run: select that provider and ask the question again.
+      In a project with an AI of its own that pick changes, and the app's choice stays */
+  const continueWith = (provider: AiProviderId): void => {
     if (busy || loopRef.current?.busy) return
     const question = [...messages].reverse().find((m) => m.role === 'user')
+    const goOn = (app: AiSettings, talkAi: WorkAi | null): void => {
+      settingsRef.current = app
+      const known = { settings: settingsWith(app, talkAi), talkAi }
+      if (question) void ask(question.text, known, lastSkillUseRef.current)
+    }
+    if (project?.talkAi) {
+      setActFailed(false)
+      void continueProjectWith(provider, project.work, runAppProviderRef.current).then((next) => {
+        if (next) goOn(next.app, next.talkAi)
+        else setActFailed(true)
+      })
+      return
+    }
     void changeAiSettings((current) => withContinuedProvider(current, provider)).then((next) => {
-      if (!next) return
-      settingsRef.current = next
-      if (question) void ask(question.text, next, lastSkillUseRef.current)
+      if (next) goOn(next, null)
     })
   }
 
@@ -525,13 +925,148 @@ export function KbAskPanel({
     }
   }
 
+  // ---- the project's memory (spec 5.6) ----
+
+  /** "[remove]" on a memory line: the entry leaves memory.md and the line says so */
+  const forgetMemory = (
+    index: number,
+    line: ProjectMemoryLine,
+  ): Promise<ProjectMemoryRemoveOutcome> =>
+    projectChat
+      .forgetMemory(line)
+      .then((result) => {
+        const outcome = memoryRemoveOutcome(result)
+        // an entry already gone before the click is as good as removed
+        if (outcome === 'failed') return outcome
+        setMessages((prev) =>
+          prev.map((m, i) =>
+            i === index
+              ? {
+                  ...m,
+                  memory: (m.memory ?? []).map((l) =>
+                    l === line
+                      ? {
+                          kind: 'removed',
+                          text: line.text,
+                          change: { op: 'remove', text: line.text },
+                        }
+                      : l,
+                  ),
+                }
+              : m,
+          ),
+        )
+        return outcome
+      })
+      .catch((): ProjectMemoryRemoveOutcome => 'failed')
+
+  /** "[Tidy up]": one request on the chat's connection, only when the person presses it */
+  const consolidate = (): void => {
+    const id = projectId
+    const transport = transportRef.current
+    // the first-connection notice comes before any request
+    if (!id || !transport || consolidating || busy || noticeDue) return
+    runPickRef.current = project?.talkAi ?? null
+    setConsolidating(true)
+    setActFailed(false)
+    void consolidateProjectMemory({
+      projectId: id,
+      transport,
+      gate: () => aiSendGate(aiSettingsRef.current, connectionRef.current.statuses),
+    })
+      .then((result) => {
+        if (result.status === 'ok') {
+          setConsolidated({
+            projectId: id,
+            before: result.before,
+            after: result.after,
+            backupName: result.backupName,
+          })
+          setProjectNotices((prev) => prev.filter((notice) => notice.kind !== 'memory-long'))
+        } else if (result.status === 'not-ready') {
+          if (result.gate.kind === 'connect') setConnectFor('talk')
+        } else if (result.status === 'unwritable') {
+          setUnwritableNotice(true)
+        } else if (result.status === 'failed') {
+          setActFailed(true)
+        }
+      })
+      .catch(() => setActFailed(true))
+      .finally(() => setConsolidating(false))
+  }
+
+  const undoConsolidation = (done: ConsolidatedMemory): void => {
+    const bridge = window.projectFolderApi
+    if (!bridge) return
+    void undoProjectMemoryConsolidation(bridge, done.projectId, done.backupName)
+      .then((result) => {
+        if (result.status === 'ok') setConsolidated(null)
+        else if (result.status === 'unwritable') setUnwritableNotice(true)
+      })
+      .catch(() => undefined)
+  }
+
+  const chat = projectChat.chat
+  const showUnwritable = projectId !== null && (projectChat.unwritable || unwritableNotice)
+  const projectName = project?.item.name ?? ''
+  const askPlaceholder =
+    project === null
+      ? t('askPlaceholder')
+      : kbAskProjectText(
+          lang,
+          (corpusCount ?? 0) > 0 ? 'askProjectStarsPlaceholder' : 'askProjectPlaceholder',
+          { name: projectName },
+        )
+
   const fileNav = createFileNav((path) => onOpenPath(path))
+  /** lines of the app may stand after it */
+  const lastAnswer = lastSaid(messages)
+  const ownAi = (use: 'talk' | 'write'): ReactNode => {
+    if (!project?.appSettings) return null
+    const { talkAi, work, appSettings, onShow } = project
+    const writeAi = use === 'write' ? work.snapshot?.settings.writeAi : null
+    const picked = writeAi ?? talkAi
+    return (
+      picked && (
+        <OwnAiLine
+          settings={appSettings}
+          statuses={connection.statuses}
+          picked={picked}
+          use={writeAi ? 'write' : 'talk'}
+          onShow={onShow}
+        />
+      )
+    )
+  }
 
   return (
     <div className="kb-ask">
-      {corpusCount !== null && corpusCount > 0 && (
+      {project && (
+        <AiPanelHeader
+          lang={lang}
+          chatMenu={
+            chat && (
+              <ProjectChatMenu
+                lang={lang}
+                chats={projectChat.chats}
+                currentChatId={chat.kind === 'project' && !chat.isNew ? chat.chatId : null}
+                currentTitle={chat.kind === 'project' && chat.title ? chat.title : undefined}
+                disabled={busy}
+                onOpen={() => void projectChat.refreshChats()}
+                onSelect={(id) => void projectChat.openChat(id)}
+                onNewChat={() => void projectChat.newChat()}
+                onRename={(id, title) => void projectChat.renameChat(id, title)}
+                onDelete={(id) => void projectChat.deleteChat(id)}
+              />
+            )
+          }
+          actions={project.headActions}
+        />
+      )}
+      {/* beside a project the starred files are an extra: with none there is nothing to choose */}
+      {((corpusCount ?? 0) > 0 || (project && scopeGroup !== null)) && (
         <div className="kb-ask-headbar">
-          <b>{t('askTitle')}</b>
+          {!project && <b>{t('askTitle')}</b>}
           <span>
             {scopeGroup === null
               ? t('askCorpusCount', { n: String(corpusCount) })
@@ -556,7 +1091,7 @@ export function KbAskPanel({
         </div>
       )}
       <div className="kb-ask-thread" ref={scrollRef}>
-        {messages.length === 0 && corpusCount === 0 && (
+        {messages.length === 0 && corpusCount === 0 && projectId === null && (
           <div className="kb-ask-hero">
             <div className="kb-ask-hero-icon" aria-hidden="true">
               <IconBookOpen />
@@ -586,17 +1121,33 @@ export function KbAskPanel({
                 </div>
               </div>
             </div>
-            <button className="kb-ask-cta" type="button" onClick={onGoToRecents}>
-              <IconStar />
-              {t('askCtaRecents')}
-            </button>
+            {onGoToRecents && (
+              <button className="kb-ask-cta" type="button" onClick={onGoToRecents}>
+                <IconStar />
+                {t('askCtaRecents')}
+              </button>
+            )}
           </div>
         )}
-        {messages.length === 0 && corpusCount !== null && corpusCount > 0 && (
+        {messages.length === 0 && projectId !== null && (
+          <p className="kb-ask-hint">
+            {kbAskProjectText(lang, 'askProjectIntro', { name: projectName })}
+          </p>
+        )}
+        {messages.length === 0 && project?.offersDraft && <DraftOffer onShow={project.onShow} />}
+        {messages.length === 0 && projectId === null && corpusCount !== null && corpusCount > 0 && (
           <p className="kb-ask-hint">{t('askIntro')}</p>
         )}
         {messages.map((m, i) => (
           <div key={i} className={`kb-ask-msg kb-ask-${m.role}${m.isError ? ' kb-ask-error' : ''}`}>
+            {m.line && project && (
+              <WorkLine
+                projectId={project.item.id}
+                line={m.line}
+                work={project.work.snapshot}
+                onShow={project.onShow}
+              />
+            )}
             {m.role === 'user' && (
               <SentSkillChips lang={lang} chips={m.skills} isAvailable={skills.isAvailable} />
             )}
@@ -612,26 +1163,95 @@ export function KbAskPanel({
                       <IconFilePlus />
                     ) : null}
                     {note.label}
-                    {m.streaming && j === m.toolNotes.length - 1 ? '…' : ''}
+                    {m.streaming && note.kind !== 'refused' && j === m.toolNotes.length - 1
+                      ? '…'
+                      : ''}
                   </span>
                 ))}
               </div>
             )}
+            {m.questions?.map((tool, j) => (
+              <AiQuestionReceipt key={`q-${j}`} lang={lang} activity={tool} />
+            ))}
+            {m.otherTools && (
+              <ProjectToolSummaryLine
+                lang={lang}
+                editor={m.otherTools.editor}
+                documentName={m.otherTools.fileRef?.split(/[\\/]/).pop()}
+                count={m.otherTools.count}
+              />
+            )}
+            {m.memory?.map((line, j) => (
+              <ProjectMemoryEventLine
+                key={j}
+                lang={lang}
+                change={line.change}
+                gone={memoryLineGone(line, projectChat.memoryEntries)}
+                onRemove={line.kind === 'added' ? () => forgetMemory(i, line) : undefined}
+              />
+            ))}
             {m.skillProposals?.map((key) => skillCards.render(key))}
-            {m.text ? (
-              m.role === 'assistant' ? (
-                <Markdown text={m.text} navs={[fileNav]} />
+            {project &&
+              m.proposals?.map((id) => (
+                <SharedProposalCard
+                  key={id}
+                  projectId={project.item.id}
+                  id={id}
+                  onTaken={project.onTaken}
+                />
+              ))}
+            {project &&
+              m.rules?.map((id) => <ProposedRule key={id} projectId={project.item.id} id={id} />)}
+            {m.text &&
+              (m.role === 'assistant' ? (
+                <AiAssistantBody
+                  lang={lang}
+                  text={m.text}
+                  navs={[fileNav]}
+                  streaming={m.streaming}
+                  restored={m.restored}
+                  questionStatus={inlineQuestions.textCardStates[`m-${i}`]?.status}
+                  questionAnswer={inlineQuestions.textCardStates[`m-${i}`]?.answer}
+                  onQuestionSubmit={(view, answer) => {
+                    inlineQuestions.markTextCard(`m-${i}`, 'submitted', answer)
+                    void ask(inlineQuestions.formatFollowUp(lang, view, answer))
+                  }}
+                  onQuestionSkip={(view) => {
+                    inlineQuestions.markTextCard(`m-${i}`, 'skipped')
+                    void ask(inlineQuestions.formatFollowUp(lang, view, { kind: 'skip' }))
+                  }}
+                />
               ) : (
                 m.text
-              )
-            ) : m.streaming ? (
-              <AiTypingIndicator label={t('askHintBusy')} />
-            ) : null}
+              ))}
+            {m.role === 'assistant' && i === lastAnswer && !m.streaming && (
+              <AiNextSteps
+                lang={lang}
+                context={{
+                  aiVisible: true,
+                  streaming: false,
+                  completedNormally: !m.isError && !m.blocked,
+                  editorKind: 'home',
+                  editedDocument: false,
+                  qualityIssueCount: 0,
+                  usedSkillName: m.skills?.[0]?.title,
+                  canGenerateOtherDoc: false,
+                  hasSavedPath: false,
+                }}
+              />
+            )}
             {m.role === 'assistant' && m.usage && (
               <div className="ai-message-usage">
                 <AiUsageChip usage={m.usage} lang={lang} />
               </div>
             )}
+            <AiReplyProgress
+              lang={lang}
+              reply={m}
+              thinking={t('askHintBusy')}
+              working={t('askHintBusy')}
+              paused={inlineQuestions.waitingForPerson}
+            />
             {m.role === 'assistant' && m.text && !m.streaming && !m.isError && (
               <div className="kb-ask-actions">
                 {m.saved && typeof m.saved === 'object' && 'path' in m.saved ? (
@@ -677,21 +1297,35 @@ export function KbAskPanel({
                 kind={m.blocked.kind}
                 provider={m.blocked.provider}
                 resetsAt={m.blocked.resetsAt}
+                freeCode={m.blocked.freeCode}
                 message={m.blockedReason}
                 settings={aiSettings ?? {}}
                 // only the run that just stopped can be continued on another connection
-                statuses={i === messages.length - 1 && !busy ? connection.statuses : {}}
+                statuses={i === lastAnswer && !busy ? connection.statuses : {}}
                 lang={lang}
                 onContinueWith={continueWith}
               />
             )}
           </div>
         ))}
+        {inlineQuestions.activeToolCard && (
+          <AiQuestionCard
+            key={inlineQuestions.activeToolCard.id}
+            lang={lang}
+            view={inlineQuestions.activeToolCard.view}
+            status={inlineQuestions.activeToolCard.status}
+            answer={inlineQuestions.activeToolCard.answer}
+            onSubmit={inlineQuestions.submitToolCard}
+            onSkip={inlineQuestions.skipToolCard}
+          />
+        )}
         {skillTemplates.notes}
-        {connectPromptOpen && (
+        {/* an MCP tool waiting for the person's yes (user MCP spec 7.4) */}
+        <McpPermissionCard lang={lang} />
+        {promptChoice && !promptChoice.connected && (
           <>
             <AiConnectPrompt
-              choice={providerChoice}
+              choice={promptChoice}
               statuses={connection.statuses}
               lang={lang}
               disabled={connection.busy}
@@ -705,6 +1339,7 @@ export function KbAskPanel({
               onOpenInstallHelp={connection.openInstallHelp}
               onOpenConnectHelp={connection.openConnectHelp}
             />
+            {ownAi(connectFor ?? 'talk')}
             {AI_SUBSCRIPTION_PROVIDERS.map(
               (provider) =>
                 connection.failed[provider] && (
@@ -724,14 +1359,45 @@ export function KbAskPanel({
             )}
           </>
         )}
+        {project && noticeDue && (
+          <AiFirstConnectionNotice
+            lang={lang}
+            codexKeepsHistory={CODEX_MAY_KEEP_HISTORY}
+            onAcknowledge={project.onNoticeAcknowledge}
+          />
+        )}
       </div>
-      {messages.length > 0 && (
+      {/* with a project the chat is kept in its folder; the unwritable line says when it is not */}
+      {messages.length > 0 && projectId === null && (
         <p className="kb-ask-nosave">
           <IconInfo />
           {t('askNoSave')}
         </p>
       )}
-      {connectHint && !connectPromptOpen && (
+      {projectId !== null && (
+        <ProjectNoticeList
+          lang={lang}
+          notices={projectNotices}
+          onView={(section) => project?.onView(section)}
+          onConsolidate={consolidating || busy ? undefined : consolidate}
+          onDismiss={(index) => setProjectNotices((prev) => prev.filter((_, k) => k !== index))}
+        />
+      )}
+      {showUnwritable && <ProjectNoticeLine lang={lang} notice={{ kind: 'unwritable' }} />}
+      {consolidated !== null && consolidated.projectId === projectId && (
+        <ProjectMemoryConsolidatedLine
+          lang={lang}
+          before={consolidated.before}
+          after={consolidated.after}
+          onUndo={() => undoConsolidation(consolidated)}
+        />
+      )}
+      {actFailed && (
+        <p className="kb-ask-login kb-ask-error" role="alert">
+          {t('askUnknownError')}
+        </p>
+      )}
+      {connectHint && !(connectPromptOpen && promptChoice === providerChoice) && (
         <p className="kb-ask-login">
           {aiSubscriptionText(lang, connectHint.titleKey, {
             provider: connectHint.providerName ?? '',
@@ -741,24 +1407,33 @@ export function KbAskPanel({
           </button>
         </p>
       )}
+      {connectHint && !connectPromptOpen && ownAi('talk')}
+      {project && (
+        <div className="project-said" aria-live="polite">
+          {newLine && lineText(lang, newLine)}
+        </div>
+      )}
       {aiSettings !== null && localModelCapabilities(aiSettings).tools === false && (
         <AiToolsUnsupportedNotice lang={lang} />
       )}
       <AiComposer
         value={draft}
         busy={busy}
-        placeholder={t('askPlaceholder')}
+        placeholder={askPlaceholder}
         hintIdle={t('askHintIdle')}
         hintBusy={t('askHintBusy')}
         sendLabel={t('askSend')}
         stopLabel={t('askStop')}
-        ariaLabel={t('askPlaceholder')}
+        ariaLabel={askPlaceholder}
         iconOnly
         sendIconEnabled={<img src={sendEnterOn} alt="" aria-hidden />}
         sendIconDisabled={<img src={sendEnterOff} alt="" aria-hidden />}
         stopIcon={<img src={sendStop} alt="" aria-hidden />}
         footerStart={
-          sessionUsage ? <AiUsageChip usage={sessionUsage} session lang={lang} /> : undefined
+          <>
+            {sessionUsage && <AiUsageChip usage={sessionUsage} session lang={lang} />}
+            <McpServerButton lang={lang} showDrive={false} />
+          </>
         }
         onChange={setDraft}
         onSend={() => {
@@ -771,6 +1446,7 @@ export function KbAskPanel({
           askSeqRef.current++
           loopRef.current?.cancel()
           endRunScope()
+          void projectChatRef.current.finishSend()
           finishLast()
         }}
       />

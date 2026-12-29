@@ -1,8 +1,10 @@
-# 새 버전 내는 절차 (Windows, Mac 베타)
+# 새 버전 내는 절차 (Windows, Mac, Linux)
 
 이음오피스(IeumOffice)의 새 버전을 만들어 GitHub에 올리는 순서입니다. 위에서부터 차례대로 하면 됩니다.
 
-설치된 앱은 공개 저장소 `pblsketch/openoffice`의 **릴리스(Releases)** 를 보고 스스로 업데이트합니다. 그래서 "새 버전을 낸다"는 것은 설치 파일을 만들어 그 저장소의 릴리스에 올리는 일입니다. 따로 운영하는 서버나 비밀 키는 없습니다.
+설치된 앱은 공개 저장소 `pblsketch/ieumoffice`의 **릴리스(Releases)** 를 보고 스스로 업데이트합니다. 그래서 "새 버전을 낸다"는 것은 설치 파일을 만들어 그 저장소의 릴리스에 올리는 일입니다. 따로 운영하는 서버나 비밀 키는 없습니다.
+
+저장소는 2026-11-08에 `pblsketch/openoffice`에서 지금 이름으로 바뀌었습니다. 그 전에 설치한 앱은 옛 이름으로 업데이트를 묻고 GitHub가 새 이름으로 넘겨주므로, `pblsketch/openoffice`라는 저장소를 새로 만들지 않습니다. 새로 만들면 옛 앱이 업데이트를 받지 못합니다.
 
 > **에이전트에게 맡길 때.** Claude Code 같은 에이전트로 릴리스를 맡기면 `.claude/skills/release-ieumoffice/SKILL.md`를 함께 읽게 합니다. 승인 없이는 게시하지 않는 규칙, 릴리스 본문 윤문, 업데이트 창 확인 절차가 그 스킬에 있습니다.
 
@@ -10,11 +12,24 @@
 
 ---
 
-## 1. 공개 배포 전에 Anthropic 상업 약관(Commercial Terms)에 동의했는지 확인
+## 1. 공개 배포 전에 약관 확인
+
+### Anthropic 상업 약관(Commercial Terms)에 동의했는지 확인
 
 - 약관: <https://www.anthropic.com/legal/commercial-terms>
 - 이 앱은 사용자 PC에 설치된 Claude Code를 실행해서 AI 기능을 제공합니다. 그런 제품을 다른 사람에게 배포하는 것에 대한 약관 동의는 **개발자 본인의 의무**이고, 코드로 대신할 수 없습니다. 그래서 매번 이 항목을 가장 먼저 확인합니다.
 - 동의하지 않았다면 여기서 멈춥니다. 아래 단계로 넘어가지 않습니다.
+
+### Google Antigravity 약관이 바뀌지 않았는지 확인
+
+- 약관: <https://antigravity.google/terms/>, FAQ: <https://antigravity.google/docs/faq>
+- 남용 금지 조항("Do not abuse, harm, …")이 고치지 않은 `agy`를 ACP로 감싸는 제3자 UI를 여전히 허용하는지 봅니다. 이 조항은 2026-11-30과 12-01 사이에 금지에서 허용으로 바뀐 적이 있습니다(결정 0192).
+- 달라졌으면 여기서 멈추고 결정 0192와 견줍니다.
+
+### GitHub Copilot 연결을 배포해도 되는지 확인
+
+- 처음 배포하기 전에 저장소 주인이 [GitHub Copilot 약관](https://docs.github.com/en/site-policy/github-terms/github-terms-for-additional-products-and-features)과 [Copilot CLI 문서](https://docs.github.com/en/copilot)를 읽고, 고치지 않은 CLI를 다른 프로그램이 ACP로 부르는 것이 여전히 되는지 봅니다(결정 0267).
+- 달라졌으면 여기서 멈춥니다.
 
 ## 2. 준비물 확인 (처음 한 번, 그리고 PC가 바뀌었을 때)
 
@@ -56,12 +71,36 @@ Windows SDK는 스캔 문서 글자 인식 도우미(`win-ocr.exe`)를 만들 �
 
 ## 4. 설치 파일 만들기
 
-**GitHub Actions로 만들기 (권장, 결정 0056).** Mac·Linux처럼 GitHub의 Windows 빌드 기계가 만들고, 설치 파일과 `latest.yml`에 "이 저장소의 이 커밋에서 만들었다"는 출처 증명을 붙입니다. 사용자는 `gh attestation verify IeumOffice-Setup-<버전>.exe --repo pblsketch/openoffice`로 확인할 수 있습니다.
+**GitHub Actions로 만들기 (권장, 결정 0056).** Mac·Linux처럼 GitHub의 Windows 빌드 기계가 만들고, 설치 파일과 `latest.yml`에 "이 저장소의 이 커밋에서 만들었다"는 출처 증명을 붙입니다. 사용자는 `gh attestation verify IeumOffice-Setup-<버전>.exe --repo pblsketch/ieumoffice`로 확인할 수 있습니다. 저장소 이름을 바꾸기 전(0.12.11까지)에 낸 파일의 증명에는 옛 이름이 적혀 있어서, 새 이름으로 맞지 않으면 `--repo pblsketch/openoffice`로 확인합니다.
 
-1. 6번대로 릴리스를 **본문만으로, "Set as a pre-release"를 체크해** 먼저 공개합니다. 파일은 아직 올리지 않습니다.
+1. 6번대로 릴리스를 **본문만으로** 먼저 공개합니다. 프리릴리스를 거치지 않고 바로 정식 공개합니다("Set as a pre-release"는 체크하지 않고 "Set as the latest release"를 체크). 파일은 아직 올리지 않습니다. 파일이 붙기 전까지 설치된 앱은 받을 것이 없다고 보고 조용히 넘어가고, 사이트의 내려받기 버튼은 릴리스 페이지로 갑니다.
 2. **Actions** 탭 → **Windows build** → **Run workflow**에서 가지는 `main`, **release_tag** 칸에 그 태그(예: `v0.12.4`)를 적고 실행합니다.
-3. 빌드, 검사(묶인 프로그램, `latest.yml`의 버전과 파일 이름, **서명이 없는지**), 창 없는 내보내기 시험이 모두 통과하면 설치 파일, `.blockmap`, `latest.yml`이 그 릴리스에 저절로 붙습니다. 빌드한 버전과 태그가 다르면 붙이지 않고 멈춥니다.
-4. 릴리스 페이지에서 세 파일이 붙었는지 보고, 8번의 베타 예행으로 넘어갑니다.
+3. 빌드, 검사(묶인 프로그램, `latest.yml`의 버전과 파일 이름, **서명이 없는지**), 창 없는 내보내기 시험이 모두 통과하면 설치 파일, `.blockmap`, `latest.yml`이 그 릴리스에 저절로 붙습니다. 이 순간부터 모든 사용자에게 나갑니다. 빌드한 버전과 태그가 다르면 붙이지 않고 멈춥니다.
+4. 릴리스 페이지에서 세 파일이 붙었는지 보고, 5번대로 설치본을 확인합니다. 옛 버전이 설치된 PC가 있으면 ☰ → **업데이트 확인…** 으로 업데이트가 끝까지 되는지도 봅니다. 문제가 보이면 10번을 따릅니다.
+
+빌드나 검사가 실패해 파일이 하나도 붙지 않았다면, 그 릴리스와 태그를 지워 직전 릴리스가 다시 "최신"이 되게 하고 고친 뒤 처음부터 다시 합니다. 받은 사람이 없으므로 같은 번호를 다시 써도 됩니다.
+
+### Microsoft Store 업데이트
+
+정식 릴리스 때 위의 **Windows build**에 태그를 한 번 입력합니다. EXE가 붙은 뒤 같은 빌드에서 만든 x64 MSIX를 이음오피스(`9N4S71CQXZWH`) 심사에 제출합니다. 예를 들어 `v0.14.2`는 `0.14.2.0`입니다. 최신 정식 릴리스의 태그와 실행한 커밋이 같아야 합니다. PR, 베타, 태그 없는 빌드는 제출하지 않습니다. GitHub 릴리스만 만들거나 수동으로 EXE만 올려도 스토어에 전송되지 않습니다.
+
+**최초 연결**
+
+1. GitHub 저장소 Settings → Environments에서 `microsoft-store`를 만들고 Deployment branches and tags를 **Selected branches and tags**로 설정합니다. 브랜치 `main`만 허용합니다.
+2. [Partner Center에 연결된 Microsoft Entra 테넌트](https://learn.microsoft.com/windows/apps/publish/msstore-dev-cli/github-actions)에 배포 전용 앱을 등록합니다. Partner Center의 사용자 관리에서 이 앱에 Manager 역할을 부여합니다.
+3. Entra 앱의 페더레이션 자격 증명에 발급자 `https://token.actions.githubusercontent.com`, 대상 `api://AzureADTokenExchange`, 주체 `repo:pblsketch@239486537/ieumoffice@1416407565:environment:microsoft-store`를 등록합니다. 이 저장소는 [숫자 ID가 포함된 주체](https://docs.github.com/en/actions/reference/security/oidc)를 씁니다. 이름을 바꾸면 `gh api repos/pblsketch/ieumoffice/actions/oidc/customization/sub`의 `sub_claim_prefix`를 다시 확인합니다.
+4. GitHub의 위 환경 변수에 디렉터리 ID를 `MSSTORE_TENANT_ID`, 애플리케이션 ID를 `MSSTORE_CLIENT_ID`로 등록합니다. 장기 키는 필요 없습니다.
+5. **Windows build**를 `main`에서 태그 없이 **check_store**만 켜서 실행합니다. 로그의 기존 스토어 버전을 확인합니다. 이 검사는 제출을 생성하지 않습니다.
+
+**확인과 복구**
+
+- 두 환경 변수가 모두 비어 있으면 심사 요청을 건너뛰고 작업 요약에 경고를 남깁니다. 연결 후에는 `Store accepted the submission` 로그로 심사 요청 접수를 확인합니다. 승인 후 바로 게시하도록 요청하며, 실제 게시 여부는 Partner Center에서 확인합니다. 기존 EXE 사용자는 기존 앱 업데이트를, 스토어 설치자는 Microsoft Store 업데이트를 받습니다.
+- 스토어만 실패하면 이미 올라간 GitHub 릴리스와 태그를 유지합니다. 기존 초안이나 심사 중인 제출은 자동으로 삭제하지 않습니다. 제출 ID가 기록됐다면 Partner Center에서 해당 건부터 확인합니다. 초안이 없고 아직 게시되지 않았다면 연결을 고친 뒤 실패한 제출 작업만 다시 실행합니다.
+- 빌드 결과의 `ieumoffice-store-x64`에 있는 MSIX는 14일간 보관합니다. 필요하면 Partner Center에서 같은 제품의 업데이트에 수동으로 제출합니다. 서명 전 MSIX는 홈페이지에 올리지 않습니다.
+
+### Windows 빌드 설정
+
+**Google 드라이브 클라이언트.** 세 빌드(Windows·macOS·Linux)는 저장소 secrets의 `GENOFFICE_GOOGLE_CLIENT_ID`와 `GENOFFICE_GOOGLE_CLIENT_SECRET`을 앱 빌드와 묶기 단계에 넘깁니다(결정 0033, 0085). 두 값이 없으면 빌드는 그대로 끝나지만 설치본에 드라이브 기능이 빠집니다. 값은 저장소 주인이 `gh secret set GENOFFICE_GOOGLE_CLIENT_ID --repo pblsketch/ieumoffice`처럼 직접 넣고, 커밋이나 로그에 남기지 않습니다.
 
 release_tag를 비워 두면 결과물(`ieumoffice-windows-x64`)만 남습니다. **처음 한 번은 이렇게 돌려** 내려받은 설치 파일이 손으로 만든 것과 똑같이 설치되고 동작하는지 확인합니다. _(확인 필요: 이 워크플로는 아직 Actions에서 돌려 보지 않았습니다. 첫 실행에서 확인한 뒤 이 표시를 지워 주세요.)_
 
@@ -110,12 +149,12 @@ npm run dist:win -- -- --publish never
 
 결과는 **`apps/shell/release`** 폴더에 생깁니다. (`BUILD_DIR` 환경 변수를 정해 두었다면 그 폴더입니다.)
 
-| 파일                                    | 설명                                                                                                    | 릴리스에 올리나                                                                |
-| --------------------------------------- | ------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------ |
-| `IeumOffice-Setup-<버전>.exe`           | 설치 파일                                                                                               | **올린다 (필수)**                                                              |
-| `latest.yml`                            | 설치된 앱이 읽는 안내 파일. 버전 번호, 설치 파일 이름, 파일이 손상되지 않았는지 확인하는 값이 들어 있다 | **올린다 (필수)**                                                              |
-| `IeumOffice-Setup-<버전>.exe.blockmap`  | 바뀐 부분만 받게 해 주는 보조 파일                                                                      | 올려도 되고 안 올려도 된다. 이 앱은 항상 설치 파일 전체를 받으므로 쓰지 않는다 |
-| `win-unpacked` 폴더, `builder-*.yml` 등 | 만드는 과정에서 생긴 것                                                                                 | 올리지 않는다                                                                  |
+| 파일                                    | 설명                                                                                                    | 릴리스에 올리나                                            |
+| --------------------------------------- | ------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------- |
+| `IeumOffice-Setup-<버전>.exe`           | 설치 파일                                                                                               | **올린다 (필수)**                                          |
+| `latest.yml`                            | 설치된 앱이 읽는 안내 파일. 버전 번호, 설치 파일 이름, 파일이 손상되지 않았는지 확인하는 값이 들어 있다 | **올린다 (필수)**                                          |
+| `IeumOffice-Setup-<버전>.exe.blockmap`  | 바뀐 부분만 받게 해 주는 보조 파일. Windows 앱은 이것으로 설치 파일의 바뀐 부분만 받는다(결정 0166)     | **올린다.** 빠지면 다음 업데이트가 설치 파일 전체를 받는다 |
+| `win-unpacked` 폴더, `builder-*.yml` 등 | 만드는 과정에서 생긴 것                                                                                 | 올리지 않는다                                              |
 
 올리기 전에 확인합니다.
 
@@ -133,15 +172,15 @@ npm run dist:win -- -- --publish never
 
 ## 6. GitHub 릴리스 만들기
 
-1. <https://github.com/pblsketch/openoffice/releases/new> 를 엽니다.
+1. <https://github.com/pblsketch/ieumoffice/releases/new> 를 엽니다.
 2. **태그**: `v` + 버전 번호. 예: 버전이 `0.11.1`이면 `v0.11.1`. "Choose a tag"에 직접 적고 "Create new tag on publish"를 고릅니다. 대상(Target)은 3번에서 올린 커밋이 있는 브랜치입니다.
 3. **제목**: 알아보기 쉬운 이름(예: `v0.11.1`). **설명**: 바뀐 점.
    - 설명은 웹 페이지와 **앱의 업데이트 창** 모두에 그대로 나옵니다(앱은 본문을 번역하지 않습니다).
    - 첫 문단은 한두 줄 요약을 적습니다. 창에서 가장 먼저 보입니다.
-   - `## 새로 들어간 것`, `## 고친 것` 같은 절을 목록으로 적습니다. `## 설치` 같은 수동 설치 안내는 본문 맨 아래에 둡니다. 앱에서는 스크롤을 내려야 보입니다. `## 설치`에는 그 릴리스에 올리는 Windows, Mac(베타), Linux(베타) 설치 파일을 모두 적습니다.
+   - `## 새로 들어간 것`, `## 고친 것` 같은 절을 목록으로 적습니다. `## 설치` 같은 수동 설치 안내는 본문 맨 아래에 둡니다. 앱에서는 스크롤을 내려야 보입니다. `## 설치`에는 그 릴리스에 올리는 Windows, Mac, Linux 설치 파일을 모두 적습니다. Windows는 [Microsoft Store](https://apps.microsoft.com/detail/9N4S71CQXZWH) 판을 먼저 적고 설치 파일을 그다음에 적습니다. Store 판은 경고 창 없이 설치되고 Store가 업데이트합니다. 소개 사이트도 Store를 기본 내려받기로 둡니다. 앱의 업데이트 창은 링크를 글자로만 보여 주므로 주소 없이도 뜻이 통하게 씁니다. Store 판은 심사를 거쳐 조금 늦게 올라옵니다.
    - 본문 초안을 다 쓴 뒤 **humanize-korean 스킬로 윤문**합니다. 이 글은 사용자가 앱에서 그대로 읽는 글이므로, AI 티와 번역투를 걷어내고 사람이 쓴 문장으로 다듬습니다.
    - 이번 버전에 직접 기여한 분이 있으면 `## 도움 주신 분` 절을 `## 설치` 앞에 두고 GitHub 핸들을 링크합니다. 실명·이메일은 본인 동의 없이 적지 않습니다. 전체 목록은 [CONTRIBUTORS.md](../CONTRIBUTORS.md)에 있습니다.
-4. 파일을 끌어다 놓습니다: **설치 파일**과 **`latest.yml`** (원하면 `.blockmap`도). 두 파일이 다 올라갈 때까지 기다립니다.
+4. 파일을 끌어다 놓습니다: **설치 파일**, **`latest.yml`**, **`.blockmap`**. 세 파일이 다 올라갈 때까지 기다립니다. `.blockmap`이 없으면 업데이트가 실패하지는 않지만, 이 버전으로 올리는 사람과 이 버전에서 다음 버전으로 올리는 사람이 설치 파일 전체를 받습니다.
 5. 아래 두 가지를 확인합니다.
    - "Set as a pre-release"는 **체크하지 않습니다.**
    - "Set as the latest release"는 **체크합니다.**
@@ -159,7 +198,7 @@ npm run dist:win -- -- --publish never
 올린 뒤 바로 확인합니다. 브라우저에서 아래 주소를 열었을 때 `latest.yml`이 내려받아지면 됩니다.
 
 ```
-https://github.com/pblsketch/openoffice/releases/latest/download/latest.yml
+https://github.com/pblsketch/ieumoffice/releases/latest/download/latest.yml
 ```
 
 (릴리스가 하나도 없던 2026-10-13에는 이 주소가 "404 찾을 수 없음"이었습니다.)
@@ -169,14 +208,14 @@ https://github.com/pblsketch/openoffice/releases/latest/download/latest.yml
 - **처음 설치할 때 "알 수 없는 게시자" 경고가 뜹니다.** 설치 파일에 서명이 없기 때문입니다. Windows가 파란 "Windows의 PC 보호" 창을 띄우면 "추가 정보" → "실행"을 눌러야 설치가 시작됩니다. 내려받는 곳에 이 안내를 적어 두세요. _(확인 필요: 창의 정확한 문구는 Windows 버전에 따라 다를 수 있습니다. 첫 릴리스 때 직접 보고 안내문을 맞추세요.)_
 - **서명이 없어도 자동 업데이트는 됩니다.** 앱에는 "특정 게시자가 서명한 파일만 받는다"는 조건이 들어 있지 않습니다. 대신 `latest.yml`에 적힌 확인 값과 내려받은 파일이 일치하는지를 검사합니다.
 - 설치된 앱은 **켜고 15초 뒤에 한 번, 그 뒤로는 4시간마다** 새 버전을 확인합니다. 새 버전이 있으면 업데이트 창이 뜨고, "지금 업데이트" → 다 받으면 "다시 시작 및 설치" 순서로 진행됩니다.
-- 사용자가 직접 확인하려면 탭 줄의 메뉴 버튼(☰) → **업데이트 확인…** 을 누릅니다. Mac은 메뉴 막대의 **도움말 → 업데이트 확인…** 입니다.
+- 사용자가 직접 확인하려면 탭 줄의 메뉴 버튼(☰) → **업데이트 확인…** 을 누릅니다. Mac은 메뉴 막대의 앱 이름 메뉴 또는 **도움말 → 업데이트 확인…** 입니다.
 - 릴리스가 하나도 없거나, 인터넷이 안 되거나, 확인이 실패해도 **오류 창은 뜨지 않고 앱은 그대로 쓸 수 있습니다.** 사용자가 직접 "업데이트 확인…"을 눌렀을 때만 "최신 버전입니다" 또는 "업데이트를 확인할 수 없습니다"라고 알려 줍니다.
 - 자동 업데이트가 두 번 연속 실패하면 업데이트 창이 "다운로드 페이지 열기" 버튼으로 바뀌고, 누르면 저장소의 릴리스 페이지가 열립니다. 거기서 설치 파일을 받아 직접 설치하면 됩니다.
 - 새 버전이 있으면 업데이트 창에 바뀐 점이 나옵니다. 길면 스크롤하고, "GitHub에서 전체 보기"로 릴리스 페이지를 열 수 있습니다. 여러 버전을 건너뛴 사용자는 그 사이 릴리스의 본문도 함께 봅니다.
 
-## 8. 업데이트가 실제로 되는지 처음부터 끝까지 확인하기 (버전 두 개로)
+## 8. 정식 공개 전에 혼자 먼저 받아 보기 (선택, 기본 절차 아님)
 
-모든 사용자에게 내보내기 전에, **베타 채널**로 먼저 혼자 받아 볼 수 있습니다. 프리릴리스로 올린 버전은 "베타 버전" 채널을 고른 앱에만 보이기 때문입니다.
+기본 절차는 프리릴리스를 거치지 않고 바로 정식 공개합니다(2026-11-01부터). 업데이트 장치를 크게 고친 버전처럼 모든 사용자에게 나가기 전에 설치본으로 꼭 확인해야 할 때만, 아래처럼 **베타 채널**로 먼저 혼자 받아 봅니다. 프리릴리스로 올린 버전은 "베타 버전" 채널을 고른 앱에만 보이기 때문입니다. 이때는 4번의 1에서 "Set as a pre-release"를 체크해 공개합니다.
 
 준비: 옛 버전 A가 설치된 PC. (예: 지금 쓰고 있는 `0.11.0`. 3~5번으로 만든 설치 파일로 설치한 것이어야 합니다. 개발용으로 띄운 앱은 업데이트를 하지 않습니다.)
 
@@ -217,11 +256,11 @@ https://github.com/pblsketch/openoffice/releases/latest/download/latest.yml
 - 그러니 고친 뒤 **번호를 하나 더 올려** 새 릴리스를 냅니다(예: `0.11.1`에 문제가 있으면 `0.11.2`).
 - 그동안 더 퍼지지 않게 하려면 문제 있는 릴리스를 GitHub에서 "Edit" → "Set as a pre-release"로 바꾸거나 삭제합니다. 그러면 직전 릴리스가 다시 "최신"이 되고, 아직 업데이트하지 않은 사용자에게는 더 나가지 않습니다. 이미 업데이트한 사용자는 `0.11.2`가 나올 때까지 그대로입니다. _(확인 필요: 프리릴리스로 바꾼 뒤 6번 끝의 `latest.yml` 주소가 직전 버전의 것을 내려 주는지 직접 열어 확인하세요.)_
 
-## 11. Mac 설치 파일 (베타)
+## 11. Mac 설치 파일
 
-Mac판은 Apple 개발자 서명 없는 베타로, Apple Silicon용과 Intel용을 함께 냅니다(결정 0031, 0065). 한 번의 빌드에서 둘이 같이 나옵니다. Windows 설치 파일과 **같은 릴리스**에 함께 올립니다. Mac이 없어도 됩니다. GitHub의 Mac 빌드 기계가 만듭니다.
+Mac판은 Apple Silicon용과 Intel용을 함께 내고, Developer ID로 서명해 Apple의 공증까지 받습니다(결정 0196, 0065, 0167). 저장소 비밀값 `MAC_CSC_LINK`·`MAC_CSC_KEY_PASSWORD`(인증서)와 `APP_STORE_CONNECT_*`(공증 키)가 있어야 합니다. `MAC_CSC_LINK`가 없으면 빌드는 ad hoc 서명으로 끝나고 경고를 남깁니다. 공증 때문에 빌드가 몇 분 더 걸립니다. 한 번의 빌드에서 둘이 같이 나옵니다. Windows 설치 파일과 **같은 릴리스**에 함께 올립니다. Mac이 없어도 됩니다. GitHub의 Mac 빌드 기계가 만듭니다.
 
-**자동으로 올리기 (권장).** 6번까지 끝내 Windows 파일로 릴리스를 먼저 공개한 뒤, **Actions** 탭 → **macOS build** → **Run workflow**에서 가지는 `main`, **release_tag** 칸에 그 릴리스의 태그(예: `v0.12.1`)를 적고 실행합니다. 빌드와 검사가 모두 통과하면 dmg, zip, `latest-mac.yml`이 그 릴리스에 저절로 붙습니다. 다음 경우에는 아무것도 올리지 않고 멈춥니다.
+**자동으로 올리기 (권장).** 6번까지 끝내 Windows 파일로 릴리스를 먼저 공개한 뒤, **Actions** 탭 → **macOS build** → **Run workflow**에서 가지는 `main`, **release_tag** 칸에 그 릴리스의 태그(예: `v0.12.1`)를 적고 실행합니다. **runner**는 기본값 `macos-15-intel`(Intel 실행기)을 그대로 둡니다(아래). 빌드와 검사가 모두 통과하면 dmg, zip, `latest-mac.yml`이 그 릴리스에 저절로 붙습니다. 다음 경우에는 아무것도 올리지 않고 멈춥니다.
 
 - 가지가 `main`이 아닐 때
 - 그런 태그의 릴리스가 없을 때(초안도 아니고 공개된 릴리스여야 합니다)
@@ -229,51 +268,58 @@ Mac판은 Apple 개발자 서명 없는 베타로, Apple Silicon용과 Intel용�
 
 끝나면 릴리스 페이지에서 Mac 파일 다섯 개(dmg 둘, zip 둘, `latest-mac.yml`)가 붙었는지 확인합니다.
 
+**기본은 Intel 실행기입니다.** 2026-11월 말부터 GitHub의 Apple Silicon 실행기(`macos-15`)는 거의 잡히지 않아, 재실행(`mac-build-retry.yml`)까지 "The job was not acquired by Runner"로 끝나기 일쑤였습니다. 그래서 0.14.2를 Intel 실행기로 냈고, 0.14.3부터 **runner**의 기본값을 `macos-15-intel`로 바꿨습니다. GitHub의 Intel Mac 풀은 따로 돌아 대기가 짧고, 공개 저장소라 무료입니다. 두 dmg·두 zip·`latest-mac.yml`을 똑같이 만들고 서명·공증·CPU 검사·업데이트 zip 검사도 같습니다. 다만 Intel Mac은 arm64 코드를 실행하지 못해 Apple Silicon 앱을 띄워 보는 검사만 건너뜁니다(경고로 남김). 두 앱을 모두 띄워 봐야 하는 변경(묶는 방식·서명 설정)이면 **runner**를 `macos-15`로 골라 Apple Silicon 실행기를 기다립니다.
+
+**GitHub의 Mac 실행기가 잡히지 않을 때 (Codemagic).** 실행이 15분 기다리다 "The job was not acquired by Runner" 로 취소되면, Codemagic의 `mac-desktop` 워크플로(`codemagic.yaml`, 앱 `6b10ca83301ce6206029d4e9`)로 같은 빌드와 검사를 돌립니다. 변수 그룹 `mac_signing`·`ios_signing`·`google_drive`(드라이브 클라이언트)를 씁니다. 릴리스 태그의 코드로 빌드하려면 태그에서 가지를 만들어 그 가지를 빌드합니다. 결과의 dmg 둘, zip 둘, `latest-mac.yml`을 내려받아 `gh release upload <태그> … --repo pblsketch/ieumoffice`로 붙입니다. 올리기 전에 `latest-mac.yml`의 `version:`이 태그와 같은지, zip 둘의 크기·sha512가 yml과 같은지 봅니다(dmg 값은 다를 수 있습니다, findings). 이렇게 올린 Mac 파일에는 GitHub 출처 증명이 붙지 않습니다. 0.13.5를 이렇게 냈습니다.
+
 **손으로 올리기.** release_tag를 비워 두면 결과를 내려받아 직접 올립니다.
 
 1. 3번에서 버전을 올린 커밋을 push한 뒤, GitHub 저장소의 **Actions** 탭 → 왼쪽의 **macOS build** → **Run workflow**를 누릅니다. 가지는 그 커밋이 있는 가지를 고릅니다.
-2. 40~70분쯤 뒤 초록색 체크가 뜨면 그 실행을 열고, 아래 **Artifacts**의 `ieumoffice-mac`을 내려받아 압축을 풉니다. 빨간색이면 올리지 않습니다. 빌드가 두 앱을 실제로 띄워 보는 검사까지 하기 때문에(Intel판은 Rosetta로), 실패했다면 그 버전의 Mac판에 문제가 있는 것입니다.
+2. 40~70분쯤 뒤 초록색 체크가 뜨면 그 실행을 열고, 아래 **Artifacts**의 `ieumoffice-mac`을 내려받아 압축을 풉니다. 빨간색이면 올리지 않습니다. 빌드가 앱을 실제로 띄워 보는 검사까지 하기 때문에(Intel 실행기에서는 Intel판만, `macos-15`에서는 두 앱 모두), 실패했다면 그 버전의 Mac판에 문제가 있는 것입니다.
 3. 안에 든 파일을 확인합니다.
 
-| 파일                                          | 설명                                                                   | 릴리스에 올리나                |
-| --------------------------------------------- | ---------------------------------------------------------------------- | ------------------------------ |
-| `IeumOffice-<버전>-arm64.dmg`                 | Apple Silicon Mac 사용자가 받는 설치 파일                              | **올린다 (필수)**              |
-| `IeumOffice-<버전>-x64.dmg`                   | Intel Mac 사용자가 받는 설치 파일                                      | **올린다 (필수)**              |
-| `latest-mac.yml` (베타 번호면 `beta-mac.yml`) | Mac 앱이 새 버전을 알아보는 안내 파일. Windows의 `latest.yml`과 다르다 | **올린다 (필수)**              |
-| `IeumOffice-<버전>-arm64-mac.zip`             | Apple Silicon 앱을 zip으로 묶은 것. `latest-mac.yml`이 가리킨다        | **올린다** (안내 파일과 한 쌍) |
-| `IeumOffice-<버전>-mac.zip`                   | Intel 앱을 zip으로 묶은 것. `latest-mac.yml`이 가리킨다                | **올린다** (안내 파일과 한 쌍) |
-| `*.blockmap`                                  | 보조 파일                                                              | 올리지 않아도 된다             |
+| 파일                                          | 설명                                                                   | 릴리스에 올리나    |
+| --------------------------------------------- | ---------------------------------------------------------------------- | ------------------ |
+| `IeumOffice-<버전>-arm64.dmg`                 | Apple Silicon Mac 사용자가 받는 설치 파일                              | **올린다 (필수)**  |
+| `IeumOffice-<버전>-x64.dmg`                   | Intel Mac 사용자가 받는 설치 파일                                      | **올린다 (필수)**  |
+| `latest-mac.yml` (베타 번호면 `beta-mac.yml`) | Mac 앱이 새 버전을 알아보는 안내 파일. Windows의 `latest.yml`과 다르다 | **올린다 (필수)**  |
+| `IeumOffice-<버전>-arm64-mac.zip`             | Apple Silicon 앱을 zip으로 묶은 것. Mac 앱이 업데이트로 받는다         | **올린다 (필수)**  |
+| `IeumOffice-<버전>-mac.zip`                   | Intel 앱을 zip으로 묶은 것. Mac 앱이 업데이트로 받는다                 | **올린다 (필수)**  |
+| `*.blockmap`                                  | 보조 파일                                                              | 올리지 않아도 된다 |
 
 4. 6번에서 만든(또는 만들) 릴리스를 "Edit"하여 위 파일을 끌어다 놓고 저장합니다. Windows 파일과 이름이 겹치지 않으므로 함께 둡니다.
 5. `latest-mac.yml`을 메모장으로 열어 `version:`이 이번 번호인지 봅니다.
 
 알아 둘 것:
 
-- **Mac 앱은 스스로 업데이트하지 않습니다.** 서명이 없으면 Mac의 업데이트 장치가 설치를 거부하기 때문입니다. 대신 `latest-mac.yml`을 읽어 새 버전을 알아보고, 업데이트 창에서 "다운로드 페이지 열기"로 안내합니다. 그래서 `latest-mac.yml`을 빠뜨리면 Mac 사용자는 새 버전이 나온 줄 모릅니다.
-- Mac 사용자는 처음 열 때 "확인할 수 없는 개발자" 경고를 봅니다. README의 "Mac (베타)"에 대처 순서가 있습니다. 내려받기 안내에 그 순서나 링크를 함께 적어 두세요.
+- **Mac 앱은 zip을 받아 스스로를 바꿔 끼웁니다(결정 0097).** 서명이 없으면 Mac의 업데이트 장치가 설치를 거부하므로, 앱이 `latest-mac.yml`이 가리키는 zip을 받아 직접 설치합니다. 그래서 `latest-mac.yml`이나 zip 두 개 중 하나라도 빠뜨리면 Mac 사용자는 새 버전을 받지 못합니다. 손으로 올릴 때는 `latest-mac.yml`의 `sha512`가 올린 zip과 같은 빌드의 것이어야 합니다(같은 실행의 파일을 함께 올립니다).
+- 이 기능이 처음 들어간 버전의 릴리스 본문 설치 안내에는 "Mac은 이번 한 번만 새 dmg로 덮어 설치하면 다음부터 앱이 스스로 업데이트한다"고 적습니다.
+- 0.13.5부터 서명·공증된 Mac판은 처음 열 때 "확인할 수 없는 개발자" 경고가 뜨지 않습니다. 0.13.4 이하를 직접 설치한 경우의 대처는 README의 "Mac"에 있습니다.
 - 사이트의 Mac 내려받기 단추는 `-arm64.dmg`를 고릅니다. Intel용 링크는 13번에서 사이트에 함께 둡니다.
 - Mac판의 동작은 저장소 주인이 직접 확인할 수 없습니다. Mac 사용자에게서 들어온 보고를 `docs/tracking/status.md`에 적습니다.
 
 > **확인 필요:** 이 절차는 빌드 설정과 업데이트 라이브러리의 코드를 읽고 쓴 것입니다. 첫 Mac 빌드 때 3번의 파일 이름이 실제와 같은지 확인하세요.
 
-## 12. Linux 설치 파일 (베타)
+## 12. Linux 설치 파일
 
-Linux판(64비트 x64)도 베타로 냅니다. Windows·Mac 설치 파일과 **같은 릴리스**에 함께 올립니다. GitHub의 Ubuntu 빌드 기계가 만듭니다.
+Linux판(64비트 x64)은 Windows·Mac 설치 파일과 **같은 릴리스**에 함께 올립니다. GitHub의 Ubuntu 빌드 기계가 만듭니다.
 
 **자동으로 올리기 (권장).** 6번까지 끝내 릴리스를 먼저 공개한 뒤, **Actions** 탭 → **Linux build** → **Run workflow**에서 가지는 `main`, **release_tag** 칸에 그 릴리스의 태그(예: `v0.12.1`)를 적고 실행합니다. 빌드와 검사가 모두 통과하면 `AppImage`, `deb`, `rpm`, `latest-linux.yml`이 그 릴리스에 저절로 붙습니다.
 
 **손으로 올리기.** release_tag를 비워 두면 실행 결과의 **Artifacts**에서 `ieumoffice-linux-x64`를 내려받아 직접 올립니다.
 
-| 파일                                              | 설명                                                                     | 릴리스에 올리나   |
-| ------------------------------------------------- | ------------------------------------------------------------------------ | ----------------- |
-| `IeumOffice-<버전>.AppImage`                      | 설치 없이 실행하는 단일 파일. 스스로 업데이트한다                        | **올린다 (필수)** |
-| `ieumoffice_<버전>_amd64.deb`                     | Ubuntu·Debian용 패키지(`/opt/IeumOffice`에 설치, `/usr/bin/ieumoffice`)  | **올린다 (필수)** |
-| `ieumoffice-<버전>.x86_64.rpm`                    | Fedora·RHEL·openSUSE용 패키지                                            | **올린다**        |
-| `latest-linux.yml` (베타 번호면 `beta-linux.yml`) | Linux 앱이 새 버전을 알아보는 안내 파일. `AppImage` 자동 업데이트에 쓴다 | **올린다 (필수)** |
+| 파일                                                   | 설명                                                                     | 릴리스에 올리나   |
+| ------------------------------------------------------ | ------------------------------------------------------------------------ | ----------------- |
+| `IeumOffice-<버전>.AppImage`                           | 설치 없이 실행하는 단일 파일. 스스로 업데이트한다                        | **올린다 (필수)** |
+| `ieumoffice_<버전>_amd64.deb`                          | Ubuntu·Debian용 패키지(`/opt/IeumOffice`에 설치, `/usr/bin/ieumoffice`)  | **올린다 (필수)** |
+| `ieumoffice-<버전>.x86_64.rpm`                         | Fedora·RHEL·openSUSE용 패키지                                            | **올린다**        |
+| `ieumoffice-cli_<버전>_linux-x64.tar.gz` (+ `.sha256`) | 데스크톱 앱 없이 도는 명령줄 묶음(Linux x64). 에이전트 샌드박스·서버용   | **올린다**        |
+| `latest-linux.yml` (베타 번호면 `beta-linux.yml`)      | Linux 앱이 새 버전을 알아보는 안내 파일. `AppImage` 자동 업데이트에 쓴다 | **올린다 (필수)** |
 
 알아 둘 것:
 
 - **`AppImage`는 스스로 업데이트하고, `deb`·`rpm`은 새 버전을 알려 주기만 합니다.** `deb`·`rpm`으로 설치한 앱은 `/opt/IeumOffice`가 관리자 권한 폴더여서 스스로 덮어쓰지 않고, 업데이트 창에서 "다운로드 페이지 열기"로 안내합니다. `latest-linux.yml`을 올려 두어야 새 버전을 알아봅니다.
+- **명령줄 묶음은 설치 스크립트와 함께 냅니다.** 사이트의 `install.sh`(원본은 `packaging/cli/install.sh`)의 `DEFAULT_VERSION`을 이번 버전으로 고쳐 사이트에 올려야 `curl … | sh`가 새 버전을 설치합니다. 묶음은 Electron·GTK 없이 돌고, PDF·한글·웹 명령은 가상 메모리 상한(`ulimit -v`)이 낮으면 크래시 대신 `resource_limit`으로 답합니다(`packaging/cli/README.md`).
 - Linux판의 동작은 저장소 주인이 직접 확인할 수 없습니다. Linux 사용자에게서 들어온 보고를 `docs/tracking/status.md`에 적습니다.
 
 ## 13. 소개 사이트에 업데이트 소식 올리기 (정식 공개 뒤, 매번)
@@ -289,22 +335,36 @@ Linux판(64비트 x64)도 베타로 냅니다. Windows·Mac 설치 파일과 **�
 7. 배포 뒤 `/updates`의 새 항목, 메인의 한 줄 안내, Windows·Mac 내려받기 버튼이 새 버전을 가리키는지 봅니다.
 8. **사이트의 질문 도우미("궁금한 점 묻기")가 새 버전을 따라갔는지 봅니다.** 도우미는 이 저장소 최신 릴리스 태그의 한국어 도움말·README·PRIVACY.md와 사이트 페이지로 답합니다. 사이트 저장소의 GitHub Actions "Question helper knowledge base"가 6번의 push 때와 매일 새벽에 지식베이스를 다시 만들어 커밋합니다. 그 실행이 초록인지, 사이트 저장소 `lib/kb-data.js` 첫 줄의 버전이 새 태그인지 확인합니다. 빨간 실행이면 실행 기록의 ✗ 줄이 무엇이 빠졌는지 알려 줍니다. 도움말이 크게 바뀐 버전이면 사이트 저장소 README "질문 도우미"대로 답까지 시험합니다.
 
+## 14. 모바일 앱 내기 (Google Play, App Store)
+
+**테스트 트랙을 거치지 않고 바로 정식 배포합니다**(저장소 주인 결정, 2026-12-20). 두 스토어 모두 테스트를 거칠 의무는 없습니다. Google Play의 비공개 테스트는 정식 출시 권한을 얻기 위한 조건이었고 2026-12-20에 승인됐습니다. TestFlight 시험도 애플 심사의 조건이 아닙니다.
+
+**시작할 때 `docs/tracking/status.md`의 "다음 모바일 버전에서 챙길 것"을 먼저 읽고 저장소 주인에게 보입니다.** 앞 버전 뒤에 휴대폰에서 달라진 것(새 소식), 스토어 양식에서 고칠 글, 실제 기기로 볼 것, 공개한 뒤 알릴 분이 모여 있습니다. 버전을 낸 뒤에는 끝난 줄을 지우고 제목의 버전을 바꿉니다.
+
+1. `tauri.conf.json`과 `tauri.ios.conf.json`의 버전을 같은 값으로 올리고, 앱의 새 소식을 22개 언어로 넣어 main에 병합합니다. **자동 검사(CI)는 모두 통과해야 합니다.** 건너뛰는 것은 스토어의 테스트 단계이지 자동 검사가 아닙니다.
+2. **Android.** 그 커밋의 `Mobile Build`가 만든 AAB를 Play Console의 **프로덕션** 트랙에 올리고 전체 출시(100%)로 검토를 보냅니다. 내부·비공개 테스트 트랙에는 올리지 않습니다.
+3. **iOS.** 먼저 그 커밋(네이티브 코드가 바뀌지 않았으면 마지막으로 바꾼 커밋)의 `Mobile iOS link`가 초록인지 봅니다. `Mobile Build`는 iPhone용을 링크하지 않으므로, 그것만 초록이어서는 iPhone 빌드가 되는지 알 수 없습니다. 이어서 main에서 `Mobile iOS TestFlight`를 `upload_testflight`를 켜고 실행합니다. 이름과 달리 애플에 빌드를 넘기는 유일한 길이라 이 단계는 남습니다. 빌드 처리가 끝나면 TestFlight 시험을 기다리지 않고 App Store 버전에 붙여 바로 심사를 냅니다. 그 전에 "App Review 정보"의 메모를 읽습니다. 앞 버전의 글이 그대로 이어지므로 이번 버전과 다른 곳을 고칩니다. 공개 방식은 통과 뒤 자동 공개입니다.
+4. App Store에는 심사 중인 버전을 하나만 둘 수 있습니다. 앞 버전이 아직 심사 대기면 그 심사를 취소하고 버전 번호를 바꿔 다시 냅니다.
+5. 심사를 기다리는 동안이나 공개된 뒤에 실기기로 확인합니다. 큰 결함이 나오면 공개 전에는 심사를 취소하고, 공개 뒤에는 번호를 하나 더 올려 고친 판을 냅니다.
+6. 새 약관 동의, 요금, 법적 선언 화면이 나오면 멈추고 저장소 주인에게 묻습니다.
+
+테스트 트랙이나 단계적 출시는 저장소 주인이 그 버전에 쓰라고 할 때만 씁니다. 시뮬레이터와 Android에서 통과해도 iPhone에서만 나는 결함이 있을 수 있습니다(`docs/engineering-notes.md`의 "모바일 iOS 실기기의 폴더 주소 두 가지"). 확인하지 못한 것은 병합 글과 보고에 적습니다.
+
 ---
 
 ## 한눈에 보기
 
 ```text
-0. Anthropic 상업 약관 동의 확인
+0. Anthropic 상업 약관 동의 확인, Google Antigravity 약관 변경 확인
 1. apps/shell/package.json 과 package-lock.json 의 버전 올리기 → 커밋, push
 2. (손 빌드일 때만) Rust PATH 설정
-3. GitHub 릴리스: 태그 v<버전>, 본문만, pre-release 체크 → Publish
-4. Actions → Windows build → Run workflow(main, release_tag) → 설치 파일·latest.yml 이 그 릴리스에 붙었는지 확인
+3. GitHub 릴리스: 태그 v<버전>, 본문만, pre-release 체크 없이 latest 로 → Publish (프리릴리스 단계 없음)
+4. Actions → Windows build → Run workflow(main, release_tag) → 설치 파일·latest.yml 이 그 릴리스에 붙었는지 확인 (붙는 순간 모든 사용자에게 나감)
    (Actions 를 못 쓰면: native:build → xlsx-sidecar.exe 복사 → npm run dist:win -- -- --publish never → 두 파일 손으로 올리기)
-5. 설치해서 버전과 .odt "연결 프로그램" 확인
-6. 옛 버전 앱에서 채널을 "베타 버전"으로 바꿔 업데이트 확인
-7. (Mac) Actions → macOS build → Run workflow → 결과의 dmg, zip, latest-mac.yml 을 같은 릴리스에 올리기
-8. (Linux) Actions → Linux build → Run workflow → 결과의 AppImage, deb, rpm, latest-linux.yml 을 같은 릴리스에 올리기
-9. 릴리스를 pre-release 해제 + latest 로 바꾸기
-10. 소개 사이트(ieumoffice-site): /updates 맨 위에 새 버전 항목 + 메인 한 줄 안내 고치기 → 확인 받고 push → 사이트에서 확인 → 질문 도우미 지식베이스 자동 갱신(Actions)
-11. docs/tracking/status.md 에 기준 버전과 확인한 내용 기록
+5. 설치해서 버전과 .odt "연결 프로그램" 확인, 옛 버전 앱이 있으면 ☰ → 업데이트 확인… 으로 끝까지 되는지 확인
+6. (Mac) Actions → macOS build → Run workflow → 결과의 dmg, zip, latest-mac.yml 을 같은 릴리스에 올리기
+7. (Linux) Actions → Linux build → Run workflow → 결과의 AppImage, deb, rpm, latest-linux.yml 을 같은 릴리스에 올리기
+8. 소개 사이트(ieumoffice-site): /updates 맨 위에 새 버전 항목 + 메인 한 줄 안내 고치기 → 확인 받고 push → 사이트에서 확인 → 질문 도우미 지식베이스 자동 갱신(Actions)
+9. docs/tracking/status.md 에 기준 버전과 확인한 내용 기록
+* 모바일: 버전 올리기 → CI 통과 → Play 프로덕션 전체 출시, App Store 심사 제출(테스트 트랙을 거치지 않음, 14번)
 ```

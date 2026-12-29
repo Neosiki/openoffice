@@ -12,10 +12,14 @@ Setiap editor punya pengikatan tombol sendiri, dan hanya sebagian yang berlaku d
 | Ciutkan / perluas pita — setiap editor                           | ⌥⌘R   | Ctrl+F1         |
 | Pita kompak — hanya Docs                                         | ⌥⌘K   | Ctrl+Alt+K      |
 | Buka lembar Pintasan Papan Ketik — hanya Word                    | ⌘/    | Ctrl+/          |
+| Buka Pengaturan — semua tab kecuali Word                         | ⌘,    | Ctrl+,          |
+| Pindah ke baris di atas dokumen — di dalam dokumen               | ⌃F6   | Ctrl+F6         |
 
 - **F1 membuka manual ini**, bukan lembar pintasan. Tombol itu milik menu aplikasi, jadi ia berlaku dari Word, Sheets, Slides, PDF, maupun tab Beranda.
 - **Tombol pita adalah `Ctrl+F1`, atau `⌥⌘R` di macOS.** Menekan `F1` polos tidak melakukan apa pun — F1 adalah manualnya, dan tombol pita sengaja tidak berbagi kunci dengan F1. `Ctrl+F1` juga diterima di macOS, meski `⌥⌘R` adalah tombol yang dipakai Office for Mac.
 - **Lembar Pintasan Papan Ketik hanya milik Word** (`⌘/`). Isinya persis tabel Word di bawah ini. Tidak ada editor lain yang memilikinya.
+- **`⌘,` membuka Pengaturan** (`Ctrl+,` di Windows dan Linux), seperti di kebanyakan aplikasi Mac. Di tab Word kombinasi ini tetap subskrip, jadi buka Pengaturan dari menu aplikasi di Mac, atau dari Menu (☰) ▸ Pengaturan… di Windows dan Linux.
+- **`Ctrl+F6` berfungsi selama ada baris di atas dokumen**, misalnya baris yang memberi tahu bahwa konten bersama berubah. Tombol ini berpindah ke baris itu, dan Esc kembali ke dokumen. Jika tidak ada baris, tombolnya diteruskan ke editor. Lihat [Proyek](help://projects).
 
 ![Lembar Pintasan Papan Ketik milik Word sendiri: tindakan di sebelah kiri, kombinasi tombol di sebelah kanan, dikelompokkan menurut Berkas, Edit, Format Teks, Format Paragraf, Sisipkan, Tinjau & Alat, dan Tampilan](img/word-shortcuts.png)
 
@@ -278,18 +282,19 @@ Pintasan filter milik Excel, Ctrl+Shift+L, tidak melakukan apa pun di Windows ma
 
 ### Jendela
 
-| Tindakan                                                          | macOS            | Windows / Linux     |
-| ----------------------------------------------------------------- | ---------------- | ------------------- |
-| Simpan buku kerja                                                 | ⌘S               | Ctrl+S              |
-| Simpan Sebagai                                                    | ⇧⌘S              | Ctrl+Shift+S        |
-| Buka buku kerja                                                   | ⌘O               | Ctrl+O              |
-| Cetak                                                             | ⌘P               | Ctrl+P              |
-| Tutup buku kerja (macOS) / Keluar dari aplikasi (Windows & Linux) | ⌘W               | Ctrl+Q              |
-| Buka Panduan Pengguna                                             | F1               | F1                  |
-| Perbesar                                                          | ⌘=               | Ctrl+=              |
-| Perbesar dengan roda tetikus                                      | ⌘ + roda tetikus | Ctrl + roda tetikus |
-| Tampilkan atau sembunyikan rumus di dalam sel                     | ⌘`               | Ctrl+`              |
-| Perluas atau ciutkan Bilah Rumus                                  | ⌘⇧U              | Ctrl+Shift+U        |
+| Tindakan                                                                     | macOS            | Windows / Linux     |
+| ---------------------------------------------------------------------------- | ---------------- | ------------------- |
+| Simpan buku kerja                                                            | ⌘S               | Ctrl+S              |
+| Simpan Sebagai                                                               | ⇧⌘S              | Ctrl+Shift+S        |
+| Buka buku kerja                                                              | ⌘O               | Ctrl+O              |
+| Cetak                                                                        | ⌘P               | Ctrl+P              |
+| Tutup buku kerja (macOS) / Keluar dari aplikasi (Windows & Linux)            | ⌘W               | Ctrl+Q              |
+| Buka Panduan Pengguna                                                        | F1               | F1                  |
+| Perbesar                                                                     | ⌘=               | Ctrl+=              |
+| Perbesar dengan roda tetikus                                                 | ⌘ + roda tetikus | Ctrl + roda tetikus |
+| Tampilkan atau sembunyikan rumus di dalam sel                                | ⌘`               | Ctrl+`              |
+| Perluas atau ciutkan Bilah Rumus                                             | ⌘⇧U              | Ctrl+Shift+U        |
+| Jalankan tombol Bilah Alat Akses Cepat menurut posisinya (ke-1 sampai ke-10) |                  | Alt+1 … Alt+0       |
 
 ## Slides
 
@@ -312,20 +317,24 @@ Menutup tab adalah satu-satunya tempat kedua platform benar-benar terpisah: ⌘W
 
 ### Penyuntingan
 
-| Tindakan                                           | macOS  | Windows / Linux |
-| -------------------------------------------------- | ------ | --------------- |
-| Slide baru                                         | ⇧⌘N    | Ctrl+M          |
-| Temukan (bukan saat menyunting teks dalam bentuk)  | ⌘F     | Ctrl+F          |
-| Anotasi seleksi dengan AI (dengan bentuk terpilih) | ⌘K     | Ctrl+K          |
-| Perbesar                                           | ⌘=     | Ctrl+=          |
-| Perkecil                                           | ⌘-     | Ctrl+-          |
-| Ukuran asli (100%)                                 | ⌘0     | Ctrl+0          |
-| Pilih semua                                        | ⌘A     | Ctrl+A          |
-| Berganti seleksi bentuk maju / mundur              | ⇥ / ⇧⇥ | Tab / Shift+Tab |
+| Tindakan                                                             | macOS  | Windows / Linux |
+| -------------------------------------------------------------------- | ------ | --------------- |
+| Slide baru                                                           | ⇧⌘N    | Ctrl+M          |
+| Temukan (bukan saat menyunting teks dalam bentuk)                    | ⌘F     | Ctrl+F          |
+| Anotasi seleksi dengan AI (dengan bentuk terpilih)                   | ⌘K     | Ctrl+K          |
+| Perbesar                                                             | ⌘=     | Ctrl+=          |
+| Perkecil                                                             | ⌘-     | Ctrl+-          |
+| Ukuran asli (100%)                                                   | ⌘0     | Ctrl+0          |
+| Pilih semua                                                          | ⌘A     | Ctrl+A          |
+| Berganti seleksi bentuk maju / mundur                                | ⇥ / ⇧⇥ | Tab / Shift+Tab |
+| Ulangi tindakan terakhir (format, isian, garis, perataan, duplikat…) | F4     | F4              |
+| Tampilkan/sembunyikan Panel Pilihan                                  | ⌥F10   | Alt+F10         |
 
 Slide baru adalah pembagian platform yang lain. Tiap platform punya tombolnya sendiri dan tombol platform lain tidak melakukan apa pun: ⇧⌘N di macOS, Ctrl+M di Windows dan Linux. `⌘M` tidak bisa mengerjakan itu di macOS karena itulah tombol Perkecil milik sistem.
 
 Pilih semua mengikuti fokus: dengan rel thumbnail, kerangka garis besar, atau penyusun slide yang fokus, ia memilih setiap slide, dan di tempat lain ia memilih setiap elemen pada slide sekarang. Tab berganti antarbentuk di slide itu, dan hanya ketika kanvas slide itu sendiri yang fokus.
+
+F4 juga berfungsi di dalam kotak teks, menerapkan format terakhir ke teks yang dipilih.
 
 ### Format teks
 
@@ -336,6 +345,7 @@ Ini berlaku pada teks bentuk yang terpilih, atau pada paragraf tempat caret bera
 | Tebal                                        | ⌘B    | Ctrl+B          |
 | Miring                                       | ⌘I    | Ctrl+I          |
 | Garis bawah                                  | ⌘U    | Ctrl+U          |
+| Buka dialog Font                             | ⌘T    | Ctrl+T          |
 | Rata kiri                                    | ⌘L    | Ctrl+L          |
 | Rata tengah                                  | ⌘E    | Ctrl+E          |
 | Rata kanan                                   | ⌘R    | Ctrl+R          |
@@ -355,6 +365,7 @@ Tombol tangga font itu juga menerima tombol . dan , dengan Shift ditahan, untuk 
 | Potong                                                   | ⌘X          | Ctrl+X             |
 | Tempel                                                   | ⌘V          | Ctrl+V             |
 | Tempel format saja                                       | ⇧⌘V         | Ctrl+Shift+V       |
+| Tempel Spesial                                           | ⌃⌘V         | Ctrl+Alt+V         |
 | Salin format saja (dengan bentuk terpilih)               | ⇧⌘C         | Ctrl+Shift+C       |
 | Duplikat di tempat (dengan bentuk terpilih)              | ⌘D          | Ctrl+D             |
 | Kelompokkan seleksi (dengan bentuk terpilih)             | ⌘G          | Ctrl+G             |
@@ -403,8 +414,8 @@ Tab berarti dua hal berbeda: sel berikutnya di dalam tabel, dan menurunkan tingk
 | --------------------------- | ----------------- | ------------------------------------ |
 | Mulai dari awal             | F5                | F5                                   |
 | Mulai dari slide sekarang   | ⇧F5 atau ⌘⏎       | ⇧F5                                  |
-| Slide berikutnya            | → ↓ ␣ ⏎ Page Down | Right, Down, Space, Enter, Page Down |
-| Slide sebelumnya            | ← ↑ Page Up       | Left, Up, Page Up                    |
+| Efek atau slide berikutnya  | → ↓ ␣ ⏎ Page Down | Right, Down, Space, Enter, Page Down |
+| Efek atau slide sebelumnya  | ← ↑ Page Up       | Left, Up, Page Up                    |
 | Slide pertama               | Home              | Home                                 |
 | Slide terakhir              | End               | End                                  |
 | Ke slide N                  | ketik N, lalu ⏎   | ketik N, lalu Enter                  |
@@ -439,18 +450,19 @@ PDF tidak punya menu sendiri, jadi setiap pintasan di bawah ini mengikuti tab ak
 | Urungkan                 | ⌘Z    | Ctrl+Z          |
 | Ulangi                   | ⇧⌘Z   | Ctrl+Shift+Z    |
 | Temukan (buka pencarian) | ⌘F    | Ctrl+F          |
+| Ganti                    | ⌃H    | Ctrl+H          |
 | Cetak                    | ⌘P    | Ctrl+P          |
 
 Urungkan dan Ulangi melangkah melalui riwayat dokumen; ketika kursor berada di kolom isian, keduanya meninggalkan `⌘Z` untuk kolom itu. `⌘P` membuka dialog cetak dalam aplikasi yang sama dengan tombol Cetak di toolbar.
 
 ### Tampilan
 
-| Tindakan            | macOS            | Windows / Linux     |
-| ------------------- | ---------------- | ------------------- |
-| Perbesar            | ⌘=               | Ctrl+=              |
-| Perkecil            | ⌘-               | Ctrl+-              |
-| Sesuaikan lebar     | ⌘0               | Ctrl+0              |
-| Perbesar (bertahap) | ⌘ + roda tetikus | Ctrl + roda tetikus |
+| Tindakan          | macOS            | Windows / Linux     |
+| ----------------- | ---------------- | ------------------- |
+| Perbesar          | ⌘=               | Ctrl+=              |
+| Perkecil          | ⌘-               | Ctrl+-              |
+| Sesuaikan lebar   | ⌘0               | Ctrl+0              |
+| Perbesar (per 5%) | ⌘ + roda tetikus | Ctrl + roda tetikus |
 
 Perbesar juga menerima ⌘+ dan Ctrl++.
 
@@ -627,6 +639,8 @@ Tombol ini berlaku saat tab HWP/HWPX berada di depan dan dokumen memiliki fokus.
 | Temukan berikutnya | ⌃L          | Ctrl+L                       |
 | Temukan mundur     | ⌃Q, L       | Ctrl+Q, L                    |
 | Ke                 | ⌥G          | Alt+G                        |
+| Ke awal dokumen    | ⌃⇞          | Ctrl+PageUp                  |
+| Ke akhir dokumen   | ⌃⇟          | Ctrl+PageDown                |
 | Bandingkan dokumen | ⌥⇧V         | Alt+Shift+V                  |
 
 ### Karakter
@@ -690,21 +704,38 @@ Tombol ini berlaku saat tab HWP/HWPX berada di depan dan dokumen memiliki fokus.
 | Teks tanggal/waktu                   | ⌃K, D       | Ctrl+K, D          |
 | Sunting objek, field, atau tabel/sel | ⌃N, K       | Ctrl+N, K          |
 | Simbol                               | ⌃F10 / ⌥F10 | Ctrl+F10 / Alt+F10 |
+| Ubah ke Hanja                        | F9          | Tombol Hanja / F9  |
 
 ### Tabel
 
-| Tindakan           | macOS        | Windows / Linux        |
-| ------------------ | ------------ | ---------------------- |
-| Tambah baris/kolom | ⌥⏎ / ⌥Insert | Alt+Enter / Alt+Insert |
-| Hapus baris/kolom  | ⌥⌫           | Alt+Delete             |
-| Pisahkan sel       | F5 → S       | F5 → S                 |
-| Gabungkan sel      | F5 → M       | F5 → M                 |
-| Jumlah blok        | F5 → ⇧⌘S     | F5 → Ctrl+Shift+S      |
-| Rata-rata blok     | F5 → ⌃⇧A     | F5 → Ctrl+Shift+A      |
-| Produk blok        | F5 → ⌃⇧P     | F5 → Ctrl+Shift+P      |
-| Pisahkan tabel     | ⌃N, A        | Ctrl+N, A              |
-| Gabungkan tabel    | ⌃N, Z        | Ctrl+N, Z              |
-| Rumus perhitungan  | ⌃N, F        | Ctrl+N, F              |
+| Tindakan                                            | macOS          | Windows / Linux        |
+| --------------------------------------------------- | -------------- | ---------------------- |
+| Tambah baris/kolom                                  | ⌥⏎ / ⌥Insert   | Alt+Enter / Alt+Insert |
+| Hapus baris/kolom                                   | ⌥⌫             | Alt+Delete             |
+| Pilih seluruh baris / kolom                         | F5 → F8 / F7   | F5 → F8 / F7           |
+| Pisahkan sel                                        | F5 → S         | F5 → S                 |
+| Gabungkan sel                                       | F5 → M         | F5 → M                 |
+| Properti tabel/sel                                  | F5 → P         | F5 → P                 |
+| Batas / bayangan, tiap sel                          | F5 → L / C     | F5 → L / C             |
+| Batas / bayangan, sel sebagai satu                  | F5 → B / F     | F5 → B / F             |
+| Samakan tinggi baris / lebar kolom                  | F5 → H / W     | F5 → H / W             |
+| Ubah ukuran sel terpilih (ukuran tabel tetap)       | F5 → ⇧ + panah | F5 → Shift + panah     |
+| Ubah ukuran baris/kolom (ukuran tabel tetap)        | F5 → ⌥ + panah | F5 → Alt + panah       |
+| Ubah ukuran baris/kolom (ukuran tabel ikut berubah) | F5 → ⌘ + panah | F5 → Ctrl + panah      |
+| Isi otomatis tabel                                  | F5 → A         | F5 → A                 |
+| Kembali menyunting sel                              | F5 → ⏎         | F5 → Enter             |
+| Indentasi gantung cepat (di sel)                    | ⌃⇧⇥            | Ctrl+Shift+Tab         |
+| Jumlah blok                                         | F5 → ⇧⌘S       | F5 → Ctrl+Shift+S      |
+| Rata-rata blok                                      | F5 → ⌃⇧A       | F5 → Ctrl+Shift+A      |
+| Produk blok                                         | F5 → ⌃⇧P       | F5 → Ctrl+Shift+P      |
+| Pisahkan tabel                                      | ⌃N, A          | Ctrl+N, A              |
+| Gabungkan tabel                                     | ⌃N, Z          | Ctrl+N, Z              |
+| Balik tabel                                         | Esc → T        | Esc → T                |
+| Rumus perhitungan                                   | ⌃N, F          | Ctrl+N, F              |
+
+Saat beberapa sel dipilih dalam blok sel, tombol pengubah ukuran berlaku untuk semua sel yang dipilih. Pada papan ketik MacBook, F5 adalah fn+F5. Anda juga dapat menyeret tetikus melintasi sel untuk memilih blok sel. Tanpa blok sel, menekan Shift+panah di dalam sel memperluas pilihan teks, dan saat melewati batas sel akan memperluas pilihan sel.
+
+Menyeret garis tabel dengan tetikus hanya mengubah baris atau kolom di kedua sisinya, dan ukuran tabel tetap. Dengan menahan Ctrl (⌘ di macOS), hanya sisi sebelum garis yang berubah dan ukuran tabel ikut berubah. Dengan menahan Shift, hanya tepi sel di bawah penunjuk yang bergeser.
 
 ### Perhitungan tabel
 
@@ -745,3 +776,5 @@ Hanya berlaku saat kursor berada di sel tabel yang kosong. Ada tombol terpisah u
 | Ke tab Beranda (di luar tabel)            | ⇧⌘H   | Ctrl+Shift+H    |
 
 Tombol yang ditulis `Ctrl+N,T` berarti tekan Ctrl+N, lepaskan, lalu tekan T. `F5 → S` berarti pilih blok sel dengan F5 lalu tekan S. `Ctrl+1 … Ctrl+0` adalah gaya pertama hingga kesepuluh dokumen; `Ctrl+Alt+1 … Ctrl+Alt+0` menerapkan gaya yang sama. Saat blok sel dipilih, `Ctrl+Shift+S` (di macOS `⇧⌘S`) adalah jumlah blok; di luar itu tombol ini menyimpan sebagai.
+
+Dengan mouse, seperti di Hangul, klik dua kali memilih satu kata, klik tiga kali seluruh paragraf, dan klik dua kali lalu tahan dan seret memperluas pilihan kata demi kata. Ini juga berlaku saat mengedit header, footer, atau catatan kaki. Menyalin blok sel (`Ctrl+C`) menyalin teks sel sekaligus tabelnya, sehingga jika ditempel di badan teks, tabel yang sama dibuat lagi. Menempel dengan kursor saja di sel tabel lain membuka dialog Paste Cells: timpa mulai dari sel itu (sel yang keluar dari tabel dibuang) atau sisipkan sel di atas, di bawah, di kiri, atau di kanan. Overwrite juga mengganti garis dan isian sel; Overwrite the contents only membiarkannya apa adanya. Menyeret gagang sudut gambar mempertahankan proporsinya; bentuk atau kotak teks mempertahankannya jika Anda menahan `Shift` saat menyeret sudut. Tekan `Shift` saat memindahkan objek agar hanya bergerak mendatar atau tegak, dan tekan `Esc` saat memindahkan atau mengubah ukuran untuk mengembalikan objek ke tempatnya. Saat sebuah objek dipilih, tombol panah memindahkannya 0,2 mm dan `Shift`+panah mengubah ukurannya 1 mm. `Tab` dan `Shift+Tab` memilih objek berikutnya dan sebelumnya di halaman, `Shift+PageUp` dan `Shift+PageDown` membawa objek ke paling depan atau paling belakang, dan `Shift+Home` serta `Shift+End` menaruh objek di depan atau di belakang teks. `G` dan `U` mengelompokkan dan memisahkan kelompok, `L` dan `C` membuka tab Garis dan Isian pada properti objek, dan `Ctrl+E` menghapus objek. Untuk memilih objek yang tertutup objek lain, tahan `Alt` lalu klik; setiap klik berikutnya memilih objek di bawahnya. Menyeret sudut gambar sambil menahan `Shift` memangkas gambar pada skalanya, dan menyeret objek sambil menahan `Ctrl` membiarkan objek di tempatnya dan menaruh salinannya di tempat Anda melepas.

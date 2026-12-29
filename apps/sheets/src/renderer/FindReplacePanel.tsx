@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState, type ClipboardEvent } from 'react'
 import type { Observable } from 'rxjs'
 import type { Workbook } from '@univerjs/core'
 import {
@@ -16,6 +16,7 @@ import { useI18n } from './i18n/locale'
 import {
   buildFindAllRows,
   FIND_HISTORY_KEY,
+  getReplacementText,
   getSessionMatches,
   hasUncommittedQuery,
   hideReplace,
@@ -23,6 +24,7 @@ import {
   pushHistory,
   REPLACE_HISTORY_KEY,
 } from './find-replace-session'
+import { fileSearches$ } from './lazy-find'
 
 /// Excel caps its own list around the tens of thousands; 500 keeps the DOM
 /// light while the footer still reports the real total.
@@ -46,6 +48,7 @@ function useObservableValue<T>(observable: Observable<T>, initial: T): T {
 function useFindReplaceState(service: IFindReplaceService): IFindReplaceState {
   const [value, setValue] = useState<IFindReplaceState>(() => ({
     ...createInitFindReplaceState(),
+    replaceString: getReplacementText(service) ?? '',
     revealed: service.revealed,
     replaceRevealed: service.replaceRevealed,
   }))
@@ -53,6 +56,7 @@ function useFindReplaceState(service: IFindReplaceService): IFindReplaceState {
     const subscription = service.state$.subscribe((state) =>
       setValue({
         ...state,
+        replaceString: getReplacementText(service) ?? state.replaceString ?? '',
         revealed: service.revealed,
         replaceRevealed: service.replaceRevealed,
       }),
@@ -60,6 +64,31 @@ function useFindReplaceState(service: IFindReplaceService): IFindReplaceState {
     return () => subscription.unsubscribe()
   }, [service])
   return value
+}
+
+function pasteMergedCell(
+  event: ClipboardEvent<HTMLInputElement>,
+  change: (value: string) => void,
+): void {
+  const html = event.clipboardData.getData('text/html')
+  if (!html) return
+  const clipboard = document.createElement('template')
+  clipboard.innerHTML = html
+  const tables = clipboard.content.querySelectorAll('table')
+  if (tables.length !== 1) return
+  const cells = tables[0]!.querySelectorAll<HTMLTableCellElement>('td, th')
+  const cell = cells[0]
+  if (cells.length !== 1 || !cell || (cell.colSpan === 1 && cell.rowSpan === 1)) return
+  // The table carries the formatted value, without TSV's empty merge cells.
+  event.preventDefault()
+  const input = event.currentTarget
+  const start = input.selectionStart ?? input.value.length
+  const end = input.selectionEnd ?? start
+  const text = (cell.textContent ?? '').replace(/[\r\n]/g, '')
+  input.value = input.value.slice(0, start) + text + input.value.slice(end)
+  const caret = start + text.length
+  input.setSelectionRange(caret, caret)
+  change(input.value)
 }
 
 /**
@@ -91,6 +120,7 @@ export function FindReplacePanel({
   const state = useFindReplaceState(service)
   const currentMatch = useObservableValue(service.currentMatch$, null)
   const replaceables = useObservableValue(service.replaceables$, [])
+  const searchesFile = useObservableValue(fileSearches$, 0) > 0
 
   const [showResults, setShowResults] = useState(false)
   const [replaceReport, setReplaceReport] = useState<IReplaceAllResult | null>(null)
@@ -159,6 +189,11 @@ export function FindReplacePanel({
       liveSearchTimer.current = null
       if (!composingRef.current) service.changeFindString(value)
     }, 400)
+  }
+
+  const onReplacementChange = (value: string): void => {
+    setReplaceReport(null)
+    service.changeReplaceString(value)
   }
 
   const showFindTab = (): void => {
@@ -282,7 +317,7 @@ export function FindReplacePanel({
           count: String(state.matchesCount),
         })
       : state.findCompleted && state.findString !== ''
-        ? t('dlgFrNoMatch')
+        ? t(searchesFile ? 'dlgFrSearching' : 'dlgFrNoMatch')
         : ''
 
   return (
@@ -333,6 +368,7 @@ export function FindReplacePanel({
             list="fr-find-history"
             value={state.inputtingFindString}
             onChange={(event) => onQueryChange(event.target.value)}
+            onPaste={(event) => pasteMergedCell(event, onQueryChange)}
             onCompositionStart={() => {
               composingRef.current = true
             }}
@@ -357,10 +393,8 @@ export function FindReplacePanel({
               <input
                 list="fr-replace-history"
                 value={state.replaceString ?? ''}
-                onChange={(event) => {
-                  setReplaceReport(null)
-                  service.changeReplaceString(event.target.value)
-                }}
+                onChange={(event) => onReplacementChange(event.target.value)}
+                onPaste={(event) => pasteMergedCell(event, onReplacementChange)}
                 onKeyDown={(event) => {
                   if (event.key === 'Enter') findStep(event.shiftKey ? 'previous' : 'next')
                 }}

@@ -275,7 +275,7 @@ describe('the default search route', () => {
       results: [{ title: 'P', url: 'https://parallel.example.com', snippet: 'one' }],
       method: 'parallel',
     })
-    expect(parallelFree).toHaveBeenCalledWith('office suites')
+    expect(parallelFree).toHaveBeenCalledWith('office suites', undefined)
     expect(fetch).not.toHaveBeenCalled()
   })
 

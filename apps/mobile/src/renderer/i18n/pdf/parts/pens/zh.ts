@@ -1,0 +1,26 @@
+// Keys of the "pens" part of the pdf strings: pen kinds, more colors, note paper.
+// zh holds the key set; every key starts with `pdfPens`.
+export const zh = {
+  pdfPensBrush: '毛笔',
+  pdfPensDashed: '虚线笔',
+  pdfPensMoreColors: '其他颜色',
+  pdfPensMoreColorsHint: '所选颜色会留在这个笔位',
+  pdfPensRecentColors: '最近使用的颜色',
+  pdfPensColorOrange: '橙色',
+  pdfPensColorPurple: '紫色',
+  pdfPensColorGray: '灰色',
+  pdfPensColorWhite: '白色',
+  pdfPensToneDarkest: '很深的{color}',
+  pdfPensToneDark: '深{color}',
+  pdfPensToneLight: '浅{color}',
+  pdfPensToneLightest: '很浅的{color}',
+  pdfPensPaperDots: '点阵',
+  pdfPensPaperCornell: '康奈尔笔记',
+  pdfPensPaperStaff: '五线谱',
+  pdfPensPaperChecklist: '待办事项',
+  pdfPensPaperWeek: '周计划',
+  pdfPensPaperSpacing: '行距',
+  pdfPensPaperTone: '纸张颜色',
+  pdfPensPaperCream: '米色',
+  pdfPensPaperInsert: '插入到第 {n} 页之后',
+} as const

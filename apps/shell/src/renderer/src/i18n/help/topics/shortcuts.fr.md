@@ -12,10 +12,14 @@ Chaque éditeur a ses propres combinaisons de touches, et seules quelques-unes f
 | Réduire / agrandir le ruban — tous les éditeurs                          | ⌥⌘R   | Ctrl+F1         |
 | Ruban compact — Docs seulement                                           | ⌥⌘K   | Ctrl+Alt+K      |
 | Ouvrir la feuille des raccourcis clavier — Word uniquement               | ⌘/    | Ctrl+/          |
+| Ouvrir les paramètres — tous les onglets sauf Word                       | ⌘,    | Ctrl+,          |
+| Aller à la ligne au-dessus du document — dans un document                | ⌃F6   | Ctrl+F6         |
 
 - **F1 ouvre ce manuel**, pas la feuille des raccourcis. Cette touche appartient au menu de l’application : elle fonctionne donc aussi bien depuis Word, Sheets, Slides, PDF ou l’onglet Home.
 - **Le bouton du ruban est `Ctrl+F1`, ou `⌥⌘R` sur macOS.** Appuyer sur `F1` seul ne fait rien — F1 est le manuel, et la touche du ruban ne partage volontairement pas ce code. `Ctrl+F1` est acceptée sur macOS également, mais `⌥⌘R` est la touche qu’utilise Office pour Mac.
 - **La feuille des raccourcis clavier appartient au seul Word** (`⌘/`). Elle reprend exactement la table Word ci-dessous. Aucun autre éditeur n’en possède.
+- **`⌘,` ouvre les paramètres** (`Ctrl+,` sous Windows et Linux), comme dans la plupart des apps Mac. Dans un onglet Word, ce raccourci reste l’indice : ouvrez alors les paramètres depuis le menu de l’application sur un Mac, ou depuis Menu (☰) ▸ Paramètres… sous Windows et Linux.
+- **`Ctrl+F6` sert quand une ligne est affichée au-dessus du document**, par exemple celle qui signale un changement du contenu commun. Il va à cette ligne, et Échap revient au document. Sans ligne, la touche est transmise à l’éditeur. Voir [Projets](help://projects).
 
 ![La feuille des raccourcis clavier propre à Word : l’action à gauche, le raccourci à droite, regroupés par Fichier, Édition, Mise en forme du texte, Mise en forme du paragraphe, Insertion, Révision et outils, Affichage](img/word-shortcuts.png)
 
@@ -278,18 +282,19 @@ Le raccourci de filtre d’Excel, Ctrl+Shift+L, ne fait rien sous Windows ni sou
 
 ### Fenêtre
 
-| Action                                                                | macOS       | Windows / Linux |
-| --------------------------------------------------------------------- | ----------- | --------------- |
-| Enregistrer le classeur                                               | ⌘S          | Ctrl+S          |
-| Enregistrer sous                                                      | ⇧⌘S         | Ctrl+Shift+S    |
-| Ouvrir un classeur                                                    | ⌘O          | Ctrl+O          |
-| Imprimer                                                              | ⌘P          | Ctrl+P          |
-| Fermer le classeur (macOS) / Quitter l’application (Windows et Linux) | ⌘W          | Ctrl+Q          |
-| Ouvrir le guide de l’utilisateur                                      | F1          | F1              |
-| Zoom avant                                                            | ⌘=          | Ctrl+=          |
-| Zoom à la molette                                                     | ⌘ + molette | Ctrl + molette  |
-| Afficher ou masquer les formules dans les cellules                    | ⌘`          | Ctrl+`          |
-| Agrandir ou réduire la barre de formule                               | ⌘⇧U         | Ctrl+Shift+U    |
+| Action                                                                             | macOS       | Windows / Linux |
+| ---------------------------------------------------------------------------------- | ----------- | --------------- |
+| Enregistrer le classeur                                                            | ⌘S          | Ctrl+S          |
+| Enregistrer sous                                                                   | ⇧⌘S         | Ctrl+Shift+S    |
+| Ouvrir un classeur                                                                 | ⌘O          | Ctrl+O          |
+| Imprimer                                                                           | ⌘P          | Ctrl+P          |
+| Fermer le classeur (macOS) / Quitter l’application (Windows et Linux)              | ⌘W          | Ctrl+Q          |
+| Ouvrir le guide de l’utilisateur                                                   | F1          | F1              |
+| Zoom avant                                                                         | ⌘=          | Ctrl+=          |
+| Zoom à la molette                                                                  | ⌘ + molette | Ctrl + molette  |
+| Afficher ou masquer les formules dans les cellules                                 | ⌘`          | Ctrl+`          |
+| Agrandir ou réduire la barre de formule                                            | ⌘⇧U         | Ctrl+Shift+U    |
+| Exécuter un bouton de la barre d’outils Accès rapide selon sa position (1er à 10e) |             | Alt+1 … Alt+0   |
 
 ## Slides
 
@@ -312,20 +317,24 @@ Fermer un onglet est le seul endroit où les deux plateformes se séparent compl
 
 ### Édition
 
-| Action                                                         | macOS  | Windows / Linux |
-| -------------------------------------------------------------- | ------ | --------------- |
-| Nouvelle diapositive                                           | ⇧⌘N    | Ctrl+M          |
-| Rechercher (pas pendant l’édition de texte dans une forme)     | ⌘F     | Ctrl+F          |
-| Annoter la sélection avec l’IA (avec des formes sélectionnées) | ⌘K     | Ctrl+K          |
-| Zoom avant                                                     | ⌘=     | Ctrl+=          |
-| Zoom arrière                                                   | ⌘-     | Ctrl+-          |
-| Taille réelle (100 %)                                          | ⌘0     | Ctrl+0          |
-| Tout sélectionner                                              | ⌘A     | Ctrl+A          |
-| Faire défiler la sélection de forme vers l’avant / l’arrière   | ⇥ / ⇧⇥ | Tab / Shift+Tab |
+| Action                                                                                   | macOS  | Windows / Linux |
+| ---------------------------------------------------------------------------------------- | ------ | --------------- |
+| Nouvelle diapositive                                                                     | ⇧⌘N    | Ctrl+M          |
+| Rechercher (pas pendant l’édition de texte dans une forme)                               | ⌘F     | Ctrl+F          |
+| Annoter la sélection avec l’IA (avec des formes sélectionnées)                           | ⌘K     | Ctrl+K          |
+| Zoom avant                                                                               | ⌘=     | Ctrl+=          |
+| Zoom arrière                                                                             | ⌘-     | Ctrl+-          |
+| Taille réelle (100 %)                                                                    | ⌘0     | Ctrl+0          |
+| Tout sélectionner                                                                        | ⌘A     | Ctrl+A          |
+| Faire défiler la sélection de forme vers l’avant / l’arrière                             | ⇥ / ⇧⇥ | Tab / Shift+Tab |
+| Répéter la dernière action (mise en forme, remplissage, trait, alignement, duplication…) | F4     | F4              |
+| Afficher/masquer le volet Sélection                                                      | ⌥F10   | Alt+F10         |
 
 La nouvelle diapositive est l’autre divergence entre plateformes. Chaque plateforme a sa propre touche et l’autre ne fait rien : `⇧⌘N` sur macOS, Ctrl+M sous Windows et Linux. `⌘M` ne peut pas faire le travail sur macOS, car c’est la touche système Réduire.
 
 Tout sélectionner suit le focus : quand le volet des miniatures, le volet du plan ou le trieur de diapositives a le focus, la commande sélectionne toutes les diapositives ; partout ailleurs, elle sélectionne tous les éléments de la diapositive en cours. Tab parcourt les formes de la diapositive, et uniquement lorsque le canevas de la diapositive lui-même a le focus.
+
+F4 fonctionne aussi dans la zone de texte : il applique la dernière mise en forme au texte sélectionné.
 
 ### Mise en forme du texte
 
@@ -336,6 +345,7 @@ Ces commandes agissent sur le texte d’une forme sélectionnée, ou sur le para
 | Gras                                                        | ⌘B    | Ctrl+B          |
 | Italique                                                    | ⌘I    | Ctrl+I          |
 | Souligné                                                    | ⌘U    | Ctrl+U          |
+| Ouvrir la boîte de dialogue Police                          | ⌘T    | Ctrl+T          |
 | Aligner à gauche                                            | ⌘L    | Ctrl+L          |
 | Centrer                                                     | ⌘E    | Ctrl+E          |
 | Aligner à droite                                            | ⌘R    | Ctrl+R          |
@@ -355,6 +365,7 @@ Les touches de l’échelle de police acceptent aussi les touches . et , avec Ma
 | Couper                                                         | ⌘X          | Ctrl+X             |
 | Coller                                                         | ⌘V          | Ctrl+V             |
 | Coller la mise en forme seule                                  | ⇧⌘V         | Ctrl+Shift+V       |
+| Collage spécial                                                | ⌃⌘V         | Ctrl+Alt+V         |
 | Copier la mise en forme seule (avec des formes sélectionnées)  | ⇧⌘C         | Ctrl+Shift+C       |
 | Dupliquer sur place (avec des formes sélectionnées)            | ⌘D          | Ctrl+D             |
 | Grouper la sélection (avec des formes sélectionnées)           | ⌘G          | Ctrl+G             |
@@ -399,19 +410,19 @@ Tab signifie deux choses : la cellule suivante dans un tableau, et le fait de ra
 
 ### Diaporama
 
-| Action                                  | macOS                   | Windows / Linux                      |
-| --------------------------------------- | ----------------------- | ------------------------------------ |
-| Démarrer depuis le début                | F5                      | F5                                   |
-| Démarrer depuis la diapositive en cours | ⇧F5 ou ⌘⏎               | ⇧F5                                  |
-| Diapositive suivante                    | → ↓ ␣ ⏎ Page Down       | Right, Down, Space, Enter, Page Down |
-| Diapositive précédente                  | ← ↑ Page Up             | Left, Up, Page Up                    |
-| Première diapositive                    | Home                    | Home                                 |
-| Dernière diapositive                    | End                     | End                                  |
-| Aller à la diapositive N                | tapez N, puis ⏎         | tapez N, puis Enter                  |
-| Écran noir                              | B ou .                  | B ou .                               |
-| Écran blanc                             | W ou ,                  | W ou ,                               |
-| Rétablir après un écran noir            | n’importe quelle touche | n’importe quelle touche              |
-| Terminer le diaporama                   | Esc                     | Esc                                  |
+| Action                                    | macOS                   | Windows / Linux                      |
+| ----------------------------------------- | ----------------------- | ------------------------------------ |
+| Démarrer depuis le début                  | F5                      | F5                                   |
+| Démarrer depuis la diapositive en cours   | ⇧F5 ou ⌘⏎               | ⇧F5                                  |
+| Effet suivant ou diapositive suivante     | → ↓ ␣ ⏎ Page Down       | Right, Down, Space, Enter, Page Down |
+| Effet précédent ou diapositive précédente | ← ↑ Page Up             | Left, Up, Page Up                    |
+| Première diapositive                      | Home                    | Home                                 |
+| Dernière diapositive                      | End                     | End                                  |
+| Aller à la diapositive N                  | tapez N, puis ⏎         | tapez N, puis Enter                  |
+| Écran noir                                | B ou .                  | B ou .                               |
+| Écran blanc                               | W ou ,                  | W ou ,                               |
+| Rétablir après un écran noir              | n’importe quelle touche | n’importe quelle touche              |
+| Terminer le diaporama                     | Esc                     | Esc                                  |
 
 Démarrer depuis la diapositive en cours accepte `⌘⏎` autant que `⇧F5` sur macOS. Sous Windows, cette même touche reste réservée au passage d’un placeholder à l’autre.
 
@@ -439,18 +450,19 @@ PDF n’a pas de menu propre : toutes les combinaisons ci-dessous suivent l’on
 | Annuler                          | ⌘Z    | Ctrl+Z          |
 | Rétablir                         | ⇧⌘Z   | Ctrl+Shift+Z    |
 | Rechercher (ouvrir la recherche) | ⌘F    | Ctrl+F          |
+| Remplacer                        | ⌃H    | Ctrl+H          |
 | Imprimer                         | ⌘P    | Ctrl+P          |
 
 Annuler et Rétablir font avancer l’historique du document ; lorsque le curseur se trouve dans un champ de texte, ils laissent `⌘Z` à ce champ. `⌘P` ouvre la même boîte de dialogue d’impression intégrée que le bouton Imprimer de la barre d’outils.
 
 ### Affichage
 
-| Action               | macOS       | Windows / Linux |
-| -------------------- | ----------- | --------------- |
-| Zoom avant           | ⌘=          | Ctrl+=          |
-| Zoom arrière         | ⌘-          | Ctrl+-          |
-| Ajuster à la largeur | ⌘0          | Ctrl+0          |
-| Zoom (continu)       | ⌘ + molette | Ctrl + molette  |
+| Action                | macOS       | Windows / Linux |
+| --------------------- | ----------- | --------------- |
+| Zoom avant            | ⌘=          | Ctrl+=          |
+| Zoom arrière          | ⌘-          | Ctrl+-          |
+| Ajuster à la largeur  | ⌘0          | Ctrl+0          |
+| Zoom (par pas de 5 %) | ⌘ + molette | Ctrl + molette  |
 
 Le zoom avant répond aussi à `⌘+` et Ctrl++.
 
@@ -627,6 +639,8 @@ Ces touches s’appliquent lorsque l’onglet HWP/HWPX est au premier plan et qu
 | Rechercher suivant      | ⌃L          | Ctrl+L                       |
 | Rechercher en arrière   | ⌃Q, L       | Ctrl+Q, L                    |
 | Aller à                 | ⌥G          | Alt+G                        |
+| Début du document       | ⌃⇞          | Ctrl+PageUp                  |
+| Fin du document         | ⌃⇟          | Ctrl+PageDown                |
 | Comparer les documents  | ⌥⇧V         | Alt+Shift+V                  |
 
 ### Caractère
@@ -690,21 +704,38 @@ Ces touches s’appliquent lorsque l’onglet HWP/HWPX est au premier plan et qu
 | Chaîne date/heure                                     | ⌃K, D       | Ctrl+K, D          |
 | Modifier un objet, un champ ou un tableau/une cellule | ⌃N, K       | Ctrl+N, K          |
 | Symboles                                              | ⌃F10 / ⌥F10 | Ctrl+F10 / Alt+F10 |
+| Convertir en hanja                                    | F9          | Touche Hanja / F9  |
 
 ### Tableau
 
-| Action                      | macOS        | Windows / Linux        |
-| --------------------------- | ------------ | ---------------------- |
-| Ajouter une ligne/colonne   | ⌥⏎ / ⌥Insert | Alt+Enter / Alt+Insert |
-| Supprimer une ligne/colonne | ⌥⌫           | Alt+Delete             |
-| Fractionner la cellule      | F5 → S       | F5 → S                 |
-| Fusionner les cellules      | F5 → M       | F5 → M                 |
-| Somme du bloc               | F5 → ⇧⌘S     | F5 → Ctrl+Shift+S      |
-| Moyenne du bloc             | F5 → ⌃⇧A     | F5 → Ctrl+Shift+A      |
-| Produit du bloc             | F5 → ⌃⇧P     | F5 → Ctrl+Shift+P      |
-| Fractionner le tableau      | ⌃N, A        | Ctrl+N, A              |
-| Joindre les tableaux        | ⌃N, Z        | Ctrl+N, Z              |
-| Formule de calcul           | ⌃N, F        | Ctrl+N, F              |
+| Action                                                             | macOS           | Windows / Linux        |
+| ------------------------------------------------------------------ | --------------- | ---------------------- |
+| Ajouter une ligne/colonne                                          | ⌥⏎ / ⌥Insert    | Alt+Enter / Alt+Insert |
+| Supprimer une ligne/colonne                                        | ⌥⌫              | Alt+Delete             |
+| Sélectionner toute la ligne / colonne                              | F5 → F8 / F7    | F5 → F8 / F7           |
+| Fractionner la cellule                                             | F5 → S          | F5 → S                 |
+| Fusionner les cellules                                             | F5 → M          | F5 → M                 |
+| Propriétés du tableau/de la cellule                                | F5 → P          | F5 → P                 |
+| Bordures / trame, chaque cellule                                   | F5 → L / C      | F5 → L / C             |
+| Bordures / trame, cellules comme une seule                         | F5 → B / F      | F5 → B / F             |
+| Même hauteur de ligne / largeur de colonne                         | F5 → H / W      | F5 → H / W             |
+| Redimensionner les cellules sélectionnées (taille du tableau fixe) | F5 → ⇧ + flèche | F5 → Shift + flèche    |
+| Redimensionner la ligne/colonne (taille du tableau fixe)           | F5 → ⌥ + flèche | F5 → Alt + flèche      |
+| Redimensionner la ligne/colonne (la taille du tableau change)      | F5 → ⌘ + flèche | F5 → Ctrl + flèche     |
+| Remplissage automatique du tableau                                 | F5 → A          | F5 → A                 |
+| Revenir à la modification de la cellule                            | F5 → ⏎          | F5 → Enter             |
+| Retrait négatif rapide (dans une cellule)                          | ⌃⇧⇥             | Ctrl+Shift+Tab         |
+| Somme du bloc                                                      | F5 → ⇧⌘S        | F5 → Ctrl+Shift+S      |
+| Moyenne du bloc                                                    | F5 → ⌃⇧A        | F5 → Ctrl+Shift+A      |
+| Produit du bloc                                                    | F5 → ⌃⇧P        | F5 → Ctrl+Shift+P      |
+| Fractionner le tableau                                             | ⌃N, A           | Ctrl+N, A              |
+| Joindre les tableaux                                               | ⌃N, Z           | Ctrl+N, Z              |
+| Retourner le tableau                                               | Esc → T         | Esc → T                |
+| Formule de calcul                                                  | ⌃N, F           | Ctrl+N, F              |
+
+Lorsque plusieurs cellules sont sélectionnées dans un bloc de cellules, les touches de redimensionnement s’appliquent à toutes les cellules sélectionnées. Sur un clavier de MacBook, F5 correspond à fn+F5. Vous pouvez aussi faire glisser la souris sur les cellules pour sélectionner un bloc de cellules. Sans bloc de cellules, appuyer sur Shift+flèche dans une cellule étend la sélection de texte, puis élargit la sélection de cellules en passant à la cellule voisine.
+
+Faire glisser un trait du tableau avec la souris ne redimensionne que les lignes ou colonnes situées de part et d’autre, et le tableau garde sa taille. Avec Ctrl enfoncé (⌘ sur macOS), seul le côté situé avant le trait change, et la taille du tableau avec lui. Avec Shift enfoncé, seul le bord de la cellule sous le pointeur se déplace.
 
 ### Calculs de tableau
 
@@ -745,3 +776,5 @@ Elles ne s’appliquent que lorsque le curseur se trouve dans une cellule vide d
 | Aller à l’onglet Accueil (hors tableau)       | ⇧⌘H   | Ctrl+Shift+H    |
 
 Une touche écrite `Ctrl+N,T` signifie appuyer sur Ctrl+N, relâcher, puis appuyer sur T. `F5 → S` signifie sélectionner un bloc de cellules avec F5, puis appuyer sur S. `Ctrl+1 … Ctrl+0` désignent les styles un à dix du document ; `Ctrl+Alt+1 … Ctrl+Alt+0` appliquent les mêmes styles. Lorsqu’un bloc de cellules est sélectionné, `Ctrl+Shift+S` (sous macOS `⇧⌘S`) calcule la somme du bloc ; ailleurs, cette touche enregistre sous un nouveau nom.
+
+À la souris, comme dans Hangul, un double-clic sélectionne un mot, un triple-clic le paragraphe entier, et un double-clic maintenu puis glissé étend la sélection mot par mot. Cela fonctionne aussi pendant la modification d’un en-tête, d’un pied de page ou d’une note de bas de page. Copier un bloc de cellules (`Ctrl+C`) copie le texte des cellules et le tableau lui-même : collé dans le corps du texte, il recrée le même tableau. Coller avec le seul curseur dans une cellule d’un autre tableau ouvre la boîte de dialogue Paste Cells : écraser à partir de cette cellule (les cellules qui dépassent du tableau sont abandonnées) ou insérer les cellules au-dessus, en dessous, à gauche ou à droite. Overwrite remplace aussi les bordures et le remplissage des cellules ; Overwrite the contents only les laisse tels quels. Faire glisser la poignée d'angle d'une image conserve ses proportions ; une forme ou une zone de texte les conserve si vous maintenez `Shift` en faisant glisser un angle. Appuyez sur `Shift` pendant le déplacement d'un objet pour le garder sur une ligne horizontale ou verticale, et sur `Esc` pendant un déplacement ou un redimensionnement pour le remettre à sa place. Avec un objet sélectionné, les flèches le déplacent de 0,2 mm et `Shift`+flèches le redimensionnent de 1 mm. `Tab` et `Shift+Tab` sélectionnent l'objet suivant ou précédent de la page, `Shift+PageUp` et `Shift+PageDown` mettent l'objet au premier ou à l'arrière-plan, et `Shift+Home` et `Shift+End` placent l'objet devant ou derrière le texte. `G` et `U` groupent et dissocient, `L` et `C` ouvrent les onglets Trait et Remplissage des propriétés de l'objet, et `Ctrl+E` supprime l'objet. Pour sélectionner un objet placé sous un autre, maintenez `Alt` et cliquez ; chaque nouveau clic sélectionne le suivant en dessous. Faire glisser un angle d'une image en maintenant `Shift` la rogne à son échelle, et faire glisser un objet en maintenant `Ctrl` le laisse en place et dépose une copie là où vous relâchez.

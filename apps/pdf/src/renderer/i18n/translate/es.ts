@@ -13,8 +13,10 @@ export const es = {
   trFormatEpub: 'EPUB traducido',
   trBilingual:
     'Bilingüe: en Markdown y EPUB cada párrafo original va seguido de su traducción; en el PDF cada página traducida va junto a su página original',
-  trPdfEncrypted:
-    'Este documento está cifrado, así que no se puede escribir un PDF traducido. Markdown y EPUB siguen disponibles.',
+  trPdfKeepsLock:
+    'El PDF traducido conserva la contraseña y las restricciones del original. Los archivos Markdown y EPUB no llevan contraseña.',
+  trPdfCannotLock:
+    'La protección de este documento no se puede volver a aplicar al resultado, así que no se crea un PDF traducido. Markdown y EPUB siguen disponibles.',
   trPdfScript:
     'No se puede crear un PDF traducido al {language}: el componente que escribe el PDF no sabe maquetar esta escritura. Markdown y EPUB siguen disponibles.',
   trFormatRequired: 'Elige al menos un formato.',
@@ -87,4 +89,29 @@ export const es = {
   trRestartEditedCount: '{count} párrafos fueron editados por una persona.',
   trRestartDiscardEdited: 'Eliminar también los {count} párrafos editados por una persona',
   trRestartKeepEdited: 'Conservar los párrafos editados',
+  trMode: 'Modo',
+  trModeTranslate: 'Traducción',
+  trModeEasy: 'Explicación sencilla',
+  trPdfEasy:
+    'Una explicación sencilla es más larga que el original y no cabe en su sitio. Markdown y EPUB sí funcionan.',
+  trEasyFormatMd: 'Markdown con explicación sencilla',
+  trEasyFormatEpub: 'EPUB con explicación sencilla',
+  trEasyBilingual:
+    'Original y luego explicación: tras cada párrafo original va su explicación sencilla (desactivado: solo la explicación)',
+  trEasyFileWord: 'explicación sencilla',
+  trEasyPickTitle: 'Guardar {format} con explicación sencilla',
+  trConfirmEasyLanguage: 'Idioma de la explicación: {language}',
+  trEasyConfirmDone: '{done} de {total} bloques ya están explicados y no se volverán a enviar',
+  trEasyConfirmNothing:
+    'Todos los bloques de las páginas elegidas ya están explicados. No se envía nada; los archivos se escriben con la explicación guardada.',
+  trEasyProviderChange:
+    'La explicación guardada se hizo con {stored}. Si sigues con {next}, una misma explicación mezclará dos IA.',
+  trEasyStart: 'Empezar la explicación',
+  trEasyRestart: 'Volver a explicar desde el principio…',
+  trEasyRestartConfirm:
+    '¿Borrar la explicación sencilla guardada en {language} ({count} bloques) y volver a explicar todos los bloques? Las explicaciones borradas no se pueden recuperar.',
+  trEasyRestartYes: 'Volver a explicar',
+  trEasyRunning: 'Escribiendo la explicación sencilla en {language}… {done}/{total} bloques',
+  trEasyDone: 'La explicación sencilla en {language} ha terminado ({count} bloques).',
+  trResumeEasy: 'Explicación sencilla sin terminar ({language}) {percent} % — ¿continuar?',
 } satisfies Record<keyof typeof zh, string>

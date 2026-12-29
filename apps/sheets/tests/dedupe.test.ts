@@ -1,6 +1,26 @@
 import { describe, expect, it } from 'vitest'
 
-import { dedupeRows } from '../src/renderer/dedupe'
+import { dedupeRows, splitDuplicates } from '../src/renderer/dedupe'
+
+describe('splitDuplicates', () => {
+  it('tells rows by their place, and keeps a header that comes again below', () => {
+    const rows = [['Name'], ['a'], ['name'], ['A'], ['b']]
+    const rowAt = (at: number) => rows[at]!
+    expect(splitDuplicates(5, rowAt, true)).toEqual({ kept: [0, 1, 2, 4], repeated: [3] })
+    expect(splitDuplicates(5, rowAt, false)).toEqual({ kept: [0, 1, 4], repeated: [2, 3] })
+  })
+
+  it('does not take a number for the text of it, nor cells for others side by side', () => {
+    const rows = [
+      [1, null],
+      ['1', null],
+      ['1null', ''],
+      [true, 'x'],
+      ['true', 'x'],
+    ]
+    expect(splitDuplicates(5, (at) => rows[at]!, false).repeated).toEqual([])
+  })
+})
 
 describe('dedupeRows', () => {
   it('keeps the first occurrence and reports the removed count', () => {

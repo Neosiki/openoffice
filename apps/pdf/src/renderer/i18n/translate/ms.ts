@@ -13,8 +13,10 @@ export const ms = {
   trFormatEpub: 'EPUB terjemahan',
   trBilingual:
     'Dwibahasa: dalam Markdown dan EPUB setiap perenggan asal diikuti terjemahannya; dalam PDF setiap halaman terjemahan diletakkan di sebelah halaman asalnya',
-  trPdfEncrypted:
-    'Dokumen ini disulitkan, jadi PDF terjemahan tidak boleh ditulis ke dalamnya. Markdown dan EPUB masih boleh digunakan.',
+  trPdfKeepsLock:
+    'PDF terjemahan mengekalkan kata laluan dan sekatan dokumen asal. Fail Markdown dan EPUB tiada kata laluan.',
+  trPdfCannotLock:
+    'Perlindungan dokumen ini tidak dapat dikenakan semula pada hasilnya, jadi PDF terjemahan tidak dibuat. Markdown dan EPUB masih boleh digunakan.',
   trPdfScript:
     'PDF terjemahan dalam {language} tidak boleh dibuat: komponen penulis PDF tidak dapat menyusun tulisan ini. Markdown dan EPUB masih boleh digunakan.',
   trFormatRequired: 'Pilih sekurang-kurangnya satu format.',
@@ -87,4 +89,30 @@ export const ms = {
   trRestartEditedCount: '{count} perenggan telah disunting oleh seseorang.',
   trRestartDiscardEdited: 'Padam juga {count} perenggan yang disunting oleh seseorang',
   trRestartKeepEdited: 'Kekalkan perenggan yang disunting',
+  trMode: 'Jenis',
+  trModeTranslate: 'Terjemahan',
+  trModeEasy: 'Penerangan mudah',
+  trPdfEasy:
+    'Penerangan mudah lebih panjang daripada asalnya, jadi tidak muat di tempatnya. Markdown dan EPUB boleh.',
+  trEasyFormatMd: 'Markdown penerangan mudah',
+  trEasyFormatEpub: 'EPUB penerangan mudah',
+  trEasyBilingual:
+    'Asal kemudian penerangan: setiap perenggan asal diikuti penerangan mudahnya (dimatikan: penerangan sahaja)',
+  trEasyFileWord: 'penerangan mudah',
+  trEasyPickTitle: 'Simpan {format} penerangan mudah',
+  trConfirmEasyLanguage: 'Bahasa penerangan: {language}',
+  trEasyConfirmDone:
+    '{done} daripada {total} blok sudah diterangkan dan tidak akan dihantar semula',
+  trEasyConfirmNothing:
+    'Semua blok pada halaman yang dipilih sudah diterangkan. Tiada apa-apa dihantar; fail ditulis daripada penerangan yang disimpan.',
+  trEasyProviderChange:
+    'Penerangan yang disimpan dibuat dengan {stored}. Meneruskan dengan {next} akan mencampurkan dua AI dalam satu penerangan.',
+  trEasyStart: 'Mula menerangkan',
+  trEasyRestart: 'Terangkan semula dari awal…',
+  trEasyRestartConfirm:
+    'Padam penerangan mudah dalam bahasa {language} yang disimpan ({count} blok) dan terangkan semula semua blok? Penerangan yang dipadam tidak boleh dipulihkan.',
+  trEasyRestartYes: 'Terangkan semula',
+  trEasyRunning: 'Menulis penerangan mudah dalam bahasa {language}… {done}/{total} blok',
+  trEasyDone: 'Penerangan mudah dalam bahasa {language} selesai ({count} blok).',
+  trResumeEasy: 'Penerangan mudah yang belum selesai ({language}) {percent}% — teruskan?',
 } satisfies Record<keyof typeof zh, string>

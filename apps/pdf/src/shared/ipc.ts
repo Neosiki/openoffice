@@ -2,6 +2,10 @@ import type { AiPanelPrefs, AutoSaveDefault } from '@genoffice/ui'
 import type { Lang } from '@genoffice/i18n'
 import type { AiSettings, AiStreamChunk, AiStreamRequest } from '@genoffice/ai-provider'
 import type { SubscriptionApi } from './subscription-api'
+import type { SavedAnnotsRequest, SavedPageAnnots } from './saved-annots'
+import type { PrintLayoutBridge } from '@genoffice/electron-utils/print-layout-bridge'
+import type { PrintDuplex, PrintJobOptions, PrinterInfo } from '@genoffice/electron-utils/print-job'
+export type { PrintDuplex, PrintJobOptions, PrinterInfo }
 import type { DocumentTree, InlineRun } from '../../../../packages/pdf-structure/src/tree/types'
 import type { PageFingerprint } from '../../../../packages/pdf-structure/src/tree/extract'
 import type { MarkdownWarning } from '../../../../packages/pdf-structure/src/markdown/write'
@@ -15,6 +19,7 @@ import type {
   JobStatus,
   TranslationBlockEntry,
   TranslationBlockInput,
+  TranslationMode,
 } from '../../../../packages/pdf-structure/src/store/store'
 import type {
   HighlightBlockEntry,
@@ -26,16 +31,43 @@ import type {
   PassageCardInput,
 } from '../../../../packages/pdf-structure/src/store/reading'
 import type { TranslationBlockKey } from '../../../../packages/pdf-structure/src/store/keys'
+import type {
+  SplitBookmarkEntry,
+  SplitFixedKind,
+  SplitMode,
+  SplitNamingPattern,
+  SplitOutputOptions,
+  SplitPartPlan,
+  SplitPlanRequest,
+  SplitRange,
+  SplitSizeUnit,
+} from './split-plan'
+export type {
+  SplitBookmarkEntry,
+  SplitFixedKind,
+  SplitMode,
+  SplitNamingPattern,
+  SplitOutputOptions,
+  SplitPartPlan,
+  SplitPlanRequest,
+  SplitRange,
+  SplitSizeUnit,
+}
 
 /**
  * The PDF tools window's tasks the ribbon's "PDF tools" menu opens with the
  * view's file (decision 0030); the shell checks the name again.
  */
 export const PDF_TOOLS_HANDOFF = [
+  'organize',
+  'interleave',
   'blankPages',
   'duplex',
   'overlay',
   'stripAnnots',
+  'ocr',
+  'pdfToImages',
+  'convertFromPdf',
   'toText',
   'compress',
   'encrypt',
@@ -44,10 +76,21 @@ export const PDF_TOOLS_HANDOFF = [
 ] as const
 export type PdfToolsHandoffTool = (typeof PDF_TOOLS_HANDOFF)[number]
 
+/** The error of a write over the open file that stopped to keep its certificate signature */
+export const SIGNATURE_KEPT_ERROR =
+  'pdf: signature-kept (the file has a certificate signature that this change would break; nothing was written)'
+
+/** True for SIGNATURE_KEPT_ERROR: a choice or a held automatic save, not a failure to report */
+export const isSignatureKept = (error: string): boolean => error.includes('signature-kept')
+
 export const PDF_CHANNELS = {
   consumePending: 'pdf:consume-pending',
   readFile: 'pdf:read-file',
+  readFileChunk: 'pdf:read-file-chunk',
+  decryptPdf: 'pdf:decrypt',
   save: 'pdf:save',
+  pickAttachmentFile: 'pdf:pick-attachment-file',
+  exportAttachment: 'pdf:export-attachment',
   requestRedactionCopy: 'pdf:request-redaction-copy',
   autoRename: 'pdf:auto-rename',
   isUntitled: 'pdf:is-untitled',
@@ -64,19 +107,38 @@ export const PDF_CHANNELS = {
   pagePreviewPng: 'pdf:page-preview-png',
   extractPages: 'pdf:extract-pages',
   insertPdf: 'pdf:insert-pdf',
+  copyPages: 'pdf:copy-pages',
+  pastePages: 'pdf:paste-pages',
+  insertImagePages: 'pdf:insert-image-pages',
+  insertDroppedPages: 'pdf:insert-dropped-pages',
+  copiedPageCount: 'pdf:copied-page-count',
+  compareReadPdf: 'pdf:compare-read-pdf',
+  compareReadOpen: 'pdf:compare-read-open',
+  reduceFileSize: 'pdf:reduce-file-size',
   insertBlankPage: 'pdf:insert-blank-page',
   splitPdf: 'pdf:split-pdf',
+  splitPdfProgress: 'pdf:split-pdf-progress',
+  splitPdfCancel: 'pdf:split-pdf-cancel',
+  splitDialogRequest: 'pdf:split-dialog-request',
+  takeSplitDialogRequest: 'pdf:take-split-dialog-request',
   mergePdf: 'pdf:merge-pdf',
   mergePages: 'pdf:merge-pages',
   replacePages: 'pdf:replace-pages',
   setPageSize: 'pdf:set-page-size',
   splitPages: 'pdf:split-pages',
   cropPages: 'pdf:crop-pages',
+  restoreFile: 'pdf:restore-file',
   exportImages: 'pdf:export-images',
+  // Save As › PNG page images: the shell picked the name; the renderer draws the pages
+  exportImagesRequest: 'pdf:export-images-request',
   convertOffice: 'pdf:convert-office',
   createDocument: 'pdf:create-document',
   openInPdfTools: 'pdf:open-in-pdf-tools',
   generateImage: 'pdf:generate-image',
+  // a document job of this screen begins / ends (the shell's AI activity); main asks it to stop
+  aiJobBegin: 'pdf:ai-job-begin',
+  aiJobEnd: 'pdf:ai-job-end',
+  aiJobStop: 'pdf:ai-job-stop',
   listDigitalSignatures: 'pdf:list-digital-signatures',
   pickCertificate: 'pdf:pick-certificate',
   listSystemCertificates: 'pdf:list-system-certificates',
@@ -88,6 +150,8 @@ export const PDF_CHANNELS = {
   removeSignature: 'pdf:remove-signature',
   getUsername: 'pdf:get-username',
   annotSubjects: 'pdf:annot-subjects',
+  // the ink tools' editable saved annotations of a granted file (spec S12): reading only
+  savedAnnots: 'pdf:saved-annots',
   // the note of each PDF (reading-assist 4.9): the view's own PDF, no path from the renderer
   noteOpen: 'pdf:note-open',
   noteInsert: 'pdf:note-insert',
@@ -103,6 +167,10 @@ export const PDF_CHANNELS = {
   autoSaveDefaultChanged: 'app:auto-save-default-changed',
   printRequest: 'pdf:print-request',
   fileRenamed: 'pdf:file-renamed',
+  // another program changed the open file (issue #405): watch it, notice, reload
+  watchDiskFile: 'pdf:watch-disk-file',
+  diskFileChanged: 'pdf:disk-file-changed',
+  discardForDiskReload: 'pdf:discard-for-disk-reload',
   // crash recovery: copies of unsaved edits in the app data folder (never the file itself)
   recoveryState: 'pdf:recovery-state',
   recoveryWriteCopy: 'pdf:recovery-write-copy',
@@ -149,7 +217,12 @@ export const PDF_CHANNELS = {
   convertDialogRequest: 'pdf:convert-dialog-request',
   convertReleaseTarget: 'pdf:convert-release-target',
   convertOpenResult: 'pdf:convert-open-result',
+  /** before the converter's Markdown dialog: the shell asks while the Markdown editor is off */
+  convertAskBeforeOpen: 'pdf:convert-ask-before-open',
+  /** the annotation list's "Open as Markdown / Word document" (no AI) */
+  annotDocument: 'pdf:annot-document',
   convertRevealResult: 'pdf:convert-reveal-result',
+  authorNameChanged: 'app:author-name-changed',
 } as const
 
 export const VISUAL_SIGNATURE_CONTENT_PREFIX = 'GenOffice visual signature field: '
@@ -314,10 +387,19 @@ export interface SavedSignature {
   data: SignatureData
 }
 
-export type PdfConvertFormat = 'docx' | 'xlsx' | 'pptx'
+export type PdfConvertFormat = 'docx' | 'xlsx' | 'pptx' | 'hwp'
 
 /** the reflowable formats the conversion dialog writes (document-structure jobs) */
 export type PdfReflowFormat = 'md' | 'epub'
+
+/** Shell File menu / Save As → the conversion dialog. `outPath` is a target
+    the shell's own save dialog picked: Save As › Markdown converts to it right
+    away instead of asking for a page range; Save As › EPUB opens the form
+    (page range, book information) with that target already chosen. */
+export interface PdfConvertDialogRequest {
+  format: PdfReflowFormat
+  outPath?: string
+}
 
 /** a converted file and the open PDF it came from (the shell checks the view owns that PDF) */
 export interface PdfConvertOutputRequest {
@@ -343,11 +425,13 @@ export interface CreateDocumentResult {
   /** the created file, when it is written directly (pdf/md); docx opens as a new tab that saves itself */
   path?: string
   error?: string
+  /** the person cancelled (the editor it opens in is off): nothing was made */
+  canceled?: boolean
 }
 
 export type UiTheme = 'light' | 'dark' | 'system'
 
-export type MarkupType = 'highlight' | 'underline' | 'strikeout'
+export type MarkupType = 'highlight' | 'underline' | 'strikeout' | 'squiggly'
 
 /** A text markup to write; quads are 4-point groups in PDF coords (y up) [x1,yTop,x2,yTop,x1,yBottom,x2,yBottom] */
 export interface MarkupInput {
@@ -414,14 +498,74 @@ export type PdfNoteResult =
       message?: string
     }
 
+/** Saved pen, shape and text-box annotations the ink tools can erase, move or rewrite
+    (spec S13 "editing saved annotations"): Ink, Square, Circle, Line, Polygon,
+    PolyLine and FreeText, by their lower-case subtype. */
+export type SavedDrawnSubtype =
+  'ink' | 'square' | 'circle' | 'line' | 'polygon' | 'polyline' | 'freetext'
+
+/** The other saved annotation kinds a delete addresses, by their lower-case PDF
+    subtype: what "remove margin" deletes with the margin (spec S11: a picture
+    signature, a link, another app's annotation). Not Widget (a form field is not an
+    annotation the delete removes: the margin stays while one is there) nor Popup (it
+    goes with its parent). */
+export type SavedOtherSubtype =
+  | 'stamp'
+  | 'link'
+  | 'caret'
+  | 'fileattachment'
+  | 'sound'
+  | 'movie'
+  | 'screen'
+  | 'printermark'
+  | 'trapnet'
+  | 'watermark'
+  | '3d'
+  | 'richmedia'
+  | 'redact'
+
+/** PDF /Subtype name → SavedOtherSubtype */
+export const SAVED_OTHER_SUBTYPE_BY_NAME: Readonly<Record<string, SavedOtherSubtype>> = {
+  Stamp: 'stamp',
+  Link: 'link',
+  Caret: 'caret',
+  FileAttachment: 'fileattachment',
+  Sound: 'sound',
+  Movie: 'movie',
+  Screen: 'screen',
+  PrinterMark: 'printermark',
+  TrapNet: 'trapnet',
+  Watermark: 'watermark',
+  '3D': '3d',
+  RichMedia: 'richmedia',
+  Redact: 'redact',
+}
+
+/** The SavedOtherSubtype of a PDF /Subtype name; null for any other name */
+export const savedOtherSubtypeOf = (name: string): SavedOtherSubtype | null =>
+  Object.prototype.hasOwnProperty.call(SAVED_OTHER_SUBTYPE_BY_NAME, name)
+    ? SAVED_OTHER_SUBTYPE_BY_NAME[name]!
+    : null
+
 /** Delete an annotation already saved in the file. Object number is only a lookup
     hint; subtype + rect guard against (and recover from) object renumbering by a rewrite.
-    'note' targets Text (comment) annotations. */
+    'note' targets Text (comment) annotations, 'polygon' Polygon shape annotations;
+    the other drawn subtypes are the ink tools' targets (spec S13), the
+    SavedOtherSubtype ones what "remove margin" takes with the margin (spec S11). */
 export interface AnnotDeleteInput {
   pageIndex: number
   /** PDF object number (pdf.js annotation id "123R" → 123) */
   objNum: number
-  subtype: MarkupType | 'note'
+  subtype: MarkupType | 'note' | SavedDrawnSubtype | SavedOtherSubtype
+  /**
+   * Rewrite key (spec S13 "a rewrite is one unit"): set when this delete is the
+   * first half of rewriting the annotation. The drawings carrying the same
+   * `replaces` key are written only when this delete succeeded, so the old and
+   * the new annotation never both stay. Absent → a plain delete.
+   */
+  replaceKey?: string
+  /** Text-markup geometry when rect reflects a synthesized viewer appearance. */
+  quadPoints?: number[]
   /** Annotation /Rect in PDF user space, for fallback matching */
   rect: [number, number, number, number]
   /** /Contents to match. Required identity for notes: every comment of a thread shares
@@ -429,20 +573,26 @@ export interface AnnotDeleteInput {
   contents?: string
 }
 
-/** Reply target: a note (Text) annotation saved in the file. The object number is only a
+/** Reply target: a Text or supported text-markup comment saved in the file. The object number is only a
     lookup hint — pdfium stages that run before pdf-lib may renumber objects — so the
     parent is confirmed by rect + contents at write time. */
 export interface NoteReplyTarget {
+  /** Absent for legacy Text comments. */
+  subtype?: MarkupType | 'note'
+  quadPoints?: number[]
   objNum: number
   rect: [number, number, number, number]
   contents: string
 }
 
-/** Rewrite the /Contents of a note (Text) annotation saved in the file, in place —
+/** Rewrite the /Contents of a Text or supported text-markup comment saved in the file, in place —
     the object keeps its number so saved replies' /IRT chains stay intact (unlike
     delete + re-add). Identity matches like NoteReplyTarget: rect + current contents,
     with the object number as a tie-break hint. */
 export interface NoteEditInput {
+  /** Absent for legacy Text comments. */
+  subtype?: MarkupType | 'note'
+  quadPoints?: number[]
   pageIndex: number
   objNum: number
   rect: [number, number, number, number]
@@ -451,14 +601,159 @@ export interface NoteEditInput {
   contents: string
 }
 
+/** Move an annotation saved in the file without rewriting it (spec S13 "in-place
+    move"): /Rect, the coordinate key (/InkList, /L, /Vertices) and /GenOfficeInk /FP
+    shift by (dx, dy); the appearance stream, stacking order, author, /NM and /Popup
+    stay. Matched like AnnotDeleteInput (object number + subtype + rect, and contents
+    when given); an annotation that no longer matches is skipped and reported. */
+export interface AnnotMoveInput {
+  pageIndex: number
+  /** PDF object number (pdf.js annotation id "123R" → 123) */
+  objNum: number
+  subtype: SavedDrawnSubtype
+  /** /Rect in the file now, PDF user space, for matching */
+  rect: [number, number, number, number]
+  /** /Contents to match (FreeText) */
+  contents?: string
+  /** Shift in PDF user space points (y up) */
+  dx: number
+  dy: number
+}
+
+/** Another place, size or turn for a picture saved in the file. The picture itself is not sent
+    or written again. Matched like AnnotDeleteInput. */
+export interface PictureMoveInput extends PicturePlace {
+  pageIndex: number
+  /** PDF object number */
+  objNum: number
+  /** /Rect in the file now, PDF user space, for matching */
+  rect: [number, number, number, number]
+}
+
+/** The edge a page margin grows on, as the page is displayed (after /Rotate). */
+export type PageMarginSide = 'right' | 'bottom'
+
+/** An edge of a page box in PDF user space: x1 left, y1 bottom, x2 right, y2 top. */
+export type PageBoxEdge = 'x1' | 'y1' | 'x2' | 'y2'
+
+/**
+ * Margin of one page (spec S11, S13 "margins"). `pageIndex` is an original page
+ * index (pending blank pages included). Grow: the page box gains `amount` points on
+ * the displayed `side`, and the original boxes are kept in /GenOfficeOriginalBox.
+ * Remove: the boxes recorded in /GenOfficeOriginalBox come back and the key goes.
+ */
+export type PageMarginInput =
+  | {
+      pageIndex: number
+      side: PageMarginSide
+      amount: number
+      /**
+       * The page-box edge shown on `side` when the margin was added. It grows whatever
+       * rotation comes later, so what was written in the margin stays on the page. Absent:
+       * the edge shown on `side` with the final /Rotate.
+       */
+      edge?: PageBoxEdge
+      /** The margin saved in the file goes first: the page gets only this one */
+      removeSaved?: true
+      /** With removeSaved: see below */
+      originalBox?: [number, number, number, number]
+    }
+  | {
+      pageIndex: number
+      remove: true
+      /**
+       * The page's visible box once the saved margin is gone, for the editor to show until
+       * the save. The save goes by the file's own record, never by this.
+       */
+      originalBox?: [number, number, number, number]
+    }
+
+/** Pen tools of a new-format Ink annotation (spec S13 "/GenOfficeInk /Tool"). */
+export type InkTool = 'fountain' | 'ballpoint' | 'highlighter' | 'brush' | 'dashed'
+
+/** /GenOfficeInk /Tool names of each ink tool. */
+export const INK_TOOL_NAMES: Readonly<
+  Record<InkTool, 'Fountain' | 'Ballpoint' | 'Highlighter' | 'Brush' | 'Dashed'>
+> = {
+  fountain: 'Fountain',
+  ballpoint: 'Ballpoint',
+  highlighter: 'Highlighter',
+  brush: 'Brush',
+  dashed: 'Dashed',
+}
+
+/** Pens whose width changes along the stroke: drawn as a filled outline, saved with /W. */
+export const isVaryingPen = (tool: InkTool | undefined): boolean =>
+  tool === 'fountain' || tool === 'brush'
+
+/** Dash and gap of the dashed pen in units of its width; the round ends add one width to a dash. */
+export const DASHED_PEN = { on: 2.4, off: 3.2 } as const
+
+/** Fonts of an annotation text box: the edit-font ids of the text tool (mobile
+    textModel.ts `TextFontId`; on the phone each one is an app font). */
+export type FreeTextFontId = 'arial' | 'times' | 'courier'
+
+/** /GenOfficeText /Font name of each text-box font (spec S13 key table). */
+export const FREETEXT_FONT_NAMES: Readonly<Record<FreeTextFontId, 'Sans' | 'Serif' | 'Mono'>> = {
+  arial: 'Sans',
+  times: 'Serif',
+  courier: 'Mono',
+}
+
+/** Document keys this app writes for the ink tools (spec S13 key table). */
+export const GENOFFICE_INK_KEYS = {
+  ink: 'GenOfficeInk',
+  text: 'GenOfficeText',
+  signature: 'GenOfficeSignature',
+  originalBox: 'GenOfficeOriginalBox',
+  tape: 'GenOfficeTape',
+  picture: 'GenOfficePicture',
+  bookmark: 'GenOfficeBookmark',
+  recordings: 'GenOfficeRecordings',
+} as const
+
+/**
+ * Rewrite only, filled by the save from the file (what a screen sends is dropped):
+ * /Contents, /Subj and /NM of the old annotation, on the first drawing of its key. A
+ * text box ignores contentsRaw, since its own text is its /Contents.
+ */
+export interface RewriteText {
+  contentsRaw?: string
+  subjectRaw?: string
+  nameRaw?: string
+}
+
+/** Where a picture stands on its page. */
+export interface PicturePlace {
+  /** The picture's box before it is turned about its centre, PDF user space [x1,y1,x2,y2] */
+  box: [number, number, number, number]
+  /** Degrees counter-clockwise in PDF user space (y up, the page's /Rotate not applied) */
+  angle: number
+}
+
 /** Drawing annotations (all coords in PDF user space, y up).
     One union member per kind; a union-literal kind would break TS narrowing. */
-interface DrawBase {
+interface DrawBase extends RewriteText {
   pageIndex: number
   color: [number, number, number]
   width: number
   /** AcroForm field explicitly associated with a visual Ink signature. */
   formFieldName?: string
+  /** Rewrite key of a saved annotation this drawing replaces (AnnotDeleteInput.replaceKey):
+      written only when that delete succeeded. Absent → an ordinary new drawing. */
+  replaces?: string
+  /**
+   * Rewrite only (`replaces` set): the old annotation's /T text, copied unchanged.
+   * Absent on a rewrite → the old one had no /T and none is written. Ignored on a
+   * new drawing, which keeps the request's annotationAuthor (spec S13).
+   */
+  authorRaw?: string
+  /**
+   * Rewrite only (`replaces` set): the old annotation's /CreationDate string as
+   * stored (e.g. "D:20260810120000+08'00'"), copied unchanged — never rebuilt from a
+   * time. Absent on a rewrite → none is written. /M is always the save time.
+   */
+  creationDateRaw?: string
 }
 
 export type DrawingInput =
@@ -466,7 +761,58 @@ export type DrawingInput =
       kind: 'ink'
       /** Each stroke as [x1,y1,x2,y2,...] */
       paths: number[][]
+      /**
+       * New-format ink (spec S13 "pen writing", "hand highlighter"): written with
+       * /GenOfficeInk. Absent → the old plain Ink, byte-identical to before.
+       */
+      tool?: InkTool
+      /** Fountain pen and brush only: width in points of each point, widths[i][j] for point j
+          of paths[i] (paths[i].length / 2 entries). `width` stays the base width. */
+      widths?: number[][]
+      /**
+       * The closed outline of each path, outlines[i] for paths[i], as a flat
+       * [x1,y1,x2,y2,...] polygon in PDF user space (same layout as `paths`, not
+       * repeating the first point). Computed by the screen (the save runs without
+       * the ink engine) and used as-is for the fountain pen's filled appearance.
+       */
+      outlines?: number[][]
+      /** A hand-drawn signature: written with /GenOfficeSignature true (spec S13) */
+      signature?: true
+      /** Written while this recording of the document ran (RecordingInput.id) */
+      recording?: string
+      /** With `recording`: when each path was begun, in milliseconds of the recording */
+      times?: number[]
     })
+  | (RewriteText & {
+      /**
+       * Opaque strip laid over a part of the page to recall what is under it: a Square with
+       * /GenOfficeTape. It hides, it does not remove (that is a redaction).
+       */
+      kind: 'tape'
+      pageIndex: number
+      color: [number, number, number]
+      /** PDF user space [x1,y1,x2,y2] */
+      rect: [number, number, number, number]
+      /** Rewrite key, as DrawBase.replaces */
+      replaces?: string
+      /** Rewrite only, as DrawBase */
+      authorRaw?: string
+      creationDateRaw?: string
+    })
+  | (PicturePlace &
+      RewriteText & {
+        /** A picture the person put on the page: a Stamp with /GenOfficePicture */
+        kind: 'picture'
+        pageIndex: number
+        /** base64, without the data: prefix; upright already (no EXIF turn left to do) */
+        image: string
+        format: 'png' | 'jpeg'
+        /** Rewrite key (a saved picture that was cropped), as DrawBase.replaces */
+        replaces?: string
+        /** Rewrite only, as DrawBase */
+        authorRaw?: string
+        creationDateRaw?: string
+      })
   | (DrawBase & { kind: 'rect'; rect: [number, number, number, number] })
   | (DrawBase & { kind: 'ellipse'; rect: [number, number, number, number] })
   | {
@@ -481,7 +827,34 @@ export type DrawingInput =
       destPage?: number
     }
   | (DrawBase & { kind: 'line'; from: [number, number]; to: [number, number] })
+  | (DrawBase & {
+      /** Calibrated measurement: a Line annotation whose label shows the real-world
+          length the session computed (the file stays geometry-only). */
+      kind: 'measure'
+      from: [number, number]
+      to: [number, number]
+      /** Displayed text, e.g. "2.35 m" — non-empty, ≤ 64 chars */
+      label: string
+      /** The scale a resized saved line was labelled with, so that resizing it again does not
+          add up the label's rounding; not written to the file */
+      scale?: { unitsPerPt: number; unit: string }
+    })
   | (DrawBase & { kind: 'arrow'; from: [number, number]; to: [number, number] })
+  | {
+      /** Text insertion mark placed by a click; written as a Caret annotation with
+          its own appearance stream (no viewer synthesises one) */
+      kind: 'caret'
+      pageIndex: number
+      color: [number, number, number]
+      /** PDF user space insertion point */
+      point: [number, number]
+    }
+  | (DrawBase & {
+      /** Closed polygon placed vertex by vertex; stroke-only (no /IC fill) */
+      kind: 'polygon'
+      /** Each corner in PDF user space; at least 3 */
+      vertices: [number, number][]
+    })
   | {
       /** Image signature/stamp placed by the user; written as a Stamp annotation */
       kind: 'image'
@@ -493,13 +866,35 @@ export type DrawingInput =
       /** AcroForm field explicitly associated with a visual image signature. */
       formFieldName?: string
     }
+  | (RewriteText & {
+      /**
+       * Annotation text box (spec S9, S13 "text box"): a FreeText annotation with
+       * /GenOfficeText and an appearance drawn in the app font.
+       */
+      kind: 'freetext'
+      pageIndex: number
+      /** PDF user space [x1,y1,x2,y2] */
+      rect: [number, number, number, number]
+      text: string
+      /** Points */
+      fontSize: number
+      color: [number, number, number]
+      bold: boolean
+      font: FreeTextFontId
+      /** Rewrite key, as DrawBase.replaces */
+      replaces?: string
+      /** Rewrite only: the old /T text, as DrawBase.authorRaw */
+      authorRaw?: string
+      /** Rewrite only: the old /CreationDate string, as DrawBase.creationDateRaw */
+      creationDateRaw?: string
+    })
   | {
       kind: 'note'
       pageIndex: number
       color: [number, number, number]
       at: [number, number]
       contents: string
-      /** Annotation author (/T); omitted → 'GenOffice' */
+      /** Annotation author (/T); omitted → the request's annotationAuthor */
       author?: string
       /** Creation time (ms since epoch) → /CreationDate and /M; omitted → save time */
       createdMs?: number
@@ -509,6 +904,9 @@ export type DrawingInput =
       replyToSaved?: NoteReplyTarget
       /** This note replies to another note in this request, by its localId */
       replyToLocalId?: string
+      /** The text markup this note was made for (note-links.ts `markupKey`); not written to
+          the file, where the two are found again by their places */
+      memoOf?: string
     }
 
 /**
@@ -626,12 +1024,37 @@ export interface TextInsertInput {
   align?: 'left' | 'center' | 'right'
   /** Final displayed page rotation; insertion matrix counter-rotates text into screen space. */
   rotate?: number
+  /** Selection-level styles: [start,end) code-unit ranges into text, ascending and
+      non-overlapping (a line break counts as one unit). Each present field overrides the
+      whole-insert value (color / font / fontSize / bold / italic) for its range;
+      each line splits into one text object per distinct style. */
+  styleRuns?: {
+    start: number
+    end: number
+    color?: [number, number, number]
+    font?: string
+    size?: number
+    bold?: boolean
+    italic?: boolean
+  }[]
+  /** Stretch or squeeze every line horizontally to exactly this many pt. The OCR
+      bake fits each run to its recognized box, so selections and search hits sit
+      on the scan's ink instead of a font's natural width. */
+  fitWidth?: number
+  /** PDF text render mode 3 — present, selectable and searchable, never painted.
+      The OCR bake layer's inserts: white glyphs would still show on grey paper,
+      photos and dark headers, and light up under selection. */
+  invisible?: boolean
 }
 
 /** Dry-run match result for one pending text edit */
 export interface TextEditValidation {
   /** null = the edit would apply; string = reason it would be skipped */
   reason: string | null
+  /** The run (or, when it did not match, every text object under the edit rect) is
+      drawn invisible (render mode 3): an OCR layer over a page picture. Rewriting or
+      moving it changes nothing visible, so editors patch the picture instead. */
+  invisible?: true
   /** Ink bounds [x1,y1,x2,y2] of the matched text objects (PDF user space). The renderer's
       edit rect is a pdf.js layout box (font metrics); glyph ink can poke out of it, so the
       preview cover must use the engine's real bounds or remnants of the old run show through */
@@ -644,6 +1067,19 @@ export interface TextEditValidation {
   /** Base fill color of the matched run (its first object in reading order), for
       display while editing — a uniformly colored run has no colorRuns to seed from */
   baseColor?: [number, number, number]
+  /** Present when oldText is only part of the matched text objects (the edit rect
+      covers a fragment of a larger run). The engine then rewrites the whole run from
+      its own origin: oldText → newText below, so everything after the fragment moves.
+      [start, oldEnd) is the fragment in oldText, [start, newEnd) its replacement in
+      newText; bounds are the run's ink bounds. Absent for whole-run matches. */
+  run?: {
+    bounds: [number, number, number, number]
+    oldText: string
+    newText: string
+    start: number
+    oldEnd: number
+    newEnd: number
+  }
 }
 
 /** Curated fonts selectable for rebuilt text runs. Single-face .ttf on every platform we
@@ -681,6 +1117,10 @@ export type ImageEditInput =
       /** Final display rotation of the page (0/90/180/270); the image content is
           counter-rotated so it shows upright on rotated pages */
       rotate?: number
+      /** Place it right above the topmost picture under rect, whatever the page
+          draws before or after that picture (a scan's ink patch: over the scan,
+          under any text). `layer` applies when no picture lies under rect. */
+      overPicture?: true
     }
   | {
       kind: 'transformImage'
@@ -833,6 +1273,50 @@ export interface BlankPageInput {
   pageIndex: number
   width: number
   height: number
+  /** Note page paper (spec S11, S13 "note pages"): light grey lines or grid drawn in
+      the page content. Absent → the plain blank page, as before. */
+  paper?: NotePaper
+  paperStyle?: NotePaperStyle
+}
+
+/** Paper of a note page */
+export type NotePaper =
+  'blank' | 'lined' | 'grid' | 'dots' | 'cornell' | 'staff' | 'checklist' | 'week'
+
+/** Spacing and tone of a note page's paper; absent parts are the medium spacing on white */
+export interface NotePaperStyle {
+  spacing?: 'narrow' | 'wide'
+  tone?: 'cream'
+}
+
+/** What a reader may do with a protected document (§7.6.3.2 Table 24, grouped) */
+export interface PdfPermissions {
+  printing: boolean
+  modifying: boolean
+  annotating: boolean
+  copying: boolean
+}
+
+/** Password protection carried on a save: the source is opened with the user
+    password and the output is written back under the same configuration. */
+export interface PdfEncryptionInput {
+  userPassword: string
+  /** who may lift the limits; defaults to the user password in the UI */
+  ownerPassword: string
+  permissions: PdfPermissions
+}
+
+/** An embedded file to add on the next save */
+export interface PdfAttachmentAdd {
+  name: string
+  bytesBase64: string
+  description?: string
+}
+
+/** Embedded-file edits for the next save: removals run first, then additions */
+export interface PdfAttachmentOps {
+  add?: PdfAttachmentAdd[]
+  remove?: string[]
 }
 
 export interface SavePdfRequest {
@@ -851,9 +1335,30 @@ export interface SavePdfRequest {
    * `strip` leaves comment annotations out (links and form fields stay).
    */
   annotations?: 'keep' | 'flatten' | 'strip'
+  /** Present while the session works on a password-protected document: the source
+      bytes are opened with the user password and the output is re-protected. */
+  encryption?: PdfEncryptionInput
+  /**
+   * true when this save writes the protection in `encryption` (a dialog change),
+   * false when the source file's own /Encrypt entries are kept: the session
+   * usually holds only one of the two passwords, and re-deriving the key would
+   * replace both. Omitted by callers that always write `encryption`.
+   */
+  protectionDirty?: boolean
+  /** Password of the file currently on disk, when it is protected — needed even when
+      this save writes plain (protection removed): a password change makes it differ
+      from `encryption.userPassword`. */
+  decryption?: { userPassword: string }
   markups: MarkupInput[]
+  /** Author (/T) of the markups and drawings this save adds; a note keeps its own
+      author when it has one. Omitted → 'GenOffice' */
+  annotationAuthor?: string
   /** Saved markup annotations to remove (applied before every other stage) */
   annotDeletes?: AnnotDeleteInput[]
+  /** Saved drawn annotations to move in place, in the same PDFium stage as annotDeletes */
+  annotMoves?: AnnotMoveInput[]
+  /** Saved pictures of this app to place anew, right after annotMoves */
+  pictureMoves?: PictureMoveInput[]
   drawings: DrawingInput[]
   /** In-place content edits of saved note comments. Applied after `drawings`, so
       replies in the same request still match their /IRT parent by its old contents. */
@@ -876,6 +1381,8 @@ export interface SavePdfRequest {
   formFields?: FormFieldInput[]
   /** Blank pages appended (in pageIndex order) before every page-addressed stage runs */
   blankPages?: BlankPageInput[]
+  /** Page margins to grow or remove (original page indices; rotations apply first) */
+  pageMargins?: PageMarginInput[]
   /** Page rotation deltas (original page index → multiple of 90 clockwise) */
   rotations?: { pageIndex: number; delta: number }[]
   /** Pages to delete (original page indices) */
@@ -889,6 +1396,72 @@ export interface SavePdfRequest {
    * direct save omits this and asks.
    */
   auto?: boolean
+  /** Full bookmark-tree replacement, written when the user edited the outline.
+   * Every entry must carry an explicit page target (0-based index); entries
+   * the writer cannot rebuild exactly make the save refuse the replacement
+   * (the file's own /Outlines stay untouched). */
+  outline?: OutlineEntryInput[]
+  /** Bookmarks the person put on pages: added to, taken from or renamed in the file's outline,
+      whose other entries stay as they are. Not used together with `outline`. */
+  bookmarks?: BookmarkEdits
+
+  /** Embedded-file edits, applied after every content stage */
+  attachments?: PdfAttachmentOps
+  /** Sound recordings kept in the document */
+  recordings?: RecordingEdits
+}
+
+/** A bookmark saved in the file, by its place among this app's bookmarks (outline order) */
+export interface SavedBookmarkRef {
+  index: number
+  /** Its title now, for matching */
+  title: string
+}
+
+export interface BookmarkEdits {
+  remove?: SavedBookmarkRef[]
+  rename?: (SavedBookmarkRef & { to: string })[]
+  /** `pageIndex` is an original page index; `top` as in OutlineEntryInput */
+  add?: { title: string; pageIndex: number; top?: number | null }[]
+}
+
+/** What is known of a recording without its sound */
+export interface RecordingInfo {
+  /** Unique within the document: letters, digits, '-' and '_' */
+  id: string
+  name: string
+  createdMs: number
+  durationMs: number
+}
+
+/** A recording to keep in the document */
+export interface RecordingInput extends RecordingInfo {
+  /** File name with its extension, e.g. "sound.opus" */
+  fileName: string
+  /** Media type, e.g. "audio/ogg" */
+  mime: string
+  bytes: Uint8Array
+}
+
+export interface RecordingEdits {
+  /** Ids to take out */
+  remove?: string[]
+  rename?: { id: string; name: string }[]
+  add?: RecordingInput[]
+}
+
+/** One bookmark of a replacement outline; children nest one level deeper */
+export interface OutlineEntryInput {
+  title: string
+  /** 0-based page index the bookmark jumps to */
+  pageIndex: number
+  /** Vertical position on the page, PDF user space; null keeps the default */
+  top?: number | null
+  children?: OutlineEntryInput[]
+  /** A bookmark the person put on a page (BookmarkEdits), not a heading of the document */
+  bookmark?: true
+  /** It leads to no page, as an entry whose page was deleted: `pageIndex` is not looked at */
+  nowhere?: true
 }
 
 /** Outcome of one recovery copy write ('failed' makes the renderer skip a few rounds) */
@@ -914,12 +1487,59 @@ export interface PdfAutoRenameResult {
   name?: string
 }
 
+/** An in-place move of a saved annotation the save could not apply (spec S13):
+    the annotation was not found by object number + subtype + rect; it stays put. */
+export interface AnnotMoveFailure {
+  /** Position in the request's annotMoves */
+  moveIndex: number
+  pageIndex: number
+  objNum: number
+  reason: string
+}
+
+/** A rewrite of a saved annotation the save did not do (spec S13): neither the delete
+    nor the replacing drawings were written, so the old annotation stays as it was. */
+export interface AnnotRewriteFailure {
+  /** AnnotDeleteInput.replaceKey / DrawBase.replaces */
+  replaceKey: string
+  pageIndex: number
+  objNum: number
+  /** not-found: no match for the delete; has-replies: an /IRT reply points at it;
+      undrawable: a replacing drawing could not be written, so the delete was not run */
+  reason: 'not-found' | 'has-replies' | 'undrawable'
+}
+
+/** An annotation text box the save could not write (nothing of it is in the file) */
+export interface FreeTextFailure {
+  /** Position in the request's drawings */
+  drawingIndex: number
+  pageIndex: number
+  /** invalid: malformed box; empty-text: only whitespace; undrawable: a char no
+      available face draws; embed-failed: the face could not be subset or embedded */
+  reason: 'invalid' | 'empty-text' | 'undrawable' | 'embed-failed'
+}
+
+/** A page margin entry the save did not apply; the page keeps its boxes */
+export interface PageMarginFailure {
+  /** Position in the request's pageMargins */
+  marginIndex: number
+  pageIndex: number
+  /** not-found: no such page; not-expanded: nothing to remove; box-changed: another
+      app resized the page since the grow; invalid: a grow with a bad side or amount */
+  reason: 'not-found' | 'not-expanded' | 'box-changed' | 'invalid'
+}
+
 export type SavePdfResult =
   | {
       ok: true
       skippedTextEdits?: TextEditFailure[]
       skippedTextInserts?: TextInsertFailure[]
       skippedImageEdits?: ImageEditFailure[]
+      /** Filled by the save stage of the ink tools (spec S13) */
+      skippedAnnotMoves?: AnnotMoveFailure[]
+      skippedRewrites?: AnnotRewriteFailure[]
+      skippedFreeTexts?: FreeTextFailure[]
+      skippedPageMargins?: PageMarginFailure[]
     }
   | { ok: false; error: string }
 
@@ -949,6 +1569,65 @@ export interface InsertPdfRequest {
 export type InsertPdfResult =
   { ok: true; insertedCount: number } | { ok: true; canceled: true } | { ok: false; error: string }
 
+/** Copy pages of the open document into the app's page clipboard (main process); no file is written */
+export interface CopyPagesRequest {
+  /** The view's file with its pending edits, as a save would send them */
+  source: SavePdfRequest
+  /** Positions in the document as displayed (after the pending order and deletions) */
+  pages: number[]
+}
+
+/** `protected`: a password-protected document's pages are not copied */
+export type CopyPagesResult =
+  { ok: true; count: number } | { ok: false; error: string; protected?: true }
+
+/** Insert the copied pages after a page of the current file and write back immediately — no dialog */
+export interface PastePagesRequest {
+  path: string
+  /** Insert after this page index of the file as saved; -1 means front of the document */
+  afterPageIndex: number
+}
+
+/** Pictures dropped on the view, inserted as one page each (no dialog) */
+export interface InsertImagePagesRequest {
+  path: string
+  /** Insert after this page index of the file as saved; -1 means front of the document */
+  afterPageIndex: number
+  /** JPEG or PNG bytes; the view turns other picture formats into PNG first */
+  images: Uint8Array[]
+  /** Page size in points (portrait), taken from the neighboring page; the picture fits inside */
+  paper: { w: number; h: number }
+}
+
+export type InsertImagePagesResult =
+  { ok: true; insertedCount: number } | { ok: false; error: string; protected?: true }
+
+/** One file dropped on the thumbnails, in drop order */
+export type DroppedPageItem =
+  /** PDF bytes already unlocked by the view (decryptPdf); a PDF still carrying /Encrypt is skipped */
+  | { kind: 'pdf'; bytes: Uint8Array }
+  /** JPEG or PNG bytes; one page each, fitted to `paper` */
+  | { kind: 'image'; bytes: Uint8Array }
+
+/** PDFs and pictures dropped on the thumbnails, inserted in one write */
+export interface InsertDroppedPagesRequest {
+  path: string
+  /** Insert after this page index of the file as saved; -1 means front of the document */
+  afterPageIndex: number
+  items: DroppedPageItem[]
+  /** Page size in points (portrait) for the pictures, taken from the neighboring page */
+  paper: { w: number; h: number }
+}
+
+/** insertedCount 0: no item could be read, and the file was not written */
+export type InsertDroppedPagesResult =
+  | { ok: true; insertedCount: number; skippedCount: number }
+  | { ok: false; error: string; protected?: true }
+
+/** insertedCount 0: nothing has been copied */
+export type PastePagesResult =
+  { ok: true; insertedCount: number } | { ok: false; error: string; protected?: true }
+
 /** Insert a blank page (sized like the neighboring page) and write back immediately — no dialog */
 export interface InsertBlankPageRequest {
   path: string
@@ -958,16 +1637,27 @@ export interface InsertBlankPageRequest {
 
 export type InsertBlankPageResult = { ok: true } | { ok: false; error: string }
 
-/** Split the file into chunks of chunkSize pages: main shows a folder picker and writes one PDF per chunk */
+/** Split the file by plan (ranges, fixed, bookmarks, maxSize) or legacy chunkSize */
 export interface SplitPdfRequest {
   path: string
-  chunkSize: number
-  /** Base for output file names: <baseName>-1.pdf, <baseName>-2.pdf, … */
+  /** Legacy fixed chunk size (kept for AI tool and backwards compatibility) */
+  chunkSize?: number
+  /** Structured split plan (ranges, fixed, bookmarks, maxSize) */
+  plan?: SplitPlanRequest
+  /** Base for output file names */
   baseName: string
+  /** Output naming pattern and subfolder options */
+  output?: SplitOutputOptions
 }
 
 export type SplitPdfResult =
-  | { ok: true; savedDir: string; count: number }
+  | {
+      ok: true
+      savedDir: string
+      count: number
+      firstPath?: string
+      oversizedPages?: number[]
+    }
   | { ok: true; canceled: true }
   | { ok: false; error: string }
 
@@ -1009,6 +1699,14 @@ export type ReplacePagesResult =
   | { ok: true; canceled: true }
   | { ok: false; error: string }
 
+/** The file put back as it was around a change written in place (Undo and Redo of that change) */
+export interface RestoreFileRequest {
+  path: string
+  bytes: ArrayBuffer
+}
+
+export type RestoreFileResult = { ok: true } | { ok: false; error: string }
+
 /** Resize all pages to a target paper size (points), content scaled to fit; written back in place */
 export interface SetPageSizeRequest {
   path: string
@@ -1039,13 +1737,18 @@ export interface CropPagesRequest {
 
 export type CropPagesResult = { ok: true } | { ok: false; error: string }
 
-/** Export pages as PNG: renderer rasterizes the bitmaps, main process shows a dialog and writes to disk */
+/** Export pages as PNG or JPEG: renderer rasterizes the bitmaps, main process shows a dialog and writes to disk */
 export interface ExportImagesRequest {
-  /** base64 PNGs (without the data: prefix), in page order */
+  /** base64 PNGs or JPEGs (without the data: prefix), in page order, matching format */
   images: string[]
   /** 1-based page numbers, same length as images, used for file names */
   pageNumbers: number[]
   baseName: string
+  /** Image encoding; anything other than 'jpg' falls back to png */
+  format: 'png' | 'jpg'
+  /** Save As › PNG page images: write to the name the shell's save dialog picked
+      for this view (numbered per page) instead of asking for a folder */
+  saveAs?: boolean
 }
 
 export type ExportImagesResult =
@@ -1087,6 +1790,8 @@ export type PdfStructureErrorCode =
   | 'not-available'
   | 'process-exited'
   | 'store-write-failed'
+  /** the source's password and restrictions could not be put on the result: nothing was written */
+  | 'protection-not-kept'
   | 'failed'
 
 export interface PdfStructureFailure {
@@ -1188,7 +1893,7 @@ export interface PdfStructureConvertRequest extends PdfStructureSource, PdfStruc
 export interface PdfStructureConvertResult {
   docHash: string
   outPath: string
-  /** Markdown only: conversion notes (degraded pages, footnotes, …) */
+  /** conversion notes: degraded and missing pages; for Markdown footnotes and others too */
   warnings: MarkdownWarning[]
   /** Markdown only: pictures written to `assets/` and pictures already there */
   assetsWritten: number
@@ -1277,6 +1982,9 @@ export interface PdfStructureApi {
 // ── result store (window.pdfApi.store) ──
 // Document hashes are accepted only after the main process computed them for
 // this view (docHash, migrate, or a structure job's answer).
+// A translation call or write takes an optional `mode` (TranslationMode):
+// left out it is 'translate' and reaches the plain translation as before;
+// 'easy' reaches the easy explanation kept apart in the same store.
 
 /** a translation as stored, blocks in a plain list */
 export interface PdfStoredTranslation {
@@ -1295,13 +2003,39 @@ export type PdfStoreWriteRequest =
       provider?: string
       model?: string
     }
-  | { kind: 'translationMeta'; docHash: string; lang: string; provider: string; model: string }
-  | { kind: 'translationBlocks'; docHash: string; lang: string; blocks: TranslationBlockInput[] }
-  | { kind: 'deleteTranslation'; docHash: string; lang: string }
-  /** the record is found by (kind, key): `lang`, or `runId` for 'highlight' (JobRecordInput) */
+  | {
+      kind: 'translationMeta'
+      docHash: string
+      lang: string
+      provider: string
+      model: string
+      mode?: TranslationMode
+    }
+  | {
+      kind: 'translationBlocks'
+      docHash: string
+      lang: string
+      blocks: TranslationBlockInput[]
+      mode?: TranslationMode
+    }
+  | { kind: 'deleteTranslation'; docHash: string; lang: string; mode?: TranslationMode }
+  /**
+   * the record is found by (kind, key): `lang`, or `runId` for 'highlight'
+   * (JobRecordInput); `job.mode` 'easy' keeps an easy explanation's record apart
+   */
   | { kind: 'job'; docHash: string; job: JobRecordInput }
-  /** `lang` for translate / translate-page / summary, `runId` for highlight, neither for ai-read */
-  | { kind: 'heartbeat'; docHash: string; job: JobKind; lang?: string; runId?: string }
+  /**
+   * `lang` for translate / translate-page / summary, `runId` for highlight,
+   * neither for ai-read; `mode` 'easy' for an easy explanation's job
+   */
+  | {
+      kind: 'heartbeat'
+      docHash: string
+      job: JobKind
+      lang?: string
+      runId?: string
+      mode?: TranslationMode
+    }
   /** write (or replace) a passage card; the store stamps savedAt */
   | { kind: 'passage'; docHash: string; card: PassageCardInput }
   | { kind: 'deletePassage'; docHash: string; id: string }
@@ -1326,9 +2060,15 @@ export type PdfStoreWriteRequest =
       lang: string
       key: TranslationBlockKey
       text: string
+      mode?: TranslationMode
     }
   /** "translate again from the start" keeping the edits; answers `removed` */
-  | { kind: 'deleteTranslationExceptEdited'; docHash: string; lang: string }
+  | {
+      kind: 'deleteTranslationExceptEdited'
+      docHash: string
+      lang: string
+      mode?: TranslationMode
+    }
 
 /** what a store write answers besides `ok` */
 export interface PdfStoreWriteResult {
@@ -1357,11 +2097,15 @@ export interface PdfStoreMigrateResult {
   highlightBlocks?: number
   /** insights entries moved; present only when some were */
   insights?: number
+  /** easy explanation blocks moved; present only when some were */
+  easyBlocks?: number
+  /** easy explanation languages that received anything; present only when some did */
+  easyLanguages?: string[]
 }
 
 /** what deleting the document's stored results also removes (the confirmation names it) */
 export interface PdfStoreDeleteCounts {
-  /** translation blocks a person edited, in every language */
+  /** blocks a person edited, in every language, of the translations and the easy explanations */
   editedTranslationBlocks: number
   passages: number
 }
@@ -1383,12 +2127,20 @@ export interface PdfStoreApi {
   /** result-store key of the open file's current bytes */
   docHash(path: string): Promise<PdfStructureOutcome<{ docHash: string }>>
   aiReadPages(docHash: string): Promise<PdfStructureOutcome<{ pages: AiReadPageEntry[] }>>
-  translations(docHash: string): Promise<PdfStructureOutcome<{ langs: string[] }>>
+  /** languages of the stored translations, or of the easy explanations with `mode` 'easy' */
+  translations(
+    docHash: string,
+    mode?: TranslationMode,
+  ): Promise<PdfStructureOutcome<{ langs: string[] }>>
   translation(
     docHash: string,
     lang: string,
+    mode?: TranslationMode,
   ): Promise<PdfStructureOutcome<{ translation: PdfStoredTranslation | null }>>
-  /** not complete (stopped, or running elsewhere): the source of the resume offer */
+  /**
+   * not complete (stopped, or running elsewhere): the source of the resume
+   * offer. Easy explanations' records come too, each with `mode: 'easy'`.
+   */
   unfinishedJobs(docHash: string): Promise<PdfStructureOutcome<{ jobs: JobStatus[] }>>
   write(request: PdfStoreWriteRequest): Promise<PdfStructureOutcome<PdfStoreWriteResult>>
   /** after an in-app save: carry results and job records to the new hash */
@@ -1422,9 +2174,10 @@ export interface PdfStoreApi {
   pageFingerprints(
     request: PdfStorePageFingerprintsRequest,
   ): Promise<PdfStructureOutcome<{ docHash: string; fingerprints: string[] }>>
-  /** stored translation languages, most recently written first */
+  /** stored translation languages (easy explanations' with `mode` 'easy'), most recently written first */
   translationRecency(
     docHash: string,
+    mode?: TranslationMode,
   ): Promise<PdfStructureOutcome<{ langs: PdfTranslationRecency[] }>>
 }
 
@@ -1437,10 +2190,21 @@ export const AI_CHANNELS = {
   stream: 'ai:stream',
   streamChunk: 'ai:stream-chunk',
   streamCancel: 'ai:stream-cancel',
+  toolCancel: 'ai:tool-cancel',
   imageSearch: 'ai:image-search',
+  webSearch: 'ai:web-search',
   readUrl: 'ai:read-url',
   fetchImage: 'ai:fetch-image',
 } as const
+
+/** One web search for the AI (the shared ai:web-search handler) */
+export interface WebSearchResult {
+  answer?: string
+  results: Array<{ title: string; url: string; snippet: string }>
+  method: string
+  /** failure reason when method === 'error' */
+  error?: string
+}
 
 export interface ImageSearchResponse {
   images: Array<{
@@ -1474,6 +2238,34 @@ export type ReadUrlResult =
   | { ok: false; error: string; errorCode: string }
 
 /** API exposed by preload to the renderer (window.pdfApi) */
+/** Another program changed the open file (`unchanged` clears an earlier notice) */
+export interface PdfDiskFileChange {
+  path: string
+  kind: 'changed' | 'missing' | 'unchanged'
+}
+
+/**
+ * The PDF editor's part of an advanced print request (`pdf:print-layout-*`):
+ * which saved file, which 1-based pages (null: all), and whether annotations
+ * are baked in or left out.
+ */
+export interface PdfPrintLayoutEditor {
+  path: string
+  pages: number[] | null
+  includeAnnotations: boolean
+  password?: string | undefined
+}
+
+export const PDF_PRINT_WRONG_PASSWORD = 'pdf:print-wrong-password'
+
+/**
+ * The error `pdf:print-layout-save` answers for a file with permission
+ * restrictions: its arranged result would be a copy without them, so it is
+ * never saved (printing it stays allowed). The screen shows its own wording.
+ */
+export const PDF_PRINT_SAVE_RESTRICTED =
+  'pdf: a PDF with permission restrictions cannot be saved as an arranged PDF'
+
 export interface PdfApi {
   /** Take the pdf path pending for this view (queued at tab creation); null if none */
   consumePending(): Promise<string | null>
@@ -1481,6 +2273,79 @@ export interface PdfApi {
   openSourcePath(path: string): Promise<void>
   /** Read pdf bytes. Only paths granted to this view are allowed */
   readFile(path: string): Promise<ArrayBuffer>
+  /** one slice of a granted file, with the file's size so the reader loop
+   *  needs no separate stat: a 42 MB one-shot ArrayBuffer over IPC has
+   *  killed renderers before first paint on Windows (genoffice#2366) */
+  readFileChunk(
+    path: string,
+    start: number,
+    end: number,
+  ): Promise<{ data: Uint8Array; fileSize: number }>
+  /** Open a password-protected document for editing: plain bytes, the /P the file
+      carried, whether a password was needed at all (false: owner-only file),
+      which password opened it (the owner's ignores the /P limits) and whether
+      a rewritten copy can carry the same protection (a translated PDF) */
+  decryptPdf(
+    bytes: Uint8Array,
+    password: string,
+  ): Promise<
+    | {
+        ok: true
+        bytes: Uint8Array
+        permissions: PdfPermissions
+        neededPassword: boolean
+        unlockedAs: 'user' | 'owner'
+        relockable: boolean
+      }
+    | { ok: false; reason: 'wrong-password' | string }
+  >
+  /** Pick a second document for Compare and read its per-page text (the pick is
+      main-side; no grant and no bytes travel to the render side) */
+  compareReadPdf(): Promise<
+    | { ok: true; name: string; pageCount: number; pages: string[] }
+    | { ok: false; canceled: true }
+    | { ok: false; reason: string }
+  >
+  /** The open document's own per-page text, extracted main-side by the same
+      pdfium engine as the picked side — two engines break lines differently,
+      and the diff would report phantom changes on identical files */
+  compareReadOpen(
+    path: string,
+    password?: string,
+  ): Promise<
+    { ok: true; name: string; pageCount: number; pages: string[] } | { ok: false; reason: string }
+  >
+  /** Ask for a file to embed (open dialog); the bytes come back base64-encoded */
+  pickAttachmentFile(): Promise<
+    | { ok: true; name: string; bytesBase64: string }
+    | { ok: false; cancelled: true }
+    | { ok: false; reason: string }
+  >
+  /** Save an embedded file's bytes to a user-chosen path (save dialog defaults to its name) */
+  exportAttachment(
+    path: string,
+    name: string,
+    bytesBase64: string,
+  ): Promise<
+    | { ok: true; targetPath: string }
+    | { ok: false; cancelled: true }
+    | { ok: false; reason: string }
+  >
+  /** Reduce file size: re-compress streams and downsample oversized Flate images.
+      The picked save target (main-side dialog) receives the shrunk copy; the open
+      document is untouched and reloads from the target when the caller asks. */
+  reduceFileSize(path: string): Promise<
+    | {
+        ok: true
+        targetPath: string
+        bytesBefore: number
+        bytesAfter: number
+        streamsRecompressed: number
+        imagesDownsampled: number
+      }
+    | { ok: false; canceled: true }
+    | { ok: false; reason: string }
+  >
   /** Write markups/form values/page ops back to the original file (pdf-lib, content streams untouched); path grants same as readFile. With targetPath set (Save As), the original is only read and the result goes to targetPath */
   save(request: SavePdfRequest): Promise<SavePdfResult>
   /** Creates a redacted working copy on first apply; subsequent applies save that copy in place. */
@@ -1513,9 +2378,9 @@ export interface PdfApi {
   listPageImages(path: string): Promise<PageImageRef[]>
   /** Read GenOffice static-fill metadata stored inside the PDF. */
   listStaticFormFills(path: string): Promise<StaticFormFillRecord[]>
-  /** System-OCR one rendered page image (PNG, base64); null when no engine is
-      available on this platform, [] when recognition failed for this image */
-  ocrPage(png: string): Promise<PdfOcrLine[] | null>
+  /** System-OCR one rendered page image (PNG bytes or base64 string);
+      null when no engine is available on this platform, [] when recognition failed */
+  ocrPage(image: string | Uint8Array): Promise<PdfOcrLine[] | null>
   /** Render one existing image object to PNG (base64) for move/resize ghost previews; null if it can't be matched */
   pageImagePng(request: {
     path: string
@@ -1530,39 +2395,80 @@ export interface PdfApi {
   pagePreviewPng(request: PagePreviewRequest): Promise<PagePreviewResult | null>
   extractPages(request: ExtractPagesRequest): Promise<ExtractPagesResult>
   insertPdf(request: InsertPdfRequest): Promise<InsertPdfResult>
+  /** Page clipboard of the thumbnail sidebar; absent in a build without it */
+  copyPages?(request: CopyPagesRequest): Promise<CopyPagesResult>
+  pastePages?(request: PastePagesRequest): Promise<PastePagesResult>
+  /** Pictures dropped on the view as new pages; absent in a build without it */
+  insertImagePages?(request: InsertImagePagesRequest): Promise<InsertImagePagesResult>
+  /** PDFs and pictures dropped on the thumbnails as new pages; absent in a build without it */
+  insertDroppedPages?(request: InsertDroppedPagesRequest): Promise<InsertDroppedPagesResult>
+  /** Open dropped documents in new tabs; false when none of them is a document the app opens */
+  openDroppedDocuments?(files: File[]): boolean
+  /** How many pages the page clipboard holds (0 = nothing copied) */
+  copiedPageCount?(): Promise<number>
   insertBlankPage(request: InsertBlankPageRequest): Promise<InsertBlankPageResult>
   splitPdf(request: SplitPdfRequest): Promise<SplitPdfResult>
+  cancelSplitPdf?(): Promise<void>
+  onSplitPdfProgress?(handler: (progress: { done: number; total: number }) => void): () => void
+  onSplitDialogRequest?(handler: () => void): () => void
+  takeSplitDialogRequest?(): Promise<boolean>
   mergePdf(request: MergePdfRequest): Promise<MergePdfResult>
   mergePages(request: MergePagesRequest): Promise<MergePagesResult>
   replacePages(request: ReplacePagesRequest): Promise<ReplacePagesResult>
   setPageSize(request: SetPageSizeRequest): Promise<SetPageSizeResult>
   splitPages(request: SplitPagesRequest): Promise<SplitPagesResult>
   cropPages(request: CropPagesRequest): Promise<CropPagesResult>
+  restoreFile(request: RestoreFileRequest): Promise<RestoreFileResult>
   exportImages(request: ExportImagesRequest): Promise<ExportImagesResult>
+  /** Shell Save As › PNG page images → draw every page and export it with `saveAs: true` */
+  onExportImagesRequest(handler: () => void): () => void
   /** Convert the current PDF to Word / Excel / PowerPoint via the shell's local conversion flows */
   convertOffice(format: PdfConvertFormat): Promise<void>
-  /** Shell File menu → open the Markdown / EPUB conversion dialog */
-  onConvertDialogRequest(handler: (format: PdfReflowFormat) => void): () => void
+  /** Shell File menu / Save As → open the Markdown / EPUB conversion dialog */
+  onConvertDialogRequest(handler: (request: PdfConvertDialogRequest) => void): () => void
   /** Before a Markdown job writes: close a Markdown tab showing that file (its unsaved-changes guard applies). False = still open */
   releaseConvertTarget(request: PdfConvertOutputRequest): Promise<boolean>
+  /**
+   * The converter's Markdown entry, before its dialog opens: the shell asks
+   * while the editor the result opens in is off ('cancel' = do nothing; a
+   * result made with 'file-only' is shown in its folder). 'open' without a shell.
+   */
+  askBeforeConvert(request: {
+    source: string
+    format: PdfReflowFormat
+  }): Promise<'open' | 'file-only' | 'cancel'>
   /** Open a converted Markdown file in a Markdown tab (same routing as File > Open) */
   openConvertResult(request: PdfConvertOutputRequest): Promise<boolean>
   /** Show a converted file (or an export folder's first file) in the system file manager */
   revealConvertResult(request: PdfConvertOutputRequest): Promise<boolean>
   /** AI create_document: build a new standalone file in the default folder and open it in a new tab */
   createDocument(request: CreateDocumentRequest): Promise<CreateDocumentResult>
+  /**
+   * The annotation list's "Open as Markdown / Word document": not an AI
+   * document. While the editor it opens in is off the shell asks first
+   * (editor choice spec 7.3); "create the file only" writes it and shows it
+   * in its folder.
+   */
+  openAnnotDocument(request: CreateDocumentRequest): Promise<CreateDocumentResult>
   /** open the shell's PDF tools window on `tool` with this view's file picked (false: no host) */
   openInPdfTools(path: string, tool: PdfToolsHandoffTool): Promise<boolean>
   /** Web image search for AI tools (app-wide ai:image-search handler) */
   imageSearch(query: string, maxResults?: number): Promise<ImageSearchResponse>
+  /** Web search for AI tools (app-wide ai:web-search handler) */
+  webSearch(query: string, maxResults?: number, callId?: string): Promise<WebSearchResult>
   /** Read one web page as text for AI tools (app-wide ai:read-url handler), paged by offset */
-  readUrl(url: string, offset?: number): Promise<ReadUrlResult>
+  readUrl(url: string, offset?: number, callId?: string): Promise<ReadUrlResult>
+  /** Cancel a single in-flight read_url / web_search call without aborting the AI stream */
+  cancelToolCall?(callId: string): Promise<void>
   /** Download an image URL in the main process (SSRF-guarded, avoids CORS); null on failure */
   fetchImage(url: string): Promise<{ base64: string; mime: string } | null>
-  /** AI image generation (Codex subscription or a media API key); returns a downloadable URL or an error message */
-  generateImage(op: { prompt: string; aspectRatio?: string }): Promise<{
+  /** AI image generation (Codex subscription or a media API key); returns a downloadable URL or an error message.
+      model: only when the user named one; the main process uses it if the image route offers it */
+  generateImage(op: { prompt: string; aspectRatio?: string; model?: string }): Promise<{
     url?: string
     error?: string
+    /** something the request asked for that the app passes on to the model with the URL */
+    note?: string
   }>
   /** Read and verify the digital (certificate) signatures embedded in a granted PDF */
   listDigitalSignatures(path: string): Promise<PdfSignatureInfo[]>
@@ -1586,16 +2492,21 @@ export interface PdfApi {
   addSavedSignature(data: SignatureData): Promise<SavedSignature[]>
   /** Delete one saved signature by id; returns the updated list */
   removeSavedSignature(id: string): Promise<SavedSignature[]>
-  /** OS account name, used as the default author of new note comments; '' when unavailable */
+  /** Settings → General user name (the OS account name when unset), used as the default author of new note comments */
   getUsername(): Promise<string>
   /** The /Subj of the markup annotations in a granted file (accepted AI highlights' categories) */
   annotSubjects(path: string): Promise<PdfAnnotSubject[]>
+  /** The editable saved pen, shape and text-box annotations and the margin record of the
+      asked pages of a granted file, read from its bytes on disk (or the view's recovery
+      copy), not from pending edits (spec S12; ../shared/saved-annots.ts) */
+  savedAnnots(request: SavedAnnotsRequest): Promise<SavedPageAnnots[]>
   /** open (or first make) the Markdown note linked to this view's PDF in a Markdown tab */
   noteOpen(request?: PdfNoteOpenRequest): Promise<PdfNoteResult>
   /** put text at the end of that note's open tab (never written to the file directly) */
   noteInsert(request: PdfNoteInsertRequest): Promise<PdfNoteResult>
   /** this view's PDF has no path the person saved yet (a new blank before its first save): the note buttons wait */
   noteUnsaved(): Promise<boolean>
+  onUsernameChanged(handler: (name: string) => void): () => void
   /** Mirror unsaved-changes state to the main process; drives the save prompt before closing a tab/window */
   setDirty(dirty: boolean): void
   /** Main process asks for a save (close prompt, menu Save, export flows) and waits for sendCloseSaveResult.
@@ -1613,8 +2524,16 @@ export interface PdfApi {
   onAutoSaveDefaultChanged(handler: (value: AutoSaveDefault) => void): () => void
   /** Shell menu Print → renderer runs its print flow (save, rasterize, system dialog) */
   onPrintRequest(handler: () => void): () => void
+  /** Advanced print: arranged preview, print and PDF save, built in the main process from the saved file */
+  printLayout: PrintLayoutBridge<PdfPrintLayoutEditor>
   /** The file was renamed or moved from the shell (home Folders / Files pane); the viewer follows the new path */
   onFileRenamed(handler: (newPath: string) => void): () => void
+  /** Watch the file this view just read; another program's change arrives via onDiskFileChanged */
+  watchDiskFile?(path: string): Promise<boolean>
+  /** The watched file changed, went missing, or is back to what the view shows */
+  onDiskFileChanged?(handler: (change: PdfDiskFileChange) => void): () => void
+  /** Before reloading from disk: drop the restored recovery copy that stands in for the file */
+  discardForDiskReload?(path: string): Promise<boolean>
   /** Whether the view shows `path` from a recovery copy not saved since (the tab starts with unsaved changes) */
   recoveryState?(path: string): Promise<{ unsaved: boolean }>
   /** Write the recovery copy: what a save of these edits would write, into the app data folder only */
@@ -1661,4 +2580,19 @@ export interface PdfApi {
    */
   aiStreamCancel(requestId: string, scope?: 'request'): Promise<void>
   onAiStream(handler: (chunk: AiStreamChunk) => void): () => void
+  /** a document job tells the main process it runs (absent in an older preload) */
+  aiJob?: ScreenAiJobBridge
+}
+
+/**
+ * How a document job of this screen tells the main process it runs, so the
+ * shell can count it and stop it when AI is turned off.
+ */
+export interface ScreenAiJobBridge {
+  /** a job begins: null to go on, or the refusal to show (AI is turned off) */
+  begin(jobId: string): Promise<string | null>
+  /** the job ended however it ended */
+  end(jobId: string): void
+  /** the main process asks the job `jobId` to stop */
+  onStop(handler: (jobId: string) => void): () => void
 }

@@ -6,8 +6,9 @@
  */
 import { analyzePage, PAGE_CONFIDENCE_MIN } from './analyze'
 import { classifyPages } from './analyze/canvas'
-import { detectFurniture, type FurnitureHf } from './analyze/furniture'
+import { detectFurniture, type FurnitureHf, type FurnitureResult } from './analyze/furniture'
 import type { ListSeq } from './analyze/lists'
+import { markCutWords, wordGoesOn } from './analyze/wordwrap'
 import {
   extractPage,
   PdfLoadError,
@@ -17,6 +18,13 @@ import {
   withPdfDocument,
 } from './extract'
 import type { ExtractedPage, PdfiumModule } from './extract'
+import {
+  extractOrLost,
+  lostIrPage,
+  numbersWithoutLost,
+  PAGE_MISSING,
+  settleLostPages,
+} from './extract/lost-page'
 import type { IrPage, PageBlock, PageRender, TextBlock } from './ir'
 import { coverageRatio, type Rect } from './geometry'
 import { tryOcrScannedPage, type OcrEngine } from './ocr'
@@ -49,6 +57,14 @@ export interface ConvertOptions {
    * text-free render of the page instead of collapsing to one bitmap.
    */
   absoluteLayout?: boolean
+  /**
+   * 0-based pages that only hold the seat of a page the source document has
+   * lost (a copy of chosen pages has to put something there): they are
+   * reported like the pages this document cannot open itself.
+   */
+  lostPages?: readonly number[]
+  /** Word output: see AnalyzeOptions.wordMarks */
+  wordMarks?: boolean
 }
 
 /** per-page conversion outcome (P4): lets callers surface degraded/scanned pages */
@@ -56,8 +72,9 @@ export interface PageResult {
   /** 1-based page number */
   page: number
   /** 'ok' = fully converted; 'degraded'/'scanned' = exported as a full-page
-   * image; 'ocr' = scanned page recovered as editable text via local OCR */
-  status: 'ok' | 'degraded' | 'scanned' | 'ocr'
+   * image; 'ocr' = scanned page recovered as editable text via local OCR;
+   * 'lost' = the file does not hold this page, so nothing stands for it */
+  status: 'ok' | 'degraded' | 'scanned' | 'ocr' | 'lost'
   /** machine-readable degrade reason, e.g. 'bad-tounicode' | 'low-confidence' */
   reason?: string
   /** aggregated layout confidence (absent on scanned pages); on 'ocr' pages
@@ -105,11 +122,12 @@ const GRAPHICS_GUARD_EMIT_SHARE = 0.35
 const GUARD_WHITE_MIN = 0xf2
 
 function isNearWhiteHex(hex: string): boolean {
-  if (!/^[0-9a-fA-F]{6}$/.test(hex)) return false
+  const v = (hex ?? '').trim()
+  if (!/^[0-9a-fA-F]{6}$/.test(v)) return false
   return (
-    parseInt(hex.slice(0, 2), 16) >= GUARD_WHITE_MIN &&
-    parseInt(hex.slice(2, 4), 16) >= GUARD_WHITE_MIN &&
-    parseInt(hex.slice(4, 6), 16) >= GUARD_WHITE_MIN
+    parseInt(v.slice(0, 2), 16) >= GUARD_WHITE_MIN &&
+    parseInt(v.slice(2, 4), 16) >= GUARD_WHITE_MIN &&
+    parseInt(v.slice(4, 6), 16) >= GUARD_WHITE_MIN
   )
 }
 
@@ -273,6 +291,7 @@ export function stitchCrossPageParagraphs(pages: IrPage[]): void {
     // the continuation starts flush with the tail paragraph's left edge
     if (Math.abs(tail.box.x0 - head.box.x0) > STITCH_LEFT_TOL_EMS * fontSize) continue
     if (head.firstLineIndentPt > STITCH_LEFT_TOL_EMS * fontSize) continue
+    if (wordGoesOn(prev, tailLine, headLine)) headLine.continuesWord = true
     tail.stitchedFromLine = tail.lines.length
     tail.lines.push(...head.lines)
     cur.blocks.shift()
@@ -313,28 +332,39 @@ export function extractIrDocument(pdf: Uint8Array, opts: ConvertOptions): IrDocu
       const extractedPages: ExtractedPage[] = []
       for (let i = 0; i < total; i++) {
         extractedPages.push(
-          extractPage(m, doc, i, {
-            renderScale: opts.renderScale,
-            rasterizeVectorRegions: !opts.cellData,
-            cellData: opts.cellData,
-          }),
+          extractOrLost(i, opts.lostPages?.includes(i) === true, () =>
+            extractPage(m, doc, i, {
+              renderScale: opts.renderScale,
+              rasterizeVectorRegions: !opts.cellData,
+              cellData: opts.cellData,
+            }),
+          ),
         )
       }
+      settleLostPages(extractedPages)
 
       // P6: the source document renders its headers/footers/page numbers onto
       // every page — detected across pages and dropped (first occurrence kept)
-      // so they do not repeat through the rebuilt body text
-      const furniture = detectFurniture(
-        extractedPages.map((p) => ({
-          index: p.index,
-          heightPt: p.heightPt,
-          chars: p.chars,
-          skip: p.scanned || p.degraded,
-        })),
-        // cell-data: repeated lines with no header/footer seat keep every
-        // occurrence — deleting data breaks the xlsx promise
-        { keepUnemitted: opts.cellData === true },
-      )
+      // so they do not repeat through the rebuilt body text. Absolute layout
+      // has no body flow: each slide is its page, so a repeated line stays on
+      // every slide.
+      const furniture: FurnitureResult = opts.absoluteLayout
+        ? { drop: extractedPages.map(() => new Set()), droppedLines: 0, hf: [] }
+        : detectFurniture(
+            extractedPages.map((p) => ({
+              index: p.index,
+              heightPt: p.heightPt,
+              chars: p.chars,
+              skip: p.scanned || p.degraded,
+            })),
+            // cell-data: repeated lines with no header/footer seat keep every
+            // occurrence — deleting data breaks the xlsx promise
+            {
+              keepUnemitted: opts.cellData === true,
+              // Word's page field counts the pages that are in the file
+              ...(opts.wordMarks ? { numbers: numbersWithoutLost(extractedPages) } : {}),
+            },
+          )
       if (furniture.droppedLines > 0) {
         warnings.push(
           `headers/footers: ${furniture.droppedLines} repeated line(s) detected across pages and deduplicated`,
@@ -348,11 +378,19 @@ export function extractIrDocument(pdf: Uint8Array, opts: ConvertOptions): IrDocu
 
       for (let i = 0; i < total; i++) {
         const extracted = extractedPages[i]!
+        if (extracted.lost) {
+          irPages.push(lostIrPage(extracted))
+          warnings.push(`page ${i + 1}: missing from the file, left out`)
+          pageResults.push({ page: i + 1, status: 'lost', reason: PAGE_MISSING })
+          opts.onProgress?.(i + 1, total)
+          continue
+        }
         const dropSet = furniture.drop[i]!
         if (dropSet.size > 0) extracted.chars = extracted.chars.filter((c) => !dropSet.has(c))
         let page = analyzePage(extracted, {
           absoluteLayout: opts.absoluteLayout === true,
           listSeq,
+          wordMarks: opts.wordMarks,
         })
         let graphicsUnderlay = false
 
@@ -520,6 +558,7 @@ export function extractIrDocument(pdf: Uint8Array, opts: ConvertOptions): IrDocu
               ? { confidence: page.confidence }
               : {}),
         })
+        markCutWords(page)
         irPages.push(page)
         opts.onProgress?.(i + 1, total)
       }
@@ -529,9 +568,10 @@ export function extractIrDocument(pdf: Uint8Array, opts: ConvertOptions): IrDocu
       // by design — document priors only lower the page gate, borderline pages
       // stay flow.
       classifyPages(irPages, readDocMetadata(m, doc))
-      // cell-data (xlsx) promises page ↔ sheet: stitching would move a page's
-      // continuation paragraph onto the previous sheet and leave its own empty
-      if (!opts.cellData) stitchCrossPageParagraphs(irPages)
+      // cell-data (xlsx) and absolute layout (pptx) promise page ↔ sheet/slide:
+      // stitching would move a page's continuation paragraph onto the previous
+      // one and leave its own empty
+      if (!opts.cellData && !opts.absoluteLayout) stitchCrossPageParagraphs(irPages)
     },
     opts.password,
   )

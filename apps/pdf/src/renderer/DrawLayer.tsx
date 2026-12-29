@@ -1,10 +1,39 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { PointerEvent as ReactPointerEvent, ReactElement } from 'react'
 import { pdfToView, viewToPdf } from './annotations'
 import type { PageGeom } from './annotations'
-import type { DrawingInput } from '../shared/ipc'
+import { FreeTextSvg } from './ink/FreeTextSvg'
+import { highlighterTargetPx, isHighlighterDrawing } from './ink/ink-pick'
+import { DASHED_PEN, isVaryingPen, type DrawingInput } from '../shared/ipc'
 
-export type DrawTool = 'ink' | 'rect' | 'ellipse' | 'line' | 'arrow' | 'note' | 'redact' | 'link'
+export type DrawTool =
+  | 'ink'
+  | 'rect'
+  | 'ellipse'
+  | 'line'
+  | 'arrow'
+  | 'measure'
+  | 'note'
+  | 'redact'
+  | 'link'
+  | 'caret'
+  | 'polygon'
+  // the PC ink tools (spec S14): their own layer (ink/InkLayer.tsx) takes the pointer
+  | 'pen'
+  | 'highlighter'
+  | 'eraser'
+  | 'textbox'
+
+/** Tools whose pointer input the ink layer handles; this layer only shows drawings then */
+export const INK_LAYER_TOOLS: ReadonlySet<DrawTool> = new Set([
+  'pen',
+  'highlighter',
+  'eraser',
+  'textbox',
+])
+
+/** Opacity of the hand highlighter preview: the saved appearance's /CA (ink-annot.ts) */
+export const HIGHLIGHTER_PREVIEW_OPACITY = 0.4
 
 /** Displayed-pixel box (scaled) */
 interface Box {
@@ -46,6 +75,9 @@ export const DRAW_COLORS: { name: string; rgb: [number, number, number] }[] = [
 export const cssRgb = (c: readonly [number, number, number]): string =>
   `rgb(${Math.round(c[0] * 255)}, ${Math.round(c[1] * 255)}, ${Math.round(c[2] * 255)})`
 
+/** Click this close (display px) to the first vertex to close a polygon */
+const POLY_CLOSE_PX = 10
+
 /** Drawing SVG paths: PDF space → displayed page pixels */
 function toView(geom: PageGeom, scale: number, x: number, y: number): [number, number] {
   const [vx, vy] = pdfToView(geom, x, y)
@@ -64,10 +96,11 @@ function drawingShape(
     // Pending link boxes preview as dashed rects; saved links render in LinkLayer
     const [ax, ay] = toView(geom, scale, d.rect[0], d.rect[1])
     const [bx, by] = toView(geom, scale, d.rect[2], d.rect[3])
-    const stroke = hit ? 'transparent' : '#3b82f6'
+    const stroke = hit ? 'transparent' : 'var(--accent)'
     const w = hit ? Math.max(16, 2 * scale * 4) : Math.max(1, 1.5 * scale)
     return (
       <rect
+        className="pdf-draw-ui"
         x={Math.min(ax, bx)}
         y={Math.min(ay, by)}
         width={Math.abs(bx - ax)}
@@ -94,17 +127,93 @@ function drawingShape(
       />
     )
   }
-  const stroke = hit ? 'transparent' : cssRgb(d.color)
-  const w = hit ? Math.max(16, d.width * scale * 4) : d.width * scale
-  if (d.kind === 'ink') {
+  if (d.kind === 'caret') {
+    const stroke = hit ? 'transparent' : cssRgb(d.color)
+    const [vx, vy] = toView(geom, scale, d.point[0], d.point[1])
+    // Zoom-independent glyph: the saved annotation is drawn by the viewer at a
+    // fixed icon size, so the preview must not scale with the page either
+    const s = 8
     return (
-      <>
+      <path
+        d={`M${vx - s} ${vy + s * 0.75} L${vx} ${vy} L${vx + s} ${vy + s * 0.75}`}
+        fill="none"
+        stroke={stroke}
+        strokeWidth={hit ? 16 : 1.5}
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    )
+  }
+  if (d.kind === 'freetext') return freeTextShape(d, geom, scale, hit)
+  if (d.kind === 'picture') {
+    if (hit) return null
+    const [x1, y1, x2, y2] = d.box
+    const [cx, cy] = toView(geom, scale, (x1 + x2) / 2, (y1 + y2) / 2)
+    const k = scale * (geom.userUnit ?? 1)
+    const [w, h] = [Math.abs(x2 - x1) * k, Math.abs(y2 - y1) * k]
+    return (
+      <image
+        href={`data:image/${d.format};base64,${d.image}`}
+        x={cx - w / 2}
+        y={cy - h / 2}
+        width={w}
+        height={h}
+        preserveAspectRatio="none"
+        // the page turns clockwise, the picture counter-clockwise
+        transform={`rotate(${geom.rot - d.angle} ${cx} ${cy})`}
+      />
+    )
+  }
+  if (d.kind === 'tape') {
+    const [ax, ay] = toView(geom, scale, d.rect[0], d.rect[1])
+    const [bx, by] = toView(geom, scale, d.rect[2], d.rect[3])
+    return (
+      <rect
+        x={Math.min(ax, bx)}
+        y={Math.min(ay, by)}
+        width={Math.abs(bx - ax)}
+        height={Math.abs(by - ay)}
+        fill={hit ? 'transparent' : cssRgb(d.color)}
+      />
+    )
+  }
+  const stroke = hit ? 'transparent' : cssRgb(d.color)
+  // widths are PDF units: the page's user unit scales them like the coordinates
+  const k = scale * (geom.userUnit ?? 1)
+  const hitWidth = isHighlighterDrawing(d)
+    ? highlighterTargetPx(d.width, k)
+    : Math.max(16, d.width * k * 4)
+  const w = hit ? hitWidth : d.width * k
+  if (d.kind === 'ink') {
+    // the fountain pen and the brush fill the outline their save appearance fills (spec S13)
+    if (!hit && isVaryingPen(d.tool) && d.outlines?.length === d.paths.length) {
+      return (
+        <path
+          d={d.outlines
+            .map((o) => {
+              const pts: string[] = []
+              for (let j = 0; j + 1 < o.length; j += 2) {
+                const [vx, vy] = toView(geom, scale, o[j]!, o[j + 1]!)
+                pts.push(`${vx} ${vy}`)
+              }
+              return pts.length > 0 ? `M${pts.join(' L')} Z` : ''
+            })
+            .join(' ')}
+          fill={cssRgb(d.color)}
+          fillRule="nonzero"
+        />
+      )
+    }
+    return (
+      <g>
         {d.paths.map((path, i) => {
           const pts: string[] = []
           for (let j = 0; j < path.length; j += 2) {
             const [vx, vy] = toView(geom, scale, path[j]!, path[j + 1]!)
             pts.push(`${vx},${vy}`)
           }
+          // a line of one point paints nothing; a zero-length one paints its round cap (a dot)
+          if (pts.length === 1) pts.push(pts[0]!)
           return (
             <polyline
               key={i}
@@ -114,10 +223,17 @@ function drawingShape(
               strokeWidth={w}
               strokeLinecap="round"
               strokeLinejoin="round"
+              strokeDasharray={
+                !hit && d.tool === 'dashed'
+                  ? `${w * DASHED_PEN.on} ${w * DASHED_PEN.off}`
+                  : undefined
+              }
+              // per stroke, not for the group: crossing strokes darken, as in the saved file
+              opacity={!hit && isHighlighterDrawing(d) ? HIGHLIGHTER_PREVIEW_OPACITY : undefined}
             />
           )
         })}
-      </>
+      </g>
     )
   }
   if (d.kind === 'rect' || d.kind === 'ellipse') {
@@ -139,12 +255,40 @@ function drawingShape(
       />
     )
   }
+  if (d.kind === 'polygon') {
+    const pts = d.vertices
+      .map(([x, y]) => {
+        const [vx, vy] = toView(geom, scale, x, y)
+        return `${vx},${vy}`
+      })
+      .join(' ')
+    return (
+      <polygon points={pts} fill="none" stroke={stroke} strokeWidth={w} strokeLinejoin="round" />
+    )
+  }
   const [fx, fy] = toView(geom, scale, d.from[0], d.from[1])
   const [tx, ty] = toView(geom, scale, d.to[0], d.to[1])
   const head: ReactElement[] = []
+  if (d.kind === 'measure' && !hit && d.label) {
+    // the label previews beside the midpoint; the file's own appearance stream
+    // draws the same text in PDF space
+    head.push(
+      <text
+        key="label"
+        x={(fx + tx) / 2}
+        y={(fy + ty) / 2 - 6 * k}
+        fill={cssRgb(d.color)}
+        stroke="none"
+        fontSize={Math.max(9, 9 * k)}
+        textAnchor="middle"
+      >
+        {d.label}
+      </text>,
+    )
+  }
   if (d.kind === 'arrow') {
     const ang = Math.atan2(ty - fy, tx - fx)
-    const len = Math.max(9 * scale, w * 4.5)
+    const len = Math.max(9 * k, w * 4.5)
     for (const [i, off] of [-0.45, 0.45].entries()) {
       head.push(
         <line
@@ -165,6 +309,34 @@ function drawingShape(
       <line x1={fx} y1={fy} x2={tx} y2={ty} stroke={stroke} strokeWidth={w} strokeLinecap="round" />
       {head}
     </>
+  )
+}
+
+/** A pending annotation text box, upright on screen like its saved appearance */
+function freeTextShape(
+  d: Extract<DrawingInput, { kind: 'freetext' }>,
+  geom: PageGeom,
+  scale: number,
+  hit: boolean,
+): ReactElement {
+  const [ax, ay] = toView(geom, scale, d.rect[0], d.rect[1])
+  const [bx, by] = toView(geom, scale, d.rect[2], d.rect[3])
+  const x = Math.min(ax, bx)
+  const y = Math.min(ay, by)
+  const width = Math.abs(bx - ax)
+  const height = Math.abs(by - ay)
+  if (hit) return <rect x={x} y={y} width={width} height={height} fill="transparent" />
+  return (
+    <FreeTextSvg
+      rect={d.rect}
+      text={d.text}
+      font={d.font}
+      fontSize={d.fontSize}
+      bold={d.bold}
+      color={d.color}
+      geom={geom}
+      scale={scale}
+    />
   )
 }
 
@@ -224,6 +396,13 @@ export function DrawLayer({
   const [live, setLive] = useState<DrawingInput | null>(null)
   const startRef = useRef<[number, number] | null>(null)
   const inkRef = useRef<number[]>([])
+  // In-progress polygon: placed vertices plus the rubber end following the cursor
+  const [poly, setPoly] = useState<{
+    vertices: [number, number][]
+    cursor: [number, number] | null
+  } | null>(null)
+  const polyRef = useRef(poly)
+  polyRef.current = poly
   // Dragging an existing shape: view coords (page-relative, scale=1)
   const [drag, setDrag] = useState<{
     id: string
@@ -240,12 +419,61 @@ export function DrawLayer({
     return viewToPdf(geom, (e.clientX - box.left) / scale, (e.clientY - box.top) / scale)
   }
 
+  const commitPolygon = (vertices: [number, number][]) => {
+    setPoly(null)
+    if (vertices.length < 3) return
+    onCommit({ kind: 'polygon', pageIndex: 0, color, width: strokeWidth, vertices })
+  }
+
+  // Leaving the polygon tool discards an unfinished vertex collection
+  useEffect(() => {
+    if (tool !== 'polygon') setPoly(null)
+  }, [tool])
+
+  // Enter closes the ring, Escape discards it (double-click closes too, like CAD tools)
+  useEffect(() => {
+    if (!poly) return
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Enter') {
+        e.preventDefault()
+        commitPolygon(polyRef.current?.vertices ?? [])
+      } else if (e.key === 'Escape') {
+        setPoly(null)
+      }
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+    // commitPolygon closes over the current color/width/onCommit props
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [poly])
+
   const onPointerDown = (e: ReactPointerEvent) => {
-    if (!tool || e.button !== 0) return
+    if (!tool || e.button !== 0 || INK_LAYER_TOOLS.has(tool)) return
     e.preventDefault()
     const at = toPdf(e)
     if (tool === 'note') {
       onNoteAt(at)
+      return
+    }
+    if (tool === 'caret') {
+      // A caret is placed by click, like a note — no drag
+      onCommit({ kind: 'caret', pageIndex: 0, color, point: at })
+      return
+    }
+    if (tool === 'polygon') {
+      e.currentTarget.setPointerCapture(e.pointerId)
+      const cur = polyRef.current
+      if (!cur) {
+        setPoly({ vertices: [at], cursor: at })
+        return
+      }
+      const [fx, fy] = toView(geom, scale, cur.vertices[0]![0], cur.vertices[0]![1])
+      const [tx, ty] = toView(geom, scale, at[0], at[1])
+      if (cur.vertices.length >= 3 && Math.hypot(tx - fx, ty - fy) < POLY_CLOSE_PX) {
+        commitPolygon(cur.vertices)
+        return
+      }
+      setPoly({ vertices: [...cur.vertices, at], cursor: at })
       return
     }
     e.currentTarget.setPointerCapture(e.pointerId)
@@ -257,7 +485,12 @@ export function DrawLayer({
   }
 
   const onPointerMove = (e: ReactPointerEvent) => {
-    if (!tool || !startRef.current) return
+    if (!tool) return
+    if (tool === 'polygon') {
+      if (polyRef.current) setPoly({ ...polyRef.current, cursor: toPdf(e) })
+      return
+    }
+    if (!startRef.current) return
     const at = toPdf(e)
     if (tool === 'ink') {
       inkRef.current = [...inkRef.current, at[0], at[1]]
@@ -278,7 +511,7 @@ export function DrawLayer({
         pageIndex: 0,
         rect: [Math.min(sx, at[0]), Math.min(sy, at[1]), Math.max(sx, at[0]), Math.max(sy, at[1])],
       })
-    } else if (tool === 'line' || tool === 'arrow') {
+    } else if (tool === 'line' || tool === 'arrow' || tool === 'measure') {
       setLive({
         kind: tool,
         pageIndex: 0,
@@ -286,6 +519,8 @@ export function DrawLayer({
         width: strokeWidth,
         from: startRef.current,
         to: at,
+        // the label is the session's job: it needs the calibration, applied at commit
+        label: '',
       })
     }
   }
@@ -302,10 +537,21 @@ export function DrawLayer({
       const [x1, y1, x2, y2] = pending.rect
       if (x2 - x1 < 3 && y2 - y1 < 3) return
     }
-    if (pending.kind === 'line' || pending.kind === 'arrow') {
+    if (pending.kind === 'line' || pending.kind === 'arrow' || pending.kind === 'measure') {
       if (Math.hypot(pending.to[0] - pending.from[0], pending.to[1] - pending.from[1]) < 4) return
     }
     onCommit(pending)
+  }
+
+  // The double-click's own second click re-added the last vertex — drop the twin, then close
+  const onDouble = () => {
+    const v = polyRef.current?.vertices
+    if (!v) return
+    const last = v.at(-1)!
+    const prev = v.at(-2)
+    commitPolygon(
+      prev && Math.hypot(last[0] - prev[0], last[1] - prev[1]) * scale < 4 ? v.slice(0, -1) : v,
+    )
   }
 
   // ── Drag-to-move an existing shape (no tool active) ──
@@ -404,8 +650,49 @@ export function DrawLayer({
     return `translate(${r.box.x - k * r.start.x} ${r.box.y - k * r.start.y}) scale(${k})`
   }
 
+  const shape = (d: LocalDrawing): ReactElement | null =>
+    d.input.kind === 'note' ? null : (
+      <g
+        key={d.id}
+        className={`pdf-draw-shape${d.id === selectedId ? ' pdf-draw-selected' : ''}`}
+        transform={
+          drag?.id === d.id
+            ? `translate(${(drag.to[0] - drag.from[0]) * scale} ${(drag.to[1] - drag.from[1]) * scale})`
+            : resize?.id === d.id
+              ? resizeTransform(resize)
+              : undefined
+        }
+        onPointerDown={(e) => shapeDown(e, d.id)}
+        onPointerMove={shapeMove}
+        onPointerUp={shapeUp}
+        onPointerCancel={() => setDrag(null)}
+        style={{
+          // a highlighter stroke lies over the words it marks: until the page's click has picked
+          // it (ink-pick.ts), a press there selects those words
+          pointerEvents:
+            tool || (isHighlighterDrawing(d.input) && d.id !== selectedId)
+              ? 'none'
+              : d.input.kind === 'image' || d.input.kind === 'freetext'
+                ? 'auto'
+                : 'stroke',
+        }}
+      >
+        <title>{selectTitle}</title>
+        {!tool && drawingShape(d.input, geom, scale, true)}
+        {drawingShape(d.input, geom, scale)}
+      </g>
+    )
+  const highlights = drawings.filter((d) => isHighlighterDrawing(d.input))
+
   return (
     <>
+      {/* The highlighter darkens the page like its saved appearance. Blending stops at an svg
+          with a z-index, so its strokes have one of their own, blended as a whole. */}
+      {highlights.length > 0 && (
+        <svg className="pdf-ink-multiply" width={pageWidth * scale} height={pageHeight * scale}>
+          {highlights.map(shape)}
+        </svg>
+      )}
       <svg
         className={`pdf-draw-layer${tool ? ' pdf-draw-active' : ''}`}
         width={pageWidth * scale}
@@ -414,33 +701,13 @@ export function DrawLayer({
         onPointerMove={onPointerMove}
         onPointerUp={onPointerUp}
         onPointerCancel={onPointerUp}
+        onDoubleClick={onDouble}
       >
-        {drawings.map((d) =>
-          d.input.kind === 'note' ? null : (
-            <g
-              key={d.id}
-              className={`pdf-draw-shape${d.id === selectedId ? ' pdf-draw-selected' : ''}`}
-              transform={
-                drag?.id === d.id
-                  ? `translate(${(drag.to[0] - drag.from[0]) * scale} ${(drag.to[1] - drag.from[1]) * scale})`
-                  : resize?.id === d.id
-                    ? resizeTransform(resize)
-                    : undefined
-              }
-              onPointerDown={(e) => shapeDown(e, d.id)}
-              onPointerMove={shapeMove}
-              onPointerUp={shapeUp}
-              onPointerCancel={() => setDrag(null)}
-              style={{
-                pointerEvents: tool ? 'none' : d.input.kind === 'image' ? 'auto' : 'stroke',
-              }}
-            >
-              <title>{selectTitle}</title>
-              {!tool && drawingShape(d.input, geom, scale, true)}
-              {drawingShape(d.input, geom, scale)}
-            </g>
-          ),
-        )}
+        <g className="pdf-doc-ink">
+          {drawings.filter((d) => !isHighlighterDrawing(d.input)).map(shape)}
+          {live && live.kind !== 'link' && drawingShape(live, geom, scale)}
+        </g>
+        {live?.kind === 'link' && drawingShape(live, geom, scale)}
         {/* Corner handles: shown for a selected image, drag to scale (aspect kept) */}
         {!tool &&
           !drag &&
@@ -472,7 +739,39 @@ export function DrawLayer({
               />
             ))
           })()}
-        {live && drawingShape(live, geom, scale)}
+        {poly && (
+          <>
+            {/* Rubber band: placed vertices plus the segment following the cursor */}
+            <polyline
+              points={[...poly.vertices, ...(poly.cursor ? [poly.cursor] : [])]
+                .map(([x, y]) => {
+                  const [vx, vy] = toView(geom, scale, x, y)
+                  return `${vx},${vy}`
+                })
+                .join(' ')}
+              fill="none"
+              stroke={cssRgb(color)}
+              strokeWidth={strokeWidth * scale * (geom.userUnit ?? 1)}
+              strokeLinejoin="round"
+              strokeDasharray={`${4 * scale} ${3 * scale}`}
+            />
+            {/* Close affordance: the ring closes on a click at the first vertex */}
+            {poly.vertices.length >= 3 &&
+              (() => {
+                const [cx, cy] = toView(geom, scale, poly.vertices[0]![0], poly.vertices[0]![1])
+                return (
+                  <circle
+                    cx={cx}
+                    cy={cy}
+                    r={POLY_CLOSE_PX / 2}
+                    fill="none"
+                    stroke={cssRgb(color)}
+                    strokeWidth={Math.max(1, 1.25 * scale)}
+                  />
+                )
+              })()}
+          </>
+        )}
       </svg>
       {[
         ...savedNotes.map((n) => ({

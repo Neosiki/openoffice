@@ -1,13 +1,14 @@
 # The Home screen: where your files live
 
-Home is GenOffice's start page: a navigation sidebar on the left, file lists and quick-create cards on the right.
+Home is GenOffice's start page: a navigation sidebar on the left; on the right, the new-document tiles, the **Open file** button and your file list.
 
 ## Sidebar navigation
 
-- **Recent**: files you opened recently. Each row is stamped with when — today, yesterday, or the date.
+- **Recent**: files you opened recently. Each row is stamped with when — today, yesterday, or the date. Use Settings → General to hide the Recent list on Home or turn off recording. You can also clear the list here.
 - **Starred**: files you starred. Hover a file row and click the star to add or remove it. The ⋯ menu's **Move to group** sorts starred files into named groups; the Starred view filters by them.
 - **User Guide**: opens this manual.
 - **Ask AI**: the knowledge-base panel — ask questions and get answers cited from your starred files (see below).
+- **Projects**: the list of folders (projects) you work in. Create a project or use an existing folder. Click one to open it as a tab with its documents, shared content and chats. The old places and the documents to check are shown next to its name. See [Projects](help://projects).
 - **Folders**: directories you add to the sidebar with **Add folder…**, or drag in from the file manager. Each becomes a root you can open, create subfolders in, rename and remove; one that goes offline shows as unavailable and can be taken off the list. **New folder** makes another one.
 - **The row at the bottom**: shows whether AI is connected — **Connect AI**, or the name of the connected subscription — and opens Settings.
 
@@ -15,7 +16,7 @@ There is no Trash entry here. Deleted files go to the system trash, and restorin
 
 ## The file list
 
-Each row shows an icon, the file name, modification time and more. The row's **⋯ menu** offers:
+The list's label, the type filters (**All**, ...) and the search box share one row, and the list sits in one bordered box below them. Each row shows an icon, the file name, modification time and more. The row's **⋯ menu** offers:
 
 - **Open**, and **Reveal in folder** to locate the file in your file manager.
 - **Copy path**.
@@ -32,26 +33,29 @@ Tick the checkbox on a row, or ⌘/ctrl-click, to build a selection; the header 
 
 ## Search
 
-The search box at the top matches two things at once:
+The search box on the row above the file list matches two things at once:
 
 - **File names**: quick filtering by name.
 - **File contents**: GenOffice indexes your files in the background (text inside docx/odt/xlsx/pptx/pdf/md/html), so searching body text finds files too. Scope and toggles live in the search settings.
 
-## Quick start cards
+## Create new
 
-The cards above the lists create a new document in one step. Clicking a card creates a file of that type and opens its editor — start writing right away, or let the AI draft for you (every editor has an **AI button** in its ribbon, and **Ask AI** in the selection context menu).
+The small tiles under **Create new** make a new document in one step. Each tile shows the format's icon and name; hover it to see the extension. Clicking a tile creates a file of that type and opens its editor — start writing right away, or let the AI draft for you (every editor has an **AI button** in its ribbon, and **Ask AI** in the selection context menu).
 
 The new file lands in the folder currently selected in the sidebar; with no selection it goes to the default folder.
 
-What each card does:
+To hide tiles or change their order, use **New documents on Home** under Settings → General. A type you turn off only leaves the tiles and the New menus; files of that type still open as before. On Home, ⌘N/Ctrl+N creates the first type still shown. Turning an editor off under Settings → Editors and AI is different: its tiles and menu entries go as well, and opening its files asks first.
 
-- **AI Docs** (.docx): a blank text document in the Docs editor. The file is only written to disk on **first save**; new documents open with the AI panel expanded (choose Off or Collapsed under Settings → "AI panel" if you would rather not).
-- **AI Sheets** (.xlsx): a blank spreadsheet in the Sheets editor. Until you save, no file exists on disk — the name is reserved for the first save; after the first AI generation the file can also be renamed automatically from its content.
-- **AI Slides** (.pptx): a blank presentation in the Slides editor.
-- **AI Markdown** (.md): a blank Markdown document in the Markdown editor.
-- **AI HTML** (.html): a blank web page in the HTML editor.
-- **AI PDF** (.pdf): different from the rest — it **immediately** creates a real blank single-page PDF in the target folder and opens it as a regular file (the PDF editor works on real files). Good for annotating, redacting or adding text; the file can be renamed automatically from its content on first save.
-- **Open local files**: a system file picker for Word (.docx/.doc/.odt), Excel (.xlsx/.xlsm/.xls/.csv/.tsv), PowerPoint (.pptx/.ppt), PDF, Markdown (.md/.markdown) and web pages (.html/.htm). Multi-select works; each file gets its own tab. Plain-text files (.txt, .json) open here too — they land in the Markdown editor's source view.
+What some of the tiles do:
+
+- **Docs** (.docx): a blank text document in the Docs editor. The file is only written to disk on **first save**; new documents open with the AI panel expanded (choose Off or Collapsed under Settings → "AI panel" if you would rather not).
+- **Sheets** (.xlsx): a blank spreadsheet in the Sheets editor. Until you save, no file exists on disk — the name is reserved for the first save; after the first AI generation the file can also be renamed automatically from its content.
+- **Slides** (.pptx): a blank presentation in the Slides editor.
+- **Markdown** (.md): a blank Markdown document in the Markdown editor.
+- **HTML** (.html): a blank web page in the HTML editor.
+- **PDF** (.pdf): different from the rest — it **immediately** creates a real blank single-page PDF in the target folder and opens it as a regular file (the PDF editor works on real files). Good for annotating, redacting or adding text; the file can be renamed automatically from its content on first save.
+
+Below the tiles, the **Open file** button opens a system file picker for Word (.docx/.doc/.odt), Excel (.xlsx/.xlsm/.xls/.csv/.tsv), PowerPoint (.pptx/.ppt), PDF, Markdown (.md/.markdown) and web pages (.html/.htm). Multi-select works; each file gets its own tab. Plain-text files (.txt, .json) open here too — they land in the Markdown editor's source view. **PDF tools ›** next to it opens the [PDF tools](help://pdf-tools) window.
 
 > Tip: File ▸ New in the menu bar creates the same document types (⌘N/Ctrl+N defaults to a text document); dragging a file into the window opens it.
 
@@ -60,5 +64,6 @@ What each card does:
 - Star files first (any type the app reads); the panel header counts the corpus, and an empty knowledge base tells you to go star something.
 - Answers cite the files they came from; click a citation to open the file in its editor.
 - Needs a connected AI; see [Subscription connection](help://subscription). The conversation lives in memory only — closing the app ends it.
+- Home's Ask AI has no project. To ask about a project's folder, open the project from **Projects** and use the project chat in its tab. That chat is kept in the folder, so you can carry on in another editor.
 - Search runs on the local file index, like Home search; files that have disappeared quietly drop out of the corpus.
 - Groups organise the Starred list only — the knowledge base always spans every starred file.

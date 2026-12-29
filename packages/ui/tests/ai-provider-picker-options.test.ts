@@ -272,6 +272,13 @@ describe('aiProviderPickerGroups', () => {
     expect(key[0]!.metered).toBe(false)
   })
 
+  it('shows the models the vendor listed for the key after the catalog (decision 0087)', () => {
+    const settings = withAnthropicKey()
+    settings.providers.anthropic.models = ['claude-opus-6', anthropicModels[1]!]
+    const key = aiProviderPickerGroups(settings, ready).find((g) => g.id === 'anthropic')!
+    expect(key.models).toEqual([...anthropicModels, 'claude-opus-6'])
+  })
+
   it('never lists a provider config stored under an id this build does not know', () => {
     const settings = defaultAiSettings()
     const stored = settings.providers as Record<string, { apiKey: string; model: string }>
@@ -394,6 +401,23 @@ describe('aiProviderPickerGroups', () => {
         }
       }
     }
+  })
+
+  it('lists Solar Free first while on, and the own Upstage key first among key providers', () => {
+    const settings = withAnthropicKey()
+    settings.providers.gemini = { apiKey: 'g', model: 'gemini-x' }
+    settings.providers.upstage = { apiKey: 'up', model: 'solar-pro4' }
+    settings.freePartnerOn = true
+    const ids = aiProviderPickerGroups(settings, ready).map((g) => g.id)
+    expect(ids[0]).toBe('upstage-free')
+    expect(ids.slice(1, 4)).toEqual(['auto', 'claude-code', 'codex'])
+    expect(ids[4]).toBe('upstage')
+    expect(ids.filter((id) => id === 'upstage-free')).toHaveLength(1)
+    // off: no Solar Free row, and the automatic entry leads again
+    settings.freePartnerOn = false
+    const off = aiProviderPickerGroups(settings, ready).map((g) => g.id)
+    expect(off[0]).toBe('auto')
+    expect(off).not.toContain('upstage-free')
   })
 })
 

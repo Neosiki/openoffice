@@ -19,7 +19,7 @@ export interface OpDoc {
 export const OP_DOCS: Record<string, OpDoc> = {
   // ── annotate ──────────────────────────────────────────────────────────
   addMarkup: {
-    sig: '{markup:{pageIndex,type:"highlight"|"underline"|"strikeout",color:[r,g,b],quads:[[x1,yT,x2,yT,x1,yB,x2,yB],…],subject?}} — quads payload; subject (the category of an accepted AI highlight) is saved as /Subj, trimmed to 200 chars; use markup_text instead',
+    sig: '{markup:{pageIndex,type:"highlight"|"underline"|"squiggly"|"strikeout",color:[r,g,b],quads:[[x1,yT,x2,yT,x1,yB,x2,yB],…],subject?}} — quads payload; subject (the category of an accepted AI highlight) is saved as /Subj, trimmed to 200 chars; use markup_text instead',
     group: 'annotate',
     aiCallable: false,
   },
@@ -35,7 +35,32 @@ export const OP_DOCS: Record<string, OpDoc> = {
     aiCallable: false,
   },
   deleteSavedAnnot: {
-    sig: '{annot:{pageIndex,objNum,type,rect,…}} — a markup or note already saved in the file; use delete_markup / delete_note',
+    sig: '{annot:{pageIndex,objNum,type,rect,…}} — a markup, note, pen, shape or text box already saved in the file; use delete_markup / delete_note',
+    group: 'annotate',
+    aiCallable: false,
+  },
+  rewriteSavedAnnot: {
+    sig: '{annot:{pageIndex,objNum,type:"ink"|"square"|"circle"|"line"|"polygon"|"polyline"|"freetext",rect,contents?},drawings:[…]} — replace a saved pen, shape or text box with new drawings as one unit (written only if the delete succeeds)',
+    group: 'annotate',
+    aiCallable: false,
+  },
+  moveSavedAnnot: {
+    sig: '{annot:{pageIndex,objNum,type,rect,contents?},dx,dy} — move a saved pen, shape or text box in place, keeping its appearance; one move per annotation',
+    group: 'annotate',
+    aiCallable: false,
+  },
+  placeSavedPicture: {
+    sig: '{annot:{pageIndex,objNum,type:"stamp",rect},box:[x1,y1,x2,y2],angle} — place a picture this app saved anew: its box before turning and the turn in degrees counter-clockwise; the last place counts',
+    group: 'annotate',
+    aiCallable: false,
+  },
+  patchPicture: {
+    sig: '{id,patch:{box?,angle?,image?,format?}} — change a pending picture: its place, or the picture (base64) after a crop',
+    group: 'annotate',
+    aiCallable: false,
+  },
+  clearSavedAnnotMove: {
+    sig: '{annot:{pageIndex,objNum,type,rect}} — drop the pending in-place move of a saved annotation',
     group: 'annotate',
     aiCallable: false,
   },
@@ -45,7 +70,7 @@ export const OP_DOCS: Record<string, OpDoc> = {
     aiCallable: false,
   },
   addDrawing: {
-    sig: '{drawing:{kind:"ink"|"rect"|"ellipse"|"line"|"arrow"|"image"|"note",pageIndex,…},formWidgetId?} — geometry payload; use add_note for comments',
+    sig: '{drawing:{kind:"ink"|"rect"|"ellipse"|"line"|"arrow"|"polygon"|"caret"|"image"|"note"|"freetext"|"tape"|"picture",pageIndex,…},formWidgetId?} — geometry payload; use add_note for comments',
     group: 'annotate',
     aiCallable: false,
   },
@@ -65,8 +90,13 @@ export const OP_DOCS: Record<string, OpDoc> = {
     group: 'annotate',
     aiCallable: false,
   },
+  patchFreeText: {
+    sig: '{id,patch:{text?,fontSize?,color?,bold?,font?,rect?}} — change a pending annotation text box',
+    group: 'annotate',
+    aiCallable: false,
+  },
   setDrawingRect: {
-    sig: '{id,rect:[x1,y1,x2,y2]} — resize a pending image stamp',
+    sig: '{id,rect:[x1,y1,x2,y2]} — resize a pending image stamp or annotation text box',
     group: 'annotate',
     aiCallable: false,
   },
@@ -162,7 +192,17 @@ export const OP_DOCS: Record<string, OpDoc> = {
 
   // ── page ──────────────────────────────────────────────────────────────
   insertBlankPage: {
-    sig: '{after:pageIndex|null,pageIndex,width,height} — add a blank page after `after` (null = first); pageIndex must be the next page index; use insert_blank_page',
+    sig: '{after:pageIndex|null,pageIndex,width,height,paper?:"blank"|"lined"|"grid"|"dots"|"cornell"|"staff"|"checklist"|"week",paperStyle?:{spacing?:"narrow"|"wide",tone?:"cream"}} — add a blank page after `after` (null = first); pageIndex must be the next page index; paper makes it a note page; use insert_blank_page',
+    group: 'page',
+    aiCallable: false,
+  },
+  setPageMargin: {
+    sig: '{margin:{pageIndex,side:"right"|"bottom",amount,edge?,removeSaved?}|{pageIndex,remove:true}} — grow a page on its displayed side (edge fixes the page-box edge, removeSaved drops the saved margin first), or remove a margin this app saved',
+    group: 'page',
+    aiCallable: false,
+  },
+  clearPageMargin: {
+    sig: '{pageIndex} — drop the pending margin change of a page',
     group: 'page',
     aiCallable: false,
   },
@@ -193,6 +233,41 @@ export const OP_DOCS: Record<string, OpDoc> = {
   setMetadata: {
     sig: '{metadata:{title?,author?,subject?,keywords?}|null} — empty string clears a field',
     group: 'document',
+  },
+  setOutline: {
+    sig: "{outline:[{title,pageIndex,top?,children?},…]|null} — write the table of contents anew (bookmarks on pages left out); null goes back to the file's",
+    group: 'document',
+    aiCallable: false,
+  },
+  addBookmark: {
+    sig: '{title,pageIndex,top?} — put a bookmark on a page',
+    group: 'document',
+    aiCallable: false,
+  },
+  removeBookmark: {
+    sig: '{id}|{saved:{index,title}} — take away a pending bookmark, or one in the file',
+    group: 'document',
+    aiCallable: false,
+  },
+  renameBookmark: {
+    sig: '{id,title}|{saved:{index,title},title} — give a bookmark another title',
+    group: 'document',
+    aiCallable: false,
+  },
+  addRecording: {
+    sig: '{recording:{id,name,createdMs,durationMs,fileName,mime,bytes}} — keep a sound recording made in this session in the document',
+    group: 'document',
+    aiCallable: false,
+  },
+  removeRecording: {
+    sig: '{id} — take a recording out of the document',
+    group: 'document',
+    aiCallable: false,
+  },
+  renameRecording: {
+    sig: '{id,name} — give a recording another name',
+    group: 'document',
+    aiCallable: false,
   },
 }
 

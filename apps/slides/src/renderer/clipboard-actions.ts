@@ -6,17 +6,32 @@
 import type { ActionCtx } from './action-context'
 import type { PasteSlideMode, PasteSlideResult } from '../shared/ipc'
 import { rangeSelection } from '../shared/slide-selection'
+import { mergeSlideUpdate } from '../shared/slide-update'
 import { FIT_WIDTH } from './app-constants'
 import { renderSlidesToPngBase64 } from './export-render'
 import { renderSelectionToPngBase64 } from './selection-image'
-import {
-  extractBrushFormat,
-  computeBrushApply,
-  buildEditParagraphsWithFormat,
-} from './format-brush'
+import type { RenderSlide } from '@genoffice/pptx-render'
+import { extractBrushFormat, computeBrushApply, type BrushFormat } from './format-brush'
+import { batched } from './history-batch'
 import { t } from './i18n/locale'
+import { rememberRepeat } from './repeat-action'
+import {
+  applySelectionRunFormat,
+  restoreEditSelection,
+  returnToText,
+  selectionRunFormat,
+} from './TextEditOverlay'
+import { flushActiveEdit } from './active-edit'
+import { SLIDE_PASTE_MODE, type PasteFormat } from './paste-special'
+import * as tableActions from './table-actions'
+import { readPastedHtml } from './paste-html'
+import { parseTsvGrid } from './table-selection'
 
 export async function deleteSelected(ctx: ActionCtx): Promise<void> {
+  if (ctx.tableSelection && ctx.tableSelection.cells.length > 0) {
+    await tableActions.clearSelectedTableCells(ctx)
+    return
+  }
   if (ctx.selectedIds.length) {
     const updated = await window.slidesApi.deleteElements({
       slideIndex: ctx.current,
@@ -28,6 +43,10 @@ export async function deleteSelected(ctx: ActionCtx): Promise<void> {
 }
 
 export async function copySelected(ctx: ActionCtx): Promise<void> {
+  if (ctx.tableSelection && ctx.tableSelection.cells.length > 0) {
+    await tableActions.copySelectedTableCells(ctx)
+    return
+  }
   if (ctx.selectedIds.length === 0) return
   const clipboardToken = crypto.randomUUID()
   const sourceIds = [...ctx.selectedIds]
@@ -51,6 +70,10 @@ export async function copySelected(ctx: ActionCtx): Promise<void> {
 }
 
 export async function cutSelected(ctx: ActionCtx): Promise<void> {
+  if (ctx.tableSelection && ctx.tableSelection.cells.length > 0) {
+    await tableActions.cutSelectedTableCells(ctx)
+    return
+  }
   if (ctx.selectedIds.length === 0) return
   const n = await window.slidesApi.copyElements({
     slideIndex: ctx.current,
@@ -115,7 +138,7 @@ export async function copySlides(ctx: ActionCtx, indexes: number[]): Promise<voi
 }
 
 function applySlidePaste(ctx: ActionCtx, r: PasteSlideResult, mode: PasteSlideMode): void {
-  ctx.setSlides(r.slides)
+  ctx.setSlides((slides) => mergeSlideUpdate(slides, r))
   ctx.setCurrent(r.index)
   ctx.setSelectedSlides(rangeSelection(r.index, r.index + Math.max(r.count - 1, 0)))
   ctx.setSelectedIds(r.sourceIds ?? [])
@@ -172,42 +195,107 @@ export function pasteParagraphs(text: string): {
   }
 }
 
+/** Text from elsewhere: across the cells picked in a table, or in a box of its own. */
+async function pasteText(ctx: ActionCtx, text: string): Promise<void> {
+  if (ctx.tableSelection && ctx.tableSelection.cells.length > 0) {
+    const start = ctx.tableSelection.cells[0]!
+    const grid = parseTsvGrid(text)
+    if (await tableActions.pasteGridIntoTable(ctx, ctx.tableSelection.sourceId, start, grid)) return
+  }
+  const { paragraphs, truncated } = pasteParagraphs(text)
+  const r = await window.slidesApi.pasteContent({
+    slideIndex: ctx.current,
+    tables: [],
+    paragraphs,
+  })
+  if (!r) return
+  ctx.applySlide(ctx.current, r.slide)
+  ctx.setSelectedIds(r.sourceIds)
+  if (truncated) ctx.setStatus(t('appStatusPasteTruncated'))
+}
+
+/** The objects last copied in this app */
+async function pasteCopied(ctx: ActionCtx): Promise<void> {
+  const r = await window.slidesApi.pasteElements({ slideIndex: ctx.current, fitWidthPx: FIT_WIDTH })
+  if (!r) return
+  ctx.applySlide(ctx.current, r.slide)
+  ctx.setSelectedIds(r.sourceIds)
+  ctx.setEditing(null)
+}
+
+/** Cut, Copy or Paste for the text being edited; false when none is, and it is for the objects. */
+export function clipText(ctx: ActionCtx, op: 'cut' | 'copy' | 'paste'): boolean {
+  if (!ctx.editing && !ctx.editingCell) return false
+  returnToText()
+  void window.slidesApi.nativeClipboard(op)
+  return true
+}
+
 export async function pasteClipboard(ctx: ActionCtx): Promise<void> {
   const external = await window.slidesApi.clipboardExternal()
-  if (external.kind === 'slide') {
-    await pasteSlideAfter(ctx, Math.max(...ctx.selectedSlides, ctx.current))
+  if (external.kind === 'slide')
+    return pasteSlideAfter(ctx, Math.max(...ctx.selectedSlides, ctx.current))
+  if (external.kind === 'html') {
+    if (await pasteHtml(ctx, external.html)) return
+    // nothing in it to read, as with a picture copied from a page: what else there is
+    const image = await window.slidesApi.clipboardExternal('image')
+    if (image.kind === 'image') return insertExternalImage(ctx, image.base64, image.ext)
+    const plain = await window.slidesApi.clipboardExternal('text')
+    if (plain.kind === 'text') await pasteText(ctx, plain.text)
     return
   }
-  if (external.kind === 'image') {
-    await insertExternalImage(ctx, external.base64, external.ext)
+  if (external.kind === 'image') return insertExternalImage(ctx, external.base64, external.ext)
+  if (external.kind === 'text') return pasteText(ctx, external.text)
+  return pasteCopied(ctx)
+}
+
+/** Pasted in a text box, but nothing a text can hold: the box is left as it is, and it goes on the slide */
+export async function pasteBesideText(ctx: ActionCtx): Promise<void> {
+  await flushActiveEdit(ctx)
+  await pasteClipboard(ctx)
+}
+
+/** Copied HTML as its tables and a box of its text; false when there is neither in it. */
+async function pasteHtml(ctx: ActionCtx, html: string): Promise<boolean> {
+  const content = readPastedHtml(html)
+  if (!content) return false
+  if (ctx.tableSelection?.cells.length && content.tables.length) {
+    // over the cells picked in a table only the text of the cells goes
+    const text = await window.slidesApi.clipboardExternal('text')
+    if (text.kind === 'text') await pasteText(ctx, text.text)
+    return true
+  }
+  const { tables, paragraphs } = content
+  const r = await window.slidesApi.pasteContent({ slideIndex: ctx.current, tables, paragraphs })
+  if (!r) return false
+  ctx.applySlide(ctx.current, r.slide)
+  ctx.setSelectedIds(r.sourceIds)
+  ctx.setEditing(null)
+  return true
+}
+
+/** Paste Special…: the clipboard as the one format picked, by the ways a plain paste takes it in. */
+export async function pasteAs(ctx: ActionCtx, format: PasteFormat): Promise<void> {
+  const typing = !!(ctx.editing || ctx.editingCell)
+  if (typing && (format === 'html' || format === 'text')) {
+    // the dialog held the focus: the caret goes back first, so that the paste lands there
+    if (restoreEditSelection())
+      await window.slidesApi.nativeClipboard(format === 'html' ? 'paste' : 'pasteAndMatchStyle')
     return
   }
-  if (external.kind === 'text') {
-    const w = 400
-    const { paragraphs, truncated } = pasteParagraphs(external.text)
-    const r = await window.slidesApi.addElement({
-      slideIndex: ctx.current,
-      kind: 'textbox',
-      xPx: ((ctx.slide?.widthPx ?? FIT_WIDTH) - w) / 2,
-      yPx: (ctx.slide?.heightPx ?? FIT_WIDTH * 0.5625) / 2 - 40,
-      wPx: w,
-      hPx: 80,
-      fitWidthPx: FIT_WIDTH,
-      paragraphs,
-    })
-    if (r) {
-      ctx.applySlide(ctx.current, r.slide)
-      ctx.setSelectedIds([r.sourceId])
-      if (truncated) ctx.setStatus(t('appStatusPasteTruncated'))
-    }
+  // what lands on the slide waits for the text left open under the dialog to commit
+  if (typing && restoreEditSelection()) await flushActiveEdit(ctx)
+  const mode = SLIDE_PASTE_MODE[format]
+  if (mode) return pasteSlideAfter(ctx, Math.max(...ctx.selectedSlides, ctx.current), mode)
+  if (format === 'object') return pasteCopied(ctx)
+  if (format === 'html') {
+    const copied = await window.slidesApi.clipboardExternal('html')
+    if (copied.kind === 'html') await pasteHtml(ctx, copied.html)
     return
   }
-  const r = await window.slidesApi.pasteElements({ slideIndex: ctx.current, fitWidthPx: FIT_WIDTH })
-  if (r) {
-    ctx.applySlide(ctx.current, r.slide)
-    ctx.setSelectedIds(r.sourceIds)
-    ctx.setEditing(null)
-  }
+  const clip = await window.slidesApi.clipboardExternal(format === 'picture' ? 'image' : 'text')
+  if (clip.kind === 'image') await insertExternalImage(ctx, clip.base64, clip.ext)
+  if (clip.kind === 'text') await pasteText(ctx, clip.text)
 }
 
 /** Duplicate in place (⌘D / Option+drag copy): doesn't touch the app clipboard, the copy becomes selected. */
@@ -218,6 +306,8 @@ export async function duplicateSelected(
   dyPx = 16,
 ): Promise<void> {
   if (!ids.length) return
+  // F4 repeats with the same offset (a drag copy then F4 steps out a row of copies)
+  rememberRepeat((c) => duplicateSelected(c, c.selectedIds, dxPx, dyPx))
   const r = await window.slidesApi.duplicateElements({
     slideIndex: ctx.current,
     sourceIds: ids,
@@ -233,12 +323,98 @@ export async function duplicateSelected(
 
 // ── Format painter operations ───────────────────────────────────────────────
 
+/**
+ * What the painter picks up: while editing with text selected, the character format of
+ * that text (PowerPoint copies the selection's format, not the box's); otherwise the
+ * format of the single selected element. null when nothing paintable is selected.
+ */
+function selectedFormat(ctx: ActionCtx): BrushFormat | null {
+  if (ctx.editing || ctx.editingCell) {
+    const run = selectionRunFormat()
+    if (run) {
+      return {
+        sourceType: 'text',
+        run: {
+          ...(run.fontFamily ? { fontFamily: run.fontFamily } : {}),
+          ...(run.fontSizePt ? { fontSize: run.fontSizePt } : {}),
+          bold: run.bold,
+          italic: run.italic,
+          underline: run.underline,
+          strike: run.strike,
+          ...(run.color ? { color: run.color } : {}),
+        },
+      }
+    }
+  }
+  if (ctx.selectedIds.length !== 1 || !ctx.slide) return null
+  const node = ctx.findNodeCtx(ctx.selectedIds[0]!)?.node
+  return node ? extractBrushFormat(node, ctx.slide.scale) : null
+}
+
+/**
+ * Paint fmt onto the given elements as one undo step. Group children go through their
+ * group; effects have no in-group path, so a group child keeps its own effects.
+ */
+async function paintElements(ctx: ActionCtx, fmt: BrushFormat, ids: string[]): Promise<void> {
+  const slideIndex = ctx.current
+  const api = window.slidesApi
+  let last: RenderSlide | null = null
+  const keep = (r: RenderSlide | null) => {
+    if (r) last = r
+  }
+  await batched(async () => {
+    for (const id of ids) {
+      const found = ctx.findNodeCtx(id)
+      if (!found) continue
+      const plan = computeBrushApply(fmt, found.node)
+      const g = found.groupId ? { groupId: found.groupId } : {}
+      if (plan.fill !== undefined) {
+        keep(await api.editFill({ slideIndex, sourceId: id, fill: plan.fill, ...g }))
+      }
+      if (plan.stroke !== undefined) {
+        keep(await api.editStroke({ slideIndex, sourceId: id, stroke: plan.stroke, ...g }))
+      }
+      if (plan.effects && !found.groupId) {
+        keep(await api.setEffects({ slideIndex, sourceId: id, effects: plan.effects }))
+      }
+      if (plan.runFormat) {
+        const r = plan.runFormat
+        keep(
+          await api.setElementFont({
+            slideIndex,
+            sourceIds: [id],
+            ...(r.fontFamily ? { fontFamily: r.fontFamily } : {}),
+            ...(r.fontSize ? { fontSizePt: r.fontSize } : {}),
+            bold: !!r.bold,
+            italic: !!r.italic,
+            underline: !!r.underline,
+            strike: !!r.strike,
+            ...(r.color ? { color: r.color.slice(0, 7) } : {}),
+            ...g,
+          }),
+        )
+      }
+      if (plan.align) {
+        keep(
+          await api.setElementParagraphFormat({
+            slideIndex,
+            sourceIds: [id],
+            align: plan.align,
+            ...g,
+          }),
+        )
+      }
+    }
+  })
+  if (last) {
+    ctx.applySlide(slideIndex, last)
+    ctx.setDirty(true)
+  }
+}
+
 /** ⌘⇧C: copy the selected single element's format to the clipboard (without entering paste mode) */
 export function copyFormat(ctx: ActionCtx): void {
-  if (ctx.selectedIds.length !== 1 || !ctx.slide) return
-  const node = ctx.slide.nodes.find((n) => n.sourceId === ctx.selectedIds[0])
-  if (!node) return
-  const fmt = extractBrushFormat(node)
+  const fmt = selectedFormat(ctx)
   if (fmt) {
     ctx.setBrushFormat(fmt)
     ctx.setStatus(t('appStatusFormatCopied'))
@@ -247,59 +423,16 @@ export function copyFormat(ctx: ActionCtx): void {
 
 /** ⌘⇧V: paste format onto selected elements (format must have been copied first) */
 export async function pasteFormat(ctx: ActionCtx): Promise<void> {
-  if (!ctx.brushFormat || ctx.selectedIds.length === 0 || !ctx.slide) return
-  for (const id of ctx.selectedIds) {
-    const node = ctx.slide.nodes.find((n) => n.sourceId === id)
-    if (!node) continue
-    const plan = computeBrushApply(ctx.brushFormat, node)
-    // Apply fill
-    if (plan.fillColor !== undefined) {
-      await window.slidesApi.editFill({
-        slideIndex: ctx.current,
-        sourceId: id,
-        fill: plan.fillColor,
-      })
-    }
-    // Apply stroke
-    if (plan.stroke !== undefined) {
-      await window.slidesApi.editStroke({
-        slideIndex: ctx.current,
-        sourceId: id,
-        stroke: plan.stroke,
-      })
-    }
-    // Apply text format (runs + alignment)
-    if ((plan.runFormat || plan.align) && (node.type === 'shape' || node.type === 'text')) {
-      const paras = buildEditParagraphsWithFormat(node, plan.runFormat, plan.align)
-      if (paras) {
-        const updated = await window.slidesApi.editText({
-          slideIndex: ctx.current,
-          sourceId: id,
-          paragraphs: paras,
-        })
-        if (updated) ctx.applySlide(ctx.current, updated)
-      }
-    } else if (plan.fillColor !== undefined || plan.stroke !== undefined) {
-      // fill/stroke were applied; re-render to get the latest page
-      const updated = await window.slidesApi.editFill({
-        slideIndex: ctx.current,
-        sourceId: id,
-        fill: plan.fillColor ?? 'none',
-      })
-      if (updated) ctx.applySlide(ctx.current, updated)
-    }
-  }
-  // Fetch the latest page again
-  // (each operation above already called applySlide; pull once more at the end to be sure it's fresh)
+  const fmt = ctx.brushFormat
+  if (!fmt || ctx.selectedIds.length === 0 || !ctx.slide) return
+  rememberRepeat((c) => paintElements(c, fmt, c.selectedIds))
+  await paintElements(ctx, fmt, ctx.selectedIds)
   ctx.setStatus(t('appStatusFormatPasted'))
 }
 
 /** Format painter button single click: copy current format + enter single-paste mode */
 export function onFormatBrushClick(ctx: ActionCtx): void {
-  if (ctx.selectedIds.length !== 1 || !ctx.slide) return
-  const node = ctx.slide.nodes.find((n) => n.sourceId === ctx.selectedIds[0])
-  if (!node) return
-  const fmt = extractBrushFormat(node)
+  const fmt = selectedFormat(ctx)
   if (!fmt) return
   ctx.setBrushFormat(fmt)
   ctx.setBrushMode('once')
@@ -308,50 +441,42 @@ export function onFormatBrushClick(ctx: ActionCtx): void {
 
 /** Format painter button double click: enter continuous mode */
 export function onFormatBrushDoubleClick(ctx: ActionCtx): void {
-  if (ctx.selectedIds.length !== 1 || !ctx.slide) return
-  const node = ctx.slide.nodes.find((n) => n.sourceId === ctx.selectedIds[0])
-  if (!node) return
-  const fmt = extractBrushFormat(node)
+  const fmt = selectedFormat(ctx)
   if (!fmt) return
   ctx.setBrushFormat(fmt)
   ctx.setBrushMode('continuous')
   ctx.setStatus(t('appStatusBrushContinuous'))
 }
 
+/**
+ * Painter armed while editing: a finished text selection takes the copied character
+ * format. Returns whether it painted.
+ */
+export function applyBrushToTextSelection(ctx: ActionCtx): boolean {
+  const run = ctx.brushFormat?.run
+  if (!run || !(ctx.editing || ctx.editingCell)) return false
+  const painted = applySelectionRunFormat({
+    ...(run.fontFamily ? { fontFamily: run.fontFamily } : {}),
+    ...(run.fontSize ? { fontSizePt: run.fontSize } : {}),
+    bold: !!run.bold,
+    italic: !!run.italic,
+    underline: !!run.underline,
+    strike: !!run.strike,
+    ...(run.color ? { color: run.color.slice(0, 7) } : {}),
+  })
+  if (painted && ctx.brushMode === 'once') {
+    ctx.setBrushMode(null)
+    ctx.setStatus(t('appStatusFormatApplied'))
+  }
+  return painted
+}
+
 /** Apply format when an element is clicked in format painter mode */
 export async function applyBrushToElement(ctx: ActionCtx, targetId: string): Promise<void> {
-  if (!ctx.brushFormat || !ctx.slide) return
-  const node = ctx.slide.nodes.find((n) => n.sourceId === targetId)
-  if (!node) return
-  const plan = computeBrushApply(ctx.brushFormat, node)
-
-  if (plan.fillColor !== undefined) {
-    const updated = await window.slidesApi.editFill({
-      slideIndex: ctx.current,
-      sourceId: targetId,
-      fill: plan.fillColor,
-    })
-    if (updated) ctx.applySlide(ctx.current, updated)
-  }
-  if (plan.stroke !== undefined) {
-    const updated = await window.slidesApi.editStroke({
-      slideIndex: ctx.current,
-      sourceId: targetId,
-      stroke: plan.stroke,
-    })
-    if (updated) ctx.applySlide(ctx.current, updated)
-  }
-  if ((plan.runFormat || plan.align) && (node.type === 'shape' || node.type === 'text')) {
-    const paras = buildEditParagraphsWithFormat(node, plan.runFormat, plan.align)
-    if (paras) {
-      const updated = await window.slidesApi.editText({
-        slideIndex: ctx.current,
-        sourceId: targetId,
-        paragraphs: paras,
-      })
-      if (updated) ctx.applySlide(ctx.current, updated)
-    }
-  }
+  const fmt = ctx.brushFormat
+  if (!fmt || !ctx.slide) return
+  rememberRepeat((c) => paintElements(c, fmt, c.selectedIds))
+  await paintElements(ctx, fmt, [targetId])
 
   if (ctx.brushMode === 'once') {
     ctx.setBrushMode(null)

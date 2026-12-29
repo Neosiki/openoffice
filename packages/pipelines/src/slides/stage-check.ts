@@ -4,35 +4,130 @@
  * ignores the `title` / `type` / `layout` a page file may echo from its outline
  * entry; these checks are where they matter.
  */
+import { EMU_PER_PX_96 } from '@genoffice/pptx-render'
 import type { OutlineIssue, OutlinePage } from './outline'
 import { PLACEHOLDER } from './outline'
-import type { PageSpec } from './page-spec'
+import { elementParagraphs, type PageSpec } from './page-spec'
+import type { SpecFill, SpecLinearGradient, SpecPathGradient } from './page-effects'
+import type { SlideTemplateEffect } from './templates/contract'
 
 export function pageText(spec: PageSpec): string {
   const parts: string[] = []
   for (const el of spec.elements) {
-    if (el.type === 'image') continue
-    for (const p of el.paragraphs ?? []) for (const r of p.runs) parts.push(r.text)
+    for (const p of elementParagraphs(el)) for (const r of p.runs) parts.push(r.text)
   }
   return parts.join('\n')
 }
 
+function hasPaint(color: string | undefined): boolean {
+  return !!color && !(color.length === 9 && color.endsWith('00'))
+}
+
+function hasNativeLength(px: number): boolean {
+  return Math.round(px * EMU_PER_PX_96) > 0
+}
+
+function colorKey(color: string): string {
+  if (!hasPaint(color)) return '#00000000'
+  return color.length === 7 ? color.toUpperCase() + 'FF' : color.toUpperCase()
+}
+
+function pageAppearance(spec: PageSpec): { colors: string[]; effects: Set<SlideTemplateEffect> } {
+  const colors = new Set<string>()
+  const effects = new Set<SlideTemplateEffect>()
+  function addColor(color: string | undefined, visible = hasPaint(color)) {
+    if (!color) return
+    colors.add(rgb(color))
+    if (visible && color.length === 9 && color.slice(-2).toUpperCase() !== 'FF')
+      effects.add('alpha')
+  }
+  function addGradient(
+    gradient: SpecLinearGradient | SpecPathGradient,
+    effect: SlideTemplateEffect,
+    used = true,
+  ): boolean {
+    const first = colorKey(gradient.stops[0]!.color)
+    const visible = used && gradient.stops.some((stop) => hasPaint(stop.color))
+    if (visible && gradient.stops.some((stop) => colorKey(stop.color) !== first))
+      effects.add(effect)
+    for (const stop of gradient.stops) addColor(stop.color, visible)
+    return visible
+  }
+  function addFill(fill: SpecFill | undefined): boolean {
+    if (!fill || typeof fill === 'string') {
+      addColor(fill)
+      return hasPaint(fill)
+    }
+    if (fill.kind !== 'pattern') return addGradient(fill, 'gradient-fill')
+    const { foreground, background } = fill
+    const visible = hasPaint(foreground) || hasPaint(background)
+    if (visible && colorKey(foreground) !== colorKey(background)) effects.add('pattern')
+    addColor(foreground, visible)
+    addColor(background, visible)
+    return visible
+  }
+  addFill(spec.background)
+  for (const el of spec.elements) {
+    if (el.type === 'table') {
+      addColor(el.rule?.color)
+      for (const row of el.rows) for (const cell of row) addColor(cell.fill)
+    }
+    if (el.type === 'shape') {
+      const fillPaints = addFill(el.fill)
+      const { stroke } = el
+      const strokePaints = stroke?.gradient
+        ? addGradient(stroke.gradient, 'gradient-stroke')
+        : hasPaint(stroke?.color)
+      if (!stroke?.gradient) addColor(stroke?.color)
+      if (strokePaints && stroke?.dash && stroke.dash !== 'solid') effects.add('dash')
+      const rotates = Math.round((el.rotationDeg ?? 0) * 60000) % 21600000 !== 0
+      if (
+        rotates &&
+        (fillPaints ||
+          strokePaints ||
+          el.paragraphs?.some((p) => p.runs.some((r) => r.text.trim())))
+      ) {
+        effects.add('rotation')
+      }
+      if (
+        (fillPaints || strokePaints) &&
+        el.geometry?.commands.some(({ op }) => op === 'L' || op === 'C' || op === 'Q')
+      ) {
+        effects.add('geometry')
+      }
+      const shadow = el.effects?.outerShadow
+      if (shadow) {
+        const visible =
+          hasPaint(shadow.color) &&
+          (hasNativeLength(shadow.blurPx) || hasNativeLength(shadow.distancePx))
+        if (visible) effects.add('outer-shadow')
+        addColor(shadow.color, visible)
+      }
+      const glow = el.effects?.glow
+      if (glow) {
+        const visible = hasPaint(glow.color) && hasNativeLength(glow.radiusPx)
+        if (visible) effects.add('glow')
+        addColor(glow.color, visible)
+      }
+    }
+    for (const p of elementParagraphs(el)) {
+      for (const r of p.runs) {
+        if (r.gradient) addGradient(r.gradient, 'gradient-text', !!r.text.trim())
+        else addColor(r.color)
+      }
+    }
+  }
+  return { colors: [...colors], effects }
+}
+
 /** Every color a page paints with, as #RRGGBB (alpha dropped), in first-use order. */
 export function pageColors(spec: PageSpec): string[] {
-  const seen = new Set<string>()
-  const add = (c: string | undefined) => {
-    if (c) seen.add(rgb(c))
-  }
-  add(spec.background)
-  for (const el of spec.elements) {
-    if (el.type === 'image') continue
-    if (el.type === 'shape') {
-      add(el.fill)
-      add(el.stroke?.color)
-    }
-    for (const p of el.paragraphs ?? []) for (const r of p.runs) add(r.color)
-  }
-  return [...seen]
+  return pageAppearance(spec).colors
+}
+
+/** Effects with an actual visible representation in the authored page. */
+export function pageEffects(spec: PageSpec): Set<SlideTemplateEffect> {
+  return pageAppearance(spec).effects
 }
 
 function rgb(color: string): string {

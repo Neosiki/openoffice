@@ -1,3 +1,4 @@
+import { isTrueBooleanCell } from './xlsx-escapes'
 import { ensureRelationshipNamespace } from './xlsx-namespace'
 import { columnLabel } from '../domain/cell-address'
 import { shortDateNumFmtId } from '../shared/short-date'
@@ -7,6 +8,9 @@ import { groupLabel, isValidGrouping, type PivotFieldGrouping } from '../domain/
 import {
   defaultDataFieldCaption,
   showDataAsIsPercent,
+  showDataAsNeedsBaseField,
+  showDataAsNeedsBaseItem,
+  showDataAsToOoxml,
   type PivotAggregation,
   type PivotShowDataAs,
 } from '../domain/pivot-value-modes'
@@ -18,7 +22,9 @@ import {
   relsPathFor,
   type MutablePackage,
 } from './xlsx-drawing-add'
+import { cellEnd, nextCell, rowSpans, sheetDataSpan } from './xlsx-rows'
 import { parseSheetElements } from './xlsx-sheets'
+import { inferWorksheetAddresses } from './xlsx-structure'
 
 /// Persists pivots created in the editor as native OOXML parts: a cache
 /// definition with real sharedItems + records derived from the source range,
@@ -51,6 +57,12 @@ export interface PivotValueSpec {
   readonly numFmt?: string | undefined
   /// "Show values as" mode (ECMA-376 dataField@showDataAs); undefined = normal.
   readonly showDataAs?: PivotShowDataAs | undefined
+  /// "Show values as" base field: index into fieldNames, restricted to the
+  /// row/column dimension fields; required by the base-field modes.
+  readonly baseFieldIndex?: number | undefined
+  /// Base item index within the base field's member list (rowLevelItems /
+  /// colLevelItems order); required by difference / percentDiff / percentOf.
+  readonly baseItemIndex?: number | undefined
   /// Custom caption; undefined = "Sum of <field>".
   readonly name?: string | undefined
   /// Calculated field: formula (references source field names, basic arithmetic)
@@ -360,33 +372,33 @@ async function readSourceRows(
 
   const { startRow, startColumn, endRow, endColumn } = addition.sourceArea
   // Row 0-indexed in PivotArea; row 0 is the header → data starts at row 1
-  const rows: SourceValue[][] = []
-  for (let r = startRow + 1; r <= endRow; r++) {
-    const row: SourceValue[] = []
-    for (let c = startColumn; c <= endColumn; c++) {
-      const address = `${columnLabel(c)}${r + 1}`
-      row.push(extractCellValue(worksheetXml, address, sharedStrings))
+  const width = endColumn - startColumn + 1
+  const rows = Array.from({ length: Math.max(0, endRow - startRow) }, () =>
+    new Array<SourceValue>(width).fill(null),
+  )
+  const xml = inferWorksheetAddresses(worksheetXml)
+  const data = sheetDataSpan(xml)
+  if (!data) return rows
+  for (const span of rowSpans(xml, data.start, data.end)) {
+    if (span.row > endRow) break
+    const row = rows[span.row - startRow - 1]
+    if (!row) continue
+    let cell = nextCell(xml, span.openEnd, span.cellsEnd)
+    while (cell && cell.column <= endColumn) {
+      const end = cellEnd(xml, cell.openEnd)
+      if (cell.column >= startColumn) {
+        const tag = xml.slice(cell.open, cell.openEnd)
+        row[cell.column - startColumn] = cellValue(tag, xml.slice(cell.openEnd, end), sharedStrings)
+      }
+      cell = nextCell(xml, end, span.cellsEnd)
     }
-    rows.push(row)
   }
   return rows
 }
 
-/// Extract the value from a single cell in worksheet XML.
-function extractCellValue(
-  worksheetXml: string,
-  address: string,
-  sharedStrings: readonly string[],
-): SourceValue {
-  const cellPattern = new RegExp(
-    `<c\\b([^>]*)\\br="${address.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}"([^>]*?)(?:/>|>([\\s\\S]*?)</c>)`,
-  )
-  const match = cellPattern.exec(worksheetXml)
-  if (!match) return null
-
-  const attributes = `${match[1] ?? ''}${match[2] ?? ''}`
-  const body = match[3] ?? ''
-  const type = /\bt="([^"]+)"/.exec(attributes)?.[1]
+/// The value of a cell from its start tag and what follows it.
+function cellValue(tag: string, body: string, sharedStrings: readonly string[]): SourceValue {
+  const type = /\bt="([^"]+)"/.exec(tag)?.[1]
 
   if (type === 'inlineStr') {
     return decodePivotXmlEntities(/<t(?:\s[^>]*)?>([\s\S]*?)<\/t>/.exec(body)?.[1] ?? '')
@@ -398,7 +410,7 @@ function extractCellValue(
     return sharedStrings[idx] ?? null
   }
   if (type === 'str') return decodePivotXmlEntities(rawValue)
-  if (type === 'b') return rawValue === '1' ? 1 : 0
+  if (type === 'b') return isTrueBooleanCell(rawValue) ? 1 : 0
   const n = Number(rawValue)
   return Number.isFinite(n) ? n : decodePivotXmlEntities(rawValue)
 }
@@ -538,6 +550,34 @@ function validateAddition(addition: PivotAddition): void {
     throw new PivotAddError(
       `Pivot "${addition.name}" with a column field supports exactly one values entry.`,
     )
+  }
+  // "Show values as" base fields live on the row/column axes; a base item must
+  // be a member of the base field's level.
+  const dimensionFieldSet = new Set([...addition.rowFieldIndices, ...colFieldIndices])
+  for (const value of addition.values) {
+    const mode = value.showDataAs
+    if (mode === undefined) continue
+    if (!showDataAsNeedsBaseField(mode)) continue
+    const baseFieldIndex = value.baseFieldIndex
+    if (baseFieldIndex === undefined || !inBounds(baseFieldIndex)) {
+      throw new PivotAddError(`Pivot "${addition.name}" has a missing base field.`)
+    }
+    if (!dimensionFieldSet.has(baseFieldIndex)) {
+      throw new PivotAddError(
+        `Pivot "${addition.name}" has a base field outside the row/column dimensions.`,
+      )
+    }
+    if (showDataAsNeedsBaseItem(mode)) {
+      const rowLevel = addition.rowFieldIndices.indexOf(baseFieldIndex)
+      const items =
+        rowLevel >= 0
+          ? rowLevelItemsOf(addition)[rowLevel]!
+          : colLevelItemsOf(addition)[colFieldIndices.indexOf(baseFieldIndex)]!
+      const baseItemIndex = value.baseItemIndex
+      if (baseItemIndex === undefined || baseItemIndex < 0 || baseItemIndex >= items.length) {
+        throw new PivotAddError(`Pivot "${addition.name}" has a missing base item.`)
+      }
+    }
   }
   // Multi-level axes must carry per-level member tables and a row-by-row
   // (column-by-column) layout, otherwise valid rowItems/colItems cannot be
@@ -839,13 +879,19 @@ export function buildPivotTableXml(cacheId: number, addition: PivotAddition): st
         : showDataAsIsPercent(value.showDataAs)
           ? 10
           : 0
-      // None of the supported modes references a base field/item; baseField/baseItem
-      // keep their defaults.
+      // Base-field modes write their real baseField/baseItem (ECMA-376
+      // dataField attributes); the rest keep Excel's 0/0 defaults.
+      const needsBase = value.showDataAs !== undefined && showDataAsNeedsBaseField(value.showDataAs)
+      const needsItem = value.showDataAs !== undefined && showDataAsNeedsBaseItem(value.showDataAs)
+      const baseField = needsBase ? (value.baseFieldIndex ?? 0) : 0
+      const baseItem = needsItem ? (value.baseItemIndex ?? 0) : 0
+      const showDataAsAttr =
+        value.showDataAs === undefined ? '' : ` showDataAs="${showDataAsToOoxml(value.showDataAs)}"`
       return (
         `<dataField name="${escapeAttribute(caption)}" fld="${fld}"` +
         `${subtotal === null ? '' : ` subtotal="${subtotal}"`}` +
-        `${value.showDataAs === undefined ? '' : ` showDataAs="${value.showDataAs}"`}` +
-        ' baseField="0" baseItem="0"' +
+        `${showDataAsAttr}` +
+        ` baseField="${baseField}" baseItem="${baseItem}"` +
         `${numFmtId !== 0 ? ` numFmtId="${numFmtId}"` : ''}/>`
       )
     })

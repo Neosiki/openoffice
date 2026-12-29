@@ -6,6 +6,7 @@ import type {
   ImageWrap,
   ParaFormat,
   ParaFrame,
+  PropChangeInfo,
   RevisionInfo,
   Run,
   TabStop,
@@ -13,6 +14,7 @@ import type {
   TableModel,
 } from './types'
 import { escapeXmlAttr, escapeXmlText } from './xml-utils'
+import { resolvePropChangeXml } from './revision-xml'
 
 export interface GenerateContext {
   /** heading level -> styleId existing in the original styles.xml */
@@ -273,9 +275,9 @@ function boxDrawingSegments(paragraphXml: string): Array<{ start: number; end: n
   )
 }
 
-/** How a caller addresses one shape drawing: by its wps:cNvPr id when known, else by box ordinal. */
+/** How a caller addresses one shape drawing: by its cNvPr id when known, else by box ordinal. */
 export interface ShapeDrawingLocation {
-  /** wps:cNvPr id of the owning shape (parsed boxes carry it) */
+  /** wps:cNvPr (or pic:cNvPr for a photo box) id of the owning shape (parsed boxes carry it) */
   shapeId?: string
   /** fallback ordinal among box drawings (generated shapes have no id) */
   boxIndex: number
@@ -289,8 +291,9 @@ function shapeDrawingSegment(
     // an id was given: never fall back to a different drawing
     const found = xmlSegments(paragraphXml, 'w:drawing', 0, paragraphXml.length).find(
       (seg) =>
-        /<wps:cNvPr\b[^>]*\bid="([^"]+)"/.exec(paragraphXml.slice(seg.start, seg.end))?.[1] ===
-        location.shapeId,
+        /<(?:wps|pic):cNvPr\b[^>]*\bid="([^"]+)"/.exec(
+          paragraphXml.slice(seg.start, seg.end),
+        )?.[1] === location.shapeId,
     )
     return found ?? null
   }
@@ -347,26 +350,35 @@ export function applyShapeWrapAt(
   } else if (!hasAnchor) {
     next = applyImageWrap(drawing, wrap, undefined, undefined, zOrder)
   } else {
-    const behind = wrap === 'behind' ? '1' : '0'
-    const wrapElement =
-      wrap === 'front' || wrap === 'behind'
-        ? '<wp:wrapNone/>'
-        : wrap === 'topBottom'
-          ? '<wp:wrapTopAndBottom/>'
-          : '<wp:wrapSquare wrapText="bothSides"/>'
-    next = drawing
-      .replace(WRAP_ELEMENT_RE, '')
-      .replace(/<wp:anchor[^>]*>/, (tag) =>
-        tag.includes('behindDoc=')
-          ? tag.replace(/behindDoc="[^"]*"/, `behindDoc="${behind}"`)
-          : tag.replace(/<wp:anchor/, `<wp:anchor behindDoc="${behind}"`),
-      )
-    if (zOrder !== undefined) next = setAnchorRank(next, zOrder)
-    next = /<wp:docPr/.test(next)
-      ? next.replace(/<wp:docPr/, `${wrapElement}<wp:docPr`)
-      : next.replace(/<a:graphic[\s>]/, (m) => `${wrapElement}${m}`)
+    next = swapAnchorWrap(drawing, wrap, zOrder)
   }
   return paragraphXml.slice(0, seg.start) + next + paragraphXml.slice(seg.end)
+}
+
+/**
+ * Switch the wrap mode of an existing wp:anchor drawing in place: only the
+ * wrap element, behindDoc and (when given) relativeHeight change, so the
+ * positionH/V bytes keep the object where it was.
+ */
+export function swapAnchorWrap(drawingXml: string, wrap: ImageWrap, zOrder?: number): string {
+  const behind = wrap === 'behind' ? '1' : '0'
+  const wrapElement =
+    wrap === 'front' || wrap === 'behind'
+      ? '<wp:wrapNone/>'
+      : wrap === 'topBottom'
+        ? '<wp:wrapTopAndBottom/>'
+        : '<wp:wrapSquare wrapText="bothSides"/>'
+  let next = drawingXml
+    .replace(WRAP_ELEMENT_RE, '')
+    .replace(/<wp:anchor[^>]*>/, (tag) =>
+      tag.includes('behindDoc=')
+        ? tag.replace(/behindDoc="[^"]*"/, `behindDoc="${behind}"`)
+        : tag.replace(/<wp:anchor/, `<wp:anchor behindDoc="${behind}"`),
+    )
+  if (zOrder !== undefined) next = setAnchorRank(next, zOrder)
+  return /<wp:docPr/.test(next)
+    ? next.replace(/<wp:docPr/, `${wrapElement}<wp:docPr`)
+    : next.replace(/<a:graphic[\s>]/, (m) => `${wrapElement}${m}`)
 }
 
 // ---- protected field / formula token patching ----
@@ -486,6 +498,39 @@ export interface FieldTextPatch {
  * hyperlinks, tabs, run styling, and field boundaries remain byte-identical.
  */
 export function patchFieldParagraphXml(xml: string, patch: FieldTextPatch): string {
+  const hyphens =
+    /<w:(?:noBreakHyphen|softHyphen)\s*\/>/.test(xml) || /[\u2011\u00ad]/.test(patch.left ?? '')
+  if (!hyphens) return patchFieldTextNodes(xml, patch)
+  // fieldDisplayOf reads the hyphen elements as U+2011 / U+00AD, so the edited
+  // text carries them as characters: lift the elements into text nodes for the
+  // distribution and fold every hyphen character back into its element after
+  // (a tracked deletion's hyphens lift as w:delText so they stay out of the live text)
+  const lift = (seg: string, tag: string) =>
+    seg
+      .replace(/<w:noBreakHyphen\s*\/>/g, `<${tag}>\u2011</${tag}>`)
+      .replace(/<w:softHyphen\s*\/>/g, `<${tag}>\u00ad</${tag}>`)
+  const lifted = lift(
+    xml.replace(/<w:del(?:\s[^>]*)?(?<!\/)>[\s\S]*?<\/w:del>/g, (del) => lift(del, 'w:delText')),
+    'w:t',
+  )
+  return patchFieldTextNodes(lifted, patch).replace(
+    /<(w:t|w:delText)(\s[^>]*)?>([^<]*[\u2011\u00ad][^<]*)<\/\1>/g,
+    (_m, tag: string, attrs: string | undefined, text: string) =>
+      text
+        .split(/([\u2011\u00ad])/)
+        .filter(Boolean)
+        .map((seg) =>
+          seg === '\u2011'
+            ? '<w:noBreakHyphen/>'
+            : seg === '\u00ad'
+              ? '<w:softHyphen/>'
+              : `<${tag}${attrs ?? ''}>${seg}</${tag}>`,
+        )
+        .join(''),
+  )
+}
+
+function patchFieldTextNodes(xml: string, patch: FieldTextPatch): string {
   const nodes = textNodes(xml, 'w:t')
   if (nodes.length === 0) return xml
   // run-level tab only (attribute-less CT_Empty) — `<w:tab w:val=…/>` inside
@@ -659,13 +704,13 @@ function patchCellXml(tcXml: string, paras: readonly CellParaPatch[]): string | 
   const body = paras
     .map((entry, i) => {
       if (entry === null) return originals[i] ?? ''
+      const template = originals[Math.min(i, originals.length - 1)] ?? ''
+      const bookmarks = aligned ? cellBookmarkEdges(template) : { before: '', after: '' }
       if (typeof entry === 'string') {
         const keep = i === 0 ? drawingRuns : ''
-        return entry === ''
-          ? `<w:p>${firstPPr}${keep}</w:p>`
-          : `<w:p>${firstPPr}<w:r>${rPr}${cellRunContentXml(entry)}</w:r>${keep}</w:p>`
+        const runs = entry === '' ? '' : `<w:r>${rPr}${cellRunContentXml(entry)}</w:r>`
+        return `<w:p>${firstPPr}${bookmarks.before}${runs}${keep}${bookmarks.after}</w:p>`
       }
-      const template = originals[Math.min(i, originals.length - 1)] ?? ''
       const pPr = entry.format
         ? mergeCellParaFormat(pPrOf(template), entry.format, entry.original)
         : pPrOf(template)
@@ -676,10 +721,27 @@ function patchCellXml(tcXml: string, paras: readonly CellParaPatch[]): string | 
         : i === 0
           ? originals.map((p) => carriedRunsOf(p, emittedMedia)).join('')
           : ''
-      return `<w:p>${pPr}${emitted}${keep}</w:p>`
+      return `<w:p>${pPr}${bookmarks.before}${emitted}${keep}${bookmarks.after}</w:p>`
     })
     .join('')
   return openTag + tcPr + body + '</w:tc>'
+}
+
+function cellBookmarkEdges(paragraph: string): { before: string; after: string } {
+  let before = ''
+  let after = ''
+  if (!paragraph.includes('<w:bookmark')) return { before, after }
+  const children = splitXmlChildren(paragraph.slice(paragraph.indexOf('>') + 1, -'</w:p>'.length))
+  let reachedContent = false
+  for (const child of children) {
+    if (child.name === 'w:bookmarkStart' || child.name === 'w:bookmarkEnd') {
+      if (reachedContent) after += child.xml
+      else before += child.xml
+    } else if (child.name !== 'w:pPr') {
+      reachedContent = true
+    }
+  }
+  return { before, after }
 }
 
 /** cell paragraph texts carry tabs/breaks as control chars (extractRuns encoding);
@@ -801,6 +863,8 @@ export interface TextboxParaPatch {
   /** list membership write-back: sets or clears the paragraph's w:numPr.
    * Always explicit (null clears) so leaving a list lands in the file. */
   numPr?: { numId: string; ilvl: number } | null
+  /** left indent in twips; null clears w:ind/@w:left, undefined keeps the original */
+  indentLeft?: number | null
 }
 
 /** plain text of one w:p fragment (w:t + tabs/breaks), for change detection */
@@ -841,6 +905,29 @@ function pPrWithNumPr(pPr: string, numPr: TextboxParaPatch['numPr']): string {
   return stripped.slice(0, insertAt) + num + stripped.slice(insertAt)
 }
 
+/** Set or clear the left indent on the paragraph's w:ind (other w:ind
+ * attributes survive). Word prefers a character-unit left indent, own or from
+ * the style chain, over the twips twin, so a twips write also pins
+ * w:leftChars="0" the way Word itself writes pt indents. CT_PPr places ind
+ * before jc and the paragraph-mark rPr. */
+function pPrWithIndLeft(pPr: string, left: number | null): string {
+  let out = pPr.replace(/<w:pPr([^>]*)\/>/, '<w:pPr$1></w:pPr>')
+  const value = left == null ? '' : ` w:left="${left}" w:leftChars="0"`
+  const ind = /<w:ind\b([^>]*)\/>/.exec(out)
+  if (ind) {
+    const attrs = ind[1].replace(/\s+w:(left|start|leftChars|startChars)="[^"]*"/g, '')
+    const next = `${attrs}${value}`
+    out = out.replace(ind[0], next.trim() ? `<w:ind${next}/>` : '')
+  } else if (left != null) {
+    const tag = `<w:ind${value}/>`
+    if (!out) return `<w:pPr>${tag}</w:pPr>`
+    const at = [out.indexOf('<w:jc '), out.indexOf('<w:rPr')].filter((i) => i !== -1)
+    const insertAt = at.length ? Math.min(...at) : out.lastIndexOf('</w:pPr>')
+    out = out.slice(0, insertAt) + tag + out.slice(insertAt)
+  }
+  return out === '<w:pPr></w:pPr>' ? '' : out
+}
+
 function pPrWithJc(pPr: string, align: TextboxParaPatch['align']): string {
   const out = pPr.replace(/<w:pPr([^>]*)\/>/, '<w:pPr$1></w:pPr>').replace(/<w:jc [^>]*\/>/, '')
   const jcVal = align === 'justify' ? 'both' : align
@@ -879,6 +966,7 @@ function patchTxbxContent(
     const template = originals[Math.min(i, originals.length - 1)]
     let pPr = /<w:pPr[\s\S]*?<\/w:pPr>|<w:pPr[^>]*\/>/.exec(template)?.[0] ?? ''
     if (patch.numPr !== undefined) pPr = pPrWithNumPr(pPr, patch.numPr)
+    if (patch.indentLeft !== undefined) pPr = pPrWithIndLeft(pPr, patch.indentLeft)
     if (patch.align !== undefined) pPr = pPrWithJc(pPr, patch.align)
     // no rel allocation inside textboxes: only links that already have an rId
     // survive re-generation, new links degrade to plain text
@@ -965,13 +1053,16 @@ function injectShapeText(
         shapeXml.slice(content.end)
     } else {
       const body = entry.paras
-        .map((p) => `<w:p>${pPrWithJc('', p.align)}${runsXml(p.runs, null)}</w:p>`)
+        .map(
+          (p) =>
+            `<w:p>${pPrWithJc(pPrWithIndLeft('', p.indentLeft ?? null), p.align)}${runsXml(p.runs, null)}</w:p>`,
+        )
         .join('')
       const txbx = `<wps:txbx><w:txbxContent>${body}</w:txbxContent></wps:txbx>`
       const bodyPrAt = shapeXml.search(/<wps:bodyPr[\s/>]/)
       shapeXml =
         bodyPrAt === -1
-          ? shapeXml.replace('</wps:wsp>', `${txbx}<wps:bodyPr anchor="ctr"/></wps:wsp>`)
+          ? shapeXml.replace('</wps:wsp>', () => `${txbx}<wps:bodyPr anchor="ctr"/></wps:wsp>`)
           : shapeXml.slice(0, bodyPrAt) +
             txbx +
             shapeXml
@@ -1147,6 +1238,54 @@ export interface ShapeStylePatch {
   fillHex?: string | null
   /** outline color hex without '#'; null = no outline; undefined = keep */
   borderHex?: string | null
+  /** rotation in degrees clockwise; null or 0 clears a:xfrm@rot; undefined = keep */
+  rotDeg?: number | null
+  /** outline width in CSS px (a:ln@w = px * 9525 EMU); null clears the attribute; undefined = keep */
+  borderWidthPx?: number | null
+}
+
+/**
+ * Write a:xfrm@rot (60000ths of a degree clockwise) on a wps:spPr slice.
+ * null / 0 removes the attribute so Word saves a clean shape; a slice with no
+ * xfrm gets a bare one inserted in its schema position (xfrm comes first).
+ */
+function patchShapeRotation(spPr: string, rotDeg: number | null): string {
+  const norm = rotDeg == null ? 0 : ((rotDeg % 360) + 360) % 360
+  // 360deg wraps to 0: never write a full turn
+  const emu = Math.round(norm * 60000) % 21600000
+  const xfrm = /<a:xfrm\b[^>]*>/.exec(spPr)
+  if (!xfrm) {
+    if (emu === 0) return spPr
+    return spPr.replace(/^(<wps:spPr\b[^>]*>)/, `$1<a:xfrm rot="${emu}"/>`)
+  }
+  const tag =
+    emu === 0
+      ? xfrm[0].replace(/\s+rot="[^"]*"/, '')
+      : /\brot="/.test(xfrm[0])
+        ? xfrm[0].replace(/\brot="[^"]*"/, `rot="${emu}"`)
+        : xfrm[0].replace(/^<a:xfrm\b/, `<a:xfrm rot="${emu}"`)
+  return spPr.replace(xfrm[0], tag)
+}
+
+/**
+ * Write a:ln@w (EMU) on a wps:spPr slice. null removes the attribute (Word's
+ * own default hairline) and a slice with no a:ln gets one appended in its
+ * schema position, after the fill and before any effects.
+ */
+function patchShapeLineWidth(spPr: string, borderWidthPx: number | null): string {
+  const emu = borderWidthPx == null ? null : Math.max(1, Math.round(borderWidthPx * EMU_PER_PX))
+  const ln = /<a:ln\b[^>]*>/.exec(spPr)
+  if (!ln) {
+    if (emu === null) return spPr
+    return spPr.replace('</wps:spPr>', `<a:ln w="${emu}"/></wps:spPr>`)
+  }
+  const tag =
+    emu === null
+      ? ln[0].replace(/\s+w="[^"]*"/, '')
+      : /\bw="/.test(ln[0])
+        ? ln[0].replace(/\bw="[^"]*"/, `w="${emu}"`)
+        : ln[0].replace(/^<a:ln\b/, `<a:ln w="${emu}"`)
+  return spPr.replace(ln[0], tag)
 }
 
 /** Replace the first fill slot (a:solidFill/a:noFill) inside an XML slice. */
@@ -1164,7 +1303,16 @@ export function patchShapeStyles(
   paragraphXml: string,
   styles: ReadonlyArray<ShapeStylePatch | null | undefined>,
 ): string {
-  if (styles.every((s) => s == null || (s.fillHex === undefined && s.borderHex === undefined)))
+  if (
+    styles.every(
+      (s) =>
+        s == null ||
+        (s.fillHex === undefined &&
+          s.borderHex === undefined &&
+          s.rotDeg === undefined &&
+          s.borderWidthPx === undefined),
+    )
+  )
     return paragraphXml
   const drawings = xmlSegments(paragraphXml, 'w:drawing', 0, paragraphXml.length)
   let out = ''
@@ -1175,7 +1323,14 @@ export function patchShapeStyles(
     if (!isBoxDrawing(drawingXml)) continue
     boxIndex++
     const style = styles[boxIndex]
-    if (!style || (style.fillHex === undefined && style.borderHex === undefined)) continue
+    if (
+      !style ||
+      (style.fillHex === undefined &&
+        style.borderHex === undefined &&
+        style.rotDeg === undefined &&
+        style.borderWidthPx === undefined)
+    )
+      continue
     const spPrMatch = /<wps:spPr>[\s\S]*?<\/wps:spPr>/.exec(drawingXml)
     if (spPrMatch) {
       let spPr = spPrMatch[0]
@@ -1197,6 +1352,8 @@ export function patchShapeStyles(
           )
         }
       }
+      if (style.rotDeg !== undefined) spPr = patchShapeRotation(spPr, style.rotDeg)
+      if (style.borderWidthPx !== undefined) spPr = patchShapeLineWidth(spPr, style.borderWidthPx)
       drawingXml = drawingXml.replace(spPrMatch[0], spPr)
     }
     out += paragraphXml.slice(cursor, drawing.start) + drawingXml
@@ -1428,7 +1585,8 @@ function formatPPrChildren(format: ParaFormat | undefined): PPrChild[] {
   if (format.align) {
     let jc: string = format.align === 'justify' ? 'both' : format.align
     // convert visual value back to Word's logical value (inverse of the parse side)
-    if (format.bidi && (jc === 'left' || jc === 'right')) jc = jc === 'left' ? 'right' : 'left'
+    if ((format.bidi || format.bidiInherited) && (jc === 'left' || jc === 'right'))
+      jc = jc === 'left' ? 'right' : 'left'
     out.push({ name: 'w:jc', xml: `<w:jc w:val="${jc}"/>` })
   }
   // rel stops (w:ptab mirrors) and style-inherited stops are display-only: never written into w:tabs
@@ -1738,7 +1896,7 @@ function pprGroupUnchanged(
     case 'w:jc': {
       const val = rawAttr(raw, 'w:val')
       let rawAlign = val ? JC_TO_ALIGN[val] : undefined
-      if (f.bidi && (rawAlign === 'left' || rawAlign === 'right')) {
+      if ((f.bidi || f.bidiInherited) && (rawAlign === 'left' || rawAlign === 'right')) {
         rawAlign = rawAlign === 'left' ? 'right' : 'left'
       }
       return rawAlign === f.align
@@ -2002,6 +2160,45 @@ export function stripParaMarkColor(rawPPr: string): string {
   return stripped + tail
 }
 
+/**
+ * w:del / w:ins marker for a paragraph mark the editor tracked ('' when the
+ * record is absent or malformed). Without an allocator the id is left empty
+ * for fillRevisionIds to mint at save, like row/cell revisions.
+ */
+export function paraMarkRevisionXml(
+  kind: 'del' | 'ins',
+  record: string | null | undefined,
+  mintId: () => string = () => '',
+): string {
+  if (!record) return ''
+  try {
+    const info = JSON.parse(record) as { author?: string; date?: string }
+    const date = info.date ? ` w:date="${escapeXmlAttr(info.date)}"` : ''
+    return `<w:${kind} w:id="${mintId()}" w:author="${escapeXmlAttr(info.author ?? '')}"${date}/>`
+  } catch {
+    return ''
+  }
+}
+
+/** add a tracked paragraph-mark marker to raw pPr bytes (the mark's rPr opens with the revision markers) */
+export function setParaMarkRevision(rawPPr: string, markerXml: string): string {
+  if (!markerXml) return rawPPr
+  const changeStart = rawPPr.indexOf('<w:pPrChange')
+  let live = changeStart === -1 ? rawPPr : rawPPr.slice(0, changeStart)
+  const tail = changeStart === -1 ? '' : rawPPr.slice(changeStart)
+  if (!live || /^<w:pPr(?:\s[^>]*)?\/>$/.test(live)) live = '<w:pPr></w:pPr>'
+  if (/<w:rPr\/>/.test(live)) live = live.replace(/<w:rPr\/>/, `<w:rPr>${markerXml}</w:rPr>`)
+  else if (live.includes('<w:rPr>')) live = live.replace('<w:rPr>', `<w:rPr>${markerXml}`)
+  else {
+    const rPr = `<w:rPr>${markerXml}</w:rPr>`
+    const sectAt = live.indexOf('<w:sectPr')
+    if (sectAt !== -1) live = live.slice(0, sectAt) + rPr + live.slice(sectAt)
+    else if (live.endsWith('</w:pPr>')) live = live.slice(0, -'</w:pPr>'.length) + rPr + '</w:pPr>'
+    else live += rPr
+  }
+  return live + tail
+}
+
 /** drop the paragraph mark's tracked w:del / w:ins record (pPr/rPr) once the revision is accepted or rejected */
 export function stripParaMarkRevision(rawPPr: string, kind: 'del' | 'ins'): string {
   const changeStart = rawPPr.indexOf('<w:pPrChange')
@@ -2013,6 +2210,39 @@ export function stripParaMarkRevision(rawPPr: string, kind: 'del' | 'ins'): stri
     return rest.trim() ? `<w:rPr>${rest}</w:rPr>` : ''
   })
   return stripped + tail
+}
+
+/**
+ * Resolve the paragraph mark's tracked formatting change (pPr/rPr/rPrChange):
+ * accept drops the record, reject puts the recorded old rPr back (the mark's
+ * own ins/del/move markers stay).
+ */
+export function resolveParaMarkRPrChange(rawPPr: string, mode: 'accept' | 'reject'): string {
+  const changeStart = rawPPr.indexOf('<w:pPrChange')
+  const live = changeStart === -1 ? rawPPr : rawPPr.slice(0, changeStart)
+  const tail = changeStart === -1 ? '' : rawPPr.slice(changeStart)
+  const open = live.indexOf('<w:rPr>')
+  const recordAt = live.indexOf('<w:rPrChange', open)
+  if (open === -1 || recordAt === -1) return rawPPr
+  // the record nests its own <w:rPr>, so the mark's rPr closes after the record does
+  const selfClosing = /^<w:rPrChange\b[^>]*\/>/.exec(live.slice(recordAt))
+  const closeTag = live.indexOf('</w:rPrChange>', recordAt)
+  if (!selfClosing && closeTag === -1) return rawPPr
+  const recordEnd = selfClosing
+    ? recordAt + selfClosing[0].length
+    : closeTag + '</w:rPrChange>'.length
+  const close = live.indexOf('</w:rPr>', recordEnd)
+  if (close === -1) return rawPPr
+  const record = live.slice(recordAt, recordEnd)
+  const rest = live.slice(open + '<w:rPr>'.length, recordAt) + live.slice(recordEnd, close)
+  let next = rest
+  if (mode === 'reject') {
+    const markers = rest.match(/<w:(?:ins|del|moveFrom|moveTo)\b[^>]*\/>/g)?.join('') ?? ''
+    const old = /<w:rPr>([\s\S]*?)<\/w:rPr>/.exec(record)?.[1] ?? ''
+    next = markers + old
+  }
+  const rPr = next.trim() ? `<w:rPr>${next}</w:rPr>` : ''
+  return live.slice(0, open) + rPr + live.slice(close + '</w:rPr>'.length) + tail
 }
 
 export function stripPPrChange(rawPPr: string): string {
@@ -2125,6 +2355,14 @@ export function generateParagraphXml(block: GeneratedBlock, ctx: GenerateContext
     const revision = revisionPPrChangeXml(block.pPrChange)
     if (revision) children.push({ name: 'w:pPrChange', xml: revision })
   }
+  const markRevision =
+    paraMarkRevisionXml('del', block.paraMarkDel, ctx.allocateRevisionId) +
+    paraMarkRevisionXml('ins', block.paraMarkIns, ctx.allocateRevisionId)
+  if (markRevision) {
+    const rPr = children.find((c) => c.name === 'w:rPr')
+    if (rPr) rPr.xml = rPr.xml.replace('<w:rPr>', `<w:rPr>${markRevision}`)
+    else children.push({ name: 'w:rPr', xml: `<w:rPr>${markRevision}</w:rPr>` })
+  }
   children.sort((a, b) => PPR_CHILD_ORDER.indexOf(a.name) - PPR_CHILD_ORDER.indexOf(b.name))
   const pPr = children.length > 0 ? `<w:pPr>${children.map((c) => c.xml).join('')}</w:pPr>` : ''
   return `<w:p>${pPr}${content}</w:p>`
@@ -2140,11 +2378,14 @@ export function generateParagraphXml(block: GeneratedBlock, ctx: GenerateContext
  */
 let standaloneBookmarkSeq = 0
 
-function bookmarksXml(ctx: GenerateContext, names: string[] | undefined): string {
+function bookmarksXml(
+  ctx: Pick<GenerateContext, 'allocateBookmarkId'> | null,
+  names: string[] | undefined,
+): string {
   if (!names?.length) return ''
   return names
     .map((name) => {
-      const id = ctx.allocateBookmarkId?.(name) ?? ++standaloneBookmarkSeq
+      const id = ctx?.allocateBookmarkId?.(name) ?? ++standaloneBookmarkSeq
       return `<w:bookmarkStart w:id="${id}" w:name="${escapeXmlAttr(name)}"/><w:bookmarkEnd w:id="${id}"/>`
     })
     .join('')
@@ -2177,6 +2418,10 @@ const TCPR_ORDER = [
   'w:tcFitText',
   'w:vAlign',
   'w:hideMark',
+  'w:cellIns',
+  'w:cellDel',
+  'w:cellMerge',
+  'w:tcPrChange',
 ]
 
 /** Replace/insert/delete a tcPr child in schema order (xml=null deletes) */
@@ -2237,18 +2482,43 @@ function cellSpan(cell: TableCell): number {
   return Math.min(Math.max(1, Math.floor(span)), 1000)
 }
 
+/** a property-change record the editor resolved: null = accepted, else its `resolved` verdict */
+function resolvedProps(
+  xml: string,
+  changeName: string,
+  change: PropChangeInfo | null | undefined,
+): string {
+  const mode = change === null ? 'accept' : change?.resolved
+  return mode ? resolvePropChangeXml(xml, changeName, mode) : xml
+}
+
+function cellMergeXml(record: PropChangeInfo): string {
+  const attr = (name: string, value: string | undefined) =>
+    value === undefined ? '' : ` ${name}="${escapeXmlAttr(value)}"`
+  return (
+    `<w:cellMerge${attr('w:id', record.id ?? '0')}${attr('w:author', record.author)}` +
+    `${attr('w:date', record.date)}${attr('w16du:dateUtc', record.dateUtc)}` +
+    `${attr('w:vMerge', record.vMerge ?? 'cont')}${attr('w:vMergeOrig', record.vMergeOrig)}/>`
+  )
+}
+
 function tableCellXml(
   cell: TableCell,
   width: number,
   verticalMerge?: 'restart' | 'continue',
+  ctx?: Pick<GenerateContext, 'allocateBookmarkId'>,
 ): string {
   // Surgical rawTcPr patch: modeled children are replaced/inserted in schema order;
   // unmodeled ones (tcMar/textDirection/noWrap…) keep their original bytes
-  const rawInner = cell.rawTcPr
-    ? cell.rawTcPr.replace(/^<w:tcPr(?:\s[^>]*)?>/, '').replace(/<\/w:tcPr>$/, '')
+  const rawTcPr = cell.rawTcPr
+    ? resolvedProps(
+        resolvedProps(cell.rawTcPr, 'w:tcPrChange', cell.tcPrChange),
+        'w:cellMerge',
+        cell.cellMerge,
+      )
     : ''
-  const children: PPrChild[] =
-    cell.rawTcPr && cell.rawTcPr.endsWith('</w:tcPr>') ? splitXmlChildren(rawInner) : []
+  const rawInner = rawTcPr.replace(/^<w:tcPr(?:\s[^>]*)?>/, '').replace(/<\/w:tcPr>$/, '')
+  const children: PPrChild[] = rawTcPr.endsWith('</w:tcPr>') ? splitXmlChildren(rawInner) : []
   setTcPrChild(children, 'w:tcW', `<w:tcW w:w="${width}" w:type="dxa"/>`)
   const span = cellSpan(cell)
   setTcPrChild(children, 'w:gridSpan', span > 1 ? `<w:gridSpan w:val="${span}"/>` : null)
@@ -2262,6 +2532,10 @@ function tableCellXml(
         ? '<w:vMerge/>'
         : null,
   )
+  // a merged-away cell rebuilt from its restart cell's bytes lost the merge record it carried
+  const cellMerge = cell.cellMerge
+  if (cellMerge && !cellMerge.resolved && merge === 'continue' && !rawTcPr.includes('<w:cellMerge'))
+    setTcPrChild(children, 'w:cellMerge', cellMergeXml(cellMerge))
   // With borders unmodeled (undefined), leave the raw tcBorders alone; clearing borders
   // uses explicit none
   if (cell.borders) setTcPrChild(children, 'w:tcBorders', cellBordersXml(cell.borders))
@@ -2303,8 +2577,17 @@ function tableCellXml(
     // (rich paragraphs carry their own align; the plain-paras fallback above sets it).
     // The parsed format, not just w:jc: hand-building the pPr here dropped w:bidi and
     // discarded every other paragraph property the model carries.
-    const pPr = mergePPrFormat(`<w:pPr>${numPr}</w:pPr>`, paragraph)
-    return `<w:p>${pPr}${runsXml(paragraph.runs, null)}</w:p>`
+    const styleId = 'styleId' in paragraph ? paragraph.styleId : undefined
+    const pStyle = styleId ? `<w:pStyle w:val="${escapeXmlAttr(styleId)}"/>` : ''
+    const pPr = mergePPrFormat(`<w:pPr>${pStyle}${numPr}</w:pPr>`, paragraph)
+    // the cell's bookmark anchors ride the rebuilt paragraph: a caller writing
+    // into an existing document supplies the document's allocator, whose ids
+    // never collide with the bookmarks the untouched blocks keep (REF fields
+    // match by name, but bookmarkStart / bookmarkEnd pair by id)
+    const anchors =
+      ('hiddenBookmarks' in paragraph ? bookmarksXml(ctx ?? null, paragraph.hiddenBookmarks) : '') +
+      ('bookmarks' in paragraph ? bookmarksXml(ctx ?? null, paragraph.bookmarks) : '')
+    return `<w:p>${pPr}${anchors}${runsXml(paragraph.runs, null)}</w:p>`
   })
   // nested tables are regenerated from the model at their paragraph anchors (reverse
   // insertion keeps anchor indexes valid); OOXML requires tc to end with w:p
@@ -2312,7 +2595,7 @@ function tableCellXml(
   const items = paraXmls.map((xml) => ({ tbl: false, xml }))
   for (let i = nested.length - 1; i >= 0; i--) {
     const at = Math.min(cell.nestedTableAnchors?.[i] ?? paraXmls.length, paraXmls.length)
-    items.splice(at, 0, { tbl: true, xml: generateTableModelXml(nested[i]) })
+    items.splice(at, 0, { tbl: true, xml: generateTableModelXml(nested[i], undefined, ctx) })
   }
   const tail = items.length === 0 || items[items.length - 1].tbl ? '<w:p/>' : ''
   const content = items.map((item) => item.xml).join('')
@@ -2378,7 +2661,22 @@ function tableLookXml(look: NonNullable<TableModel['tableLook']>): string {
   )
 }
 
-export function generateTableModelXml(model: TableModel, originalTableXml?: string): string {
+/** the table's own <w:tblPr> (depth-aware: a w:tblPrChange nests another tblPr inside it) */
+function originalTblPrOf(tableXml: string): string | undefined {
+  const open = /<w:tbl[\s>]/.exec(tableXml)
+  if (!open) return undefined
+  const innerStart = tableXml.indexOf('>', open.index) + 1
+  const innerEnd = tableXml.lastIndexOf('</w:tbl>')
+  if (innerStart <= 0 || innerEnd < innerStart) return undefined
+  return splitXmlChildren(tableXml.slice(innerStart, innerEnd)).find((c) => c.name === 'w:tblPr')
+    ?.xml
+}
+
+export function generateTableModelXml(
+  model: TableModel,
+  originalTableXml?: string,
+  ctx?: Pick<GenerateContext, 'allocateBookmarkId'>,
+): string {
   // the widest row decides the column count; folding it in a loop keeps the
   // argument count off the call (a spread here blew the stack past ~125k rows)
   let columnCount = Math.max(1, model.colWidthsPct?.length ?? 0)
@@ -2425,7 +2723,12 @@ export function generateTableModelXml(model: TableModel, originalTableXml?: stri
         .join('') +
       '</w:tblCellMar>'
     : ''
-  const grid = `<w:tblGrid>${widths.map((width) => `<w:gridCol w:w="${width}"/>`).join('')}</w:tblGrid>`
+  const gridChange = model.tblGridChange
+  const gridRecord =
+    gridChange && !gridChange.resolved
+      ? `<w:tblGridChange w:id="${escapeXmlAttr(gridChange.id ?? '0')}"><w:tblGrid>${gridChange.oldXml ?? ''}</w:tblGrid></w:tblGridChange>`
+      : ''
+  const grid = `<w:tblGrid>${widths.map((width) => `<w:gridCol w:w="${width}"/>`).join('')}${gridRecord}</w:tblGrid>`
   const rows = model.rows
     .map((row, ri) => {
       let gridColumn = 0
@@ -2449,12 +2752,18 @@ export function generateTableModelXml(model: TableModel, originalTableXml?: stri
           }
           continue
         }
-        cells.push(tableCellXml(cell, width))
+        cells.push(tableCellXml(cell, width, undefined, ctx))
       }
       // trPr: original bytes passed through (tblHeader/cantSplit etc.); row height is
       // replaced/inserted/removed per the model
-      let trPr = model.rawTrPrs?.[ri] ?? ''
+      let trPr = resolvedProps(model.rawTrPrs?.[ri] ?? '', 'w:trPrChange', model.rowPrChanges?.[ri])
       if (trPr && !trPr.endsWith('</w:trPr>')) trPr = ''
+      let tblPrEx = resolvedProps(
+        model.rawTblPrExs?.[ri] ?? '',
+        'w:tblPrExChange',
+        model.rowTblPrExChanges?.[ri],
+      )
+      if (tblPrEx && !tblPrEx.endsWith('</w:tblPrEx>')) tblPrEx = ''
       // the placeholders are the truth for the grid edges: stale raw edge tags go, the
       // computed ones lead the trPr (CT_TrPr order: cnfStyle, divId, gridBefore, gridAfter, wBefore, wAfter, …)
       trPr = trPr.replace(/<w:(?:gridBefore|gridAfter|wBefore|wAfter)\b[^>]*\/>/g, '')
@@ -2506,19 +2815,20 @@ export function generateTableModelXml(model: TableModel, originalTableXml?: stri
         trPr = trPr.replace(/<w:trHeight[^>]*\/>/, '')
         if (/^<w:trPr(?:\s[^>]*)?>\s*<\/w:trPr>$/.test(trPr)) trPr = ''
       }
-      return `<w:tr>${trPr}${cells.join('')}</w:tr>`
+      return `<w:tr>${tblPrEx}${trPr}${cells.join('')}</w:tr>`
     })
     .join('')
-  const originalTblPr = originalTableXml?.match(
-    /<w:tblPr(?:\s[^>]*)?>[\s\S]*?<\/w:tblPr>|<w:tblPr(?:\s[^>]*)?\/>/,
-  )?.[0]
+  const originalTblPr = originalTableXml ? originalTblPrOf(originalTableXml) : undefined
   const tblInd =
     model.indentTwips && Math.round(model.indentTwips) !== 0
       ? `<w:tblInd w:w="${Math.round(model.indentTwips)}" w:type="dxa"/>`
       : ''
-  let tblPr =
+  let tblPr = resolvedProps(
     originalTblPr ??
-    `<w:tblPr><w:tblW w:w="${totalWidth}" w:type="dxa"/>${tblInd}${borders}</w:tblPr>`
+      `<w:tblPr><w:tblW w:w="${totalWidth}" w:type="dxa"/>${tblInd}${borders}</w:tblPr>`,
+    'w:tblPrChange',
+    model.tblPrChange,
+  )
   // Table style reference: '' = remove, non-empty = replace/insert (tblStyle is the
   // first tblPr child)
   if (model.tblStyleId !== undefined) {
@@ -2575,6 +2885,12 @@ export function generateTableModelXml(model: TableModel, originalTableXml?: stri
       'w:tblLayout',
       `<w:tblLayout w:type="${effectiveAutoFit === 'fixed' ? 'fixed' : 'autofit'}"/>`,
     )
+  }
+  // an edited indent replaces the original w:tblInd; AutoFit Window resets it to
+  // zero, and Word then drops the element (probe 2026-11-23)
+  if (originalTblPr && model.indentTwips !== undefined) {
+    const ind = Math.round(model.indentTwips)
+    tblPr = setTblPrChild(tblPr, 'w:tblInd', ind ? `<w:tblInd w:w="${ind}" w:type="dxa"/>` : null)
   }
   if (model.cellMarTwips !== undefined) {
     tblPr = setTblPrChild(tblPr, 'w:tblCellMar', cellMar || null)
@@ -2641,7 +2957,20 @@ export interface InlinePictureXmlOptions {
  *  a:ext follow (effectExtent is left alone). Unchanged when the extent already
  *  reads these sizes, so an untouched picture saves byte-identical. */
 export function resizeInlinePictureXml(xml: string, widthPx: number, heightPx: number): string {
-  if (!(widthPx > 0) || !(heightPx > 0) || !/<wp:inline[\s>]/.test(xml)) return xml
+  if (!/<wp:inline[\s>]/.test(xml)) return xml
+  return resizeDrawingExtents(xml, widthPx, heightPx)
+}
+
+/** resizeInlinePictureXml for a floating (wp:anchor) run picture; only a lone
+ *  picture: a group's extent does not follow its first picture */
+export function resizeAnchoredPictureXml(xml: string, widthPx: number, heightPx: number): string {
+  if (!/<wp:anchor[\s>]/.test(xml) || /<wpg:/.test(xml)) return xml
+  if ((xml.match(/<pic:pic[\s>]/g) ?? []).length !== 1) return xml
+  return resizeDrawingExtents(xml, widthPx, heightPx)
+}
+
+function resizeDrawingExtents(xml: string, widthPx: number, heightPx: number): string {
+  if (!(widthPx > 0) || !(heightPx > 0)) return xml
   const cx = Math.max(1, Math.round(widthPx * EMU_PER_PX))
   const cy = Math.max(1, Math.round(heightPx * EMU_PER_PX))
   const extent = /<wp:extent\b[^>]*\bcx="(\d+)"[^>]*\bcy="(\d+)"/.exec(xml)
@@ -2814,6 +3143,11 @@ export function generateIndexFieldXml(terms: string[]): string[] {
   })
 }
 
+function fieldInstructionXml(instr: string, deleted: boolean): string {
+  const tag = deleted ? 'w:delInstrText' : 'w:instrText'
+  return `<w:r><${tag} xml:space="preserve"> ${escapeXmlText(instr)} </${tag}></w:r>`
+}
+
 function generateRunsXml(runs: Run[], ctx: GenerateContext): string {
   return runsXml(runs, ctx.allocateHyperlinkRel, ctx.allocateRevisionId)
 }
@@ -2871,8 +3205,16 @@ function runsXml(
         const group: Run[] = []
         const groupStart = i
         const href = run.link.href
+        const { anchor, history, targetFrame, docLocation } = run.link
         let rId = run.link.rId
-        while (i < to && runs[i].link && runs[i].link!.href === href) {
+        while (
+          i < to &&
+          runs[i].link?.href === href &&
+          runs[i].link?.anchor === anchor &&
+          runs[i].link?.history === history &&
+          runs[i].link?.targetFrame === targetFrame &&
+          runs[i].link?.docLocation === docLocation
+        ) {
           const next = runs[i].link!.rId
           if (group.length > 0 && next !== undefined && rId !== undefined && next !== rId) break
           rId = rId ?? next
@@ -2883,17 +3225,24 @@ function runsXml(
         for (let j = groupStart; j < i; j++) parts.push(startsAt(j))
         const tooltip = group[0]?.link?.tooltip
         const tipAttr = tooltip ? ` w:tooltip="${escapeXmlAttr(tooltip)}"` : ''
+        const frameAttr =
+          targetFrame === undefined ? '' : ` w:tgtFrame="${escapeXmlAttr(targetFrame)}"`
+        const locationAttr =
+          docLocation === undefined ? '' : ` w:docLocation="${escapeXmlAttr(docLocation)}"`
         if (href.startsWith('#')) {
           const inner = group.map((r) => runFragmentXml(r, true)).join('')
           parts.push(
-            `<w:hyperlink w:anchor="${escapeXmlAttr(href.slice(1))}"${tipAttr}>${inner}</w:hyperlink>`,
+            `<w:hyperlink w:anchor="${escapeXmlAttr(href.slice(1))}"${tipAttr}${frameAttr}${locationAttr}>${inner}</w:hyperlink>`,
           )
         } else {
           const finalRId = rId ?? allocate?.(href)
           if (finalRId) {
+            const anchorAttr = anchor === undefined ? '' : ` w:anchor="${escapeXmlAttr(anchor)}"`
+            const historyAttr =
+              history === undefined ? '' : ` w:history="${escapeXmlAttr(history)}"`
             const inner = group.map((r) => runFragmentXml(r, true)).join('')
             parts.push(
-              `<w:hyperlink r:id="${escapeXmlAttr(finalRId)}"${tipAttr}>${inner}</w:hyperlink>`,
+              `<w:hyperlink r:id="${escapeXmlAttr(finalRId)}"${anchorAttr}${tipAttr}${historyAttr}${frameAttr}${locationAttr}>${inner}</w:hyperlink>`,
             )
           } else {
             parts.push(group.map((r) => runFragmentXml(r, false)).join(''))
@@ -2918,10 +3267,12 @@ function runsXml(
           r.ins?.date ?? null,
           r.ins?.dateUtc ?? null,
           r.ins?.id ?? null,
+          r.ins?.move ?? null,
           r.del?.author ?? null,
           r.del?.date ?? null,
           r.del?.dateUtc ?? null,
           r.del?.id ?? null,
+          r.del?.move ?? null,
         ])
       : ''
   let revSeq = 9001
@@ -2940,6 +3291,17 @@ function runsXml(
     (info.date ? ` w:date="${escapeXmlAttr(info.date)}"` : '') +
     (info.dateUtc ? ` w16du:dateUtc="${escapeXmlAttr(info.dateUtc)}"` : '')
 
+  // a move wraps its runs in w:moveFrom / w:moveTo inside a named range
+  // (w:moveFromRangeStart .. End); the twin side carries the same w:name
+  const moveOf = (r: Run | undefined): { side: 'From' | 'To'; name: string } | null =>
+    r?.del?.move
+      ? { side: 'From', name: r.del.move }
+      : r?.ins?.move
+        ? { side: 'To', name: r.ins.move }
+        : null
+  const sameMove = (a: ReturnType<typeof moveOf>, b: ReturnType<typeof moveOf>) =>
+    !!a && !!b && a.side === b.side && a.name === b.name
+  let openRange: { side: 'From' | 'To'; id: string } | null = null
   let g = 0
   while (g < runs.length) {
     const key = revKey(runs[g])
@@ -2949,11 +3311,29 @@ function runsXml(
       emitRange(g, end)
     } else {
       const { ins, del } = runs[g]
-      if (ins) parts.push(`<w:ins${revAttrs(ins)}>`)
-      if (del) parts.push(`<w:del${revAttrs(del)}>`)
+      const move = moveOf(runs[g])
+      if (move && !sameMove(move, moveOf(runs[g - 1]))) {
+        const info = move.side === 'From' ? del! : ins!
+        const id = mintRevisionId()
+        parts.push(
+          `<w:move${move.side}RangeStart w:id="${escapeXmlAttr(id)}"` +
+            ` w:author="${escapeXmlAttr(info.author)}"` +
+            (info.date ? ` w:date="${escapeXmlAttr(info.date)}"` : '') +
+            ` w:name="${escapeXmlAttr(move.name)}"/>`,
+        )
+        openRange = { side: move.side, id }
+      }
+      const insTag = ins?.move ? 'w:moveTo' : 'w:ins'
+      const delTag = del?.move ? 'w:moveFrom' : 'w:del'
+      if (ins) parts.push(`<${insTag}${revAttrs(ins)}>`)
+      if (del) parts.push(`<${delTag}${revAttrs(del)}>`)
       emitRange(g, end)
-      if (del) parts.push('</w:del>')
-      if (ins) parts.push('</w:ins>')
+      if (del) parts.push(`</${delTag}>`)
+      if (ins) parts.push(`</${insTag}>`)
+      if (openRange && !sameMove(move, moveOf(runs[end]))) {
+        parts.push(`<w:move${openRange.side}RangeEnd w:id="${escapeXmlAttr(openRange.id)}"/>`)
+        openRange = null
+      }
     }
     g = end
   }
@@ -2986,9 +3366,15 @@ function splitGlyphRuns(
 }
 
 function runFragmentXml(run: Run, insideLink: boolean): string {
-  // atomic inline formula: the stored <m:oMath> fragment is already valid
-  // paragraph content (patch.ts adds the xmlns:m declaration when missing)
-  if (run.math) return run.math.omml
+  // atomic inline formula: a MathType OLE equation decoded to OMML keeps its
+  // original <w:object> bytes verbatim until the user converts/edits it; a
+  // native <m:oMath> fragment is emitted directly (patch.ts adds xmlns:m)
+  if (run.math) {
+    if (run.math.oleXml) {
+      return `<w:r>${run.math.oleRawRPr ?? ''}${run.math.oleXml}</w:r>`
+    }
+    return run.math.display ? `<m:oMathPara>${run.math.omml}</m:oMathPara>` : run.math.omml
+  }
   // atomic phonetic guide: the exact <w:ruby> fragment re-wrapped in a run
   if (run.ruby) return `<w:r>${run.ruby.xml}</w:r>`
   // atomic cell picture: the exact <w:drawing> fragment re-wrapped in a run
@@ -3012,6 +3398,8 @@ function runFragmentXml(run: Run, insideLink: boolean): string {
     const markerRPr = run.rawRPr ?? '<w:rPr><w:vertAlign w:val="superscript"/></w:rPr>'
     return `<w:r>${markerRPr}<${tag} w:id="${escapeXmlAttr(run.noteRef.id)}"/></w:r>`
   }
+  const deletedInstr = !!run.del && run.del.move === undefined
+  const instrTag = deletedInstr ? 'w:delInstrText' : 'w:instrText'
   if (run.refField !== undefined) {
     // cross-reference: full REF field, run text is the cached display result;
     // the original instruction (with its switches) is written back verbatim
@@ -3019,7 +3407,7 @@ function runFragmentXml(run: Run, insideLink: boolean): string {
     const instr = run.refInstr ?? ` REF ${name} \\h `
     return (
       `<w:r><w:fldChar w:fldCharType="begin"${run.fldDirty ? ' w:dirty="true"' : ''}/></w:r>` +
-      `<w:r><w:instrText xml:space="preserve">${escapeXmlText(instr)}</w:instrText></w:r>` +
+      `<w:r><${instrTag} xml:space="preserve">${escapeXmlText(instr)}</${instrTag}></w:r>` +
       '<w:r><w:fldChar w:fldCharType="separate"/></w:r>' +
       generateRunXml({ ...run, refField: undefined, fldDirty: undefined }, insideLink) +
       '<w:r><w:fldChar w:fldCharType="end"/></w:r>'
@@ -3045,8 +3433,9 @@ function runFragmentXml(run: Run, insideLink: boolean): string {
     // Generic inline field: run text is the cached result; the instruction is written back verbatim.
     // A preserved begin run (form fields: w:ffData) replaces the bare begin, and the run text is a
     // synthesized glyph Word must not see as a cached result — Word draws the box from ffData.
+    // A tracked-deleted field keeps Word's form: the instruction rides w:delInstrText.
     const instrXml =
-      `<w:r><w:instrText xml:space="preserve"> ${escapeXmlText(run.instrField)} </w:instrText></w:r>` +
+      fieldInstructionXml(run.instrField, deletedInstr) +
       '<w:r><w:fldChar w:fldCharType="separate"/></w:r>'
     const endXml = '<w:r><w:fldChar w:fldCharType="end"/></w:r>'
     if (run.zoteroFieldPart && run.zoteroFieldPart !== 'single') {
@@ -3106,7 +3495,7 @@ function runFragmentXml(run: Run, insideLink: boolean): string {
     const term = run.xeTerm.replace(/"/g, '')
     xml +=
       '<w:r><w:fldChar w:fldCharType="begin"/></w:r>' +
-      `<w:r><w:instrText xml:space="preserve"> XE "${escapeXmlText(term)}" </w:instrText></w:r>` +
+      `<w:r><${instrTag} xml:space="preserve"> XE "${escapeXmlText(term)}" </${instrTag}></w:r>` +
       '<w:r><w:fldChar w:fldCharType="end"/></w:r>'
   }
   return xml
@@ -3196,6 +3585,11 @@ function rawOnOff(xml: string | undefined): boolean | undefined {
   return !['0', 'false', 'none', 'off'].includes(val.toLowerCase())
 }
 
+/** A model false is the run's own off, which only an off element in the raw rPr matches */
+function rawToggleEqual(xml: string | undefined, model: boolean | undefined): boolean {
+  return model === false ? rawOnOff(xml) === false : rawBool(xml) === !!model
+}
+
 const rawInt = (xml: string | undefined): number | undefined => {
   const v = rawAttr(xml, 'w:val')
   if (v === undefined) return undefined
@@ -3271,6 +3665,15 @@ function mergeRFontsXml(rawXml: string, run: Run): string {
 function revisionRPrChangeXml(run: Run): string | null {
   const change = run.rPrChange
   if (!change) return null
+  const attrs =
+    ` w:id="${escapeXmlAttr(change.id ?? '0')}"` +
+    ` w:author="${escapeXmlAttr(change.author)}"` +
+    (change.date ? ` w:date="${escapeXmlAttr(change.date)}"` : '') +
+    (change.dateUtc ? ` w16du:dateUtc="${escapeXmlAttr(change.dateUtc)}"` : '')
+  if (change.oldRPr !== undefined) {
+    const rPr = change.oldRPr ? `<w:rPr>${change.oldRPr}</w:rPr>` : '<w:rPr/>'
+    return `<w:rPrChange${attrs}>${rPr}</w:rPrChange>`
+  }
   const old = change.old ?? {}
   const props: string[] = []
   if (old.styleId) props.push(`<w:rStyle w:val="${escapeXmlAttr(old.styleId)}"/>`)
@@ -3292,11 +3695,6 @@ function revisionRPrChangeXml(run: Run): string | null {
   if (old.highlight) props.push(`<w:highlight w:val="${escapeXmlAttr(old.highlight)}"/>`)
   if (old.underline) props.push('<w:u w:val="single"/>')
   if (old.vertAlign) props.push(`<w:vertAlign w:val="${old.vertAlign}"/>`)
-  const attrs =
-    ` w:id="${escapeXmlAttr(change.id ?? '0')}"` +
-    ` w:author="${escapeXmlAttr(change.author)}"` +
-    (change.date ? ` w:date="${escapeXmlAttr(change.date)}"` : '') +
-    (change.dateUtc ? ` w16du:dateUtc="${escapeXmlAttr(change.dateUtc)}"` : '')
   return `<w:rPrChange${attrs}><w:rPr>${props.join('')}</w:rPr></w:rPrChange>`
 }
 
@@ -3313,14 +3711,23 @@ function modelRPrChildren(run: Run, insideLink: boolean): PPrChild[] {
     })
   }
   // the Cs twins carry the same flag for complex-script text; without them clicking Bold
-  // on Arabic or Hebrew changes nothing on screen, which is what Word writes too
-  if (run.bold) {
-    out.push({ name: 'w:b', xml: '<w:b/>' }, { name: 'w:bCs', xml: '<w:bCs/>' })
+  // on Arabic or Hebrew changes nothing on screen, which is what Word writes too.
+  // Explicit false is written as val="0": a run whose paragraph rides a style
+  // that turns the toggle on must be able to state its own off.
+  if (run.bold !== undefined) {
+    out.push(
+      { name: 'w:b', xml: run.bold ? '<w:b/>' : '<w:b w:val="0"/>' },
+      { name: 'w:bCs', xml: run.bold ? '<w:bCs/>' : '<w:bCs w:val="0"/>' },
+    )
   }
-  if (run.italic) {
-    out.push({ name: 'w:i', xml: '<w:i/>' }, { name: 'w:iCs', xml: '<w:iCs/>' })
+  if (run.italic !== undefined) {
+    out.push(
+      { name: 'w:i', xml: run.italic ? '<w:i/>' : '<w:i w:val="0"/>' },
+      { name: 'w:iCs', xml: run.italic ? '<w:iCs/>' : '<w:iCs w:val="0"/>' },
+    )
   }
-  if (run.strike) out.push({ name: 'w:strike', xml: '<w:strike/>' })
+  if (run.strike !== undefined)
+    out.push({ name: 'w:strike', xml: run.strike ? '<w:strike/>' : '<w:strike w:val="0"/>' })
   if (run.caps === 'all') out.push({ name: 'w:caps', xml: '<w:caps/>' })
   else if (run.caps === 'small') out.push({ name: 'w:smallCaps', xml: '<w:smallCaps/>' })
   else if (run.caps === 'none') {
@@ -3427,15 +3834,15 @@ export function mergeRPrModel(rawRPr: string, run: Run, insideLink: boolean): st
         )
       }
       case 'bold':
-        return rawBool(rawOf(cs ? 'w:bCs' : 'w:b')) === !!run.bold
+        return rawToggleEqual(rawOf(cs ? 'w:bCs' : 'w:b'), run.bold)
       case 'italic':
-        return rawBool(rawOf(cs ? 'w:iCs' : 'w:i')) === !!run.italic
+        return rawToggleEqual(rawOf(cs ? 'w:iCs' : 'w:i'), run.italic)
       case 'strike':
-        return rawBool(rawOf('w:strike')) === !!run.strike
+        return rawToggleEqual(rawOf('w:strike'), run.strike)
       case 'caps':
         return rawCaps(rawOf('w:caps'), rawOf('w:smallCaps')) === run.caps
       case 'dstrike':
-        return rawBool(rawOf('w:dstrike')) === !!run.dstrike
+        return rawToggleEqual(rawOf('w:dstrike'), run.dstrike)
       // `vanish` may be style-inherited; only the run's own value is compared
       case 'vanish':
         return run.vanishOwn === undefined || rawOnOff(rawOf('w:vanish')) === run.vanishOwn

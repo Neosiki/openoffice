@@ -10,15 +10,29 @@
  * - no provider can run → nothing is sent, the composer keeps its text, the
  *   connect prompt is shown. Nothing starts later on its own: a sign-in can
  *   take minutes, and a run must be asked for again after it;
+ * - the status check itself failed (no answer, not "signed out") → the prompt is
+ *   shown, and a chat panel keeps the request for a short while: it starts when
+ *   the connection answers after all, unless the composer was changed since or
+ *   another connection was chosen;
  * - a subscription is about to be used for the first time → the first-connection
- *   notice comes first and the request is held until it is acknowledged.
+ *   notice comes first and the request is held until it is acknowledged;
+ * - nothing at all is set up (`auto`, no AI found, Solar Free never turned on or
+ *   off) → instead of the connect prompt the panel asks once whether to send
+ *   with Solar Free. The request is held; only the press turns it on (the token
+ *   is asked for then, nothing earlier) and sends that same request.
  */
 import {
-  AI_SUBSCRIPTION_PROVIDERS,
+  AI_SUBSCRIPTION_NOTICE_VERSION,
+  AI_AUTO_SUBSCRIPTION_PROVIDERS,
+  FREE_PARTNER_ID,
+  freePartnerOn,
   isSubscriptionProvider,
+  providerSelectionOf,
   selectAiProvider,
   subscriptionStateOf,
+  subscriptionStatusErrorKind,
   type AiProviderChoice,
+  type AiProviderId,
   type AiSettings,
   type AiSubscriptionProviderId,
   type AiSubscriptionStatuses,
@@ -28,10 +42,36 @@ import { withAiProviderSelection } from './ai-model-picker-options'
 type ConnectedChoice = Extract<AiProviderChoice, { connected: true }>
 type NotConnectedChoice = Extract<AiProviderChoice, { connected: false }>
 
+/**
+ * The one question in place of the connect prompt when nothing is set up:
+ * send with Solar Free? `onSend` turns it on and sends the held request.
+ */
+export interface AiFreeSolarOffer {
+  /** turning on is under way */
+  readonly busy: boolean
+  /** why the last press did not turn it on (a stop code of the service) */
+  readonly problem?: string | undefined
+  readonly onSend: () => void
+  /** "Connect another AI": Settings › AI */
+  readonly onOther: () => void
+}
+
+/** The choice the connect prompt shows; `requestHeld` when a request starts once it connects */
+export type AiConnectPromptChoice = NotConnectedChoice & {
+  readonly requestHeld?: boolean | undefined
+  /** present when the prompt is the Solar Free question instead */
+  readonly freeSolarOffer?: AiFreeSolarOffer | undefined
+}
+
 /** The part of the settings the gate reads */
 export type AiSendGateSettings = Pick<
   AiSettings,
-  'provider' | 'providers' | 'meteredAccepted' | 'subscriptionNoticeSeen'
+  | 'provider'
+  | 'providers'
+  | 'meteredAccepted'
+  | 'subscriptionNoticeSeen'
+  | 'subscriptionNoticeVersion'
+  | 'freePartnerOn'
 >
 
 export type AiSendGate =
@@ -63,8 +103,71 @@ function connectionStillChecking(
   statuses: AiSubscriptionStatuses,
 ): boolean {
   if (choice.reason === 'checking') return true
+  // the first check failed and the second is under way: what is shown is the failure
+  if (choice.reason === 'error' && choice.provider) {
+    return isSubscriptionProvider(choice.provider) && statuses[choice.provider]?.rechecking === true
+  }
   if (choice.reason !== 'no-subscription') return false
-  return AI_SUBSCRIPTION_PROVIDERS.some((id) => subscriptionStateOf(statuses, id) === 'checking')
+  return AI_AUTO_SUBSCRIPTION_PROVIDERS.some(
+    (id) => subscriptionStateOf(statuses, id) === 'checking' || statuses[id]?.rechecking === true,
+  )
+}
+
+/**
+ * The subscriptions whose status check got no answer, when that is why nothing
+ * can run: a later check may well get one. Empty for every other "not
+ * connected", which needs the user to do something first.
+ */
+export function aiFailedCheckProviders(
+  gate: AiSendGate,
+  statuses: AiSubscriptionStatuses | null | undefined,
+): AiSubscriptionProviderId[] {
+  if (gate.kind !== 'connect') return []
+  const { provider, reason } = gate.choice
+  const asked =
+    reason === 'error' && provider && isSubscriptionProvider(provider)
+      ? [provider]
+      : reason === 'no-subscription'
+        ? AI_AUTO_SUBSCRIPTION_PROVIDERS
+        : []
+  return asked.filter((id) => {
+    const status = statuses?.[id]
+    const kind = status ? subscriptionStatusErrorKind(status) : null
+    return kind !== null && kind !== 'needs-update'
+  })
+}
+
+/** The current wording of the first-connection notice: version 2 added the PDF sentence */
+export { AI_SUBSCRIPTION_NOTICE_VERSION }
+
+/**
+ * The notice version these settings acknowledge. A file written before the
+ * version existed carries only `subscriptionNoticeSeen`; that acknowledged
+ * version 1, so those users see the added PDF sentence once.
+ */
+export function aiSubscriptionNoticeVersion(
+  settings: Pick<AiSettings, 'subscriptionNoticeSeen' | 'subscriptionNoticeVersion'>,
+): number {
+  const version = settings.subscriptionNoticeVersion
+  const seen = settings.subscriptionNoticeSeen === true
+  // an unnormalised object from an older caller: the boolean means "seen",
+  // and a zero next to it is the default object, not a stored version
+  if (seen && (typeof version !== 'number' || !Number.isInteger(version) || version <= 0)) {
+    return AI_SUBSCRIPTION_NOTICE_VERSION
+  }
+  if (typeof version === 'number' && Number.isInteger(version) && version >= 0) {
+    return Math.min(version, AI_SUBSCRIPTION_NOTICE_VERSION)
+  }
+  return seen ? AI_SUBSCRIPTION_NOTICE_VERSION : 0
+}
+
+/** Whether the first-connection notice should be shown (again) for these settings */
+export function aiSubscriptionNoticeDue(
+  settings:
+    Pick<AiSettings, 'subscriptionNoticeSeen' | 'subscriptionNoticeVersion'> | null | undefined,
+): boolean {
+  if (!settings) return false
+  return aiSubscriptionNoticeVersion(settings) < AI_SUBSCRIPTION_NOTICE_VERSION
 }
 
 /** The gate for the current settings and statuses; either one still unread is `checking` */
@@ -80,14 +183,39 @@ export function aiSendGate(
       ? { kind: 'checking', choice }
       : { kind: 'connect', choice }
   }
-  if (isSubscriptionProvider(choice.provider) && settings.subscriptionNoticeSeen !== true) {
+  if (isSubscriptionProvider(choice.provider) && aiSubscriptionNoticeDue(settings)) {
     return { kind: 'notice', provider: choice.provider, choice }
   }
   return { kind: 'run', choice }
 }
 
-/** Why a request is being held: until the status check answers, or until the notice is acknowledged */
-export type AiHeldReason = 'checking' | 'notice'
+/**
+ * Whether "nothing can run" here is the case for the Solar Free question: the
+ * selection is `auto`, no AI was found (not a check that failed, which may
+ * still answer), and Solar Free is not on. Whether a policy allows it and the
+ * window can turn it on is the panel's to add (`useAiSendGate`).
+ */
+export function aiFreeSolarOfferFits(
+  gate: AiSendGate,
+  settings: AiSendGateSettings | null | undefined,
+  statuses: AiSubscriptionStatuses | null | undefined,
+): boolean {
+  if (gate.kind !== 'connect' || !settings) return false
+  if (gate.choice.reason !== 'no-subscription') return false
+  if (providerSelectionOf(settings) !== 'auto' || freePartnerOn(settings)) return false
+  return aiFailedCheckProviders(gate, statuses).length === 0
+}
+
+/** The settings once Solar Free was turned on from the panel: on, and the selection */
+export function withAiFreeSolarOn<S extends AiSettings>(settings: S): S {
+  return { ...withAiContinueProvider(settings, FREE_PARTNER_ID), freePartnerOn: true }
+}
+
+/**
+ * Why a request is being held: until the status check answers, until the
+ * notice is acknowledged, or until the Solar Free question is answered
+ */
+export type AiHeldReason = 'checking' | 'notice' | 'solar'
 
 /** Why a request made in front of this gate is held; null when it is not (it runs, or the connect prompt answers it) */
 export function aiHoldReason(gate: AiSendGate): AiHeldReason | null {
@@ -129,15 +257,21 @@ export function aiHeldRequestStep(held: AiHeldReason, gate: AiSendGate): AiHeldR
 export function aiConnectPromptChoice(
   gate: AiSendGate,
   requestHeld: boolean,
-): NotConnectedChoice | null {
-  if (gate.kind === 'connect') return gate.choice
+): AiConnectPromptChoice | null {
+  if (gate.kind === 'connect') {
+    return requestHeld ? { ...gate.choice, requestHeld: true } : gate.choice
+  }
   if (gate.kind === 'checking' && requestHeld) return gate.choice ?? null
   return null
 }
 
 /** The settings after the first-connection notice was acknowledged */
 export function withAiSubscriptionNoticeSeen<S extends AiSettings>(settings: S): S {
-  return { ...settings, subscriptionNoticeSeen: true }
+  return {
+    ...settings,
+    subscriptionNoticeSeen: true,
+    subscriptionNoticeVersion: AI_SUBSCRIPTION_NOTICE_VERSION,
+  }
 }
 
 /**
@@ -147,7 +281,7 @@ export function withAiSubscriptionNoticeSeen<S extends AiSettings>(settings: S):
  */
 export function withAiContinueProvider<S extends AiSettings>(
   settings: S,
-  provider: AiSubscriptionProviderId,
+  provider: AiProviderId,
 ): S {
   return withAiProviderSelection(settings, {
     provider,

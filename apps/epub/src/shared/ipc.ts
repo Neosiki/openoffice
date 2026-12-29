@@ -15,6 +15,7 @@
  * is listed.
  */
 import type { AiPanelPrefs } from '@genoffice/ui'
+import type { AiToolCapabilities } from '@genoffice/ai-search'
 import type { Lang } from '@genoffice/i18n'
 import type { AiSettings, AiStreamChunk, AiStreamRequest } from '@genoffice/ai-provider'
 import type {
@@ -37,6 +38,7 @@ import type {
   JobStatus,
   TranslationBlockEntry,
   TranslationBlockInput,
+  TranslationMode,
 } from '@genoffice/pdf-structure/store'
 import type { EpubSubscriptionApi } from './subscription-api'
 
@@ -48,6 +50,10 @@ export const EPUB_CHANNELS = {
   openFile: 'epub:open-file',
   /** invoke(spineIndex) → `EpubChapterResult`: one chapter's text as it is now (unsaved edits included) */
   readChapter: 'epub:read-chapter',
+  /** main → renderer(requestId): send pending edits before an in-app MCP read */
+  flushRequest: 'epub:flush-request',
+  /** renderer → main(requestId, result): true, false, or 'composing' for a retryable refusal */
+  flushResult: 'epub:flush-result',
   /** invoke(url) → boolean: open an outside link in the system browser (safe addresses only) */
   openLink: 'epub:open-link',
 
@@ -58,6 +64,8 @@ export const EPUB_CHANNELS = {
   replaceRanges: 'epub:replace-ranges',
   /** invoke(boolean) → boolean: this tab's book translation runs (true) or ended (false); edits are refused while on */
   setTranslationLock: 'epub:set-translation-lock',
+  /** invoke(`EpubPictureSource`) → `EpubAddPictureResult`: the bytes wait beside the book until an edit places them */
+  addPicture: 'epub:add-picture',
 
   // ---- save and close ----
   /** invoke(`EpubSaveRequest`) → `EpubSaveResult` */
@@ -113,6 +121,14 @@ export const EPUB_CHANNELS = {
   /** invoke(`EpubStoreWriteRequest`) → `EpubOutcome<EpubStoreWriteResult>` */
   storeWrite: 'epub:store-write',
 
+  // ---- the shell's list of running AI work ----
+  /** invoke(jobId) → `{ ok: true } | { ok: false, error }`: a book translation begins (refused while AI is off) */
+  aiJobBegin: 'epub:ai-job-begin',
+  /** send(jobId): that translation ended */
+  aiJobEnd: 'epub:ai-job-end',
+  /** main → screen (jobId): stop that translation (AI is being turned off) */
+  aiJobStop: 'epub:ai-job-stop',
+
   // ---- chat attachments ----
   /** invoke → `AttachmentAddResult | null` */
   filesPick: 'epub:files-pick',
@@ -124,6 +140,8 @@ export const EPUB_CHANNELS = {
   filesRead: 'epub:files-read',
   /** invoke(path) → `AttachmentImageResult` */
   filesReadImage: 'epub:files-read-image',
+  /** invoke({prompt, aspectRatio?, model?}) → `EpubGeneratedImage` */
+  aiGenerateImage: 'epub:ai-generate-image',
 } as const
 
 /** Channels the shell registers for every editor. Called here, never registered (except the language getter, see the main module). */
@@ -150,9 +168,11 @@ export const AI_CHANNELS = {
   stream: 'ai:stream',
   streamChunk: 'ai:stream-chunk',
   streamCancel: 'ai:stream-cancel',
+  toolCancel: 'ai:tool-cancel',
   webSearch: 'ai:web-search',
   readUrl: 'ai:read-url',
   imageSearch: 'ai:image-search',
+  toolCapabilities: 'ai:tool-capabilities',
 } as const
 
 /** The address scheme the book's pictures, styles and fonts are served from. */
@@ -307,10 +327,34 @@ export type EpubChapterResult =
 
 // ---- edits ----
 
+/** A picture `addPicture` took, placed on its own after a block. */
+export interface EpubInsertPictureEdit {
+  op: 'insert_picture'
+  blockId: string
+  /** the entry path `addPicture` answered with */
+  path: string
+  alt: string
+}
+
+/** The engine's block edits, a picture named by its entry path instead of an address. */
+export type EpubChapterEdit = Exclude<BlockEdit, { op: 'insert_picture' }> | EpubInsertPictureEdit
+
 export interface EpubApplyEditsRequest {
   spineIndex: number
   /** applied in order, all or nothing; later edits see the blocks as the earlier ones left them */
-  edits: BlockEdit[]
+  edits: EpubChapterEdit[]
+}
+
+/** Where a new picture comes from: a file of the app's own generated-picture store, or its bytes. */
+export type EpubPictureSource = { generatedUrl: string } | { bytes: Uint8Array }
+
+export type EpubAddPictureResult = EpubOutcome<{ path: string }>
+
+/** What the shared picture generator answers. */
+export interface EpubGeneratedImage {
+  url?: string
+  note?: string
+  error?: string
 }
 
 export interface EpubReplaceRangesRequest {
@@ -456,6 +500,11 @@ export type EpubPickResultTarget =
 export interface EpubWriteTranslatedRequest {
   kind: EpubTranslationOutputKind
   lang: string
+  /**
+   * 'easy': built from the book's easy explanation, its titles marked as one;
+   * left out (or 'translate'): from the translation, as before
+   */
+  mode?: TranslationMode
   /** spine indices chosen for translation; every chapter when left out */
   chapters?: number[]
   /** a path `pickResultPath` gave this view */
@@ -480,16 +529,39 @@ export interface EpubStoredTranslation {
   blocks: TranslationBlockEntry[]
 }
 
-/** The store writes a book translation job makes. Every one names a document hash of this view's book. */
+/**
+ * The store writes a book translation job makes. Every one names a document
+ * hash of this view's book, and may name a `mode`: left out it is
+ * 'translate' (the plain translation, as before); 'easy' writes the book's
+ * easy explanation, kept apart in the same store.
+ */
 export type EpubStoreWriteRequest =
-  | { kind: 'translationMeta'; docHash: string; lang: string; provider: string; model: string }
-  | { kind: 'translationBlocks'; docHash: string; lang: string; blocks: TranslationBlockInput[] }
-  | { kind: 'deleteTranslation'; docHash: string; lang: string }
+  | {
+      kind: 'translationMeta'
+      docHash: string
+      lang: string
+      provider: string
+      model: string
+      mode?: TranslationMode
+    }
+  | {
+      kind: 'translationBlocks'
+      docHash: string
+      lang: string
+      blocks: TranslationBlockInput[]
+      mode?: TranslationMode
+    }
+  | { kind: 'deleteTranslation'; docHash: string; lang: string; mode?: TranslationMode }
   /** "translate again from the start" keeping a person's edits; answers `removed` */
-  | { kind: 'deleteTranslationExceptEdited'; docHash: string; lang: string }
-  /** a `translate` job record (found by its language) */
-  | { kind: 'job'; docHash: string; lang: string; job: JobRecordInput }
-  | { kind: 'heartbeat'; docHash: string; job: JobKind; lang: string }
+  | {
+      kind: 'deleteTranslationExceptEdited'
+      docHash: string
+      lang: string
+      mode?: TranslationMode
+    }
+  /** a `translate` job record (found by its language; `job.mode` must match `mode`) */
+  | { kind: 'job'; docHash: string; lang: string; job: JobRecordInput; mode?: TranslationMode }
+  | { kind: 'heartbeat'; docHash: string; job: JobKind; lang: string; mode?: TranslationMode }
 
 export interface EpubStoreWriteResult {
   /** deleteTranslationExceptEdited: the block entries removed */
@@ -570,6 +642,8 @@ export interface EpubCoreApi {
   consumePending(): Promise<string | null>
   openFile(path: string): Promise<EpubOpenFileResult>
   readChapter(spineIndex: number): Promise<EpubChapterResult>
+  onFlushRequest(handler: (requestId: string) => void): () => void
+  sendFlushResult(requestId: string, result: boolean | 'composing'): void
   applyEdits(request: EpubApplyEditsRequest): Promise<EpubEditResult>
   replaceRanges(request: EpubReplaceRangesRequest): Promise<EpubEditResult>
   /** this tab's book translation started (true) or ended (false) */
@@ -616,16 +690,34 @@ export interface EpubTranslateApi {
     request: EpubWriteTranslatedRequest,
   ): Promise<EpubOutcome<EpubWriteTranslatedResult>>
   store: EpubStoreApi
+  /** a translation tells the main process it runs (absent in an older preload) */
+  aiJob?: ScreenAiJobBridge
 }
 
 export interface EpubStoreApi {
-  translations(docHash: string): Promise<EpubOutcome<{ langs: string[] }>>
+  /** languages of the stored translations, or of the easy explanations with `mode` 'easy' */
+  translations(docHash: string, mode?: TranslationMode): Promise<EpubOutcome<{ langs: string[] }>>
   translation(
     docHash: string,
     lang: string,
+    mode?: TranslationMode,
   ): Promise<EpubOutcome<{ translation: EpubStoredTranslation | null }>>
+  /** easy explanations' records come too, each with `mode: 'easy'` */
   unfinishedJobs(docHash: string): Promise<EpubOutcome<{ jobs: JobStatus[] }>>
   write(request: EpubStoreWriteRequest): Promise<EpubOutcome<EpubStoreWriteResult>>
+}
+
+/**
+ * How a book translation tells the main process it runs, so the shell can
+ * count it and stop it when AI is turned off.
+ */
+export interface ScreenAiJobBridge {
+  /** a job begins: null to go on, or the refusal to show (AI is turned off) */
+  begin(jobId: string): Promise<string | null>
+  /** the job ended however it ended */
+  end(jobId: string): void
+  /** the main process asks the job `jobId` to stop */
+  onStop(handler: (jobId: string) => void): () => void
 }
 
 /** The AI panel's bridge. */
@@ -653,10 +745,21 @@ export interface EpubAiApi {
   /** cancel one stream only, leaving the tab's other AI calls alone (a book translation's request) */
   aiStreamCancelRequest(requestId: string): Promise<void>
   onAiStream(handler: (chunk: AiStreamChunk) => void): () => void
-  webSearch(query: string, maxResults?: number): Promise<WebSearchResult>
+  webSearch(query: string, maxResults?: number, callId?: string): Promise<WebSearchResult>
   /** Read one web page as text (the shared ai:read-url handler), paged by character offset */
-  readUrl(url: string, offset?: number): Promise<ReadUrlResult>
+  readUrl(url: string, offset?: number, callId?: string): Promise<ReadUrlResult>
+  /** Cancel a single in-flight read_url / web_search call without aborting the AI stream */
+  cancelToolCall?(callId: string): Promise<void>
   imageSearch(query: string, maxResults?: number): Promise<ImageSearchResult>
+  /** which search/media tools can run right now — gates generate_image (rejects while no handler answers) */
+  aiToolCapabilities(): Promise<AiToolCapabilities | null>
+  /** one AI illustration on the route the settings choose, as a file of the app's own store */
+  generateImage(op: {
+    prompt: string
+    aspectRatio?: string
+    model?: string
+  }): Promise<EpubGeneratedImage>
+  addPicture(source: EpubPictureSource): Promise<EpubAddPictureResult>
 }
 
 /** API exposed by preload to the renderer (window.epubApi) */

@@ -33,11 +33,16 @@ const LATIN = [
   'Segoe UI',
   'Courier New',
   'Impact',
-  // title faces bundled with the design templates (./template-fonts.ts)
+  // faces bundled with the design templates (./template-fonts.ts)
   'Bebas Neue',
   'Space Grotesk',
   'Playfair Display',
   'Archivo Black',
+  'Archivo',
+  'IBM Plex Mono',
+  'Geist Mono',
+  'Source Serif 4',
+  'Poppins',
 ]
 
 export const BUILTIN_FONT_FAMILIES: readonly string[] = [
@@ -179,9 +184,15 @@ export interface FontFamilyInfo {
   readonly ko?: string
   /** the font covers Hangul */
   readonly hangul: boolean
+  /** it is for East Asian text; absent when its files say nothing */
+  readonly ea?: boolean
+  /** it is for Hebrew, Arabic, Thai, Indic and the like */
+  readonly cs?: boolean
+  /** the names Office finds its faces by, when the family's own is not one of them */
+  readonly officeNames?: readonly string[]
 }
 
-/** Keyed by the enumerated family name; families that are not Korean have no entry. */
+/** Keyed by the enumerated family name; families whose files were not found have no entry. */
 export type FontFamilyInfoMap = ReadonlyMap<string, FontFamilyInfo>
 
 /** Case-, space- and hyphen-insensitive, so `나눔 고딕` finds `나눔고딕` and `noto sans` finds `NotoSans`. */

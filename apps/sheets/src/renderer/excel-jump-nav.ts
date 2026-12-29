@@ -15,6 +15,9 @@
  * Plain arrow keys and every other selection command stay upstream; when
  * the precondition fails (cell editor open, formula bar focused) the
  * dispatcher falls through to Univer's own items untouched.
+ *
+ * Where the grid does not hold the whole file, the walk goes on in the file
+ * past the loaded cells, and Ctrl+A takes the file's data (file-edges.ts).
  */
 import {
   CommandType,
@@ -39,7 +42,9 @@ import {
 } from '@univerjs/sheets'
 import type { ISelectionWithStyle } from '@univerjs/sheets'
 import { whenSheetEditorFocused } from '@univerjs/sheets-ui'
-import type { UniverRuntime } from './univer-state'
+import { fileDataRange, fileEdge, leavesLoadedCells } from './file-edges'
+import { excelCellHasValue } from './filled-cell'
+import type { LazyWorkbookState, UniverRuntime } from './univer-state'
 
 const MOVE_JUMP_COMMAND_ID = 'genoffice.command.move-selection-excel-jump'
 const EXPAND_JUMP_COMMAND_ID = 'genoffice.command.expand-selection-excel-jump'
@@ -49,16 +54,6 @@ interface IJumpParams {
 }
 
 type MatrixCell = ICellData & { rowSpan?: number; colSpan?: number }
-
-/** Excel's rule: an entry is any value (including ""), rich text, or a formula */
-function excelCellHasValue(cell: MatrixCell | null | undefined): boolean {
-  if (cell == null) return false
-  if (cell.v !== undefined && cell.v !== null) return true
-  if (cell.p !== undefined && cell.p !== null) return true
-  const f = (cell as { f?: unknown }).f
-  const si = (cell as { si?: unknown }).si
-  return (typeof f === 'string' && f.length > 0) || (typeof si === 'string' && si.length > 0)
-}
 
 function rangeHasValue(
   worksheet: Worksheet,
@@ -389,10 +384,56 @@ function getExpandFocusCell(
   }
 }
 
-export function registerExcelJumpNav(runtime: UniverRuntime): void {
+const SELECT_ALL_COMMAND = 'sheet.command.select-all'
+
+export function registerExcelJumpNav(
+  runtime: UniverRuntime,
+  lazyWorkbookRef: { readonly current: LazyWorkbookState | null },
+): void {
   const injector = runtime.univer.__getInjector()
   const commandService = injector.get(ICommandService)
   const shortcutService = injector.get(IShortcutService)
+
+  /** The jump looked up in the file: true when the grid could not tell where it ends. */
+  const jumpInFile = (
+    worksheet: Worksheet,
+    from: { row: number; column: number },
+    to: { row: number; column: number },
+    direction: Direction,
+    arrive: (cell: { row: number; column: number }) => void,
+  ): boolean => {
+    const state = lazyWorkbookRef.current
+    const sheetId = worksheet.getSheetId()
+    if (!state || !leavesLoadedCells(state, sheetId, from, to, direction)) return false
+    const vertical = direction === Direction.UP || direction === Direction.DOWN
+    const gridEnd = (vertical ? worksheet.getRowCount() : worksheet.getColumnCount()) - 1
+    const before = injector.get(SheetsSelectionsService).getCurrentLastSelection()
+    const isCurrent = (): boolean =>
+      lazyWorkbookRef.current === state &&
+      injector.get(SheetsSelectionsService).getCurrentLastSelection() === before
+    void fileEdge(state, sheetId, from, direction, gridEnd, isCurrent).then((line) => {
+      if (line !== null && isCurrent())
+        arrive(vertical ? { ...from, row: line } : { ...from, column: line })
+    })
+    return true
+  }
+
+  runtime.univerAPI.addEvent(runtime.univerAPI.Event.BeforeCommandExecute, (event) => {
+    if (event.id !== SELECT_ALL_COMMAND) return
+    const target = getSheetCommandTarget(injector.get(IUniverInstanceService))
+    const selection = injector.get(SheetsSelectionsService).getCurrentLastSelection()
+    if (!target || !selection) return
+    const { unitId, subUnitId } = target
+    const range = fileDataRange(lazyWorkbookRef.current, subUnitId)
+    if (!range || !Rectangle.contains(range, selection.range)) return
+    if (Rectangle.equals(range, selection.range)) return
+    event.cancel = true
+    commandService.syncExecuteCommand(SetSelectionsOperation.id, {
+      unitId,
+      subUnitId,
+      selections: [{ range, primary: selection.primary }],
+    })
+  })
 
   const moveCommand: ICommand<IJumpParams> = {
     id: MOVE_JUMP_COMMAND_ID,
@@ -408,30 +449,35 @@ export function registerExcelJumpNav(runtime: UniverRuntime): void {
       const { range, primary } = selection
       const startRange = getStartRange(range, primary, direction)
       const next = findNextGapRange(startRange, direction, worksheet)
-      const destRange = getCellAtRowCol(next.startRow, next.startColumn, worksheet)
-      if (Rectangle.equals(destRange, startRange)) return false
-      return accessor.get(ICommandService).executeCommand(SetSelectionsOperation.id, {
-        unitId: workbook.getUnitId(),
-        subUnitId: worksheet.getSheetId(),
-        selections: [
-          {
-            range: Rectangle.clone(destRange),
-            primary: {
-              startRow: destRange.startRow,
-              startColumn: destRange.startColumn,
-              endRow: destRange.endRow,
-              endColumn: destRange.endColumn,
-              actualRow: next.startRow,
-              actualColumn: next.startColumn,
-              isMerged: destRange.isMerged,
-              isMergedMainCell:
-                destRange.startRow === next.startRow && destRange.startColumn === next.startColumn,
+      const select = ({ row, column }: { row: number; column: number }): Promise<boolean> => {
+        const destRange = getCellAtRowCol(row, column, worksheet)
+        return commandService.executeCommand(SetSelectionsOperation.id, {
+          unitId: workbook.getUnitId(),
+          subUnitId: worksheet.getSheetId(),
+          selections: [
+            {
+              range: Rectangle.clone(destRange),
+              primary: {
+                startRow: destRange.startRow,
+                startColumn: destRange.startColumn,
+                endRow: destRange.endRow,
+                endColumn: destRange.endColumn,
+                actualRow: row,
+                actualColumn: column,
+                isMerged: destRange.isMerged,
+                isMergedMainCell: destRange.startRow === row && destRange.startColumn === column,
+              },
             },
-          },
-        ],
-        type: SelectionMoveType.MOVE_END,
-        reveal: true,
-      })
+          ],
+          type: SelectionMoveType.MOVE_END,
+          reveal: true,
+        })
+      }
+      const from = { row: startRange.startRow, column: startRange.startColumn }
+      const to = { row: next.startRow, column: next.startColumn }
+      if (jumpInFile(worksheet, from, to, direction, (cell) => void select(cell))) return true
+      const destRange = getCellAtRowCol(next.startRow, next.startColumn, worksheet)
+      return Rectangle.equals(destRange, startRange) ? false : select(to)
     },
   }
 
@@ -456,15 +502,24 @@ export function registerExcelJumpNav(runtime: UniverRuntime): void {
             worksheet,
           )
       if (selection.range.rangeType !== undefined) destRange.rangeType = selection.range.rangeType
-      if (Rectangle.equals(destRange, startRange)) return false
-      const commandService = accessor.get(ICommandService)
-      const applied = commandService.syncExecuteCommand(SetSelectionsOperation.id, {
-        unitId,
-        subUnitId,
-        type: SelectionMoveType.MOVE_END,
-        selections: [{ range: destRange, primary }],
-        reveal: true,
-      })
+      const moving = (range: IRange): number => {
+        if (direction === Direction.DOWN) return range.endRow
+        if (direction === Direction.UP) return range.startRow
+        return direction === Direction.RIGHT ? range.endColumn : range.startColumn
+      }
+      const vertical = direction === Direction.UP || direction === Direction.DOWN
+      const cellAt = (range: IRange): { row: number; column: number } =>
+        vertical
+          ? { row: moving(range), column: primary?.startColumn ?? range.startColumn }
+          : { row: primary?.startRow ?? range.startRow, column: moving(range) }
+      const extendTo = ({ row, column }: { row: number; column: number }): void => {
+        const range = { ...startRange }
+        if (direction === Direction.DOWN) range.endRow = row
+        else if (direction === Direction.UP) range.startRow = row
+        else if (direction === Direction.RIGHT) range.endColumn = column
+        else range.startColumn = column
+        extend(range)
+      }
       // `reveal` scrolls to `primary` — the anchor, which never moves while
       // extending — so upstream pairs its ExpandSelectionCommand with a scroll
       // controller listener that follows the moving edge. That listener keys
@@ -472,21 +527,38 @@ export function registerExcelJumpNav(runtime: UniverRuntime): void {
       // the viewport behind the growing selection (user report:
       // Ctrl+Shift+Down extended B2:B65 with no scroll). Reveal the moving
       // edge ourselves; the scroll no-ops when it is already visible.
-      if (applied) {
-        const { row, column } = getExpandFocusCell(destRange, primary, direction)
-        commandService.syncExecuteCommand(ScrollToCellOperation.id, {
+      const extend = (range: IRange): boolean => {
+        const applied = commandService.syncExecuteCommand(SetSelectionsOperation.id, {
           unitId,
           subUnitId,
-          range: {
-            startRow: row,
-            endRow: row,
-            startColumn: column,
-            endColumn: column,
-            rangeType: RANGE_TYPE.NORMAL,
-          },
+          type: SelectionMoveType.MOVE_END,
+          selections: [{ range, primary }],
+          reveal: true,
         })
+        if (applied) {
+          const { row, column } = getExpandFocusCell(range, primary, direction)
+          commandService.syncExecuteCommand(ScrollToCellOperation.id, {
+            unitId,
+            subUnitId,
+            range: {
+              startRow: row,
+              endRow: row,
+              startColumn: column,
+              endColumn: column,
+              rangeType: RANGE_TYPE.NORMAL,
+            },
+          })
+        }
+        return applied
       }
-      return applied
+      const grows = !checkIfShrink(selection, direction, worksheet)
+      if (
+        grows &&
+        jumpInFile(worksheet, cellAt(startRange), cellAt(destRange), direction, extendTo)
+      ) {
+        return true
+      }
+      return Rectangle.equals(destRange, startRange) ? false : extend(destRange)
     },
   }
 

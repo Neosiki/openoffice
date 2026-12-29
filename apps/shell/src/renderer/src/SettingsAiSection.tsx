@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useState } from 'react'
+import { Fragment, useEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import {
   AiCodexNotice,
@@ -15,13 +15,14 @@ import {
 import type { Lang } from '@genoffice/i18n'
 import { AI_SUBSCRIPTION_PROVIDERS, selectAiProvider } from '@genoffice/ai-provider/browser'
 import type { AiSettings, AiSubscriptionProviderId } from '@genoffice/ai-provider/browser'
-import { FreeAiCards } from './FreeAiCards'
+import { FreeSolarSection } from './FreeSolarSection'
 import { LocalAiSection } from './LocalAiSection'
 import type { TFunc } from './locale'
 import type { SubscriptionConnection } from './subscription-client'
 import {
   CODEX_MAY_KEEP_HISTORY,
   aiSelectionChoices,
+  aiSelectionLabel,
   aiSelectionValue,
   changeAiSettings,
   readAiSettings,
@@ -31,7 +32,7 @@ import {
   withHeadlessSubscription,
   withReadUrlGithubToken,
 } from './settings-ai'
-import type { AiSelectionChoice, SubscriptionAccountAction } from './settings-ai'
+import type { SubscriptionAccountAction } from './settings-ai'
 
 // ── AI section of the settings dialog ─────────────────────
 // What everyone sees is the subscription connection: the two connect cards and
@@ -78,25 +79,6 @@ export function SubscriptionSummary({
       </div>
     </>
   )
-}
-
-function choiceLabel(choice: AiSelectionChoice, t: TFunc, lang: Lang): string {
-  const name = choice.name ?? ''
-  if (choice.kind === 'auto') {
-    if (!name) return aiSubscriptionText(lang, 'pickerAuto')
-    // with the model it runs on, when the program listed its models
-    return choice.model
-      ? aiSubscriptionText(lang, 'pickerAutoUsingModel', { provider: name, model: choice.model })
-      : aiSubscriptionText(lang, 'pickerAutoUsing', { provider: name })
-  }
-  if (choice.unavailable) return t('setAiUseUnavailable', { provider: name })
-  const running = choice.model ? `${name} · ${choice.model}` : name
-  if (choice.metered) return `${running} · ${aiSubscriptionText(lang, 'pickerPaid')}`
-  // the Anthropic key provider is also called "Claude": the tag tells the two apart
-  if (choice.kind === 'subscription') {
-    return `${running} · ${aiSubscriptionText(lang, 'pickerSubscription')}`
-  }
-  return name
 }
 
 /**
@@ -179,13 +161,17 @@ export function AiSection({
   connection: SubscriptionConnection
   /** open with Advanced expanded on this area (an outside entry point asked for a key block) */
   openTab?: AdvancedTab | undefined
-  /** the key pane of an Advanced area */
-  advanced: (tab: AdvancedTab) => ReactNode
+  /**
+   * the key pane of an Advanced area; `showCard` brings up one connection
+   * card above, the existing place to connect that provider
+   */
+  advanced: (tab: AdvancedTab, showCard: (provider: AiSubscriptionProviderId) => void) => ReactNode
 }) {
   const [settings, setSettings] = useState<AiSettings | null>(null)
   const [advancedOpen, setAdvancedOpen] = useState(openTab !== undefined)
   const [tab, setTab] = useState<AdvancedTab>(openTab ?? 'model')
   const [noticeOpen, setNoticeOpen] = useState(false)
+  const cardsRef = useRef<HTMLDivElement>(null)
   /** the automatic-requests switch was pressed while off: the warning is up, nothing is saved yet */
   const [headlessAsked, setHeadlessAsked] = useState(false)
   /** an account action was pressed on a card: its confirmation is up, nothing has run yet */
@@ -224,6 +210,16 @@ export function AiSection({
   }
 
   const { statuses, busy, failed } = connection
+
+  /** scroll a connection card into view and put the focus on its first button; nothing starts */
+  const showCard = (provider: AiSubscriptionProviderId) => {
+    const card = cardsRef.current?.querySelector<HTMLElement>(
+      `.ai-sub-card[data-provider="${provider}"]`,
+    )
+    if (!card) return
+    card.scrollIntoView?.({ block: 'center', behavior: 'smooth' })
+    card.querySelector<HTMLElement>('button:not(:disabled)')?.focus({ preventScroll: true })
+  }
   const acceptMetered = (provider: AiSubscriptionProviderId) => {
     // the main process stores the acceptance; re-read so "AI to use" lists it
     void connection.acceptMetered(provider).then(() =>
@@ -257,9 +253,11 @@ export function AiSection({
   return (
     <>
       <h3 className="set-pane-title">{t('setSecAi')}</h3>
+      {/* the first item of the AI section (owner's request): free AI with no sign-in */}
+      <FreeSolarSection lang={lang} settings={settings} />
       <h4 className="set-pane-subtitle set-sub-title">{t('setSubTitle')}</h4>
       <div className="set-field-desc set-ai-note">{aiSubscriptionText(lang, 'connectBody')}</div>
-      <div className="set-sub-cards">
+      <div className="set-sub-cards" ref={cardsRef}>
         {AI_SUBSCRIPTION_PROVIDERS.map((provider) => (
           <Fragment key={provider}>
             <AiSubscriptionCard
@@ -284,6 +282,9 @@ export function AiSection({
               onManageUsage={
                 provider === 'chatgpt' ? () => connection.openInstallHelp('chatgpt') : undefined
               }
+              // this app alone, and undone with one press: nothing to confirm (decision 0114)
+              onTurnOff={(id) => connection.setOff(id, true)}
+              onTurnOn={(id) => connection.setOff(id, false)}
             />
             {accountAsked?.provider === provider && (
               <div
@@ -312,9 +313,11 @@ export function AiSection({
                 </div>
               </div>
             )}
-            {failed[provider] === 'logout' ? (
+            {failed[provider] === 'logout' || failed[provider] === 'switch' ? (
               <div className="set-sub-failed" role="alert" data-provider={provider}>
-                <span>{t('setSubLogoutFailed')}</span>
+                <span>
+                  {t(failed[provider] === 'logout' ? 'setSubLogoutFailed' : 'setSubSwitchFailed')}
+                </span>
               </div>
             ) : (
               failed[provider] && (
@@ -337,11 +340,6 @@ export function AiSection({
           </Fragment>
         ))}
       </div>
-      <h4 className="set-pane-subtitle set-sub-title free-ai-title" id="set-free-ai">
-        {t('setFreeTitle')}
-      </h4>
-      <div className="set-field-desc set-ai-note">{t('setFreeDesc')}</div>
-      <FreeAiCards t={t} />
       {settings && <LocalAiSection t={t} settings={settings} onApply={change} />}
       {settings && (
         <>
@@ -358,7 +356,7 @@ export function AiSection({
               ariaLabel={t('setAiUse')}
               options={choices.map((choice) => ({
                 value: choice.value,
-                label: choiceLabel(choice, t, lang),
+                label: aiSelectionLabel(choice, t, lang),
                 disabled: choice.unavailable,
               }))}
               onPick={(value) => {
@@ -390,7 +388,11 @@ export function AiSection({
             </button>
           </div>
           {noticeOpen && (
-            <AiFirstConnectionNotice lang={lang} codexKeepsHistory={CODEX_MAY_KEEP_HISTORY} />
+            <AiFirstConnectionNotice
+              lang={lang}
+              codexKeepsHistory={CODEX_MAY_KEEP_HISTORY}
+              sendsWholeDocument
+            />
           )}
         </>
       )}
@@ -410,7 +412,7 @@ export function AiSection({
             strokeLinejoin="round"
           />
         </svg>
-        {t('setAiAdvanced')}
+        {t('setAiAdvanced')} · {t('setAiApiKey')}
       </button>
       <div className="set-field-desc">{t('setAiAdvancedDesc')}</div>
       {advancedOpen && (
@@ -484,7 +486,7 @@ export function AiSection({
               </button>
             ))}
           </div>
-          {advanced(tab)}
+          {advanced(tab, showCard)}
         </>
       )}
     </>

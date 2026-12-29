@@ -16,7 +16,13 @@ import { homedir } from 'node:os'
 import { join } from 'node:path'
 
 import { localEndpointFieldsOf } from './local-profile'
-import { AI_SUBSCRIPTION_PROVIDERS, readUrlSettingsOf } from './providers'
+import { aiEffortOf, aiModelEffortsOf } from './effort'
+import {
+  AI_SUBSCRIPTION_PROVIDERS,
+  readUrlSettingsOf,
+  sanitizeFreePartnerDataConsent,
+  sanitizeSubscriptionOff,
+} from './providers'
 import { AI_PROVIDER_ADAPTERS, normalizeBaseUrl } from './registry'
 import type {
   AiCustomEndpoint,
@@ -94,6 +100,12 @@ function sanitizeProviderConfig(input: unknown): AiProviderConfig {
   }
   const cliPath = sanitizeCliPath(raw.cliPath)
   if (cliPath !== undefined) config.cliPath = cliPath
+  // a level of the fixed list or nothing: the Claude bridge hands it to `--effort`
+  const effort = aiEffortOf(raw.effort)
+  if (effort !== undefined) config.effort = effort
+  // known levels only; the request path reads it, and a save takes the file's table instead
+  const modelEfforts = aiModelEffortsOf(raw.modelEfforts)
+  if (modelEfforts !== undefined) config.modelEfforts = modelEfforts
   return config
 }
 
@@ -151,6 +163,7 @@ function sanitizeCustomEndpoints(raw: unknown): AiCustomEndpoint[] {
       apiKey: config.apiKey,
       model: config.model,
       ...(models && models.length > 0 ? { models } : {}),
+      ...(config.effort ? { effort: config.effort } : {}),
       // local-only fields: bounded, and dropped rather than rejecting the endpoint
       ...localEndpointFieldsOf(e),
     })
@@ -201,6 +214,17 @@ export function sanitizeAiSettings(input: unknown): AiSettings | null {
     }
     settings.meteredAccepted = accepted
   }
+  // what a renderer read from the file rides on its run requests and can only stop more;
+  // a save keeps the stored value (decision 0114: only the main process turns a CLI off or on)
+  const subscriptionOff = sanitizeSubscriptionOff(raw.subscriptionOff)
+  if (subscriptionOff) settings.subscriptionOff = subscriptionOff
+  // rides on run requests as the renderer read it; a save keeps the stored value
+  // (only the main process turns the free AI on or off), and a run checks the
+  // main process's own switch as well (free-partner/stream.ts)
+  if (raw.freePartnerOn === true) settings.freePartnerOn = true
+  // the two consent boxes: real booleans only, and a short time; a save keeps the stored value
+  const consent = sanitizeFreePartnerDataConsent(raw.freePartnerDataConsent)
+  if (consent) settings.freePartnerDataConsent = consent
   if (typeof raw.headlessSubscriptionEnabled === 'boolean') {
     settings.headlessSubscriptionEnabled = raw.headlessSubscriptionEnabled
   }
@@ -215,8 +239,24 @@ export function sanitizeAiSettings(input: unknown): AiSettings | null {
   if (typeof raw.subscriptionNoticeSeen === 'boolean') {
     settings.subscriptionNoticeSeen = raw.subscriptionNoticeSeen
   }
+  if (
+    typeof raw.subscriptionNoticeVersion === 'number' &&
+    Number.isInteger(raw.subscriptionNoticeVersion) &&
+    raw.subscriptionNoticeVersion >= 0
+  ) {
+    settings.subscriptionNoticeVersion = raw.subscriptionNoticeVersion
+  }
+  if (
+    typeof raw.pdfSendNoticeSeen === 'number' &&
+    Number.isInteger(raw.pdfSendNoticeSeen) &&
+    raw.pdfSendNoticeSeen > 0
+  ) {
+    settings.pdfSendNoticeSeen = raw.pdfSendNoticeSeen
+  }
   // only an explicit false is kept: anything else is the default, on
   if (raw.internetTools === false) settings.internetTools = false
+  // only an explicit true is kept: anything else is the default, ask
+  if (raw.skipAddressCheck === true) settings.skipAddressCheck = true
   // the read_url token is persisted in the settings file like the provider
   // keys; a blank or non-string token is left out (public pages only)
   const readUrl = readUrlSettingsOf(raw.readUrl)

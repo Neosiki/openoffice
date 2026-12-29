@@ -23,17 +23,16 @@
  */
 import type { ChildProcess } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
-import { mkdtemp, rm } from 'node:fs/promises'
-import { tmpdir } from 'node:os'
-import { join } from 'node:path'
 import { StringDecoder } from 'node:string_decoder'
 import type { AgentMessage, AgentToolCall, AgentToolDef } from '@genoffice/agent-core'
+import { CLAUDE_EFFORTS, aiEffortOf, aiEffortsOf } from './effort'
 import { isAiNetworkError } from './network-error'
+import { createTrackedTempDir, removeTrackedTempDir } from './subscription/temp-dirs'
 import {
   MAX_SSE_LINE_BYTES,
   isPlainObject,
   parseToolInput,
-  throwIfToolCountOverBudget,
+  callsWithinCap,
   throwIfToolJsonOverBudget,
   usageCount,
   type StreamCallbacks,
@@ -135,8 +134,9 @@ const AFTER_TOOL_RESULTS =
 export const MODEL_NAME = /^[A-Za-z0-9][A-Za-z0-9._:[\]-]{0,127}$/
 
 /**
- * The whole command line: fixed flags, plus the configured model and, for a
- * structured turn, the output schema. Built-in tools off (`--tools ""`),
+ * The whole command line: fixed flags, plus the configured model, the
+ * configured effort when it is one of `CLAUDE_EFFORTS` and, for a structured
+ * turn, the output schema. Built-in tools off (`--tools ""`),
  * user/project/local settings and with them hooks and plugins ignored
  * (`--restricted`, `--setting-sources ""`), no MCP server from any
  * configuration (`--strict-mcp-config`), no skills, nothing written to the
@@ -146,16 +146,19 @@ export const MODEL_NAME = /^[A-Za-z0-9][A-Za-z0-9._:[\]-]{0,127}$/
  *
  * The schema is built by `claudeCodeOutputSchema` from tool names only, and
  * every name must have the shape model APIs take, so nothing a person wrote
- * reaches the command line.
+ * reaches the command line. The effort is a word of that fixed list or left
+ * out: anything else runs the CLI's own default.
  */
 export function claudeCodeCliLaunchArgs(
   model: string,
   outputSchema?: Record<string, unknown>,
+  effort?: string,
 ): string[] {
   const name = model.trim()
   if (name && !MODEL_NAME.test(name)) {
     throw new Error(`Invalid Claude Code model name: ${name.slice(0, 80)}`)
   }
+  const level = claudeCodeEffort(effort)
   return [
     '-p',
     '--input-format',
@@ -173,8 +176,15 @@ export function claudeCodeCliLaunchArgs(
     '--disable-slash-commands',
     '--no-session-persistence',
     ...(name ? ['--model', name] : []),
+    ...(level ? ['--effort', level] : []),
     ...(outputSchema ? ['--json-schema', JSON.stringify(outputSchema)] : []),
   ]
+}
+
+/** A configured effort as `--effort` takes it, or undefined (the CLI's own default) */
+export function claudeCodeEffort(effort: unknown): string | undefined {
+  const level = aiEffortOf(effort)
+  return level && CLAUDE_EFFORTS.includes(level) ? level : undefined
 }
 
 // ── What goes over stdin ──
@@ -388,9 +398,9 @@ export function parseClaudeCodeTurn(
     throw new ClaudeCodeStructureError('the "toolCalls" field is not an array')
   }
   // the schema is not enforced by the CLI, so the parsed turn is capped here
-  throwIfToolCountOverBudget(calls.length, BUDGET_LABEL)
+  const { calls: run, leftOut } = callsWithinCap<unknown>(calls)
   const names = new Set(tools.map((tool) => tool.name))
-  const toolCalls = calls.map((call: unknown): AgentToolCall => {
+  const toolCalls = run.map((call: unknown): AgentToolCall => {
     if (!isPlainObject(call) || typeof call.name !== 'string' || !call.name) {
       throw new ClaudeCodeStructureError('a tool call has no name')
     }
@@ -414,6 +424,16 @@ export function parseClaudeCodeTurn(
     const { input, error } = parseToolInput(inputJson)
     return { id, name: call.name, input, ...(error ? { inputError: error } : {}) }
   })
+  if (leftOut) {
+    const { call, error } = leftOut
+    const name = isPlainObject(call) && typeof call.name === 'string' ? call.name.slice(0, 200) : ''
+    toolCalls.push({
+      id: `${idPrefix}-${randomUUID()}`,
+      name: name || 'unknown',
+      input: {},
+      inputError: error,
+    })
+  }
   return { text: parsed.text, toolCalls }
 }
 
@@ -696,9 +716,11 @@ function isStructuredOutputUse(block: unknown): block is Record<string, unknown>
  * The input of a direct app-tool call, in the shape `parseClaudeCodeTurn`
  * takes. The CLI does not know the tool, so the model guesses the input's
  * shape (seen live): it may wrap the real input as a `toolCalls` item's
- * `"inputJson"` string, or write an array or object field as a JSON string.
- * Both are undone against the tool's schema; numeric strings are left to the
- * loop, which repairs them for every provider.
+ * `"inputJson"` string, or write an array, object or yes/no field as a JSON
+ * string. These are undone against the tool's schema; numeric strings are left
+ * to the loop, which repairs them for every provider. A yes/no left as
+ * `"true"` is refused by the loop every time, and the model, which wrote a
+ * bare `true`, sends the same call again until the run is stopped.
  */
 export function directCallInput(
   tool: AgentToolDef | undefined,
@@ -727,7 +749,8 @@ export function directCallInput(
     }
     const fits =
       (declared.includes('array') && Array.isArray(parsed)) ||
-      (declared.includes('object') && isPlainObject(parsed))
+      (declared.includes('object') && isPlainObject(parsed)) ||
+      (declared.includes('boolean') && typeof parsed === 'boolean')
     if (!fits) continue
     if (out === input) out = { ...input }
     out[field] = parsed
@@ -819,6 +842,7 @@ async function runClaudeCodeTurn(
   const args = claudeCodeCliLaunchArgs(
     config.model,
     mode === 'structured' ? claudeCodeOutputSchema(tools) : undefined,
+    config.effort,
   )
   const program = await (
     deps.resolveProgram ??
@@ -828,9 +852,9 @@ async function runClaudeCodeTurn(
   if (request.input.truncated) cb.onInputTruncated?.()
 
   // an empty directory of the run's own: no project file of some other directory applies
-  const cwd = await mkdtemp(join(tmpdir(), TEMP_PREFIX))
+  const cwd = await createTrackedTempDir(TEMP_PREFIX)
   const removeCwd = (): void => {
-    void rm(cwd, { recursive: true, force: true, maxRetries: 3 }).catch(() => undefined)
+    void removeTrackedTempDir(cwd)
   }
   let child: ChildProcess
   try {
@@ -1379,8 +1403,9 @@ const DEFAULT_MODEL_VALUE = 'default'
 
 /**
  * The models named in the CLI's answer to the setup request: `{ value,
- * displayName, resolvedModel }` each. `value` is what `--model` takes, so an
- * entry whose value could not be passed there is left out. Only the `models`
+ * displayName, resolvedModel, supportedEffortLevels }` each. `value` is what
+ * `--model` takes, so an entry whose value could not be passed there is left
+ * out, and so are levels `--effort` does not take. Only the `models`
  * field is read; the answer also names the account, which is not touched.
  */
 export function claudeCodeModels(initialized: unknown): AiSubscriptionModel[] {
@@ -1401,11 +1426,18 @@ export function claudeCodeModels(initialized: unknown): AiSubscriptionModel[] {
     // the default is listed only when the CLI says what it runs on
     if (isDefault && !resolved) continue
     const name = typeof entry.displayName === 'string' ? entry.displayName.trim() : ''
+    const efforts =
+      entry.supportsEffort === false
+        ? undefined
+        : aiEffortsOf(entry.supportedEffortLevels)?.filter((level) =>
+            CLAUDE_EFFORTS.includes(level),
+          )
     models.push({
       id,
       label: name || value,
       ...(resolved ? { resolved } : {}),
       ...(isDefault ? { isDefault: true } : {}),
+      ...(efforts?.length ? { efforts } : {}),
     })
   }
   return models
@@ -1444,9 +1476,9 @@ export async function listClaudeCodeModels(
   )(request.cliPath)
   if (signal.aborted) throw cancelledError()
 
-  const cwd = await mkdtemp(join(tmpdir(), TEMP_PREFIX))
+  const cwd = await createTrackedTempDir(TEMP_PREFIX)
   const removeCwd = (): void => {
-    void rm(cwd, { recursive: true, force: true, maxRetries: 3 }).catch(() => undefined)
+    void removeTrackedTempDir(cwd)
   }
   let child: ChildProcess
   try {

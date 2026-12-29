@@ -28,7 +28,7 @@ import { joinBlockLines, measurePt, wrapText } from '../text-wrap'
 import { isScannedText } from '../ocr-layer'
 import { t } from '../i18n/locale'
 import { buildFormCatalog, type FormWidget } from '../form-catalog'
-import { flattenThread, type NoteThreadItem } from '../note-threads'
+import { flattenThread, threadHasLocked, type NoteThreadItem } from '../note-threads'
 import type { StampConfig } from '../edit-state'
 import { boldToken } from '../text-edit-preview'
 import type { LocalTextInsert } from '../text-edit-preview'
@@ -111,7 +111,8 @@ export interface PdfAiDeps {
   /** Note threads + text markups on a page: saved (minus pending deletions) with pending overlays */
   annotationsOn(origIdx: number): Promise<{
     threads: NoteThreadItem[]
-    markups: { key: string; type: MarkupType; quads: number[][]; saved: boolean }[]
+    /** locked: locked in the file, so deleteMarkups leaves it */
+    markups: { key: string; type: MarkupType; quads: number[][]; saved: boolean; locked?: true }[]
   }>
   /** Counts of saved+pending annotations for the per-run context; '' when none */
   annotationSummary(): string
@@ -205,9 +206,12 @@ export interface PdfAiDeps {
   searchImages(query: string, maxResults: number): Promise<ImageSearchResponse>
   /** live predicate (a connected Codex subscription or a BYOK media key); false hides generate_image */
   imageGenAvailable?(): boolean
-  generateImage(op: { prompt: string; aspectRatio?: string }): Promise<{
+  /** model: only when the user named one; the app uses it if the current image route offers it */
+  generateImage(op: { prompt: string; aspectRatio?: string; model?: string }): Promise<{
     url?: string
     error?: string
+    /** passed on to the model with the URL */
+    note?: string
   }>
   /** Download a URL (main-process, SSRF-guarded) and re-encode as PNG; null on failure */
   fetchImage(url: string): Promise<{ png: string; width: number; height: number } | null>
@@ -305,6 +309,19 @@ export const AGENT_TOOLS: AgentToolDef[] = [
     },
   },
   {
+    name: 'web_search',
+    description:
+      'Search the web for textual information (references/data/facts). Use when you need up-to-date information or are unsure about a fact. Returns titles/links/snippets.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        query: { type: 'string', description: 'Search keywords' },
+        maxResults: { type: 'integer', description: 'Maximum number of results, default 6' },
+      },
+      required: ['query'],
+    },
+  },
+  {
     name: 'read_url',
     description:
       "Read the text of a web page (http/https) — an article, a document, or a skill's instructions (SKILL.md on GitHub). HTML is converted to readable text and links are kept. Long pages are cut at 50,000 characters; continue with offset. Downloads (PDF, images, Office files) are not supported: ask the user to attach those. GitHub blob links are converted to the raw (or API) address automatically; private repositories work when the user adds a read-only GitHub token in settings, and a directory list is readable at api.github.com/repos/…/contents/. Relative links inside a skill document resolve against that document's address.",
@@ -329,7 +346,7 @@ export const AGENT_TOOLS: AgentToolDef[] = [
   {
     name: 'markup_text',
     description:
-      'Add a markup (highlight/underline/strikeout) to a text passage on the given page. text must be a verbatim fragment that actually exists on that page (confirm with read_pages or search_text first); by default only the first occurrence is marked, all=true marks every occurrence on that page.',
+      'Add a markup (highlight/underline/squiggly/strikeout) to a text passage on the given page. text must be a verbatim fragment that actually exists on that page (confirm with read_pages or search_text first); by default only the first occurrence is marked, all=true marks every occurrence on that page.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -337,7 +354,7 @@ export const AGENT_TOOLS: AgentToolDef[] = [
         text: { type: 'string', description: 'Verbatim text fragment from the page' },
         type: {
           type: 'string',
-          enum: ['highlight', 'underline', 'strikeout'],
+          enum: ['highlight', 'underline', 'squiggly', 'strikeout'],
           description: 'Markup type',
         },
         all: {
@@ -434,7 +451,7 @@ export const AGENT_TOOLS: AgentToolDef[] = [
         },
         type: {
           type: 'string',
-          enum: ['highlight', 'underline', 'strikeout'],
+          enum: ['highlight', 'underline', 'squiggly', 'strikeout'],
           description: 'Only remove markups of this kind',
         },
       },
@@ -457,7 +474,7 @@ export const AGENT_TOOLS: AgentToolDef[] = [
   {
     name: 'edit_text',
     description:
-      'Replace a short text run on a page (rewrites the PDF content; takes effect on save). old_text must be a verbatim fragment that actually exists on that page (confirm with read_pages or search_text first); only the first occurrence on the page is edited unless occurrence is given. The replacement is drawn from the original position without reflowing the page, so keep it close to the original length. An empty new_text deletes the run outright (the space it occupied stays blank; nothing moves up) — never substitute a placeholder such as "." for deletion. Alignment cannot be changed here (a run keeps its position); use edit_block with align for that.',
+      'Replace a short text run on a page (rewrites the PDF content; takes effect on save). old_text must be a verbatim fragment that actually exists on that page (confirm with read_pages or search_text first); only the first occurrence on the page is edited unless occurrence is given. The replacement is drawn from the original position without reflowing the page, so keep it close to the original length. When old_text is only part of a line, the rest of that line moves to follow the replacement (the line is redrawn from its start). An empty new_text deletes the run outright (the space it occupied stays blank; nothing moves up) — never substitute a placeholder such as "." for deletion. Alignment cannot be changed here (a run keeps its position); use edit_block with align for that.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -730,6 +747,11 @@ export const AGENT_TOOLS: AgentToolDef[] = [
         aspect_ratio: {
           type: 'string',
           description: 'Aspect ratio: 1:1|4:3|16:9|9:16|3:4|2:3|3:2|auto',
+        },
+        model: {
+          type: 'string',
+          description:
+            'Image model name; set it only when the user named a model. The app uses it if the current image route offers it, otherwise it answers with the models you can use. Omit it to use the model chosen in Settings.',
         },
       },
       required: ['prompt'],
@@ -1266,8 +1288,23 @@ export const AGENT_TOOLS: AgentToolDef[] = [
   },
 ]
 
+/**
+ * What the model is told about an encrypted (read-only) document. Only
+ * changing this file is blocked; told just "cannot be modified", a model
+ * refused document translation as well, which works on an encrypted file.
+ */
+export const ENCRYPTED_CONTEXT =
+  'The document is encrypted, so this file is read-only: tools that change it (text, markup, images, pages, forms, saving) refuse. ' +
+  'Everything that only reads it still works: reading and searching its text, summarizing, answering questions, and document translation with start_document_translation (it writes new files; a translated PDF keeps the password and restrictions of this document). ' +
+  'Do not refuse those because of the encryption.'
+
 const READONLY_OUTPUT =
-  'The document is encrypted and read-only; it cannot be modified. Inform the user.'
+  'The document is encrypted and read-only; this change cannot be made to it. Tell the user that editing is blocked, ' +
+  'and that reading, summarizing and document translation into a new file (start_document_translation) still work.'
+
+/** what the translation tool adds for an encrypted document (decision 0276) */
+const ENCRYPTED_TRANSLATION_NOTE =
+  ' The document is encrypted: a translated PDF is locked with the same password and restrictions as this document, and Markdown and EPUB files carry no password. Where the protection cannot be put back, the window offers no translated PDF and says why. Tell the user that the translated PDF keeps the password and restrictions.'
 
 /** mirror of the docs tool-echo guard: reject tool-protocol output pasted as document content */
 function contentEchoError(content: string): string | null {
@@ -1563,16 +1600,47 @@ function hostForLabel(rawUrl: string): string {
  * converted to readable text there, pages are cut at 50,000 characters and offset
  * continues a long page. The model-facing text matches the other editors.
  */
-async function readUrl(input: Record<string, unknown>): Promise<ToolExecution> {
+function resolveToolCallId(callId: string): string {
+  return callId.trim() || `tool-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`
+}
+
+async function runWithToolCancel<T>(
+  callId: string,
+  signal: AbortSignal | undefined,
+  invoke: (id?: string) => Promise<T>,
+): Promise<T> {
+  if (!signal) return invoke()
+  const id = resolveToolCallId(callId)
+  const onAbort = () => {
+    void Promise.resolve(window.pdfApi.cancelToolCall?.(id)).catch(() => undefined)
+  }
+  signal.addEventListener('abort', onAbort, { once: true })
+  try {
+    return await invoke(id)
+  } finally {
+    signal.removeEventListener('abort', onAbort)
+  }
+}
+
+async function readUrl(
+  input: Record<string, unknown>,
+  callId: string,
+  signal?: AbortSignal,
+): Promise<ToolExecution> {
   const url = String(input.url ?? '').trim()
   const requestedHost = hostForLabel(url)
   if (!url) return err('url must not be empty', t('aiToolReadUrlFail', { host: requestedHost }))
+  if (signal?.aborted) {
+    return err('The read was cancelled.', t('aiToolReadUrlFail', { host: requestedHost }))
+  }
   const rawOffset = input.offset
   const offset =
     typeof rawOffset === 'number' && Number.isFinite(rawOffset)
       ? Math.max(0, Math.floor(rawOffset))
       : 0
-  const result = await window.pdfApi.readUrl(url, offset)
+  const result = await runWithToolCancel(callId, signal, (id) =>
+    id !== undefined ? window.pdfApi.readUrl(url, offset, id) : window.pdfApi.readUrl(url, offset),
+  )
   if (!result.ok) return err(result.error, t('aiToolReadUrlFail', { host: requestedHost }))
   const end = result.offset + result.text.length
   const name =
@@ -1586,11 +1654,45 @@ async function readUrl(input: Record<string, unknown>): Promise<ToolExecution> {
   }
 }
 
+/**
+ * Search the web through the shared ai:web-search handler. The input, the
+ * failure wording and the result text match the other editors' web_search.
+ */
+async function webSearch(
+  input: Record<string, unknown>,
+  callId: string,
+  signal?: AbortSignal,
+): Promise<ToolExecution> {
+  const query = String(input.query ?? '').trim()
+  if (!query) return err('query must not be empty', t('aiToolWebSearch'))
+  if (signal?.aborted) return err('The search was cancelled.', t('aiToolWebSearch'))
+  const maxResults = Number(input.maxResults) || 6
+  const r = await runWithToolCancel(callId, signal, (id) =>
+    id !== undefined
+      ? window.pdfApi.webSearch(query, maxResults, id)
+      : window.pdfApi.webSearch(query, maxResults),
+  )
+  // a backend failure must not read as "no results" — the model would fabricate conclusions
+  if (r.method === 'error') {
+    return err(
+      `web search failed (service error, not an empty result — you may retry): ${r.error ?? 'unknown error'}`,
+      t('aiToolWebSearch'),
+    )
+  }
+  const lines: string[] = []
+  if (r.answer) lines.push(`Direct answer: ${r.answer}\n`)
+  r.results.forEach((it, i) => lines.push(`${i + 1}. ${it.title}\n   ${it.url}\n   ${it.snippet}`))
+  return {
+    output: lines.join('\n') || '(no results)',
+    summary: t('aiToolWebSearchDone', { query, count: r.results.length }),
+  }
+}
+
 async function markupText(deps: PdfAiDeps, input: Record<string, unknown>): Promise<ToolExecution> {
   const type = String(input.type) as MarkupType
   const summary = t('aiToolMarkup', { page: Number(input.page) })
   if (deps.readOnly()) return err(READONLY_OUTPUT, summary)
-  if (!['highlight', 'underline', 'strikeout'].includes(type))
+  if (!['highlight', 'underline', 'squiggly', 'strikeout'].includes(type))
     return err(`Invalid type: ${type}`, summary)
   const r = resolvePage(deps, input.page)
   if ('bad' in r) return err(r.bad, summary)
@@ -1672,7 +1774,7 @@ async function readAnnotations(
       notes++
       for (const { item, depth } of flattenThread(root)) {
         const head = depth === 0 ? `- Note ${root.key}` : `${'  '.repeat(depth)}- reply ${item.key}`
-        const unsaved = item.saved ? '' : ' (unsaved)'
+        const unsaved = !item.saved ? ' (unsaved)' : item.saved.locked ? ' (locked)' : ''
         lines.push(
           `${head}${unsaved} by ${item.author || 'unknown'}${fmtNoteDate(item.timeMs)}: ${JSON.stringify(item.contents)}`,
         )
@@ -1690,7 +1792,8 @@ async function readAnnotations(
       const quote = covered
         ? ` on ${JSON.stringify(covered.length > 120 ? `${covered.slice(0, 120)}…` : covered)}`
         : ''
-      lines.push(`- Markup ${m.key}: ${m.type}${m.saved ? '' : ' (unsaved)'}${quote}`)
+      const state = !m.saved ? ' (unsaved)' : m.locked ? ' (locked)' : ''
+      lines.push(`- Markup ${m.key}: ${m.type}${state}${quote}`)
     }
     if (lines.join('\n').length > READ_CHUNK_CHARS) {
       lines.push('…output truncated; call read_annotations with a narrower page range for the rest')
@@ -1806,6 +1909,11 @@ async function editNoteTool(
       summary,
     )
   }
+  if (item.saved?.locked)
+    return err(
+      `Note ${noteId} is locked in the file: it cannot be edited or deleted, only replied to`,
+      summary,
+    )
   if (text === item.contents) return { output: `Note ${noteId} already says that.`, summary }
   if (signal?.aborted) return err('stopped by the user; nothing was changed', summary)
   deps.editNote(r.origIdx, item, text)
@@ -1865,7 +1973,7 @@ const countOccurrences = (entry: PageEntry, query: string): number => {
 
 const HEX_COLOR = /^#?([0-9a-f]{6})$/i
 
-const MARKUP_TYPES: MarkupType[] = ['highlight', 'underline', 'strikeout']
+const MARKUP_TYPES: MarkupType[] = ['highlight', 'underline', 'squiggly', 'strikeout']
 
 async function deleteMarkupTool(
   deps: PdfAiDeps,
@@ -1906,6 +2014,13 @@ async function deleteMarkupTool(
   if (type) targets = targets.filter((m) => m.type === type)
   if (targets.length === 0)
     return err(`No ${type ? `${type} ` : ''}markups on page ${page}`, summary)
+  const locked = targets.filter((m) => m.locked).map((m) => m.key)
+  targets = targets.filter((m) => !m.locked)
+  const kept =
+    locked.length > 0
+      ? `${locked.join(', ')} on page ${page}: locked in the file, cannot be changed or deleted`
+      : ''
+  if (targets.length === 0) return err(`Nothing was removed. ${kept}`, summary)
   await deps.deleteMarkups(
     r.origIdx,
     targets.map((m) => m.key),
@@ -1916,7 +2031,7 @@ async function deleteMarkupTool(
     .map(([k, n]) => `${n} ${k}`)
     .join(', ')
   return {
-    output: `Removed ${counts} markup(s) from page ${page} (unsaved; the user saves with ⌘S).`,
+    output: `Removed ${counts} markup(s) from page ${page} (unsaved; the user saves with ⌘S).${kept && ` Left ${kept}.`}`,
     mutated: true,
     summary,
   }
@@ -2000,6 +2115,13 @@ async function deleteNoteTool(
       summary,
     )
   }
+  if (threadHasLocked(root))
+    return err(
+      root.saved?.locked
+        ? `Note ${noteId} is locked in the file: it cannot be edited or deleted, only replied to`
+        : `Note ${noteId} was not deleted: a reply in it is locked in the file`,
+      summary,
+    )
   deps.deleteNoteThread(r.origIdx, root)
   deps.gotoPage(page)
   const replies = flattenThread(root).length - 1
@@ -3111,13 +3233,18 @@ async function generateImageTool(
   const summary = t('aiToolGenImage')
   const prompt = String(input.prompt ?? '').trim()
   if (!prompt) return err('prompt must not be empty', summary)
+  // a model the user named; the main process decides whether the image route offers it
+  const model = typeof input.model === 'string' ? input.model.trim() : ''
   const r = await deps.generateImage({
     prompt,
     aspectRatio: input.aspect_ratio === undefined ? undefined : String(input.aspect_ratio),
+    ...(model ? { model } : {}),
   })
   if (!r.url) return err(`image generation failed: ${r.error ?? 'unknown error'}`, summary)
   return {
-    output: `Generated image URL: ${r.url}\nInsert it into the document with insert_image.`,
+    output:
+      `Generated image URL: ${r.url}\nInsert it into the document with insert_image.` +
+      (r.note ? `\nNote: ${r.note}` : ''),
     summary,
   }
 }
@@ -3858,8 +3985,10 @@ export async function executePdfTool(
       return readPages(deps, input, signal)
     case 'search_text':
       return searchText(deps, input)
+    case 'web_search':
+      return webSearch(input, call.id, signal)
     case 'read_url':
-      return readUrl(input)
+      return readUrl(input, call.id, signal)
     case 'goto_page': {
       const summary = t('aiToolGoto', { page: Number(input.page) })
       const r = resolvePage(deps, input.page)
@@ -4072,7 +4201,8 @@ function startDocumentTranslation(deps: PdfAiDeps, input: Record<string, unknown
       'Opened the document-translation window' +
       (lang ? ` with ${lang} preselected` : '') +
       '. The user now picks the pages and output formats and confirms the calls and the provider; nothing has been sent yet and nothing is translated until they press Start. ' +
-      'The translation then runs as a separate job with its own progress bar and saves the chosen files when it finishes. Tell the user briefly what to do in the window; do not wait for it, do not claim the document was translated, and do not translate it yourself.',
+      'The translation then runs as a separate job with its own progress bar and saves the chosen files when it finishes. Tell the user briefly what to do in the window; do not wait for it, do not claim the document was translated, and do not translate it yourself.' +
+      (deps.readOnly() ? ENCRYPTED_TRANSLATION_NOTE : ''),
     summary,
   }
 }

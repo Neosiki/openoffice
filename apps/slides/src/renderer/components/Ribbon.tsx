@@ -10,94 +10,65 @@ import React, {
   useRef,
   useState,
   type ReactNode,
+  useContext,
 } from 'react'
-import type { AnimEffectKind, GradientFillSpec, TransitionKind } from '../../shared/ipc'
+import type { FillSpec, StrokeEdit } from '../../shared/ipc'
 import type { ChartStyleInfo } from '@genoffice/pptx-render'
+import { FONT_SIZE_PT_MAX, FONT_SIZE_PT_MIN } from '@genoffice/pptx-ops/font-size'
 import {
   useDismissablePopover,
   useRibbonCollapse,
-  Dropdown,
+  QuickPrintButton,
   THEME_COLORS,
   THEME_COLOR_SHADES,
   STANDARD_COLORS,
+  canPickScreenColor,
+  pickScreenColor,
+  documentPasswordText,
+  ColorPicker,
+  ColorPickerThemeContext,
+  type ThemeColorPick,
+  type ThemePaletteCell,
 } from '@genoffice/ui'
 import { getRecentColors, pushRecentColor } from '../recent-colors'
 import { ICON_COLORS } from '../insert-presets'
 import { THEME_PRESETS, type SlideThemePreset } from '../themes'
-import { restoreEditSelection } from '../TextEditOverlay'
+import { shapeStyles } from '../shape-styles'
+import { RibbonThemeColors } from './RibbonThemeColors'
 import { armColorInput, toPickerHex } from '../color-input'
-import { nextPreset, prevPreset } from '../zoom-steps'
-import { TABLE_SHADING_COLORS } from './table-shading-colors'
 import { useI18n, type StringKey } from '../i18n/locale'
+import { useEscOverlay } from '../esc-overlay'
 import {
-  IconSlideMaster,
-  IconBullets,
-  IconArrangeAll,
   IconComment,
   IconCursor,
-  IconCustomShow,
   IconEraser,
-  IconHideSlide,
   IconNavPane,
-  IconOutlineView,
   IconPageColor,
-  IconApplyAll,
   IconPageSize,
-  IconPlayCurrent,
-  IconPlayFromStart,
-  IconPresenterView,
-  IconPrintLayout,
-  IconReadMode,
-  IconRecord,
-  IconRemoveBg,
   IconRedo,
-  IconRehearse,
   IconSave,
-  IconSetupShow,
-  IconSparkle,
+  IconAccessibility,
+  IconCompare,
+  IconAutoCorrect,
+  IconLanguage,
+  IconLasso,
+  IconLock,
+  IconMergeShapes,
   IconUndo,
-  IconFitWindow,
-  IconZoom100,
-  IconZoomIn,
-  IconZoomOut,
   IconSwitchRowCol,
+  IconAddChartElement,
+  IconChartColors,
   IconEditChartData,
+  IconQuickLayout,
   IconChangeChartType,
-  AnimEffectIcon,
-  IconTransNone,
-  IconTransMorph,
-  IconTransFade,
-  IconTransPush,
-  IconTransWipe,
-  IconTransSplit,
-  IconTransCircle,
-  IconTransCover,
-  IconTransPull,
-  IconTransDissolve,
-  IconTransZoom,
-  IconTransRandom,
-  IconAnimStar,
-  IconAnimNone,
   IconPageBorders,
-  IconNoneX,
-  IconPathRight,
-  IconPathDown,
-  IconPathDiagonal,
-  IconPathCircle,
-  IconPathZigzag,
   IconShapes,
   IconShapeStyle,
   IconFillColor,
-  IconObjFlipH,
-  IconObjFlipV,
-  IconReplacePicture,
-  IconRotateLeft,
-  IconRotateRight,
 } from './icons'
 // brand-supplied Review AI icon art (44px = 22px @2x), color baked in
 import iconSpelling from '../assets/icon-spelling.png'
 import iconTranslate from '../assets/icon-translate.png'
-import iconTransparency from '../assets/icon-transparency.png'
 import texPaper from '../assets/textures/paper.png'
 import texCanvas from '../assets/textures/canvas.png'
 import texWood from '../assets/textures/wood.png'
@@ -106,14 +77,16 @@ import texGranite from '../assets/textures/granite.png'
 import texDenim from '../assets/textures/denim.png'
 import texCork from '../assets/textures/cork.png'
 import texParchment from '../assets/textures/parchment.png'
-import iconCrop from '../assets/icon-crop.png'
-import { ChartTypeDialog } from './ChartTypeDialog'
+import { ChartTypeDialog, isSurfaceKind, readsColumnsByPosition } from './ChartTypeDialog'
+import { quickLayoutActive, quickLayoutOp, quickLayoutsFor } from '../chart-quick-layouts'
+import { isChartexKind } from '../insert-presets'
+import { ArrowStyles } from './LineEnds'
 import {
   BIG,
   Group,
   RbCaret,
-  RIBBON_SHAPE_STYLES,
   closeSiblingPanels,
+  type InsertDropKey,
   type Props,
   type RibbonPanelKey,
   type RibbonTabCtx,
@@ -122,9 +95,25 @@ export type { FormatCmd, SlidesViewMode } from './ribbon-shared'
 import type { FormatCmd } from './ribbon-shared'
 import { formatCmdLive } from './ribbon-shared'
 import { RibbonHomeTab } from './RibbonHomeTab'
+import { RibbonAnimationsTab } from './RibbonAnimationsTab'
 import { RibbonInsertTab } from './RibbonInsertTab'
+import { shapeEffectSections } from '../effect-presets'
+import { PictureIcon } from './picture-icons'
+import { EffectsMenu } from './RibbonPictureMenus'
+import { DropButton, RibbonPictureTab } from './RibbonPictureTab'
+import { RibbonPlaybackTab } from './RibbonPlaybackTab'
+import { RibbonTableDesignTab, RibbonTableLayoutTab } from './RibbonTableTabs'
+import { RibbonTransitionsTab } from './RibbonTransitionsTab'
+import { EraserButton } from './EraserButton'
+import { RibbonShowTab } from './RibbonShowTab'
+import { RibbonViewTab } from './RibbonViewTab'
 import { ShapeGalleryContent } from './ShapeGalleryPopover'
-import { autoContextTabForElement, contextTabForElement, type ContextTab } from './context-tabs'
+import { fitGallery } from './gallery-fit'
+import { contextTabsFor, type ContextTab } from './context-tabs'
+import { CommandSearch } from './CommandSearch'
+import { TAB_LABEL, type Command, type MainTab } from '../command-catalog'
+import { pressCommand, shortName } from '../command-search'
+import { RibbonSmartArtTab } from './RibbonSmartArtTab'
 import {
   defaultNewSlideSize,
   isPortrait,
@@ -136,18 +125,6 @@ import {
 const IS_MAC = navigator.platform.toLowerCase().includes('mac')
 /** shell tab mode: the tab strip above owns traffic lights / caption buttons */
 const IN_TAB = new URLSearchParams(window.location.search).get('mode') === 'tab'
-
-type MainTab =
-  | 'file'
-  | 'home'
-  | 'insert'
-  | 'draw'
-  | 'design'
-  | 'transitions'
-  | 'animations'
-  | 'slideShow'
-  | 'review'
-  | 'view'
 
 // Mac has no "File" tab (file operations go through the native menu), Windows does
 const TABS: readonly MainTab[] = IS_MAC
@@ -164,23 +141,6 @@ const TABS: readonly MainTab[] = IS_MAC
       'review',
       'view',
     ]
-
-const TAB_LABEL: Record<MainTab | ContextTab, StringKey> = {
-  file: 'ribbonTabFile',
-  home: 'ribbonTabHome',
-  insert: 'ribbonTabInsert',
-  draw: 'ribbonTabDraw',
-  design: 'ribbonTabDesign',
-  transitions: 'ribbonTabTransitions',
-  animations: 'ribbonTabAnimations',
-  slideShow: 'ribbonTabSlideShow',
-  review: 'ribbonTabReview',
-  view: 'ribbonTabView',
-  tableDesign: 'ribbonTabTableDesign',
-  chartDesign: 'ribbonTabChartDesign',
-  pictureFormat: 'ribbonTabPictureFormat',
-  shapeFormat: 'ribbonTabShapeFormat',
-}
 
 // display names only — tp.name stays as written into theme*.xml
 const THEME_NAME: Record<string, StringKey> = {
@@ -274,172 +234,7 @@ function PenThumb({ kind, color }: { kind: PenPreset['kind']; color: string }) {
   )
 }
 
-const TRANSITIONS: Array<{ kind: TransitionKind; label: StringKey; icon: React.ReactElement }> = [
-  { kind: 'none', label: 'ribbonNone', icon: <IconTransNone size={BIG} /> },
-  { kind: 'morph', label: 'ribbonTransMorph', icon: <IconTransMorph size={BIG} /> },
-  { kind: 'fade', label: 'ribbonTransFade', icon: <IconTransFade size={BIG} /> },
-  { kind: 'push', label: 'ribbonTransPush', icon: <IconTransPush size={BIG} /> },
-  { kind: 'wipe', label: 'ribbonTransWipe', icon: <IconTransWipe size={BIG} /> },
-  { kind: 'split', label: 'ribbonTransSplit', icon: <IconTransSplit size={BIG} /> },
-  { kind: 'circle', label: 'ribbonTransCircle', icon: <IconTransCircle size={BIG} /> },
-  { kind: 'cover', label: 'ribbonTransCover', icon: <IconTransCover size={BIG} /> },
-  { kind: 'pull', label: 'ribbonTransPull', icon: <IconTransPull size={BIG} /> },
-  { kind: 'dissolve', label: 'ribbonTransDissolve', icon: <IconTransDissolve size={BIG} /> },
-  { kind: 'zoom', label: 'ribbonTransZoom', icon: <IconTransZoom size={BIG} /> },
-  { kind: 'random', label: 'ribbonTransRandom', icon: <IconTransRandom size={BIG} /> },
-]
-
-/** Animation effect gallery (entrance/emphasis/exit; icons drawn per effect, colored by class). */
-const ANIM_EFFECTS: Array<{
-  kind: AnimEffectKind
-  label: StringKey
-  cls: 'entr' | 'emph' | 'exit' | 'media'
-}> = [
-  { kind: 'appear', label: 'ribbonAnimAppear', cls: 'entr' },
-  { kind: 'fade', label: 'ribbonAnimFade', cls: 'entr' },
-  { kind: 'flyIn', label: 'ribbonAnimFlyIn', cls: 'entr' },
-  { kind: 'wipe', label: 'ribbonAnimWipe', cls: 'entr' },
-  { kind: 'wipeDown', label: 'ribbonAnimWipeDown', cls: 'entr' },
-  { kind: 'splitIn', label: 'ribbonAnimSplit', cls: 'entr' },
-  { kind: 'bounce', label: 'ribbonAnimBounce', cls: 'entr' },
-  { kind: 'flipIn', label: 'ribbonAnimFlip', cls: 'entr' },
-  { kind: 'zoom', label: 'ribbonAnimZoom', cls: 'entr' },
-  { kind: 'pulse', label: 'ribbonAnimPulse', cls: 'emph' },
-  { kind: 'spin', label: 'ribbonAnimSpin', cls: 'emph' },
-  { kind: 'grow', label: 'ribbonAnimGrowShrink', cls: 'emph' },
-  { kind: 'teeter', label: 'ribbonAnimTeeter', cls: 'emph' },
-  { kind: 'disappear', label: 'ribbonAnimDisappear', cls: 'exit' },
-  { kind: 'fadeOut', label: 'ribbonAnimFadeOut', cls: 'exit' },
-  { kind: 'flyOut', label: 'ribbonAnimFlyOut', cls: 'exit' },
-  { kind: 'wipeOut', label: 'ribbonAnimWipeOut', cls: 'exit' },
-  { kind: 'shrink', label: 'ribbonAnimShrinkTurn', cls: 'exit' },
-  { kind: 'zoomOut', label: 'ribbonAnimZoomOut', cls: 'exit' },
-  { kind: 'mediaPlay', label: 'ribbonAnimMediaPlay', cls: 'media' },
-  { kind: 'mediaPause', label: 'ribbonAnimMediaPause', cls: 'media' },
-  { kind: 'mediaStop', label: 'ribbonAnimMediaStop', cls: 'media' },
-]
-
-const ANIM_CLS_TITLE: Record<'entr' | 'emph' | 'exit' | 'media', StringKey> = {
-  entr: 'ribbonAnimEntrance',
-  emph: 'ribbonAnimEmphasis',
-  exit: 'ribbonAnimExit',
-  media: 'ribbonAnimMedia',
-}
-
-/** Motion path presets (path coordinates 0..1 relative to slide size, matching OOXML animMotion). */
-const MOTION_PATHS: Array<{ label: StringKey; icon: React.ReactElement; path: string }> = [
-  { label: 'ribbonPathLineRight', icon: <IconPathRight size={BIG} />, path: 'M 0 0 L 0.25 0' },
-  { label: 'ribbonPathLineDown', icon: <IconPathDown size={BIG} />, path: 'M 0 0 L 0 0.25' },
-  { label: 'ribbonPathDiagonal', icon: <IconPathDiagonal size={BIG} />, path: 'M 0 0 L 0.25 0.25' },
-  {
-    label: 'ribbonPathCircle',
-    icon: <IconPathCircle size={BIG} />,
-    path:
-      'M 0 0 C 0.069 0 0.125 0.056 0.125 0.125 C 0.125 0.194 0.069 0.25 0 0.25 ' +
-      'C -0.069 0.25 -0.125 0.194 -0.125 0.125 C -0.125 0.056 -0.069 0 0 0 Z',
-  },
-  {
-    label: 'ribbonPathZigzag',
-    icon: <IconPathZigzag size={BIG} />,
-    path: 'M 0 0 L 0.12 -0.12 L 0.24 0.12 L 0.36 0',
-  },
-]
-
 // ── Constants + helper components used by contextual tabs ─────────────────────
-
-/** Mini table thumbnail of a preset style (colors match the engine-side TABLE_STYLE_PRESETS literals) */
-function TableMiniPreview({
-  header,
-  band,
-  rowLine,
-  gridLine,
-  outline,
-}: {
-  /** Header row background color */
-  header?: string
-  /** Banded stripe color (rows 2/4) */
-  band?: string
-  /** Horizontal line color between rows */
-  rowLine?: string
-  /** All-gridlines color (horizontal + vertical) */
-  gridLine?: string
-  /** Outer border color */
-  outline?: string
-}) {
-  const W = 44
-  const H = 26
-  const rows = 4
-  const cols = 3
-  const rh = H / rows
-  const cw = W / cols
-  const hLines = [1, 2, 3].map((i) => i * rh)
-  const line = gridLine ?? rowLine
-  return (
-    <svg width={W} height={H} shapeRendering="crispEdges" aria-hidden>
-      <rect x={0} y={0} width={W} height={H} fill="#fff" />
-      {band &&
-        [1, 3].map((r) => <rect key={r} x={0} y={r * rh} width={W} height={rh} fill={band} />)}
-      {header && <rect x={0} y={0} width={W} height={rh} fill={header} />}
-      {line &&
-        hLines.map((y) => (
-          <line key={y} x1={0} y1={y} x2={W} y2={y} stroke={line} strokeWidth={1} />
-        ))}
-      {gridLine &&
-        [1, 2].map((c) => (
-          <line key={c} x1={c * cw} y1={0} x2={c * cw} y2={H} stroke={gridLine} strokeWidth={1} />
-        ))}
-      <rect
-        x={0.5}
-        y={0.5}
-        width={W - 1}
-        height={H - 1}
-        fill="none"
-        stroke={outline ?? '#E3E3E3'}
-        strokeWidth={1}
-      />
-    </svg>
-  )
-}
-
-/** UI descriptions of the 8 table preset styles */
-const TABLE_STYLE_PRESETS_UI: Array<{
-  key: string
-  label: StringKey
-  preview: { header?: string; band?: string; rowLine?: string; gridLine?: string; outline?: string }
-}> = [
-  { key: 'none', label: 'ribbonTableStyleNone', preview: {} },
-  {
-    key: 'lightGrid',
-    label: 'ribbonTableStyleLightGrid',
-    preview: { gridLine: '#BFBFBF', outline: '#BFBFBF' },
-  },
-  {
-    key: 'zebraBlue',
-    label: 'ribbonTableStyleZebraBlue',
-    preview: { header: '#4472C4', band: '#D6E4F0', outline: '#C9D8EA' },
-  },
-  {
-    key: 'zebraGray',
-    label: 'ribbonTableStyleZebraGray',
-    preview: { header: '#595959', band: '#EDEDED', outline: '#D0D0D0' },
-  },
-  {
-    key: 'headerDarkBlue',
-    label: 'ribbonTableStyleHeaderDarkBlue',
-    preview: { header: '#1F3864', rowLine: '#D9D9D9', outline: '#D0D0D0' },
-  },
-  {
-    key: 'headerOrange',
-    label: 'ribbonTableStyleHeaderOrange',
-    preview: { header: '#ED7D31', rowLine: '#D9D9D9', outline: '#D0D0D0' },
-  },
-  { key: 'noBorder', label: 'ribbonTableStyleNoBorder', preview: { band: '#F2F2F2' } },
-  {
-    key: 'fullBorder',
-    label: 'ribbonTableStyleFullBorder',
-    preview: { gridLine: '#595959', outline: '#595959' },
-  },
-]
 
 /** Chart style presets (legend/gridlines/data labels/bar width combinations, applied to the same-named EditChartOp fields) */
 interface ChartStylePreset {
@@ -678,87 +473,19 @@ const CHART_COLOR_SCHEME_UI: Array<{ key: string; label: StringKey; colors: stri
   { key: 'mono', label: 'ribbonSchemeMono', colors: ['#404040', '#666666', '#888888', '#AAAAAA'] },
 ]
 
-/** Table option toggle button (state can't be displayed, click only toggles). */
-function TableToggleBtn({
-  label,
-  on,
-  disabled,
-  onClick,
-  offClick,
-}: {
-  label: string
-  on: boolean
-  disabled?: boolean
-  onClick: () => void
-  offClick: () => void
-}) {
-  const { t } = useI18n()
-  return (
-    <button
-      className={`rb-icon ${on ? 'active' : ''}`}
-      disabled={disabled}
-      data-tip={t(on ? 'ribbonToggleOffTip' : 'ribbonToggleOnTip', { name: label })}
-      onClick={() => (on ? offClick() : onClick())}
-    >
-      {label}
-    </button>
-  )
-}
-
-function DisabledBig({ icon, label }: { icon: ReactNode; label: string }) {
-  const { t } = useI18n()
-  return (
-    <button className="rb-big" disabled data-tip={t('ribbonNotSupported', { name: label })}>
-      <span className="rb-big-icon">{icon}</span>
-      <span>{label}</span>
-    </button>
-  )
-}
-
 /** per-tab priority for responsive collapse: when the ribbon
  * body overflows, these groups (in order) fold into a single dropdown button */
 const COLLAPSE_ORDER: Record<string, string[]> = {
-  animations: ['motionPaths', 'animation'],
-}
-
-/** Checkbox row for toggle commands (View tab's Show group) */
-function RbCheck({
-  label,
-  on,
-  disabled,
-  title,
-  onClick,
-}: {
-  label: string
-  on: boolean
-  disabled?: boolean
-  title?: string
-  onClick: () => void
-}) {
-  return (
-    <button
-      className={`rb-check${on ? ' on' : ''}`}
-      disabled={disabled}
-      data-tip={title}
-      onClick={onClick}
-    >
-      <span className="rb-check-box">
-        {on && (
-          <svg width="12" height="12" viewBox="0 0 24 24" aria-hidden="true">
-            <path
-              d="M5 12.4 10 17.4l9-10.8"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="1.5"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            />
-          </svg>
-        )}
-      </span>
-      <span>{label}</span>
-    </button>
-  )
+  home: ['slides', 'panes', 'aiTools', 'slideShow', 'paragraph', 'clipboard', 'font'],
+  insert: ['media', 'links', 'symbols', 'images', 'illustrations', 'text'],
+  transitions: ['transitions'],
+  animations: ['animation'],
+  tableDesign: ['tblStyles', 'tblOptions'],
+  tableLayout: ['tblSelect', 'tblSize', 'tblMerge', 'tblCellSize', 'tblAlign', 'tblRows'],
+  view: ['viewMaster', 'viewZoom', 'viewShow'],
+  pictureFormat: ['picArrange', 'picStyles', 'picAdjust'],
+  playback: ['pbStyles', 'pbEditing', 'pbOptions'],
+  smartArtDesign: ['saLayouts', 'saStyles', 'saCreate'],
 }
 
 /** Bundled seamless texture-fill presets (tiled at natural size when applied). */
@@ -783,29 +510,6 @@ async function urlToBase64(url: string): Promise<string> {
 }
 
 /** Right-pointing chevron on the gradient/texture submenu rows. */
-/** Table border weight picker (the old <select> was uncontrolled; the picked value lives here). */
-function BorderWeightDropdown({
-  tip,
-  onPick,
-}: {
-  readonly tip?: string
-  readonly onPick: (pt: number) => void
-}) {
-  const [val, setVal] = useState('1')
-  return (
-    <Dropdown
-      className="rb-border-weight-dd"
-      value={val}
-      tip={tip}
-      options={['0.5', '1', '1.5', '2.25', '3'].map((v) => ({ value: v, label: `${v}pt` }))}
-      onPick={(v) => {
-        setVal(v)
-        onPick(Number(v))
-      }}
-    />
-  )
-}
-
 function RbSubCaret() {
   return (
     <svg
@@ -855,7 +559,7 @@ function ShapeFillMenu({
 }: {
   /** Selected shape's solid fill #RRGGBB, 'none' when the shape has no fill (null = non-solid) */
   currentFill: string | null | undefined
-  onPickFill: (fill: string | GradientFillSpec) => void
+  onPickFill: (fill: FillSpec) => void
   onPickImage:
     ((mode: 'stretch' | 'tile', source?: { base64: string; ext: string }) => void) | undefined
   /** "More Gradients…": opens the format pane's gradient editor */
@@ -892,12 +596,17 @@ function ShapeFillMenu({
     })
   }
   useEffect(() => cancelFlyoutClose, [])
-  const pickHex = (hex: string) => {
+  const palette = useContext(ColorPickerThemeContext)
+  const pickHex = (hex: string, theme?: ThemeColorPick) => {
     onClose()
-    pushRecentColor(hex)
-    onPickFill(hex)
+    if (!theme) pushRecentColor(hex)
+    onPickFill(theme ? { ...theme, hex } : hex)
   }
-  const swatch = (bare: string, title: string, key?: string) => (
+  const themeSwatch = ({ hex, ...theme }: ThemePaletteCell, key: string) => {
+    const bare = hex.slice(1).toUpperCase()
+    return swatch(bare, hex.toUpperCase(), `${key}-${bare}`, theme)
+  }
+  const swatch = (bare: string, title: string, key?: string, theme?: ThemeColorPick) => (
     <button
       key={key ?? bare}
       type="button"
@@ -905,7 +614,7 @@ function ShapeFillMenu({
       title={title}
       style={{ background: `#${bare}` }}
       onMouseDown={(e) => e.preventDefault()}
-      onClick={() => pickHex(`#${bare}`)}
+      onClick={() => pickHex(`#${bare}`, theme)}
     />
   )
   // Gradient variants: light/dark rows built from the shape's color (fallback: last used, then Office blue)
@@ -935,11 +644,19 @@ function ShapeFillMenu({
         {t('paneFormatNoFill')}
       </button>
       <div className="gcp-section-title">{t('ribbonThemeColorsSection')}</div>
-      <div className="gcp-theme-base">{THEME_COLORS.map((c) => swatch(c.hex, c.name))}</div>
+      <div className="gcp-theme-base">
+        {palette
+          ? palette[0]?.map((cell, c) => themeSwatch(cell, `0-${c}`))
+          : THEME_COLORS.map((c) => swatch(c.hex, c.name))}
+      </div>
       <div className="gcp-theme-shades">
-        {THEME_COLOR_SHADES.flatMap((row, r) =>
-          row.map((hex, c) => swatch(hex, `#${hex}`, `${r}-${c}-${hex}`)),
-        )}
+        {palette
+          ? palette
+              .slice(1)
+              .flatMap((row, r) => row.map((cell, c) => themeSwatch(cell, `${r + 1}-${c}`)))
+          : THEME_COLOR_SHADES.flatMap((row, r) =>
+              row.map((hex, c) => swatch(hex, `#${hex}`, `${r}-${c}-${hex}`)),
+            )}
       </div>
       <div className="gcp-section-title">{t('ribbonStandardColors')}</div>
       <div className="gcp-standard-row">{STANDARD_COLORS.map((c) => swatch(c.hex, c.name))}</div>
@@ -964,6 +681,19 @@ function ShapeFillMenu({
             }}
           />
         </label>
+        {canPickScreenColor() && (
+          <button
+            type="button"
+            className="rbf-row"
+            onClick={() => {
+              void pickScreenColor().then((hex) => {
+                if (hex) pickHex(hex)
+              })
+            }}
+          >
+            {t('ribbonEyedropper')}
+          </button>
+        )}
         {onPickImage && (
           <button
             type="button"
@@ -1116,14 +846,24 @@ export function Ribbon({
   onUndo,
   onRedo,
   onSaveAs,
+  onOpenPassword,
+  onOpenLanguage,
   onExportPdf,
+  onExportVideo,
   onPrint,
+  onQuickPrint,
+  listPrinters,
+  quickPrintPrefStore,
+  getPrintPageCount,
+  onQuickPrintNotice,
   onExportImages,
+  onExportImagesJpg,
   onFormat,
   zoom,
   onZoom,
   showThumbs,
   onToggleThumbs,
+  aiOn,
   aiOpen,
   onToggleAi,
   onAiPreset,
@@ -1131,6 +871,7 @@ export function Ribbon({
   onInsertImage,
   onFormatBackground,
   onApplyTheme,
+  themeColors,
   onAddSlide,
   onAddSlideWithLayout,
   onAddSection,
@@ -1151,6 +892,10 @@ export function Ribbon({
   onTextColor,
   curBulletChar,
   curAlign,
+  table,
+  pictures,
+  media,
+  text,
   curRtl,
   curFontFamily,
   curFontSizePt,
@@ -1159,12 +904,9 @@ export function Ribbon({
   onFontSize,
   onAlign,
   onDirection,
-  onStrike,
   onTextToggle,
   onElementTextColor,
   onFindReplace,
-  animByParagraph,
-  onToggleAnimByParagraph,
   onSetLayout,
   onResetLayout,
   onSlideSize,
@@ -1172,29 +914,13 @@ export function Ribbon({
   onCustomSlideSize,
   onParagraphFormat,
   onInsertTable,
-  transition,
-  onTransition,
-  selectedAnimEffect,
-  selectionIsMedia,
-  timingAnim,
-  onApplyAnimation,
-  onAnimHoverPreview,
-  onAnimHoverEnd,
-  onAddAnimation,
-  onApplyMotionPath,
-  onAnimTiming,
-  animPaneOpen,
-  onToggleAnimPane,
-  animCount,
-  onAnimPreview,
-  onSlideShow,
-  onPresenterView,
-  onCustomShow,
-  onRehearse,
-  currentHidden,
-  onToggleHidden,
+  transitions,
+  animations,
+  show,
   inkTool,
   onInkTool,
+  inkEraser,
+  onInkEraser,
   inkPen,
   onInkPen,
   inkHighlighter,
@@ -1203,80 +929,90 @@ export function Ribbon({
   onInkClearAll,
   viewMode,
   onViewMode,
-  onSlideMaster,
+  onMaster,
   onZoomFit,
   showRuler,
   onToggleRuler,
-  showGrid,
-  onToggleGrid,
-  showGuides,
-  onToggleGuides,
+  view,
   showNotes,
   onToggleNotes,
   commentsOpen,
   onToggleComments,
   onNewComment,
+  accessibilityOpen,
+  onToggleAccessibility,
+  compareOpen,
+  onToggleCompare,
   commentCount,
   onInsertIcon,
   onInsertChart,
   onInsertSmartArt,
+  smartArt,
   onInsertWordArt,
   onInsertField,
   onOpenLink,
+  onOpenAction,
   onOpenZoom,
   hasSections,
   slideCount,
   currentSlide,
   onOpenHeaderFooter,
-  onOpenEquation,
   onInsertMedia,
+  onRecordAudio,
   onInsertModel3d,
   recording,
   onToggleScreenRecord,
   contextElementType,
   tabRequest,
+  onTab,
   contextElementId: _contextElementId,
   contextSlideIndex: _contextSlideIndex,
   contextChartStyle,
   chartColorSchemes,
   contextPictureCanCutout,
   contextPictureStroke,
+  contextLineEnds,
   onPictureStroke,
   onChangeShape,
   onShapeStyle,
   onShapeFill,
   onShapeFillImage,
   contextShapeFill,
-  onPictureCrop,
-  cropActive,
-  onPictureOpacity,
   onPictureCutout,
   onPictureReplace,
   onPictureRotate,
-  onEditTableStyle,
-  tableStyleFlags,
-  tableActiveCell,
   onEditChart,
   onOpenChartDataDialog,
   onArrange,
   onFlip,
   canDistribute,
+  canMatchSize,
+  onMergeShapes,
+  canMergeShapes,
+  onChangeCase,
+  onHighlight,
+  onLetterSpacing,
+  selectionPaneOpen,
+  onToggleSelectionPane,
+  onAskAi,
+  onStatus,
 }: Props) {
-  const { t } = useI18n()
-  const contextTab = contextTabForElement(contextElementType ?? null)
-  const autoContextTab = autoContextTabForElement(contextElementType ?? null)
+  const { t, lang } = useI18n()
+  const themeGrid = useContext(ColorPickerThemeContext)
+  const contextTabs = contextTabsFor(
+    contextElementType,
+    media ? 'media' : smartArt.node ? 'diagram' : null,
+  )
 
   const [tab, setTab] = useState<MainTab | ContextTab>('home')
+  useEffect(() => onTab?.(tab), [tab, onTab])
   const [fileOpen, setFileOpen] = useState(false)
   const [colorOpen, setColorOpen] = useState(false)
   const [fontOpen, setFontOpen] = useState(false)
   const [sizeOpen, setSizeOpen] = useState(false)
-  const [lineSpacingOpen, setLineSpacingOpen] = useState(false)
-  const [paraOpen, setParaOpen] = useState(false)
   const [layoutPickOpen, setLayoutPickOpen] = useState(false)
   const [slideSizeOpen, setSlideSizeOpen] = useState(false)
   const [deckSize, setDeckSize] = useState<{ cx: number; cy: number } | null>(null)
-  const [transparencyOpen, setTransparencyOpen] = useState(false)
   const [pictureBorderOpen, setPictureBorderOpen] = useState(false)
   const [changeShapeOpen, setChangeShapeOpen] = useState(false)
   const [shapeStyleOpen, setShapeStyleOpen] = useState(false)
@@ -1284,27 +1020,26 @@ export function Ribbon({
   // Debounced picture-border commit: color drags fire repeatedly, and a pending
   // color commit must not clobber a width click landing meanwhile
   const pictureBorderTimer = useRef<number | null>(null)
-  const pictureBorderDraft = useRef<{ color: string; widthPt: number } | null>(null)
-  const commitPictureBorder = (
-    patch: Partial<{ color: string; widthPt: number }>,
-    immediate = false,
-  ) => {
+  const pictureBorderDraft = useRef<StrokeEdit | null>(null)
+  const commitPictureBorder = (patch: StrokeEdit, immediate = false) => {
     if (pictureBorderTimer.current) window.clearTimeout(pictureBorderTimer.current)
-    const base = pictureBorderDraft.current ?? {
-      color: toPickerHex(contextPictureStroke?.color) ?? '#000000',
-      widthPt: contextPictureStroke?.widthPt ?? 1,
-    }
-    const draft = { ...base, ...patch }
+    // only what was picked: each of several shapes keeps the rest of its own line
+    const draft = { ...pictureBorderDraft.current, ...patch }
+    if (patch.color) delete draft.colorScheme
     pictureBorderDraft.current = draft
     const fire = () => {
       pictureBorderTimer.current = null
-      onPictureStroke?.({
-        ...draft,
-        ...(contextPictureStroke?.dashPreset ? { dash: contextPictureStroke.dashPreset } : {}),
-      })
+      pictureBorderDraft.current = null
+      onPictureStroke?.(draft)
     }
     if (immediate) fire()
     else pictureBorderTimer.current = window.setTimeout(fire, 200)
+  }
+  /** A border change that still waits holds the draft before it and would undo what is sent now */
+  const dropPictureBorder = () => {
+    if (pictureBorderTimer.current) window.clearTimeout(pictureBorderTimer.current)
+    pictureBorderTimer.current = null
+    pictureBorderDraft.current = null
   }
   const [lastColor, setLastColor] = useState('#C43E1C')
   // Bullet color "more colors" native picker echo
@@ -1322,14 +1057,25 @@ export function Ribbon({
   const [collapseOpen, setCollapseOpen] = useState<string | null>(null)
   const [translateOpen, setTranslateOpen] = useState(false)
   const [arrangeOpen, setArrangeOpen] = useState(false)
+  const [caseOpen, setCaseOpen] = useState(false)
+  const [highlightOpen, setHighlightOpen] = useState(false)
+  const [spacingOpen, setSpacingOpen] = useState(false)
+  const [mergeOpen, setMergeOpen] = useState(false)
   const [slideShowOpen, setSlideShowOpen] = useState(false)
   const [slideShowFromStart, setSlideShowFromStart] = useState(false)
   // Insert tab dropdown galleries (at most one open at a time)
-  const [insertDrop, setInsertDrop] = useState<
-    'shapes' | 'icons' | 'chart' | 'smartart' | 'wordart' | 'zoom' | 'addanim' | null
-  >(null)
+  const [insertDrop, setInsertDrop] = useState<InsertDropKey | null>(null)
+  const [searchOpen, setSearchOpen] = useState(false)
   // Chart design: dropdown panels (add chart element / change colors, at most one open at a time)
-  const [chartDrop, setChartDrop] = useState<'elements' | 'colors' | null>(null)
+  const [chartDrop, setChartDrop] = useState<'elements' | 'layouts' | 'colors' | null>(null)
+  const chartEx = isChartexKind(contextChartStyle?.kind)
+  const surfaceChart = isSurfaceKind(contextChartStyle?.presetKind)
+  // a stock chart's marks and a surface's bands are not coloured series by series
+  const noSeriesColors =
+    chartEx ||
+    surfaceChart ||
+    contextChartStyle?.presetKind === 'stockHLC' ||
+    contextChartStyle?.presetKind === 'stockOHLC'
   // Draw tab pen gallery: per-preset customisations live for the session;
   // clicking the already-selected pen opens its color/width flyout
   const [penPresets, setPenPresets] = useState<PenPreset[]>(DEFAULT_PEN_PRESETS)
@@ -1351,11 +1097,8 @@ export function Ribbon({
     if (!keep.includes('color')) setColorOpen(false)
     if (!keep.includes('font')) setFontOpen(false)
     if (!keep.includes('size')) setSizeOpen(false)
-    if (!keep.includes('lineSpacing')) setLineSpacingOpen(false)
-    if (!keep.includes('para')) setParaOpen(false)
     if (!keep.includes('layoutPick')) setLayoutPickOpen(false)
     if (!keep.includes('slideSize')) setSlideSizeOpen(false)
-    if (!keep.includes('transparency')) setTransparencyOpen(false)
     if (!keep.includes('pictureBorder')) setPictureBorderOpen(false)
     if (!keep.includes('changeShape')) setChangeShapeOpen(false)
     if (!keep.includes('shapeStyle')) setShapeStyleOpen(false)
@@ -1364,17 +1107,23 @@ export function Ribbon({
     if (!keep.includes('layout')) setLayoutOpen(false)
     if (!keep.includes('translate')) setTranslateOpen(false)
     if (!keep.includes('arrange')) setArrangeOpen(false)
+    if (!keep.includes('case')) setCaseOpen(false)
+    if (!keep.includes('highlight')) setHighlightOpen(false)
+    if (!keep.includes('spacing')) setSpacingOpen(false)
+    if (!keep.includes('merge')) setMergeOpen(false)
     if (!keep.includes('insert')) setInsertDrop(null)
     if (!keep.includes('chart')) setChartDrop(null)
     if (!keep.includes('collapse')) setCollapseOpen(null)
     if (!keep.includes('pen')) setPenFlyout(null)
     if (!keep.includes('slideShow')) setSlideShowOpen(false)
+    setSearchOpen(false)
   }, [])
 
   // Any ribbon popup open? Drives outside-press dismissal AND suspends the
   // ribbon-tabs window drag region (drag regions swallow mousedown, so a
   // press there could never dismiss otherwise)
   const anyPanelOpen =
+    searchOpen ||
     tableOpen ||
     colorOpen ||
     translateOpen ||
@@ -1384,16 +1133,17 @@ export function Ribbon({
     layoutOpen ||
     chartDrop != null ||
     arrangeOpen ||
+    caseOpen ||
+    highlightOpen ||
+    spacingOpen ||
+    mergeOpen ||
     slideShowOpen ||
-    paraOpen ||
     pictureBorderOpen ||
     changeShapeOpen ||
     shapeStyleOpen ||
     shapeFillOpen ||
     layoutPickOpen ||
     slideSizeOpen ||
-    transparencyOpen ||
-    lineSpacingOpen ||
     collapseOpen != null
 
   // Clicking elsewhere collapses every popup (the font color palette uses
@@ -1401,20 +1151,39 @@ export function Ribbon({
   // commits). The shared installer covers outside mousedown, window blur and
   // the shell app:chrome-pressed relay; panels survive via stopPropagation.
   useDismissablePopover(anyPanelOpen, closePanels)
+  // Escape closes the popup and leaves the selection on the slide, and the text being edited, alone
+  // (the search does so itself: the key is pressed in its field, which gets it first)
+  useEscOverlay((anyPanelOpen && !searchOpen) || fileOpen, closePanels, true)
 
   // ── Responsive collapse (PowerPoint model): the collapsed set is a pure
-  // function of the current width, never of resize history — pick the fewest
-  // COLLAPSE_ORDER groups whose folding lets the full inline layout fit.
+  // function of the current width, never of resize history — a gallery shows
+  // fewer cards, then pick the fewest COLLAPSE_ORDER groups whose folding lets
+  // the full inline layout fit.
   // Expanded/collapsed widths are cached per group so the required width is
   // computable in every state (before the first fold the collapsed width is
   // an estimate, corrected by measurement as soon as the group first folds).
-  const collapse = useRibbonCollapse('ai-slides-ribbon-collapsed', {
-    collapse: t('ribbonCollapse'),
-    expand: t('ribbonExpand'),
-    // ⌥⌘K / Ctrl+Alt+K: the icon-only middle density (docs parity, see #362)
-    compact: t('ribbonCompact'),
-    expandFull: t('ribbonExpand'),
-  })
+  const collapse = useRibbonCollapse(
+    'ai-slides-ribbon-collapsed',
+    {
+      collapse: t('ribbonCollapse'),
+      expand: t('ribbonExpand'),
+      // ⌥⌘K / Ctrl+Alt+K: the icon-only middle density (docs parity, see #362)
+      compact: t('ribbonCompact'),
+      expandFull: t('ribbonExpand'),
+    },
+    { byDoubleClickOnly: true },
+  )
+  // what the tab's gallery has in use: the cards that fit are found anew when it changes
+  const galleryPick =
+    tab === 'transitions'
+      ? transitions.info.kind
+      : tab === 'animations'
+        ? animations.current
+        : tab === 'tableDesign'
+          ? table.target?.table.styleId
+          : tab === 'smartArtDesign'
+            ? `${smartArt.node?.smartArt.layout} ${smartArt.node?.smartArt.style}`
+            : null
   const bodyRef = useRef<HTMLDivElement | null>(null)
   const inlineWidthsRef = useRef(new Map<string, number>())
   const collapsedWidthsRef = useRef(new Map<string, number>())
@@ -1432,9 +1201,16 @@ export function Ribbon({
       if (!el.clientWidth) return
       const kids = Array.from(el.children) as HTMLElement[]
       if (!kids.length) return
-      const first = kids[0]!
-      const last = kids[kids.length - 1]!
-      let fullWidth = last.offsetLeft + last.offsetWidth - first.offsetLeft
+      const ends = [kids[0]!, kids[kids.length - 1]!]
+      const extent = () =>
+        Math.max(...ends.map((k) => k.offsetLeft + k.offsetWidth)) -
+        Math.min(...ends.map((k) => k.offsetLeft))
+      const { paddingLeft, paddingRight } = getComputedStyle(el)
+      const room = el.clientWidth - parseFloat(paddingLeft) - parseFloat(paddingRight)
+      // a gallery gives up cards before anything folds
+      const gallery = el.querySelector('[data-fit-gallery]')
+      if (gallery) fitGallery(gallery, () => extent() > room)
+      let fullWidth = extent()
       // refresh width caches and normalize the measured extent to "all expanded"
       const saving = (g: string) =>
         Math.max(
@@ -1461,47 +1237,48 @@ export function Ribbon({
         }
         return k
       }
-      const mustCollapse = fitCount(el.clientWidth)
+      const mustCollapse = fitCount(room)
       // integer offset* measurements make the normalized width jitter by a
       // couple of px — demand a little real slack before unfolding so a
       // borderline width can't oscillate
       const next =
         mustCollapse >= collapsedGroups.length
           ? mustCollapse
-          : Math.min(Math.max(fitCount(el.clientWidth - 8), mustCollapse), collapsedGroups.length)
+          : Math.min(Math.max(fitCount(room - 8), mustCollapse), collapsedGroups.length)
       if (next !== collapsedGroups.length) setCollapsedGroups(order.slice(0, next))
     }
     evaluate()
     const ro = new ResizeObserver(evaluate)
-    ro.observe(el)
     // group contents can change width without the body resizing (font loads,
-    // locale, contextual controls) — watch every group as well
-    el.querySelectorAll<HTMLElement>('.ribbon-group').forEach((g) => ro.observe(g))
-    return () => ro.disconnect()
-  }, [tab, collapsedGroups])
-
-  // Contextual tab auto-switch: pictures/tables/charts jump to their format
-  // tab; shapes only reveal Shape Format (PowerPoint parity, so Home stays put for
-  // text formatting). Leaving a tab that is no longer offered falls back to Home.
-  const prevContextTab = useRef<ContextTab | null>(null)
-  useEffect(() => {
-    const previousContextTab = prevContextTab.current
-    if (contextTab !== previousContextTab) {
-      if (autoContextTab) {
-        setTab(autoContextTab)
-      } else if (previousContextTab) {
-        setTab((cur) => (cur === previousContextTab ? 'home' : cur))
-      }
+    // locale, contextual controls) — watch every group as well, and those that
+    // come later (the AI tools wait for the settings) as they come
+    const watch = () => {
+      ro.observe(el)
+      el.querySelectorAll<HTMLElement>('.ribbon-group').forEach((g) => ro.observe(g))
     }
-    prevContextTab.current = contextTab
-  }, [contextTab, autoContextTab])
+    watch()
+    const added = new MutationObserver(watch)
+    added.observe(el, { childList: true })
+    return () => {
+      added.disconnect()
+      ro.disconnect()
+    }
+  }, [tab, collapsedGroups, galleryPick])
+
+  // A tab that is no longer offered makes way for Home
+  const prevContextTabs = useRef(contextTabs)
+  useEffect(() => {
+    const gone = prevContextTabs.current.filter((was) => !contextTabs.includes(was))
+    prevContextTabs.current = contextTabs
+    if (gone.length) setTab((cur) => (gone.includes(cur as ContextTab) ? 'home' : cur))
+  }, [contextTabs])
 
   const handledTabRequest = useRef(0)
   useEffect(() => {
     if (!tabRequest || tabRequest.seq === handledTabRequest.current) return
     handledTabRequest.current = tabRequest.seq
-    if (tabRequest.tab === contextTab) setTab(tabRequest.tab)
-  }, [tabRequest, contextTab])
+    if (contextTabs.includes(tabRequest.tab)) setTab(tabRequest.tab)
+  }, [tabRequest, contextTabs])
 
   /** Insert tab dropdown big button (click toggles, content stopPropagation) */
   const dropBig = (
@@ -1536,55 +1313,32 @@ export function Ribbon({
       )}
     </div>
   )
-  // Apply a typed font size: any positive value, 0.5pt steps, clamped to 1-999.
-  // While text-editing, restore the selection saved when the input took focus so the size applies
-  // to the selection instead of element-level
+  // Apply a typed font size, as PowerPoint takes one: 1 to 4000 points, to the hundredth; anything
+  // else changes nothing. While text is edited, it goes to the selection saved when the input took
+  // the focus (returnToText)
   const commitSizeDraft = () => {
-    const v = parseFloat((sizeDraft ?? '').replace(',', '.'))
-    if (!Number.isFinite(v) || v <= 0) return
-    const pt = Math.min(999, Math.max(1, Math.round(v * 2) / 2))
-    if (editing) restoreEditSelection()
-    onFontSize(pt)
+    const pt = Number((sizeDraft ?? '').normalize('NFKC').replace(',', '.') || NaN)
+    if (pt >= FONT_SIZE_PT_MIN && pt <= FONT_SIZE_PT_MAX) onFontSize(Math.round(pt * 100) / 100)
   }
 
-  // Apply a free-typed font name, same selection dance as commitSizeDraft
+  // Apply a free-typed font name, to the same as commitSizeDraft
   const commitFontDraft = (name?: string) => {
     const v = (name ?? fontDraft ?? '').trim()
     if (!v) return
-    if (editing) restoreEditSelection()
     onFontFamily(v)
   }
 
   // Custom font color via the native picker: debounced (the picker fires onChange
-  // continuously while dragging). The picker steals focus, so while editing the
-  // saved selection is restored before each apply
+  // continuously while dragging)
   const customColorTimer = useRef<number | null>(null)
   const onCustomTextColor = (value: string) => {
     const hex = value.toUpperCase()
     setLastColor(hex)
     if (customColorTimer.current) window.clearTimeout(customColorTimer.current)
     customColorTimer.current = window.setTimeout(() => {
-      if (editing) {
-        restoreEditSelection()
-        onTextColor(hex)
-      } else onElementTextColor(hex)
+      if (editing) onTextColor(hex)
+      else onElementTextColor(hex)
     }, 200)
-  }
-
-  // Hover preview for animation effects: fire after a short dwell so
-  // sweeping across the gallery doesn't spam previews; leaving cancels/stops.
-  const animHoverTimer = useRef<number | null>(null)
-  const animHoverStart = (effect: AnimEffectKind, motionPath?: string) => {
-    if (animHoverTimer.current) window.clearTimeout(animHoverTimer.current)
-    animHoverTimer.current = window.setTimeout(() => {
-      animHoverTimer.current = null
-      onAnimHoverPreview(effect, motionPath)
-    }, 350)
-  }
-  const animHoverStop = () => {
-    if (animHoverTimer.current) window.clearTimeout(animHoverTimer.current)
-    animHoverTimer.current = null
-    onAnimHoverEnd()
   }
 
   // Custom bullet color via the native picker: same debounce as font color
@@ -1626,9 +1380,17 @@ export function Ribbon({
   }
 
   const tabCtx: RibbonTabCtx = {
+    contextElementType,
+    aiOn,
     aiOpen,
     brushMode,
     canDistribute,
+    canMatchSize,
+    onChangeCase,
+    onHighlight,
+    onLetterSpacing,
+    selectionPaneOpen,
+    onToggleSelectionPane,
     canPaste,
     closePanels,
     curBulletChar,
@@ -1670,22 +1432,23 @@ export function Ribbon({
     onInsertIcon,
     onInsertImage,
     onInsertMedia,
+    onRecordAudio,
     onInsertModel3d,
     onInsertSmartArt,
+    smartArt,
     onInsertTable,
     onInsertWordArt,
     onOpenZoom,
     hasSections,
     onNewComment,
-    onOpenEquation,
     onOpenHeaderFooter,
     onOpenLink,
+    onOpenAction,
     onParagraphFormat,
     onPaste,
     onResetLayout,
     onSetLayout,
-    onSlideShow,
-    onStrike,
+    onSlideShow: show.onSlideShow,
     onTextColor,
     onTextToggle,
     onToggleAi,
@@ -1693,8 +1456,13 @@ export function Ribbon({
     onToggleScreenRecord,
     recording,
     slideCount,
+    table,
+    text,
     zoom,
     arrangeOpen,
+    caseOpen,
+    highlightOpen,
+    spacingOpen,
     collapseOpen,
     collapsedGroups,
     colorOpen,
@@ -1706,15 +1474,17 @@ export function Ribbon({
     fmtBtn,
     fontOpen,
     iconColor,
+    insertDrop,
     lastBulletColor,
     lastColor,
     layoutOpen,
     layoutPickOpen,
-    lineSpacingOpen,
     onCustomBulletColor,
     onCustomTextColor,
-    paraOpen,
     setArrangeOpen,
+    setCaseOpen,
+    setHighlightOpen,
+    setSpacingOpen,
     setCollapseOpen,
     setColorOpen,
     setFontOpen,
@@ -1723,8 +1493,6 @@ export function Ribbon({
     setLastColor,
     setLayoutOpen,
     setLayoutPickOpen,
-    setLineSpacingOpen,
-    setParaOpen,
     setSizeDraft,
     setSizeOpen,
     setSlideShowFromStart,
@@ -1740,6 +1508,22 @@ export function Ribbon({
     tableDialogOpen,
     tableHover,
     tableOpen,
+  }
+
+  /** From the search: goes to the tab of the command and presses its button there */
+  const runCommand = async (command: Command) => {
+    const inFile = command.tab === 'file'
+    if (inFile) setFileOpen(true)
+    else {
+      collapse.onTabPress(tab === command.tab)
+      setTab(command.tab)
+    }
+    const root = () =>
+      inFile
+        ? (collapse.rootRef.current?.querySelector<HTMLElement>('.file-menu') ?? null)
+        : bodyRef.current
+    const done = await pressCommand(command, root, lang)
+    if (done !== 'done') onStatus(t('ribbonSearchOff', { name: shortName(lang, command.name) }))
   }
 
   return (
@@ -1803,6 +1587,15 @@ export function Ribbon({
                   disabled={!hasDoc}
                   onClick={() => {
                     setFileOpen(false)
+                    onExportVideo()
+                  }}
+                >
+                  {t('ribbonFileExportVideo')}
+                </button>
+                <button
+                  disabled={!hasDoc}
+                  onClick={() => {
+                    setFileOpen(false)
                     onPrint()
                   }}
                 >
@@ -1816,6 +1609,15 @@ export function Ribbon({
                   }}
                 >
                   {t('ribbonFileExportImages')}
+                </button>
+                <button
+                  disabled={!hasDoc}
+                  onClick={() => {
+                    setFileOpen(false)
+                    onExportImagesJpg()
+                  }}
+                >
+                  {t('ribbonFileExportImagesJpg')}
                 </button>
               </div>
             )}
@@ -1862,6 +1664,18 @@ export function Ribbon({
         >
           <IconRedo size={16} />
         </button>
+        {onQuickPrint && (
+          <QuickPrintButton
+            lang={lang}
+            disabled={!hasDoc}
+            listPrinters={listPrinters}
+            prefStore={quickPrintPrefStore}
+            getPageCount={getPrintPageCount}
+            onOpenDialog={onPrint}
+            onQuickPrint={onQuickPrint}
+            onNoPrinter={onQuickPrintNotice}
+          />
+        )}
         <label
           className={`autosave-toggle ${autoSave ? 'on' : ''}`}
           data-tip={t('ribbonAutoSaveTip')}
@@ -1880,6 +1694,8 @@ export function Ribbon({
             key={tb}
             className={`ribbon-tab ${collapse.tabClass(tab === tb)}`}
             data-tip={collapse.tabTip(tab === tb)}
+            // the text being typed keeps the caret, for the tools of the other tab
+            onMouseDown={(e) => e.preventDefault()}
             onClick={() => {
               collapse.onTabPress(tab === tb)
               setTab(tb)
@@ -1889,10 +1705,11 @@ export function Ribbon({
             {t(TAB_LABEL[tb])}
           </button>
         ))}
-        {contextTab && (
+        {contextTabs.map((contextTab) => (
           <button
             key={contextTab}
             className={`ribbon-tab ribbon-tab-context ${collapse.tabClass(tab === contextTab)}`}
+            onMouseDown={(e) => e.preventDefault()}
             onClick={() => {
               collapse.onTabPress(tab === contextTab)
               setTab(contextTab)
@@ -1901,8 +1718,19 @@ export function Ribbon({
           >
             {t(TAB_LABEL[contextTab])}
           </button>
-        )}
+        ))}
         <span className="ribbon-tabs-spacer" />
+        <CommandSearch
+          open={searchOpen}
+          setOpen={(open) => {
+            if (open) closePanels()
+            setSearchOpen(open)
+          }}
+          tabs={hasDoc ? [...TABS, ...contextTabs] : ['file']}
+          aiOn={aiOn}
+          onRun={(command) => void runCommand(command)}
+          onAskAi={onAskAi}
+        />
       </div>
 
       <div className="ribbon-body" data-ribbon-body="" ref={bodyRef}>
@@ -1994,19 +1822,33 @@ export function Ribbon({
                     </span>
                     <span>{t('ribbonGroupSelect')}</span>
                   </button>
-                  <button
-                    className={`rb-big ${inkTool === 'eraser' ? 'active' : ''}`}
-                    disabled={!hasDoc}
-                    data-tip={t('ribbonEraserTip')}
-                    onClick={() => {
+                  <EraserButton
+                    rb={tabCtx}
+                    hasDoc={hasDoc}
+                    on={inkTool === 'eraser'}
+                    kind={inkEraser}
+                    onToggle={() => {
                       setPenFlyout(null)
                       onInkTool('eraser')
                     }}
+                    onKind={(kind) => {
+                      setPenFlyout(null)
+                      onInkEraser(kind)
+                    }}
+                  />
+                  <button
+                    className={`rb-big ${inkTool === 'lasso' ? 'active' : ''}`}
+                    disabled={!hasDoc}
+                    data-tip={t('ribbonLassoSelectTip')}
+                    onClick={() => {
+                      setPenFlyout(null)
+                      onInkTool('lasso')
+                    }}
                   >
                     <span className="rb-big-icon">
-                      <IconEraser size={BIG} />
+                      <IconLasso size={BIG} />
                     </span>
-                    <span>{t('ribbonEraser')}</span>
+                    <span>{t('ribbonLassoSelect')}</span>
                   </button>
                 </Group>
                 <div className="ribbon-sep" />
@@ -2105,6 +1947,15 @@ export function Ribbon({
                   </button>
                 ))}
               </div>
+              <RibbonThemeColors
+                rb={tabCtx}
+                colors={themeColors}
+                nameOf={(name) => {
+                  const preset = THEME_PRESETS.find((tp) => tp.name === name)
+                  if (preset) return themeDisplayName(preset, t)
+                  return name === 'Grayscale' ? t('ribbonPicGrayscale') : name
+                }}
+              />
             </Group>
             <div className="ribbon-sep" />
             <Group label={t('ribbonGroupBackground')}>
@@ -2218,408 +2069,115 @@ export function Ribbon({
             </Group>
           </>
         ) : tab === 'transitions' ? (
-          <>
-            <Group label={t('ribbonGroupTransitionToThis')}>
-              {TRANSITIONS.map((tr) => (
-                <button
-                  key={tr.kind}
-                  className={`rb-big ${transition === tr.kind ? 'active' : ''}`}
-                  disabled={!hasDoc}
-                  onClick={() => onTransition(tr.kind, false)}
-                  data-tip={
-                    tr.kind === 'none'
-                      ? t('ribbonTransNoneTip')
-                      : t('ribbonTransApplyTip', { name: t(tr.label) })
-                  }
-                >
-                  <span className="rb-big-icon rb-trans-glyph">{tr.icon}</span>
-                  <span>{t(tr.label)}</span>
-                </button>
-              ))}
-            </Group>
-            <div className="ribbon-sep" />
-            <Group label={t('ribbonGroupTiming')}>
-              <button
-                className="rb-big"
-                disabled={!hasDoc}
-                onClick={() => onTransition(transition, true)}
-                data-tip={t('ribbonTransApplyAllTip')}
-              >
-                <span className="rb-big-icon">
-                  <IconApplyAll size={BIG} />
-                </span>
-                <span>{t('ribbonApplyToAll')}</span>
-              </button>
-            </Group>
-          </>
+          <RibbonTransitionsTab rb={tabCtx} tab={transitions} />
         ) : tab === 'animations' ? (
-          <>
-            <Group label={t('ribbonPreview')}>
-              <button
-                className="rb-big"
-                disabled={!hasDoc || animCount === 0}
-                onClick={onAnimPreview}
-                data-tip={t('ribbonAnimPreviewTip')}
-              >
-                <span className="rb-big-icon">
-                  <IconPlayCurrent size={BIG} />
-                </span>
-                <span>{t('ribbonPreview')}</span>
-              </button>
-            </Group>
-            <div className="ribbon-sep" />
-            <Group
-              label={t('ribbonGroupAnimation')}
-              groupId="animation"
-              collapse={{
-                collapsed: collapsedGroups.includes('animation'),
-                open: collapseOpen === 'animation',
-                onToggle: () => {
-                  closePanels(['collapse'])
-                  setCollapseOpen((v) => (v === 'animation' ? null : 'animation'))
-                },
-                icon: (
-                  <span className="rb-anim-glyph rb-anim-entr">
-                    <IconAnimStar size={20} />
-                  </span>
-                ),
-              }}
-            >
-              <button
-                className="rb-big"
-                disabled={!hasDoc || !hasSelection}
-                onClick={() => onApplyAnimation('none')}
-                data-tip={t('ribbonAnimNoneTip')}
-              >
-                <span className="rb-big-icon rb-anim-glyph">
-                  <IconAnimNone size={BIG} />
-                </span>
-                <span>{t('ribbonNone')}</span>
-              </button>
-              {ANIM_EFFECTS.map((a) => (
-                <button
-                  key={a.kind}
-                  className={`rb-big ${selectedAnimEffect === a.kind ? 'active' : ''}`}
-                  disabled={!hasDoc || !hasSelection || (a.cls === 'media' && !selectionIsMedia)}
-                  onClick={() => onApplyAnimation(a.kind)}
-                  onMouseEnter={() => {
-                    if (hasDoc && hasSelection && a.cls !== 'media') animHoverStart(a.kind)
-                  }}
-                  onMouseLeave={animHoverStop}
-                  data-tip={t('ribbonAnimApplyTip', {
-                    cls: t(ANIM_CLS_TITLE[a.cls]),
-                    name: t(a.label),
-                  })}
-                >
-                  <span className={`rb-big-icon rb-anim-glyph rb-anim-${a.cls}`}>
-                    <AnimEffectIcon kind={a.kind} size={BIG} />
-                  </span>
-                  <span>{t(a.label)}</span>
-                </button>
-              ))}
-            </Group>
-            <div className="ribbon-sep" />
-            <Group
-              label={t('ribbonGroupMotionPaths')}
-              groupId="motionPaths"
-              collapse={{
-                collapsed: collapsedGroups.includes('motionPaths'),
-                open: collapseOpen === 'motionPaths',
-                onToggle: () => {
-                  closePanels(['collapse'])
-                  setCollapseOpen((v) => (v === 'motionPaths' ? null : 'motionPaths'))
-                },
-                icon: (
-                  <span className="rb-anim-glyph rb-anim-path">
-                    <IconPathDiagonal size={20} />
-                  </span>
-                ),
-              }}
-            >
-              {MOTION_PATHS.map((mp) => (
-                <button
-                  key={mp.label}
-                  className="rb-big"
-                  disabled={!hasDoc || !hasSelection}
-                  onClick={() => onApplyMotionPath(mp.path)}
-                  onMouseEnter={() => {
-                    if (hasDoc && hasSelection) animHoverStart('motionPath', mp.path)
-                  }}
-                  onMouseLeave={animHoverStop}
-                  data-tip={t('ribbonMotionPathTip', { name: t(mp.label) })}
-                >
-                  <span className="rb-big-icon rb-anim-glyph rb-anim-path">{mp.icon}</span>
-                  <span>{t(mp.label)}</span>
-                </button>
-              ))}
-            </Group>
-            <div className="ribbon-sep" />
-            <Group label={t('ribbonGroupAdvancedAnim')}>
-              {dropBig(
-                'addanim',
-                <IconSparkle size={BIG} />,
-                t('ribbonAddAnimation'),
-                t('ribbonAddAnimationTip'),
-                <div className="rb-menu rb-anim-menu">
-                  {(
-                    [
-                      'entr',
-                      'emph',
-                      'exit',
-                      ...(selectionIsMedia ? (['media'] as const) : []),
-                    ] as const
-                  ).map((cls) => (
-                    <React.Fragment key={cls}>
-                      <div className="rb-drop-title">{t(ANIM_CLS_TITLE[cls])}</div>
-                      {ANIM_EFFECTS.filter((a) => a.cls === cls).map((a) => (
-                        <button
-                          key={a.kind}
-                          onClick={() => {
-                            onAddAnimation(a.kind)
-                            setInsertDrop(null)
-                          }}
-                          onMouseEnter={() => {
-                            if (hasDoc && hasSelection && cls !== 'media') animHoverStart(a.kind)
-                          }}
-                          onMouseLeave={animHoverStop}
-                        >
-                          <span className={`rb-anim-glyph rb-anim-${a.cls}`}>
-                            <AnimEffectIcon kind={a.kind} size={15} />
-                          </span>{' '}
-                          {t(a.label)}
-                        </button>
-                      ))}
-                    </React.Fragment>
-                  ))}
-                </div>,
-                !hasDoc || !hasSelection,
-              )}
-              <button
-                className={`rb-big ${animPaneOpen ? 'active' : ''}`}
-                disabled={!hasDoc}
-                onClick={onToggleAnimPane}
-                data-tip={t('ribbonAnimPaneTip')}
-              >
-                <span className="rb-big-icon">
-                  <IconNavPane size={BIG} />
-                </span>
-                <span>{t('ribbonAnimPane')}</span>
-              </button>
-              <button
-                className={`rb-big ${animByParagraph ? 'active' : ''}`}
-                disabled={!hasDoc}
-                onClick={onToggleAnimByParagraph}
-                data-tip={t('ribbonAnimByParaTip')}
-              >
-                <span className="rb-big-icon">
-                  <IconBullets size={BIG} />
-                </span>
-                <span>{t('ribbonAnimByPara')}</span>
-              </button>
-            </Group>
-            <div className="ribbon-sep" />
-            <Group label={t('ribbonGroupTiming')}>
-              <div className="rb-anim-timing">
-                <label>
-                  {t('ribbonAnimStart')}
-                  <Dropdown
-                    disabled={!timingAnim}
-                    value={timingAnim?.trigger ?? 'onClick'}
-                    tip={t('ribbonAnimTriggerTip')}
-                    options={(
-                      [
-                        ['onClick', t('ribbonAnimOnClick')],
-                        ['withPrev', t('ribbonAnimWithPrev')],
-                        ['afterPrev', t('ribbonAnimAfterPrev')],
-                      ] as const
-                    ).map(([k, label]) => ({ value: k, label }))}
-                    onPick={(trigger) => onAnimTiming({ trigger })}
-                  />
-                </label>
-                <label>
-                  {t('ribbonAnimDuration')}
-                  <input
-                    key={`dur-${timingAnim?.sourceId ?? ''}-${timingAnim?.durationMs ?? ''}`}
-                    type="number"
-                    min={0}
-                    step={0.1}
-                    disabled={!timingAnim}
-                    defaultValue={timingAnim ? (timingAnim.durationMs / 1000).toFixed(2) : ''}
-                    onBlur={(e) => {
-                      const v = parseFloat(e.target.value)
-                      if (
-                        timingAnim &&
-                        Number.isFinite(v) &&
-                        Math.round(v * 1000) !== timingAnim.durationMs
-                      )
-                        onAnimTiming({ durationMs: Math.max(0, Math.round(v * 1000)) })
-                    }}
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter') (e.target as HTMLInputElement).blur()
-                    }}
-                    title={t('ribbonAnimDurationTip')}
-                  />
-                  {t('ribbonSecondsUnit')}
-                </label>
-                <label>
-                  {t('ribbonAnimDelay')}
-                  <input
-                    key={`delay-${timingAnim?.sourceId ?? ''}-${timingAnim?.delayMs ?? ''}`}
-                    type="number"
-                    min={0}
-                    step={0.1}
-                    disabled={!timingAnim}
-                    defaultValue={timingAnim ? (timingAnim.delayMs / 1000).toFixed(2) : ''}
-                    onBlur={(e) => {
-                      const v = parseFloat(e.target.value)
-                      if (
-                        timingAnim &&
-                        Number.isFinite(v) &&
-                        Math.round(v * 1000) !== timingAnim.delayMs
-                      )
-                        onAnimTiming({ delayMs: Math.max(0, Math.round(v * 1000)) })
-                    }}
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter') (e.target as HTMLInputElement).blur()
-                    }}
-                    title={t('ribbonAnimDelayTip')}
-                  />
-                  {t('ribbonSecondsUnit')}
-                </label>
-              </div>
-            </Group>
-          </>
+          <RibbonAnimationsTab rb={tabCtx} tab={animations} />
         ) : tab === 'slideShow' ? (
-          <>
-            <Group label={t('ribbonGroupStartShow')}>
-              <button
-                className="rb-big"
-                disabled={!hasDoc}
-                onClick={() => onSlideShow(true)}
-                data-tip={t('ribbonFromBeginningTip')}
-              >
-                <span className="rb-big-icon">
-                  <IconPlayFromStart size={BIG} />
-                </span>
-                <span>{t('ribbonFromBeginning')}</span>
-              </button>
-              <button
-                className="rb-big"
-                disabled={!hasDoc}
-                onClick={() => onSlideShow(false)}
-                data-tip={t('ribbonFromCurrentTip')}
-              >
-                <span className="rb-big-icon">
-                  <IconPlayCurrent size={BIG} />
-                </span>
-                <span>{t('ribbonFromCurrent')}</span>
-              </button>
-              <button
-                className="rb-big"
-                disabled={!hasDoc}
-                onClick={() => onPresenterView(true)}
-                data-tip={t('ribbonPresenterViewTip')}
-              >
-                <span className="rb-big-icon">
-                  <IconPresenterView size={BIG} />
-                </span>
-                <span>{t('ribbonPresenterView')}</span>
-              </button>
-              <button
-                className="rb-big"
-                disabled={!hasDoc}
-                onClick={onCustomShow}
-                data-tip={t('ribbonCustomShowTip')}
-              >
-                <span className="rb-big-icon">
-                  <IconCustomShow size={BIG} />
-                </span>
-                <span>{t('ribbonCustomShow')}</span>
-              </button>
-            </Group>
-            <div className="ribbon-sep" />
-            <Group label={t('ribbonGroupSetUp')}>
-              <DisabledBig icon={<IconSetupShow size={BIG} />} label={t('ribbonSetUpShow')} />
-              <button
-                className={`rb-big ${currentHidden ? 'active' : ''}`}
-                disabled={!hasDoc}
-                onClick={onToggleHidden}
-                data-tip={currentHidden ? t('ribbonUnhideSlideTip') : t('ribbonHideSlideTip')}
-              >
-                <span className="rb-big-icon">
-                  <IconHideSlide size={BIG} />
-                </span>
-                <span>{t('ribbonHideSlide')}</span>
-              </button>
-              <button
-                className="rb-big"
-                disabled={!hasDoc}
-                onClick={onRehearse}
-                data-tip={t('ribbonRehearseTip')}
-              >
-                <span className="rb-big-icon">
-                  <IconRehearse size={BIG} />
-                </span>
-                <span>{t('ribbonRehearse')}</span>
-              </button>
-              <DisabledBig icon={<IconRecord size={BIG} />} label={t('ribbonRecord')} />
-            </Group>
-          </>
+          <RibbonShowTab rb={tabCtx} tab={show} />
         ) : tab === 'review' ? (
           <>
-            <Group label={t('ribbonGroupProofing')}>
+            <Group label={documentPasswordText(lang).title}>
+              <button className="rb-big" disabled={!hasDoc} onClick={onOpenPassword}>
+                <span className="rb-big-icon">
+                  <IconLock size={BIG} />
+                </span>
+                <span>{documentPasswordText(lang).title}</span>
+              </button>
+            </Group>
+            <div className="ribbon-sep" />
+            <Group label={t('appLangTitle')}>
               <button
                 className="rb-big"
                 disabled={!hasDoc}
-                data-tip={`${t('ribbonSpellCheckTip')} — ${t('ribbonAiCreditNote')}`}
-                onClick={() => {
-                  if (confirmAiRewrite()) onAiPreset(t('ribbonSpellCheckPrompt'))
-                }}
+                data-tip={t('appLangNote')}
+                onClick={onOpenLanguage}
               >
                 <span className="rb-big-icon">
-                  <span className="ai-feature-icon" aria-hidden="true">
-                    <img src={iconSpelling} width={22} height={22} alt="" />
-                  </span>
+                  <IconLanguage size={BIG} />
                 </span>
-                <span>{t('ribbonSpellCheck')}</span>
+                <span>{t('appLangTitle')}</span>
               </button>
-              <div className="rb-drop-wrap">
-                <button
-                  className={`rb-big ${translateOpen ? 'active' : ''}`}
-                  disabled={!hasDoc}
-                  data-tip={`${t('ribbonTranslateTip')} — ${t('ribbonAiCreditNote')}`}
-                  onMouseDown={(e) => {
-                    e.stopPropagation()
-                    closeSiblingPanels(e, closePanels, 'translate')
-                  }}
-                  onClick={() => setTranslateOpen((v) => !v)}
-                >
-                  <span className="rb-big-icon">
-                    <span className="ai-feature-icon" aria-hidden="true">
-                      <img src={iconTranslate} width={22} height={22} alt="" />
+              <button className="rb-big" onClick={text.openAutoCorrect}>
+                <span className="rb-big-icon">
+                  <IconAutoCorrect size={BIG} />
+                </span>
+                <span>{t('appAcTabAutoCorrect')}</span>
+              </button>
+            </Group>
+            <div className="ribbon-sep" />
+            {/* both proofing tools are AI runs: gone while AI is turned off */}
+            {aiOn && (
+              <>
+                <Group label={t('ribbonGroupProofing')}>
+                  <button
+                    className="rb-big"
+                    disabled={!hasDoc}
+                    data-tip={`${t('ribbonSpellCheckTip')} — ${t('ribbonAiCreditNote')}`}
+                    onClick={() => {
+                      if (confirmAiRewrite()) onAiPreset(t('ribbonSpellCheckPrompt'))
+                    }}
+                  >
+                    <span className="rb-big-icon">
+                      <span className="ai-feature-icon" aria-hidden="true">
+                        <img src={iconSpelling} width={22} height={22} alt="" />
+                      </span>
                     </span>
-                    <RbCaret />
-                  </span>
-                  <span>{t('ribbonTranslate')}</span>
-                </button>
-                {translateOpen && (
-                  <div className="rb-drop rb-menu" onMouseDown={(e) => e.stopPropagation()}>
-                    {TRANSLATE_TARGETS.map((lang) => (
-                      <button
-                        key={lang}
-                        onClick={() => {
-                          setTranslateOpen(false)
-                          if (confirmAiRewrite()) {
-                            onAiPreset(t('ribbonTranslatePrompt', { lang: t(lang) }))
-                          }
-                        }}
-                      >
-                        {t(lang)}
-                      </button>
-                    ))}
+                    <span>{t('ribbonSpellCheck')}</span>
+                  </button>
+                  <div className="rb-drop-wrap">
+                    <button
+                      className={`rb-big ${translateOpen ? 'active' : ''}`}
+                      disabled={!hasDoc}
+                      data-tip={`${t('ribbonTranslateTip')} — ${t('ribbonAiCreditNote')}`}
+                      onMouseDown={(e) => {
+                        e.stopPropagation()
+                        closeSiblingPanels(e, closePanels, 'translate')
+                      }}
+                      onClick={() => setTranslateOpen((v) => !v)}
+                    >
+                      <span className="rb-big-icon">
+                        <span className="ai-feature-icon" aria-hidden="true">
+                          <img src={iconTranslate} width={22} height={22} alt="" />
+                        </span>
+                        <RbCaret />
+                      </span>
+                      <span>{t('ribbonTranslate')}</span>
+                    </button>
+                    {translateOpen && (
+                      <div className="rb-drop rb-menu" onMouseDown={(e) => e.stopPropagation()}>
+                        {TRANSLATE_TARGETS.map((lang) => (
+                          <button
+                            key={lang}
+                            onClick={() => {
+                              setTranslateOpen(false)
+                              if (confirmAiRewrite()) {
+                                onAiPreset(t('ribbonTranslatePrompt', { lang: t(lang) }))
+                              }
+                            }}
+                          >
+                            {t(lang)}
+                          </button>
+                        ))}
+                      </div>
+                    )}
                   </div>
-                )}
-              </div>
+                </Group>
+                <div className="ribbon-sep" />
+              </>
+            )}
+            <Group label={t('ribbonGroupAccessibility')}>
+              <button
+                className={`rb-big ${accessibilityOpen ? 'active' : ''}`}
+                disabled={!hasDoc}
+                aria-pressed={accessibilityOpen}
+                onClick={onToggleAccessibility}
+                data-tip={t('ribbonAccessibilityTip')}
+              >
+                <span className="rb-big-icon">
+                  <IconAccessibility size={BIG} />
+                </span>
+                <span>{t('paneA11yPane')}</span>
+              </button>
             </Group>
             <div className="ribbon-sep" />
             <Group label={t('ribbonGroupComments')}>
@@ -2649,255 +2207,46 @@ export function Ribbon({
                 </span>
               </button>
             </Group>
+            <div className="ribbon-sep" />
+            <Group label={t('paneCmpPane')}>
+              <button
+                className={`rb-big ${compareOpen ? 'active' : ''}`}
+                disabled={!hasDoc}
+                aria-pressed={compareOpen}
+                onClick={onToggleCompare}
+                data-tip={t('ribbonCompareTip')}
+              >
+                <span className="rb-big-icon">
+                  <IconCompare size={BIG} />
+                </span>
+                <span>{t('paneCmpPane')}</span>
+              </button>
+            </Group>
           </>
         ) : tab === 'view' ? (
-          <>
-            <Group label={t('ribbonGroupPresentationViews')}>
-              {(
-                [
-                  [
-                    'normal',
-                    <IconPrintLayout key="n" size={BIG} />,
-                    t('ribbonViewNormal'),
-                    t('ribbonViewNormalTip'),
-                  ],
-                  [
-                    'outline',
-                    <IconOutlineView key="o" size={BIG} />,
-                    t('ribbonViewOutline'),
-                    t('ribbonViewOutlineTip'),
-                  ],
-                  [
-                    'sorter',
-                    <IconArrangeAll key="s" size={BIG} />,
-                    t('ribbonViewSorter'),
-                    t('ribbonViewSorterTip'),
-                  ],
-                  [
-                    'reading',
-                    <IconReadMode key="r" size={BIG} />,
-                    t('ribbonViewReading'),
-                    t('ribbonViewReadingTip'),
-                  ],
-                ] as const
-              ).map(([mode, icon, label, title]) => (
-                <button
-                  key={mode}
-                  className={`rb-big ${viewMode === mode ? 'active' : ''}`}
-                  disabled={!hasDoc}
-                  onClick={() => onViewMode(mode)}
-                  data-tip={title}
-                >
-                  <span className="rb-big-icon">{icon}</span>
-                  <span>{label}</span>
-                </button>
-              ))}
-              <button
-                className="rb-big"
-                disabled={!hasDoc}
-                onClick={onSlideMaster}
-                data-tip={t('ribbonViewMasterTip')}
-              >
-                <span className="rb-big-icon">
-                  <IconSlideMaster size={BIG} />
-                </span>
-                <span>{t('ribbonViewMaster')}</span>
-              </button>
-            </Group>
-            <div className="ribbon-sep" />
-            <Group label={t('ribbonGroupShow')}>
-              <div className="rb-check-grid">
-                <RbCheck
-                  label={t('ribbonRuler')}
-                  on={showRuler}
-                  disabled={!hasDoc}
-                  title={t('ribbonRulerTip')}
-                  onClick={onToggleRuler}
-                />
-                <RbCheck
-                  label={t('ribbonGridlines')}
-                  on={showGrid}
-                  disabled={!hasDoc}
-                  title={t('ribbonGridlinesTip')}
-                  onClick={onToggleGrid}
-                />
-                <RbCheck
-                  label={t('ribbonGuides')}
-                  on={showGuides}
-                  disabled={!hasDoc}
-                  title={t('ribbonGuidesTip')}
-                  onClick={onToggleGuides}
-                />
-                <RbCheck
-                  label={t('ribbonNotes')}
-                  on={showNotes}
-                  disabled={!hasDoc}
-                  title={t('ribbonNotesTip')}
-                  onClick={onToggleNotes}
-                />
-                <RbCheck
-                  label={t('ribbonThumbnailPane')}
-                  on={showThumbs}
-                  title={t('ribbonThumbnailPaneTip')}
-                  onClick={onToggleThumbs}
-                />
-              </div>
-            </Group>
-            <div className="ribbon-sep" />
-            <Group label={t('ribbonGroupZoom')}>
-              <div className="rb-col">
-                <button className="rb-small" disabled={!hasDoc} onClick={() => onZoom(nextPreset)}>
-                  <IconZoomIn size={18} />
-                  <span>{t('ribbonZoomIn')}</span>
-                </button>
-                <button className="rb-small" disabled={!hasDoc} onClick={() => onZoom(prevPreset)}>
-                  <IconZoomOut size={18} />
-                  <span>{t('ribbonZoomOut')}</span>
-                </button>
-                <button className="rb-small" disabled={!hasDoc} onClick={() => onZoom(1)}>
-                  <IconZoom100 size={18} />
-                  <span>100%</span>
-                </button>
-              </div>
-              <button
-                className="rb-big"
-                disabled={!hasDoc}
-                onClick={onZoomFit}
-                data-tip={t('ribbonFitWindowTip')}
-              >
-                <span className="rb-big-icon">
-                  <IconFitWindow size={BIG} />
-                </span>
-                <span>{t('ribbonFitWindow')}</span>
-              </button>
-            </Group>
-          </>
+          <RibbonViewTab
+            rb={tabCtx}
+            tab={{
+              view,
+              viewMode,
+              onViewMode,
+              onMaster,
+              onZoom,
+              onZoomFit,
+              showRuler,
+              onToggleRuler,
+              showNotes,
+              onToggleNotes,
+              showThumbs,
+              onToggleThumbs,
+            }}
+          />
         ) : tab === 'tableDesign' ? (
-          <>
-            <Group label={t('ribbonGroupTableStyles')}>
-              {TABLE_STYLE_PRESETS_UI.map((p) => (
-                <button
-                  key={p.key}
-                  className="rb-table-style-card"
-                  data-tip={t(p.label)}
-                  disabled={!onEditTableStyle}
-                  onClick={() => onEditTableStyle?.({ styleName: p.key })}
-                >
-                  <span className="rb-table-style-preview">
-                    <TableMiniPreview {...p.preview} />
-                  </span>
-                  <span className="rb-table-style-label">{t(p.label)}</span>
-                </button>
-              ))}
-            </Group>
-            <div className="ribbon-sep" />
-            <Group label={t('ribbonGroupTableOptions')}>
-              <TableToggleBtn
-                label={t('ribbonHeaderRow')}
-                on={tableStyleFlags?.firstRow ?? false}
-                disabled={!onEditTableStyle}
-                onClick={() => onEditTableStyle?.({ firstRow: true })}
-                offClick={() => onEditTableStyle?.({ firstRow: false })}
-              />
-              <TableToggleBtn
-                label={t('ribbonBandedRows')}
-                on={tableStyleFlags?.bandRow ?? false}
-                disabled={!onEditTableStyle}
-                onClick={() => onEditTableStyle?.({ bandRow: true })}
-                offClick={() => onEditTableStyle?.({ bandRow: false })}
-              />
-              <TableToggleBtn
-                label={t('ribbonTableRtl')}
-                on={tableStyleFlags?.rtl ?? false}
-                disabled={!onEditTableStyle}
-                onClick={() => onEditTableStyle?.({ rtl: true })}
-                offClick={() => onEditTableStyle?.({ rtl: false })}
-              />
-            </Group>
-            <div className="ribbon-sep" />
-            <Group label={tableActiveCell ? t('ribbonGroupShadingCell') : t('ribbonGroupShading')}>
-              <div className="rb-table-shading">
-                {TABLE_SHADING_COLORS.map((c) => (
-                  <button
-                    key={c}
-                    className="rb-color-swatch"
-                    style={{ background: c }}
-                    data-tip={c}
-                    aria-label={c}
-                    disabled={!onEditTableStyle}
-                    // preventDefault keeps a cell text-edit session alive so shading targets that cell
-                    onMouseDown={(e) => e.preventDefault()}
-                    onClick={() =>
-                      onEditTableStyle?.({
-                        shadingColor: c,
-                        ...(tableActiveCell ? { cells: [tableActiveCell] } : {}),
-                      })
-                    }
-                  />
-                ))}
-                <button
-                  className="rb-color-swatch rb-color-none"
-                  data-tip={t('ribbonNoShading')}
-                  aria-label={t('ribbonNoShading')}
-                  disabled={!onEditTableStyle}
-                  onMouseDown={(e) => e.preventDefault()}
-                  onClick={() =>
-                    onEditTableStyle?.({
-                      shadingColor: 'none',
-                      ...(tableActiveCell ? { cells: [tableActiveCell] } : {}),
-                    })
-                  }
-                >
-                  <IconNoneX size={12} />
-                </button>
-              </div>
-            </Group>
-            <div className="ribbon-sep" />
-            <Group label={t('ribbonGroupBorders')}>
-              <div className="rb-table-border-row">
-                <button
-                  className="rb-icon"
-                  data-tip={t('ribbonAllBordersTip')}
-                  aria-label={t('ribbonAllBordersTip')}
-                  disabled={!onEditTableStyle}
-                  onClick={() =>
-                    onEditTableStyle?.({
-                      borderPreset: 'all',
-                      borderColor: '#000000',
-                      borderWidthPt: 1,
-                    })
-                  }
-                >
-                  ⊞
-                </button>
-                <button
-                  className="rb-icon"
-                  data-tip={t('ribbonClearBordersTip')}
-                  aria-label={t('ribbonClearBordersTip')}
-                  disabled={!onEditTableStyle}
-                  onClick={() => onEditTableStyle?.({ borderPreset: 'none' })}
-                >
-                  ⊟
-                </button>
-              </div>
-              <div className="rb-table-border-row">
-                <span className="rb-label">{t('ribbonBorderColorLabel')}</span>
-                <input
-                  type="color"
-                  defaultValue="#000000"
-                  className="rb-color-input"
-                  data-tip={t('ribbonBorderColorTip')}
-                  onPointerDown={(e) => armColorInput(e.currentTarget)}
-                  onChange={(e) => onEditTableStyle?.({ borderColor: e.target.value })}
-                />
-                <span className="rb-label">{t('ribbonBorderWeightLabel')}</span>
-                <BorderWeightDropdown
-                  tip={t('ribbonBorderWeightTip')}
-                  onPick={(pt) => onEditTableStyle?.({ borderWidthPt: pt })}
-                />
-              </div>
-            </Group>
-          </>
+          <RibbonTableDesignTab rb={tabCtx} />
+        ) : tab === 'tableLayout' ? (
+          <RibbonTableLayoutTab rb={tabCtx} />
+        ) : tab === 'smartArtDesign' ? (
+          <RibbonSmartArtTab rb={tabCtx} />
         ) : tab === 'chartDesign' ? (
           <>
             {/* Chart Design group order: chart layout | chart styles | data | type */}
@@ -2913,8 +2262,9 @@ export function Ribbon({
                   }}
                   onClick={() => setChartDrop((v) => (v === 'elements' ? null : 'elements'))}
                 >
-                  <span className="rb-big-icon" style={{ fontSize: 20 }}>
-                    ➕<RbCaret />
+                  <span className="rb-big-icon">
+                    <IconAddChartElement size={BIG} />
+                    <RbCaret />
                   </span>
                   <span>{t('ribbonAddChartElement')}</span>
                 </button>
@@ -2986,6 +2336,7 @@ export function Ribbon({
                         <button
                           key={pos}
                           className={`rb-icon ${(contextChartStyle?.legendPos ?? 'b') === pos ? 'active' : ''}`}
+                          disabled={chartEx}
                           onClick={() => onEditChart?.({ legendPos: pos })}
                         >
                           {label}
@@ -2996,6 +2347,7 @@ export function Ribbon({
                     <div className="rb-row">
                       <button
                         className={`rb-icon ${contextChartStyle?.dataLabels ? 'active' : ''}`}
+                        disabled={chartEx || surfaceChart}
                         onClick={() =>
                           onEditChart?.({ dataLabels: !contextChartStyle?.dataLabels })
                         }
@@ -3004,11 +2356,53 @@ export function Ribbon({
                       </button>
                       <button
                         className={`rb-icon ${contextChartStyle?.gridlines ? 'active' : ''}`}
+                        disabled={chartEx}
                         onClick={() => onEditChart?.({ gridlines: !contextChartStyle?.gridlines })}
                       >
                         {t('ribbonGridlines')}
                       </button>
                     </div>
+                  </div>
+                )}
+              </div>
+              <div className="rb-drop-wrap">
+                <button
+                  className={`rb-big ${chartDrop === 'layouts' ? 'active' : ''}`}
+                  disabled={!onEditChart || chartEx || surfaceChart}
+                  data-tip={t('ribbonQuickLayout')}
+                  onMouseDown={(e) => {
+                    e.stopPropagation()
+                    closeSiblingPanels(e, closePanels, 'chart')
+                  }}
+                  onClick={() => setChartDrop((v) => (v === 'layouts' ? null : 'layouts'))}
+                >
+                  <span className="rb-big-icon">
+                    <IconQuickLayout size={BIG} />
+                    <RbCaret />
+                  </span>
+                  <span>{t('ribbonQuickLayout')}</span>
+                </button>
+                {chartDrop === 'layouts' && (
+                  <div className="rb-drop rb-menu" onMouseDown={(e) => e.stopPropagation()}>
+                    {quickLayoutsFor(contextChartStyle ?? null).map((layout) => (
+                      <button
+                        key={layout.n}
+                        className={
+                          quickLayoutActive(layout, contextChartStyle ?? null) ? 'active' : ''
+                        }
+                        onClick={() => {
+                          setChartDrop(null)
+                          onEditChart?.(
+                            quickLayoutOp(layout, contextChartStyle ?? null, {
+                              title: t('ribbonChartTitle'),
+                              axisTitle: t('ribbonAxisTitlePlaceholder'),
+                            }),
+                          )
+                        }}
+                      >
+                        {t('ribbonQuickLayoutN', { n: layout.n })}
+                      </button>
+                    ))}
                   </div>
                 )}
               </div>
@@ -3018,7 +2412,7 @@ export function Ribbon({
               <div className="rb-drop-wrap">
                 <button
                   className={`rb-big ${chartDrop === 'colors' ? 'active' : ''}`}
-                  disabled={!onEditChart}
+                  disabled={!onEditChart || noSeriesColors}
                   data-tip={t('ribbonChangeColorsTip')}
                   onMouseDown={(e) => {
                     e.stopPropagation()
@@ -3026,8 +2420,8 @@ export function Ribbon({
                   }}
                   onClick={() => setChartDrop((v) => (v === 'colors' ? null : 'colors'))}
                 >
-                  <span className="rb-big-icon" style={{ fontSize: 20 }}>
-                    🎨
+                  <span className="rb-big-icon">
+                    <IconChartColors size={BIG} />
                     <RbCaret />
                   </span>
                   <span>{t('ribbonChangeColors')}</span>
@@ -3071,7 +2465,7 @@ export function Ribbon({
                     key={p.key}
                     className={`rb-chart-style-card ${chartPresetActive(contextChartStyle, p) ? 'active' : ''}`}
                     data-tip={t(p.label)}
-                    disabled={!onEditChart}
+                    disabled={!onEditChart || chartEx || surfaceChart}
                     onClick={() => onEditChart?.({ ...p.style })}
                   >
                     <ChartStyleThumb kind={contextChartStyle?.kind} style={p.style} />
@@ -3085,7 +2479,9 @@ export function Ribbon({
               <button
                 className="rb-big"
                 data-tip={t('ribbonSwitchRowColTip')}
-                disabled={!onEditChart}
+                disabled={
+                  !onEditChart || chartEx || readsColumnsByPosition(contextChartStyle?.presetKind)
+                }
                 onClick={() => onEditChart?.({ switchRowCol: true })}
               >
                 <span className="rb-big-icon">
@@ -3121,11 +2517,7 @@ export function Ribbon({
             </Group>
             {chartTypeDlgOpen && (
               <ChartTypeDialog
-                current={
-                  contextChartStyle && contextChartStyle.kind !== 'unknown'
-                    ? contextChartStyle.kind
-                    : undefined
-                }
+                info={contextChartStyle}
                 onClose={() => setChartTypeDlgOpen(false)}
                 onConfirm={(kind) => {
                   setChartTypeDlgOpen(false)
@@ -3135,194 +2527,22 @@ export function Ribbon({
             )}
           </>
         ) : tab === 'pictureFormat' ? (
-          <>
-            <Group label={t('ribbonGroupAdjust')}>
-              <button
-                className="rb-big"
-                data-tip={
-                  contextPictureCanCutout ? t('ribbonRemoveBgTip') : t('ribbonRemoveBgDisabledTip')
-                }
-                disabled={!onPictureCutout || !contextPictureCanCutout}
-                onClick={onPictureCutout}
-              >
-                <span className="rb-big-icon">
-                  {/* BIG, not BIG+2: the shared 28px glyph size keeps this button's
-                      icon-row height (and label line) identical to its neighbors */}
-                  <IconRemoveBg size={BIG} />
-                </span>
-                <span>{t('ribbonRemoveBg')}</span>
-              </button>
-              <button
-                className="rb-big"
-                data-tip={t('ribbonReplacePicture')}
-                disabled={!onPictureReplace || contextElementType !== 'picture'}
-                onClick={onPictureReplace}
-              >
-                <span className="rb-big-icon">
-                  <IconReplacePicture size={BIG} />
-                </span>
-                <span>{t('ribbonReplacePicture')}</span>
-              </button>
-              <div className="rb-drop-wrap">
-                <button
-                  className={`rb-big ${transparencyOpen ? 'active' : ''}`}
-                  disabled={!onPictureOpacity || contextElementType !== 'picture'}
-                  onMouseDown={(e) => {
-                    e.stopPropagation()
-                    closeSiblingPanels(e, closePanels, 'transparency')
-                  }}
-                  onClick={() => setTransparencyOpen((v) => !v)}
-                  data-tip={t('ribbonTransparency')}
-                >
-                  <span className="rb-big-icon">
-                    {/* 28px box around the 22px art so the icon row matches the SVG glyphs' height */}
-                    <span className="ai-feature-icon" aria-hidden="true">
-                      <img src={iconTransparency} width={22} height={22} alt="" />
-                    </span>
-                    <RbCaret />
-                  </span>
-                  <span>{t('ribbonTransparency')}</span>
-                </button>
-                {transparencyOpen && (
-                  <div className="rb-drop rb-menu" onMouseDown={(e) => e.stopPropagation()}>
-                    {[0, 15, 30, 50, 65, 80, 95].map((pct) => (
-                      <button
-                        key={pct}
-                        onClick={() => {
-                          setTransparencyOpen(false)
-                          onPictureOpacity?.(1 - pct / 100)
-                        }}
-                      >
-                        {pct}%
-                      </button>
-                    ))}
-                  </div>
-                )}
-              </div>
-            </Group>
-            <div className="ribbon-sep" />
-            <Group label={t('paneFormatOutline')}>
-              <div className="rb-drop-wrap">
-                <button
-                  className={`rb-big ${pictureBorderOpen ? 'active' : ''}`}
-                  disabled={!onPictureStroke}
-                  onMouseDown={(e) => {
-                    e.stopPropagation()
-                    closeSiblingPanels(e, closePanels, 'pictureBorder')
-                  }}
-                  onClick={() => {
-                    pictureBorderDraft.current = null
-                    setPictureBorderOpen((v) => !v)
-                  }}
-                  data-tip={t('paneFormatOutline')}
-                >
-                  <span className="rb-big-icon">
-                    <IconPageBorders size={BIG} />
-                    <RbCaret />
-                  </span>
-                  <span>{t('paneFormatOutline')}</span>
-                </button>
-                {pictureBorderOpen && (
-                  <div className="rb-drop rb-menu" onMouseDown={(e) => e.stopPropagation()}>
-                    <label className="rb-menu-input">
-                      {t('paneFormatOutlineColor')}
-                      <input
-                        type="color"
-                        defaultValue={toPickerHex(contextPictureStroke?.color) ?? '#000000'}
-                        onPointerDown={(e) => armColorInput(e.currentTarget)}
-                        onChange={(e) => commitPictureBorder({ color: e.target.value })}
-                      />
-                    </label>
-                    <div className="rb-menu-sep" />
-                    {[0.5, 1, 1.5, 2.25, 3, 4.5, 6].map((pt) => (
-                      <button
-                        key={pt}
-                        className={contextPictureStroke?.widthPt === pt ? 'active' : ''}
-                        onClick={() => {
-                          setPictureBorderOpen(false)
-                          commitPictureBorder({ widthPt: pt }, true)
-                        }}
-                      >
-                        {pt} pt
-                      </button>
-                    ))}
-                    <div className="rb-menu-sep" />
-                    <button
-                      className={!contextPictureStroke ? 'active' : ''}
-                      onClick={() => {
-                        setPictureBorderOpen(false)
-                        // A pending debounced color commit still holds the prior draft
-                        // in its closure and would re-apply the border after the clear
-                        if (pictureBorderTimer.current) {
-                          window.clearTimeout(pictureBorderTimer.current)
-                          pictureBorderTimer.current = null
-                        }
-                        pictureBorderDraft.current = null
-                        onPictureStroke?.(null)
-                      }}
-                    >
-                      {t('paneFormatNoOutline')}
-                    </button>
-                  </div>
-                )}
-              </div>
-            </Group>
-            <div className="ribbon-sep" />
-            <Group label={t('ribbonGroupSize')}>
-              <button
-                className={`rb-big ${cropActive ? 'active' : ''}`}
-                data-tip={t('ribbonCropTip')}
-                disabled={!onPictureCrop || contextElementType !== 'picture'}
-                onClick={onPictureCrop}
-              >
-                <span className="rb-big-icon">
-                  <span className="ai-feature-icon" aria-hidden="true">
-                    <img src={iconCrop} width={22} height={22} alt="" />
-                  </span>
-                </span>
-                <span>{t('ribbonCrop')}</span>
-              </button>
-            </Group>
-            <div className="ribbon-sep" />
-            <Group label={t('ribbonGroupArrange')}>
-              <div className="rb-col">
-                {(
-                  [
-                    [90, 'ribbonRotateRight', IconRotateRight],
-                    [-90, 'ribbonRotateLeft', IconRotateLeft],
-                  ] as const
-                ).map(([delta, key, Icon]) => (
-                  <button
-                    key={key}
-                    className="rb-small"
-                    disabled={!onPictureRotate || contextElementType !== 'picture'}
-                    onClick={() => onPictureRotate?.(delta)}
-                  >
-                    <Icon size={18} />
-                    <span>{t(key)}</span>
-                  </button>
-                ))}
-              </div>
-              <div className="rb-col">
-                {(
-                  [
-                    ['h', 'ribbonFlipH', IconObjFlipH],
-                    ['v', 'ribbonFlipV', IconObjFlipV],
-                  ] as const
-                ).map(([axis, key, Icon]) => (
-                  <button
-                    key={key}
-                    className="rb-small"
-                    disabled={!onFlip || contextElementType !== 'picture'}
-                    onClick={() => onFlip?.(axis)}
-                  >
-                    <Icon size={18} />
-                    <span>{t(key)}</span>
-                  </button>
-                ))}
-              </div>
-            </Group>
-          </>
+          <RibbonPictureTab
+            rb={tabCtx}
+            tab={{
+              tools: pictures,
+              canCutout: !!contextPictureCanCutout,
+              onCutout: onPictureCutout,
+              onReplace: onPictureReplace,
+              onRotate: onPictureRotate,
+              stroke: contextPictureStroke ?? null,
+              onStroke: onPictureStroke,
+              commitBorder: commitPictureBorder,
+              dropBorder: dropPictureBorder,
+            }}
+          />
+        ) : tab === 'playback' && media ? (
+          <RibbonPlaybackTab rb={tabCtx} tab={media} />
         ) : tab === 'shapeFormat' ? (
           <>
             <Group label={t('ribbonShapes')}>
@@ -3354,6 +2574,51 @@ export function Ribbon({
                   </div>
                 )}
               </div>
+              {onMergeShapes && (
+                <div className="rb-drop-wrap">
+                  <button
+                    className={`rb-big ${mergeOpen ? 'active' : ''}`}
+                    disabled={!canMergeShapes}
+                    data-tip={
+                      canMergeShapes ? t('ribbonMergeShapesTip') : t('ribbonMergeShapesHint')
+                    }
+                    onMouseDown={(e) => {
+                      e.stopPropagation()
+                      closeSiblingPanels(e, closePanels, 'merge')
+                    }}
+                    onClick={() => setMergeOpen((v) => !v)}
+                  >
+                    <span className="rb-big-icon">
+                      <IconMergeShapes size={BIG} />
+                      <RbCaret />
+                    </span>
+                    <span>{t('ribbonMergeShapes')}</span>
+                  </button>
+                  {mergeOpen && (
+                    <div className="rb-drop rb-menu" onMouseDown={(e) => e.stopPropagation()}>
+                      {(
+                        [
+                          ['union', t('ribbonMergeUnion')],
+                          ['combine', t('ribbonMergeCombine')],
+                          ['fragment', t('ribbonMergeFragment')],
+                          ['intersect', t('ribbonMergeIntersect')],
+                          ['subtract', t('ribbonMergeSubtract')],
+                        ] as const
+                      ).map(([mode, label]) => (
+                        <button
+                          key={mode}
+                          onClick={() => {
+                            setMergeOpen(false)
+                            onMergeShapes(mode)
+                          }}
+                        >
+                          {label}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )}
             </Group>
             <div className="ribbon-sep" />
             <Group label={t('ribbonGroupShapeStyle')}>
@@ -3379,16 +2644,16 @@ export function Ribbon({
                     className="rb-drop rb-menu ctx-style-grid"
                     onMouseDown={(e) => e.stopPropagation()}
                   >
-                    {RIBBON_SHAPE_STYLES.map((s, si) => (
+                    {shapeStyles(themeGrid).map((s, si) => (
                       <button
                         key={si}
                         className="ctx-style-cell"
                         style={{
-                          background: s.fill,
-                          borderColor: s.stroke,
+                          background: s.fill.hex,
+                          borderColor: s.stroke.hex,
                           borderStyle: s.dash ? 'dashed' : 'solid',
                         }}
-                        aria-label={`${s.fill} / ${s.stroke}${s.dash ? ` (${s.dash})` : ''}`}
+                        aria-label={`${s.fill.hex} / ${s.stroke.hex}${s.dash ? ` (${s.dash})` : ''}`}
                         onClick={() => {
                           setShapeStyleOpen(false)
                           onShapeStyle?.(s)
@@ -3454,17 +2719,29 @@ export function Ribbon({
                   <span>{t('paneFormatOutline')}</span>
                 </button>
                 {pictureBorderOpen && (
-                  <div className="rb-drop rb-menu" onMouseDown={(e) => e.stopPropagation()}>
-                    <label className="rb-menu-input">
-                      {t('paneFormatOutlineColor')}
-                      <input
-                        type="color"
-                        defaultValue={toPickerHex(contextPictureStroke?.color) ?? '#000000'}
-                        onPointerDown={(e) => armColorInput(e.currentTarget)}
-                        onChange={(e) => commitPictureBorder({ color: e.target.value })}
-                      />
-                    </label>
-                    <div className="rb-menu-sep" />
+                  <div
+                    className="rb-drop rb-menu rb-outline-menu"
+                    onMouseDown={(e) => e.stopPropagation()}
+                  >
+                    <ColorPicker
+                      value={toPickerHex(contextPictureStroke?.color)}
+                      strings={{
+                        themeColors: t('ribbonThemeColorsSection'),
+                        standardColors: t('ribbonStandardColors'),
+                        moreColors: t('ribbonMoreColors'),
+                        eyedropper: t('ribbonEyedropper'),
+                      }}
+                      moreInputProps={{
+                        onPointerDown: (e) => armColorInput(e.currentTarget),
+                        onChange: (e) => commitPictureBorder({ color: e.currentTarget.value }),
+                      }}
+                      onPick={(hex, theme) => {
+                        setPictureBorderOpen(false)
+                        dropPictureBorder()
+                        if (hex)
+                          commitPictureBorder(theme ? { colorScheme: theme } : { color: hex }, true)
+                      }}
+                    />
                     {[0.5, 1, 1.5, 2.25, 3, 4.5, 6].map((pt) => (
                       <button
                         key={pt}
@@ -3498,16 +2775,24 @@ export function Ribbon({
                         }
                         onClick={() => {
                           setPictureBorderOpen(false)
-                          onPictureStroke?.({
-                            color: toPickerHex(contextPictureStroke?.color) ?? '#000000',
-                            widthPt: contextPictureStroke?.widthPt ?? 1,
-                            dash,
-                          })
+                          commitPictureBorder({ dash }, true)
                         }}
                       >
                         {label}
                       </button>
                     ))}
+                    {contextLineEnds && (
+                      <>
+                        <div className="rb-menu-group-label">{t('paneArrows')}</div>
+                        <ArrowStyles
+                          ends={contextLineEnds}
+                          onPick={(ends) => {
+                            setPictureBorderOpen(false)
+                            commitPictureBorder(ends, true)
+                          }}
+                        />
+                      </>
+                    )}
                     <div className="rb-menu-sep" />
                     <button
                       className={!contextPictureStroke ? 'active' : ''}
@@ -3528,6 +2813,25 @@ export function Ribbon({
                   </div>
                 )}
               </div>
+              <DropButton
+                rb={tabCtx}
+                dropKey="shapeEffects"
+                label={t('ribbonShapeEffects')}
+                icon={<PictureIcon name="effects" size={BIG} />}
+                disabled={!pictures.hasEffectTargets}
+              >
+                <EffectsMenu
+                  sections={shapeEffectSections(pictures.accents)}
+                  onPick={(effects) => {
+                    setInsertDrop(null)
+                    pictures.setEffects(effects)
+                  }}
+                  onOptions={() => {
+                    setInsertDrop(null)
+                    if (!formatOpen) onToggleFormat()
+                  }}
+                />
+              </DropButton>
             </Group>
           </>
         ) : null}

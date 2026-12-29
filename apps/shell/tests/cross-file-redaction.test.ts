@@ -159,6 +159,18 @@ describe('an index built before withholding was honoured is rebuilt once', () =>
     expect(store.excerptsFor(paths, 'confirm', 400)).toEqual([])
   })
 
+  it('drops an index built before Word, workbook and Hangul hiding was read (stamp 2)', async () => {
+    const [note] = await writeWithheldFiles()
+    store.upsert(fileMeta(note!), `please call ${SECRET} to confirm`, 'ok')
+    store.close()
+    const db = new DatabaseSync(dbPath)
+    db.exec("UPDATE meta SET value = '2' WHERE key = 'extract'")
+    db.close()
+    store = new FileIndexStore(dbPath)
+    expect(store.count()).toBe(0)
+    expect(store.search(SECRET).total).toBe(0)
+  })
+
   it('does not drop the rebuilt index again on the next start', async () => {
     const [note] = await writeWithheldFiles()
     leaveOldIndex([note!])
@@ -356,17 +368,22 @@ describe('shell wiring (src/main/index.ts needs a running Electron, so the text 
     const at = source.indexOf("ipcMain.handle('kb:search'")
     const end = source.indexOf("ipcMain.handle('kb:read'")
     const handler = source.slice(at, end)
-    expect(handler).toContain('searchSavedKnowledgeBase(')
+    // the starred search (and a project widening of it) that leaves unsaved files out
+    expect(handler).toContain('searchSavedKnowledgeWithProject(')
     expect(handler).not.toContain('searchKnowledgeBase(')
     // and only over the files the index holds as they are on disk
     expect(handler).toContain('store.pathsIndexedAsOnDisk(readStarredFiles())')
   })
 
-  it('hands the reranker only the files the index holds as they are on disk', () => {
-    const at = source.indexOf('HOME_CHANNELS.rerankSearch,')
-    const handler = source.slice(at, at + 1200)
+  it('hands the reranker only the files the index holds as they are on disk, and no withheld Drive copy', () => {
+    const start = source.indexOf('HOME_CHANNELS.rerankSearch,')
+    const end = source.indexOf('ipcMain.handle(HOME_CHANNELS.getFileSearchSettings,', start)
+    expect(start).toBeGreaterThanOrEqual(0)
+    expect(end).toBeGreaterThan(start)
+    const handler = source.slice(start, end)
+    expect(handler).toMatch(/const sendable = withoutDriveCopies\(\s*paths,\s*settings,/)
     expect(handler).toContain(
-      'searchReranker.rerank(q, fileIndexStore.pathsIndexedAsOnDisk(paths), settings)',
+      'searchReranker.rerank(q, fileIndexStore.pathsIndexedAsOnDisk(sendable), settings)',
     )
   })
 })

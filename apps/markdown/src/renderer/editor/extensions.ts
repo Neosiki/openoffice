@@ -12,6 +12,7 @@ import { MarkdownLinkOpen } from './linkOpen'
 import { BlockDragHandle } from './blockDragHandle'
 import { BlockKeymap } from './blockKeymap'
 import { AiHighlight } from './aiHighlight'
+import { AlignMarks } from './alignMarks'
 import { AiQueueAnchors } from './aiQueueAnchors'
 import { InactiveSelection } from './inactiveSelection'
 import { Highlight } from './highlight'
@@ -37,9 +38,15 @@ import {
   renderTable,
 } from './markdownStyleRenderers'
 import { boundOrderedList, boundTable, boundTaskList } from './boundedTokenizers'
-import { WikiLink, WikiLinkResolve } from './wikilink'
+import { WikiLink, WikiLinkResolve, WikiAliasDisplay } from './wikilink'
 import type { WikiLinkOptions } from './wikilink'
 import type { SlashController, SlashItem } from './slashCommand'
+import { WikiSuggest } from './wikiSuggest'
+import type { WikiSuggestController } from './wikiSuggest'
+import { WikiEmbed } from './wikiEmbed'
+import { BlockLink } from './blockId'
+import type { BlockLinkOptions } from './blockId'
+import { WikiPasteLive } from './wikiPaste'
 import { FootnoteDefinition, FootnoteNav, FootnoteReference } from './footnote'
 import { t } from '../i18n/locale'
 
@@ -47,11 +54,21 @@ export interface BuildExtensionsOptions {
   slashController: SlashController
   slashItems: () => SlashItem[]
   /**
+   * The `[[` suggester. Omitted in tests and headless paths: the plugin then
+   * runs with no menu sink, so nothing intercepts the keys around a `[[`.
+   */
+  wikiSuggestController?: WikiSuggestController
+  /**
    * Wiki-link navigation. Omitted in tests and headless paths: the resolver is
    * then left on its default, which reports every link unresolved rather than
    * reaching for the filesystem.
    */
   wikiLink?: Partial<WikiLinkOptions>
+  /**
+   * Copy-link-to-block. Omitted in tests and headless paths: the command then
+   * reports to no one and writes to whatever clipboard the environment has.
+   */
+  blockLink?: Partial<BlockLinkOptions>
 }
 
 export function buildExtensions(options: BuildExtensionsOptions): AnyExtension[] {
@@ -140,14 +157,27 @@ export function buildExtensions(options: BuildExtensionsOptions): AnyExtension[]
     ImageAwareLink.configure({ openOnClick: false }),
     MarkdownLinkOpen,
     WikiLink,
+    WikiEmbed,
     // GFM footnotes: `[^1]` references and `[^1]: text` definitions (see footnote.ts)
     FootnoteDefinition,
     FootnoteReference,
     FootnoteNav,
     WikiLinkResolve.configure(options.wikiLink ?? {}),
+    // an aliased link reads as its alias: the syntax is hidden in the view only
+    WikiAliasDisplay,
+    // `^id` block markers: written on demand, dimmed in the view, plain text in the file
+    BlockLink.configure(options.blockLink ?? {}),
+    // pasted `[[links]]` and `![[embeds]]` take their live shape at once
+    WikiPasteLive,
+    WikiSuggest.configure({
+      controller: options.wikiSuggestController,
+      // keys the fragment cache: the same note asked from another document is another question
+      getDocumentPath: options.wikiLink?.getDocumentPath,
+    }),
     BlockDragHandle,
     BlockKeymap,
     AiHighlight,
+    AlignMarks,
     AiQueueAnchors,
     InactiveSelection,
     SearchHighlight,

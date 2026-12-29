@@ -58,7 +58,12 @@ const seen = (patch: Partial<AiSettings> = {}) => fresh({ subscriptionNoticeSeen
  * then run), `sent` what actually went out, and the settings live in a store
  * the test can change behind the panel's back.
  */
-function panel(initial: { settings: AiSettings | null; statuses: AiSubscriptionStatuses | null }) {
+function panel(initial: {
+  settings: AiSettings | null
+  statuses: AiSubscriptionStatuses | null
+  acknowledgeNoticeExtra?: (settings: AiSettings) => AiSettings
+  holdOnCheckFailure?: boolean
+}) {
   const state = { ...initial }
   const store = { stored: initial.settings ?? fresh(), writes: [] as AiSettings[] }
   const sent: string[] = []
@@ -80,6 +85,8 @@ function panel(initial: { settings: AiSettings | null; statuses: AiSubscriptionS
       },
       start: send,
       onNotConnected: notConnected,
+      holdOnCheckFailure: initial.holdOnCheckFailure,
+      acknowledgeNoticeExtra: initial.acknowledgeNoticeExtra,
     })
     return null
   }
@@ -165,6 +172,133 @@ describe('rule 1: a send while the statuses are still being checked', () => {
   })
 })
 
+describe('a send that meets a failed status check', () => {
+  const failed = (extra: Partial<AiSubscriptionStatus> = {}): AiSubscriptionStatuses => ({
+    antigravity: status('antigravity', 'error', { error: 'failed: no answer', ...extra }),
+  })
+  const ready: AiSubscriptionStatuses = { antigravity: status('antigravity', 'ready') }
+  const chosen = () => seen({ provider: 'antigravity' })
+  let textarea: HTMLTextAreaElement
+  beforeEach(() => {
+    const box = document.createElement('div')
+    box.className = 'ai-composer'
+    textarea = document.createElement('textarea')
+    textarea.value = 'hello'
+    box.append(textarea)
+    document.body.append(box)
+  })
+  afterEach(() => {
+    textarea.parentElement!.remove()
+    vi.useRealTimers()
+  })
+  const parkedPanel = (settings = chosen()) => {
+    const p = panel({ settings, statuses: failed(), holdOnCheckFailure: true })
+    p.send('hello')
+    expect(p.sent).toEqual([])
+    expect(p.ctl.connectChoice?.requestHeld).toBe(true)
+    return p
+  }
+
+  it('is sent once when the connection answers after all', () => {
+    const p = parkedPanel()
+    p.set({ statuses: failed() })
+    p.set({ statuses: ready })
+    p.set({ statuses: failed() })
+    p.set({ statuses: ready })
+    expect(p.sent).toEqual(['hello'])
+  })
+
+  it('keeps what was held for the check, while it is looked at again and after', () => {
+    const p = panel({
+      settings: chosen(),
+      statuses: { antigravity: status('antigravity', 'checking') },
+      holdOnCheckFailure: true,
+    })
+    p.send('hello')
+    p.set({ statuses: failed({ rechecking: true }) })
+    // the failure is on screen already, the request still waits for the second answer
+    expect(p.ctl.connectChoice?.reason).toBe('error')
+    expect(p.ctl.connectAttention).toBe(0)
+    p.set({ statuses: failed() })
+    expect(p.ctl.connectChoice?.requestHeld).toBe(true)
+    p.set({ statuses: ready })
+    expect(p.sent).toEqual(['hello'])
+  })
+
+  it('is let go when the composer is changed', () => {
+    const p = parkedPanel()
+    act(() => {
+      textarea.value = 'hello there'
+      textarea.dispatchEvent(new Event('input', { bubbles: true }))
+    })
+    expect(p.ctl.connectChoice?.requestHeld).toBeUndefined()
+    p.set({ statuses: ready })
+    expect(p.sent).toEqual([])
+  })
+
+  it('is let go when the composer was filled without typing', () => {
+    const p = parkedPanel()
+    textarea.value = 'an example'
+    p.set({ statuses: ready })
+    expect(p.sent).toEqual([])
+  })
+
+  it('is let go after a while, on a new chat, and when a sign-in is what is missing', () => {
+    vi.useFakeTimers()
+    let p = parkedPanel()
+    act(() => void vi.advanceTimersByTime(5 * 60_000))
+    p.set({ statuses: ready })
+    expect(p.sent).toEqual([])
+    p = parkedPanel()
+    act(() => p.ctl.reset())
+    p.set({ statuses: ready })
+    expect(p.sent).toEqual([])
+    p = parkedPanel()
+    p.set({ statuses: { antigravity: status('antigravity', 'signed-out') } })
+    p.set({ statuses: ready })
+    expect(p.sent).toEqual([])
+  })
+
+  it('never goes out on another connection or a metered login', () => {
+    let p = parkedPanel()
+    const keyed = seen({ provider: 'openai' })
+    keyed.providers.openai = { apiKey: 'k', model: 'm' }
+    p.set({ settings: keyed })
+    expect(p.sent).toEqual([])
+    p = parkedPanel({ ...chosen(), meteredAccepted: { antigravity: true } })
+    p.set({
+      statuses: { antigravity: status('antigravity', 'metered', { meteredAccepted: true }) },
+    })
+    expect(p.ctl.gate.kind).toBe('run')
+    expect(p.sent).toEqual([])
+    // "auto": the check that failed was another program's
+    p = panel({
+      settings: seen(),
+      statuses: { ...SIGNED_OUT, ...failed() },
+      holdOnCheckFailure: true,
+    })
+    p.send('hello')
+    p.set({ statuses: { ...READY, ...failed() } })
+    expect(p.ctl.gate.kind).toBe('run')
+    expect(p.sent).toEqual([])
+  })
+
+  it('is not kept where nobody asked for it, or when the program is too old', () => {
+    let p = panel({ settings: chosen(), statuses: failed() })
+    p.send('hello')
+    p.set({ statuses: ready })
+    expect(p.sent).toEqual([])
+    p = panel({
+      settings: chosen(),
+      statuses: failed({ error: 'needs-update: too old' }),
+      holdOnCheckFailure: true,
+    })
+    p.send('hello')
+    p.set({ statuses: ready })
+    expect(p.sent).toEqual([])
+  })
+})
+
 describe('rule 2: a send while not connected', () => {
   it('sends nothing, shows the connect prompt and points at it', () => {
     const p = panel({ settings: seen(), statuses: SIGNED_OUT })
@@ -227,6 +361,21 @@ describe('rule 3: the first use of a subscription', () => {
     expect(p.sent).toEqual([])
     p.send('hello')
     expect(p.sent).toEqual(['hello'])
+  })
+
+  it('the PDF editor saves its own sentence in the same acknowledgement', async () => {
+    const p = panel({
+      settings: fresh(),
+      statuses: READY,
+      acknowledgeNoticeExtra: (latest) => ({ ...latest, pdfSendNoticeSeen: 1 }),
+    })
+    act(() => p.ctl.acknowledgeNotice())
+    await p.settle()
+    expect(p.store.writes[0]).toMatchObject({
+      subscriptionNoticeSeen: true,
+      subscriptionNoticeVersion: 2,
+      pdfSendNoticeSeen: 1,
+    })
   })
 
   it('the notice going away without an acknowledgement sends nothing', () => {
@@ -327,7 +476,9 @@ describe('rule 5: settings writes land on the latest stored settings', () => {
     p.store.stored = elsewhere
     act(() => p.ctl.acknowledgeNotice())
     await p.settle()
-    expect(p.store.writes).toEqual([{ ...elsewhere, subscriptionNoticeSeen: true }])
+    expect(p.store.writes).toEqual([
+      { ...elsewhere, subscriptionNoticeSeen: true, subscriptionNoticeVersion: 2 },
+    ])
     // and the panel goes on with what was written, not with its old copy
     expect(p.ctl.settings?.providers.openai).toEqual({ apiKey: 'k', model: 'm' })
   })
@@ -367,6 +518,7 @@ describe('rule 5: settings writes land on the latest stored settings', () => {
     expect(onSettingsSaved).toHaveBeenCalledExactlyOnceWith({
       ...stored,
       subscriptionNoticeSeen: true,
+      subscriptionNoticeVersion: 2,
     })
   })
 

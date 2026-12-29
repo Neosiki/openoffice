@@ -12,10 +12,14 @@ Jeder Editor hat eigene Tastenbelegungen, und nur wenige davon funktionieren üb
 | Menüband einklappen / ausklappen — jeder Editor           | ⌥⌘R   | Ctrl+F1         |
 | Menüband kompakt — nur Docs                               | ⌥⌘K   | Ctrl+Alt+K      |
 | Tastenkürzel-Tabelle öffnen — nur Word                    | ⌘/    | Ctrl+/          |
+| Einstellungen öffnen — jeder Tab außer Word               | ⌘,    | Ctrl+,          |
+| Zur Zeile über dem Dokument — in einem Dokument           | ⌃F6   | Ctrl+F6         |
 
 - **F1 öffnet dieses Handbuch**, nicht die Kürzel-Tabelle. Die Taste gehört zum Anwendungsmenü und funktioniert daher aus Word, Sheets, Slides, PDF oder dem Tab Home gleichermaßen.
 - **Der Umschalter für das Menüband ist `Ctrl+F1`, auf macOS `⌥⌘R`.** Ein bloßer Druck auf `F1` bewirkt nichts — F1 ist das Handbuch, und die Menüband-Taste teilt sich diese Belegung bewusst nicht. `Ctrl+F1` wird auch auf macOS akzeptiert, aber `⌥⌘R` ist die Taste, die Office für Mac verwendet.
 - **Die Tastenkürzel-Tabelle gehört allein zu Word** (`⌘/`). Sie listet genau die Word-Tabelle weiter unten auf. Kein anderer Editor hat eine.
+- **`⌘,` öffnet die Einstellungen** (`Ctrl+,` unter Windows und Linux), wie in den meisten Mac-Apps. In einem Word-Tab bleibt die Tastenkombination Tiefgestellt; öffnen Sie die Einstellungen dort über das App-Menü (Mac) oder über Menü (☰) ▸ Einstellungen… (Windows und Linux).
+- **`Ctrl+F6` wirkt, solange eine Zeile über dem Dokument steht**, etwa die Meldung, dass sich gemeinsame Inhalte geändert haben. Die Taste führt zu dieser Zeile, Esc zurück zum Dokument. Ohne Zeile geht sie an den Editor. Siehe [Projekte](help://projects).
 
 ![Die Tastenkürzel-Tabelle von Word selbst: die Aktion links, die Tastenkombination rechts, gruppiert nach Datei, Bearbeiten, Textformatierung, Absatzformatierung, Einfügen, Überprüfen und Werkzeuge, Ansicht](img/word-shortcuts.png)
 
@@ -278,18 +282,19 @@ Excels Kürzel für den Filter, Ctrl+Shift+L, bewirkt unter Windows und Linux ni
 
 ### Fenster
 
-| Aktion                                                           | macOS      | Windows / Linux |
-| ---------------------------------------------------------------- | ---------- | --------------- |
-| Arbeitsmappe speichern                                           | ⌘S         | Ctrl+S          |
-| Speichern unter                                                  | ⇧⌘S        | Ctrl+Shift+S    |
-| Arbeitsmappe öffnen                                              | ⌘O         | Ctrl+O          |
-| Drucken                                                          | ⌘P         | Ctrl+P          |
-| Arbeitsmappe schließen (macOS) / App beenden (Windows und Linux) | ⌘W         | Ctrl+Q          |
-| Benutzerhandbuch öffnen                                          | F1         | F1              |
-| Vergrößern                                                       | ⌘=         | Ctrl+=          |
-| Mit dem Mausrad zoomen                                           | ⌘ + rollen | Ctrl + rollen   |
-| Formeln in den Zellen ein- oder ausblenden                       | ⌘`         | Ctrl+`          |
-| Formelleiste ausklappen oder einklappen                          | ⌘⇧U        | Ctrl+Shift+U    |
+| Aktion                                                                                    | macOS      | Windows / Linux |
+| ----------------------------------------------------------------------------------------- | ---------- | --------------- |
+| Arbeitsmappe speichern                                                                    | ⌘S         | Ctrl+S          |
+| Speichern unter                                                                           | ⇧⌘S        | Ctrl+Shift+S    |
+| Arbeitsmappe öffnen                                                                       | ⌘O         | Ctrl+O          |
+| Drucken                                                                                   | ⌘P         | Ctrl+P          |
+| Arbeitsmappe schließen (macOS) / App beenden (Windows und Linux)                          | ⌘W         | Ctrl+Q          |
+| Benutzerhandbuch öffnen                                                                   | F1         | F1              |
+| Vergrößern                                                                                | ⌘=         | Ctrl+=          |
+| Mit dem Mausrad zoomen                                                                    | ⌘ + rollen | Ctrl + rollen   |
+| Formeln in den Zellen ein- oder ausblenden                                                | ⌘`         | Ctrl+`          |
+| Formelleiste ausklappen oder einklappen                                                   | ⌘⇧U        | Ctrl+Shift+U    |
+| Schaltfläche der Symbolleiste für den Schnellzugriff nach Position ausführen (1. bis 10.) |            | Alt+1 … Alt+0   |
 
 ## Slides
 
@@ -312,20 +317,24 @@ Einen Tab zu schließen ist die eine Stelle, an der sich die beiden Plattformen 
 
 ### Bearbeiten
 
-| Aktion                                                | macOS  | Windows / Linux |
-| ----------------------------------------------------- | ------ | --------------- |
-| Neue Folie                                            | ⇧⌘N    | Ctrl+M          |
-| Suchen (nicht beim Bearbeiten von Text in einer Form) | ⌘F     | Ctrl+F          |
-| Auswahl mit KI kommentieren (mit ausgewählten Formen) | ⌘K     | Ctrl+K          |
-| Vergrößern                                            | ⌘=     | Ctrl+=          |
-| Verkleinern                                           | ⌘-     | Ctrl+-          |
-| Originalgröße (100 %)                                 | ⌘0     | Ctrl+0          |
-| Alles auswählen                                       | ⌘A     | Ctrl+A          |
-| Formenauswahl vorwärts / rückwärts durchlaufen        | ⇥ / ⇧⇥ | Tab / Shift+Tab |
+| Aktion                                                                              | macOS  | Windows / Linux |
+| ----------------------------------------------------------------------------------- | ------ | --------------- |
+| Neue Folie                                                                          | ⇧⌘N    | Ctrl+M          |
+| Suchen (nicht beim Bearbeiten von Text in einer Form)                               | ⌘F     | Ctrl+F          |
+| Auswahl mit KI kommentieren (mit ausgewählten Formen)                               | ⌘K     | Ctrl+K          |
+| Vergrößern                                                                          | ⌘=     | Ctrl+=          |
+| Verkleinern                                                                         | ⌘-     | Ctrl+-          |
+| Originalgröße (100 %)                                                               | ⌘0     | Ctrl+0          |
+| Alles auswählen                                                                     | ⌘A     | Ctrl+A          |
+| Formenauswahl vorwärts / rückwärts durchlaufen                                      | ⇥ / ⇧⇥ | Tab / Shift+Tab |
+| Letzte Aktion wiederholen (Formatierung, Füllung, Linie, Ausrichtung, Duplizieren…) | F4     | F4              |
+| Auswahlbereich ein-/ausblenden                                                      | ⌥F10   | Alt+F10         |
 
 Neue Folie ist die andere Plattformtrennung. Jede Plattform hat ihre eigene Taste, und die andere tut nichts: `⇧⌘N` auf macOS, Ctrl+M unter Windows und Linux. `⌘M` kann auf macOS nicht die Aufgabe erfüllen, weil das die systemweite Taste zum Minimieren ist.
 
 Alles auswählen richtet sich nach dem Fokus: Ist das Miniaturenbereichsfenster, der Gliederungsbereich oder die Foliensortierung fokussiert, wählt der Befehl alle Folien aus, und überall sonst wählt er jedes Element der aktuellen Folie aus. Tab durchläuft die Formen auf der Folie, und nur wenn die Folienfläche selbst den Fokus hat.
+
+F4 funktioniert auch im Textfeld und wendet die letzte Formatierung auf den ausgewählten Text an.
 
 ### Textformatierung
 
@@ -336,6 +345,7 @@ Diese Befehle wirken auf den Text einer ausgewählten Form oder auf den Absatz a
 | Fett                                                        | ⌘B    | Ctrl+B          |
 | Kursiv                                                      | ⌘I    | Ctrl+I          |
 | Unterstrichen                                               | ⌘U    | Ctrl+U          |
+| Dialog „Schriftart“ öffnen                                  | ⌘T    | Ctrl+T          |
 | Linksbündig                                                 | ⌘L    | Ctrl+L          |
 | Zentriert                                                   | ⌘E    | Ctrl+E          |
 | Rechtsbündig                                                | ⌘R    | Ctrl+R          |
@@ -355,6 +365,7 @@ Die Tasten der Größenliste verstehen auch die Tasten . und , mit gedrückter U
 | Ausschneiden                                               | ⌘X          | Ctrl+X             |
 | Einfügen                                                   | ⌘V          | Ctrl+V             |
 | Nur Formatierung einfügen                                  | ⇧⌘V         | Ctrl+Shift+V       |
+| Inhalte einfügen                                           | ⌃⌘V         | Ctrl+Alt+V         |
 | Nur Formatierung kopieren (mit ausgewählten Formen)        | ⇧⌘C         | Ctrl+Shift+C       |
 | An Ort und Stelle duplizieren (mit ausgewählten Formen)    | ⌘D          | Ctrl+D             |
 | Auswahl gruppieren (mit ausgewählten Formen)               | ⌘G          | Ctrl+G             |
@@ -403,8 +414,8 @@ Tab bedeutet zwei Dinge: die nächste Zelle in einer Tabelle und das Zurückstuf
 | ---------------------------------------- | -------------------- | ------------------------------------ |
 | Von vorne beginnen                       | F5                   | F5                                   |
 | Von der aktuellen Folie beginnen         | ⇧F5 oder ⌘⏎          | ⇧F5                                  |
-| Nächste Folie                            | → ↓ ␣ ⏎ Page Down    | Right, Down, Space, Enter, Page Down |
-| Vorherige Folie                          | ← ↑ Page Up          | Left, Up, Page Up                    |
+| Nächster Effekt oder nächste Folie       | → ↓ ␣ ⏎ Page Down    | Right, Down, Space, Enter, Page Down |
+| Vorheriger Effekt oder vorherige Folie   | ← ↑ Page Up          | Left, Up, Page Up                    |
 | Erste Folie                              | Home                 | Home                                 |
 | Letzte Folie                             | End                  | End                                  |
 | Zu Folie N springen                      | N eingeben, dann ⏎   | N eingeben, dann Enter               |
@@ -439,18 +450,19 @@ PDF hat kein eigenes Menü, daher folgen alle Tastenkombinationen unten dem akti
 | Rückgängig            | ⌘Z    | Ctrl+Z          |
 | Wiederholen           | ⇧⌘Z   | Ctrl+Shift+Z    |
 | Suchen (Suche öffnen) | ⌘F    | Ctrl+F          |
+| Ersetzen              | ⌃H    | Ctrl+H          |
 | Drucken               | ⌘P    | Ctrl+P          |
 
 Rückgängig und Wiederholen gehen durch die Dokumenthistorie; steht der Cursor in einem Textfeld, lassen sie `⌘Z` diesem Feld. `⌘P` öffnet denselben Druckdialog in der App wie die Schaltfläche Drucken in der Symbolleiste.
 
 ### Ansicht
 
-| Aktion             | macOS       | Windows / Linux |
-| ------------------ | ----------- | --------------- |
-| Vergrößern         | ⌘=          | Ctrl+=          |
-| Verkleinern        | ⌘-          | Ctrl+-          |
-| An Breite anpassen | ⌘0          | Ctrl+0          |
-| Zoom (stufenlos)   | ⌘ + Mausrad | Ctrl + Mausrad  |
+| Aktion                  | macOS       | Windows / Linux |
+| ----------------------- | ----------- | --------------- |
+| Vergrößern              | ⌘=          | Ctrl+=          |
+| Verkleinern             | ⌘-          | Ctrl+-          |
+| An Breite anpassen      | ⌘0          | Ctrl+0          |
+| Zoom (in 5-%-Schritten) | ⌘ + Mausrad | Ctrl + Mausrad  |
 
 Vergrößern reagiert auch auf `⌘+` und Ctrl++.
 
@@ -627,6 +639,8 @@ Diese Tasten gelten, solange der Tab HWP/HWPX im Vordergrund ist und das Dokumen
 | Weitersuchen          | ⌃L          | Ctrl+L                       |
 | Rückwärts suchen      | ⌃Q, L       | Ctrl+Q, L                    |
 | Gehe zu               | ⌥G          | Alt+G                        |
+| Zum Dokumentanfang    | ⌃⇞          | Ctrl+PageUp                  |
+| Zum Dokumentende      | ⌃⇟          | Ctrl+PageDown                |
 | Dokumente vergleichen | ⌥⇧V         | Alt+Shift+V                  |
 
 ### Zeichen
@@ -690,21 +704,38 @@ Diese Tasten gelten, solange der Tab HWP/HWPX im Vordergrund ist und das Dokumen
 | Datum/Uhrzeit als Text                     | ⌃K, D       | Ctrl+K, D          |
 | Objekt, Feld oder Tabelle/Zelle bearbeiten | ⌃N, K       | Ctrl+N, K          |
 | Sonderzeichen                              | ⌃F10 / ⌥F10 | Ctrl+F10 / Alt+F10 |
+| In Hanja umwandeln                         | F9          | Hanja-Taste / F9   |
 
 ### Tabelle
 
-| Aktion                  | macOS        | Windows / Linux        |
-| ----------------------- | ------------ | ---------------------- |
-| Zeile/Spalte hinzufügen | ⌥⏎ / ⌥Insert | Alt+Enter / Alt+Insert |
-| Zeile/Spalte löschen    | ⌥⌫           | Alt+Delete             |
-| Zelle teilen            | F5 → S       | F5 → S                 |
-| Zellen verbinden        | F5 → M       | F5 → M                 |
-| Blocksumme              | F5 → ⇧⌘S     | F5 → Ctrl+Shift+S      |
-| Blockmittelwert         | F5 → ⌃⇧A     | F5 → Ctrl+Shift+A      |
-| Blockprodukt            | F5 → ⌃⇧P     | F5 → Ctrl+Shift+P      |
-| Tabelle teilen          | ⌃N, A        | Ctrl+N, A              |
-| Tabelle verbinden       | ⌃N, Z        | Ctrl+N, Z              |
-| Berechnungsformel       | ⌃N, F        | Ctrl+N, F              |
+| Aktion                                                           | macOS               | Windows / Linux         |
+| ---------------------------------------------------------------- | ------------------- | ----------------------- |
+| Zeile/Spalte hinzufügen                                          | ⌥⏎ / ⌥Insert        | Alt+Enter / Alt+Insert  |
+| Zeile/Spalte löschen                                             | ⌥⌫                  | Alt+Delete              |
+| Ganze Zeile / Spalte auswählen                                   | F5 → F8 / F7        | F5 → F8 / F7            |
+| Zelle teilen                                                     | F5 → S              | F5 → S                  |
+| Zellen verbinden                                                 | F5 → M              | F5 → M                  |
+| Tabellen-/Zelleigenschaften                                      | F5 → P              | F5 → P                  |
+| Rahmen / Schattierung je Zelle                                   | F5 → L / C          | F5 → L / C              |
+| Rahmen / Schattierung als eine Zelle                             | F5 → B / F          | F5 → B / F              |
+| Gleiche Zeilenhöhe / Spaltenbreite                               | F5 → H / W          | F5 → H / W              |
+| Ausgewählte Zellen vergrößern/verkleinern (Tabellengröße bleibt) | F5 → ⇧ + Pfeiltaste | F5 → Shift + Pfeiltaste |
+| Zeile/Spalte vergrößern/verkleinern (Tabellengröße bleibt)       | F5 → ⌥ + Pfeiltaste | F5 → Alt + Pfeiltaste   |
+| Zeile/Spalte vergrößern/verkleinern (Tabellengröße ändert sich)  | F5 → ⌘ + Pfeiltaste | F5 → Ctrl + Pfeiltaste  |
+| Tabelle automatisch füllen                                       | F5 → A              | F5 → A                  |
+| Zurück zur Zellbearbeitung                                       | F5 → ⏎              | F5 → Enter              |
+| Schneller hängender Einzug (in einer Zelle)                      | ⌃⇧⇥                 | Ctrl+Shift+Tab          |
+| Blocksumme                                                       | F5 → ⇧⌘S            | F5 → Ctrl+Shift+S       |
+| Blockmittelwert                                                  | F5 → ⌃⇧A            | F5 → Ctrl+Shift+A       |
+| Blockprodukt                                                     | F5 → ⌃⇧P            | F5 → Ctrl+Shift+P       |
+| Tabelle teilen                                                   | ⌃N, A               | Ctrl+N, A               |
+| Tabelle verbinden                                                | ⌃N, Z               | Ctrl+N, Z               |
+| Tabelle spiegeln oder drehen                                     | Esc → T             | Esc → T                 |
+| Berechnungsformel                                                | ⌃N, F               | Ctrl+N, F               |
+
+Wenn mehrere Zellen als Zellblock ausgewählt sind, wirken die Tasten zur Größenänderung auf alle ausgewählten Zellen. Auf einer MacBook-Tastatur entspricht F5 der Kombination fn+F5. Sie können einen Zellblock auch durch Ziehen mit der Maus über Zellen auswählen. Ohne Zellblock erweitert Shift+Pfeiltaste in einer Zelle die Textauswahl und dehnt beim Überschreiten der Zellgrenze die Zellauswahl aus.
+
+Wenn Sie eine Linie der Tabelle mit der Maus ziehen, ändern sich nur die Zeilen oder Spalten auf beiden Seiten, und die Tabelle behält ihre Größe. Bei gedrückter Ctrl-Taste (⌘ unter macOS) ändert sich nur die Seite vor der Linie und mit ihr die Größe der Tabelle. Bei gedrückter Shift-Taste bewegt sich nur die Kante der Zelle unter dem Mauszeiger.
 
 ### Tabellenberechnung
 
@@ -745,3 +776,5 @@ Sie gelten nur, wenn der Cursor in einer leeren Tabellenzelle steht. Getrennte T
 | Zum Tab „Start“ (außerhalb einer Tabelle) | ⇧⌘H   | Ctrl+Shift+H    |
 
 Eine Taste wie `Ctrl+N,T` bedeutet: Ctrl+N drücken, loslassen und dann T drücken. `F5 → S` heißt: mit F5 einen Zellblock auswählen und dann S drücken. `Ctrl+1 … Ctrl+0` stehen für die erste bis zehnte Formatvorlage des Dokuments; `Ctrl+Alt+1 … Ctrl+Alt+0` wenden dieselben Formatvorlagen an. Ist ein Zellblock ausgewählt, ist `Ctrl+Shift+S` (unter macOS `⇧⌘S`) die Blocksumme; sonst speichert diese Taste unter einem neuen Namen.
+
+Mit der Maus gilt wie in Hangul: Ein Doppelklick markiert ein Wort, ein Dreifachklick den ganzen Absatz, und ein Doppelklick mit gedrückter Taste und Ziehen erweitert die Markierung wortweise. Das gilt auch beim Bearbeiten einer Kopf- oder Fußzeile oder einer Fußnote. Beim Kopieren eines Zellblocks (`Ctrl+C`) werden der Text der Zellen und die Tabelle selbst kopiert; im Fließtext eingefügt entsteht dieselbe Tabelle neu. Steht nur der Cursor in einer Zelle einer anderen Tabelle, öffnet das Einfügen den Dialog Paste Cells: ab dieser Zelle überschreiben (Zellen außerhalb der Tabelle entfallen) oder die Zellen oberhalb, unterhalb, links oder rechts einfügen. Overwrite ersetzt auch Linien und Füllung der Zellen, Overwrite the contents only lässt sie, wie sie sind. Zieht man an einer Ecke eines Bildes, bleibt sein Seitenverhältnis erhalten; Formen und Textfelder behalten es, wenn man dabei `Shift` gedrückt hält. Wer beim Verschieben eines Objekts `Shift` drückt, bewegt es nur waagerecht oder senkrecht, und `Esc` während des Verschiebens oder der Größenänderung setzt das Objekt zurück. Bei markiertem Objekt verschieben die Pfeiltasten es um 0,2 mm, `Shift`+Pfeiltasten ändern seine Größe um 1 mm. `Tab` und `Shift+Tab` markieren das nächste bzw. vorige Objekt der Seite, `Shift+PageUp` und `Shift+PageDown` bringen das Objekt ganz nach vorn bzw. hinten, `Shift+Home` und `Shift+End` legen das Objekt vor bzw. hinter den Text. `G` und `U` gruppieren und lösen Gruppen auf, `L` und `C` öffnen die Registerkarten Linie und Füllung der Objekteigenschaften, und `Ctrl+E` löscht das Objekt. Ein Objekt unter einem anderen markiert man mit gedrückter `Alt`-Taste per Klick; jeder weitere Klick wählt das nächste darunter. Zieht man eine Ecke eines Bildes mit gedrückter `Shift`-Taste, wird das Bild in seinem Maßstab zugeschnitten; zieht man ein Objekt mit gedrückter `Ctrl`-Taste, bleibt es an seinem Platz und eine Kopie entsteht dort, wo man loslässt.

@@ -62,10 +62,33 @@ export function realizedPath(abs: string): string {
   return tail.length ? join(real, ...tail) : real
 }
 
-function isInside(root: string, path: string): boolean {
+export function isInside(root: string, path: string): boolean {
   const rel = relative(root, path)
   // a name that merely starts with ".." (e.g. "..hidden") is still inside
   return rel === '' || (rel !== '..' && !rel.startsWith(`..${sep}`) && !isAbsolute(rel))
+}
+
+const privateMcpRoots = new Set<string>()
+const privateMcpAccess = new WeakMap<
+  NodeJS.ProcessEnv,
+  { directory?: string; files: Set<string> }
+>()
+
+/** A modern MCP directory is reachable by its workspace or a file URL, never by an unchecked path. */
+export function protectMcpRoot(root: string): () => void {
+  const real = realizedPath(root)
+  privateMcpRoots.add(real)
+  return () => {
+    privateMcpRoots.delete(real)
+  }
+}
+
+export function setMcpPathAccess(
+  env: NodeJS.ProcessEnv,
+  directory: string | undefined,
+  files: Set<string>,
+): void {
+  privateMcpAccess.set(env, { directory: directory && realizedPath(directory), files })
 }
 
 export function assertAllowed(
@@ -74,9 +97,25 @@ export function assertAllowed(
   purpose: 'read' | 'write',
 ): string {
   const roots = allowedRoots(env)
-  if (!roots) return abs
+  if (!roots && !privateMcpRoots.size) return abs
   const real = realizedPath(abs)
-  if (!roots.some((root) => isInside(root, real))) {
+  const privateRoot = [...privateMcpRoots].find(
+    (root) => isInside(root, real) || isInside(root, abs),
+  )
+  if (privateRoot) {
+    const access = privateMcpAccess.get(env)
+    if (!access?.files.has(real) && !(access?.directory && isInside(access.directory, real))) {
+      throw new CliError(
+        EXIT.file,
+        'this MCP workspace path requires its file URL or deck handle',
+        undefined,
+        {
+          reason: 'outside_allowed_roots',
+        },
+      )
+    }
+  }
+  if (roots && !roots.some((root) => isInside(root, real))) {
     throw new CliError(
       EXIT.file,
       `refusing to ${purpose} outside GENOFFICE_ALLOWED_ROOTS: ${abs}`,
@@ -117,7 +156,13 @@ export function writeOutput(abs: string, bytes: Uint8Array | string): void {
   let keepTempOnError = false
   try {
     writeFileSync(tmp, bytes, mode === undefined ? {} : { mode })
-    if (mode !== undefined) chmodSync(tmp, mode)
+    if (mode !== undefined) {
+      try {
+        chmodSync(tmp, mode)
+      } catch {
+        // a mount without permissions (gvfs) refuses chmod; the temp was created with this mode, less the umask
+      }
+    }
     for (let attempt = 0; ; attempt++) {
       try {
         renameSync(tmp, abs)
@@ -187,6 +232,47 @@ export function resolveOutput(
 export function readInput(abs: string): Uint8Array {
   const buf = readFileSync(abs)
   return new Uint8Array(buf.buffer, buf.byteOffset, buf.byteLength)
+}
+
+/**
+ * UTF-32LE shares the UTF-16LE BOM prefix (FF FE 00 00); UTF-32BE is 00 00 FE FF. Shared by
+ * `decodeText` here and `decodeHtmlBytes` (`formats/html-text.ts`), which read the same BOMs.
+ */
+export function isUtf32Bom(bytes: Uint8Array): boolean {
+  return (
+    bytes.length >= 4 &&
+    ((bytes[0] === 0 && bytes[1] === 0 && bytes[2] === 0xfe && bytes[3] === 0xff) ||
+      (bytes[0] === 0xff && bytes[1] === 0xfe && bytes[2] === 0 && bytes[3] === 0))
+  )
+}
+
+const UTF32_UNSUPPORTED: ErrorHints = { reason: 'unsupported' }
+
+/**
+ * A text file's bytes as text: UTF-16 with a byte order mark (what Windows PowerShell's `>` writes) is
+ * decoded as UTF-16, anything else as UTF-8. A UTF-8 BOM stays for `stripBom`, as before.
+ */
+export function decodeText(bytes: Uint8Array): string {
+  if (isUtf32Bom(bytes)) {
+    throw new CliError(
+      EXIT.usage,
+      'Unsupported text encoding: BOM-declared UTF-32 cannot be decoded (UTF-8 and UTF-16 are supported)',
+      undefined,
+      UTF32_UNSUPPORTED,
+    )
+  }
+  if (bytes[0] === 0xff && bytes[1] === 0xfe) return new TextDecoder('utf-16le').decode(bytes)
+  if (bytes[0] === 0xfe && bytes[1] === 0xff) return new TextDecoder('utf-16be').decode(bytes)
+  return Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength).toString('utf-8')
+}
+
+export function readTextFile(path: string): string {
+  return decodeText(readFileSync(path))
+}
+
+/** Drops one leading UTF-8 BOM that editors put at the start of JSON files; a U+FEFF inside the text stays. */
+export function stripBom(text: string): string {
+  return text.charCodeAt(0) === 0xfeff ? text.slice(1) : text
 }
 
 export function extension(path: string): string {

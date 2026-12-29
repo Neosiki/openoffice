@@ -1,15 +1,22 @@
 import {
   AI_PROVIDERS,
   AI_SUBSCRIPTION_PROVIDERS,
+  FREE_PARTNER_ID,
+  activeCustomEndpoint,
+  aiEffortOf,
+  aiModelEffortOf,
   customEndpointLabel,
   isKeyProviderConfigured,
   isSubscriptionProvider,
+  keyModelEffort,
   keyProviderModels,
   providerSelectionOf,
   resolveCustomEndpoints,
   selectAiProvider,
   subscriptionConnection,
+  takesKeyEffort,
   upsertCustomEndpoint,
+  type AiEffort,
   type AiProviderId,
   type AiProviderSelection,
   type AiSettings,
@@ -139,11 +146,13 @@ export interface AiProviderPickerCurrent extends AiProviderPickerSelection {
 
 /**
  * What the composer chip may switch to under the subscription contract, in
- * display order: the automatic entry while it resolves to a subscription, the
- * subscription providers that can run (a ready login, or a metered one the
- * user accepted — marked as paid), then every key provider whose settings are
- * filled in. Each entry passes `selectAiProvider` once picked, so a row never
- * lands on the not-connected prompt.
+ * display order: Solar Free while the person turned it on (first, so the free
+ * AI is not buried under long model lists), the automatic entry while it
+ * resolves to a subscription, the subscription providers that can run (a ready
+ * login, or a metered one the user accepted — marked as paid), then every key
+ * provider whose settings are filled in, the person's own Upstage key first
+ * (the key the Solar Free card takes). Each entry passes `selectAiProvider`
+ * once picked, so a row never lands on the not-connected prompt.
  */
 export function aiProviderPickerGroups(
   input: AiSettings,
@@ -151,6 +160,14 @@ export function aiProviderPickerGroups(
 ): AiProviderPickerGroup[] {
   const settings = resolveCustomEndpoints(input)
   const groups: AiProviderPickerGroup[] = []
+  const keyGroup = (id: AiProviderId, label: string): AiProviderPickerGroup => {
+    const config = settings.providers[id]
+    const models = keyProviderModels(id, config.model, config.models)
+    return { kind: 'key', id, label, models, metered: false }
+  }
+  const free = AI_PROVIDERS.find((m) => m.id === FREE_PARTNER_ID)
+  if (free && isKeyProviderConfigured(settings, FREE_PARTNER_ID))
+    groups.push(keyGroup(FREE_PARTNER_ID, free.label))
   const auto = selectAiProvider({ ...settings, provider: 'auto' }, statuses)
   if (auto.connected) {
     groups.push({
@@ -181,8 +198,13 @@ export function aiProviderPickerGroups(
       ...(details ? { details } : {}),
     })
   }
-  for (const meta of AI_PROVIDERS) {
-    if (isSubscriptionProvider(meta.id)) continue
+  const keyFirst: readonly AiProviderId[] = ['upstage']
+  const keyOrder = [
+    ...AI_PROVIDERS.filter((m) => keyFirst.includes(m.id)),
+    ...AI_PROVIDERS.filter((m) => !keyFirst.includes(m.id)),
+  ]
+  for (const meta of keyOrder) {
+    if (isSubscriptionProvider(meta.id) || meta.id === FREE_PARTNER_ID) continue
     if (meta.id === 'custom') {
       for (const ep of settings.customEndpoints ?? []) {
         if (!ep.baseUrl || !ep.model) continue
@@ -199,8 +221,7 @@ export function aiProviderPickerGroups(
       continue
     }
     if (!isKeyProviderConfigured(settings, meta.id)) continue
-    const models = keyProviderModels(meta.id, settings.providers[meta.id].model)
-    groups.push({ kind: 'key', id: meta.id, label: meta.label, models, metered: false })
+    groups.push(keyGroup(meta.id, meta.label))
   }
   return groups
 }
@@ -238,4 +259,158 @@ export function withAiProviderSelection(
     endpoint: pick.endpoint,
     model: pick.model,
   })
+}
+
+/** What the effort row offers for the provider a request runs on (decision 0096) */
+export interface AiEffortChoice {
+  readonly provider: AiProviderId
+  /** on `custom`: the server the level is stored on */
+  readonly endpoint?: string | undefined
+  /** the levels the program or the vendor lists for the model that runs, in order */
+  readonly efforts: readonly AiEffort[]
+  /** the stored level when that model takes it; absent runs the default */
+  readonly current?: AiEffort | undefined
+  /** the level the model runs at when none is chosen, when it is told */
+  readonly defaultEffort?: AiEffort | undefined
+}
+
+/**
+ * The CLI's entry for a stored model selection: the entry of that id, or for
+ * the empty selection the one the CLI runs it on (Claude lists it with the
+ * empty id, Codex flags one of its entries).
+ */
+function listedModelOf(
+  listed: readonly AiSubscriptionModel[],
+  stored: string,
+): AiSubscriptionModel | undefined {
+  return (
+    listed.find((model) => model.id === stored) ??
+    (stored === '' ? listed.find((model) => model.isDefault) : undefined)
+  )
+}
+
+/** What one model takes, as far as a report tells: its levels, `[]` for none */
+interface KnownEfforts {
+  readonly efforts: readonly AiEffort[]
+  readonly defaultEffort?: AiEffort | undefined
+}
+
+/**
+ * The levels `model` takes on `provider`, from what the CLI, the vendor's
+ * list or the local server reported; undefined when nothing tells.
+ */
+function knownEfforts(
+  settings: AiSettings,
+  statuses: AiSubscriptionStatuses,
+  provider: AiProviderId,
+  model: string,
+): KnownEfforts | undefined {
+  if (isSubscriptionProvider(provider)) {
+    const entry = listedModelOf(statuses[provider]?.models ?? [], model)
+    return entry ? { efforts: entry.efforts ?? [], defaultEffort: entry.defaultEffort } : undefined
+  }
+  if (!takesKeyEffort(provider)) return undefined
+  if (provider === 'custom') {
+    const profile = activeCustomEndpoint(settings)?.modelProfiles?.[model]
+    if (!profile) return undefined
+    const taken = aiModelEffortOf({
+      efforts: profile.efforts,
+      defaultEffort: profile.defaultEffort,
+    })
+    // a model the server was asked about, without levels, takes none
+    return taken ?? (profile.checkedAt ? { efforts: [] } : undefined)
+  }
+  const config = settings.providers?.[provider]
+  const taken = keyModelEffort(config, model)
+  if (taken) return taken
+  // a model the vendor listed, in a list that named levels, takes none
+  return config?.models?.includes(model) && config.modelEfforts ? { efforts: [] } : undefined
+}
+
+/** The model a provider runs; on `custom`, the active server's */
+function runningModel(settings: AiSettings, provider: AiProviderId): string {
+  return provider === 'custom'
+    ? (activeCustomEndpoint(settings)?.model ?? '')
+    : (settings.providers?.[provider]?.model?.trim() ?? '')
+}
+
+/** The stored level of a provider; on `custom`, the active server's */
+function storedEffort(settings: AiSettings, provider: AiProviderId): AiEffort | undefined {
+  if (provider === 'custom') return aiEffortOf(activeCustomEndpoint(settings)?.effort)
+  return aiEffortOf(settings.providers?.[provider]?.effort)
+}
+
+/**
+ * The effort row for the provider requests run on right now, when what it
+ * runs on lists the levels its model takes: a subscription CLI, a key
+ * provider whose model list names them, or a local server's model profile.
+ * Undefined otherwise (nothing connected, a model nobody lists, one that takes
+ * no level), and then no row is shown.
+ */
+export function aiEffortChoice(
+  input: AiSettings,
+  statuses: AiSubscriptionStatuses,
+): AiEffortChoice | undefined {
+  const settings = resolveCustomEndpoints(input)
+  const choice = selectAiProvider(settings, statuses)
+  if (!choice.connected) return undefined
+  const provider = choice.provider
+  const known = knownEfforts(settings, statuses, provider, runningModel(settings, provider))
+  if (!known?.efforts.length) return undefined
+  const stored = storedEffort(settings, provider)
+  return {
+    provider,
+    ...(provider === 'custom' && settings.customEndpoint
+      ? { endpoint: settings.customEndpoint }
+      : {}),
+    efforts: known.efforts,
+    ...(stored && known.efforts.includes(stored) ? { current: stored } : {}),
+    ...(known.defaultEffort ? { defaultEffort: known.defaultEffort } : {}),
+  }
+}
+
+/**
+ * Settings with a provider's level set, or cleared (`undefined`) to run the
+ * default. On `custom` the level belongs to the server `endpoint` names.
+ */
+export function withAiEffort(
+  input: AiSettings,
+  provider: AiProviderId,
+  effort: AiEffort | undefined,
+  endpoint?: string,
+): AiSettings {
+  if (provider === 'custom') {
+    const settings = resolveCustomEndpoints(input)
+    const entry = settings.customEndpoints?.find((e) => e.id === endpoint)
+    if (!entry) return settings
+    const { effort: _previous, ...rest } = entry
+    return upsertCustomEndpoint(settings, effort ? { ...rest, effort } : rest)
+  }
+  const config = input.providers[provider] ?? { apiKey: '', model: '' }
+  const { effort: _previous, ...rest } = config
+  return {
+    ...input,
+    providers: { ...input.providers, [provider]: effort ? { ...rest, effort } : rest },
+  }
+}
+
+/**
+ * Settings after a model pick, with a stored level cleared wherever the
+ * selected model is known not to take it. A model nobody lists keeps the
+ * level: what it takes is not known.
+ */
+export function withAiEffortFitted(
+  input: AiSettings,
+  statuses: AiSubscriptionStatuses,
+): AiSettings {
+  let next = resolveCustomEndpoints(input)
+  for (const provider of Object.keys(next.providers ?? {}) as AiProviderId[]) {
+    const effort = storedEffort(next, provider)
+    if (!effort) continue
+    const known = knownEfforts(next, statuses, provider, runningModel(next, provider))
+    if (known && !known.efforts.includes(effort)) {
+      next = withAiEffort(next, provider, undefined, next.customEndpoint)
+    }
+  }
+  return next
 }

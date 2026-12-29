@@ -6,11 +6,17 @@
  * and the person's skills.
  *
  * Every edit_blocks call is one entry of the tab's undo history (the edit
- * controller's), so Ctrl+Z takes an AI change back like any other; the
- * panel keeps no history of its own. A run starts only from the person's
- * send (or a message they queued), through the send gate.
+ * controller's), so Ctrl+Z takes an AI change back like any other. A run
+ * that changed the book gets the shared changes card under its reply: it
+ * takes the run's own entries back while they are still the top of the
+ * history, and the reader marks the blocks the run changed until the next
+ * run, "hide marks", the revert or a new chat. A run starts only from the
+ * person's send (or a message they queued), through the send gate.
  */
 import {
+  aiPanelWidthAtPointer,
+  AiAttachMenu,
+  AiChangesCard,
   AiBlockedNotice,
   AiComposer,
   AiConnectPrompt,
@@ -18,23 +24,42 @@ import {
   AiInputTruncatedNotice,
   AiMark,
   AiModelPicker,
+  AiPanelHeader,
+  AiPanelSideButton,
+  AiAssistantBody,
+  AiQuestionCard,
+  AiQuestionReceipt,
+  isQuestionToolActivity,
+  questionToolActivities,
+  AiReplyFooter,
+  openGenerateForCurrentDocument,
+  useAiInlineQuestions,
+  AiScrollToBottom,
   AiToolsUnsupportedNotice,
   type AiModelPickerBridge,
   AiQueueStrip,
   AI_QUEUE_LABELS,
   AiSubscriptionUsageLine,
+  AiWorkSteps,
+  workByTurn,
+  formatStalledRunSummary,
+  useAiEscapeStop,
+  IconArrowUp,
+  IconStop,
+  AiEmptyHints,
   aiSubscriptionText,
-  AiTypingIndicator,
+  AiReplyProgress,
   AiUsageChip,
   addTokenUsage,
   type AiTokenUsageView,
   createFileNav,
-  Markdown,
   useAiSendGate,
   useChatRunQueue,
-  DriveAttachButton,
+  useScrollToBottom,
   type DriveAttachPicked,
-  DocAttachButton,
+  McpPermissionCard,
+  McpServerButton,
+  useMcpWindow,
   NO_SKILL_USE,
   SentSkillChips,
   skillChipRefsOf,
@@ -46,32 +71,76 @@ import {
   type SkillUse,
   docMentionActions,
   type AiComposerDocs,
+  consolidateProjectMemory,
+  memoryLinesOf,
+  panelProjectSkill,
+  ProjectChatMenu,
+  ProjectFolderHintLine,
+  ProjectMemoryConsolidatedLine,
+  ProjectMemoryEventLine,
+  memoryLineGone,
+  memoryRemoveOutcome,
+  type ProjectMemoryRemoveOutcome,
+  ProjectNoticeLine,
+  ProjectNoticeList,
+  ProjectPicker,
+  ProjectToolSummaryLine,
+  ProjectProblemLine,
+  placeRemoteEntries,
+  projectAddProblem,
+  projectPrepareProblem,
+  type ProjectProblem,
+  undoProjectMemoryConsolidation,
+  useProjectChat,
+  type ProjectChatEntry,
+  type ProjectChatOpened,
+  type ProjectMemoryLine,
+  type ProjectRunPrepared,
+  useSubscriptionUsageUpdates,
 } from '@genoffice/ui'
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import type { Lang } from '@genoffice/i18n'
 import type { PointerEvent as ReactPointerEvent, ReactElement, ReactNode } from 'react'
-import { AgentLoop, composeWithDrive } from '@genoffice/agent-core'
+import {
+  AgentLoop,
+  composeWithDrive,
+  windowMcpState,
+  windowMcpUsableServers,
+  toolStepLabel,
+} from '@genoffice/agent-core'
 import type { AgentImage, IpcStreamError } from '@genoffice/agent-core'
 import type {
-  AiSettings,
-  AiSubscriptionProviderId,
-  AiSubscriptionUsage,
-} from '@genoffice/ai-provider'
+  AddFolderResult,
+  ChatMessage,
+  CreateProjectResult,
+  ProjectEditor,
+  ProjectFolderApi,
+  ProjectId,
+  ProjectListItem,
+  ProjectNotice,
+  ProjectScreenSection,
+} from '@genoffice/project-store'
+import type { AiSettings, AiProviderId, AiSubscriptionUsage } from '@genoffice/ai-provider'
 import { localModelCapabilities } from '@genoffice/ai-provider/browser'
 import { ATTACHMENT_IMAGE_EXTS } from '../../shared/ipc'
 import type { AttachmentAddResult, AttachmentMeta, EpubAiApi } from '../../shared/ipc'
 import { t as tGlobal, useI18n } from '../i18n/locale'
 import { aiLangDirective } from './lang-directive'
 import type { BookAiHost } from './book-tools'
+import type { BookPictures } from './book-tools'
 import { createEpubSkill } from './epub-skill'
+import {
+  emptyRunRecord,
+  recordingHost,
+  runChangesOf,
+  stateAfterUndo,
+  type RunChanges,
+} from './run-changes'
 import { createFilesSkill } from './files-skill'
 import { createSearchSkill } from './search-skill'
 import { createElectronTransport } from './transport'
 import { blockedRunFor, mergeSubscriptionUsage, type BlockedRun } from './connection'
 import { useSubscriptionConnection } from './subscription-client'
-import sendEnterOn from './assets/send-enter-on.png'
-import sendEnterOff from './assets/send-enter-off.png'
-import sendStop from './assets/send-stop.png'
-import attachIcon from './assets/attach-icon.png'
 import fileDocumentIcon from './assets/file-document.png'
 import fileExcelIcon from './assets/file-excel.png'
 import fileGeneralIcon from './assets/file-general.png'
@@ -113,10 +182,50 @@ const PANEL_WIDTH_KEY = 'epub-ai-panel-width'
 const PANEL_WIDTH_DEFAULT = 360
 const PANEL_WIDTH_MIN = 280
 const TOOL_OUTPUT_MAX_CHARS = 2000
+/** Cap on a question tool's input and output kept in the transcript (the store cuts at 16,000 too) */
+const QUESTION_TOOL_FIELD_MAX = 16_000
 
 /** The AI part of the preload bridge. A preload from an older build may lack any of it. */
 function aiApi(): Partial<EpubAiApi> {
   return (window.epubApi as Partial<EpubAiApi> | undefined) ?? {}
+}
+
+/** Pictures for the book's tools: the shared generator, the chat's attachments, and the open book. */
+function bookPictures(attachments: () => AttachmentMeta[]): BookPictures {
+  return {
+    generate: (op) => window.epubApi.generateImage(op),
+    add: (source) => window.epubApi.addPicture(source),
+    attached: async (name) => {
+      const found = attachments().find((a) => a.name === name)
+      if (!found) return `no attachment named ${JSON.stringify(name)} (see the attachment list)`
+      const read = await window.epubApi.readAttachmentImage(found.path)
+      if (!read.ok || !read.base64) return read.error ?? `${name} is not a picture that can be read`
+      return Uint8Array.from(atob(read.base64), (char) => char.charCodeAt(0))
+    },
+  }
+}
+
+/** The project folder bridge (decision 0088), or null outside the shell or with an older preload */
+function folderApi(): ProjectFolderApi | null {
+  return window.projectFolderApi ?? null
+}
+
+/** The file name at the end of a folder-relative path */
+function baseName(path: string): string {
+  return path.split(/[\\/]/).pop() || path
+}
+
+/** Stored attachment records as chips (a record without a path is not shown) */
+function storedAttachments(list: ChatMessage['attachments']): AttachmentMeta[] | undefined {
+  const shown = list
+    ?.filter((a) => a.path)
+    .map((a) => ({
+      name: a.name,
+      path: a.path ?? '',
+      ext: a.ext ?? '',
+      sizeBytes: a.sizeBytes ?? 0,
+    }))
+  return shown && shown.length > 0 ? shown : undefined
 }
 
 const MODEL_BRIDGE: AiModelPickerBridge = {
@@ -159,6 +268,79 @@ interface ToolActivity {
   running?: boolean
   isError?: boolean
   output?: string
+  /** Tool input (JSON); kept for question tools so a reopened chat redraws the card */
+  input?: string
+  /** Hide intermediate self-correcting retry failures from the normal step timeline */
+  hiddenFromSteps?: boolean | undefined
+}
+
+/** A question tool's input as JSON for the transcript; undefined when it cannot be written. */
+function questionInputText(input: unknown): string | undefined {
+  try {
+    const text = JSON.stringify(input)
+    return text ? text.slice(0, QUESTION_TOOL_FIELD_MAX) : undefined
+  } catch {
+    return undefined
+  }
+}
+
+/** A stored tool activity as the transcript shows it: question tools keep their input and whole output. */
+function restoredToolOf(tool: {
+  readonly name: string
+  readonly summary: string
+  readonly isError?: boolean | undefined
+  readonly input?: string | undefined
+  readonly output?: string | undefined
+}): ToolActivity {
+  if (isQuestionToolActivity(tool)) {
+    return {
+      name: tool.name,
+      summary: tool.summary,
+      isError: tool.isError,
+      ...(tool.input !== undefined ? { input: tool.input } : {}),
+      ...(tool.output !== undefined ? { output: tool.output } : {}),
+    }
+  }
+  return {
+    name: tool.name,
+    summary: tool.summary,
+    isError: tool.isError,
+    output: tool.output ? tool.output.slice(0, TOOL_OUTPUT_MAX_CHARS) : undefined,
+  }
+}
+
+/**
+ * The work steps of one reply. A restored reply draws each question tool as a
+ * read-only card instead of a step; a live reply keeps its card at the foot of the chat.
+ */
+function ReplyToolSteps({
+  lang,
+  tools,
+  restored,
+  isError,
+  active,
+}: {
+  lang: Lang
+  tools: ToolActivity[] | undefined
+  restored: boolean | undefined
+  active?: boolean | undefined
+  isError?: boolean | undefined
+}): ReactElement | null {
+  if (!tools || tools.length === 0) return null
+  if (!restored) return <AiWorkSteps lang={lang} steps={tools} isError={isError} active={active} />
+  return (
+    <>
+      <AiWorkSteps
+        lang={lang}
+        steps={tools.filter((tool) => !isQuestionToolActivity(tool))}
+        isError={isError}
+        active={active}
+      />
+      {questionToolActivities(tools).map((activity, k) => (
+        <AiQuestionReceipt key={`q${k}`} lang={lang} activity={activity} />
+      ))}
+    </>
+  )
 }
 
 interface ChatEntry {
@@ -181,6 +363,31 @@ interface ChatEntry {
   tools?: ToolActivity[]
   /** tokens the provider billed for this reply (absent when unreported) */
   usage?: AiTokenUsageView
+  /** a project chat's memory lines for this reply (absent: read from the live tool records) */
+  memory?: ProjectMemoryLine[]
+  /** a project chat's reply whose tools another editor ran: shown as one line */
+  otherEditorTools?: { editor: ProjectEditor; fileRef?: string; count: number }
+  /** the book changes of the run this reply ends: rendered as the changes card */
+  changes?: RunChanges
+  /** came from a stored conversation: question cards are read-only */
+  restored?: boolean
+}
+
+/** A project chat's message as this panel shows it */
+function chatEntryOf(entry: ProjectChatEntry & { skillProposals?: string[] }): ChatEntry {
+  const skills = entry.role === 'user' ? skillChipRefsOf(entry.skills) : []
+  const attachments = storedAttachments(entry.attachments)
+  return {
+    role: entry.role,
+    text: entry.text,
+    restored: true,
+    ...(entry.tools && entry.tools.length > 0 ? { tools: entry.tools.map(restoredToolOf) } : {}),
+    ...(attachments ? { attachments } : {}),
+    ...(skills.length > 0 ? { skills } : {}),
+    ...(entry.skillProposals ? { skillProposals: entry.skillProposals } : {}),
+    ...(entry.otherEditorTools ? { otherEditorTools: entry.otherEditorTools } : {}),
+    memory: entry.memory,
+  }
 }
 
 /** composer chips (removable) and the read-only echo on a sent message share one renderer */
@@ -259,6 +466,7 @@ export function AiPanel({ host, filePath, onCollapse }: AiPanelProps): ReactElem
   const { lang, t } = useI18n()
   const [chat, setChat] = useState<ChatEntry[]>([])
   const [prompt, setPrompt] = useState('')
+  const inlineQuestions = useAiInlineQuestions()
   const [busy, setBusy] = useState(false)
   /** Claude / Codex connection: live statuses and the connect-card actions */
   const subscription = useSubscriptionConnection()
@@ -297,6 +505,7 @@ export function AiPanel({ host, filePath, onCollapse }: AiPanelProps): ReactElem
     settings: aiSettings,
     statuses: subscription.statuses,
     store: MODEL_BRIDGE,
+    holdOnCheckFailure: true,
     start: (held) => {
       send(held.text, held.attachments, held.skillUse)
     },
@@ -304,8 +513,35 @@ export function AiPanel({ host, filePath, onCollapse }: AiPanelProps): ReactElem
   })
   const sendGateRef = useRef(sendGate)
   sendGateRef.current = sendGate
+  /** whether generate_image can run, as the main process answers (refreshed with the connection and before each run) */
+  const imageGenAvailableRef = useRef(false)
+  const refreshImageGenAvailable = useCallback(
+    (): Promise<void> =>
+      Promise.resolve()
+        .then(() => aiApi().aiToolCapabilities?.())
+        .then((capabilities) => {
+          imageGenAvailableRef.current = capabilities?.imageGeneration?.available === true
+        })
+        .catch(() => {
+          imageGenAvailableRef.current = false
+        }),
+    [],
+  )
+  // a connection that came or went changes which image route can run
+  useEffect(() => {
+    const refresh = () => void refreshImageGenAvailable()
+    refresh()
+    window.addEventListener('focus', refresh)
+    return () => window.removeEventListener('focus', refresh)
+  }, [refreshImageGenAvailable, subscription.statuses])
   /** rate-limit windows the subscription program reported (latest per window) */
   const [subscriptionUsage, setSubscriptionUsage] = useState<AiSubscriptionUsage[]>([])
+  // usage a picture request reported reaches every window (the chat stream only its own)
+  useSubscriptionUsageUpdates(
+    () => window.epubApi?.subscription,
+    setSubscriptionUsage,
+    mergeSubscriptionUsage,
+  )
   /** the last turn's input was cut to fit a limit; shown until dismissed */
   const [inputTruncated, setInputTruncated] = useState(false)
   /** structured cause of the last failed stream */
@@ -319,13 +555,21 @@ export function AiPanel({ host, filePath, onCollapse }: AiPanelProps): ReactElem
       // a queued message waits instead of being refused and dropped; in front of "not
       // connected" the queue is paused so it does not start by itself after a sign-in
       if (!sendGateRef.current.admitQueued(() => msgQueueRef.current.setPaused(true))) return false
+      // the queued message starts its own run: it gets its one card
+      inlineQuestions.supersedeOpen()
       return send(text, meta.atts, meta.skillUse)
     },
   })
   const msgQueueRef = useRef(msgQueue)
   msgQueueRef.current = msgQueue
   /** the skills called with `/` or `$`: the list, the chips and the text a request gets */
-  const skills = useComposerSkills({ lang })
+  /** this window's MCP servers (user MCP spec 7.5); the chips name the ones not usable now */
+  const mcpWindow = useMcpWindow()
+  const skills = useComposerSkills({
+    lang,
+    editor: 'epub',
+    usableMcpServers: mcpWindow.state?.usableServers(),
+  })
   const skillsRef = useRef(skills)
   skillsRef.current = skills
   /** the skill cards `propose_skill` shows; nothing is written before their Save */
@@ -335,10 +579,49 @@ export function AiPanel({ host, filePath, onCollapse }: AiPanelProps): ReactElem
   })
   const skillCardsRef = useRef(skillCards)
   skillCardsRef.current = skillCards
-  const [copiedIdx, setCopiedIdx] = useState<number | null>(null)
+  /**
+   * Project folders (spec 5): the project chosen under the input, its chat and
+   * where messages are recorded. With no project chosen (or no bridge) the
+   * panel keeps its per-document chat exactly as before.
+   */
+  const projectChat = useProjectChat({
+    editor: 'epub',
+    loop: () => loopRef.current,
+    onOpen: (opened) => openProjectChat(opened),
+    onRemoteMessage: (entry) => showRemoteMessage(entry),
+  })
+  const projectChatRef = useRef(projectChat)
+  projectChatRef.current = projectChat
+  /** a project (or earlier document) chat is on screen: the per-document history stays away */
+  const projectShownRef = useRef(false)
+  /** the project lists of the picker */
+  const [projects, setProjects] = useState<ProjectListItem[]>([])
+  const [defaultParentFolder, setDefaultParentFolder] = useState<string | undefined>(undefined)
+  /** the notices the last send's project context brought (spec 5.4, 5.10) */
+  const [projectNotices, setProjectNotices] = useState<ProjectNotice[]>([])
+  /** "Memory tidied up (N → M) [Undo]" after the person ran [Tidy up] */
+  const [consolidated, setConsolidated] = useState<{
+    projectId: ProjectId
+    before: number
+    after: number
+    backupName: string
+  } | null>(null)
+  const consolidatingRef = useRef(false)
+  /** memory entries the person removed with [Remove] in this panel */
+  const [forgotten, setForgotten] = useState<ReadonlySet<string>>(() => new Set())
+  /** what the person asked for that did not happen, or a send that went without the project */
+  const [projectProblem, setProjectProblem] = useState<ProjectProblem | null>(null)
+  /** a reply runs (set at once by `send`, before the state renders) */
+  const busyRef = useRef(busy)
+  busyRef.current = busy
   const chatRef = useRef<HTMLDivElement>(null)
   const inputRef = useRef<HTMLTextAreaElement>(null)
   const stickToBottomRef = useRef(true)
+  const {
+    showButton: showScrollBottom,
+    onScroll: onScrollBottom,
+    scrollToBottom,
+  } = useScrollToBottom(chatRef)
   const [attachments, setAttachments] = useState<AttachmentMeta[]>([])
   const attachmentsRef = useRef(attachments)
   attachmentsRef.current = attachments
@@ -498,6 +781,36 @@ export function AiPanel({ host, filePath, onCollapse }: AiPanelProps): ReactElem
   langRef.current = lang
   const hostRef = useRef(host)
   hostRef.current = host
+  /** the edits of the run in flight */
+  const runRecordRef = useRef(emptyRunRecord())
+  /** the reader marks the changes of this run (its first history entry) */
+  const [marksOf, setMarksOf] = useState<number | null>(null)
+  const [reverting, setReverting] = useState(false)
+  const clearMarks = (): void => {
+    setMarksOf(null)
+    hostRef.current.showChangeMarks?.(null)
+  }
+  // the marks belong to this panel's book: a panel that goes takes them along
+  useEffect(() => () => hostRef.current.showChangeMarks?.(null), [])
+  /** The run ended: its reply gets the card, and the reader marks what it changed. */
+  const settleRun = (): void => {
+    const record = runRecordRef.current
+    runRecordRef.current = emptyRunRecord()
+    const changes = runChangesOf(record)
+    if (!changes) return
+    setChat((prev) => {
+      const at = prev.length - 1
+      const last = prev[at]
+      if (!last || last.role !== 'assistant') return prev
+      const next = [...prev]
+      next[at] = { ...last, changes }
+      return next
+    })
+    if (record.marks.size > 0) {
+      setMarksOf(changes.entries[0]!)
+      hostRef.current.showChangeMarks?.(record.marks)
+    }
+  }
   const filePathRef = useRef(filePath)
   /** the instruction of the run in flight: the header retry sends it again */
   const runInstructionRef = useRef('')
@@ -532,6 +845,28 @@ export function AiPanel({ host, filePath, onCollapse }: AiPanelProps): ReactElem
   }
 
   const persistMessage = (
+    role: 'user' | 'assistant',
+    text: string,
+    tools?: ToolActivity[],
+    atts?: AttachmentMeta[],
+    skillChips?: SkillChipRef[],
+  ) => {
+    // a project chat records the message in the project folder (spec 5.3)
+    if (
+      projectChatRef.current.persist({
+        role,
+        text,
+        ...(tools && tools.length > 0 ? { tools } : {}),
+        ...(atts && atts.length > 0 ? { attachments: atts } : {}),
+        ...(skillChips && skillChips.length > 0 ? { skills: skillChips } : {}),
+      })
+    )
+      return
+    persistDocumentMessage(role, text, tools, atts, skillChips)
+  }
+
+  /** the per-document chat store, as before project folders */
+  const persistDocumentMessage = (
     role: 'user' | 'assistant',
     text: string,
     tools?: ToolActivity[],
@@ -577,17 +912,26 @@ export function AiPanel({ host, filePath, onCollapse }: AiPanelProps): ReactElem
   if (!loopRef.current) {
     loopRef.current = new AgentLoop({
       transport: transportRef.current,
+      sentWithDocument: true,
       // a local model that reported no tool support answers in text only
       toolsAllowed: () =>
         settingsRef.current ? localModelCapabilities(settingsRef.current).tools !== false : true,
       skill: composeWithDrive('epub+search', '', () => loopRef.current?.messages ?? [], [
-        createEpubSkill({ host: () => hostRef.current }),
+        createEpubSkill({
+          host: () => recordingHost(hostRef.current, () => runRecordRef.current),
+          pictures: bookPictures(availableAttachments),
+          imageGenAvailable: () => imageGenAvailableRef.current,
+        }),
         createSearchSkill(),
+        inlineQuestions.askQuestionsSkill,
         createFilesSkill(availableAttachments),
         // the person's skills: use_skill, read_skill_file, propose_skill (app-run tools)
         ...panelUserSkills({
+          editor: 'epub',
           lang: () => langRef.current,
           messages: () => loopRef.current?.messages ?? [],
+          // use_skill names the MCP servers it expects that are not usable now (spec 8)
+          mcpServerUsable: (name) => windowMcpUsableServers().has(name),
           onProposal: (proposal) => {
             skillCardsRef.current.add(proposal)
             patchLast((last) => ({
@@ -595,6 +939,8 @@ export function AiPanel({ host, filePath, onCollapse }: AiPanelProps): ReactElem
             }))
           },
         }),
+        // the chosen project: its context and the app-run project tools (adds nothing without one)
+        ...panelProjectSkill({ run: projectChat.run, lang: () => langRef.current }),
       ]),
       systemSuffix: () => aiLangDirective(langRef.current),
       events: {
@@ -603,7 +949,7 @@ export function AiPanel({ host, filePath, onCollapse }: AiPanelProps): ReactElem
           patchLast((last) => ({
             tools: [
               ...(last.tools ?? []),
-              { name: call.name, summary: call.name.replace(/[_-]+/g, ' '), running: true },
+              { name: call.name, summary: toolStepLabel(call.name), running: true },
             ],
           }))
         },
@@ -612,9 +958,22 @@ export function AiPanel({ host, filePath, onCollapse }: AiPanelProps): ReactElem
             name: call.name,
             summary: execution.summary,
             isError: execution.isError,
+            ...(execution.hiddenFromSteps ? { hiddenFromSteps: true } : {}),
             output: execution.output?.slice(0, TOOL_OUTPUT_MAX_CHARS),
           }
-          runToolsRef.current.push(activity)
+          // a question card is kept whole (input and output) so a reopened chat redraws it
+          const questionInput = isQuestionToolActivity(call)
+            ? questionInputText(call.input)
+            : undefined
+          runToolsRef.current.push(
+            isQuestionToolActivity(call)
+              ? {
+                  ...activity,
+                  output: execution.output?.slice(0, QUESTION_TOOL_FIELD_MAX),
+                  ...(questionInput !== undefined ? { input: questionInput } : {}),
+                }
+              : activity,
+          )
           patchLast((last) => {
             // the running row pushed by onToolStart is swapped out (a call that never ran has none)
             const tools = [...(last.tools ?? [])]
@@ -631,10 +990,12 @@ export function AiPanel({ host, filePath, onCollapse }: AiPanelProps): ReactElem
           setSessionUsage((prev) => addTokenUsage(prev, usage))
           patchLast({ usage: runUsageRef.current })
         },
-        onDone: ({ text, cancelled, turnLimit, truncated }) => {
-          const base = turnLimit
-            ? [text, tGlobal('aiTurnLimit')].filter(Boolean).join('\n\n')
-            : text || (cancelled ? tGlobal('aiStopped') : '')
+        onDone: ({ text, cancelled, turnLimit, truncated, stalled }) => {
+          const base = stalled
+            ? formatStalledRunSummary(langRef.current, runToolsRef.current)
+            : turnLimit
+              ? [text, tGlobal('aiTurnLimit')].filter(Boolean).join('\n\n')
+              : text || (cancelled ? tGlobal('aiStopped') : '')
           const final = truncated
             ? [base, tGlobal('aiTruncatedNote')].filter(Boolean).join('\n\n')
             : base
@@ -644,6 +1005,8 @@ export function AiPanel({ host, filePath, onCollapse }: AiPanelProps): ReactElem
             tools: last.tools?.filter((tl) => !tl.running),
           }))
           persistMessage('assistant', final, runToolsRef.current)
+          settleRun()
+          void projectChatRef.current.finishSend()
           setBusy(false)
         },
         onError: (error) => {
@@ -675,6 +1038,9 @@ export function AiPanel({ host, filePath, onCollapse }: AiPanelProps): ReactElem
             }
             return next
           })
+          // edits made before the failure stay in the book: the reply still gets the card
+          settleRun()
+          void projectChatRef.current.finishSend()
           setBusy(false)
         },
       },
@@ -690,21 +1056,30 @@ export function AiPanel({ host, filePath, onCollapse }: AiPanelProps): ReactElem
   }, [])
 
   // ── the transcript: bound to the file, the earlier conversation restored ──
-  useEffect(() => {
+  /** the per-document chat: bound to the file once, then its stored messages shown */
+  const loadDocumentChat = (): void => {
     const api = window.projectApi
     if (!api) return
-    const tempChatId = `unsaved-${Date.now()}`
-    void api
-      .resolveChat({ filePath: filePathRef.current ?? null, tempChatId })
-      .then((ids) => {
-        chatIdsRef.current = ids
-        for (const msg of pendingPersistRef.current.splice(0)) {
-          persistMessage(msg.role, msg.text, msg.tools, msg.attachments, msg.skillChips)
-        }
-        return api.loadChat({ projectId: ids.projectId, chatId: ids.chatId, limit: 200 })
-      })
+    const known = chatIdsRef.current
+    const resolved = known
+      ? Promise.resolve(known)
+      : api
+          .resolveChat({
+            filePath: filePathRef.current ?? null,
+            tempChatId: `unsaved-${Date.now()}`,
+          })
+          .then((ids) => {
+            chatIdsRef.current = ids
+            for (const msg of pendingPersistRef.current.splice(0)) {
+              persistDocumentMessage(msg.role, msg.text, msg.tools, msg.attachments, msg.skillChips)
+            }
+            return ids
+          })
+    void resolved
+      .then((ids) => api.loadChat({ projectId: ids.projectId, chatId: ids.chatId, limit: 200 }))
       .then((stored) => {
-        if (stored.length === 0) return
+        // a project chat took the panel meanwhile: it keeps it
+        if (stored.length === 0 || projectShownRef.current) return
         // skill cards come back closed; a saved card's record is not part of the conversation
         const msgs = skillCardsRef.current.restore(stored)
         let applied = false
@@ -724,12 +1099,8 @@ export function AiPanel({ host, filePath, onCollapse }: AiPanelProps): ReactElem
           return msgs.map((m) => ({
             role: m.role,
             text: m.text,
-            tools: m.tools?.map((tool) => ({
-              name: tool.name,
-              summary: tool.summary,
-              isError: tool.isError,
-              output: tool.output ? tool.output.slice(0, TOOL_OUTPUT_MAX_CHARS) : undefined,
-            })),
+            restored: true,
+            tools: m.tools?.map(restoredToolOf),
             attachments: restoredAtts(m),
             ...(m.role === 'user' && skillChipRefsOf(m.skills).length > 0
               ? { skills: skillChipRefsOf(m.skills) }
@@ -744,6 +1115,8 @@ export function AiPanel({ host, filePath, onCollapse }: AiPanelProps): ReactElem
           )
         }
         if (applied && !loopRef.current?.busy) {
+          // a reopened conversation starts with no MCP choices of another chat (user MCP spec 7.6)
+          windowMcpState()?.newConversation()
           loopRef.current?.restore(msgs.map((m) => ({ role: m.role, text: m.text })))
           const seen = new Set(sentAttachmentsRef.current.map((a) => a.path))
           for (const a of msgs.flatMap((m) => restoredAtts(m) ?? [])) {
@@ -756,11 +1129,19 @@ export function AiPanel({ host, filePath, onCollapse }: AiPanelProps): ReactElem
       .catch(() => {
         /* a history that cannot be loaded is not shown */
       })
+  }
+  useEffect(() => {
+    loadDocumentChat()
+    // once, when the panel opens; a project chosen later swaps the chat itself
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
   /** a history kept before the path was known moves to the real path */
   useEffect(() => {
+    const previous = filePathRef.current
     filePathRef.current = filePath
+    // saved under a new path (first save, save as): a project chat goes on and notes the document (spec 5.3.6)
+    if (filePath && filePath !== previous) void projectChatRef.current.documentSaved()
     const ids = chatIdsRef.current
     if (!window.projectApi || !ids || !filePath || !ids.chatId.startsWith('unsaved-')) return
     void window.projectApi
@@ -783,7 +1164,11 @@ export function AiPanel({ host, filePath, onCollapse }: AiPanelProps): ReactElem
     const el = chatRef.current
     if (!el) return
     stickToBottomRef.current = el.scrollHeight - el.scrollTop - el.clientHeight < 48
+    onScrollBottom()
   }
+
+  /** a request made before this window's project was known: sent once it is */
+  const heldUntilReadyRef = useRef<(() => void) | null>(null)
 
   /** false when nothing was started (empty text, a run already active, or the gate held or refused it) */
   const send = (
@@ -795,6 +1180,14 @@ export function AiPanel({ host, filePath, onCollapse }: AiPanelProps): ReactElem
     const instruction = text.trim()
     const loop = loopRef.current
     if (!instruction || !loop || loop.busy) return false
+    // the window's project is not known yet (the panel just opened): the request waits for it,
+    // so it goes to the right chat with the right context (spec 5.2, 6)
+    if (projectChatRef.current.available && !projectChatRef.current.ready) {
+      heldUntilReadyRef.current = () => {
+        send(text, attachmentsOverride, skillUse)
+      }
+      return false
+    }
     // Nothing connected, or the first-connection notice not acknowledged: nothing is sent, the
     // composer keeps the text and the files, and the dock above it says what to do. A request
     // made during a status check or in front of the notice is held and starts by itself.
@@ -820,6 +1213,9 @@ export function AiPanel({ host, filePath, onCollapse }: AiPanelProps): ReactElem
     runInstructionRef.current = instruction
     runToolsRef.current = []
     runUsageRef.current = undefined
+    runRecordRef.current = emptyRunRecord()
+    // the last run's marks go when the next one starts
+    clearMarks()
     setChat((prev) => [
       ...prev,
       {
@@ -834,6 +1230,7 @@ export function AiPanel({ host, filePath, onCollapse }: AiPanelProps): ReactElem
     skillsRef.current.consume(skillUse)
     lastSkillUseRef.current = skillUse
     setBusy(true)
+    busyRef.current = true
     persistMessage('user', instruction, undefined, sentAtts, skillUse.chips)
     // Stop or New chat during the reads before the run bump the sequence; a stale send never starts the loop
     const seq = ++sendSeqRef.current
@@ -842,11 +1239,21 @@ export function AiPanel({ host, filePath, onCollapse }: AiPanelProps): ReactElem
         const settings = await aiApi().getAiSettings?.()
         if (!settings) throw new Error(tGlobal('aiUnknownError'))
         settingsRef.current = settings
+        // a request held for the connection check goes out the moment the check ends
+        await refreshImageGenAvailable()
         const images = sentAtts.length > 0 ? await collectImages(sentAtts) : []
         if (!mountedRef.current || seq !== sendSeqRef.current) return
+        // the chosen project's context is read now and holds for this request (spec 5.4)
+        const prepared = await projectChatRef.current.prepareSend()
+        if (!mountedRef.current || seq !== sendSeqRef.current) {
+          void projectChatRef.current.finishSend()
+          return
+        }
+        showPreparedNotices(prepared)
         // the skill text rides with this request only; the bubble and the record keep the chips
         await loop.run(instruction + skillUse.text, images.length > 0 ? images : undefined)
       } catch (err) {
+        void projectChatRef.current.finishSend()
         if (!mountedRef.current || seq !== sendSeqRef.current) return
         patchLast({
           streaming: false,
@@ -889,12 +1296,16 @@ export function AiPanel({ host, filePath, onCollapse }: AiPanelProps): ReactElem
     }
     msgQueue.enqueue(text, { atts, skillUse })
     setPrompt('')
+    // a message sent while a card waits closes it: the run goes on without the answer
+    // (and cannot ask again in this run)
+    inlineQuestions.closeOpenCard()
   }
 
   /** the composer's send: the typed text goes out with the chosen skills */
   const sendDraft = () => {
     const text = prompt.trim()
     if (!text) return
+    inlineQuestions.supersedeOpen()
     skills.withSkills(text, (skillUse) => send(text, undefined, skillUse))
   }
 
@@ -911,12 +1322,18 @@ export function AiPanel({ host, filePath, onCollapse }: AiPanelProps): ReactElem
     else cancelPendingSend()
   }
 
+  useAiEscapeStop({
+    busy,
+    onStop: stop,
+    isBlocked: () => document.fullscreenElement !== null,
+  })
+
   const retry = (): void => {
     send(runInstructionRef.current, [], lastSkillUseRef.current)
   }
 
   /** "Continue with …" on a blocked run: that provider becomes the selection and the request runs again */
-  const continueWith = (provider: AiSubscriptionProviderId): void => {
+  const continueWith = (provider: AiProviderId): void => {
     // the blocked request again, with the attachments it was sent with
     const last = [...chat].reverse().find((entry) => entry.role === 'user')
     sendGate.continueWith(provider, () => {
@@ -925,16 +1342,377 @@ export function AiPanel({ host, filePath, onCollapse }: AiPanelProps): ReactElem
     })
   }
 
+  // ── project folders (spec 5) ──
+
+  useEffect(() => {
+    if (!projectChat.ready) return
+    const held = heldUntilReadyRef.current
+    heldUntilReadyRef.current = null
+    held?.()
+  }, [projectChat.ready])
+
+  /** the chat on screen goes: the composer's files, the queue, the loop and the cards start over */
+  const resetConversation = (): void => {
+    msgQueue.clear()
+    sendGate.reset()
+    stop()
+    loopRef.current?.reset()
+    // servers off in this chat and "always allow in this chat" go too (user MCP spec 7.6)
+    windowMcpState()?.newConversation()
+    setBusy(false)
+    busyRef.current = false
+    setChat([])
+    clearMarks()
+    skills.resetConversation()
+    skillCards.reset()
+    // question cards belong to the chat: an open one answers skip, all states go
+    inlineQuestions.resetConversation()
+    attachmentsRef.current = []
+    setAttachments([])
+    setAttachNotice(null)
+    sentAttachmentsRef.current = []
+  }
+
+  /** The card's revert: this run's history entries, while nothing was done after them. */
+  const revertRun = async (index: number, changes: RunChanges): Promise<void> => {
+    const editor = hostRef.current.editor()
+    if (reverting || !editor.undoEntries) return
+    setReverting(true)
+    try {
+      const state = stateAfterUndo(
+        await editor.undoEntries(changes.entries).catch(() => 'refused' as const),
+      )
+      if (!state) return
+      if (state === 'reverted' || state === 'partial') clearMarks()
+      setChat((prev) =>
+        prev.map((e, i) =>
+          i === index && e.changes ? { ...e, changes: { ...e.changes, state } } : e,
+        ),
+      )
+    } finally {
+      setReverting(false)
+    }
+  }
+  /** only the latest applied run's entries can be the top of the history */
+  let lastChangesIdx = -1
+  chat.forEach((e, i) => {
+    if (e.changes?.state === 'applied') lastChangesIdx = i
+  })
+
+  /** "New chat": a new chat of the chosen project, or the fresh start it always was (spec 5.3.7) */
+  const newChat = (): void => {
+    resetConversation()
+    if (projectChatRef.current.projectId) void projectChatRef.current.newChat()
+  }
+
+  /** a chat was opened (or the person went back to the document's own): show it, hand it to the loop */
+  const openProjectChat = (opened: ProjectChatOpened): void => {
+    // a conversation on screen gives way; an empty panel keeps what its composer holds
+    if (busy || chat.length > 0) resetConversation()
+    else loopRef.current?.reset()
+    // another chat opens: no MCP choices of the one before (user MCP spec 7.6)
+    windowMcpState()?.newConversation()
+    setProjectNotices([])
+    setProjectProblem(null)
+    setConsolidated(null)
+    if (opened.kind === 'document') {
+      projectShownRef.current = false
+      loadDocumentChat()
+      return
+    }
+    projectShownRef.current = true
+    // skill cards come back closed; a saved card's record is not part of the conversation
+    const entries = skillCardsRef.current.restore(opened.entries)
+    const shown = entries.map(chatEntryOf)
+    setChat(shown)
+    skillsRef.current.restoreHistory(
+      entries.map((e) => (e.role === 'user' ? skillChipRefsOf(e.skills) : undefined)),
+    )
+    // the model gets each message's role and text, as with any chat opened again
+    loopRef.current?.restore(entries.map((e) => ({ role: e.role, text: e.text })))
+    const seen = new Set<string>()
+    sentAttachmentsRef.current = shown
+      .flatMap((e) => e.attachments ?? [])
+      .filter((a) => !seen.has(a.path) && !!seen.add(a.path))
+  }
+
+  /** another window recorded a message in this chat: shown now, ahead of a reply in flight (spec 5.3.3) */
+  const showRemoteMessage = (entry: ProjectChatEntry): void => {
+    const shown = chatEntryOf(entry)
+    setChat((prev) => placeRemoteEntries(prev, [shown], busyRef.current))
+  }
+
+  /** what the request's project context brought: changed rules or memory, long memory, a cut (spec 5.4, 5.10) */
+  const showPreparedNotices = (prepared: ProjectRunPrepared): void => {
+    // "cannot be written" keeps its own line for as long as it lasts
+    setProjectNotices(
+      prepared.status === 'ok' ? prepared.notices.filter((n) => n.kind !== 'unwritable') : [],
+    )
+    // a request that went without the project's context says so
+    setProjectProblem(projectPrepareProblem(prepared))
+  }
+
+  const refreshProjects = async (): Promise<void> => {
+    const api = folderApi()
+    if (!api) return
+    try {
+      const list = await api.listProjects()
+      if (mountedRef.current) setProjects(list)
+    } catch {
+      /* the picker keeps the list it showed */
+    }
+  }
+  // the chip names the chosen project: the list is read when the panel opens and the choice moves
+  useEffect(() => {
+    if (projectChat.available) void refreshProjects()
+  }, [projectChat.available, projectChat.projectId])
+
+  const openPicker = (): void => {
+    void refreshProjects()
+    void folderApi()
+      ?.getDefaultParentFolder()
+      .then((folder) => {
+        if (mountedRef.current) setDefaultParentFolder(folder)
+      })
+      .catch(() => undefined)
+  }
+
+  /** a project that was added or created becomes this panel's project */
+  const takeAddedProject = async (
+    result: AddFolderResult | CreateProjectResult | undefined,
+  ): Promise<void> => {
+    if (!result) return
+    if (result.status !== 'added' && result.status !== 'created') {
+      // refused, not made: say why (spec 5.1); a closed dialog says nothing
+      if (mountedRef.current) setProjectProblem(projectAddProblem(result))
+      return
+    }
+    setProjectProblem(null)
+    await refreshProjects()
+    await projectChatRef.current.selectProject(result.project.id)
+    // the addition's one-time notices (a sync folder) show after the switch cleared the old ones
+    if (result.status === 'added' && result.notices.length > 0) setProjectNotices(result.notices)
+  }
+  const afterAdd = (pending: Promise<AddFolderResult | CreateProjectResult> | undefined): void => {
+    void pending?.then(takeAddedProject).catch(showActionFailed)
+  }
+  /** a bridge call the person made failed: say so instead of doing nothing */
+  const showActionFailed = (): void => {
+    if (mountedRef.current) setProjectProblem({ kind: 'action-failed' })
+  }
+
+  const removeProjectFromList = (projectId: ProjectId): void => {
+    void folderApi()
+      ?.removeFromList({ projectId })
+      .then(async () => {
+        await refreshProjects()
+        if (projectChatRef.current.projectId === projectId) {
+          await projectChatRef.current.selectProject(null)
+        }
+      })
+      .catch(showActionFailed)
+  }
+
+  /** "[View]": the home project screen at that section */
+  const viewProjectSection = (section: ProjectScreenSection): void => {
+    const projectId = projectChatRef.current.projectId
+    if (projectId)
+      void folderApi()
+        ?.openProjectScreen({ projectId, section })
+        .catch(() => undefined)
+  }
+
+  /** "[Tidy up]": one request, only when pressed, through the same gate as a send (spec 5.6) */
+  const consolidateMemory = async (): Promise<void> => {
+    const projectId = projectChatRef.current.projectId
+    if (!projectId || consolidatingRef.current || busyRef.current) return
+    consolidatingRef.current = true
+    try {
+      const settings = await aiApi().getAiSettings?.()
+      if (settings) settingsRef.current = settings
+      if (!settingsRef.current || !transportRef.current) return
+      const result = await consolidateProjectMemory({
+        projectId,
+        transport: transportRef.current,
+        gate: () => sendGateRef.current.peek(),
+      })
+      if (!mountedRef.current) return
+      if (result.status === 'ok') {
+        setProjectNotices((prev) => prev.filter((n) => n.kind !== 'memory-long'))
+        setConsolidated({
+          projectId,
+          before: result.before,
+          after: result.after,
+          backupName: result.backupName,
+        })
+      } else if (result.status === 'not-ready') {
+        // nothing went out: the connect prompt or the first-connection notice says why
+        sendGateRef.current.admitQueued(() => {})
+      } else if (result.status === 'unwritable') {
+        projectChatRef.current.markUnwritable()
+      } else if (result.status === 'failed') {
+        setProjectProblem({ kind: 'consolidate-failed' })
+      }
+    } catch {
+      // the memory stays as it was
+      if (mountedRef.current) setProjectProblem({ kind: 'consolidate-failed' })
+    } finally {
+      consolidatingRef.current = false
+    }
+  }
+
+  const undoConsolidation = (): void => {
+    const done = consolidated
+    const api = folderApi()
+    if (!done || !api) return
+    void undoProjectMemoryConsolidation(api, done.projectId, done.backupName)
+      .then((result) => {
+        if (result.status === 'ok' && mountedRef.current) setConsolidated(null)
+        else if (result.status === 'unwritable') projectChatRef.current.markUnwritable()
+      })
+      .catch(showActionFailed)
+  }
+
+  /** "[Remove]" on a memory line: the entry leaves `memory.md` */
+  const forgetMemory = (line: ProjectMemoryLine): Promise<ProjectMemoryRemoveOutcome> =>
+    projectChatRef.current
+      .forgetMemory(line)
+      .then((result) => {
+        const outcome = memoryRemoveOutcome(result)
+        // an entry no longer in the memory is as good as removed
+        if (outcome !== 'failed' && mountedRef.current) {
+          setForgotten((prev) => new Set(prev).add(line.text))
+        }
+        return outcome
+      })
+      .catch((): ProjectMemoryRemoveOutcome => 'failed')
+
+  /** the memory lines and the other editor's tool line under a project chat's reply */
+  const projectReplyLines = (entry: ChatEntry): ReactNode => {
+    const memory = entry.memory ?? memoryLinesOf(entry.tools)
+    const other = entry.otherEditorTools
+    if (!other && memory.length === 0) return null
+    return (
+      <>
+        {other && (
+          <ProjectToolSummaryLine
+            lang={lang}
+            editor={other.editor}
+            documentName={other.fileRef ? baseName(other.fileRef) : undefined}
+            count={other.count}
+          />
+        )}
+        {memory.map((line, k) => (
+          <ProjectMemoryEventLine
+            key={k}
+            lang={lang}
+            change={line.change}
+            gone={
+              projectChat.memoryEntries
+                ? memoryLineGone(line, projectChat.memoryEntries)
+                : forgotten.has(line.text)
+            }
+            onRemove={() => forgetMemory(line)}
+          />
+        ))}
+      </>
+    )
+  }
+
+  /** the project chip under the input (spec 5.1); absent without the project folder bridge */
+  const projectPicker = projectChat.available ? (
+    <ProjectPicker
+      lang={lang}
+      projects={projects}
+      selectedId={projectChat.projectId}
+      disabled={busy || !projectChat.ready}
+      defaultParentFolder={defaultParentFolder}
+      onOpen={openPicker}
+      onSelect={(projectId) => void projectChat.selectProject(projectId)}
+      onCreate={(name, { otherPlace }) =>
+        afterAdd(folderApi()?.createProject({ name, otherPlace }))
+      }
+      onAddFolder={() => afterAdd(folderApi()?.addFolder())}
+      onRelocate={(projectId) => afterAdd(folderApi()?.relocateProject({ projectId }))}
+      onSetPinned={(projectId, pinned) =>
+        void folderApi()
+          ?.setPinned({ projectId, pinned })
+          .then(refreshProjects)
+          .catch(() => undefined)
+      }
+      onOpenInFileManager={(projectId) =>
+        void folderApi()
+          ?.openInFileManager({ projectId })
+          .catch(() => undefined)
+      }
+      onRemoveFromList={removeProjectFromList}
+    />
+  ) : undefined
+
+  /** the project's lines above the input: the folder hint, "cannot be written", the context notices */
+  const projectLines = (
+    <>
+      {projectProblem && (
+        <ProjectProblemLine
+          lang={lang}
+          problem={projectProblem}
+          onDismiss={() => setProjectProblem(null)}
+        />
+      )}
+      {projectChat.hint && (
+        <ProjectFolderHintLine
+          lang={lang}
+          hint={projectChat.hint}
+          onUse={() => afterAdd(folderApi()?.adoptFolderHint())}
+        />
+      )}
+      {projectChat.projectId && projectChat.unwritable && (
+        <ProjectNoticeLine lang={lang} notice={{ kind: 'unwritable' }} />
+      )}
+      <ProjectNoticeList
+        lang={lang}
+        notices={projectNotices}
+        onView={viewProjectSection}
+        onConsolidate={busy ? undefined : () => void consolidateMemory()}
+        onDismiss={(index) => setProjectNotices((prev) => prev.filter((_, i) => i !== index))}
+      />
+      {consolidated && consolidated.projectId === projectChat.projectId && (
+        <ProjectMemoryConsolidatedLine
+          lang={lang}
+          before={consolidated.before}
+          after={consolidated.after}
+          onUndo={undoConsolidation}
+        />
+      )}
+    </>
+  )
+
+  /** the [chat ▾] menu of the panel header, while a project is chosen (spec 5.3) */
+  const activeChat = projectChat.chat
+  const projectChatMenu = projectChat.projectId ? (
+    <ProjectChatMenu
+      lang={lang}
+      chats={projectChat.chats}
+      currentChatId={activeChat?.kind === 'project' && !activeChat.isNew ? activeChat.chatId : null}
+      currentTitle={activeChat?.kind === 'project' ? activeChat.title || undefined : undefined}
+      legacy={projectChat.legacy}
+      legacyActive={activeChat?.kind === 'legacy'}
+      disabled={busy}
+      onOpen={() => void projectChat.refreshChats()}
+      onSelect={(chatId) => void projectChat.openChat(chatId)}
+      onNewChat={newChat}
+      onRename={(chatId, title) =>
+        void projectChat.renameChat(chatId, title).catch(showActionFailed)
+      }
+      onDelete={(chatId) => void projectChat.deleteChat(chatId).catch(showActionFailed)}
+      onSelectLegacy={() => void projectChat.openLegacy()}
+    />
+  ) : null
+
   // a file link in an answer opens that file in its own tab
   const fileNav = createFileNav((path) => {
     void aiApi().openSourcePath?.(path)
   })
-
-  const copyMessage = (text: string, idx: number): void => {
-    void navigator.clipboard?.writeText(text)
-    setCopiedIdx(idx)
-    window.setTimeout(() => setCopiedIdx((cur) => (cur === idx ? null : cur)), 1200)
-  }
 
   // The display width follows the window (at most 60% of it); a wider window brings the chosen width back
   useEffect(() => {
@@ -946,7 +1724,7 @@ export function AiPanel({ host, filePath, onCollapse }: AiPanelProps): ReactElem
   const resizeCleanupRef = useRef<(() => void) | null>(null)
   useEffect(() => () => resizeCleanupRef.current?.(), [])
 
-  /** Dragging the panel's inner edge (its left one: the panel sits at the right of the window). */
+  /** Dragging the panel's inner edge: the one facing the book, on whichever side the panel sits. */
   const startResize = (e: ReactPointerEvent<HTMLDivElement>): void => {
     e.preventDefault()
     const resizer = e.currentTarget
@@ -954,7 +1732,7 @@ export function AiPanel({ host, filePath, onCollapse }: AiPanelProps): ReactElem
     document.body.style.cursor = 'col-resize'
     document.body.style.userSelect = 'none'
     const onMove = (ev: PointerEvent): void => {
-      const w = clampPanelWidth(window.innerWidth - ev.clientX)
+      const w = clampPanelWidth(aiPanelWidthAtPointer(ev.clientX))
       preferredWidthRef.current = w
       setPanelWidth(w)
     }
@@ -982,6 +1760,8 @@ export function AiPanel({ host, filePath, onCollapse }: AiPanelProps): ReactElem
 
   const starters = host.book()?.fixedLayout ? READ_ONLY_STARTERS : STARTERS
 
+  const chatRows = workByTurn(chat, busy, isQuestionToolActivity)
+
   return (
     <aside
       ref={asideRef}
@@ -1007,51 +1787,45 @@ export function AiPanel({ host, filePath, onCollapse }: AiPanelProps): ReactElem
         aria-orientation="vertical"
         aria-label={aiSubscriptionText(lang, 'aiAssistant')}
       />
-      <header className="ai-panel-header">
-        <span className="ai-panel-title">
-          <AiMark size={22} />
-          {aiSubscriptionText(lang, 'aiAssistant')}
-        </span>
-        <div className="ai-panel-header-actions">
-          {chat.length > 0 && (
+      <AiPanelHeader
+        lang={lang}
+        chatMenu={projectChatMenu}
+        actions={
+          <>
+            <AiPanelSideButton
+              lang={lang}
+              onMove={(side) => window.epubApi.setAiPanelPrefs({ side })}
+            />
+            {chat.length > 0 && (
+              <button
+                type="button"
+                className="ai-header-btn"
+                onClick={newChat}
+                data-tip={t('aiNewChat')}
+                aria-label={t('aiNewChat')}
+              >
+                <IconNewChat />
+              </button>
+            )}
             <button
               type="button"
-              className="ai-header-btn"
-              onClick={() => {
-                msgQueue.clear()
-                sendGate.reset()
-                stop()
-                loopRef.current?.reset()
-                setBusy(false)
-                setChat([])
-                skills.resetConversation()
-                skillCards.reset()
-                attachmentsRef.current = []
-                setAttachments([])
-                setAttachNotice(null)
-                sentAttachmentsRef.current = []
-              }}
-              data-tip={t('aiNewChat')}
-              aria-label={t('aiNewChat')}
+              className="ai-header-btn ai-panel-collapse"
+              onClick={onCollapse}
+              data-tip={t('aiCollapsePanel')}
+              aria-label={t('aiCollapsePanel')}
             >
-              <IconNewChat />
+              <IconCollapse />
             </button>
-          )}
-          <button
-            type="button"
-            className="ai-header-btn ai-panel-collapse"
-            onClick={onCollapse}
-            data-tip={t('aiCollapsePanel')}
-            aria-label={t('aiCollapsePanel')}
-          >
-            <IconCollapse />
-          </button>
-        </div>
-      </header>
+          </>
+        }
+      />
 
       <div className="ai-chat" ref={chatRef} onScroll={onChatScroll}>
         {chat.length === 0 && (
           <div className="ai-chat-empty">
+            <div className="ai-chat-empty-badge">
+              <AiMark size={24} />
+            </div>
             <div className="ai-chat-empty-title">{t('aiEmptyTitle')}</div>
             <div className="ai-chat-empty-body">{t('aiEmptyBody')}</div>
             <div className="ai-starter-list">
@@ -1069,9 +1843,10 @@ export function AiPanel({ host, filePath, onCollapse }: AiPanelProps): ReactElem
                 </button>
               ))}
             </div>
+            <AiEmptyHints lang={lang} showSkill={Boolean(skills.composer)} showDocMention />
           </div>
         )}
-        {chat.map((entry, i) => {
+        {chatRows.map(({ entry, work, workBusy, workError }, i) => {
           if (entry.role === 'user') {
             return (
               <div key={i} className="ai-msg ai-msg-user">
@@ -1102,7 +1877,15 @@ export function AiPanel({ host, filePath, onCollapse }: AiPanelProps): ReactElem
             )
           }
           const hasTools = (entry.tools?.length ?? 0) > 0
-          if (!entry.text && !entry.streaming && !hasTools) return null
+          const projectLinesOfReply = projectReplyLines(entry)
+          if (
+            !entry.text &&
+            !entry.streaming &&
+            !hasTools &&
+            !projectLinesOfReply &&
+            !entry.changes
+          )
+            return null
           const isLast = i === chat.length - 1
           const nextEntry = chat[i + 1]
           const turnEnded = nextEntry ? nextEntry.role === 'user' : !busy
@@ -1112,15 +1895,19 @@ export function AiPanel({ host, filePath, onCollapse }: AiPanelProps): ReactElem
               key={i}
               className={`ai-msg ai-msg-assistant${entry.isError ? ' ai-msg-error' : ''}${entry.streaming ? ' ai-msg-streaming' : ''}`}
             >
-              {!entry.text && entry.streaming ? (
-                <span className="ai-typing-row">
-                  <AiTypingIndicator label={hasTools ? t('aiWorking') : t('aiThinking')} />
-                </span>
-              ) : entry.blocked ? (
+              <ReplyToolSteps
+                lang={lang}
+                tools={work}
+                restored={entry.restored}
+                active={workBusy}
+                isError={workError}
+              />
+              {entry.blocked ? (
                 <AiBlockedNotice
                   kind={entry.blocked.kind}
                   provider={entry.blocked.provider}
                   resetsAt={entry.blocked.resetsAt}
+                  freeCode={entry.blocked.freeCode}
                   message={entry.text}
                   settings={aiSettings ?? {}}
                   // only the run that just stopped offers "continue with …": it reruns the last request
@@ -1131,46 +1918,108 @@ export function AiPanel({ host, filePath, onCollapse }: AiPanelProps): ReactElem
               ) : (
                 entry.text && (
                   <div dir="auto">
-                    <Markdown text={entry.text} navs={[fileNav]} />
+                    <AiAssistantBody
+                      lang={lang}
+                      text={entry.text}
+                      navs={[fileNav]}
+                      streaming={entry.streaming}
+                      restored={entry.restored}
+                      questionStatus={inlineQuestions.textCardStates[`m-${i}`]?.status}
+                      questionAnswer={inlineQuestions.textCardStates[`m-${i}`]?.answer}
+                      onQuestionSubmit={(view, answer) => {
+                        inlineQuestions.markTextCard(`m-${i}`, 'submitted', answer)
+                        send(inlineQuestions.formatFollowUp(lang, view, answer))
+                      }}
+                      onQuestionSkip={(view) => {
+                        inlineQuestions.markTextCard(`m-${i}`, 'skipped')
+                        send(inlineQuestions.formatFollowUp(lang, view, { kind: 'skip' }))
+                      }}
+                    />
                   </div>
                 )
               )}
-              {hasTools && <ToolChipList tools={entry.tools!} />}
+              {projectLinesOfReply}
               <SkillUsedNotes tools={entry.tools} />
               {entry.skillProposals?.map((key) => skillCards.render(key))}
-              {entry.usage && (
-                <div className="ai-message-usage">
-                  <AiUsageChip usage={entry.usage} lang={lang} />
-                </div>
+              {entry.changes && !entry.streaming && turnEnded && (
+                <AiChangesCard
+                  lang={lang}
+                  state={entry.changes.state}
+                  count={entry.changes.count}
+                  lines={entry.changes.lines}
+                  onShowLine={(idx) => {
+                    const line = entry.changes?.lines?.[idx]
+                    if (line?.spineIndex !== undefined && line.blockId) {
+                      hostRef.current.focusBlock?.(line.spineIndex, line.blockId)
+                    }
+                  }}
+                  canRevert={i === lastChangesIdx && !busy && !reverting}
+                  onRevert={() => void revertRun(i, entry.changes!)}
+                  onClearMarks={marksOf === entry.changes.entries[0] ? clearMarks : null}
+                />
               )}
-              {showToolbar && (
-                <div className="ai-msg-toolbar">
-                  <button
-                    type="button"
-                    className="ai-msg-tool-btn"
-                    onClick={() => copyMessage(entry.text, i)}
-                    aria-label={t('aiCopyReplyTitle')}
-                    data-tip={t('aiCopyReplyTitle')}
-                  >
-                    {copiedIdx === i ? <IconCheck /> : <IconCopy />}
-                  </button>
-                  {isLast && !busy && runInstructionRef.current && (
-                    <button
-                      type="button"
-                      className="ai-msg-tool-btn"
-                      onClick={retry}
-                      aria-label={t('aiRegenerateTitle')}
-                      data-tip={t('aiRegenerateTitle')}
-                    >
-                      <IconRegenerate />
-                    </button>
-                  )}
-                </div>
+              <AiReplyProgress
+                lang={lang}
+                reply={entry}
+                thinking={t('aiThinking')}
+                working={t('aiWorking')}
+                paused={inlineQuestions.waitingForPerson}
+              />
+              {(showToolbar || entry.usage) && (
+                <AiReplyFooter
+                  lang={lang}
+                  isLast={isLast}
+                  copyText={showToolbar ? entry.text : undefined}
+                  onRetry={
+                    showToolbar && isLast && !busy && runInstructionRef.current ? retry : undefined
+                  }
+                  usage={entry.usage}
+                  nextSteps={
+                    isLast
+                      ? {
+                          context: {
+                            aiVisible: true,
+                            streaming: Boolean(entry.streaming),
+                            completedNormally: !entry.isError && !entry.blocked,
+                            editorKind: 'epub',
+                            editedDocument: Boolean(entry.changes),
+                            qualityIssueCount: 0,
+                            usedSkillName: entry.skills?.[0]?.title,
+                            canGenerateOtherDoc: true,
+                            hasSavedPath: Boolean(filePath),
+                          },
+                          onGenerateOtherDoc: openGenerateForCurrentDocument,
+                        }
+                      : undefined
+                  }
+                />
               )}
             </div>
           )
         })}
+        {inlineQuestions.activeToolCard && (
+          <AiQuestionCard
+            key={inlineQuestions.activeToolCard.id}
+            lang={lang}
+            view={inlineQuestions.activeToolCard.view}
+            status={inlineQuestions.activeToolCard.status}
+            answer={inlineQuestions.activeToolCard.answer}
+            onSubmit={inlineQuestions.submitToolCard}
+            onSkip={inlineQuestions.skipToolCard}
+          />
+        )}
+        {/* an MCP tool waiting for the person's yes (user MCP spec 7.4) */}
+        <McpPermissionCard lang={lang} />
       </div>
+
+      <AiScrollToBottom
+        visible={showScrollBottom && chat.length > 0}
+        lang={lang}
+        onClick={() => {
+          stickToBottomRef.current = true
+          scrollToBottom()
+        }}
+      />
 
       {(sendGate.connectChoice || sendGate.noticeDue) && (
         <div className="ai-composer">
@@ -1221,6 +2070,10 @@ export function AiPanel({ host, filePath, onCollapse }: AiPanelProps): ReactElem
         {aiSettings !== null && localModelCapabilities(aiSettings).tools === false && (
           <AiToolsUnsupportedNotice lang={lang} />
         )}
+        {projectLines}
+        {/* Above the input card, not inside its footer: the reset time is long and
+            would otherwise squeeze the attach/send buttons in a narrow panel. */}
+        <AiSubscriptionUsageLine usage={subscriptionUsage} lang={lang} />
         <AiComposer
           queueStrip={
             <AiQueueStrip
@@ -1244,9 +2097,11 @@ export function AiPanel({ host, filePath, onCollapse }: AiPanelProps): ReactElem
           sendLabel={t('aiSend')}
           stopLabel={t('aiStop')}
           iconOnly
-          sendIconEnabled={<img src={sendEnterOn} alt="" aria-hidden />}
-          sendIconDisabled={<img src={sendEnterOff} alt="" aria-hidden />}
-          stopIcon={<img src={sendStop} alt="" aria-hidden />}
+          lang={lang}
+          showSkillButton
+          sendIconEnabled={<IconArrowUp size={15} />}
+          sendIconDisabled={<IconArrowUp size={15} />}
+          stopIcon={<IconStop size={12} />}
           textareaRef={inputRef}
           onChange={setPrompt}
           onSend={sendDraft}
@@ -1254,144 +2109,30 @@ export function AiPanel({ host, filePath, onCollapse }: AiPanelProps): ReactElem
           skills={skills.composer}
           docs={docMention}
           onPasteFiles={(files) => void onPasteFiles(files)}
+          footerBelow={projectPicker}
+          footerBelowEnd={sessionUsage && <AiUsageChip usage={sessionUsage} session lang={lang} />}
           footerStart={
             <>
-              <AiModelPicker
-                bridge={MODEL_BRIDGE}
+              <AiAttachMenu
                 lang={lang}
-                subscriptionStatuses={subscription.statuses}
+                onPickPc={() => void pickAttachments()}
+                onPickedDocs={attachFromDrive}
+                onPickedDrive={attachFromDrive}
               />
-              <AiSubscriptionUsageLine usage={subscriptionUsage} lang={lang} />
-              {sessionUsage && <AiUsageChip usage={sessionUsage} session lang={lang} />}
-              <button
-                type="button"
-                className="ai-attach-btn"
-                onClick={() => void pickAttachments()}
-                data-tip={t('aiAttachTitle')}
-                aria-label={t('aiAttachTitle')}
-              >
-                <img src={attachIcon} alt="" aria-hidden />
-              </button>
-              <DriveAttachButton lang={lang} onPicked={attachFromDrive} />
-              <DocAttachButton lang={lang} onPicked={attachFromDrive} />
+              <McpServerButton lang={lang} />
             </>
+          }
+          footerEnd={
+            <AiModelPicker
+              bridge={MODEL_BRIDGE}
+              lang={lang}
+              subscriptionStatuses={subscription.statuses}
+              onRefreshSubscriptions={subscription.refresh}
+            />
           }
         />
       </div>
     </aside>
-  )
-}
-
-/** Step-row status icons (the same timeline glyphs as the other editors) */
-function StepIcon({ status }: { status: 'running' | 'done' | 'error' }) {
-  const common = {
-    viewBox: '0 0 24 24',
-    width: 14,
-    height: 14,
-    fill: 'none',
-    stroke: 'currentColor',
-    strokeWidth: 1.6,
-    strokeLinecap: 'round' as const,
-    strokeLinejoin: 'round' as const,
-    'aria-hidden': true,
-  }
-  if (status === 'running') {
-    return (
-      <svg {...common}>
-        <path d="M6.5 3.5h11M6.5 20.5h11M8 3.5v3.2c0 2.6 4 4.2 4 5.3 0 1.1 4 2.7 4 5.3v3.2M16 3.5v3.2c0 2.6-4 4.2-4 5.3 0 1.1-4 2.7-4 5.3v3.2" />
-      </svg>
-    )
-  }
-  if (status === 'error') {
-    return (
-      <svg {...common}>
-        <circle cx="12" cy="12" r="9" />
-        <path d="m9.2 9.2 5.6 5.6M14.8 9.2l-5.6 5.6" />
-      </svg>
-    )
-  }
-  return (
-    <svg {...common}>
-      <circle cx="12" cy="12" r="9" />
-      <path d="m8.5 12.4 2.4 2.4 4.6-5" />
-    </svg>
-  )
-}
-
-/** Tool activity of a reply: open while tools run, folded into "Worked · N steps" when they finish; a click always wins */
-function ToolChipList({ tools }: { tools: ToolActivity[] }) {
-  const { t: tr } = useI18n()
-  const [expanded, setExpanded] = useState<Set<number>>(new Set())
-  const [userOpen, setUserOpen] = useState<boolean | null>(null)
-
-  const toggle = (j: number) => {
-    setExpanded((prev) => {
-      const next = new Set(prev)
-      if (next.has(j)) next.delete(j)
-      else next.add(j)
-      return next
-    })
-  }
-
-  const anyRunning = tools.some((tool) => tool.running)
-  const open = userOpen ?? anyRunning
-  const label = anyRunning ? tr('aiGroupWorking') : tr('aiWorkedSteps', { n: tools.length })
-
-  return (
-    <div className="ai-work-group">
-      <button
-        type="button"
-        className={`ai-work-group-summary${anyRunning ? ' running' : ''}`}
-        aria-expanded={open}
-        onClick={() => setUserOpen(!open)}
-      >
-        {anyRunning && !open && <span className="ai-tool-chip-spinner" aria-hidden />}
-        <span className="ai-work-group-label">{label}</span>
-        <span className={`ai-tool-chip-caret${open ? ' open' : ''}`} aria-hidden>
-          ›
-        </span>
-      </button>
-      <div className={`ai-work-group-body${open ? ' open' : ''}`}>
-        <div className="ai-work-group-body-inner">
-          {tools.map((tool, j) => {
-            const hasOutput = !tool.running && !!tool.output
-            const isOpen = expanded.has(j)
-            const stepStatus = tool.running ? 'running' : tool.isError ? 'error' : 'done'
-            return (
-              <div key={j} className="ai-step-row">
-                <span className={`ai-step-icon ${stepStatus}`} aria-hidden>
-                  <StepIcon status={stepStatus} />
-                </span>
-                <div className="ai-step-content">
-                  {hasOutput ? (
-                    <button
-                      type="button"
-                      className="ai-step-title clickable"
-                      data-tip={tool.name}
-                      aria-expanded={isOpen}
-                      onClick={() => toggle(j)}
-                    >
-                      {tool.summary}
-                    </button>
-                  ) : (
-                    <span className="ai-step-title" data-tip={tool.name}>
-                      {tool.summary}
-                    </span>
-                  )}
-                  {hasOutput && isOpen && (
-                    <div className="ai-step-detail">
-                      <div className="ai-tool-output">
-                        <div className="ai-tool-output-pre">{tool.output}</div>
-                      </div>
-                    </div>
-                  )}
-                </div>
-              </div>
-            )
-          })}
-        </div>
-      </div>
-    </div>
   )
 }
 
@@ -1428,32 +2169,6 @@ function IconCollapse(): ReactElement {
       <rect x="1.5" y="2.5" width="13" height="11" rx="1" />
       <path d="M5.5 2.5v11" />
       <path d="M12.5 8H8.1M9.8 5.9 7.7 8l2.1 2.1" strokeWidth="1.3" />
-    </Svg>
-  )
-}
-
-function IconCopy(): ReactElement {
-  return (
-    <Svg size={16}>
-      <rect x="5.2" y="5.2" width="8.3" height="8.8" rx="1.6" />
-      <path d="M8.2 2.6H4.1A1.6 1.6 0 0 0 2.5 4.2v5.4" />
-    </Svg>
-  )
-}
-
-function IconCheck(): ReactElement {
-  return (
-    <Svg size={14}>
-      <path d="m3.4 8.4 3 3 6.2-6.6" />
-    </Svg>
-  )
-}
-
-function IconRegenerate(): ReactElement {
-  return (
-    <Svg size={18}>
-      <path d="M 12.68 6.65 a 4.86 4.86 0 0 0 -9 -1.08 M 3.32 9.35 a 4.86 4.86 0 0 0 9 1.08" />
-      <path d="M 12.95 3.05 v 2.7 h -2.7 M 3.05 12.95 v -2.7 h 2.7" />
     </Svg>
   )
 }

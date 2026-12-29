@@ -12,10 +12,14 @@ Każdy edytor ma własne przypisania klawiszy i tylko kilka z nich działa wszę
 | Zwiń / rozwiń wstążkę — każdy edytor                        | ⌥⌘R   | Ctrl+F1         |
 | Kompaktowa wstążka — tylko Docs                             | ⌥⌘K   | Ctrl+Alt+K      |
 | Otwórz arkusz Skrótów klawiszowych — tylko Word             | ⌘/    | Ctrl+/          |
+| Otwórz ustawienia — każda karta oprócz Word                 | ⌘,    | Ctrl+,          |
+| Przejdź do wiersza nad dokumentem — w dokumencie            | ⌃F6   | Ctrl+F6         |
 
 - **F1 otwiera ten podręcznik**, a nie arkusz skrótów. Należy do menu aplikacji, więc działa z poziomu Word, Sheets, Slides, PDF czy karty Home.
 - **Przełącznik wstążki to `Ctrl+F1`, albo `⌥⌘R` na macOS.** Samo `F1` nic nie robi — F1 to podręcznik, a klawisz wstążki celowo go nie współdzieli. `Ctrl+F1` jest akceptowany także na macOS, ale `⌥⌘R` to klawisz używany przez Office dla Maca.
 - **Arkusz Skrótów klawiszowych należy wyłącznie do Worda** (`⌘/`). Wypisuje dokładnie tabelę Worda poniżej. Żaden inny edytor go nie ma.
+- **`⌘,` otwiera ustawienia** (`Ctrl+,` w systemach Windows i Linux), jak w większości aplikacji na Maca. W karcie Word ten skrót pozostaje indeksem dolnym, więc tam otwórz ustawienia z menu aplikacji na Macu albo przez Menu (☰) ▸ Ustawienia… w systemach Windows i Linux.
+- **`Ctrl+F6` działa, gdy nad dokumentem jest wiersz**, na przykład z informacją, że zmieniły się wspólne treści. Przenosi do tego wiersza, a Esc wraca do dokumentu. Gdy wiersza nie ma, klawisz trafia do edytora. Zobacz [Projekty](help://projects).
 
 ![Arkusz Skrótów klawiszowych w Wordzie: czynność po lewej, skrót po prawej, pogrupowane według Plik, Edycja, Formatowanie tekstu, Formatowanie akapitu, Wstawianie, Sprawdzanie i narzędzia, Widok](img/word-shortcuts.png)
 
@@ -278,18 +282,19 @@ Skrót filtru Excela, Ctrl+Shift+L, nie działa w Windows ani Linux. Naciśnij �
 
 ### Okno
 
-| Czynność                                                        | macOS           | Windows / Linux    |
-| --------------------------------------------------------------- | --------------- | ------------------ |
-| Zapisz skoroszyt                                                | ⌘S              | Ctrl+S             |
-| Zapisz jako                                                     | ⇧⌘S             | Ctrl+Shift+S       |
-| Otwórz skoroszyt                                                | ⌘O              | Ctrl+O             |
-| Drukuj                                                          | ⌘P              | Ctrl+P             |
-| Zamknij skoroszyt (macOS) / Zakończ aplikację (Windows i Linux) | ⌘W              | Ctrl+Q             |
-| Otwórz Podręcznik użytkownika                                   | F1              | F1                 |
-| Powiększ                                                        | ⌘=              | Ctrl+=             |
-| Zoom kółkiem myszy                                              | ⌘ + przewijanie | Ctrl + przewijanie |
-| Pokaż lub ukryj formuły w komórkach                             | ⌘`              | Ctrl+`             |
-| Rozwiń lub zwiń pasek formuły                                   | ⌘⇧U             | Ctrl+Shift+U       |
+| Czynność                                                           | macOS           | Windows / Linux    |
+| ------------------------------------------------------------------ | --------------- | ------------------ |
+| Zapisz skoroszyt                                                   | ⌘S              | Ctrl+S             |
+| Zapisz jako                                                        | ⇧⌘S             | Ctrl+Shift+S       |
+| Otwórz skoroszyt                                                   | ⌘O              | Ctrl+O             |
+| Drukuj                                                             | ⌘P              | Ctrl+P             |
+| Zamknij skoroszyt (macOS) / Zakończ aplikację (Windows i Linux)    | ⌘W              | Ctrl+Q             |
+| Otwórz Podręcznik użytkownika                                      | F1              | F1                 |
+| Powiększ                                                           | ⌘=              | Ctrl+=             |
+| Zoom kółkiem myszy                                                 | ⌘ + przewijanie | Ctrl + przewijanie |
+| Pokaż lub ukryj formuły w komórkach                                | ⌘`              | Ctrl+`             |
+| Rozwiń lub zwiń pasek formuły                                      | ⌘⇧U             | Ctrl+Shift+U       |
+| Uruchom przycisk paska Szybki dostęp według pozycji (od 1. do 10.) |                 | Alt+1 … Alt+0      |
 
 ## Slides
 
@@ -312,20 +317,24 @@ Zamykanie karty to jedyne miejsce, w którym obie platformy dzielą się całkow
 
 ### Edycja
 
-| Czynność                                                   | macOS  | Windows / Linux |
-| ---------------------------------------------------------- | ------ | --------------- |
-| Nowy slajd                                                 | ⇧⌘N    | Ctrl+M          |
-| Znajdź (nie podczas edycji tekstu w kształcie)             | ⌘F     | Ctrl+F          |
-| Opisz zaznaczenie za pomocą AI (z zaznaczonymi kształtami) | ⌘K     | Ctrl+K          |
-| Powiększ                                                   | ⌘=     | Ctrl+=          |
-| Pomniejsz                                                  | ⌘-     | Ctrl+-          |
-| Rozmiar rzeczywisty (100%)                                 | ⌘0     | Ctrl+0          |
-| Zaznacz wszystko                                           | ⌘A     | Ctrl+A          |
-| Przechodź po zaznaczeniu kształtów do przodu / do tyłu     | ⇥ / ⇧⇥ | Tab / Shift+Tab |
+| Czynność                                                                          | macOS  | Windows / Linux |
+| --------------------------------------------------------------------------------- | ------ | --------------- |
+| Nowy slajd                                                                        | ⇧⌘N    | Ctrl+M          |
+| Znajdź (nie podczas edycji tekstu w kształcie)                                    | ⌘F     | Ctrl+F          |
+| Opisz zaznaczenie za pomocą AI (z zaznaczonymi kształtami)                        | ⌘K     | Ctrl+K          |
+| Powiększ                                                                          | ⌘=     | Ctrl+=          |
+| Pomniejsz                                                                         | ⌘-     | Ctrl+-          |
+| Rozmiar rzeczywisty (100%)                                                        | ⌘0     | Ctrl+0          |
+| Zaznacz wszystko                                                                  | ⌘A     | Ctrl+A          |
+| Przechodź po zaznaczeniu kształtów do przodu / do tyłu                            | ⇥ / ⇧⇥ | Tab / Shift+Tab |
+| Powtórz ostatnią czynność (format, wypełnienie, linia, wyrównanie, duplikowanie…) | F4     | F4              |
+| Pokaż/ukryj okienko zaznaczenia                                                   | ⌥F10   | Alt+F10         |
 
 Nowy slajd to drugi podział platform. Każda platforma ma własny klawisz, a drugi nic nie robi: ⇧⌘N w macOS, Ctrl+M w Windows i Linux. ⌘M nie może tego zrobić w macOS, bo jest systemowym skrótem Minimalizuj.
 
 Zaznacz wszystko zależy od fokusu: przy fokusie na panel miniatur, panelu konspektu lub sortowaniu slajdów zaznacza wszystkie slajdy, a wszędzie indziej wszystkie elementy bieżącego slajdu. Tab przechodzi po kształtach slajdu i tylko wtedy, gdy fokus ma sama plansza slajdu.
+
+F4 działa też w polu tekstowym: stosuje ostatni format do zaznaczonego tekstu.
 
 ### Formatowanie tekstu
 
@@ -336,6 +345,7 @@ Działają na tekst zaznaczonego kształtu albo na akapit kursora, gdy jesteś w
 | Pogrubienie                         | ⌘B    | Ctrl+B          |
 | Pochylenie                          | ⌘I    | Ctrl+I          |
 | Podkreślenie                        | ⌘U    | Ctrl+U          |
+| Otwórz okno Czcionka                | ⌘T    | Ctrl+T          |
 | Wyrównaj do lewej                   | ⌘L    | Ctrl+L          |
 | Wyśrodkuj                           | ⌘E    | Ctrl+E          |
 | Wyrównaj do prawej                  | ⌘R    | Ctrl+R          |
@@ -355,6 +365,7 @@ Klawisze skali czcionki przyjmują też klawisze . i , z wciśniętym Shift, w u
 | Wytnij                                               | ⌘X          | Ctrl+X             |
 | Wklej                                                | ⌘V          | Ctrl+V             |
 | Wklej tylko format                                   | ⇧⌘V         | Ctrl+Shift+V       |
+| Wklej specjalnie                                     | ⌃⌘V         | Ctrl+Alt+V         |
 | Kopiuj tylko format (z zaznaczonymi kształtami)      | ⇧⌘C         | Ctrl+Shift+C       |
 | Duplikuj w miejscu (z zaznaczonymi kształtami)       | ⌘D          | Ctrl+D             |
 | Grupuj zaznaczenie (z zaznaczonymi kształtami)       | ⌘G          | Ctrl+G             |
@@ -403,8 +414,8 @@ Tab znaczy dwie różne rzeczy: następną komórkę w tabeli oraz obniżenie po
 | ------------------------------ | ----------------- | ------------------------------------ |
 | Rozpocznij od początku         | F5                | F5                                   |
 | Rozpocznij od bieżącego slajdu | ⇧F5 lub ⌘⏎        | ⇧F5                                  |
-| Następny slajd                 | → ↓ ␣ ⏎ Page Down | Right, Down, Space, Enter, Page Down |
-| Poprzedni slajd                | ← ↑ Page Up       | Left, Up, Page Up                    |
+| Następny efekt lub slajd       | → ↓ ␣ ⏎ Page Down | Right, Down, Space, Enter, Page Down |
+| Poprzedni efekt lub slajd      | ← ↑ Page Up       | Left, Up, Page Up                    |
 | Pierwszy slajd                 | Home              | Home                                 |
 | Ostatni slajd                  | End               | End                                  |
 | Przejdź do slajdu N            | wpisz N, potem ⏎  | wpisz N, potem Enter                 |
@@ -439,18 +450,19 @@ PDF nie ma własnego menu, więc każdy skrót poniżej podąża za aktywną kar
 | Cofnij                       | ⌘Z    | Ctrl+Z          |
 | Ponów                        | ⇧⌘Z   | Ctrl+Shift+Z    |
 | Znajdź (otwórz wyszukiwanie) | ⌘F    | Ctrl+F          |
+| Zamień                       | ⌃H    | Ctrl+H          |
 | Drukuj                       | ⌘P    | Ctrl+P          |
 
 Cofnij i Ponów przechodzą po historii dokumentu; gdy kursor znajduje się w polu tekstowym, zostawiają ⌘Z temu polu. ⌘P otwiera to samo okno drukowania w aplikacji co przycisk Drukuj na pasku narzędzi.
 
 ### Widok
 
-| Czynność            | macOS                 | Windows / Linux          |
-| ------------------- | --------------------- | ------------------------ |
-| Powiększ            | ⌘=                    | Ctrl+=                   |
-| Pomniejsz           | ⌘-                    | Ctrl+-                   |
-| Dopasuj szerokość   | ⌘0                    | Ctrl+0                   |
-| Powiększanie ciągłe | ⌘ + kółko przewijania | Ctrl + kółko przewijania |
+| Czynność             | macOS                 | Windows / Linux          |
+| -------------------- | --------------------- | ------------------------ |
+| Powiększ             | ⌘=                    | Ctrl+=                   |
+| Pomniejsz            | ⌘-                    | Ctrl+-                   |
+| Dopasuj szerokość    | ⌘0                    | Ctrl+0                   |
+| Powiększanie (co 5%) | ⌘ + kółko przewijania | Ctrl + kółko przewijania |
 
 Powiększ reaguje też na ⌘+ i Ctrl++.
 
@@ -627,6 +639,8 @@ Te klawisze działają, gdy karta HWP/HWPX jest na wierzchu, a dokument ma fokus
 | Znajdź następny     | ⌃L          | Ctrl+L                       |
 | Znajdź wstecz       | ⌃Q, L       | Ctrl+Q, L                    |
 | Przejdź do          | ⌥G          | Alt+G                        |
+| Początek dokumentu  | ⌃⇞          | Ctrl+PageUp                  |
+| Koniec dokumentu    | ⌃⇟          | Ctrl+PageDown                |
 | Porównaj dokumenty  | ⌥⇧V         | Alt+Shift+V                  |
 
 ### Znak
@@ -690,21 +704,38 @@ Te klawisze działają, gdy karta HWP/HWPX jest na wierzchu, a dokument ma fokus
 | Tekst daty/godziny                     | ⌃K, D       | Ctrl+K, D          |
 | Edytuj obiekt, pole lub tabelę/komórkę | ⌃N, K       | Ctrl+N, K          |
 | Symbole                                | ⌃F10 / ⌥F10 | Ctrl+F10 / Alt+F10 |
+| Zamień na hanja                        | F9          | Klawisz Hanja / F9 |
 
 ### Tabela
 
-| Czynność             | macOS        | Windows / Linux        |
-| -------------------- | ------------ | ---------------------- |
-| Dodaj wiersz/kolumnę | ⌥⏎ / ⌥Insert | Alt+Enter / Alt+Insert |
-| Usuń wiersz/kolumnę  | ⌥⌫           | Alt+Delete             |
-| Podziel komórkę      | F5 → S       | F5 → S                 |
-| Scal komórki         | F5 → M       | F5 → M                 |
-| Suma bloku           | F5 → ⇧⌘S     | F5 → Ctrl+Shift+S      |
-| Średnia bloku        | F5 → ⌃⇧A     | F5 → Ctrl+Shift+A      |
-| Iloczyn bloku        | F5 → ⌃⇧P     | F5 → Ctrl+Shift+P      |
-| Podziel tabelę       | ⌃N, A        | Ctrl+N, A              |
-| Połącz tabele        | ⌃N, Z        | Ctrl+N, Z              |
-| Formuła obliczeniowa | ⌃N, F        | Ctrl+N, F              |
+| Czynność                                                       | macOS             | Windows / Linux        |
+| -------------------------------------------------------------- | ----------------- | ---------------------- |
+| Dodaj wiersz/kolumnę                                           | ⌥⏎ / ⌥Insert      | Alt+Enter / Alt+Insert |
+| Usuń wiersz/kolumnę                                            | ⌥⌫                | Alt+Delete             |
+| Zaznacz cały wiersz / całą kolumnę                             | F5 → F8 / F7      | F5 → F8 / F7           |
+| Podziel komórkę                                                | F5 → S            | F5 → S                 |
+| Scal komórki                                                   | F5 → M            | F5 → M                 |
+| Właściwości tabeli/komórki                                     | F5 → P            | F5 → P                 |
+| Obramowanie / cieniowanie, każda komórka                       | F5 → L / C        | F5 → L / C             |
+| Obramowanie / cieniowanie, komórki jako jedna                  | F5 → B / F        | F5 → B / F             |
+| Równa wysokość wiersza / szerokość kolumny                     | F5 → H / W        | F5 → H / W             |
+| Zmień rozmiar zaznaczonych komórek (rozmiar tabeli bez zmian)  | F5 → ⇧ + strzałka | F5 → Shift + strzałka  |
+| Zmień rozmiar wiersza/kolumny (rozmiar tabeli bez zmian)       | F5 → ⌥ + strzałka | F5 → Alt + strzałka    |
+| Zmień rozmiar wiersza/kolumny (zmienia się też rozmiar tabeli) | F5 → ⌘ + strzałka | F5 → Ctrl + strzałka   |
+| Autouzupełnianie tabeli                                        | F5 → A            | F5 → A                 |
+| Powrót do edycji komórki                                       | F5 → ⏎            | F5 → Enter             |
+| Szybkie wcięcie wiszące (w komórce)                            | ⌃⇧⇥               | Ctrl+Shift+Tab         |
+| Suma bloku                                                     | F5 → ⇧⌘S          | F5 → Ctrl+Shift+S      |
+| Średnia bloku                                                  | F5 → ⌃⇧A          | F5 → Ctrl+Shift+A      |
+| Iloczyn bloku                                                  | F5 → ⌃⇧P          | F5 → Ctrl+Shift+P      |
+| Podziel tabelę                                                 | ⌃N, A             | Ctrl+N, A              |
+| Połącz tabele                                                  | ⌃N, Z             | Ctrl+N, Z              |
+| Odwróć tabelę                                                  | Esc → T           | Esc → T                |
+| Formuła obliczeniowa                                           | ⌃N, F             | Ctrl+N, F              |
+
+Gdy zaznaczysz wiele komórek jako blok komórek, klawisze zmiany rozmiaru działają na wszystkie zaznaczone komórki. Na klawiaturze MacBooka klawisz F5 to fn+F5. Blok komórek możesz też zaznaczyć, przeciągając myszą po komórkach. Bez bloku komórek naciśnięcie Shift+strzałka wewnątrz komórki rozszerza zaznaczenie tekstu, a po przejściu do sąsiedniej komórki rozszerza zaznaczenie komórek.
+
+Przeciągnięcie linii tabeli myszą zmienia tylko wiersze lub kolumny po obu jej stronach, a rozmiar tabeli pozostaje bez zmian. Z przytrzymanym klawiszem Ctrl (⌘ w systemie macOS) zmienia się tylko strona przed linią, a wraz z nią rozmiar tabeli. Z przytrzymanym klawiszem Shift przesuwa się tylko krawędź komórki pod wskaźnikiem.
 
 ### Obliczenia tabeli
 
@@ -745,3 +776,5 @@ Działają tylko wtedy, gdy kursor znajduje się w pustej komórce tabeli. Osobn
 | Przejdź do karty Start (poza tabelą) | ⇧⌘H   | Ctrl+Shift+H    |
 
 Klawisz zapisany jako `Ctrl+N,T` oznacza: naciśnij Ctrl+N, puść, a następnie naciśnij T. `F5 → S` oznacza zaznaczenie bloku komórek za pomocą F5 i naciśnięcie S. `Ctrl+1 … Ctrl+0` oznaczają style od pierwszego do dziesiątego w dokumencie; `Ctrl+Alt+1 … Ctrl+Alt+0` stosują te same style. Gdy zaznaczony jest blok komórek, `Ctrl+Shift+S` (w macOS `⇧⌘S`) oznacza sumę bloku; poza nim ten klawisz zapisuje jako.
+
+Myszą, tak jak w Hangul, dwukrotne kliknięcie zaznacza słowo, trzykrotne cały akapit, a dwukrotne kliknięcie z przytrzymaniem i przeciągnięciem rozszerza zaznaczenie słowami. Działa to także podczas edycji nagłówka, stopki lub przypisu. Skopiowanie bloku komórek (`Ctrl+C`) kopiuje tekst komórek i samą tabelę, więc wklejenie w tekście głównym tworzy tę samą tabelę od nowa. Wklejenie, gdy kursor stoi tylko w komórce innej tabeli, otwiera okno Paste Cells: nadpisanie od tej komórki (komórki wychodzące poza tabelę są pomijane) albo wstawienie komórek powyżej, poniżej, z lewej lub z prawej. Overwrite zastępuje też linie i wypełnienie komórek, a Overwrite the contents only zostawia je bez zmian. Przeciągnięcie uchwytu narożnego obrazu zachowuje jego proporcje; kształt lub pole tekstowe zachowuje je, gdy podczas przeciągania narożnika trzymasz `Shift`. Naciśnij `Shift` podczas przesuwania obiektu, aby poruszał się tylko poziomo lub pionowo, a `Esc` w trakcie przesuwania lub zmiany rozmiaru, aby przywrócić obiekt na miejsce. Gdy obiekt jest zaznaczony, klawisze strzałek przesuwają go o 0,2 mm, a `Shift`+strzałki zmieniają jego rozmiar o 1 mm. `Tab` i `Shift+Tab` zaznaczają następny i poprzedni obiekt na stronie, `Shift+PageUp` i `Shift+PageDown` przenoszą obiekt na wierzch lub pod spód, a `Shift+Home` i `Shift+End` umieszczają obiekt przed tekstem lub za nim. `G` i `U` grupują i rozgrupowują, `L` i `C` otwierają karty Linia i Wypełnienie we właściwościach obiektu, a `Ctrl+E` usuwa obiekt. Aby zaznaczyć obiekt leżący pod innym, przytrzymaj `Alt` i kliknij; każde kolejne kliknięcie zaznacza następny obiekt pod spodem. Przeciągnięcie narożnika obrazu z wciśniętym `Shift` przycina obraz w jego skali, a przeciągnięcie obiektu z wciśniętym `Ctrl` zostawia go na miejscu i kładzie kopię tam, gdzie go upuścisz.

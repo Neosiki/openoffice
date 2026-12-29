@@ -1,14 +1,28 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 
 import { Dropdown } from '@genoffice/ui'
 
 import {
+  comboSeriesSetDefaults,
   transposeChartSeries,
   type ChartVisualState,
 } from '@genoffice/xlsx-gateway/domain/chart-visual'
 import { ColorDropdown } from './ColorDropdown'
 import { useI18n, type StringKey, type TFunc } from './i18n/locale'
-import type { ChartEditData, ChartElementRef, ChartVectorRead } from './WorkbookVisuals'
+import {
+  DEFAULT_ALL_VALUE,
+  parseTargetCellRef,
+  type ChartFilterBinding,
+} from './interactive-bindings'
+import type { DropdownCellCandidate } from './SlicerPanel'
+export type { DropdownCellCandidate } from './SlicerPanel'
+import {
+  comboLineIndices,
+  isClickFilterableChart,
+  type ChartEditData,
+  type ChartElementRef,
+  type ChartVectorRead,
+} from './WorkbookVisuals'
 import { useModalDialog } from './modal-dialog'
 
 const LEGEND_OPTIONS: readonly (readonly [string, StringKey])[] = [
@@ -138,21 +152,160 @@ function BoundRange({
   )
 }
 
+export interface ChartClickFilterBindRequest {
+  readonly target: string
+  readonly allValue: string
+}
+
+function ChartClickFilterSection({
+  binding,
+  dropdownCells,
+  onBind,
+  onUnbind,
+}: {
+  readonly binding: ChartFilterBinding | null
+  readonly dropdownCells: readonly DropdownCellCandidate[]
+  readonly onBind?: ((request: ChartClickFilterBindRequest) => string | null | void) | undefined
+  readonly onUnbind?: ((binding: ChartFilterBinding) => string | null | void) | undefined
+}): React.JSX.Element {
+  const { t } = useI18n()
+  const initialTarget = binding?.target ?? dropdownCells[0]?.target ?? ''
+  const initialAll = binding?.allValue ?? DEFAULT_ALL_VALUE
+  const [target, setTarget] = useState(initialTarget)
+  const [allValue, setAllValue] = useState(initialAll)
+  const [error, setError] = useState<string | null>(null)
+
+  useEffect(() => {
+    setTarget(binding?.target ?? dropdownCells[0]?.target ?? '')
+    setAllValue(binding?.allValue ?? DEFAULT_ALL_VALUE)
+    setError(null)
+  }, [binding?.name, binding?.target, binding?.allValue, dropdownCells])
+
+  const trimmedTarget = target.trim()
+  const targetValid = parseTargetCellRef(trimmedTarget) !== null
+  const matchingDropdown = dropdownCells.find(
+    (entry) => entry.target.toLowerCase() === trimmedTarget.toLowerCase(),
+  )
+
+  return (
+    <div className="pane-section chart-click-filter-section">
+      <strong>{t('dlgChartClickFilterTitle')}</strong>
+      {dropdownCells.length > 0 ? (
+        <label>
+          {t('dlgChartClickFilterTarget')}
+          <select
+            className="chart-click-filter-select"
+            aria-label={t('dlgChartClickFilterTarget')}
+            value={matchingDropdown?.target ?? ''}
+            onChange={(event) => {
+              setError(null)
+              setTarget(event.target.value)
+            }}
+          >
+            {dropdownCells.map((candidate) => (
+              <option key={candidate.target} value={candidate.target}>
+                {candidate.label}
+              </option>
+            ))}
+          </select>
+        </label>
+      ) : (
+        <p className="chart-click-filter-empty">{t('dlgSlicerCellEmpty')}</p>
+      )}
+      <label>
+        {t('dlgChartClickFilterTarget')}
+        <input
+          type="text"
+          className="chart-click-filter-target"
+          aria-label={t('dlgChartClickFilterTarget')}
+          value={target}
+          placeholder="Sheet1!$B$2"
+          onChange={(event) => {
+            setError(null)
+            setTarget(event.target.value)
+          }}
+        />
+      </label>
+      <label>
+        {t('dlgChartClickFilterAllValue')}
+        <input
+          type="text"
+          className="chart-click-filter-all"
+          aria-label={t('dlgChartClickFilterAllValue')}
+          value={allValue}
+          placeholder={DEFAULT_ALL_VALUE}
+          onChange={(event) => {
+            setError(null)
+            setAllValue(event.target.value)
+          }}
+        />
+      </label>
+      {error && <div className="chart-editor-error">{error}</div>}
+      <div className="chart-click-filter-actions">
+        {onBind && (
+          <button
+            type="button"
+            className="chart-click-filter-bind"
+            disabled={!targetValid}
+            onClick={() => {
+              const result = onBind({
+                target: trimmedTarget,
+                allValue: allValue.trim() || DEFAULT_ALL_VALUE,
+              })
+              if (typeof result === 'string' && result.length > 0) setError(result)
+              else setError(null)
+            }}
+          >
+            {t('dlgChartClickFilterBind')}
+          </button>
+        )}
+        {binding && onUnbind && (
+          <button
+            type="button"
+            className="chart-click-filter-unbind"
+            onClick={() => {
+              const result = onUnbind(binding)
+              if (typeof result === 'string' && result.length > 0) setError(result)
+              else setError(null)
+            }}
+          >
+            {t('dlgChartClickFilterUnbind')}
+          </button>
+        )}
+      </div>
+    </div>
+  )
+}
+
 /// Chart format task pane, scoped by the selected chart element.
 export function ChartFormatPane({
   chart,
   element,
   onEdit,
   onClose,
+  clickFilterSupported,
+  clickFilterBinding,
+  dropdownCells,
+  onBindClickFilter,
+  onUnbindClickFilter,
 }: {
   readonly chart: ChartVisualState
   readonly element: ChartElementRef | null
   readonly onEdit: (edit: ChartEditData) => void
   readonly onClose: () => void
+  readonly clickFilterSupported?: boolean | undefined
+  readonly clickFilterBinding?: ChartFilterBinding | null | undefined
+  readonly dropdownCells?: readonly DropdownCellCandidate[] | undefined
+  readonly onBindClickFilter?:
+    ((request: ChartClickFilterBindRequest) => string | null | void) | undefined
+  readonly onUnbindClickFilter?: ((binding: ChartFilterBinding) => string | null | void) | undefined
 }): React.JSX.Element {
   const { t } = useI18n()
   const { isPie, isDoughnut, isBar, hasAxes } = chartFamily(chart)
   const primary = chart.series[0]
+  const showClickFilter =
+    (onBindClickFilter !== undefined || onUnbindClickFilter !== undefined) &&
+    (clickFilterSupported ?? isClickFilterableChart(chart))
   return (
     <div className="chart-format-pane">
       <header>
@@ -353,6 +506,14 @@ export function ChartFormatPane({
           )}
         </div>
       )}
+      {showClickFilter && (
+        <ChartClickFilterSection
+          binding={clickFilterBinding ?? null}
+          dropdownCells={dropdownCells ?? []}
+          onBind={onBindClickFilter}
+          onUnbind={onUnbindClickFilter}
+        />
+      )}
     </div>
   )
 }
@@ -363,10 +524,16 @@ interface SeriesRow {
   categoriesRange: string
   /// Index into the chart's current series; null for a freshly added row.
   source: number | null
+  /// Combo rows: plot group the series joins (column = barChart family).
+  plot: 'column' | 'line'
+  /// Combo rows: the series rides the secondary value axis.
+  secondary: boolean
 }
 
 /// Excel's Select Data Source: rename / repoint / add / remove / reorder
 /// series, plus switch row-column. Applies as one full series replacement.
+/// On a combo chart every row also picks its plot group and axis set, so the
+/// dialog doubles as Excel's per-series Change Chart Type.
 export function SelectDataDialog({
   chart,
   supported,
@@ -375,19 +542,31 @@ export function SelectDataDialog({
   onClose,
 }: {
   readonly chart: ChartVisualState
-  /// Single-plot chart families only; scatter/combos fail closed at save.
+  /// Fail-closed families only (exotic multi-plot charts, 3D); the save
+  /// pipeline rebuilds single-plot charts and bar+line combos.
   readonly supported: boolean
   readonly readVector?: ((range: string) => Promise<ChartVectorRead>) | undefined
   readonly onApply: (edit: ChartEditData) => void
   readonly onClose: () => void
 }): React.JSX.Element {
   const { t } = useI18n()
+  const isCombo = chart.chartTypes.includes('barChart') && chart.chartTypes.includes('lineChart')
+  // Combo series carry their group in series.plot; a session-added combo has
+  // no tags and renders its last series as a line — start the dropdowns from
+  // what the canvas shows.
+  const lineIndices = isCombo ? comboLineIndices(chart.series) : new Set<number>()
   const [rows, setRows] = useState<SeriesRow[]>(
     chart.series.map((series, index) => ({
       name: series.name,
       valuesRange: '',
       categoriesRange: '',
       source: index,
+      plot: isCombo && (series.plot === 'lineChart' || lineIndices.has(index)) ? 'line' : 'column',
+      secondary:
+        isCombo &&
+        (series.secondaryAxis ??
+          (chart.secondaryYAxis !== undefined &&
+            (series.plot === 'lineChart' || lineIndices.has(index)))),
     })),
   )
   const [error, setError] = useState<string | null>(null)
@@ -444,6 +623,13 @@ export function SelectDataDialog({
         ...(valuesRef === undefined ? {} : { valuesRef }),
         ...(categoriesRef === undefined ? {} : { categoriesRef }),
         ...(original?.color === undefined ? {} : { color: original.color }),
+        // Combo tags: a fully-tagged set re-derives the chart's plot groups.
+        ...(isCombo
+          ? {
+              plot: (row.plot === 'line' ? 'lineChart' : 'barChart') as 'lineChart' | 'barChart',
+              secondaryAxis: row.secondary,
+            }
+          : {}),
       })
     }
     if (entries.length === 0) throw new Error(t('appKeepOneSeries'))
@@ -456,7 +642,9 @@ export function SelectDataDialog({
       setError(t('appNoCategoriesToSwitch'))
       return
     }
-    onApply({ seriesSet })
+    // A transposed combo keeps Insert Chart's shape; an untagged set would
+    // collapse it into plain bars.
+    onApply({ seriesSet: isCombo ? comboSeriesSetDefaults(seriesSet) : seriesSet })
     onClose()
   }
 
@@ -464,7 +652,11 @@ export function SelectDataDialog({
   return (
     <div className="dialog-backdrop" onClick={onClose}>
       <div
-        className="format-cells-dialog select-data-dialog"
+        className={
+          isCombo
+            ? 'format-cells-dialog select-data-dialog combo'
+            : 'format-cells-dialog select-data-dialog'
+        }
         role="dialog"
         {...modal}
         aria-label={t('appSelectDataSource')}
@@ -472,18 +664,29 @@ export function SelectDataDialog({
       >
         <header>{t('appSelectDataSource')}</header>
         <div className="dialog-body">
-          {!supported && <p>{t('appComboNoSelectData')}</p>}
+          {!supported && <p>{t('appSelectDataUnsupported')}</p>}
           {supported && (
             <>
-              <div className="select-data-row select-data-head">
+              <div
+                className={
+                  isCombo
+                    ? 'select-data-row select-data-head combo'
+                    : 'select-data-row select-data-head'
+                }
+              >
                 <span>{t('appSeriesName')}</span>
                 <span>{t('appValuesRange')}</span>
                 <span>{t('appCategoriesRange')}</span>
+                {isCombo && <span>{t('appSeriesType')}</span>}
+                {isCombo && <span>{t('appSecondaryAxis')}</span>}
                 <span />
               </div>
               <div className="select-data-rows">
                 {rows.map((row, index) => (
-                  <div className="select-data-row" key={index}>
+                  <div
+                    className={isCombo ? 'select-data-row combo' : 'select-data-row'}
+                    key={index}
+                  >
                     <input
                       value={row.name}
                       placeholder={t('appSeriesN', { n: index + 1 })}
@@ -507,6 +710,26 @@ export function SelectDataDialog({
                       }
                       onChange={(event) => patchRow(index, { categoriesRange: event.target.value })}
                     />
+                    {isCombo && (
+                      <select
+                        aria-label={t('appSeriesType')}
+                        value={row.plot}
+                        onChange={(event) =>
+                          patchRow(index, { plot: event.target.value as SeriesRow['plot'] })
+                        }
+                      >
+                        <option value="column">{t('appChartColumn')}</option>
+                        <option value="line">{t('appChartLine')}</option>
+                      </select>
+                    )}
+                    {isCombo && (
+                      <input
+                        type="checkbox"
+                        aria-label={t('appSecondaryAxis')}
+                        checked={row.secondary}
+                        onChange={(event) => patchRow(index, { secondary: event.target.checked })}
+                      />
+                    )}
                     <span>
                       <button
                         data-tip={t('appMoveUp')}
@@ -543,7 +766,14 @@ export function SelectDataDialog({
                   onClick={() =>
                     setRows((previous) => [
                       ...previous,
-                      { name: '', valuesRange: '', categoriesRange: '', source: null },
+                      {
+                        name: '',
+                        valuesRange: '',
+                        categoriesRange: '',
+                        source: null,
+                        plot: 'column',
+                        secondary: false,
+                      },
                     ])
                   }
                 >

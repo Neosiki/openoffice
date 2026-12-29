@@ -1,17 +1,40 @@
+import { documentReaderBridge } from '@genoffice/electron-utils/doc-attach-bridge'
+import { DOC_ATTACH_BRIDGE_KEY } from '@genoffice/electron-utils/doc-attach-channels'
 import type { AiPanelPrefs, AutoSaveDefault } from '@genoffice/ui'
-import { contextBridge, ipcRenderer } from 'electron'
+import { contextBridge, ipcRenderer, webUtils } from 'electron'
 import { driveAiBridge } from '@genoffice/electron-utils/drive-ai-bridge'
+import { generateEditorBridge } from '@genoffice/electron-utils/generate-editor-bridge'
+import { mcpToolsBridge } from '@genoffice/electron-utils/mcp-tools-bridge'
 import { outboundBridge } from '@genoffice/electron-utils/outbound-bridge'
+import { ACP_TOOL_BRIDGE_KEY } from '@genoffice/electron-utils/acp-tool-channels'
+import { acpToolBridge } from '@genoffice/electron-utils/acp-tool-bridge'
 import { userSkillsBridge } from '@genoffice/electron-utils/user-skills-bridge'
+import {
+  PROJECT_FOLDER_BRIDGE_KEY,
+  projectFolderBridge,
+} from '@genoffice/electron-utils/project-folder-bridge'
 import { USER_SKILLS_BRIDGE_KEY } from '@genoffice/electron-utils/user-skills-channels'
 import type { Lang } from '@genoffice/i18n'
 import type { AiStreamChunk } from '@genoffice/ai-provider'
 import { SUBSCRIPTION_IPC_CHANNELS } from '@genoffice/ai-provider/browser'
-import { installDropOpenBridge } from '@genoffice/electron-utils/drop-open'
+import {
+  DROP_OPEN_CHANNEL,
+  KNOWN_UNSUPPORTED_DOC_RE,
+  MAX_DROP_PATH_CHARS,
+  MAX_RESOLVED_DROP_PATHS,
+  OPENABLE_DOC_RE,
+  SKILL_DROP_RE,
+  installDropOpenBridge,
+} from '@genoffice/electron-utils/drop-open'
 import { splitPaneBridge } from '@genoffice/electron-utils/split-pane-bridge'
+import { createPrintLayoutBridge } from '@genoffice/electron-utils/print-layout-bridge'
+import { APP_CHOICE_BRIDGE_KEY, appChoiceBridge } from '@genoffice/electron-utils/app-choice-bridge'
+import { FREE_SOLAR_BRIDGE_KEY, freeSolarBridge } from '@genoffice/electron-utils/free-solar-bridge'
 import { AI_CHANNELS, PDF_CHANNELS } from '../shared/ipc'
 import type {
   PdfApi,
+  PdfDiskFileChange,
+  PdfPrintLayoutEditor,
   PdfNoteResult,
   PdfRecoveryCopyResult,
   PdfStoreApi,
@@ -26,6 +49,7 @@ import {
   SUBSCRIPTION_CONNECT_HELP_CHANNEL,
   SUBSCRIPTION_INSTALL_HELP_CHANNEL,
   imageGenerationAvailableOf,
+  SUBSCRIPTION_USAGE_CHANNEL,
   subscriptionLaunchResultOf,
   subscriptionMeteredResultOf,
   subscriptionStatusMapOf,
@@ -72,6 +96,11 @@ const subscription: SubscriptionApi = {
       handler(subscriptionStatusMapOf(statuses))
     ipcRenderer.on(SUBSCRIPTION_IPC_CHANNELS.changed, listener)
     return () => ipcRenderer.removeListener(SUBSCRIPTION_IPC_CHANNELS.changed, listener)
+  },
+  onUsage: (handler) => {
+    const listener = (_e: unknown, usage: unknown) => handler(Array.isArray(usage) ? usage : [])
+    ipcRenderer.on(SUBSCRIPTION_USAGE_CHANNEL, listener)
+    return () => ipcRenderer.removeListener(SUBSCRIPTION_USAGE_CHANNEL, listener)
   },
   openInstallHelp: async (provider) => {
     await ipcRenderer.invoke(SUBSCRIPTION_INSTALL_HELP_CHANNEL, provider)
@@ -127,8 +156,11 @@ const structure: PdfStructureApi = {
 const store: PdfStoreApi = {
   docHash: (path) => outcome(PDF_CHANNELS.storeDocHash, path),
   aiReadPages: (docHash) => outcome(PDF_CHANNELS.storeAiReadPages, docHash),
-  translations: (docHash) => outcome(PDF_CHANNELS.storeTranslations, docHash),
-  translation: (docHash, lang) => outcome(PDF_CHANNELS.storeTranslation, docHash, lang),
+  // a plain translation call sends no mode, as before
+  translations: (docHash, mode) =>
+    outcome(PDF_CHANNELS.storeTranslations, docHash, ...(mode === undefined ? [] : [mode])),
+  translation: (docHash, lang, mode) =>
+    outcome(PDF_CHANNELS.storeTranslation, docHash, lang, ...(mode === undefined ? [] : [mode])),
   unfinishedJobs: (docHash) => outcome(PDF_CHANNELS.storeUnfinishedJobs, docHash),
   write: (request) => outcome(PDF_CHANNELS.storeWrite, request),
   migrate: (request) => outcome(PDF_CHANNELS.storeMigrate, request),
@@ -140,14 +172,21 @@ const store: PdfStoreApi = {
   insights: (docHash, lang) => outcome(PDF_CHANNELS.storeInsights, docHash, lang),
   deleteCounts: (docHash) => outcome(PDF_CHANNELS.storeDeleteCounts, docHash),
   pageFingerprints: (request) => outcome(PDF_CHANNELS.storePageFingerprints, request),
-  translationRecency: (docHash) => outcome(PDF_CHANNELS.storeTranslationRecency, docHash),
+  translationRecency: (docHash, mode) =>
+    outcome(PDF_CHANNELS.storeTranslationRecency, docHash, ...(mode === undefined ? [] : [mode])),
 }
 
 const api: PdfApi = {
   consumePending: () => ipcRenderer.invoke(PDF_CHANNELS.consumePending),
   openSourcePath: (path: string) => ipcRenderer.invoke('home:open-path', path),
   readFile: (path) => ipcRenderer.invoke(PDF_CHANNELS.readFile, path),
+  readFileChunk: (path: string, start: number, end: number) =>
+    ipcRenderer.invoke(PDF_CHANNELS.readFileChunk, path, start, end),
+  decryptPdf: (bytes, password) => ipcRenderer.invoke(PDF_CHANNELS.decryptPdf, bytes, password),
   save: (request) => ipcRenderer.invoke(PDF_CHANNELS.save, request),
+  pickAttachmentFile: () => ipcRenderer.invoke(PDF_CHANNELS.pickAttachmentFile),
+  exportAttachment: (path, name, bytesBase64) =>
+    ipcRenderer.invoke(PDF_CHANNELS.exportAttachment, path, name, bytesBase64),
   requestRedactionCopy: (path) => ipcRenderer.invoke(PDF_CHANNELS.requestRedactionCopy, path),
   autoRename: (path, baseName) => ipcRenderer.invoke(PDF_CHANNELS.autoRename, path, baseName),
   isUntitled: (path) => ipcRenderer.invoke(PDF_CHANNELS.isUntitled, path),
@@ -161,24 +200,91 @@ const api: PdfApi = {
     ipcRenderer.invoke(PDF_CHANNELS.canDrawText, text, font, bold, italic),
   listPageImages: (path) => ipcRenderer.invoke(PDF_CHANNELS.listPageImages, path),
   listStaticFormFills: (path) => ipcRenderer.invoke(PDF_CHANNELS.listStaticFormFills, path),
-  ocrPage: (png) => ipcRenderer.invoke(PDF_CHANNELS.ocrPage, png),
+  ocrPage: (image) => ipcRenderer.invoke(PDF_CHANNELS.ocrPage, image),
   pageImagePng: (request) => ipcRenderer.invoke(PDF_CHANNELS.pageImagePng, request),
   pagePreviewPng: (request) => ipcRenderer.invoke(PDF_CHANNELS.pagePreviewPng, request),
   extractPages: (request) => ipcRenderer.invoke(PDF_CHANNELS.extractPages, request),
   insertPdf: (request) => ipcRenderer.invoke(PDF_CHANNELS.insertPdf, request),
+  copyPages: (request) => ipcRenderer.invoke(PDF_CHANNELS.copyPages, request),
+  pastePages: (request) => ipcRenderer.invoke(PDF_CHANNELS.pastePages, request),
+  insertImagePages: (request) => ipcRenderer.invoke(PDF_CHANNELS.insertImagePages, request),
+  insertDroppedPages: (request) => ipcRenderer.invoke(PDF_CHANNELS.insertDroppedPages, request),
+  // A page zone that claimed the drop hands its documents back here: the paths are
+  // resolved in the preload and sent the way the drop-open bridge sends them, so
+  // no path reaches the page.
+  openDroppedDocuments: (files) => {
+    const paths: string[] = []
+    for (const file of files.slice(0, MAX_RESOLVED_DROP_PATHS)) {
+      let path = ''
+      try {
+        path = webUtils.getPathForFile(file).trim()
+      } catch {
+        // not a file on disk
+      }
+      if (!path || path.length > MAX_DROP_PATH_CHARS) continue
+      // the same files the drop-open bridge forwards, skill files included
+      if (
+        OPENABLE_DOC_RE.test(path) ||
+        KNOWN_UNSUPPORTED_DOC_RE.test(path) ||
+        SKILL_DROP_RE.test(path)
+      )
+        paths.push(path)
+    }
+    if (paths.length === 0) return false
+    ipcRenderer.send(DROP_OPEN_CHANNEL, paths)
+    return true
+  },
+  copiedPageCount: () =>
+    (ipcRenderer.invoke(PDF_CHANNELS.copiedPageCount) as Promise<number>).catch(() => 0),
+  compareReadPdf: () => ipcRenderer.invoke(PDF_CHANNELS.compareReadPdf),
+  compareReadOpen: (path: string, password?: string) =>
+    ipcRenderer.invoke(PDF_CHANNELS.compareReadOpen, path, password),
+  reduceFileSize: (path) => ipcRenderer.invoke(PDF_CHANNELS.reduceFileSize, path),
   insertBlankPage: (request) => ipcRenderer.invoke(PDF_CHANNELS.insertBlankPage, request),
   splitPdf: (request) => ipcRenderer.invoke(PDF_CHANNELS.splitPdf, request),
+  cancelSplitPdf: () => ipcRenderer.invoke(PDF_CHANNELS.splitPdfCancel),
+  onSplitPdfProgress: (handler) => {
+    const listener = (_e: Electron.IpcRendererEvent, value: unknown) => {
+      const v = (value ?? {}) as { done?: unknown; total?: unknown }
+      if (typeof v.done === 'number' && typeof v.total === 'number') {
+        handler({ done: v.done, total: v.total })
+      }
+    }
+    ipcRenderer.on(PDF_CHANNELS.splitPdfProgress, listener)
+    return () => ipcRenderer.removeListener(PDF_CHANNELS.splitPdfProgress, listener)
+  },
+  onSplitDialogRequest: (handler) => {
+    const listener = () => handler()
+    ipcRenderer.on(PDF_CHANNELS.splitDialogRequest, listener)
+    return () => ipcRenderer.removeListener(PDF_CHANNELS.splitDialogRequest, listener)
+  },
+  takeSplitDialogRequest: () =>
+    (ipcRenderer.invoke(PDF_CHANNELS.takeSplitDialogRequest) as Promise<boolean>).catch(
+      () => false,
+    ),
   mergePdf: (request) => ipcRenderer.invoke(PDF_CHANNELS.mergePdf, request),
   mergePages: (request) => ipcRenderer.invoke(PDF_CHANNELS.mergePages, request),
   replacePages: (request) => ipcRenderer.invoke(PDF_CHANNELS.replacePages, request),
+  restoreFile: (request) => ipcRenderer.invoke(PDF_CHANNELS.restoreFile, request),
   setPageSize: (request) => ipcRenderer.invoke(PDF_CHANNELS.setPageSize, request),
   splitPages: (request) => ipcRenderer.invoke(PDF_CHANNELS.splitPages, request),
   cropPages: (request) => ipcRenderer.invoke(PDF_CHANNELS.cropPages, request),
   exportImages: (request) => ipcRenderer.invoke(PDF_CHANNELS.exportImages, request),
+  onExportImagesRequest: (handler) => {
+    const listener = () => handler()
+    ipcRenderer.on(PDF_CHANNELS.exportImagesRequest, listener)
+    return () => ipcRenderer.removeListener(PDF_CHANNELS.exportImagesRequest, listener)
+  },
   convertOffice: (format) => ipcRenderer.invoke(PDF_CHANNELS.convertOffice, format),
   onConvertDialogRequest: (handler) => {
-    const listener = (_e: Electron.IpcRendererEvent, format: unknown) => {
-      if (format === 'md' || format === 'epub') handler(format)
+    const listener = (_e: Electron.IpcRendererEvent, request: unknown) => {
+      if (!request || typeof request !== 'object') return
+      const { format, outPath } = request as { format?: unknown; outPath?: unknown }
+      if (format !== 'md' && format !== 'epub') return
+      if (outPath !== undefined && (typeof outPath !== 'string' || !outPath)) return
+      // a preset target (Save As › Markdown / EPUB) carries its format's extension
+      if (outPath !== undefined && !outPath.toLowerCase().endsWith(`.${format}`)) return
+      handler(outPath === undefined ? { format } : { format, outPath })
     }
     ipcRenderer.on(PDF_CHANNELS.convertDialogRequest, listener)
     return () => ipcRenderer.removeListener(PDF_CHANNELS.convertDialogRequest, listener)
@@ -188,6 +294,12 @@ const api: PdfApi = {
     (ipcRenderer.invoke(PDF_CHANNELS.convertReleaseTarget, request) as Promise<boolean>).catch(
       () => true,
     ),
+  askBeforeConvert: async (request) => {
+    const answer: unknown = await ipcRenderer
+      .invoke(PDF_CHANNELS.convertAskBeforeOpen, request)
+      .catch(() => 'open')
+    return answer === 'cancel' || answer === 'file-only' ? answer : 'open'
+  },
   openConvertResult: (request) =>
     (ipcRenderer.invoke(PDF_CHANNELS.convertOpenResult, request) as Promise<boolean>).catch(
       () => false,
@@ -197,13 +309,22 @@ const api: PdfApi = {
       () => false,
     ),
   createDocument: (request) => ipcRenderer.invoke(PDF_CHANNELS.createDocument, request),
+  openAnnotDocument: (request) => ipcRenderer.invoke(PDF_CHANNELS.annotDocument, request),
   openInPdfTools: (path, tool) =>
     (ipcRenderer.invoke(PDF_CHANNELS.openInPdfTools, path, tool) as Promise<boolean>).catch(
       () => false,
     ),
   imageSearch: (query, maxResults) =>
     ipcRenderer.invoke(AI_CHANNELS.imageSearch, query, maxResults),
-  readUrl: (url, offset) => ipcRenderer.invoke(AI_CHANNELS.readUrl, url, offset),
+  webSearch: (query, maxResults, callId) =>
+    callId !== undefined
+      ? ipcRenderer.invoke(AI_CHANNELS.webSearch, query, maxResults, callId)
+      : ipcRenderer.invoke(AI_CHANNELS.webSearch, query, maxResults),
+  readUrl: (url, offset, callId) =>
+    callId !== undefined
+      ? ipcRenderer.invoke(AI_CHANNELS.readUrl, url, offset, callId)
+      : ipcRenderer.invoke(AI_CHANNELS.readUrl, url, offset),
+  cancelToolCall: (callId) => ipcRenderer.invoke(AI_CHANNELS.toolCancel, callId),
   fetchImage: (url) => ipcRenderer.invoke(AI_CHANNELS.fetchImage, url),
   generateImage: (op) => ipcRenderer.invoke(PDF_CHANNELS.generateImage, op),
   listDigitalSignatures: (path) => ipcRenderer.invoke(PDF_CHANNELS.listDigitalSignatures, path),
@@ -219,6 +340,7 @@ const api: PdfApi = {
   removeSavedSignature: (id) => ipcRenderer.invoke(PDF_CHANNELS.removeSignature, id),
   getUsername: () => ipcRenderer.invoke(PDF_CHANNELS.getUsername),
   annotSubjects: (path) => ipcRenderer.invoke(PDF_CHANNELS.annotSubjects, path),
+  savedAnnots: (request) => ipcRenderer.invoke(PDF_CHANNELS.savedAnnots, request),
   // no path crosses: the main process uses the view's own PDF and its linked note
   noteOpen: (request) =>
     (
@@ -234,6 +356,13 @@ const api: PdfApi = {
       (value) => value === true,
       () => false,
     ),
+  onUsernameChanged: (handler) => {
+    const listener = (_e: Electron.IpcRendererEvent, name: unknown) => {
+      if (typeof name === 'string') handler(name)
+    }
+    ipcRenderer.on(PDF_CHANNELS.authorNameChanged, listener)
+    return () => ipcRenderer.removeListener(PDF_CHANNELS.authorNameChanged, listener)
+  },
   setDirty: (dirty) => ipcRenderer.send(PDF_CHANNELS.dirtyChanged, dirty),
   onCloseSaveRequest: (handler) => {
     const listener = (_e: unknown, opts?: { flushAll?: boolean }) =>
@@ -264,11 +393,23 @@ const api: PdfApi = {
     ipcRenderer.on(PDF_CHANNELS.printRequest, listener)
     return () => ipcRenderer.removeListener(PDF_CHANNELS.printRequest, listener)
   },
+  printLayout: createPrintLayoutBridge<PdfPrintLayoutEditor>(ipcRenderer, 'pdf'),
   onFileRenamed: (handler) => {
     const listener = (_e: Electron.IpcRendererEvent, newPath: string) => handler(newPath)
     ipcRenderer.on(PDF_CHANNELS.fileRenamed, listener)
     return () => ipcRenderer.removeListener(PDF_CHANNELS.fileRenamed, listener)
   },
+  watchDiskFile: (path) =>
+    (ipcRenderer.invoke(PDF_CHANNELS.watchDiskFile, path) as Promise<boolean>).catch(() => false),
+  onDiskFileChanged: (handler) => {
+    const listener = (_e: Electron.IpcRendererEvent, change: PdfDiskFileChange) => handler(change)
+    ipcRenderer.on(PDF_CHANNELS.diskFileChanged, listener)
+    return () => ipcRenderer.removeListener(PDF_CHANNELS.diskFileChanged, listener)
+  },
+  discardForDiskReload: (path) =>
+    (ipcRenderer.invoke(PDF_CHANNELS.discardForDiskReload, path) as Promise<boolean>).catch(
+      () => false,
+    ),
   // crash recovery; the standalone app may lack the store: a failed call is "nothing"
   recoveryState: (path) =>
     (ipcRenderer.invoke(PDF_CHANNELS.recoveryState, path) as Promise<{ unsaved: boolean }>).catch(
@@ -341,6 +482,24 @@ const api: PdfApi = {
     ipcRenderer.on(AI_CHANNELS.streamChunk, listener)
     return () => ipcRenderer.removeListener(AI_CHANNELS.streamChunk, listener)
   },
+  aiJob: {
+    begin: async (jobId) => {
+      const answer = (await ipcRenderer.invoke(PDF_CHANNELS.aiJobBegin, jobId)) as {
+        ok?: unknown
+        error?: unknown
+      } | null
+      if (answer?.ok === true) return null
+      return typeof answer?.error === 'string' ? answer.error : 'refused'
+    },
+    end: (jobId) => ipcRenderer.send(PDF_CHANNELS.aiJobEnd, jobId),
+    onStop: (handler) => {
+      const listener = (_e: Electron.IpcRendererEvent, jobId: unknown) => {
+        if (typeof jobId === 'string') handler(jobId)
+      }
+      ipcRenderer.on(PDF_CHANNELS.aiJobStop, listener)
+      return () => ipcRenderer.removeListener(PDF_CHANNELS.aiJobStop, listener)
+    },
+  },
 }
 
 // Shared project chat store (registered app-wide by the shell's main init):
@@ -355,15 +514,30 @@ const projectApi = {
     ipcRenderer.invoke('project:rebindChat', args),
 }
 
+contextBridge.exposeInMainWorld(DOC_ATTACH_BRIDGE_KEY, documentReaderBridge())
 contextBridge.exposeInMainWorld('pdfApi', api)
 // The split-pane role and focus calls the shell drives this pane with
 contextBridge.exposeInMainWorld('aiOfficeSplit', splitPaneBridge(ipcRenderer))
 // Google Drive for this editor's AI: search and read only (decision 0033)
 contextBridge.exposeInMainWorld('aiOfficeDriveAi', driveAiBridge())
 contextBridge.exposeInMainWorld('aiOfficeOutbound', outboundBridge())
+contextBridge.exposeInMainWorld(ACP_TOOL_BRIDGE_KEY, acpToolBridge())
+// the person's MCP servers for this editor's AI: list and call approved tools (the shell checks each)
+contextBridge.exposeInMainWorld('aiOfficeMcpTools', mcpToolsBridge())
 // the person's skills: the AI panel's `/` list and skill reads, skill cards (shell main checks each)
 contextBridge.exposeInMainWorld(USER_SKILLS_BRIDGE_KEY, userSkillsBridge())
 contextBridge.exposeInMainWorld('projectApi', projectApi)
+// whether AI features are on (Settings): read and follow only, this tab never changes it
+const appChoice = appChoiceBridge()
+// Solar Free: where it stands and the person's own Upstage key, for the model chip and the AI pane
+contextBridge.exposeInMainWorld(FREE_SOLAR_BRIDGE_KEY, freeSolarBridge())
+contextBridge.exposeInMainWorld(APP_CHOICE_BRIDGE_KEY, {
+  get: appChoice.get,
+  onChange: appChoice.onChange,
+})
+// project folders (decision 0088): main identifies this window, the bridge forwards ids only
+contextBridge.exposeInMainWorld(PROJECT_FOLDER_BRIDGE_KEY, projectFolderBridge(ipcRenderer))
 
+contextBridge.exposeInMainWorld('aiOfficeGenerateEditor', generateEditorBridge())
 // open documents dragged from the OS onto this tab as a new shell tab
 installDropOpenBridge()

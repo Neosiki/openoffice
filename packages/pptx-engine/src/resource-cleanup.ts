@@ -6,8 +6,10 @@
  * removes only relationships no longer used by the owning XML, then collects the
  * now-unreachable resource subgraph.
  */
+import { partSize } from './parts'
 import type { Slide } from './types'
 import { PackageArchive, relsPathFor, resolveTarget } from './zip'
+import { decodeNumericCharRefs, dropRepeatedDefaults } from './xml-utils'
 
 export interface ResourceCleanupStats {
   relationshipsRemoved: number
@@ -189,8 +191,9 @@ function removeUnreferencedOwnedParts(
 
   // GenOffice's simplified 3D placeholder records the model path in cNvPr@descr
   // rather than an OOXML relationship, so include those direct references.
-  for (const [path, bytes] of archive.entries) {
+  for (const path of archive.entries.keys()) {
     if (closure.has(path) || !mayCarryModel3dRef(path)) continue
+    const bytes = archive.entries.get(path)!
     const override = xmlOverrides.get(path)
     if (override === undefined && !hasModel3dMarker(bytes)) continue
     const xml = override ?? Buffer.from(bytes).toString('utf8')
@@ -214,9 +217,9 @@ function removeUnreferencedOwnedParts(
   let bytesRemoved = 0
   for (const path of closure) {
     if (retained.has(path)) continue
-    const bytes = archive.entries.get(path)
-    if (!bytes) continue
-    bytesRemoved += bytes.byteLength
+    const part = archive.entries.part(path)
+    if (!part) continue
+    bytesRemoved += partSize(part)
     removed.add(path)
     archive.entries.delete(path)
     archive.entries.delete(relsPathFor(path))
@@ -227,6 +230,14 @@ function removeUnreferencedOwnedParts(
     partsRemoved: removed.size,
     bytesRemoved,
   }
+}
+
+/** Collect the given owned parts that no retained package part points at any more. */
+export function collectUnreferencedOwnedParts(
+  archive: PackageArchive,
+  candidates: Iterable<string>,
+): ResourceCleanupStats {
+  return removeUnreferencedOwnedParts(archive, candidates)
 }
 
 /**
@@ -284,6 +295,19 @@ export function cleanupSupersededSlideResources(
   const rels = archive.readRels(slide.path)
   const previousValues = attributeValues(previousXml)
   const currentValues = attributeValues(currentXml)
+  // a diagram's cached drawing is related to the slide but named by its data part: it
+  // leaves with the frame that named the data part
+  for (const [, , dataRid] of previousXml.matchAll(/\br:dm\s*=\s*(["'])(.*?)\1/g)) {
+    const rel = dataRid && !currentValues.has(dataRid) ? rels.get(dataRid) : undefined
+    const data =
+      rel && rel.targetMode !== 'External'
+        ? archive.readText(resolveTarget(slide.path, rel.target))
+        : null
+    const drawingRid = data
+      ? /<dsp:dataModelExt\b[^>]*\brelId="([^"]+)"/.exec(data)?.[1]
+      : undefined
+    if (drawingRid) previousValues.add(drawingRid)
+  }
   const liveSlideXml = new Map(
     opened.deck.slides.map((deckSlide) => [deckSlide.path, currentSlideXml(deckSlide)]),
   )
@@ -354,7 +378,8 @@ export function removePartWithOwnedResources(
     for (const target of model3dRefs(xml)) candidates.add(target)
   }
 
-  let bytesRemoved = archive.entries.get(partPath)?.byteLength ?? 0
+  const part = archive.entries.part(partPath)
+  let bytesRemoved = part ? partSize(part) : 0
   archive.entries.delete(partPath)
   archive.entries.delete(relsPathFor(partPath))
   removeContentTypeOverrides(archive, new Set([partPath]))
@@ -366,4 +391,66 @@ export function removePartWithOwnedResources(
     partsRemoved: 1 + collected.partsRemoved,
     bytesRemoved,
   }
+}
+
+function unescapeXmlAttr(value: string): string {
+  return decodeNumericCharRefs(value)
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&quot;/g, '"')
+    .replace(/&apos;/g, "'")
+    .replace(/&amp;/g, '&')
+}
+
+function safeDecodeURIComponent(value: string): string {
+  try {
+    return decodeURIComponent(value)
+  } catch {
+    return value
+  }
+}
+
+/**
+ * Remove dangling or duplicate `<Override PartName="..."/>` entries from
+ * `[Content_Types].xml` before writing the package.
+ *
+ * Some third-party generators (e.g., multi-slide `pptxgenjs` exports) declare
+ * overrides for parts never written into the ZIP (such as `slideMaster2.xml`).
+ * PowerPoint rejects dangling OPC overrides with a repair prompt, so pruning
+ * them on save keeps round-tripped decks valid while leaving clean decks
+ * byte-identical. A deck that declares both `JPG` and `jpg`, as this app once
+ * wrote them, does not open at all: the second goes too.
+ */
+export function pruneDanglingContentTypeOverrides(archive: PackageArchive): number {
+  const ctPath = '[Content_Types].xml'
+  const xml = archive.readText(ctPath)
+  if (!xml) return 0
+
+  const existingEntries = new Set<string>()
+  for (const entryPath of archive.entries.keys()) {
+    const normalized = entryPath.replace(/^\/+/, '')
+    existingEntries.add(normalized.toLowerCase())
+    existingEntries.add(safeDecodeURIComponent(normalized).toLowerCase())
+  }
+
+  const seen = new Set<string>()
+  let removed = 0
+  const pruned = xml.replace(OVERRIDE_TAG, (tag) => {
+    const rawPartName = PART_NAME_ATTRIBUTE.exec(tag)?.[2]
+    if (!rawPartName) return tag
+    const partName = unescapeXmlAttr(rawPartName).replace(/^\/+/, '')
+    const rawLower = partName.toLowerCase()
+    const decodedLower = safeDecodeURIComponent(partName).toLowerCase()
+    const exists = existingEntries.has(rawLower) || existingEntries.has(decodedLower)
+    if (!exists || seen.has(decodedLower)) {
+      removed++
+      return ''
+    }
+    seen.add(decodedLower)
+    return tag
+  })
+
+  const next = dropRepeatedDefaults(pruned)
+  if (next !== xml) archive.entries.set(ctPath, Buffer.from(next, 'utf8'))
+  return removed
 }

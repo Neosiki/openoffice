@@ -7,6 +7,7 @@
  * coordinates and refreshed while the canvas scrolls or zooms.
  */
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useImeEnterGuard } from '@genoffice/ui'
 import { useI18n, type StringKey } from '../i18n/locale'
 import {
   EDIT_INSTRUCTION_MAX,
@@ -25,6 +26,8 @@ export interface AnchorRect {
   /** Band the popover must stay inside — the canvas viewport, so it never covers the ribbon */
   viewTop: number
   viewBottom: number
+  /** Where the pane beside the canvas starts, which the chip must not cover */
+  viewRight?: number
 }
 
 export interface AskTarget {
@@ -80,7 +83,10 @@ export function AiAskTrigger({ getAnchorRect, onOpen }: TriggerProps): React.JSX
       const h = btnRef.current?.offsetHeight ?? 32
       const bottom = Math.min(rect.viewBottom, window.innerHeight)
       setPos({
-        left: Math.min(rect.right + 6, window.innerWidth - w - EDGE),
+        left: Math.min(
+          rect.right + 6,
+          Math.min(rect.viewRight ?? Infinity, window.innerWidth) - w - EDGE,
+        ),
         top: Math.min(rect.bottom + 4, bottom - h - EDGE),
       })
     }
@@ -97,12 +103,16 @@ export function AiAskTrigger({ getAnchorRect, onOpen }: TriggerProps): React.JSX
     const scroller = document.querySelector('.stage-wrap')
     scroller?.addEventListener('scroll', update, { passive: true })
     window.addEventListener('resize', update)
+    // a pane that opens or closes leaves the window as it is
+    const resized = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(update)
+    if (scroller) resized?.observe(scroller)
     document.addEventListener('pointerdown', onPointerDown, true)
     document.addEventListener('pointerup', onPointerUp, true)
     document.addEventListener('pointercancel', onPointerUp, true)
     return () => {
       scroller?.removeEventListener('scroll', update)
       window.removeEventListener('resize', update)
+      resized?.disconnect()
       document.removeEventListener('pointerdown', onPointerDown, true)
       document.removeEventListener('pointerup', onPointerUp, true)
       document.removeEventListener('pointercancel', onPointerUp, true)
@@ -163,6 +173,7 @@ export function AiAskPopover({
   const [rect, setRect] = useState<AnchorRect | null>(() => getAnchorRect())
   const boxRef = useRef<HTMLDivElement>(null)
   const inputRef = useRef<HTMLInputElement>(null)
+  const ime = useImeEnterGuard()
 
   // Latest text without re-subscribing the outside-click listener on every keystroke
   const textRef = useRef(text)
@@ -279,8 +290,10 @@ export function AiAskPopover({
         maxLength={EDIT_INSTRUCTION_MAX}
         placeholder={t('aiAskPlaceholder')}
         onChange={(e) => setText(e.target.value)}
+        onCompositionStart={ime.handleCompositionStart}
+        onCompositionEnd={ime.handleCompositionEnd}
         onKeyDown={(e) => {
-          if (e.key === 'Enter' && !e.nativeEvent.isComposing) {
+          if (e.key === 'Enter' && !ime.isImeConfirm(e.nativeEvent)) {
             e.preventDefault()
             if (!canSubmit) return
             if (queueBlocked) onSendNow?.(text.trim())

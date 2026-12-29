@@ -34,11 +34,18 @@ Dans le panneau IA des éditeurs Docs, Sheets, Slides, Hangul, HTML et carte men
 - **Joindre depuis les documents GenOffice** : ce bouton, à côté du bouton de pièce jointe, ouvre la même liste dans une fenêtre où vous pouvez cocher plusieurs documents et les joindre en une fois.
 - Les documents qui ont des modifications non enregistrées et les nouveaux documents jamais enregistrés apparaissent grisés et ne peuvent pas être choisis. Enregistrez-les puis choisissez-les à nouveau : l’IA lit le fichier enregistré.
 - Quand deux documents portent le même nom dans des dossiers différents, le nom du dossier juste au-dessus est ajouté, comme dans `@plan.docx(2e trimestre)`, et ce nom de dossier est aussi transmis à l’IA.
-- Les éditeurs PDF et Markdown n’ont pas encore de pièces jointes : aucune des deux méthodes n’y est disponible.
+- Dans chaque éditeur, tapez `@` une fois, puis cochez jusqu’à 20 documents avec la souris ou Tab. Entrée les joint et Échap annule.
+
+## Projets
+
+- Cliquez sur le nom du projet, à gauche sous la zone de saisie, pour choisir un projet (un dossier de votre PC). L’IA répond alors en connaissant les fichiers, les consignes et la mémoire de ce dossier, et la conversation est conservée dans le dossier : vous pouvez donc la poursuivre dans un autre éditeur. Le petit bouton à icône à côté du nom, **Ouvrir le projet**, ouvre son onglet. Voir [Projets](help://projects).
+- Quand un projet est choisi, le titre de la conversation en cours apparaît en haut du panneau. Cliquez dessus pour voir la liste des conversations de ce projet et **Nouvelle conversation**.
+- La liste `@` de la zone de saisie affiche « Fichiers de ce projet » après les documents ouverts.
+- Une requête faite avec un projet choisi envoie aussi à l’IA que vous utilisez les consignes (avec `AGENTS.md` et `CLAUDE.md` à la racine du dossier, que vous pouvez désactiver dans les paramètres du projet), la mémoire, le contenu commun et la liste des noms de fichiers de ce projet, un court extrait de chaque fichier que l’IA trouve en cherchant dans le dossier, ainsi que le texte de chaque fichier que l’IA lit.
 
 ## Retour arrière et sécurité
 
-- Le panneau de Docs conserve une **liste de versions**: un instantané par tour, revenez à n’importe lequel, et ce retour arrière est lui-même annulable par Ctrl+Z. Les instantanés survivent à la réouverture du document.
+- Un tour au cours duquel l’IA a modifié le document reçoit, sous sa réponse, une carte **Modifications apportées au document : N**, et les endroits modifiés sont marqués en jaune dans le document. Ces marques ne sont qu’à l’écran — elles ne sont jamais enregistrées, imprimées ni exportées — et elles disparaissent quand vous envoyez la demande suivante ou cliquez sur **Masquer les marques**. **Annuler ces modifications** défait tout le tour d’un coup. Dans Docs, Markdown, HTML, Slides, la carte mentale et le diagramme, annuler un tour antérieur annule aussi les tours qui le suivent ; dans Hangul, Sheets, PDF et EPUB, seul le dernier tour peut être annulé, et seulement si le document n’a pas été modifié depuis. Quand l’annulation n’est pas possible, utilisez l’annulation propre à l’éditeur (Ctrl+Z).
 - Les modifications de l’IA passent par le même pipeline d’édition que les modifications manuelles (annulables, soumises à l’enregistrement) — rien ne contourne votre confirmation d’enregistrement.
 
 ## Masquer une sélection à l'IA

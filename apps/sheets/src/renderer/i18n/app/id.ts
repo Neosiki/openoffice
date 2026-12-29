@@ -35,6 +35,10 @@ export const id = {
   appPageBreakPreviewOn: 'Pratinjau pemisah halaman diaktifkan.',
   appPageBreakPreviewOff: 'Pratinjau pemisah halaman dinonaktifkan.',
   appPageWatermark: 'Halaman {page}',
+  appPageBreakDragRow: 'Baris {row}',
+  appPageBreakDragCol: 'Kolom {col}',
+  appPageBreakMoved: 'pemisah halaman dipindahkan ke {target}',
+  appPageBreakFitScale: 'skala disesuaikan ke {scale}% agar muat di halaman',
   appUnprotectWorkbook: 'Buka Proteksi Buku Kerja',
   appProtectWorkbookTitle: 'Kunci struktur buku kerja (tanpa kata sandi)',
   appWorkbookProtectionWillWrite:
@@ -103,8 +107,10 @@ export const id = {
   appChartNoRepoint: 'Bagan ini tidak mendukung penetapan ulang rentang datanya.',
   appKeepOneSeries: 'Pertahankan setidaknya satu seri.',
   appNoCategoriesToSwitch: 'Tidak ada kategori untuk ditukar.',
-  appComboNoSelectData: 'Mengubah sumber data bagan kombinasi belum didukung.',
+  appSelectDataUnsupported: 'Mengubah sumber data jenis bagan ini belum didukung.',
   appSeriesName: 'Nama Seri',
+  appSeriesType: 'Jenis seri',
+  appSecondaryAxis: 'Sumbu sekunder',
   appValuesRange: 'Rentang Nilai',
   appCategoriesRange: 'Rentang Kategori',
   appKeepUnchanged: 'Biarkan tidak berubah',
@@ -127,7 +133,6 @@ export const id = {
   appDeleteChart: 'Hapus Bagan',
   appMoreSeries: '+{count} seri lagi…',
   appMoreItems: '+{count} lagi…',
-  appTruncationNote: '{shown} pertama dari {total}',
   appGoToButtonTitle: 'Buka (Go To, ⌘G)',
   appPivotChartHintIn: 'Buat PivotChart dari PivotTable saat ini',
   appPivotChartHintOut:
@@ -185,6 +190,12 @@ export const id = {
   appInvalidGroupField: 'Bidang pengelompokan tidak valid.',
   appInvalidPageField: 'Bidang filter laporan tidak valid.',
   appPivotPageItemMissing: 'Item filter laporan "{item}" bukan anggota bidang "{label}".',
+  appInvalidPivotBaseField:
+    'Bidang dasar "Tampilkan nilai sebagai" harus berada di baris atau kolom.',
+  appPivotBaseFieldMissing:
+    'Mode "Tampilkan nilai sebagai" pada bidang nilai memerlukan bidang dasar.',
+  appPivotBaseFieldNotAxis: 'Bidang dasar "{label}" harus berada di baris atau kolom tabel pivot.',
+  appPivotBaseItemMissing: 'Item dasar "{item}" bukan anggota bidang "{label}".',
   appInvalidLabelFilterField: 'Bidang filter label tidak valid.',
   appInvalidValueFieldIndex: 'Indeks bidang nilai {index} tidak valid.',
   appInvalidValueField: 'Bidang nilai tidak valid.',
@@ -279,6 +290,10 @@ export const id = {
   appSaveSecondCanceled:
     'Fase penyimpanan kedua dibatalkan — struktur sudah tersimpan; PivotTable/tabel/nama yang ditentukan belum ditulis.',
   appSavedTwoPhase: 'Disimpan.',
+  appFormulaKeptOldResult:
+    'Beberapa rumus tidak dapat dihitung ulang dan masih menampilkan hasil sebelumnya ({cells}). Periksa sebelum mencetak atau mengirim file ini.',
+  appSavedFormulasStale:
+    'Disimpan. Beberapa rumus tidak dapat dihitung ulang dan tetap berisi hasil sebelumnya; Excel menghitungnya ulang saat file dibuka.',
   appSaveSecondFailed:
     'Struktur sudah tersimpan, tetapi fase kedua (PivotTable/tabel/nama yang ditentukan) gagal: {reason}',
   appReadyInitial: 'Siap untuk perintah AI lokal yang deterministik.',
@@ -316,10 +331,12 @@ export const id = {
   appSortRangeTooLarge:
     'Rentang ini terlalu besar untuk diurutkan atau dipindahkan sekaligus — pilih lebih sedikit sel.',
   appDialogCancel: 'Batal',
+  appArrayFormulaStays:
+    'Sel yang termasuk dalam rumus array tidak dapat dipindahkan atau diurutkan.',
   appPivotSheetNoMove: 'Lembar ini berisi PivotTable — memindahkan rentang belum didukung.',
   appMergeOverTable:
     'Pilihan tumpang tindih dengan tabel Excel — menggabungkan sel di dalam tabel belum didukung.',
-  appTableFilterNoEdit: 'Filter lembar ini milik tabel Excel — pengeditannya belum dapat disimpan.',
+  appFilterToggleFailed: 'Filter tidak diterapkan — pilih dulu rentang yang berisi data Anda.',
   appAutofillStreaming: 'IsiOtomatis ke area yang masih dimuat secara streaming belum diizinkan.',
   appDvNeedsIndexed:
     'Mengedit validasi data memerlukan lembar ini terindeks penuh dahulu — coba lagi sebentar lagi.',
@@ -368,6 +385,9 @@ export const id = {
   appTableNameInFile: 'Nama tabel "{name}" sudah digunakan oleh tabel di dalam file.',
   appTableOverlapsSession:
     'Rentang tumpang-tindih dengan tabel "{name}" yang dibuat pada sesi ini.',
+  appTableOverlapsFile: 'Rentang tumpang tindih dengan tabel "{name}" di file.',
+  appTableAlreadyInTable:
+    'Pilihan sudah berada di tabel "{name}" — ubah gayanya dari Desain Tabel.',
   appTablesNeedFile: 'Buka file XLSX dahulu — tabel ditulis ke file.',
   appTableSelectRange: 'Pilih rentang data dahulu — header di baris pertamanya.',
   appTableCreated: 'Tabel dibuat — simpan dengan ⌘S.',
@@ -375,16 +395,18 @@ export const id = {
   appPivotOnAddedSheet:
     'PivotTable pada lembar yang ditambahkan pada sesi ini belum didukung — simpan dahulu.',
   appPivotSourceNeedsRows: 'Sumber PivotTable memerlukan satu baris header plus baris data.',
-  appPivotSourceRowLimit: 'Sumber PivotTable dibatasi 10.000 baris data.',
+  appPivotSourceRowLimit: 'Sumber PivotTable dibatasi 1.048.575 baris data.',
+  appPivotNoRoom:
+    'PivotTable tidak muat di tempat itu pada lembar. Pilih sel yang lebih atas atau lembar lain.',
   appPivotSourceColLimit: 'Sumber PivotTable dibatasi 200 kolom.',
   appPivotHeaderBlank: 'Setiap sel header sumber tidak boleh kosong.',
   appPivotHeaderDuplicate: 'Nama header sumber harus unik.',
   appPivotFieldNotHeader: 'Bidang "{label}" bukan header sumber.',
-  appPivotTooManyRowItems: 'PivotTable memiliki lebih dari 10.000 item baris.',
+  appPivotTooManyRowItems: 'PivotTable memiliki lebih dari 1.048.575 item baris.',
   appPivotTooManyColItems: 'PivotTable memiliki lebih dari 1.000 item kolom.',
   appPivotTooManyColLines: 'PivotTable memiliki lebih dari 1.000 garis tata letak kolom.',
   appPivotNeedsValues: 'PivotTable memerlukan satu bidang nilai.',
-  appPivotTooManyRowLines: 'PivotTable memiliki lebih dari 20.000 garis tata letak baris.',
+  appPivotTooManyRowLines: 'PivotTable memiliki lebih dari 1.048.575 garis tata letak baris.',
   appPivotOverlapSource:
     'Keluaran PivotTable akan tumpang-tindih dengan rentang sumbernya — pilih sel target lain.',
   appPivotOverlapExisting:
@@ -451,6 +473,7 @@ export const id = {
   appGridlinesHidden: 'Garis kisi disembunyikan.',
   appGridlinesShown: 'Garis kisi ditampilkan.',
   appShowingFormulas: 'Menampilkan rumus — alihkan lagi untuk melihat nilai.',
+  appShowingFormulasActive: 'Menampilkan rumus',
   appShowingValues: 'Menampilkan nilai hasil hitungan.',
   appTraceNoFormula: 'Lacak Presedan: sel aktif tidak memiliki rumus.',
   appTraceNoRefs: 'Lacak Presedan: rumus ini tidak memiliki referensi sel.',
@@ -480,6 +503,7 @@ export const id = {
   appRowBelowStreaming:
     'Baris di bawahnya masih dimuat secara streaming — coba lagi sebentar lagi.',
   appAutofnInserted: '{fn} disisipkan di bawah pilihan.',
+  appAutofnNoRoom: 'Tidak ada baris kosong di bawah data untuk hasilnya.',
   appSortedCustom: 'Diurutkan menurut level kustom Anda.',
   appDedupeNeedsFullLoad:
     'Menghapus duplikat memerlukan mode muat penuh — buku kerja ini terlalu besar dan dimuat sebagian secara streaming.',
@@ -529,6 +553,7 @@ export const id = {
   appHfUpdated: 'Header & footer diperbarui — simpan dengan ⌘S.',
   appPdfNeedsFullLoad: 'Ekspor PDF memerlukan buku kerja termuat penuh — tunggu pemuatan selesai.',
   appPdfRendering: 'Merender PDF…',
+  appPdfPages: 'Membuat PDF… {done} dari {total} halaman',
   appPdfCanceled: 'Ekspor PDF dibatalkan.',
   appPdfExported: '{path} diekspor.',
   appPdfExportFailed: 'Tidak dapat mengekspor PDF.',
@@ -544,6 +569,9 @@ export const id = {
     'Ekspor CSV memerlukan buku kerja termuat penuh — tunggu pemuatan selesai.',
   appCsvExportTooLarge: 'Lembar terlalu besar untuk diekspor sebagai CSV.',
   appCsvExportCanceled: 'Ekspor CSV dibatalkan.',
+  appOdsExported: '{path} diekspor.',
+  appOdsExportCanceled: 'Ekspor ODS dibatalkan.',
+  appOdsExportFailed: 'Ekspor ODS gagal.',
   appCsvExported: '{path} diekspor.',
   appCsvExportedActiveOnly:
     'File CSV hanya memuat satu lembar — lembar aktif “{name}” diekspor ke {path}.',
@@ -557,11 +585,16 @@ export const id = {
   appSavingEdits: 'Menyimpan {count} pengeditan…',
   appSaveCanceled: 'Penyimpanan dibatalkan.',
   appSaved: 'Disimpan.',
+  appEditWhileSaving: 'Sedang menyimpan. Coba lagi setelah selesai.',
+  appTypedWhileSaving: 'Sel yang diketik saat menyimpan belum tersimpan.',
+  appChangeWhileSavingLost:
+    'Perubahan yang dibuat saat menyimpan tidak dipertahankan. Silakan lakukan lagi.',
+  appSaveOtherWorkbook:
+    'Penyimpanan ini untuk buku kerja yang tidak lagi terbuka, jadi dibatalkan.',
+  appPictureSheetGone: 'Lembar tempat gambar dijatuhkan sudah tidak ada.',
   appSaveFailed: 'Tidak dapat menyimpan buku kerja.',
   appCfRuleUnsaveable:
     'Aturan pemformatan bersyarat ini tidak dapat disimpan ke xlsx — gunakan jenis aturan lain.',
-  appSaveErrX14Dv:
-    'Sheet ini memiliki validasi data yang diperluas (x14); mengedit aturan validasinya belum didukung.',
   appSaveErrMultiSelectList:
     'Validasi daftar pilihan ganda tidak dapat disimpan ke xlsx — hapus aturan tersebut sebelum menyimpan.',
   appSaveErrX14Cf:
@@ -578,19 +611,29 @@ export const id = {
     'File diubah di disk oleh program lain — penyimpanan dibatalkan; buka kembali file lalu coba lagi.',
   appSaveErrTargetLocked:
     'File tidak dapat diganti — tampaknya terkunci oleh program lain (terbuka di Excel, atau sedang dipindai/disinkronkan). Tutup di sana lalu simpan lagi.',
+  appSaveErrProcessEnded:
+    'Program yang menulis buku kerja berhenti sebelum selesai, mungkin karena kekurangan memori. Berkas tidak berubah: tutup program lain lalu simpan lagi.',
+  appSheetTooLargeToSave:
+    'Ada lembar di buku kerja ini yang lebih dari {limit} MB setelah diekstrak. Perubahan di lembar itu tidak dapat disimpan.',
   appSaveErrStylesheetLimited:
     'Stylesheet buku kerja ini tidak memiliki struktur dasar, jadi perubahan gaya tidak dapat disimpan.',
   appSaveErrPackageGuard:
     'Menyimpan akan mengubah struktur paket buku kerja — dibatalkan untuk melindungi file.',
+  appSaveErrSheetNotFound:
+    'Lembar yang dirujuk penyimpanan ini tidak ditemukan di buku kerja — penyimpanan dihentikan dan file tetap seperti semula.',
+  appSaveErrSheetNameReused:
+    'Lembar baru memakai nama lama dari lembar yang diganti namanya, jadi tidak dapat disimpan. Beri lembar baru nama lain untuk sementara, simpan, lalu ganti namanya. File tetap seperti semula.',
   appSaveErrChartUnsupported:
     'Jenis bagan ini tidak mendukung pengeditan tersebut; penyimpanan dibatalkan — urungkan perubahan bagan itu.',
   appSaveErrMoveOverlap:
     'Ada rumus, rentang berformat, bentuk, atau tabel yang melintasi baris yang dipindahkan; penyimpanan dibatalkan — urungkan pemindahan itu.',
+  appSaveErrPushedOff:
+    'Baris atau kolom yang disisipkan mendorong sel yang dipakai melewati akhir lembar; penyimpanan dibatalkan — urungkan penyisipan itu.',
   appFromTextCsvTitle: 'Impor file CSV/teks ke pilihan saat ini',
   appCsvImported: 'Mengimpor {rows} baris × {columns} kolom dari file ke {cell}.',
   appCsvEmpty: 'File CSV tidak berisi data.',
   appCsvTooLarge:
-    'CSV terlalu besar — jika lebih dari 50.000 sel, gunakan "Buka" sebagai buku kerja baru.',
+    'CSV tidak muat di lembar ini. Gunakan Buka untuk memuatnya sebagai buku kerja baru.',
   appCsvImportFailed: 'Impor CSV gagal.',
   appNoNotesOnSheet: 'Tidak ada komentar di sheet saat ini.',
   appNotePrevTitle: 'Lompat ke komentar sebelumnya',
@@ -642,10 +685,12 @@ export const id = {
   appCopyLoadingRange: 'Memuat {range} untuk disalin…',
   appCopyValuesOnly:
     '{range} disalin sebagai nilai saja ({cells} sel): gaya hanya dipertahankan hingga {max} sel.',
+  appCopyPlainElsewhere:
+    '{cells} sel disalin: program lain hanya menerima nilai tanpa format. Di buku kerja ini, format dan rumus juga ikut ditempel.',
   appSheetStillIndexing: 'Lembar masih diindeks — coba lagi sebentar lagi.',
   appPrintNothing: 'Lembar ini tidak memiliki apa pun untuk dicetak.',
   appPrintTooLarge:
-    'Rentang cetak terlalu besar — tetapkan area cetak yang lebih kecil di tab Tata Letak Halaman.',
+    'Terlalu banyak halaman untuk dicetak sekaligus. Cetak per rentang halaman, atau ekspor ke PDF.',
   appPrintBadArea: 'Area cetak "{area}" tidak valid.',
   appPrintBadTitles: 'Judul cetak "{titles}" tidak valid.',
   appPrintTitlesLimit: 'Judul cetak mengulang paling banyak 21 baris.',
@@ -691,6 +736,13 @@ export const id = {
   appSaveAs: 'Simpan Sebagai',
   appUndo: 'Urungkan',
   appRedo: 'Ulangi',
+  appQuickAccessCustomize: 'Sesuaikan Bilah Alat Akses Cepat',
+  appQuickAccessHint:
+    'Tekan Alt dan angka untuk menjalankan tombol pada posisi itu, dihitung dari kiri.',
+  appQuickAccessMoveEarlier: 'Pindahkan ke depan',
+  appQuickAccessMoveLater: 'Pindahkan ke belakang',
+  appQuickAccessReset: 'Kembalikan ke default',
+  appQuickAccessFull: 'Bilah alat memuat paling banyak 10 tombol.',
   appUnsavedEditOne: '● {count} pengeditan belum disimpan',
   appUnsavedEditMany: '● {count} pengeditan belum disimpan',
   appSavedState: 'Tersimpan',
@@ -1143,6 +1195,11 @@ export const id = {
   appCalcManualOn: 'Hitung manual aktif — gunakan Hitung Sekarang.',
   appCalcAutoOn: 'Hitung otomatis aktif.',
   appRecalculated: 'Dihitung ulang.',
+  appCalculating: 'Menghitung… {count} rumus tersisa.',
+  appWaitsForLoad: 'Ini dijalankan setelah seluruh buku kerja dimuat.',
+  appWaitsForResults: 'Ini dijalankan setelah penghitungan selesai.',
+  appFormulaNotHere:
+    'Buku kerja ini terlalu besar untuk dimuat seluruhnya ke memori, jadi rumus ini tidak dapat dihitung di sini. Excel menghitungnya saat membuka berkas.',
   appCalculateNowTitle: 'Hitung ulang seluruh buku kerja',
   appCalculateSheetTitle: 'Hitung ulang lembar aktif saja',
   appCalculateNow: 'Hitung Sekarang',
@@ -1153,6 +1210,8 @@ export const id = {
   appRefreshAll: 'Refresh Semua',
   appWorkbookNoPivot: 'Tidak ada PivotTable di buku kerja ini.',
   appRefreshAllTitle: 'Segarkan semua PivotTable',
+  appQueriesConnections: 'Kueri & Koneksi',
+  appQueriesConnectionsTitle: 'Tampilkan kueri dan koneksi data buku kerja',
   appErrorCheckingDetail: 'Pindai nilai kesalahan di lembar',
   appErrorsFound: '{count} kesalahan — di {cell}: {value}',
   appCheckingErrors: 'Memindai kesalahan di seluruh lembar…',
@@ -1187,6 +1246,7 @@ export const id = {
   appGroupForecast: 'Prakiraan',
   appWhatIfAnalysis: 'Analisis Bagaimana-Jika',
   appGoalSeek: 'Pencarian Tujuan',
+  appDataTable: 'Tabel Data',
   appWhatIfTitle: 'Cari input untuk nilai target',
   appGoalSeekNeedsFormula: 'Sel target harus berisi rumus.',
   appGoalSeekByCellNotNumber: 'Sel yang diubah harus berisi angka atau kosong.',
@@ -1300,6 +1360,8 @@ export const id = {
   appBorderBottom: 'Batas bawah',
   appBorderLeft: 'Batas kiri',
   appBorderRight: 'Batas kanan',
+  appBorderDiagonalDown: '＼ Diagonal turun',
+  appBorderDiagonalUp: '／ Diagonal naik',
   appBorderNone: 'Tanpa batas',
   appBorderColor: 'Warna batas',
   appGroupAlignment: 'Perataan',
@@ -1526,4 +1588,40 @@ export const id = {
   appVisualFlipV: 'Balik Vertikal',
   appVisualFlipH: 'Balik Horizontal',
   appCtxPasteVisual: 'Tempel Gambar atau Bentuk',
+
+  // ── Spelling check (F7 / Review ▸ Proofing) ──
+  appSpellTitle: 'Ejaan',
+  appSpellBtnDetail: 'Periksa teks lembar (F7)',
+  appSpellToggle: 'Periksa ejaan',
+  appSpellToggleTip:
+    'Mengaktifkan pemeriksaan ejaan (F7 dan tombol Tinjau); saat nonaktif, kotak komentar tidak lagi menampilkan garis bergelombang',
+  appSpellOn: 'Pemeriksaan ejaan diaktifkan.',
+  appSpellOff: 'Pemeriksaan ejaan nonaktif. Aktifkan di Tinjau ▸ Pemeriksaan.',
+  appSpellRecheck: 'Periksa ulang',
+  appSpellNone: 'Tidak ditemukan kesalahan ejaan yang dicurigai.',
+  appSpellFindings: '{count} kesalahan yang dicurigai. Klik baris untuk menemukannya.',
+  appSpellTruncated: 'Terlalu banyak sel teks; hanya bagian awal yang diperiksa.',
+  appSpellColWord: 'Dicurigai',
+  appSpellIgnore: 'Abaikan',
+  appSpellIgnoreAll: 'Abaikan semua',
+  appSpellLearn: 'Tambahkan ke kamus',
+  appSpellNoSuggestions: 'Tidak ada saran',
+  appSpellIgnoredAll: '"{word}" tidak akan ditandai lagi pada sesi ini.',
+  appSpellLearned: '"{word}" ditambahkan ke kamus.',
+  appSpellChanged: '{address} diperbaiki.',
+  appSpellChangeFailed: 'Gagal memperbaiki {address}.',
+  appSpellUnavailable: 'Pemeriksaan ejaan tidak tersedia di jendela ini.',
+  appSpellReplaceAll: 'Ganti semua dengan "{suggestion}"',
+  appSpellChangedAll: '{count} sel dengan "{word}" telah diperbaiki.',
+
+  // ── ODS import ──
+  appOdsImportNotice: 'ODS dibuka sebagai salinan xlsx. Menyimpan akan menulis file xlsx.',
+  appOdsFormulasDropped: 'Pada {count} rumus, hanya nilainya yang dipertahankan.',
+  appWorkbookLoadFailedTitle: 'Tidak dapat membuka buku kerja baru',
+  appWorkbookLoadFailedBody:
+    'Pembuatan atau pemuatan file buku kerja gagal. Pengeditan dijeda untuk mencegah kehilangan data.',
+  appWorkbookLoadRetry: 'Coba lagi',
+  appChartFilterApplied: 'Filter diterapkan: {value}',
+  appChartFilterCleared: 'Filter dihapus: {value}',
+  appChartFilterBroken: 'Sel filter tertaut tidak ditemukan; filter klik telah dihapus.',
 } satisfies Record<keyof typeof zh, string>

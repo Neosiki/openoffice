@@ -146,6 +146,41 @@ describe('Latin-only runs: declared charset steers the substitute, lang alone do
   it('no charset: Latin text carries no hint despite altLang ko-KR (prod_026)', () => {
     expect(run('typeface="NanumSquareExtraBold"').fontScriptHint).toBeUndefined()
   })
+  it('the Latin characters of Hangul text keep the charset of their own face', () => {
+    const mixed = (latin: string) => {
+      const sp =
+        '<p:sp><p:nvSpPr><p:cNvPr id="9" name="T"/><p:cNvSpPr txBox="1"/><p:nvPr/></p:nvSpPr>' +
+        '<p:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="100" cy="100"/></a:xfrm></p:spPr>' +
+        '<p:txBody><a:bodyPr/><a:lstStyle><a:lvl1pPr><a:defRPr>' +
+        '<a:latin typeface="Inherited" charset="-127"/></a:defRPr></a:lvl1pPr></a:lstStyle>' +
+        `<a:p><a:r><a:rPr lang="ko-KR" altLang="en-US">${latin}<a:ea typeface="굴림"/></a:rPr>` +
+        '<a:t>제 45001호</a:t></a:r></a:p></p:txBody></p:sp>'
+      const slide = parseSlide({ path: 'ppt/slides/slide1.xml', slideXml: slideWith(sp), ctx: {} })
+      return (slide.elements[0] as any).text.paragraphs[0].runs[0]
+    }
+    expect(mixed('<a:latin typeface="A" charset="-127"/>').latinScriptHint).toBe('ko')
+    expect(mixed('<a:latin typeface="A" charset="0"/>').latinScriptHint).toBeUndefined()
+    // A face the run names brings its own charset, or none
+    expect(mixed('<a:latin typeface="A"/>').latinScriptHint).toBeUndefined()
+    expect(mixed('')).toMatchObject({ latinFamily: 'Inherited', latinScriptHint: 'ko' })
+  })
+})
+
+describe('the right indent of a paragraph', () => {
+  const marR = (own: string) => {
+    const sp =
+      '<p:sp><p:nvSpPr><p:cNvPr id="9" name="T"/><p:cNvSpPr txBox="1"/><p:nvPr/></p:nvSpPr>' +
+      '<p:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="100" cy="100"/></a:xfrm></p:spPr>' +
+      '<p:txBody><a:bodyPr/><a:lstStyle><a:lvl1pPr marR="127000"/></a:lstStyle>' +
+      `<a:p><a:pPr${own}/><a:r><a:t>text</a:t></a:r></a:p></p:txBody></p:sp>`
+    const slide = parseSlide({ path: 'ppt/slides/slide1.xml', slideXml: slideWith(sp), ctx: {} })
+    return (slide.elements[0] as any).text.paragraphs[0].marR
+  }
+  it('is inherited like the left one', () => {
+    expect(marR('')).toBe(127000)
+    expect(marR(' marR="0"')).toBe(0)
+    expect(marR(' marL="5"')).toBe(127000)
+  })
 })
 
 describe('presentation defaultTextStyle in table cells', () => {

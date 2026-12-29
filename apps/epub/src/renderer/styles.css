@@ -8,30 +8,32 @@
  */
 
 :root {
-  --accent: #1f7a6d;
-  --accent-dark: #17635a;
-  --accent-soft: rgba(31, 122, 109, 0.12);
-  --epub-on-accent: #ffffff;
+  --accent: var(--brand-accent);
+  --accent-dark: var(--brand-accent-hover);
+  --accent-soft: var(--brand-accent-soft);
+  --epub-on-accent: var(--brand-on-accent);
   --epub-paper: #ffffff;
   --epub-ink: #1b1b1b;
   --epub-night-paper: #1c1c1e;
   --epub-night-ink: #d9d7d2;
   --epub-night-link: #8ab4f8;
+  --epub-sepia-paper: #f5ecd7;
+  --epub-sepia-ink: #4a3b2a;
 }
 
 [data-theme='dark'] {
-  --accent: #6cc4b5;
-  --accent-dark: #8fd6ca;
-  --accent-soft: rgba(108, 196, 181, 0.18);
-  --epub-on-accent: #10201d;
+  --accent: var(--brand-accent);
+  --accent-dark: var(--brand-accent-hover);
+  --accent-soft: var(--brand-accent-soft);
+  --epub-on-accent: var(--brand-on-accent);
 }
 
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme='light']) {
-    --accent: #6cc4b5;
-    --accent-dark: #8fd6ca;
-    --accent-soft: rgba(108, 196, 181, 0.18);
-    --epub-on-accent: #10201d;
+    --accent: var(--brand-accent);
+    --accent-dark: var(--brand-accent-hover);
+    --accent-soft: var(--brand-accent-soft);
+    --epub-on-accent: var(--brand-on-accent);
   }
 }
 
@@ -78,7 +80,7 @@ body,
   display: flex;
   align-items: center;
   gap: 2px;
-  padding: 5px 10px 0;
+  padding: 4px 12px 0;
   min-height: 39px;
   -webkit-app-region: drag;
 }
@@ -96,12 +98,12 @@ html.genoffice-popover-open .ribbon-tabs {
   position: relative;
   border: none;
   background: none;
-  padding: 7px 9px 6px;
+  padding: 8px 8px 6px;
   font-size: 13px;
   font-weight: 600;
   color: inherit;
   cursor: pointer;
-  border-bottom: 2.5px solid transparent;
+  border-bottom: 2px solid transparent;
   border-radius: 4px 4px 0 0;
 }
 
@@ -116,26 +118,32 @@ html.genoffice-popover-open .ribbon-tabs {
 .ribbon-tab.active::after {
   content: '';
   position: absolute;
-  left: 13px;
-  right: 13px;
-  bottom: -2.5px;
-  height: 2.5px;
+  left: 9px;
+  right: 9px;
+  bottom: -2px;
+  height: 2px;
   border-radius: 1px;
   background: var(--accent);
 }
 
 .ribbon-tab-file {
-  color: var(--epub-on-accent);
-  background: var(--accent);
+  /* bordered neutral button, not a filled one: the only filled button in a
+     window is the dark primary (DESIGN.md); 28px like the quick-access row */
+  display: inline-flex;
+  align-items: center;
+  height: 28px;
+  color: var(--text-primary);
+  background: var(--surface);
+  border: 1px solid var(--border);
   border-radius: 4px;
-  padding: 6px 16px;
+  padding: 0 12px;
   margin-inline-end: 6px;
 }
 
 .ribbon-tab-file:hover,
 .ribbon-tab-file.open {
-  color: var(--epub-on-accent);
-  background: var(--accent-dark);
+  color: var(--text-primary);
+  background: var(--hover);
 }
 
 .file-tab-wrap {
@@ -152,7 +160,7 @@ html.genoffice-popover-open .ribbon-tabs {
   border: 1px solid var(--border-strong);
   border-radius: 6px;
   box-shadow: var(--shadow-menu);
-  padding: 5px;
+  padding: 4px;
 }
 
 .file-menu button {
@@ -259,9 +267,9 @@ html.genoffice-popover-open .ribbon-tabs {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 5px;
+  gap: 6px;
   min-width: 30px;
-  height: 30px;
+  height: 28px;
   padding: 0 6px;
   white-space: nowrap;
   border: none;
@@ -287,7 +295,7 @@ html.genoffice-popover-open .ribbon-tabs {
 }
 
 .epub-tool-text {
-  font-size: 12.5px;
+  font-size: 13px;
 }
 
 .epub-scale-pick {
@@ -315,12 +323,36 @@ html.genoffice-popover-open .ribbon-tabs {
 }
 
 .epub-side {
-  flex: 0 0 260px;
+  flex: 0 0 var(--epub-side-width, 260px);
+  min-width: 0;
   display: flex;
   flex-direction: column;
   min-height: 0;
   border-inline-end: 1px solid var(--border);
   background: var(--surface-subtle);
+}
+
+/* the handle on the pane's inner edge; it overlaps the pane's border */
+.epub-side-resizer {
+  flex: 0 0 6px;
+  margin-inline-start: -4px;
+  margin-inline-end: -2px;
+  position: relative;
+  z-index: 5;
+  cursor: col-resize;
+  touch-action: none;
+}
+
+.epub-side-resizer:hover,
+.epub-side-resizer:focus-visible,
+.epub-side-resizing .epub-side-resizer {
+  background: var(--border-strong);
+  outline: none;
+}
+
+/* while dragging, the chapter frame must not take the pointer */
+.epub-side-resizing iframe {
+  pointer-events: none;
 }
 
 .epub-side-head {
@@ -362,7 +394,7 @@ html.genoffice-popover-open .ribbon-tabs {
 .epub-toc {
   flex: 1;
   overflow-y: auto;
-  padding: 0 6px 10px;
+  padding: 0 6px 8px;
 }
 
 .epub-toc-entry {
@@ -400,7 +432,7 @@ html.genoffice-popover-open .ribbon-tabs {
 .epub-search-form {
   display: flex;
   gap: 4px;
-  padding: 0 10px 8px;
+  padding: 0 12px 8px;
 }
 
 .epub-search-input {
@@ -424,8 +456,8 @@ html.genoffice-popover-open .ribbon-tabs {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 30px;
-  height: 30px;
+  width: 28px;
+  height: 28px;
   border: none;
   border-radius: 4px;
   background: var(--accent);
@@ -452,7 +484,7 @@ html.genoffice-popover-open .ribbon-tabs {
   flex: 1;
   overflow-y: auto;
   margin: 0;
-  padding: 0 6px 10px;
+  padding: 0 6px 8px;
   list-style: none;
 }
 
@@ -487,7 +519,7 @@ html.genoffice-popover-open .ribbon-tabs {
 
 .epub-search-hit-text {
   display: block;
-  font-size: 12.5px;
+  font-size: 13px;
   line-height: 1.45;
   overflow-wrap: anywhere;
 }
@@ -507,11 +539,11 @@ html.genoffice-popover-open .ribbon-tabs {
 }
 
 .epub-chapter-notice {
-  padding: 7px 14px;
+  padding: 6px 16px;
   border-bottom: 1px solid var(--danger-border);
   background: var(--danger-bg);
   color: var(--danger);
-  font-size: 12.5px;
+  font-size: 13px;
 }
 
 .epub-frame-wrap {
@@ -544,13 +576,13 @@ html.genoffice-popover-open .ribbon-tabs {
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  height: 26px;
+  height: 28px;
   padding: 0 8px;
   border: none;
   border-radius: 4px;
   background: none;
   color: var(--text-primary);
-  font-size: 12.5px;
+  font-size: 13px;
   cursor: pointer;
 }
 
@@ -567,11 +599,196 @@ html.genoffice-popover-open .ribbon-tabs {
   transform: scaleX(-1);
 }
 
+/* ---- the book preview: covers the chapter view until it is closed ---- */
+
+.epub-reader {
+  position: relative;
+}
+
+.epub-frame-wrap[data-covered],
+.epub-turn-bar[data-covered] {
+  /* the editing frame stays loaded underneath, out of reach */
+  visibility: hidden;
+}
+
+.epub-preview {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  background: var(--canvas);
+  outline: none;
+}
+
+.epub-preview-bar {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 36px;
+  padding: 2px 12px;
+  border-bottom: 1px solid var(--border);
+  background: var(--surface);
+  overflow-x: auto;
+}
+
+.epub-preview-device-pick {
+  min-width: 132px;
+}
+
+.epub-preview-theme-pick {
+  min-width: 96px;
+}
+
+.epub-preview-scale {
+  min-width: 40px;
+  text-align: center;
+  font-size: 12px;
+  color: var(--text-secondary);
+  font-variant-numeric: tabular-nums;
+}
+
+.epub-preview-spacer {
+  flex: 1;
+}
+
+.epub-preview-close {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 12px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.epub-preview-close:hover {
+  background: var(--hover);
+}
+
+.epub-preview-stage {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.epub-preview-device {
+  position: relative;
+  flex: 0 0 auto;
+  border-radius: 6px;
+  box-shadow:
+    0 0 0 1px var(--border-strong),
+    var(--shadow-menu);
+}
+
+.epub-preview-screen {
+  position: absolute;
+  top: 0;
+  left: 0;
+  overflow: hidden;
+  border-radius: 6px;
+  transform-origin: top left;
+  background: var(--epub-paper);
+}
+
+.epub-preview-screen[data-theme='sepia'] {
+  background: var(--epub-sepia-paper);
+}
+
+.epub-preview-screen[data-theme='dark'] {
+  background: var(--epub-night-paper);
+}
+
+.epub-preview-frame {
+  display: block;
+  border: none;
+  background: transparent;
+}
+
+.epub-preview-frame[data-fixed] {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform-origin: center;
+}
+
+.epub-preview-turn {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 64px;
+  border: none;
+  border-radius: 6px;
+  background: none;
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+
+.epub-preview-turn:hover:not(:disabled) {
+  background: var(--hover);
+  color: var(--text);
+}
+
+.epub-preview-turn:disabled {
+  color: var(--text-tertiary);
+  cursor: default;
+}
+
+[dir='rtl'] .epub-preview-turn svg {
+  transform: scaleX(-1);
+}
+
+.epub-preview-foot {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  height: 30px;
+  padding: 0 16px;
+  border-top: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text-secondary);
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.epub-preview-where {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+}
+
+.epub-preview-note {
+  margin-inline-start: auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--text-secondary);
+}
+
+.epub-status-preview {
+  color: var(--accent-dark);
+}
+
 .epub-status {
   flex: 0 0 auto;
   display: flex;
   align-items: center;
-  gap: 14px;
+  gap: 12px;
   height: 26px;
   padding: 0 12px;
   border-top: 1px solid var(--border);
@@ -603,7 +820,7 @@ html.genoffice-popover-open .ribbon-tabs {
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 10px;
+  gap: 8px;
   height: 100%;
   padding: 24px;
   box-sizing: border-box;
@@ -612,7 +829,7 @@ html.genoffice-popover-open .ribbon-tabs {
 }
 
 .epub-refusal-title {
-  font-size: 16px;
+  font-size: 17px;
   font-weight: 600;
   color: var(--text);
 }
@@ -632,7 +849,7 @@ html.genoffice-popover-open .ribbon-tabs {
 .autosave-toggle {
   display: flex;
   align-items: center;
-  gap: 5px;
+  gap: 6px;
   margin: 0 4px;
   cursor: pointer;
   user-select: none;
@@ -686,7 +903,7 @@ html.genoffice-popover-open .ribbon-tabs {
   display: flex;
   flex-direction: column;
   gap: 6px;
-  padding: 0 10px 8px;
+  padding: 0 12px 8px;
 }
 
 .epub-replace-input {
@@ -700,13 +917,13 @@ html.genoffice-popover-open .ribbon-tabs {
 
 .epub-replace-btn {
   flex: 1;
-  height: 26px;
+  height: 28px;
   padding: 0 8px;
   border: 1px solid var(--border-strong);
   border-radius: 4px;
   background: var(--surface);
   color: var(--text);
-  font-size: 12.5px;
+  font-size: 13px;
   cursor: pointer;
 }
 
@@ -735,7 +952,7 @@ html.genoffice-popover-open .ribbon-tabs {
   display: inline-block;
   width: 6px;
   height: 6px;
-  margin-inline-end: 5px;
+  margin-inline-end: 4px;
   border-radius: 50%;
   background: var(--accent);
   vertical-align: middle;

@@ -34,6 +34,10 @@ export const pl = {
   appPageBreakPreviewOn: 'Podgląd podziału stron włączony.',
   appPageBreakPreviewOff: 'Podgląd podziału stron wyłączony.',
   appPageWatermark: 'Strona {page}',
+  appPageBreakDragRow: 'Wiersz {row}',
+  appPageBreakDragCol: 'Kolumna {col}',
+  appPageBreakMoved: 'przeniesiono podział strony na {target}',
+  appPageBreakFitScale: 'dostosowano skalę do {scale}%, aby zmieścić na stronie',
   appUnprotectWorkbook: 'Nie chroń skoroszytu',
   appProtectWorkbookTitle: 'Zablokuj strukturę skoroszytu (bez hasła)',
   appWorkbookProtectionWillWrite:
@@ -102,8 +106,10 @@ export const pl = {
   appChartNoRepoint: 'Ten wykres nie obsługuje zmiany zakresów danych.',
   appKeepOneSeries: 'Zachowaj co najmniej jedną serię.',
   appNoCategoriesToSwitch: 'Brak kategorii do przełączenia.',
-  appComboNoSelectData: 'Zmiana źródła danych wykresu kombi nie jest jeszcze obsługiwana.',
+  appSelectDataUnsupported: 'Zmiana źródła danych tego typu wykresu nie jest obsługiwana.',
   appSeriesName: 'Nazwa serii',
+  appSeriesType: 'Typ serii',
+  appSecondaryAxis: 'Oś pomocnicza',
   appValuesRange: 'Zakres wartości',
   appCategoriesRange: 'Zakres kategorii',
   appKeepUnchanged: 'Pozostaw bez zmian',
@@ -126,7 +132,6 @@ export const pl = {
   appDeleteChart: 'Usuń wykres',
   appMoreSeries: '+{count} serii…',
   appMoreItems: '+{count} więcej…',
-  appTruncationNote: 'Pierwsze {shown} z {total}',
   appGoToButtonTitle: 'Przejdź do (⌘G)',
   appPivotChartHintIn: 'Utwórz wykres przestawny na podstawie bieżącej tabeli przestawnej',
   appPivotChartHintOut:
@@ -188,6 +193,12 @@ export const pl = {
   appInvalidGroupField: 'Nieprawidłowe pole grupowania.',
   appInvalidPageField: 'Nieprawidłowe pole filtru raportu.',
   appPivotPageItemMissing: 'Element filtru „{item}” nie należy do pola „{label}”.',
+  appInvalidPivotBaseField:
+    'Pole podstawowe trybu „Pokaż wartości jako” musi znajdować się w wierszach lub kolumnach.',
+  appPivotBaseFieldMissing: 'Tryb „Pokaż wartości jako” pola wartości wymaga pola podstawowego.',
+  appPivotBaseFieldNotAxis:
+    'Pole podstawowe „{label}” musi znajdować się w wierszach lub kolumnach tabeli przestawnej.',
+  appPivotBaseItemMissing: 'Element podstawowy „{item}” nie należy do pola „{label}”.',
   appInvalidLabelFilterField: 'Pole filtru etykiet jest nieprawidłowe.',
   appInvalidValueFieldIndex: 'Indeks pola wartości {index} jest nieprawidłowy.',
   appInvalidValueField: 'Nieprawidłowe pole wartości.',
@@ -290,6 +301,10 @@ export const pl = {
   appSaveSecondCanceled:
     'Druga faza zapisu została anulowana — struktura jest zapisana; tabele przestawne/tabele/zdefiniowane nazwy nie zostały jeszcze zapisane.',
   appSavedTwoPhase: 'Zapisano.',
+  appFormulaKeptOldResult:
+    'Niektórych formuł nie udało się przeliczyć i nadal pokazują poprzednie wyniki ({cells}). Sprawdź je przed wydrukowaniem lub wysłaniem pliku.',
+  appSavedFormulasStale:
+    'Zapisano. Niektórych formuł nie udało się przeliczyć i zachowują one poprzednie wyniki; Excel przeliczy je po otwarciu pliku.',
   appSaveSecondFailed:
     'Struktura została zapisana, ale druga faza (tabele przestawne/tabele/zdefiniowane nazwy) nie powiodła się: {reason}',
   appReadyInitial: 'Gotowe na lokalne, deterministyczne polecenie AI.',
@@ -332,12 +347,13 @@ export const pl = {
   appSortRangeTooLarge:
     'Ten zakres jest zbyt duży, aby posortować lub przenieść go za jednym razem — zaznacz mniej komórek.',
   appDialogCancel: 'Anuluj',
+  appArrayFormulaStays:
+    'Komórek należących do formuły tablicowej nie można przenieść ani posortować.',
   appPivotSheetNoMove:
     'Ten arkusz zawiera tabelę przestawną — przenoszenie zakresów nie jest jeszcze obsługiwane.',
   appMergeOverTable:
     'Zaznaczenie nachodzi na tabelę programu Excel — scalanie komórek w tabeli nie jest jeszcze obsługiwane.',
-  appTableFilterNoEdit:
-    'Filtr tego arkusza należy do tabeli programu Excel — edycji nie można jeszcze zapisać.',
+  appFilterToggleFailed: 'Filtr nie został zastosowany — najpierw zaznacz zakres z danymi.',
   appAutofillStreaming:
     'Autouzupełnianie do obszaru, który wciąż jest ładowany strumieniowo, nie jest jeszcze dozwolone.',
   appDvNeedsIndexed:
@@ -387,6 +403,9 @@ export const pl = {
   appTableNameUsed: 'Nazwa tabeli „{name}” została już użyta w tej sesji.',
   appTableNameInFile: 'Nazwa tabeli "{name}" jest już używana przez tabelę w pliku.',
   appTableOverlapsSession: 'Zakres nakłada się na tabelę „{name}” utworzoną w tej sesji.',
+  appTableOverlapsFile: 'Zakres nakłada się na tabelę „{name}” w pliku.',
+  appTableAlreadyInTable:
+    'Zaznaczenie znajduje się już w tabeli „{name}” — zmień styl w Projektowaniu tabeli.',
   appTablesNeedFile: 'Najpierw otwórz plik XLSX — tabele są zapisywane w pliku.',
   appTableSelectRange: 'Najpierw zaznacz zakres danych — nagłówki w pierwszym wierszu.',
   appTableCreated: 'Utworzono tabelę — zapisz za pomocą ⌘S.',
@@ -394,16 +413,18 @@ export const pl = {
   appPivotOnAddedSheet:
     'Tabele przestawne na arkuszach dodanych w tej sesji nie są jeszcze obsługiwane — najpierw zapisz.',
   appPivotSourceNeedsRows: 'Źródło tabeli przestawnej wymaga wiersza nagłówka i wierszy danych.',
-  appPivotSourceRowLimit: 'Źródło tabeli przestawnej jest ograniczone do 10 000 wierszy danych.',
+  appPivotSourceRowLimit: 'Źródło tabeli przestawnej jest ograniczone do 1 048 575 wierszy danych.',
+  appPivotNoRoom:
+    'Tabela przestawna nie mieści się w tym miejscu arkusza. Wybierz komórkę wyżej lub inny arkusz.',
   appPivotSourceColLimit: 'Źródło tabeli przestawnej jest ograniczone do 200 kolumn.',
   appPivotHeaderBlank: 'Żadna komórka nagłówka źródła nie może być pusta.',
   appPivotHeaderDuplicate: 'Nazwy nagłówków źródła muszą być unikatowe.',
   appPivotFieldNotHeader: 'Pole „{label}” nie jest nagłówkiem źródła.',
-  appPivotTooManyRowItems: 'Tabela przestawna ma ponad 10 000 elementów wierszy.',
+  appPivotTooManyRowItems: 'Tabela przestawna ma ponad 1 048 575 elementów wierszy.',
   appPivotTooManyColItems: 'Tabela przestawna ma ponad 1000 elementów kolumn.',
   appPivotTooManyColLines: 'Tabela przestawna ma ponad 1000 linii układu kolumn.',
   appPivotNeedsValues: 'Tabela przestawna wymaga jednego pola wartości.',
-  appPivotTooManyRowLines: 'Tabela przestawna ma ponad 20 000 linii układu wierszy.',
+  appPivotTooManyRowLines: 'Tabela przestawna ma ponad 1 048 575 linii układu wierszy.',
   appPivotOverlapSource:
     'Wyniki tabeli przestawnej nakładałyby się na zakres źródłowy — wybierz inną komórkę docelową.',
   appPivotOverlapExisting:
@@ -470,6 +491,7 @@ export const pl = {
   appGridlinesHidden: 'Linie siatki ukryte.',
   appGridlinesShown: 'Linie siatki pokazane.',
   appShowingFormulas: 'Wyświetlanie formuł — przełącz ponownie, aby zobaczyć wartości.',
+  appShowingFormulasActive: 'Wyświetlanie formuł',
   appShowingValues: 'Wyświetlanie obliczonych wartości.',
   appTraceNoFormula: 'Śledź poprzedniki: aktywna komórka nie zawiera formuły.',
   appTraceNoRefs: 'Śledź poprzedniki: ta formuła nie zawiera odwołań do komórek.',
@@ -501,6 +523,7 @@ export const pl = {
   appRowBelowStreaming:
     'Wiersz poniżej jest wciąż ładowany strumieniowo — spróbuj ponownie za chwilę.',
   appAutofnInserted: 'Wstawiono {fn} poniżej zaznaczenia.',
+  appAutofnNoRoom: 'Pod danymi nie ma pustego wiersza na wynik.',
   appSortedCustom: 'Posortowano według niestandardowych poziomów.',
   appDedupeNeedsFullLoad:
     'Usuwanie duplikatów wymaga trybu pełnego ładowania — ten skoroszyt jest zbyt duży i jest ładowany częściowo strumieniowo.',
@@ -552,6 +575,7 @@ export const pl = {
   appPdfNeedsFullLoad:
     'Eksport do PDF wymaga w pełni załadowanego skoroszytu — poczekaj na zakończenie ładowania.',
   appPdfRendering: 'Renderowanie pliku PDF…',
+  appPdfPages: 'Tworzenie pliku PDF… {done} z {total} stron',
   appPdfCanceled: 'Anulowano eksport do PDF.',
   appPdfExported: 'Wyeksportowano {path}.',
   appPdfExportFailed: 'Nie można wyeksportować pliku PDF.',
@@ -567,6 +591,9 @@ export const pl = {
     'Eksport do CSV wymaga w pełni załadowanego skoroszytu — poczekaj na zakończenie ładowania.',
   appCsvExportTooLarge: 'Arkusz jest za duży, aby wyeksportować go do CSV.',
   appCsvExportCanceled: 'Anulowano eksport do CSV.',
+  appOdsExported: 'Wyeksportowano {path}.',
+  appOdsExportCanceled: 'Anulowano eksport do ODS.',
+  appOdsExportFailed: 'Eksport do ODS nie powiódł się.',
   appCsvExported: 'Wyeksportowano {path}.',
   appCsvExportedActiveOnly:
     'Pliki CSV zawierają tylko jeden arkusz — aktywny arkusz „{name}” wyeksportowano do {path}.',
@@ -581,11 +608,16 @@ export const pl = {
   appSavingEdits: 'Zapisywanie {count} zmian(y)…',
   appSaveCanceled: 'Anulowano zapisywanie.',
   appSaved: 'Zapisano.',
+  appEditWhileSaving: 'Trwa zapisywanie. Spróbuj ponownie, gdy się zakończy.',
+  appTypedWhileSaving: 'Komórki wpisane podczas zapisywania nie są jeszcze zapisane.',
+  appChangeWhileSavingLost:
+    'Zmiana wprowadzona podczas zapisywania nie została zachowana. Wprowadź ją ponownie.',
+  appSaveOtherWorkbook:
+    'Ten zapis dotyczył skoroszytu, który nie jest już otwarty, więc został anulowany.',
+  appPictureSheetGone: 'Arkusz, na który upuszczono obraz, już nie istnieje.',
   appSaveFailed: 'Nie można zapisać skoroszytu.',
   appCfRuleUnsaveable:
     'Tej reguły formatowania warunkowego nie można zapisać w xlsx — użyj innego typu reguły.',
-  appSaveErrX14Dv:
-    'Ten arkusz ma rozszerzoną (x14) poprawność danych; edytowanie jej reguł nie jest jeszcze obsługiwane.',
   appSaveErrMultiSelectList:
     'Poprawności danych z listą wielokrotnego wyboru nie można zapisać w xlsx — usuń regułę przed zapisaniem.',
   appSaveErrX14Cf:
@@ -602,19 +634,29 @@ export const pl = {
     'Plik został zmieniony na dysku przez inny program — zapisywanie przerwano; otwórz plik ponownie i spróbuj jeszcze raz.',
   appSaveErrTargetLocked:
     'Nie można zastąpić pliku — wygląda na zablokowany przez inny program (otwarty w Excelu lub skanowany/synchronizowany). Zamknij go tam i zapisz ponownie.',
+  appSaveErrProcessEnded:
+    'Program zapisujący skoroszyt zakończył się przed czasem, być może z braku pamięci. Plik się nie zmienił: zamknij inne programy i zapisz ponownie.',
+  appSheetTooLargeToSave:
+    'Jeden z arkuszy tego skoroszytu ma po rozpakowaniu ponad {limit} MB. Zmian w nim nie można zapisać.',
   appSaveErrStylesheetLimited:
     'Arkuszowi stylów tego skoroszytu brakuje podstawowej struktury; zmian stylów nie można zapisać.',
   appSaveErrPackageGuard:
     'Zapisanie zmieniłoby strukturę pakietu skoroszytu — przerwano, aby chronić plik.',
+  appSaveErrSheetNotFound:
+    'Nie znaleziono w skoroszycie arkusza, do którego odnosi się ten zapis — zapisywanie przerwano, a plik pozostał bez zmian.',
+  appSaveErrSheetNameReused:
+    'Nowy arkusz używa dawnej nazwy arkusza, którego nazwę zmieniono, więc nie można zapisać. Nadaj na razie nowemu arkuszowi inną nazwę, zapisz, a potem zmień ją. Plik pozostał bez zmian.',
   appSaveErrChartUnsupported:
     'Ten typ wykresu nie obsługuje tej edycji; zapisywanie przerwano — cofnij zmianę wykresu.',
   appSaveErrMoveOverlap:
     'Formuła, sformatowany zakres, kształt lub tabela obejmuje przenoszone wiersze; zapisywanie przerwano — cofnij przeniesienie.',
+  appSaveErrPushedOff:
+    'Wstawione wiersze lub kolumny wypychają używane komórki poza koniec arkusza; zapisywanie przerwano — cofnij wstawienie.',
   appFromTextCsvTitle: 'Importuj plik CSV/tekstowy do bieżącego zaznaczenia',
   appCsvImported: 'Zaimportowano {rows} wierszy × {columns} kolumn z pliku do {cell}.',
   appCsvEmpty: 'Plik CSV nie zawiera danych.',
   appCsvTooLarge:
-    'Plik CSV jest za duży — powyżej 50 000 komórek użyj polecenia „Otwórz” jako nowego skoroszytu.',
+    'Plik CSV nie mieści się w tym arkuszu. Użyj polecenia „Otwórz”, aby wczytać go jako nowy skoroszyt.',
   appCsvImportFailed: 'Import CSV nie powiódł się.',
   appNoNotesOnSheet: 'W bieżącym arkuszu nie ma komentarzy.',
   appNotePrevTitle: 'Przejdź do poprzedniego komentarza',
@@ -667,10 +709,12 @@ export const pl = {
   appCopyLoadingRange: 'Wczytywanie {range} do skopiowania…',
   appCopyValuesOnly:
     '{range} skopiowano tylko jako wartości ({cells} komórek): style są zachowywane tylko do {max} komórek.',
+  appCopyPlainElsewhere:
+    'Skopiowano {cells} komórek: inne programy otrzymają same wartości bez formatów. W tym skoroszycie wklejane są też formaty i formuły.',
   appSheetStillIndexing: 'Arkusz jest wciąż indeksowany — spróbuj ponownie za chwilę.',
   appPrintNothing: 'Arkusz nie zawiera nic do wydrukowania.',
   appPrintTooLarge:
-    'Zakres wydruku jest zbyt duży — ustaw mniejszy obszar wydruku na karcie Układ strony.',
+    'Stron jest za dużo, aby wydrukować je naraz. Drukuj po zakresie stron albo wyeksportuj do PDF.',
   appPrintBadArea: 'Nieprawidłowy obszar wydruku „{area}”.',
   appPrintBadTitles: 'Nieprawidłowe tytuły wydruku „{titles}”.',
   appPrintTitlesLimit: 'Tytuły wydruku powtarzają maksymalnie 21 wierszy.',
@@ -716,6 +760,13 @@ export const pl = {
   appSaveAs: 'Zapisz jako',
   appUndo: 'Cofnij',
   appRedo: 'Wykonaj ponownie',
+  appQuickAccessCustomize: 'Dostosuj pasek narzędzi Szybki dostęp',
+  appQuickAccessHint:
+    'Naciśnij Alt i cyfrę, aby uruchomić przycisk na tej pozycji, licząc od lewej.',
+  appQuickAccessMoveEarlier: 'Przesuń bliżej początku',
+  appQuickAccessMoveLater: 'Przesuń bliżej końca',
+  appQuickAccessReset: 'Przywróć domyślne',
+  appQuickAccessFull: 'Pasek mieści najwyżej 10 przycisków.',
   appUnsavedEditOne: '● {count} niezapisana zmiana',
   appUnsavedEditMany: '● {count} niezapisanych zmian',
   appSavedState: 'Zapisano',
@@ -1169,6 +1220,11 @@ export const pl = {
   appCalcManualOn: 'Przeliczanie ręczne włączone — użyj Oblicz teraz.',
   appCalcAutoOn: 'Przeliczanie automatyczne włączone.',
   appRecalculated: 'Przeliczono.',
+  appCalculating: 'Trwa obliczanie… pozostało formuł: {count}.',
+  appWaitsForLoad: 'Zostanie to wykonane, gdy wczyta się cały skoroszyt.',
+  appWaitsForResults: 'Zostanie to wykonane po zakończeniu obliczeń.',
+  appFormulaNotHere:
+    'Ten skoroszyt jest zbyt duży, aby zmieścić się w całości w pamięci, więc tej formuły nie można tu obliczyć. Excel obliczy ją po otwarciu pliku.',
   appCalculateNowTitle: 'Przelicz cały skoroszyt',
   appCalculateSheetTitle: 'Przelicz tylko aktywny arkusz',
   appCalculateNow: 'Oblicz teraz',
@@ -1179,6 +1235,8 @@ export const pl = {
   appRefreshAll: 'Odśwież wszystko',
   appWorkbookNoPivot: 'Brak tabel przestawnych w tym skoroszycie.',
   appRefreshAllTitle: 'Odśwież wszystkie tabele przestawne',
+  appQueriesConnections: 'Zapytania i połączenia',
+  appQueriesConnectionsTitle: 'Pokaż zapytania i połączenia danych skoroszytu',
   appErrorCheckingDetail: 'Skanuj arkusz w poszukiwaniu błędów',
   appErrorsFound: 'Błędy: {count} — w {cell}: {value}',
   appCheckingErrors: 'Skanowanie całego arkusza w poszukiwaniu błędów…',
@@ -1213,6 +1271,7 @@ export const pl = {
   appGroupForecast: 'Prognoza',
   appWhatIfAnalysis: 'Analiza warunkowa',
   appGoalSeek: 'Szukaj wyniku',
+  appDataTable: 'Tabela danych',
   appWhatIfTitle: 'Znajdź wejście dla wartości docelowej',
   appGoalSeekNeedsFormula: 'Komórka musi zawierać formułę.',
   appGoalSeekByCellNotNumber: 'Zmieniana komórka musi zawierać liczbę lub być pusta.',
@@ -1326,6 +1385,8 @@ export const pl = {
   appBorderBottom: 'Krawędź dolna',
   appBorderLeft: 'Krawędź lewa',
   appBorderRight: 'Krawędź prawa',
+  appBorderDiagonalDown: '＼ Przekątna w dół',
+  appBorderDiagonalUp: '／ Przekątna w górę',
   appBorderNone: 'Brak krawędzi',
   appBorderColor: 'Kolor obramowania',
   appGroupAlignment: 'Wyrównanie',
@@ -1549,4 +1610,41 @@ export const pl = {
   appVisualFlipV: 'Odbij w pionie',
   appVisualFlipH: 'Odbij w poziomie',
   appCtxPasteVisual: 'Wklej obraz lub kształt',
+
+  // ── Spelling check (F7 / Review ▸ Proofing) ──
+  appSpellTitle: 'Pisownia',
+  appSpellBtnDetail: 'Sprawdź tekst arkusza (F7)',
+  appSpellToggle: 'Sprawdzanie pisowni',
+  appSpellToggleTip:
+    'Włącza sprawdzanie pisowni (F7 i przycisk Recenzja); po wyłączeniu pola komentarzy przestają pokazywać faliste podkreślenia',
+  appSpellOn: 'Sprawdzanie pisowni włączone.',
+  appSpellOff: 'Sprawdzanie pisowni jest wyłączone. Włącz je w Recenzja ▸ Sprawdzanie.',
+  appSpellRecheck: 'Sprawdź ponownie',
+  appSpellNone: 'Nie znaleziono podejrzanych błędów pisowni.',
+  appSpellFindings: 'Podejrzanych błędów: {count}. Kliknij wiersz, aby przejść.',
+  appSpellTruncated: 'Zbyt wiele komórek z tekstem; sprawdzono tylko pierwsze.',
+  appSpellColWord: 'Podejrzane',
+  appSpellIgnore: 'Ignoruj',
+  appSpellIgnoreAll: 'Ignoruj wszystkie',
+  appSpellLearn: 'Dodaj do słownika',
+  appSpellNoSuggestions: 'Brak sugestii',
+  appSpellIgnoredAll: 'Słowo „{word}” nie będzie już oznaczane w tej sesji.',
+  appSpellLearned: 'Słowo „{word}” dodano do słownika.',
+  appSpellChanged: 'Poprawiono {address}.',
+  appSpellChangeFailed: 'Nie udało się poprawić {address}.',
+  appSpellUnavailable: 'Sprawdzanie pisowni jest niedostępne w tym oknie.',
+  appSpellReplaceAll: 'Zamień wszystkie na „{suggestion}”',
+  appSpellChangedAll: 'Poprawiono {count} komórek ze słowem „{word}”.',
+
+  // ── ODS import ──
+  appOdsImportNotice: 'Plik ODS otwarto jako kopię xlsx. Zapis utworzy plik xlsx.',
+  appOdsFormulasDropped: 'W {count} formułach zachowano tylko wartości.',
+  appWorkbookLoadFailedTitle: 'Nie udało się otworzyć nowego skoroszytu',
+  appWorkbookLoadFailedBody:
+    'Nie udało się utworzyć ani wczytać pliku skoroszytu. Edycja została wstrzymana, aby zapobiec utracie danych.',
+  appWorkbookLoadRetry: 'Ponów',
+  appChartFilterApplied: 'Zastosowano filtr: {value}',
+  appChartFilterCleared: 'Wyczyszczono filtr: {value}',
+  appChartFilterBroken:
+    'Nie znaleziono powiązanej komórki filtra; filtr kliknięcia został wyczyszczony.',
 } satisfies Record<keyof typeof zh, string>

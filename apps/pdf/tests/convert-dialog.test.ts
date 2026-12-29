@@ -251,6 +251,67 @@ describe('conversion dialog: the form', () => {
   })
 })
 
+describe('conversion dialog: Save As › Markdown', () => {
+  it('converts to the picked target at once, without the form', async () => {
+    const fake = fakeApi(TARGET_MD)
+    fake.queue(okResult(TARGET_MD))
+    const { props } = await render({ api: fake.api, initialTarget: TARGET_MD })
+    expect(props.prepare).toHaveBeenCalledTimes(1)
+    expect(fake.api.pickTarget).not.toHaveBeenCalled()
+    expect(fake.api.releaseTarget).toHaveBeenCalledWith({ source: SOURCE, path: TARGET_MD })
+    expect(fake.api.convert.mock.calls[0]![0]).toMatchObject({
+      path: SOURCE,
+      format: 'md',
+      outPath: TARGET_MD,
+    })
+    expect(fake.api.openResult).toHaveBeenCalledWith({ source: SOURCE, path: TARGET_MD })
+    expect(props.onClose).toHaveBeenCalled()
+  })
+
+  it('shows the warnings instead of opening the Markdown', async () => {
+    const fake = fakeApi(TARGET_MD)
+    fake.queue(okResult(TARGET_MD, [{ kind: 'allPagesAsImages', message: 'all pages' }]))
+    const { el } = await render({ api: fake.api, initialTarget: TARGET_MD })
+    expect(fake.api.openResult).not.toHaveBeenCalled()
+    expect(el.textContent).toContain(en.cvWarnAllPagesAsImages)
+    expect(q(el, '[data-action="open-md"]')).not.toBeNull()
+  })
+
+  it('stays on the form when the target is still open in a tab', async () => {
+    const fake = fakeApi(TARGET_MD)
+    fake.api.releaseTarget.mockResolvedValueOnce(false)
+    const { el } = await render({ api: fake.api, initialTarget: TARGET_MD })
+    expect(fake.api.convert).not.toHaveBeenCalled()
+    expect(q(el, '[data-error="run"]')?.textContent).toBe(en.cvErrTargetOpen)
+    expect(q(el, '[data-action="convert"]')).not.toBeNull()
+  })
+})
+
+describe('conversion dialog: Save As › EPUB', () => {
+  it('opens the book form with the picked target and converts there on Convert', async () => {
+    const fake = fakeApi(TARGET_EPUB)
+    fake.queue(okResult(TARGET_EPUB))
+    const { el, props } = await render({
+      api: fake.api,
+      format: 'epub',
+      docInfo: { title: 'T' },
+      initialTarget: TARGET_EPUB,
+    })
+    // no automatic start: the person fills the book information first
+    expect(props.prepare).not.toHaveBeenCalled()
+    expect(fake.api.convert).not.toHaveBeenCalled()
+    expect(q(el, '[data-field="title"]')).not.toBeNull()
+    expect(q(el, '.pdf-convert-path')?.textContent).toBe('report.epub')
+    await click(q(el, '[data-action="convert"]'))
+    expect(fake.api.pickTarget).not.toHaveBeenCalled()
+    expect(fake.api.convert.mock.calls[0]![0]).toMatchObject({
+      format: 'epub',
+      outPath: TARGET_EPUB,
+      epub: { title: 'T' },
+    })
+  })
+})
+
 describe('conversion dialog: EPUB book fields', () => {
   it('prefills title and author from the document information', async () => {
     const fake = fakeApi(TARGET_EPUB)
@@ -431,6 +492,25 @@ describe('conversion dialog: results', () => {
     await click(q(el, '[data-action="convert"]'))
     const lines = [...el.querySelectorAll('.pdf-convert-warnings li')].map((li) => li.textContent)
     expect(lines).toEqual([en.cvWarnAllPagesAsImages])
+  })
+
+  it('names the pages an EPUB left out or kept as pictures', async () => {
+    const fake = fakeApi(TARGET_EPUB)
+    fake.queue(
+      okResult(TARGET_EPUB, [
+        { kind: 'pageAsImage', page: 4, reason: 'degraded', message: 'x' },
+        { kind: 'pageLost', page: 2, message: 'x' },
+        { kind: 'pageLost', page: 3, message: 'x' },
+        { kind: 'pageLost', page: 6, message: 'x' },
+      ]),
+    )
+    const { el } = await render({ api: fake.api, format: 'epub', docInfo: { title: 'T' } })
+    await click(q(el, '[data-action="convert"]'))
+    const lines = [...el.querySelectorAll('.pdf-convert-warnings li')].map((li) => li.textContent)
+    expect(lines).toEqual([
+      t('cvWarnPageAsImage', { pages: '4' }),
+      t('cvWarnPageLost', { pages: '2-3, 6' }),
+    ])
   })
 
   it('saves an EPUB and offers its folder instead of opening it', async () => {

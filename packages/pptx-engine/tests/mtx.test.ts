@@ -3,6 +3,34 @@ import { AHuff, BitWriter, unpackLz, unpackMtx } from '../src/vendor/mtx/lzcomp'
 import { ctfToSfnt, sanitizeCmap } from '../src/vendor/mtx/ctf'
 import { mtxToSfnt } from '../src/vendor/mtx'
 
+/**
+ * A block of some letters and then copies, each of the `copies[i]` bytes right before it. The copies
+ * reach back into the window the coder starts with, so a few of them make a block of any length.
+ */
+function encodeCopies(letters: number[], copies: number[]): { block: Uint8Array; length: number } {
+  const length = letters.length + copies.reduce((a, b) => a + b, 0)
+  const w = new BitWriter()
+  w.outputBit(false)
+  const dist = new AHuff(null, 8)
+  const len = new AHuff(null, 8)
+  w.writeValue(length % 2 ** 24, 24)
+  let ranges = 1
+  while (8 ** ranges < length) ranges++
+  const sym = new AHuff(null, 256 + 8 * ranges + 3)
+  for (const c of letters) sym.writeSymbol(w, c)
+  for (const n of copies) {
+    const groups = [...(n - 2).toString(4)].map(Number)
+    groups.forEach((g, i) => {
+      const group = i < groups.length - 1 ? g | 4 : g
+      // The first group comes in the symbol, with how many groups the distance has: one
+      if (i === 0) sym.writeSymbol(w, 256 + group)
+      else len.writeSymbol(w, group)
+    })
+    dist.writeSymbol(w, 0)
+  }
+  return { block: w.bytes(), length }
+}
+
 /** Encode bytes as an LZCOMP stream of literals (+ DUP2/DUP4/DUP6 where they apply). */
 function encodeLz(data: Uint8Array, opts: { dups?: boolean; version?: number } = {}): Uint8Array {
   const w = new BitWriter()
@@ -39,6 +67,33 @@ describe('MTX LZCOMP decoder', () => {
   it('version 1 streams carry no run-length flag bit', () => {
     const src = new Uint8Array([1, 2, 3, 250, 251, 252])
     expect(unpackLz(encodeLz(src, { version: 1 }), 1)).toEqual(src)
+  })
+
+  it('copies what stands before, out of the window it starts with too', () => {
+    const { block, length } = encodeCopies([1, 2, 3], [3, 6, 200])
+    const out = unpackLz(block, 2)
+    expect(out).toHaveLength(length)
+    expect([...out.subarray(0, 12)]).toEqual([1, 2, 3, 1, 2, 3, 1, 2, 3, 1, 2, 3])
+    // 188 bytes of the window, and the twelve again
+    expect([...out.subarray(12 + 184, 12 + 200)]).toEqual([
+      255, 255, 255, 255, 1, 2, 3, 1, 2, 3, 1, 2, 3, 1, 2, 3,
+    ])
+  })
+
+  it('refuses a font of 16MB and more, which PowerPoint cannot read back either', () => {
+    const copies = Array.from({ length: 13 }, (_, i) => 4096 << i)
+    const { block, length } = encodeCopies([7, 8, 9], copies)
+    expect(length).toBeGreaterThan(2 ** 24)
+    expect(() => unpackLz(block, 2)).toThrow()
+  })
+
+  it('refuses a block that ends early, or goes on after the length it says', () => {
+    const { block, length } = encodeCopies([1, 2, 3], [3, 6, 200])
+    expect(() => unpackLz(block.subarray(0, 5), 2)).toThrow('unexpected end')
+    const longer = (n: number) => unpackLz(new Uint8Array([...block, ...Array(n).fill(9)]), 2)
+    expect(() => longer(4)).toThrow('longer than it says')
+    // a few bytes of padding are no harm
+    expect(longer(3)).toHaveLength(length)
   })
 
   it('splits the MTX header into three inflated blocks', () => {

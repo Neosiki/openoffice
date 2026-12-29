@@ -304,12 +304,35 @@ function setContentControl(
   if (name === 'unwrap_content_control') {
     const tag = typeof op.tag === 'string' ? op.tag.trim() : ''
     if (!tag) return { error: 'unwrap_content_control needs a tag' }
+    const anyShell = doc.parsed.blocks.some((b) =>
+      (b.sdtShells ?? (b.sdtShell ? [b.sdtShell] : [])).some((shell) => shell.tag === tag),
+    )
+    if (!anyShell) {
+      // an inline (run-level) control is real and `docs read` lists it under
+      // inlineContentControls, so "no content control" would mislead; unwrap
+      // is a block-level op (genoffice#2554)
+      const inline = doc.parsed.blocks.some((b) =>
+        (b.inlineContentControls ?? []).some((c) => c.tag === tag),
+      )
+      if (inline)
+        return {
+          error: `the content control tagged ${tag} is inline (run-level); inline controls are reported but not unwrapped — unwrap_content_control works on block-level controls`,
+        }
+      return { error: `no content control is tagged ${tag}` }
+    }
     side.contentControls = { ...controls, unwrap: [...(controls.unwrap ?? []), { tag }] }
     return { output: `unwrap the content control tagged ${tag}` }
   }
-  const start = Number(op.startBlockIndex)
-  const end = Number(op.endBlockIndex ?? op.startBlockIndex)
-  if (!Number.isInteger(start) || !Number.isInteger(end) || start < 0 || end < start) {
+  const start = op.startBlockIndex
+  const end = op.endBlockIndex === undefined ? start : op.endBlockIndex
+  if (
+    typeof start !== 'number' ||
+    typeof end !== 'number' ||
+    !Number.isSafeInteger(start) ||
+    !Number.isSafeInteger(end) ||
+    start < 0 ||
+    end < start
+  ) {
     return {
       error:
         'wrap_content_control needs startBlockIndex and endBlockIndex (endBlockIndex >= startBlockIndex)',
@@ -326,6 +349,19 @@ function setContentControl(
       return { error: `block ${i} has no original document index, so it cannot be wrapped` }
     }
     docxIndexes.push(docxIndex)
+  }
+  const inRange = new Set(docxIndexes)
+  for (const docxIndex of docxIndexes) {
+    const group = doc.parsed.blocks[docxIndex]?.sdtShell?.group
+    if (group === undefined) continue
+    const straddles = doc.parsed.blocks.some(
+      (b, i) => b.sdtShell?.group === group && !inRange.has(i),
+    )
+    if (straddles) {
+      return {
+        error: `blocks ${start}-${end} cut through an existing content control; wrap all of it or none of it`,
+      }
+    }
   }
   const spec: ContentControlSpec = {}
   if (typeof op.tag === 'string' && op.tag.trim()) spec.tag = op.tag.trim()
@@ -396,8 +432,26 @@ export interface BlockSummary {
   table?: ReturnType<Modules['tableOps']['describeTable']>
   /** the block-level content control this block sits in (w:sdt), when it is in one */
   contentControl?: ContentControlSummary
+  /**
+   * every block-level control wrapping this block, outermost first; set
+   * whenever the block sits in at least one control (so a single-control block
+   * carries a one-element array, and contentControl keeps the outermost)
+   */
+  contentControls?: ContentControlSummary[]
+  /** run-level (inline) controls inside this paragraph, read-only (their bytes stay in place) */
+  inlineContentControls?: InlineContentControlSummary[]
   /** the text was clipped to the preview length; `--full` or `--max-chars` returns the rest */
   truncated?: true
+}
+
+/** a run-level (inline) w:sdt inside a paragraph */
+export interface InlineContentControlSummary {
+  tag: string
+  title: string
+  lock: string
+  id: string
+  /** the plain text inside the control */
+  text: string
 }
 
 /** what a block-level content control (w:sdt) carries */
@@ -413,6 +467,17 @@ export interface ContentControlSummary {
 }
 
 export const PREVIEW_CHARS = 200
+
+/**
+ * Text a non-text leaf contributes to a block's plain text. A soft line break
+ * (Shift+Enter, <w:br/>) reads as "\n" so the two lines never run together;
+ * page/column/wrap breaks and every other leaf keep contributing nothing.
+ */
+function plainLeafText(leaf: { type: { name: string }; attrs: Record<string, unknown> }): string {
+  if (leaf.type.name !== 'hardBreak') return ''
+  const { pageBreak, colBreak, wrapBreak, mathBreak } = leaf.attrs ?? {}
+  return pageBreak || colBreak || wrapBreak || mathBreak ? '' : '\n'
+}
 
 /** Block list an agent targets ops at: index, node type, heading level, text (clipped to `maxChars`). */
 export function describeDocument(
@@ -433,6 +498,12 @@ export function describeDocument(
       ...(node.type.name === 'docProtected' ? { kind: protectedKind(node.attrs) } : {}),
       ...(node.type.name === 'docTable' ? { table: doc.mods.tableOps.describeTable(node) } : {}),
       ...(contentControlOf(doc, node) ? { contentControl: contentControlOf(doc, node)! } : {}),
+      ...(contentControlsOf(doc, node).length > 0
+        ? { contentControls: contentControlsOf(doc, node) }
+        : {}),
+      ...(inlineControlsOf(doc, node).length > 0
+        ? { inlineContentControls: inlineControlsOf(doc, node) }
+        : {}),
       text,
       ...(truncated ? { truncated } : {}),
     })
@@ -449,7 +520,7 @@ export function describeDocument(
 function blockText(node: PmNode): string {
   const breakAs = (sep: string) => (leaf: PmNode) => (leaf.type.name === 'hardBreak' ? sep : '')
   if (node.type.name !== 'docTable')
-    return node.textBetween(0, node.content.size, '', breakAs('\n'))
+    return node.textBetween(0, node.content.size, '', plainLeafText)
   const rows: string[] = []
   node.forEach((row) => {
     const cells: string[] = []
@@ -468,16 +539,44 @@ export function listTableStyles(doc: OpenDocument): Array<{ id: string; name: st
     .map((s) => ({ id: s.styleId, name: s.name }))
 }
 
+/** the parsed block behind an editor block (the editor block keeps the body index of its original) */
+function parsedBlockOf(doc: OpenDocument, block: Editor['state']['doc']) {
+  const docxIndex = block.attrs.docxIndex
+  if (typeof docxIndex !== 'number') return null
+  return doc.parsed.blocks[docxIndex] ?? null
+}
+
 /** the content control (w:sdt) a block sits in: the editor block keeps the body index of its original, and the shell rides on it */
 function contentControlOf(
   doc: OpenDocument,
   block: Editor['state']['doc'],
 ): ContentControlSummary | null {
-  const docxIndex = block.attrs.docxIndex
-  if (typeof docxIndex !== 'number') return null
-  const shell = doc.parsed.blocks[docxIndex]?.sdtShell
+  const shell = parsedBlockOf(doc, block)?.sdtShell
   if (!shell) return null
   return { tag: shell.tag, title: shell.alias, lock: shell.lock, id: shell.id }
+}
+
+/** every block-level control the block sits in, outermost first (a single control gives a one-element array) */
+function contentControlsOf(
+  doc: OpenDocument,
+  block: Editor['state']['doc'],
+): ContentControlSummary[] {
+  const parsed = parsedBlockOf(doc, block)
+  const chain = parsed?.sdtShells ?? (parsed?.sdtShell ? [parsed.sdtShell] : [])
+  return chain.map((shell) => ({
+    tag: shell.tag,
+    title: shell.alias,
+    lock: shell.lock,
+    id: shell.id,
+  }))
+}
+
+/** run-level controls inside the paragraph (read-only reporting) */
+function inlineControlsOf(
+  doc: OpenDocument,
+  block: Editor['state']['doc'],
+): InlineContentControlSummary[] {
+  return parsedBlockOf(doc, block)?.inlineContentControls ?? []
 }
 
 /** native docx charts are passthrough blocks carrying chartDisplay; edit_chart targets them like AI-made ones */
@@ -692,7 +791,11 @@ const CONTENT_CONTROL_SCHEMAS: Record<(typeof CONTENT_CONTROL_OPS)[number], Json
   unwrap_content_control: {
     type: 'object',
     properties: {
-      tag: { type: 'string', description: 'the tag of the control to unwrap' },
+      tag: {
+        type: 'string',
+        description:
+          'the tag of the control to unwrap (outermost or a nested inner control; the tag may repeat)',
+      },
     },
     required: ['tag'],
   },
@@ -700,9 +803,9 @@ const CONTENT_CONTROL_SCHEMAS: Record<(typeof CONTENT_CONTROL_OPS)[number], Json
 
 const CONTENT_CONTROL_NOTES: Record<(typeof CONTENT_CONTROL_OPS)[number], string> = {
   wrap_content_control:
-    'put a block range into one block-level content control (w:sdt); the blocks stay editable and the control carries the tag/title/lock; `ieumoffice docs read` shows the control on every block in it',
+    'put a block range into one block-level content control (w:sdt); the blocks stay editable and the control carries the tag/title/lock; `ieumoffice docs read` shows the control chain on every block in it (contentControls, outermost first) and run-level controls as inlineContentControls',
   unwrap_content_control:
-    'remove the content control with that tag and leave its blocks as plain body blocks',
+    'remove every content control carrying that tag and leave its blocks as plain body blocks; nested controls unwrap level by level (unwrapping an inner tag keeps the outer shell around the content), inline/run-level controls are reported but not unwrapped',
 }
 
 export interface ApplyOptions {
@@ -800,6 +903,9 @@ export async function applyDocOps(
         pageSetup,
         extras,
         notes,
+        undefined,
+        // Scripted replacements supply literal HTML without an AI read session.
+        'literal-html',
       )
       // the in-app executor reports a target that matched nothing as a soft result; for a
       // scripted batch that is a wrong index, so the op counts as rejected
@@ -1019,12 +1125,22 @@ const keywordOf = (instr: string) => /^\s*([A-Za-z]+)/.exec(instr)?.[1]?.toUpper
 function xmlFields(xml: string): Array<Pick<FieldSummary, 'instr' | 'result' | 'dirty'>> {
   const out: Array<Pick<FieldSummary, 'instr' | 'result' | 'dirty'>> = []
   const decode = (t: string) =>
-    t
-      .replace(/&quot;/g, '"')
-      .replace(/&apos;/g, "'")
-      .replace(/&lt;/g, '<')
-      .replace(/&gt;/g, '>')
-      .replace(/&amp;/g, '&')
+    t.replace(/&(?:quot|apos|lt|gt|amp|#\d+|#x[0-9a-fA-F]+);/g, (entity) => {
+      const named: Record<string, string> = {
+        '&quot;': '"',
+        '&apos;': "'",
+        '&lt;': '<',
+        '&gt;': '>',
+        '&amp;': '&',
+      }
+      if (named[entity] !== undefined) return named[entity]!
+      const code = entity.startsWith('&#x')
+        ? parseInt(entity.slice(3, -1), 16)
+        : Number(entity.slice(2, -1))
+      return code > 0 && code <= 0x10ffff && !(code >= 0xd800 && code <= 0xdfff)
+        ? String.fromCodePoint(code)
+        : entity
+    })
   let depth = 0
   let instr = ''
   let result: string | null = null

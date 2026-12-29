@@ -6,7 +6,8 @@
  * Gates: `grid` fires whenever a text field does not own focus (dialog
  * openers work on a selected cell); `sheet` additionally requires no in-cell
  * edit because the command writes to the range; `idle` only checks editing;
- * `formulaBar` also accepts Univer's formula bar, which `grid` skips.
+ * `formulaBar` also accepts Univer's formula bar, which `grid` skips;
+ * `object` is for a selected chart, picture or shape.
  * Nothing fires while a modal is open: the grid keeps focus behind the
  * overlay, so the grid-target guard alone cannot see the dialog.
  */
@@ -38,9 +39,15 @@ export interface GlobalShortcutGuards {
   readonly cellEditing: boolean
   readonly gridTarget: boolean
   readonly formulaBarTarget: boolean
+  /// A selected chart, picture or shape has the focus (not the text in it).
+  readonly objectTarget?: boolean
+  /// Ctrl+Shift+4 currency symbol from the UI language (default "$").
+  readonly currencySymbol?: string
+  /// Ctrl+Shift+3 date pattern from the UI language (default "d-mmm-yy").
+  readonly datePattern?: string
 }
 
-type Gate = 'grid' | 'sheet' | 'idle' | 'formulaBar'
+type Gate = 'grid' | 'sheet' | 'object' | 'idle' | 'formulaBar'
 
 interface Chord {
   /** Ctrl or Cmd (either is accepted, like the rest of the app) */
@@ -51,6 +58,8 @@ interface Chord {
   readonly cmdMac?: boolean
   /** Excel-for-Mac binding: Cmd+Ctrl together, mac only */
   readonly cmdCtrlMac?: boolean
+  /** real Ctrl on every platform (Cmd+Backspace is the mac clear key) */
+  readonly ctrlOnly?: boolean
 }
 
 interface Binding {
@@ -69,6 +78,8 @@ const BINDINGS: readonly Binding[] = [
   { code: 'Digit1', chord: { mod: true }, gate: 'grid', action: FORMAT_CELLS },
   { code: 'KeyG', chord: { mod: true }, gate: 'grid', action: GO_TO },
   { code: 'F5', chord: {}, gate: 'grid', action: GO_TO },
+  // Excel's F7: the Spelling dialog (Review ▸ Proofing here)
+  { code: 'F7', chord: {}, gate: 'grid', action: command('spell-check') },
   {
     code: 'Backquote',
     chord: { mod: true },
@@ -160,12 +171,38 @@ const BINDINGS: readonly Binding[] = [
   { code: 'PageUp', chord: {}, gate: 'grid', action: command('page-row:-1') },
   { code: 'PageDown', chord: { alt: true }, gate: 'grid', action: command('page-col:1') },
   { code: 'PageUp', chord: { alt: true }, gate: 'grid', action: command('page-col:-1') },
+  // Excel's Ctrl+Y: Redo when the redo stack has entries, repeat-last-action
+  // otherwise (its F4 twin); Ctrl+Shift+Z stays a plain Redo alias.
+  { code: 'KeyY', chord: { mod: true }, gate: 'sheet', action: command('redo-or-repeat') },
+  { code: 'KeyZ', chord: { mod: true, shift: true }, gate: 'sheet', action: command('redo') },
+  // Univer undoes only for keys pressed inside the grid: this is the Ctrl+Z
+  // on a ribbon button reached with Tab.
+  { code: 'KeyZ', chord: { mod: true }, gate: 'sheet', action: command('undo') },
+  // No repeat here: it would act on the cells behind the object.
+  { code: 'KeyZ', chord: { mod: true }, gate: 'object', action: command('undo') },
+  { code: 'KeyZ', chord: { mod: true, shift: true }, gate: 'object', action: command('redo') },
+  { code: 'KeyY', chord: { mod: true }, gate: 'object', action: command('redo') },
+  { code: 'Quote', chord: { mod: true }, gate: 'sheet', action: command('copy-above:formula') },
+  {
+    code: 'Quote',
+    chord: { mod: true, shift: true },
+    gate: 'sheet',
+    action: command('copy-above:value'),
+  },
+  { code: 'ArrowDown', chord: { alt: true }, gate: 'sheet', action: command('dv-dropdown-open') },
+  {
+    code: 'Backspace',
+    chord: { ctrlOnly: true },
+    gate: 'sheet',
+    action: command('scroll-to-active'),
+  },
 ]
 
 function chordMatches(event: GlobalShortcutKeyEvent, chord: Chord, isMac: boolean): boolean {
   if (event.shiftKey !== Boolean(chord.shift) || event.altKey !== Boolean(chord.alt)) return false
   if (chord.cmdMac) return isMac && event.metaKey && !event.ctrlKey
   if (chord.cmdCtrlMac) return isMac && event.metaKey && event.ctrlKey
+  if (chord.ctrlOnly) return event.ctrlKey && !event.metaKey
   return (event.metaKey || event.ctrlKey) === Boolean(chord.mod)
 }
 
@@ -175,6 +212,8 @@ function gateOpen(gate: Gate, guards: GlobalShortcutGuards): boolean {
       return guards.gridTarget
     case 'sheet':
       return !guards.cellEditing && guards.gridTarget
+    case 'object':
+      return !guards.cellEditing && guards.objectTarget === true
     case 'idle':
       return !guards.cellEditing
     case 'formulaBar':
@@ -194,11 +233,16 @@ export function resolveGlobalShortcut(
   if (guards.modalOpen || event.defaultPrevented) return null
   for (const binding of BINDINGS) {
     if (binding.code !== event.code || !chordMatches(event, binding.chord, guards.isMac)) continue
-    return gateOpen(binding.gate, guards) ? binding.action : null
+    if (gateOpen(binding.gate, guards)) return binding.action
   }
   // number-format / border chords (Ctrl+Shift+digit, Ctrl+Shift+&/_, mac ⌘⌥
   // borders) write to the range: same gate as the table's `sheet` rows
-  const formatCommand = formatShortcutCommand(event, guards.isMac)
+  const formatCommand = formatShortcutCommand(
+    event,
+    guards.isMac,
+    guards.currencySymbol,
+    guards.datePattern,
+  )
   if (formatCommand && gateOpen('sheet', guards)) return { kind: 'command', command: formatCommand }
   return null
 }

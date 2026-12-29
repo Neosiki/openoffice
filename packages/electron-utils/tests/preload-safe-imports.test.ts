@@ -14,8 +14,28 @@ const PRELOAD_MODULES = [
   'handoff-editors.ts',
   'outbound-bridge.ts',
   'outbound-channels.ts',
+  'project-folder-bridge.ts',
+  'project-bundle-bridge.ts',
+  'project-work-bridge.ts',
+  'mcp-tools-bridge.ts',
+  'mcp-tools-channels.ts',
+  'print-layout-bridge.ts',
+  'print-layout-channels.ts',
+  'app-choice-bridge.ts',
+  'app-choice.ts',
 ]
-const NODE_FREE = new Set(['./user-skills-channels', './handoff-editors', './outbound-channels'])
+const NODE_FREE = new Set([
+  './user-skills-channels',
+  './handoff-editors',
+  './outbound-channels',
+  './mcp-tools-channels',
+  './print-layout-channels',
+  './app-choice',
+  // types and constants only (none imports anything at runtime)
+  '@genoffice/project-store/folder-api',
+  '@genoffice/project-store/bundle-api',
+  '@genoffice/project-store/work-api',
+])
 
 function runtimeImports(file: string): string[] {
   const text = readFileSync(join(SRC, file), 'utf8')
@@ -26,11 +46,21 @@ function runtimeImports(file: string): string[] {
   return found
 }
 
-describe('preload-safe skills bridge', () => {
+describe('preload-safe bridges', () => {
   it('imports only electron and Node-free modules at runtime', () => {
     for (const file of PRELOAD_MODULES) {
       for (const spec of runtimeImports(file)) {
         expect(spec === 'electron' || NODE_FREE.has(spec), `${file} imports ${spec}`).toBe(true)
+      }
+    }
+  })
+
+  it('keeps the project folder contracts free of runtime imports', () => {
+    for (const file of ['folder-api.ts', 'bundle-api.ts', 'work-api.ts']) {
+      const contract = join(__dirname, '..', '..', 'project-store', 'src', file)
+      const text = readFileSync(contract, 'utf8')
+      for (const match of text.matchAll(/^import\s+(type\s+)?[^'"]*from\s+['"]([^'"]+)['"]/gm)) {
+        expect(match[1], `${file} imports ${match[2]} at runtime`).toBeTruthy()
       }
     }
   })

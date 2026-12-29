@@ -4,6 +4,7 @@
  * Used by both the App component (App.tsx) and the module-level sync
  * helpers (univer-sync.ts).
  */
+import type { SheetPasswordHash } from '@genoffice/xlsx-gateway/gateway/xlsx-protection-hash'
 import type { SheetProtectionInfo } from './sheet-protection'
 import { BorderType, LocalUndoRedoService, Worksheet, type IRange } from '@univerjs/core'
 import { SheetInterceptorService } from '@univerjs/sheets'
@@ -15,6 +16,8 @@ import type {
 } from '../shared/desktop-api'
 import type { createUniver } from './create-univer'
 import type { EditJournal } from './edit-journal'
+import type { LiveFormulas } from './live-formulas'
+import type { PartialFormulas } from './partial-formulas'
 import type { SharedFormulaLookup } from './shared-formula-index'
 import type { SheetOutlineState } from './outline-model'
 import { netAxisDelta } from './view-transform'
@@ -30,6 +33,7 @@ export interface ActiveCellEditor {
   endEditingAsync(save?: boolean): Promise<boolean>
 }
 
+/** `editorDirty`: something is typed or asked for that the journal does not have yet. */
 export function pendingEditsForClose(journalSize: number, editorDirty: boolean): number {
   return journalSize + (editorDirty ? 1 : 0)
 }
@@ -52,6 +56,11 @@ export async function runAfterCellEditorCommit(
 
 /// Column intervals (inclusive) of one row whose cells fed a wrap measure.
 export type WrapMeasureCoverage = Array<readonly [number, number]>
+
+/// A link whose `ref` covers more than one cell.
+export interface HyperlinkArea extends IRange {
+  readonly target: string
+}
 
 export interface LazyWorkbookState {
   /// Mutable only in its `sessionId`: a sidecar crash drops the session
@@ -91,7 +100,7 @@ export interface LazyWorkbookState {
   /// conditional formatting / filters / validations were not yet available,
   /// so an already-loaded range must not satisfy the next load request.
   readonly decorationsPendingSheets: Set<string>
-  /// File-side worksheet protection, known once a sheet finishes indexing.
+  /// File-side worksheet protection, delivered at open by the current sidecar.
   readonly sheetProtections: Map<string, SheetProtectionInfo>
   /// File-side manual page breaks (0-based index of the row/column after the
   /// break, file coordinates), known once a sheet finishes indexing.
@@ -99,15 +108,24 @@ export interface LazyWorkbookState {
   /// File-side saved print settings (pageSetup / margins / headerFooter),
   /// known once a sheet finishes indexing.
   readonly sheetFilePageSetups: Map<string, WorkbookPagePrintSettings>
-  /// File-side allow-edit ranges, known once a sheet finishes indexing.
+  /// File-side allow-edit ranges, delivered at open by the current sidecar.
   readonly sheetProtectedRanges: Map<
     string,
-    { name: string; sqref: string; hasPassword: boolean }[]
+    {
+      name: string
+      sqref: string
+      hasPassword: boolean
+      password?: SheetPasswordHash
+    }[]
   >
   /// Defined names the Univer engine rejected at install — preserved verbatim
   /// by the declarative defined-names save.
   readonly uninstalledDefinedNames: Set<string>
+  /// The file's links by sheet, keyed by their first cell.
   readonly hyperlinkTargets: Map<string, Map<string, string>>
+  /// The file's links that cover more than one cell, keyed the same way. Read
+  /// both through `fileHyperlinkAt`.
+  readonly hyperlinkAreas: Map<string, Map<string, HyperlinkArea>>
   readonly frozenStripKeys: Map<string, string>
   /// Where each sheet's filter button came from: the worksheet's own
   /// autoFilter (saveable) or a table part (whose filter lives in the table
@@ -125,6 +143,12 @@ export interface LazyWorkbookState {
   /// Small workbooks are fully loaded with formulas handed to Univer's engine
   /// for live recalculation; large ones stream cached values only.
   readonly formulaMode: boolean
+  /// The file's formulas and what keeps them calculated, on a workbook past
+  /// formula mode that is loaded whole.
+  live?: LiveFormulas | undefined
+  /// On a workbook too large to be loaded whole: what the formulas written in
+  /// the session come to, which the engine cannot tell from the cells it has.
+  partial?: PartialFormulas | undefined
   readonly editJournal: EditJournal
   /// preloadRunning: preloadEntireWorkbook is filling the model — viewport
   /// loads must not evict installed rows or shrink loadedRanges meanwhile.
@@ -189,6 +213,34 @@ export interface LazyWorkbookState {
     running: boolean
     lastRunAt: number
   }
+}
+
+/// Whether the grid can be read for the whole file. A workbook in formula mode
+/// counts from the start: its load is part of opening it.
+export function gridHasWorkbook(state: Pick<LazyWorkbookState, 'formulaMode' | 'flags'>): boolean {
+  return state.formulaMode || state.flags.preloadComplete
+}
+
+/// Whether the grid tells the file's formulas too, as they are now. Past
+/// formula mode `live` has them; the phone, which has no `live`, then has but
+/// the texts of the file, by the cells they had there.
+export function gridHasFormulas(state: Pick<LazyWorkbookState, 'formulaMode' | 'live'>): boolean {
+  return state.formulaMode || state.live?.ready === true
+}
+
+/** The formula the file has in a cell the grid shows only the result of, where it is known. */
+export function fileFormulaText(
+  state: LazyWorkbookState,
+  sheetId: string,
+  row: number,
+  column: number,
+): string | undefined {
+  // They are kept by the file's rows and columns.
+  if ((state.editJournal.structuralOps.get(sheetId)?.length ?? 0) > 0) return undefined
+  return (
+    state.formulaText.get(sheetId)?.get(`${row}:${column}`) ??
+    state.sharedFormulaGroups.get(sheetId)?.textAt(row, column)
+  )
 }
 
 export interface PinnedClosureCell {
@@ -277,6 +329,46 @@ export function undoPayloadCells(item: UndoRedoItemLike, cap: number): number {
   return cells
 }
 
+let reversedBatchesInstalled = false
+
+/// Univer merges the steps of a batch by appending each one's undo mutations,
+/// so undoing ran them first to last. A later step's undo holds the cell as it
+/// was right before that step — the whole cell, value included — so the undo of
+/// a fill put back the value an earlier step of the same batch had written.
+/// The steps of a batch are undone last to first; redo keeps its order. On the
+/// prototype for the same reason as the filter below.
+export function installReversedUndoBatches(): void {
+  if (reversedBatchesInstalled) return
+  reversedBatchesInstalled = true
+  interface BatchItem {
+    undoMutations: unknown[]
+    redoMutations: unknown[]
+  }
+  const proto = LocalUndoRedoService.prototype as unknown as {
+    _tryBatchingElements(item: BatchItem, newItem: BatchItem): void
+  }
+  proto._tryBatchingElements = function (item, newItem) {
+    for (const mutation of newItem.redoMutations) item.redoMutations.push(mutation)
+    item.undoMutations.splice(0, 0, ...newItem.undoMutations)
+  }
+}
+
+let turns: Promise<unknown> = Promise.resolve()
+
+/** One after another: no batch of the undo can begin while another is open. */
+export function inTurn<T>(run: () => Promise<T>): Promise<T> {
+  const turn = turns.then(run)
+  turns = turn.catch(() => undefined)
+  return turn
+}
+
+/** Sees every new entry on its way to the undo stack and may add to it. An
+ * entry that is put back on the stack (undo-carry.ts) is not a new one. */
+export const undoItemHook: {
+  current: ((item: UndoRedoItemLike) => void) | null
+  paused: boolean
+} = { current: null, paused: false }
+
 let undoFilterInstalled = false
 
 /// Drops undo-stack entries pushed while journalSuppression is active.
@@ -288,6 +380,7 @@ let undoFilterInstalled = false
 export function installJournalSuppressionUndoFilter(): void {
   if (undoFilterInstalled) return
   undoFilterInstalled = true
+  installReversedUndoBatches()
   const proto = LocalUndoRedoService.prototype as unknown as {
     pushUndoRedo(item: UndoRedoItemLike): void
   }
@@ -319,6 +412,7 @@ export function installJournalSuppressionUndoFilter(): void {
       }
       aiBulkUndoGate.pushed += 1
     }
+    if (!undoItemHook.paused) undoItemHook.current?.(item)
     originalPush.call(this, item)
   }
 }
@@ -375,5 +469,7 @@ export const BORDER_COMMAND_TYPES: Record<string, BorderType> = {
   bottom: BorderType.BOTTOM,
   left: BorderType.LEFT,
   right: BorderType.RIGHT,
+  'diagonal-down': BorderType.TLBR,
+  'diagonal-up': BorderType.BLTR,
   none: BorderType.NONE,
 }

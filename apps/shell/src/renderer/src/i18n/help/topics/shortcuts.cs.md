@@ -12,10 +12,14 @@ Každý editor má vlastní přiřazení kláves a funguje všude jen několik z
 | Složit / rozbalit pás — každý editor                       | ⌥⌘R   | Ctrl+F1         |
 | Kompaktní pás — jen Docs                                   | ⌥⌘K   | Ctrl+Alt+K      |
 | Otevřít list Klávesové zkratky — pouze Word                | ⌘/    | Ctrl+/          |
+| Otevřít nastavení — všechny karty kromě Wordu              | ⌘,    | Ctrl+,          |
+| Přejít na řádek nad dokumentem — v dokumentu               | ⌃F6   | Ctrl+F6         |
 
 - **F1 otevírá tuto příručku**, ne list zkratek. Patří do menu aplikace, takže funguje z Wordu, Sheets, Slides, PDF i panelu Home.
 - **Přepínač pásu je `Ctrl+F1`, nebo `⌥⌘R` na macOS.** Samotné `F1` nic neudělá — F1 je příručka a klávesa pásu ji záměrně nesdílí. `Ctrl+F1` se na macOS také přijímá, ale `⌥⌘R` je klávesa, kterou používá Office pro Mac.
 - **List Klávesové zkratky existuje jen ve Wordu** (`⌘/`). Vypisuje přesně tabulku Wordu níže. Jiný editor ho nemá.
+- **`⌘,` otevře nastavení** (`Ctrl+,` ve Windows a Linuxu), jako ve většině aplikací pro Mac. Na kartě Word zůstává tato zkratka dolním indexem, proto tam nastavení otevřete z nabídky aplikace na Macu nebo přes Nabídka (☰) ▸ Nastavení… ve Windows a Linuxu.
+- **`Ctrl+F6` funguje, dokud je nad dokumentem řádek**, například oznámení, že se změnil společný obsah. Přejde na tento řádek a Esc vrátí do dokumentu. Když tam žádný řádek není, klávesu dostane editor. Viz [Projekty](help://projects).
 
 ![List Klávesové zkratky ve Wordu: akce vlevo, klávesová zkratka vpravo, seskupeno podle Soubor, Úpravy, Formátování textu, Formátování odstavce, Vkládání, Kontrola a nástroje, Zobrazení](img/word-shortcuts.png)
 
@@ -278,18 +282,19 @@ Zkratka filtru Excelu, Ctrl+Shift+L, na Windows ani Linuxu nedělá nic. Na macO
 
 ### Okno
 
-| Akce                                                      | macOS         | Windows / Linux  |
-| --------------------------------------------------------- | ------------- | ---------------- |
-| Uložit sešit                                              | ⌘S            | Ctrl+S           |
-| Uložit jako                                               | ⇧⌘S           | Ctrl+Shift+S     |
-| Otevřít sešit                                             | ⌘O            | Ctrl+O           |
-| Tisk                                                      | ⌘P            | Ctrl+P           |
-| Zavřít sešit (macOS) / Ukončit aplikaci (Windows a Linux) | ⌘W            | Ctrl+Q           |
-| Otevřít uživatelskou příručku                             | F1            | F1               |
-| Přiblížit                                                 | ⌘=            | Ctrl+=           |
-| Přiblížení kolečkem myši                                  | ⌘ + posouvání | Ctrl + posouvání |
-| Zobrazit nebo skrýt vzorce v buňkách                      | ⌘`            | Ctrl+`           |
-| Rozbalit nebo sbalit řádek vzorců                         | ⌘⇧U           | Ctrl+Shift+U     |
+| Akce                                                            | macOS         | Windows / Linux  |
+| --------------------------------------------------------------- | ------------- | ---------------- |
+| Uložit sešit                                                    | ⌘S            | Ctrl+S           |
+| Uložit jako                                                     | ⇧⌘S           | Ctrl+Shift+S     |
+| Otevřít sešit                                                   | ⌘O            | Ctrl+O           |
+| Tisk                                                            | ⌘P            | Ctrl+P           |
+| Zavřít sešit (macOS) / Ukončit aplikaci (Windows a Linux)       | ⌘W            | Ctrl+Q           |
+| Otevřít uživatelskou příručku                                   | F1            | F1               |
+| Přiblížit                                                       | ⌘=            | Ctrl+=           |
+| Přiblížení kolečkem myši                                        | ⌘ + posouvání | Ctrl + posouvání |
+| Zobrazit nebo skrýt vzorce v buňkách                            | ⌘`            | Ctrl+`           |
+| Rozbalit nebo sbalit řádek vzorců                               | ⌘⇧U           | Ctrl+Shift+U     |
+| Spustit tlačítko panelu Rychlý přístup podle pozice (1. až 10.) |               | Alt+1 … Alt+0    |
 
 ## Slides
 
@@ -312,20 +317,24 @@ Zavírání panelu je jediné místo, kde se dvě platformy zcela rozdělí: ⌘
 
 ### Úpravy
 
-| Akce                                         | macOS  | Windows / Linux |
-| -------------------------------------------- | ------ | --------------- |
-| Nový snímek                                  | ⇧⌘N    | Ctrl+M          |
-| Najít (ne při úpravě textu v tvaru)          | ⌘F     | Ctrl+F          |
-| Opatrnit výběr pomocí AI (s vybranými tvary) | ⌘K     | Ctrl+K          |
-| Přiblížit                                    | ⌘=     | Ctrl+=          |
-| Oddálit                                      | ⌘-     | Ctrl+-          |
-| Skutečná velikost (100%)                     | ⌘0     | Ctrl+0          |
-| Vybrat vše                                   | ⌘A     | Ctrl+A          |
-| Přecházet výběrem tvarů vpřed / vzad         | ⇥ / ⇧⇥ | Tab / Shift+Tab |
+| Akce                                                                   | macOS  | Windows / Linux |
+| ---------------------------------------------------------------------- | ------ | --------------- |
+| Nový snímek                                                            | ⇧⌘N    | Ctrl+M          |
+| Najít (ne při úpravě textu v tvaru)                                    | ⌘F     | Ctrl+F          |
+| Opatrnit výběr pomocí AI (s vybranými tvary)                           | ⌘K     | Ctrl+K          |
+| Přiblížit                                                              | ⌘=     | Ctrl+=          |
+| Oddálit                                                                | ⌘-     | Ctrl+-          |
+| Skutečná velikost (100%)                                               | ⌘0     | Ctrl+0          |
+| Vybrat vše                                                             | ⌘A     | Ctrl+A          |
+| Přecházet výběrem tvarů vpřed / vzad                                   | ⇥ / ⇧⇥ | Tab / Shift+Tab |
+| Zopakovat poslední akci (formát, výplň, čára, zarovnání, duplikování…) | F4     | F4              |
+| Zobrazit/skrýt podokno výběru                                          | ⌥F10   | Alt+F10         |
 
 Nový snímek je druhé rozdělení platforem. Každá platforma má vlastní klávesu a druhá nic nedělá: ⇧⌘N na macOS, Ctrl+M na Windows a Linuxu. ⌘M to na macOS nemůže udělat, protože je to systémová klávesa Minimalizovat.
 
 Vybrat vše sleduje fokus: s fokusem na panel náhledů, panel osnovy nebo třídění snímků vybere všechny snímky, všude jinde všechny prvky aktuálního snímku. Tab prochází tvary na snímku, a to jen když má fokus samotné plátno snímku.
+
+F4 funguje i uvnitř textového pole: na vybraný text použije poslední formát.
 
 ### Formátování textu
 
@@ -336,6 +345,7 @@ Ty působí na text vybraného tvaru, nebo na odstavec s kurzorem, když jste uv
 | Tučné                                 | ⌘B    | Ctrl+B          |
 | Kurzíva                               | ⌘I    | Ctrl+I          |
 | Podtržení                             | ⌘U    | Ctrl+U          |
+| Otevřít okno Písmo                    | ⌘T    | Ctrl+T          |
 | Zarovnat doleva                       | ⌘L    | Ctrl+L          |
 | Vycentrovat                           | ⌘E    | Ctrl+E          |
 | Zarovnat doprava                      | ⌘R    | Ctrl+R          |
@@ -355,6 +365,7 @@ Klávesy žebříku písma berou také klávesy . a , s drženým Shift, pro roz
 | Vyjmout                                         | ⌘X          | Ctrl+X             |
 | Vložit                                          | ⌘V          | Ctrl+V             |
 | Vložit pouze formát                             | ⇧⌘V         | Ctrl+Shift+V       |
+| Vložit jinak                                    | ⌃⌘V         | Ctrl+Alt+V         |
 | Kopírovat pouze formát (s vybranými tvary)      | ⇧⌘C         | Ctrl+Shift+C       |
 | Duplikovat na místě (s vybranými tvary)         | ⌘D          | Ctrl+D             |
 | Skupovat výběr (s vybranými tvary)              | ⌘G          | Ctrl+G             |
@@ -403,8 +414,8 @@ Tab znamená dvě různé věci: další buňku v tabulce a přesunutí úrovně
 | ----------------------------- | ----------------- | ------------------------------------ |
 | Spustit od začátku            | F5                | F5                                   |
 | Spustit od aktuálního snímku  | ⇧F5 nebo ⌘⏎       | ⇧F5                                  |
-| Další snímek                  | → ↓ ␣ ⏎ Page Down | Right, Down, Space, Enter, Page Down |
-| Předchozí snímek              | ← ↑ Page Up       | Left, Up, Page Up                    |
+| Další efekt nebo snímek       | → ↓ ␣ ⏎ Page Down | Right, Down, Space, Enter, Page Down |
+| Předchozí efekt nebo snímek   | ← ↑ Page Up       | Left, Up, Page Up                    |
 | První snímek                  | Home              | Home                                 |
 | Poslední snímek               | End               | End                                  |
 | Přejít na snímek N            | napište N, pak ⏎  | napište N, pak Enter                 |
@@ -439,18 +450,19 @@ PDF nemá vlastní menu, takže každý chord níže sleduje aktivní panel a fu
 | Zpět                    | ⌘Z    | Ctrl+Z          |
 | Znovu                   | ⇧⌘Z   | Ctrl+Shift+Z    |
 | Najít (otevřít hledání) | ⌘F    | Ctrl+F          |
+| Nahradit                | ⌃H    | Ctrl+H          |
 | Tisk                    | ⌘P    | Ctrl+P          |
 
 Zpět a Znovu procházejí historií dokumentu; když je kurzor v textovém poli, nechají ⌘Z tomu poli. ⌘P otevírá stejné dialogové okno tisku v aplikaci jako tlačítko Tisk na panelu nástrojů.
 
 ### Zobrazení
 
-| Akce                 | macOS            | Windows / Linux     |
-| -------------------- | ---------------- | ------------------- |
-| Přiblížit            | ⌘=               | Ctrl+=              |
-| Oddálit              | ⌘-               | Ctrl+-              |
-| Přizpůsobit šířce    | ⌘0               | Ctrl+0              |
-| Plynulé přiblížování | ⌘ + kolečko myši | Ctrl + kolečko myši |
+| Akce              | macOS            | Windows / Linux     |
+| ----------------- | ---------------- | ------------------- |
+| Přiblížit         | ⌘=               | Ctrl+=              |
+| Oddálit           | ⌘-               | Ctrl+-              |
+| Přizpůsobit šířce | ⌘0               | Ctrl+0              |
+| Přiblížení po 5 % | ⌘ + kolečko myši | Ctrl + kolečko myši |
 
 Přiblížit reagují také ⌘+ a Ctrl++.
 
@@ -627,6 +639,8 @@ Tyto klávesy fungují, když je karta HWP/HWPX vpředu a dokument má fokus. Dv
 | Najít další           | ⌃L          | Ctrl+L                       |
 | Hledat zpět           | ⌃Q, L       | Ctrl+Q, L                    |
 | Přejít na             | ⌥G          | Alt+G                        |
+| Na začátek dokumentu  | ⌃⇞          | Ctrl+PageUp                  |
+| Na konec dokumentu    | ⌃⇟          | Ctrl+PageDown                |
 | Porovnat dokumenty    | ⌥⇧V         | Alt+Shift+V                  |
 
 ### Znak
@@ -690,21 +704,38 @@ Tyto klávesy fungují, když je karta HWP/HWPX vpředu a dokument má fokus. Dv
 | Řetězec data a času                     | ⌃K, D       | Ctrl+K, D          |
 | Upravit objekt, pole nebo tabulku/buňku | ⌃N, K       | Ctrl+N, K          |
 | Symboly                                 | ⌃F10 / ⌥F10 | Ctrl+F10 / Alt+F10 |
+| Převést na hanču                        | F9          | Klávesa Hanja / F9 |
 
 ### Tabulka
 
-| Akce                    | macOS        | Windows / Linux        |
-| ----------------------- | ------------ | ---------------------- |
-| Přidat řádek/sloupec    | ⌥⏎ / ⌥Insert | Alt+Enter / Alt+Insert |
-| Odstranit řádek/sloupec | ⌥⌫           | Alt+Delete             |
-| Rozdělit buňku          | F5 → S       | F5 → S                 |
-| Sloučit buňky           | F5 → M       | F5 → M                 |
-| Součet bloku            | F5 → ⇧⌘S     | F5 → Ctrl+Shift+S      |
-| Průměr bloku            | F5 → ⌃⇧A     | F5 → Ctrl+Shift+A      |
-| Součin bloku            | F5 → ⌃⇧P     | F5 → Ctrl+Shift+P      |
-| Rozdělit tabulku        | ⌃N, A        | Ctrl+N, A              |
-| Spojit tabulky          | ⌃N, Z        | Ctrl+N, Z              |
-| Výpočtový vzorec        | ⌃N, F        | Ctrl+N, F              |
+| Akce                                                      | macOS          | Windows / Linux        |
+| --------------------------------------------------------- | -------------- | ---------------------- |
+| Přidat řádek/sloupec                                      | ⌥⏎ / ⌥Insert   | Alt+Enter / Alt+Insert |
+| Odstranit řádek/sloupec                                   | ⌥⌫             | Alt+Delete             |
+| Vybrat celý řádek / sloupec                               | F5 → F8 / F7   | F5 → F8 / F7           |
+| Rozdělit buňku                                            | F5 → S         | F5 → S                 |
+| Sloučit buňky                                             | F5 → M         | F5 → M                 |
+| Vlastnosti tabulky/buňky                                  | F5 → P         | F5 → P                 |
+| Ohraničení / stínování, každá buňka                       | F5 → L / C     | F5 → L / C             |
+| Ohraničení / stínování, buňky jako jedna                  | F5 → B / F     | F5 → B / F             |
+| Stejná výška řádku / šířka sloupce                        | F5 → H / W     | F5 → H / W             |
+| Změnit velikost vybraných buněk (velikost tabulky stejná) | F5 → ⇧ + šipka | F5 → Shift + šipka     |
+| Změnit velikost řádku/sloupce (velikost tabulky stejná)   | F5 → ⌥ + šipka | F5 → Alt + šipka       |
+| Změnit velikost řádku/sloupce (změní i velikost tabulky)  | F5 → ⌘ + šipka | F5 → Ctrl + šipka      |
+| Automatické vyplnění tabulky                              | F5 → A         | F5 → A                 |
+| Zpět k úpravě buňky                                       | F5 → ⏎         | F5 → Enter             |
+| Rychlé předsazení (v buňce)                               | ⌃⇧⇥            | Ctrl+Shift+Tab         |
+| Součet bloku                                              | F5 → ⇧⌘S       | F5 → Ctrl+Shift+S      |
+| Průměr bloku                                              | F5 → ⌃⇧A       | F5 → Ctrl+Shift+A      |
+| Součin bloku                                              | F5 → ⌃⇧P       | F5 → Ctrl+Shift+P      |
+| Rozdělit tabulku                                          | ⌃N, A          | Ctrl+N, A              |
+| Spojit tabulky                                            | ⌃N, Z          | Ctrl+N, Z              |
+| Překlopit tabulku                                         | Esc → T        | Esc → T                |
+| Výpočtový vzorec                                          | ⌃N, F          | Ctrl+N, F              |
+
+Když vyberete více buněk do bloku buněk, klávesy pro změnu velikosti působí na všechny vybrané buňky. Na klávesnici MacBooku je F5 kombinace fn+F5. Blok buněk můžete vybrat také tažením myší přes buňky. Bez bloku buněk stisknutí Shift+šipka uvnitř buňky rozšiřuje výběr textu a po překročení hranice buňky rozšiřuje výběr buněk.
+
+Tažením čáry tabulky myší změníte jen řádky nebo sloupce po obou jejích stranách a velikost tabulky zůstane stejná. S podrženou klávesou Ctrl (v macOS ⌘) se změní jen strana před čárou a s ní i velikost tabulky. S podrženou klávesou Shift se posune jen okraj buňky pod ukazatelem.
 
 ### Výpočty v tabulce
 
@@ -745,3 +776,5 @@ Fungují jen tehdy, když je kurzor v prázdné buňce tabulky. Samostatné klá
 | Přejít na kartu Domů (mimo tabulku) | ⇧⌘H   | Ctrl+Shift+H    |
 
 Klávesa zapsaná jako `Ctrl+N,T` znamená: stiskněte Ctrl+N, uvolněte a potom stiskněte T. `F5 → S` znamená vybrat blok buněk klávesou F5 a potom stisknout S. `Ctrl+1 … Ctrl+0` označují první až desátý styl dokumentu; `Ctrl+Alt+1 … Ctrl+Alt+0` použijí stejné styly. Když je vybraný blok buněk, `Ctrl+Shift+S` (v macOS `⇧⌘S`) je součet bloku; jinde tato klávesa ukládá jako.
+
+Myší, stejně jako v Hangulu, dvojklik vybere slovo, trojklik celý odstavec a dvojklik s podrženým tlačítkem a tažením rozšiřuje výběr po slovech. Platí to i při úpravách záhlaví, zápatí nebo poznámky pod čarou. Zkopírováním bloku buněk (`Ctrl+C`) se zkopíruje text buněk i samotná tabulka, takže vložením do textu vznikne stejná tabulka znovu. Vložení, když je kurzor jen v buňce jiné tabulky, otevře okno Paste Cells: přepsat od této buňky (buňky mimo tabulku se zahodí) nebo buňky vložit nad, pod, vlevo či vpravo. Overwrite nahradí i čáry a výplň buněk, Overwrite the contents only je ponechá. Tažením rohového úchytu obrázku zůstane zachován jeho poměr stran; tvar nebo textové pole jej zachová, když při tažení rohu držíte `Shift`. Stisknutím `Shift` při přesouvání objektu jej posunete jen vodorovně nebo svisle a stisknutím `Esc` během přesouvání nebo změny velikosti vrátíte objekt na původní místo. Je-li objekt vybraný, šipky jej posouvají o 0,2 mm a `Shift`+šipky mění jeho velikost o 1 mm. `Tab` a `Shift+Tab` vyberou další a předchozí objekt na stránce, `Shift+PageUp` a `Shift+PageDown` přesunou objekt do popředí nebo do pozadí a `Shift+Home` a `Shift+End` umístí objekt před text nebo za něj. `G` a `U` seskupují a rozdělují skupiny, `L` a `C` otevřou karty Čára a Výplň ve vlastnostech objektu a `Ctrl+E` objekt odstraní. Objekt ležící pod jiným vyberete kliknutím s podrženou klávesou `Alt`; každé další kliknutí vybere objekt pod ním. Tažením rohu obrázku s podrženou klávesou `Shift` obrázek oříznete v jeho měřítku a tažením objektu s podrženou klávesou `Ctrl` objekt zůstane na místě a tam, kde jej pustíte, vznikne kopie.
