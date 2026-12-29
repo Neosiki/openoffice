@@ -32,9 +32,19 @@ describe('theme per-script fonts', () => {
     expect(resolveFontRef('+mj-ea', t, 'han')).toBe('ＭＳ Ｐゴシック')
   })
 
-  it('an explicit ea typeface still wins over the script entry', () => {
+  it('an explicit ea typeface wins over the entry for the script of untagged text', () => {
     const t = parseTheme(THEME('Meiryo'))
     expect(resolveFontRef('+mn-ea', t, 'ja')).toBe('Meiryo')
+  })
+
+  // PowerPoint for Windows, <a:ea typeface="나눔고딕"/> beside a Hang entry of another width:
+  // Hangul tagged ko-KR (or altLang="ko-KR") is as wide as the Hang entry sets it; without a
+  // tag, tagged en-US or ja-JP (a theme with no Jpan entry) it is as wide as 나눔고딕.
+  it('the entry for the language the text is tagged with wins over the ea typeface', () => {
+    const t = parseTheme(THEME('Meiryo'))
+    const tagged = (script: 'ja' | 'ko') => resolveFontRef('+mn-ea', t, script, undefined, script)
+    expect(tagged('ja')).toBe('ＭＳ Ｐゴシック')
+    expect(tagged('ko')).toBe('Meiryo')
   })
 
   it('maps lang tags to East Asian scripts', () => {

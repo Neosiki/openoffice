@@ -1,0 +1,80 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+    <!-- V2 scan permissions -->
+    <uses-permission android:name="android.permission.CAMERA" />
+    <uses-feature
+        android:name="android.hardware.camera"
+        android:required="false" />
+    <uses-feature
+        android:name="android.hardware.camera.autofocus"
+        android:required="false" />
+    <!-- Reading aloud: from Android 11 on, an app sees the phone's speech engines only if it says
+         that it looks for them. -->
+    <queries>
+        <intent>
+            <action android:name="android.intent.action.TTS_SERVICE" />
+        </intent>
+    </queries>
+    <!-- Comes with WorkManager (see below). Nothing in the app goes on after the phone restarts. -->
+    <uses-permission
+        android:name="android.permission.RECEIVE_BOOT_COMPLETED"
+        tools:node="remove" />
+    <!-- Optional "All files access" (Android 11+, decision 0218): lets the Folders tab list every
+         document on this device. The app asks only when the person taps the allow button and
+         works the same without it. -->
+    <uses-permission
+        android:name="android.permission.MANAGE_EXTERNAL_STORAGE"
+        tools:ignore="ScopedStorage" />
+    <!-- ScanComponentFactory: ML Kit's scanner activity needs ML Kit when a new process starts with it.
+         It extends the androidx factory it replaces (ScannerReturn.kt). -->
+    <application
+        android:supportsRtl="true"
+        android:appComponentFactory="com.ieumoffice.mobile.plugin.ScanComponentFactory"
+        tools:replace="android:appComponentFactory"
+        tools:targetApi="28">
+        <activity
+            android:name="com.ieumoffice.mobile.plugin.BookCameraActivity"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize"
+            android:exported="false"
+            android:theme="@style/IeumBookCameraTheme" />
+        <!-- Transparent trampoline for the static app-icon Scan shortcut: runs in its own empty
+             task affinity so the launcher's FLAG_ACTIVITY_CLEAR_TASK never destroys MainActivity
+             or an open document WebView. -->
+        <activity
+            android:name="com.ieumoffice.mobile.plugin.ScanShortcutActivity"
+            android:exported="true"
+            android:excludeFromRecents="true"
+            android:noHistory="true"
+            android:taskAffinity=""
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+        <!-- Photo picker pictures for the web view, as copies (PickedPictures.kt) -->
+        <provider
+            android:name="com.ieumoffice.mobile.plugin.PickedPictureProvider"
+            android:authorities="${applicationId}.picked"
+            android:exported="false" />
+        <!-- The same on Android 8, which has no component factory. -->
+        <provider
+            android:name="com.ieumoffice.mobile.plugin.ScannerReturnProvider"
+            android:authorities="${applicationId}.scannerreturn"
+            android:exported="false" />
+        <!-- Remove ML Kit auto-init provider so ML Kit is never initialized at app startup;
+             MlKitScanRuntime calls MlKit.initialize(applicationContext) lazily on first scan/OCR. -->
+        <provider
+            android:name="com.google.mlkit.common.internal.MlKitInitProvider"
+            android:authorities="${applicationId}.mlkitinitprovider"
+            tools:node="remove" />
+        <!-- ML Kit's handwriting brings WorkManager, which would start with the app every time.
+             MlKitInkRuntime starts it when it is needed. -->
+        <provider
+            android:name="androidx.startup.InitializationProvider"
+            android:authorities="${applicationId}.androidx-startup"
+            android:exported="false"
+            tools:node="merge">
+            <meta-data
+                android:name="androidx.work.WorkManagerInitializer"
+                android:value="androidx.startup"
+                tools:node="remove" />
+        </provider>
+    </application>
+</manifest>

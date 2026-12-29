@@ -6,7 +6,7 @@ import { createWriteStream, existsSync, mkdirSync, rmSync, statSync } from 'node
 // undici's WebAssembly parser, and every command reaches this module.
 import type { IncomingMessage } from 'node:http'
 import { BlockList, isIP } from 'node:net'
-import { basename, dirname, extname, join, resolve } from 'node:path'
+import { basename, dirname, extname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { Transform } from 'node:stream'
 import { pipeline } from 'node:stream/promises'
 
@@ -103,11 +103,12 @@ export class FileStore {
   private readonly entries = new Map<string, StoredFile & { touched: number }>()
   private readonly idsByPath = new Map<string, string>()
   private readonly uploadDirectories = new Set<string>()
+  private readonly pins = new Map<string, number>()
   private readonly sweeper: NodeJS.Timeout
 
   constructor(
     readonly root: string,
-    private readonly ttlMs = DEFAULT_TTL_MS,
+    readonly ttlMs = DEFAULT_TTL_MS,
   ) {
     mkdirSync(join(root, 'uploads'), { recursive: true })
     this.sweeper = setInterval(() => this.sweep(), Math.min(ttlMs, 5 * 60_000))
@@ -143,16 +144,46 @@ export class FileStore {
     return entry
   }
 
-  /** `/files/<id>/<name>` of this server → local path; anything else is undefined. */
-  resolveOwnUrl(url: string): string | undefined {
-    let pathname: string
-    try {
-      pathname = new URL(url).pathname
-    } catch {
+  /** The modern URL form validates its origin and observes TTL even between sweeps. */
+  live(id: string, now = Date.now(), touch = true): StoredFile | undefined {
+    const entry = this.entries.get(id)
+    if (!entry) return undefined
+    if (
+      now - entry.touched > this.ttlMs ||
+      !statSync(entry.path, { throwIfNoEntry: false })?.isFile()
+    ) {
+      this.drop(id)
       return undefined
     }
-    const m = /^\/files\/([a-f0-9]{16})\/[^/]+$/.exec(pathname)
-    return m ? this.get(m[1]!)?.path : undefined
+    if (touch) entry.touched = now
+    return entry
+  }
+
+  /** Keep bytes during an established read or write without extending the public link's TTL. */
+  pin(path: string): () => void {
+    const file = resolve(path)
+    this.pins.set(file, (this.pins.get(file) ?? 0) + 1)
+    let released = false
+    return () => {
+      if (released) return
+      released = true
+      const count = this.pins.get(file) ?? 0
+      if (count > 1) {
+        this.pins.set(file, count - 1)
+        return
+      }
+      this.pins.delete(file)
+      this.pruneUpload(file)
+    }
+  }
+
+  /** A directory with a published or active file cannot be retired yet. */
+  retainsFilesUnder(directory: string): boolean {
+    const inside = (path: string) => {
+      const rel = relative(directory, path)
+      return rel !== '..' && !rel.startsWith('..' + sep) && !isAbsolute(rel)
+    }
+    return [...this.idsByPath.keys(), ...this.pins.keys()].some(inside)
   }
 
   urlFor(file: StoredFile, baseUrl: string): string {
@@ -175,15 +206,35 @@ export class FileStore {
     if (!entry) return
     this.entries.delete(id)
     this.idsByPath.delete(entry.path)
-    const directory = dirname(resolve(entry.path))
-    if (this.uploadDirectories.delete(directory)) {
+    this.pruneUpload(entry.path)
+  }
+
+  private pruneUpload(file: string): void {
+    let directory = dirname(resolve(file))
+    while (directory !== dirname(directory) && !this.uploadDirectories.has(directory)) {
+      directory = dirname(directory)
+    }
+    if (this.uploadDirectories.has(directory) && !this.retainsFilesUnder(directory)) {
       rmSync(directory, { recursive: true, force: true })
+      this.uploadDirectories.delete(directory)
     }
   }
 }
 
 function newId(): string {
   return randomBytes(8).toString('hex')
+}
+
+/** An alias is local only at the origin that issued it. */
+export function ownFileId(value: string, baseUrl: string | undefined): string | undefined {
+  if (!baseUrl) return undefined
+  try {
+    const url = new URL(value)
+    if (url.origin !== new URL(baseUrl).origin || url.username || url.password) return undefined
+    return /^\/files\/([a-f0-9]{16})\/[^/]+$/.exec(url.pathname)?.[1]
+  } catch {
+    return undefined
+  }
 }
 
 export function isHttpUrl(value: unknown): value is string {

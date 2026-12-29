@@ -1,0 +1,171 @@
+From: pblsketch <239486537+pblsketch@users.noreply.github.com>
+Subject: [PATCH] fix(pdf): keep the letter spacing of a line with a zero-width mark (0109)
+
+A line whose glyphs cannot be placed one by one fell back to the font's own
+advances. One zero-width enclosing circle is enough for that, and a line set tight
+ran past the edge of its cell. Such a line now spreads each run over the width the
+run has in the PDF.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
+ src/parser/pdf/structured_lowering.rs | 71 +++++++++++++++++++++++++++++++----
+ tests/cases/pdf_hancom_table_text.rs  | 26 +++++++++++++
+ 2 files changed, 90 insertions(+), 7 deletions(-)
+
+diff --git a/src/parser/pdf/structured_lowering.rs b/src/parser/pdf/structured_lowering.rs
+index d2f41a5867023ff87ac5f6b9f5db12d81bf0b2b0..cc8335a38e733de01dc1a4ebc30e139065198a17 100644
+--- a/src/parser/pdf/structured_lowering.rs
++++ b/src/parser/pdf/structured_lowering.rs
+@@ -216,15 +216,17 @@ fn positioned_span_style(
+     line: &TextLine,
+     span: usize,
+     base_id: u32,
++    spacing: Option<i8>,
+     cache: &mut BTreeMap<(u32, u8, i8, i8), u32>,
+ ) -> Result<u32, String> {
+     let allocation = Allocation(&page.import_budget);
+     let (position, _) = source_baseline_position(page, doc, line.baseline, span, base_id)?;
+-    if position == 0 {
++    let base = &doc.doc_info.char_shapes[base_id as usize];
++    let spacing = spacing.unwrap_or(base.spacings[0]);
++    if position == 0 && spacing == base.spacings[0] {
+         return Ok(base_id);
+     }
+-    let base = &doc.doc_info.char_shapes[base_id as usize];
+-    let key = (base_id, base.ratios[0], base.spacings[0], position);
++    let key = (base_id, base.ratios[0], spacing, position);
+     if let Some(id) = cache.get(&key) {
+         return Ok(*id);
+     }
+@@ -234,6 +236,9 @@ fn positioned_span_style(
+     let mut style = allocation.clone_record(base).map_err(message)?;
+     style.raw_data = None;
+     style.char_offsets = [position; 7];
++    if spacing != base.spacings[0] {
++        style.spacings = [spacing; 7];
++    }
+     let id = doc.doc_info.char_shapes.len() as u32;
+     allocation
+         .push(&mut doc.doc_info.char_shapes, style)
+@@ -245,6 +250,49 @@ fn positioned_span_style(
+     Ok(id)
+ }
+ 
++/// A line whose glyphs cannot be placed one by one (a zero-width enclosing mark
++/// is enough) still has the extent of every run. Spread the difference to the
++/// font's own advances over the run, or a line set tight runs past its cell.
++fn run_spacing(
++    page: &ExtractedPage,
++    line: &TextLine,
++    span: usize,
++    base_id: u32,
++    styles: &SourceStyles,
++) -> Result<Option<i8>, String> {
++    use crate::renderer::style_resolver::detect_lang_category;
++    let source = &page.spans[span];
++    let start = source.bbox.x;
++    let end = start + source.bbox.width;
++    // The next run starts where this one hands over, unless a tab stands between.
++    let next = line
++        .indices
++        .iter()
++        .position(|&i| i == span)
++        .and_then(|at| line.indices.get(at + 1))
++        .map(|&i| page.spans[i].bbox.x)
++        .filter(|x| *x > start && (*x - end).abs() <= source.font_size * 0.2);
++    let desired = f64::from(next.unwrap_or(end) - start) * 96. / 72.;
++    let (mut natural, mut count, mut size, mut set) = (0., 0u32, 0., 0.);
++    // The run is written with the blanks its glyph gaps stand for.
++    let text = span_text_with_spaces(source, Allocation(&page.import_budget))?;
++    for character in text.chars() {
++        let lang = detect_lang_category(character);
++        let style = styles.text_style(base_id, lang)?;
++        let widths = GlyphWidths {
++            source: styles,
++            style_id: base_id,
++            lang,
++            character,
++        };
++        natural += widths.measure(&style, None)?;
++        (size, set) = (style.font_size, style.letter_spacing);
++        count += 1;
++    }
++    let spacing = ((desired - natural) / f64::from(count) + set) / size * 100.;
++    Ok((spacing.is_finite() && spacing.abs() <= 50.).then(|| spacing.round() as i8))
++}
++
+ /// Points a source row's last visible glyph outline gives back. Hancom 2024
+ /// moved a column-wide title's final word to the next row until its last glyph
+ /// was about 0.12pt narrower; ratio rounds up to keep at least this guard.
+@@ -493,7 +541,7 @@ fn observed_line_text(
+                     },
+                 )
+                 .map_err(message)?;
+-            let id = positioned_span_style(page, doc, line, glyph.span, base_id, cache)?;
++            let id = positioned_span_style(page, doc, line, glyph.span, base_id, None, cache)?;
+             if runs.last().is_none_or(|&(_, previous)| previous != id) {
+                 allocation.push(&mut runs, (offset, id)).map_err(message)?;
+             }
+@@ -1121,8 +1169,17 @@ fn paragraph(
+                         text,
+                         allocation.try_collect(runs.into_iter().map(|(offset, i)| {
+                             let base = shape_ids[i].ok_or("missing source style")?;
+-                            positioned_span_style(page, doc, line, i, base, &mut glyph_styles)
+-                                .map(|id| (offset, id))
++                            let spacing = run_spacing(page, line, i, base, styles)?;
++                            positioned_span_style(
++                                page,
++                                doc,
++                                line,
++                                i,
++                                base,
++                                spacing,
++                                &mut glyph_styles,
++                            )
++                            .map(|id| (offset, id))
+                         }))?,
+                     )
+                 }
+@@ -1133,7 +1190,7 @@ fn paragraph(
+                 text,
+                 allocation.try_collect(runs.into_iter().map(|(offset, i)| {
+                     let base = shape_ids[i].ok_or("missing source style")?;
+-                    positioned_span_style(page, doc, line, i, base, &mut glyph_styles)
++                    positioned_span_style(page, doc, line, i, base, None, &mut glyph_styles)
+                         .map(|id| (offset, id))
+                 }))?,
+             )
+diff --git a/tests/cases/pdf_hancom_table_text.rs b/tests/cases/pdf_hancom_table_text.rs
+index 2372ac9dca64739e65b9da70061b16fe6230e4a7..a825bf4827f8c5b73315bfd5cf7a1b54d4261ccf 100644
+--- a/tests/cases/pdf_hancom_table_text.rs
++++ b/tests/cases/pdf_hancom_table_text.rs
+@@ -329,3 +329,29 @@ fn a_shade_under_the_row_above_does_not_hide_its_text() {
+     // A shade over the word itself hides it, and lifting the word would show it.
+     assert!(tables(&shade(200., 50.)).is_empty());
+ }
++
++/// Hangul's enclosing circle has no width of its own. One in front of a line
++/// kept the engine from placing any glyph of it, and a tight line ran wide.
++#[test]
++fn a_zero_width_mark_does_not_undo_the_letter_spacing_of_its_line() {
++    // "o" is given no advance; every capital has Helvetica's M, 8.33pt at 10pt.
++    let widths = ["833"; 26].join(" ");
++    let gap = ["500"; 20].join(" ");
++    let font = format!(
++        "/BaseFont /Helvetica /Encoding /WinAnsiEncoding /FirstChar 65 /LastChar 111 /Widths [{widths} {gap} 0]"
++    );
++    let tight = "BT /F1 10 Tf 60 220 Td (o) Tj -1 Tc 4 0 Td (MMMMMMMM) Tj ET ";
++    let content = format!("{GRID}{tight}{}", show(160., 220., 10., "M"));
++    let core =
++        DocumentCore::from_pdf_bytes(&pdf_with(&font, &content), &PdfImportOptions::default())
++            .unwrap();
++    let found = tables(&core);
++    assert_eq!(found.len(), 1);
++    let paragraph = &found[0].cells[0].paragraphs[0];
++    let letters: String = paragraph.text.split_whitespace().collect();
++    assert_eq!(letters, "oMMMMMMMM");
++    let shapes = &core.document().doc_info.char_shapes;
++    let tight = paragraph.char_shapes.last().unwrap();
++    let spacing = shapes[tight.char_shape_id as usize].spacings[0];
++    assert!((-14..=-6).contains(&spacing), "letter spacing {spacing}%");
++}

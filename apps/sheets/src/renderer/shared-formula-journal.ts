@@ -11,6 +11,7 @@
  * time instead: find the group's master cell, shift its formula by the
  * follower's offset — the same rule Univer applies when evaluating.
  */
+import type { ICellData, Nullable } from '@univerjs/core'
 import { LexerTreeBuilder } from '@univerjs/engine-formula'
 
 import type { UniverRuntime } from './univer-state'
@@ -51,6 +52,15 @@ export function makeSharedFormulaResolver(
     if (master.row === row && master.column === column) return master.f
     return moveRefOffset(master.f, column - master.column, row - master.row)
   }
+}
+
+/// The cells of a sheet as the grid has them, for `recordSetRangeValues`.
+export function cellsInGrid(
+  runtime: UniverRuntime,
+  sheetId: string,
+): (row: number, column: number) => Nullable<ICellData> {
+  const sheet = runtime.univerAPI.getActiveWorkbook()?.getSheetBySheetId(sheetId)?.getSheet()
+  return (row, column) => sheet?.getCellRaw(row, column)
 }
 
 export function sharedFormulaResolverFor(

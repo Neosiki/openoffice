@@ -1,10 +1,11 @@
 import { describe, it, expect } from 'vitest'
 import {
+  drawnObject,
   isLineDrawKind,
-  isStraightLineKind,
   defaultDrawSize,
   resolveDrawRect,
 } from '../src/renderer/draw-shape'
+import { t } from '../src/renderer/i18n/locale'
 
 describe('draw kind classification', () => {
   it('recognizes line kinds', () => {
@@ -14,29 +15,52 @@ describe('draw kind classification', () => {
     expect(isLineDrawKind('rect')).toBe(false)
     expect(isLineDrawKind('ellipse')).toBe(false)
   })
+})
 
-  it('recognizes straight lines (zero-height default)', () => {
-    expect(isStraightLineKind('line')).toBe(true)
-    expect(isStraightLineKind('lineArrowDouble')).toBe(true)
-    expect(isStraightLineKind('lineBent')).toBe(false)
+describe('defaultDrawSize (what a click puts in, PowerPoint for Windows)', () => {
+  it('is an inch each way for most shapes, and for lines, which run from corner to corner', () => {
+    for (const kind of ['rect', 'ellipse', 'octagon', 'line', 'lineArrow', 'lineBent', 'textbox'])
+      expect(defaultDrawSize(kind, 1)).toEqual({ w: 96, h: 96 })
+  })
+
+  it('is the size of the shape where PowerPoint has one for it', () => {
+    const inches = (kind: string) => {
+      const { w, h } = defaultDrawSize(kind, 1)
+      return [w / 96, h / 96].map((n) => Math.round(n * 1e4) / 1e4)
+    }
+    expect(inches('rightArrow')).toEqual([1.07, 0.53])
+    expect(inches('downArrow')).toEqual([0.53, 1.07])
+    expect(inches('leftBrace')).toEqual([0.17, 1])
+    expect(inches('wedgeRoundRectCallout')).toEqual([1, 0.67])
+    expect(inches('star5')).toEqual([1, 0.9511])
+  })
+
+  it('is as many inches on a slide that is drawn larger', () => {
+    // a 4:3 slide is 10 in wide, in the same 1280 px
+    expect(defaultDrawSize('rect', 4 / 3)).toEqual({ w: 128, h: 128 })
   })
 })
 
-describe('defaultDrawSize (single click = PowerPoint 1in defaults)', () => {
-  it('shapes default to a 96x96 square (1x1 inch)', () => {
-    expect(defaultDrawSize('rect')).toEqual({ w: 96, h: 96 })
-    expect(defaultDrawSize('ellipse')).toEqual({ w: 96, h: 96 })
-    expect(defaultDrawSize('octagon')).toEqual({ w: 96, h: 96 })
+describe('drawnObject (what a gesture puts in)', () => {
+  it('is named as in the gallery, and runs the way it was drawn', () => {
+    expect(drawnObject('rect', { x: 1.5, y: 2, w: 3, h: 4 })).toMatchObject({
+      kind: 'rect',
+      name: t('ribbonShapeRect'),
+      xPx: 1.5,
+      yPx: 2,
+      wPx: 3,
+      hPx: 4,
+    })
+    expect(drawnObject('line', { x: 0, y: 0, w: 9, h: 9, flipV: true })).toMatchObject({
+      flipV: true,
+    })
   })
 
-  it('straight lines default to a 1in horizontal stroke', () => {
-    expect(defaultDrawSize('line')).toEqual({ w: 96, h: 0 })
-    expect(defaultDrawSize('lineArrow')).toEqual({ w: 96, h: 0 })
-  })
-
-  it('bent/curved connectors need a real box for their elbow geometry', () => {
-    expect(defaultDrawSize('lineBent')).toEqual({ w: 96, h: 96 })
-    expect(defaultDrawSize('lineCurved')).toEqual({ w: 96, h: 96 })
+  it('is a text box that widens after a click, and keeps the width it is drawn to', () => {
+    const at = { x: 0, y: 0, w: 300, h: 200 }
+    expect(drawnObject('textbox', { ...at, click: true })).toMatchObject({ wrap: 'none' })
+    expect(drawnObject('textbox', at)).toMatchObject({ wPx: 300, hPx: 200, wrap: 'square' })
+    expect(drawnObject('textbox', { ...at, w: 4 }).wPx).toBe(20)
   })
 })
 

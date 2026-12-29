@@ -6,9 +6,13 @@ L’éditeur PDF a cinq onglets de ruban : **Accueil / Annoter / Édition / Page
 
 - Barre latérale gauche : les **Vignettes** (cliquez pour sauter, la plage visible est mise en évidence) ou les **Signets** (le sommaire, lorsqu’il existe).
 - Zoom : le contrôle de ratio en bas à droite ; ctrl+molette règle le zoom par crans.
+- Zoom à l’ouverture : **À l’ouverture**, dans l’onglet Affichage, choisit la vue de départ d’un PDF que l’on ouvre : ajuster à la largeur, ajuster à la page, ou un zoom de 50 % à 200 %. Un PDF dont vous avez changé le zoom vous-même se rouvre à ce zoom.
+- Déplacer l'affichage : activez l'**Outil Main** (onglets Accueil et Affichage) et faites glisser pour déplacer la page dans tous les sens. Tant qu'il est actif, le glissement ne sélectionne pas de texte et un simple clic suit toujours un lien. Glisser avec le bouton du milieu (molette) enfoncé déplace l'affichage sans l'outil. Échap ou un autre outil le désactive. Sans texte sélectionné, H l'active ou le désactive. Un simple clic du bouton central lance le défilement automatique.
 - Rotation : page par page ou pour toutes les pages depuis le menu Pages ; les rotations sont réécrites à l’enregistrement.
 - Recherche : ctrl+F en texte intégral, toutes les occurrences sont mises en évidence.
-- PDF chiffrés : une demande de mot de passe (dans sa propre petite fenêtre) permet de les ouvrir ; le mot de passe ne sert que pour cette session.
+- Remplacer : cliquez sur la flèche à gauche de la barre de recherche, ou appuyez sur ctrl+H, pour ouvrir la ligne de remplacement. **Remplacer** modifie l’occurrence en cours et **Remplacer tout** tout le document ; une seule annulation suffit pour revenir en arrière. Si le nouveau texte n’a pas la même longueur, la suite de la ligne se décale, mais rien ne passe à la ligne suivante. Le résultat indique les pages où une ligne peut dépasser la zone de texte ou recouvrir le texte voisin. Les mots contenus dans des images numérisées ne sont pas remplacés.
+- PDF chiffrés : une demande de mot de passe (dans sa propre petite fenêtre) permet de les ouvrir ; le mot de passe ne sert que pour cette session. Vous pouvez modifier et enregistrer un tel document ; l’enregistrement conserve son mot de passe. Un PDF traduit avec **Traduire le document** garde le même mot de passe et les mêmes restrictions ; les fichiers Markdown et EPUB n’ont pas de mot de passe. **Annoter → Protéger** définit, change ou retire le mot de passe et ce que les lecteurs peuvent faire.
+- Dans l’onglet **Affichage**, choisissez **Présenter** ou appuyez sur F5 pour commencer en plein écran à la première page. Ctrl+F5 démarre à la page actuelle. Utilisez Page précédente (Page Up) et Page suivante (Page Down) pour changer de page. Appuyez sur Esc pour quitter.
 
 ## Sélection de texte et marquage (Annoter)
 
@@ -18,7 +22,7 @@ Essayez sur n’importe quel paragraphe :
 
 ![La barre d’annotation après la sélection de texte](img/pdf-highlight.png)
 
-2. Choisissez **Surligner** (la pastille jaune ouvre une palette de couleurs), **Souligner** ou **Barrer** ; **Demander à l’IA** envoie la sélection avec votre question au panneau IA.
+2. Choisissez l’une des trois couleurs de **Surligner**, ou **Souligner**, **Ondulé** ou **Barrer**. Pour changer une couleur de surlignage, faites un clic droit dessus et choisissez-en une autre. Après un soulignement, un trait ondulé ou un barré, une rangée de couleurs s’ouvre sur la barre : cliquez sur une autre couleur pour la changer ; la suivante utilisera aussi cette couleur. **Demander à l’IA** envoie la sélection avec votre question au panneau IA.
 3. Pour annuler une annotation, sélectionnez de nouveau le même passage par glissement et cliquez sur le bouton actif de la barre (un interrupteur à la Word), ou sélectionnez-le et appuyez sur Suppr.
 
 Référence :
@@ -30,10 +34,10 @@ Référence :
 
 ## Outils de dessin (Annoter)
 
-Six outils : **Dessin, Rectangle, Ellipse, Flèche, Note**, plus le **Caviarder une zone** sur l’onglet Annoter.
+Outils de dessin : **Dessin, Rectangle, Ellipse, Ligne, Flèche, Note**, plus le **Caviarder une zone** sur l’onglet Annoter.
 
 - Chaque outil est un interrupteur : cliquez pour l’armer ; **il se désarme dès qu’une forme est placée** (cliquez de nouveau sur l’outil pour continuer) ; cliquer sur l’outil armé le désarme aussi.
-- Le dessin suit l’épaisseur du trait ; rectangle/ellipse/flèche se tracent au glissement ; les couleurs viennent de la palette de dessin.
+- Le dessin suit l’épaisseur du trait ; rectangle/ellipse/ligne/flèche se tracent au glissement ; les couleurs viennent de la palette de dessin.
 - Les formes placées peuvent être sélectionnées, supprimées, déplacées et (rectangle/ellipse) redimensionnées.
 - **Le caviardage, procédure complète** (pour masquer une ligne de texte) :
 
@@ -43,6 +47,16 @@ Six outils : **Dessin, Rectangle, Ellipse, Flèche, Note**, plus le **Caviarder 
   3. Cliquez sur **Appliquer le caviardage** et confirmez — le résultat est une copie de travail où le texte et les images couverts sont physiquement supprimés (et non masqués), et cela est irréversible ; le document d’origine reste intact.
 
   Une erreur ? Le bouton effacer les marques supprime les marques actuelles pour vous permettre de redessiner.
+
+## Stylo et écriture manuscrite (Annoter)
+
+L’onglet Annoter propose quatre outils pour écrire à la main : **Stylo ▾**, **Surligneur libre**, **Zone de texte d’annotation** et **Gomme**. Le stylo et les réglages choisis restent sur ce PC, et ce que vous écrivez entre dans le fichier à l’enregistrement.
+
+- **Stylo** : choisissez **Stylo-plume** ou **Stylo à bille**, l’épaisseur et la couleur dans ▾. Le stylo-plume s’épaissit ou s’affine selon la pression sur une tablette graphique ; le stylo à bille garde toujours la même épaisseur.
+- **Surligneur libre** : trace à main levée un trait transparent, indépendant du texte. Marquez une pause à la fin pour obtenir un trait droit. Un clic droit choisit la couleur et l’épaisseur.
+- **Zone de texte d’annotation** : cliquez sur la page pour placer une zone et tapez. Vous pouvez choisir la police, la taille, la couleur du texte et le gras. Faites-la glisser pour la déplacer, tirez son bord droit pour changer sa largeur et double-cliquez pour modifier le texte. Les autres applications PDF l’affichent comme une annotation, et le texte du document ne change pas. C’est un outil distinct de **Ajouter du texte**, qui met du texte dans le document. Une zone qui a des réponses peut seulement être déplacée ou supprimée. Si une autre application modifie une zone et la redessine avec sa propre police, le texte dans un alphabet non latin, comme le coréen ou le chinois, peut devenir illisible.
+- **Gomme** : efface en entier les traits qu’elle touche, y compris l’écriture, les formes et les surlignages déjà enregistrés dans le fichier. Elle n’efface jamais les signatures et ignore les surlignages qui portent une note ; cliquez dessus pour les supprimer.
+- Si vous n’effacez que certains traits d’une écriture faite dans une autre application, le reste est redessiné à la manière de cette application et peut paraître un peu différent.
 
 ## Pense-bêtes et fils de commentaires
 
@@ -63,12 +77,15 @@ Six outils : **Dessin, Rectangle, Ellipse, Flèche, Note**, plus le **Caviarder 
 - **Signature image** : placez une image comme signature.
 - Les signatures enregistrées peuvent être réutilisées.
 - **Signature par certificat** (onglet Annoter) : signez avec un certificat du magasin système ou d'un fichier .p12/.pfx ; affichez ou non la signature sur la page, et certifiez ou non le document contre des changements ultérieurs.
-- Signer écrit toujours un **nouveau fichier** (mise à jour incrémentale — les signatures antérieures restent valides) et ouvre la copie signée à sa place. Enregistrez d'abord : une signature couvre le fichier tel qu'enregistré sur disque.
+- Signer écrit toujours un **nouveau fichier** (mise à jour incrémentale — les signatures antérieures restent valides) et ouvre la copie signée à sa place. Enregistrez d'abord : une signature couvre le fichier tel qu'enregistré sur disque. Modifier un PDF signé puis l'enregistrer rend sa signature non valide. Une confirmation vous est demandée avant, et l'enregistrement automatique ne touche pas au fichier. Utilisez **Enregistrer sous** pour conserver le fichier signé.
 - Une bannière au-dessus du document liste les signatures existantes ; **Afficher les signatures** montre validité, couverture et chaîne de certificats de chacune. La révocation (CRL/OCSP) n'est pas vérifiée.
 
 ## Opérations sur les pages (Pages)
 
 - **Rotation / suppression / réorganisation** : faites glisser les vignettes pour réorganiser ; la suppression demande confirmation.
+- **Plusieurs pages à la fois** : cliquez sur les vignettes en maintenant Ctrl ou Maj pour sélectionner plusieurs pages. Suppr les supprime ; Ctrl+C, Ctrl+X et Ctrl+V les copient, les coupent et les collent. Les pages copiées se collent aussi dans un autre onglet PDF, et un collage est enregistré aussitôt dans le fichier. Si les vignettes sont fermées, le bouton sur le bord gauche de la zone des pages les rouvre.
+- **Images en pages** : faites glisser des fichiers image (JPG, PNG, WebP, GIF, BMP) depuis votre gestionnaire de fichiers. Déposées entre les vignettes, elles s’insèrent à cet endroit ; déposées sur une page de la vue principale, elles vont avant elle depuis la moitié haute ou après elle depuis la moitié basse. Chaque image devient une page de la taille de la page voisine, en paysage pour une image large. Le résultat est enregistré aussitôt dans le fichier.
+- **PDF en pages** : faites glisser des fichiers PDF depuis votre gestionnaire de fichiers et déposez-les entre les vignettes ; toutes les pages de chaque PDF s’insèrent à cet endroit, à leur taille d’origine. Plusieurs fichiers à la fois, PDF et images mélangés, s’insèrent dans l’ordre du dépôt (un PDF avec toutes ses pages, une image en une page). Un PDF protégé par mot de passe le demande ; Annuler saute seulement ce fichier et les autres s’insèrent quand même. Si des fichiers n’ont pas pu être ajoutés, un message en indique le nombre. Un PDF déposé sur la vue principale s’ouvre comme avant dans un nouvel onglet ; déposé avec des images, les images deviennent des pages et les PDF s’ouvrent dans de nouveaux onglets. Si le document ouvert est en lecture seule ou protégé par mot de passe, rien n’est ajouté et un message explique pourquoi. Le résultat est enregistré aussitôt dans le fichier, et une seule annulation (Ctrl+Z) retire tout ce que ce dépôt a ajouté.
 - **Importer des pages** : faites venir des pages depuis un autre PDF. **Insérer une page vierge** ajoute une page vide.
 - **Remplacer les pages** échange une plage contre des pages venant d’ailleurs ; **Rogner les pages** rogne les bords, avec une option pour l’appliquer à toutes les pages.
 - **Taille de page** redimensionne toutes les pages à un même format de papier ; **Inverser l’ordre** retourne le document de bout en bout.
@@ -80,7 +97,9 @@ Six outils : **Dessin, Rectangle, Ellipse, Flèche, Note**, plus le **Caviarder 
 ## Export et impression
 
 - **Exporter en Word… / PowerPoint… / Excel…** dans le menu Fichier, ou les trois mêmes depuis **Convertir le PDF** dans le ruban — tout est local, sans téléversement. Le .pptx donne une diapositive par page et le .xlsx une feuille de calcul par page. Chacun demande où l’enregistrer.
-- **Imprimer** : l’ordre et les rotations courants via la boîte de dialogue du système ; plages de pages prises en charge.
+- **PDF en HWP**, dans **Convertir le PDF** du ruban, transforme le PDF en document HWP dans un nouvel onglet HWP. Choisissez **Importer** (가져오기) dans la fenêtre d'importation PDF que l'onglet affiche ; le document est créé dans cet onglet, et le premier enregistrement demande où placer le .hwp ou le .hwpx. Le PDF lui-même reste tel quel, et la conversion se fait sur ce PC. Le choix entre un texte en paragraphes qui suivent les pages ou en zones de texte fixes se fait dans les options (환경 설정) de l'onglet HWP, rubrique importation PDF.
+- La même conversion se lance aussi depuis un onglet HWP. Choisissez un PDF avec **Fichier** ▸ **Importer un PDF…** : un nouvel onglet HWP s'ouvre avec la même fenêtre d'importation PDF. Le document de l'onglet où le menu a été utilisé reste tel quel.
+- **Imprimer** : l’ordre et les rotations courants via la boîte de dialogue du système. Vous pouvez imprimer une plage de pages ou les pages choisies dans les miniatures, et choisir dans **Mise en page** plusieurs pages par feuille, livret, niveaux de gris, etc.
 
 ## Enregistrement
 
@@ -102,7 +121,7 @@ Tant que la barre d’annotation est affichée au-dessus d’un texte sélection
 | Entrée | Ouvrir la zone **Demander à l’IA**           |
 
 - Les touches fonctionnent de la même façon avec une méthode de saisie coréenne ou toute autre. Elles sont ignorées pendant la saisie dans un champ ou si Ctrl ou Alt est enfoncé.
-- Dans un document verrouillé contre la modification (protégé par mot de passe), H, U, S et N n’ont aucun effet et affichent la raison, comme les boutons de la barre.
+- Dans un document verrouillé contre la modification (son mot de passe propriétaire interdit les modifications), H, U, S et N n’ont aucun effet et affichent la raison, comme les boutons de la barre.
 
 ## Fiches de passage
 
@@ -127,6 +146,9 @@ Appuyez sur **E** ou **T**, ou sur les puces d’explication et de traduction de
 - **Traduire cette page** (ou **Traduire le reste** si une partie est faite) envoie la page d’un seul clic quand vous utilisez un abonnement ; le nom de l’IA destinataire figure à côté du bouton. Sur une connexion facturée à l’usage, le premier clic dans un onglet demande d’abord « facturera ce service · Traduire / Annuler ».
 - Double-cliquez sur un paragraphe traduit pour le modifier. Les paragraphes modifiés sont conservés en texte brut et repris tels quels dans les fichiers PDF, Markdown et EPUB traduits. **Retraduire** sur un paragraphe n’envoie que celui-ci et demande confirmation si vous l’avez modifié.
 - Survoler un paragraphe traduit entoure son emplacement dans la page source. La largeur et la taille du texte de la colonne sont réglables. **Traduire toutes les pages…** ouvre la fenêtre **Traduire le document**, dont le format **Conserver seulement (aucun fichier)** garde la traduction sans écrire de fichier.
+- Les paragraphes nouvellement traduits sont reliés phrase par phrase. Survoler une phrase traduite surligne cette phrase sur la page source, et survoler une phrase source met en évidence sa traduction. Là où la phrase est introuvable sur la page, ainsi que pour les paragraphes traduits auparavant ou modifiés par vous, le lien reste par paragraphe.
+- La barre au-dessus de la colonne passe de **Traduction** à **Explication simple**. L’explication simple réécrit le texte avec des mots de tous les jours et des phrases courtes, pour les enfants, les personnes âgées ou celles qui apprennent la langue ; les faits, les nombres et les noms restent tels quels. Le choix est mémorisé, et changer n’envoie rien. Tant que l’explication est affichée, les boutons de page et de paragraphe et la modification s’appliquent à elle.
+- En explication simple, **Expliquer toutes les pages simplement…** ouvre la fenêtre **Traduire le document** avec le mode **Explication simple**. Une explication est plus longue que l’original et ne peut donc pas devenir un PDF traduit ; elle s’écrit en Markdown ou en EPUB. Avec **Original puis explication**, chaque paragraphe d’origine est suivi de son explication ; désactivé, le fichier ne contient que l’explication. La langue est d’abord celle de l’interface et peut être celle du document.
 
 ## Surlignage IA
 

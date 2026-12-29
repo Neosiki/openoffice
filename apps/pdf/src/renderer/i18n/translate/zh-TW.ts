@@ -13,7 +13,9 @@ export const zhTW = {
   trFormatEpub: '翻譯後的 EPUB',
   trBilingual:
     '雙語對照：Markdown 與 EPUB 在每段原文之後接著譯文，PDF 則把譯好的頁面放在原文頁面旁邊',
-  trPdfEncrypted: '此文件已加密，無法寫入翻譯後的 PDF。Markdown 與 EPUB 仍可使用。',
+  trPdfKeepsLock: '翻譯後的 PDF 會保留原文件的密碼與限制。Markdown 與 EPUB 檔案不帶密碼。',
+  trPdfCannotLock:
+    '此文件的加密方式無法重新套用到結果檔案，因此不會產生翻譯 PDF。Markdown 與 EPUB 仍可使用。',
   trPdfScript:
     '無法產生{language}的翻譯 PDF：PDF 寫入元件無法排版這種文字。Markdown 與 EPUB 仍可使用。',
   trFormatRequired: '請至少選擇一種格式。',
@@ -82,4 +84,27 @@ export const zhTW = {
   trRestartEditedCount: '有 {count} 個段落經人工修改。',
   trRestartDiscardEdited: '連同人工修改的 {count} 個段落一起刪除',
   trRestartKeepEdited: '保留修改過的段落',
+  trMode: '方式',
+  trModeTranslate: '翻譯',
+  trModeEasy: '淺顯解釋',
+  trPdfEasy: '淺顯解釋的文字會變長，放不進原來的位置。Markdown 和 EPUB 仍可使用。',
+  trEasyFormatMd: '淺顯解釋 Markdown',
+  trEasyFormatEpub: '淺顯解釋 EPUB',
+  trEasyBilingual: '原文後附解釋：在每段原文之後放上它的淺顯解釋（不勾選則只含解釋）',
+  trEasyFileWord: '淺顯解釋',
+  trEasyPickTitle: '儲存淺顯解釋 {format}',
+  trConfirmEasyLanguage: '解釋語言：{language}',
+  trEasyConfirmDone: '共 {total} 個文字區塊，其中 {done} 個已解釋，不會再次傳送',
+  trEasyConfirmNothing:
+    '所選頁面的文字區塊都已解釋。不傳送任何內容，直接用已保存的淺顯解釋寫入檔案。',
+  trEasyProviderChange:
+    '已保存的淺顯解釋是用 {stored} 產生的。改用 {next} 繼續，同一份解釋裡會混有兩個 AI 的文字。',
+  trEasyStart: '開始解釋',
+  trEasyRestart: '從頭重新解釋…',
+  trEasyRestartConfirm:
+    '要刪除已保存的{language}淺顯解釋（{count} 個文字區塊）並重新解釋所有文字區塊嗎？刪除的解釋無法復原。',
+  trEasyRestartYes: '重新解釋',
+  trEasyRunning: '正在產生{language}淺顯解釋… {done}/{total} 個文字區塊',
+  trEasyDone: '{language}淺顯解釋已完成（{count} 個文字區塊）。',
+  trResumeEasy: '未完成的淺顯解釋（{language}）{percent}% — 要繼續嗎？',
 } satisfies Record<keyof typeof zh, string>

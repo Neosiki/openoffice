@@ -9,6 +9,7 @@ import {
   validateSlideTemplate,
   type TemplateProblem,
 } from '../src/slides/template-check'
+import { loadTemplateSamples } from '../src/slides/template-samples/index'
 import {
   listSlideTemplates,
   SLIDE_TEMPLATE_SOURCE_COMMIT,
@@ -61,8 +62,8 @@ const base = (): SlideTemplate => ({
 /** The fixture with both covers rewritten the same way. */
 const withCovers = (edit: (spec: PageSpec) => void): SlideTemplate => {
   const t = base()
-  edit(t.sampleCover.ko)
-  edit(t.sampleCover.en)
+  edit(t.sampleCover!.ko)
+  edit(t.sampleCover!.en)
   return t
 }
 
@@ -83,12 +84,13 @@ describe('validateSlideTemplate', () => {
 
   it('accepts every template of the catalog', async () => {
     for (const t of listSlideTemplates()) {
-      expect({ id: t.id, problems: await validateSlideTemplate(t) }).toEqual({
+      const samples = await loadTemplateSamples(t.id)
+      expect({ id: t.id, problems: await validateSlideTemplate(t, samples) }).toEqual({
         id: t.id,
         problems: [],
       })
     }
-  }, 60_000)
+  }, 300_000)
 
   it('says where each problem is and what to fix', async () => {
     const problems = await validateSlideTemplate(withStyle('Card background #123456.'))
@@ -334,11 +336,12 @@ describe('validateSlideTemplate: sample cover', () => {
     expect(dropped[0]!.message).toContain('shape without fill or stroke')
     const clamped = await validateSlideTemplate(
       withCovers((spec) => {
-        spec.elements[0]!.w = 1400
+        // a text box is clamped into the canvas (a text-free shape may bleed, decision 0199)
+        titleOf(spec).w = 1400
       }),
     )
     expect(codes(clamped)).toEqual(['cover_spec'])
-    expect(clamped[0]!.message).toContain('element 0')
+    expect(clamped[0]!.message).toContain('element 1')
     const unknownShape = await validateSlideTemplate(
       withCovers((spec) => {
         ;(spec.elements[0] as { shape: string }).shape = 'blob'
@@ -356,12 +359,12 @@ describe('validateSlideTemplate: sample cover', () => {
 
   it('rejects a Korean cover without Korean text and an English cover with Korean text', async () => {
     const t = base()
-    t.sampleCover.ko = cover('Quarterly results', 'One year in three numbers')
+    t.sampleCover!.ko = cover('Quarterly results', 'One year in three numbers')
     expect((await validateSlideTemplate(t)).map((p) => [p.code, p.where])).toEqual([
       ['cover_text', 'sampleCover.ko'],
     ])
     const u = base()
-    u.sampleCover.en = cover('분기 성과 보고', '세 가지 숫자로 보는 한 해')
+    u.sampleCover!.en = cover('분기 성과 보고', '세 가지 숫자로 보는 한 해')
     expect((await validateSlideTemplate(u)).map((p) => [p.code, p.where])).toEqual([
       ['cover_text', 'sampleCover.en'],
     ])
@@ -371,7 +374,7 @@ describe('validateSlideTemplate: sample cover', () => {
     'rejects a cover that shows the word "%s"',
     async (word) => {
       const t = base()
-      t.sampleCover.ko = cover('분기 성과 보고', `한 해의 기록 ${word}`)
+      t.sampleCover!.ko = cover('분기 성과 보고', `한 해의 기록 ${word}`)
       const problems = await validateSlideTemplate(t)
       expect(problems.map((p) => [p.code, p.where])).toEqual([['cover_text', 'sampleCover.ko']])
       expect(problems[0]!.message).toContain(word)
@@ -380,7 +383,7 @@ describe('validateSlideTemplate: sample cover', () => {
 
   it('rejects covers that are not the same composition', async () => {
     const t = base()
-    t.sampleCover.en.elements.splice(1, 0, {
+    t.sampleCover!.en.elements.splice(1, 0, {
       type: 'shape',
       shape: 'rect',
       x: 80,
@@ -466,5 +469,118 @@ describe('validateSlideTemplate: fields', () => {
       'style_banned_word',
       'style_color',
     ])
+  })
+})
+
+describe('validateSlideTemplate: effects and gallery roles', () => {
+  const gradient = {
+    kind: 'linear' as const,
+    angleDeg: 20,
+    stops: [
+      { offset: 0, color: '#FFFFFF' },
+      { offset: 1, color: '#00000080' },
+    ],
+  }
+
+  function gallery(withEffects = true): SlideTemplate {
+    const template = base()
+    return {
+      ...template,
+      styleSheet: template.styleSheet + ' Use a gradient ending at #00000080.',
+      ...(withEffects ? { effects: ['gradient-fill', 'alpha'] } : {}),
+      sampleBody: {
+        ko: { ...template.sampleCover!.ko, background: gradient },
+        en: { ...template.sampleCover!.en, background: gradient },
+      },
+      sampleAnalysis: {
+        kind: 'diagram',
+        samples: template.sampleCover!,
+      },
+    }
+  }
+
+  it('checks all sample roles and allows the palettes and effects named by the selected design', async () => {
+    expect(await validateSlideTemplate(gallery())).toEqual([])
+  })
+
+  it('reports undeclared, unused, and invalid effects as well as colors in non-cover samples', async () => {
+    const undeclared = await validateSlideTemplate(gallery(false))
+    expect(undeclared).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ code: 'style_banned_word' }),
+        expect.objectContaining({ code: 'sample_effect', where: 'sampleBody.ko' }),
+      ]),
+    )
+    const template = gallery()
+    const problems = await validateSlideTemplate({
+      ...template,
+      effects: ['gradient-fill', 'alpha', 'pattern', 'url'],
+      sampleAnalysis: {
+        kind: 'table',
+        samples: {
+          ...template.sampleAnalysis!.samples,
+          ko: {
+            ...template.sampleAnalysis!.samples.ko,
+            background: {
+              ...gradient,
+              stops: [{ offset: 0, color: '#ABCDEF' }, gradient.stops[1]!],
+            },
+          },
+        },
+      },
+    })
+    expect(problems).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          code: 'field',
+          where: 'effects',
+          message: expect.stringContaining('url'),
+        }),
+        expect.objectContaining({
+          code: 'sample_effect',
+          where: 'effects',
+          message: expect.stringContaining('pattern'),
+        }),
+        expect.objectContaining({
+          code: 'cover_color',
+          where: 'sampleAnalysis.samples.ko',
+          message: expect.stringContaining('#ABCDEF'),
+        }),
+      ]),
+    )
+  })
+})
+
+describe('validateSlideTemplate: visible effects', () => {
+  it.each([
+    {
+      glow: { color: '#00000080', radiusPx: 0 },
+      outerShadow: { color: '#00000000', blurPx: 8, distancePx: 7, angleDeg: 45 },
+    },
+    {
+      glow: { color: '#00000000', radiusPx: 8 },
+      outerShadow: { color: '#00000080', blurPx: 0, distancePx: 0, angleDeg: 45 },
+    },
+    {
+      glow: { color: '#00000080', radiusPx: 0.00001 },
+      outerShadow: { color: '#00000080', blurPx: 0.00001, distancePx: 0, angleDeg: 45 },
+    },
+  ])('does not count non-visible glow or shadow as represented effects', async (effects) => {
+    const template = withCovers((sample) => {
+      const element = sample.elements[0]!
+      if (element.type !== 'shape') throw new Error('fixture must start with a shape')
+      element.effects = effects
+    })
+    const problems = await validateSlideTemplate({
+      ...template,
+      effects: ['glow', 'outer-shadow', 'alpha'],
+    })
+    expect(problems).toEqual(
+      ['glow', 'outer-shadow', 'alpha'].map((effect) => ({
+        code: 'sample_effect',
+        where: 'effects',
+        message: `declared ${effect} is not shown in any sample`,
+      })),
+    )
   })
 })

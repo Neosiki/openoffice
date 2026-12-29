@@ -6,6 +6,8 @@ import {
   detectSubscriptionLogin,
   type SubscriptionDetection,
 } from '@genoffice/ai-provider/subscription'
+import { declaredProtection } from '../../../apps/pdf/src/main/pdf-crypt'
+import { lockedPdf } from '../../../apps/pdf/tests/helpers/protected-pdf'
 import { ResultStore, blockKeyString, documentHash } from '../../pdf-structure/src/store'
 import { defaultRegistry } from '../src/cli'
 import { createContext, disposeContext, runWithInline } from '../src/mcp/run'
@@ -361,6 +363,61 @@ describe('pdf translate', () => {
     expect(sheets.getPageCount()).toBe(source.getPageCount())
     const page = source.getPage(0).getSize()
     expect(sheets.getPage(0).getSize()).toEqual({ width: page.width * 2, height: page.height })
+  })
+
+  it.each([
+    { how: 'opened with the user password', user: 'reader-7Qx', typed: 'reader-7Qx' },
+    { how: 'opened with the owner password', user: 'reader-7Qx', typed: 'boss-9Zk' },
+    { how: 'restricted without an open password', user: '', typed: undefined },
+  ])('a protected PDF ($how) gives a PDF with the same protection', async ({ user, typed }) => {
+    const { dir, env } = dataFolder(SUBSCRIPTION)
+    const pdf = samplePdf(dir)
+    writeFileSync(pdf, await lockedPdf(readFileSync(pdf), 'aes-128', { user, owner: 'boss-9Zk' }))
+    const password = typed === undefined ? [] : ['--password', typed]
+    const r = await run(
+      ['pdf', 'translate', pdf, '--to', 'fr', '--format', 'pdf', ...password, '--yes', '--json'],
+      { env },
+    )
+    expect(r.json()).toMatchObject({ status: 'ok', detail: { translated_blocks: 3 } })
+    const out = join(dir, 'book.fr.pdf')
+    const protection = declaredProtection(readFileSync(out))
+    expect(protection).not.toBeNull()
+    expect(protection).toEqual(declaredProtection(readFileSync(pdf)))
+    expect(r.stdout + r.stderr).not.toContain('boss-9Zk')
+    expect(r.stdout + r.stderr).not.toContain('reader-7Qx')
+
+    const bare = await run(['pdf', 'read', out, '--json'], { env })
+    expect(bare.code === 0).toBe(user === '')
+    for (const pw of [user, 'boss-9Zk']) {
+      const read = await run(['pdf', 'read', out, '--password', pw, '--json'], { env })
+      // `encrypted` tells whether the file asks for a password
+      expect(read.json().detail).toMatchObject({ encrypted: user !== '' })
+      expect(read.json().detail.pages_read[0].text).toContain('[fr] Alpha')
+    }
+  })
+
+  it('a protection the copy cannot carry is refused before anything is sent; md still works', async () => {
+    const { dir, env } = dataFolder(SUBSCRIPTION)
+    const pdf = samplePdf(dir)
+    const locked = await lockedPdf(readFileSync(pdf), 'rc4-128', { user: 'u-7Qx', owner: 'o-9Zk' })
+    // one file ID entry: the file opens, but its key cannot be derived from a rewritten ID
+    const text = Buffer.from(locked).toString('latin1')
+    const id = /\/ID\s*\[\s*(<[0-9a-f]+>)\s*(<[0-9a-f]+>)\s*\]/i.exec(text)!
+    writeFileSync(
+      pdf,
+      Buffer.from(text.replace(id[0], `/ID [${id[1]}]`.padEnd(id[0].length)), 'latin1'),
+    )
+    const args = ['pdf', 'translate', pdf, '--to', 'fr', '--password', 'u-7Qx', '--json']
+    const r = await run([...args, '--yes'], { env })
+    expect(r.code).toBe(1)
+    expect(r.json()).toMatchObject({
+      error: 'unsupported',
+      detail: { supported_formats: ['md', 'epub'] },
+    })
+    expect(r.stdout + r.stderr).not.toContain('u-7Qx')
+    expect(existsSync(join(dir, 'book.fr.pdf'))).toBe(false)
+    expect(fakes.stream).not.toHaveBeenCalled()
+    expect((await run([...args, '--format', 'md'], { env })).code).toBe(0)
   })
 
   it('translates and writes <name>.<lang>.<ext> beside the source, then needs --force', async () => {

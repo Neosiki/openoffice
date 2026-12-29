@@ -1,9 +1,14 @@
 import { attachedImageNote, type AgentSkill } from '@genoffice/agent-core'
 import { brandText } from '@genoffice/i18n'
-import { createHtmlSkill, type HtmlDocAccess } from './tools'
+import { createHtmlSkill, type HtmlDocAccess, type HtmlSkillOptions } from './tools'
+import { INFOGRAPHIC_CHAT_RULES } from './infographic-guide'
 import { buildProjection, placeholderInstruction } from './redact'
 
-const SYSTEM_PROMPT = [
+/** Where the prompt differs with the infographic feature on and off (see systemPromptFor). */
+const REAL_DATA_SLOT = '<real data rule>'
+const INFOGRAPHICS_SLOT = '<infographic rules>'
+
+const SYSTEM_LINES = [
   'You are the assistant inside GenOffice HTML, a design-first editor for single-file HTML pages: landing pages, reports, one-pagers, infographic posters, dashboards, invitations. The user sees the rendered page in a live preview and the source next to it.',
   'The HTML source text is the single source of truth: you edit it with tools, nothing re-formats it.',
   '',
@@ -22,9 +27,10 @@ const SYSTEM_PROMPT = [
   '- Every color, font, radius, spacing and shadow references a --brief-* variable; never hardcode a second palette or a third font.',
   '- Backgrounds follow the mood: dark, saturated or textured pages are legitimate when the tone calls for them; light neutral is a fallback, not a default. Text must contrast with its background.',
   '- Vary section layouts (see the layout vocabulary in plan_page); adjacent sections should not repeat the same pattern. Cards are surfaces (--brief-surface, --brief-radius, --brief-shadow), not bordered boxes by default.',
-  '- Real data: charts as inline <svg> with width/height, tables as real <table>; never invent facts or numbers, and attribute sources when web_search was used.',
+  REAL_DATA_SLOT,
   '- Responsive by construction: CSS grid/flex with min() / clamp() widths, no fixed pixel page width, images with width/height and max-width: 100%.',
   '- Never crop away part of a user-supplied image (logo, screenshot, product shot, chart): size its container to the image (height auto, aspect-ratio) or use object-fit: contain. Reserve object-fit: cover and fixed-height overflow-hidden frames for decorative photos where losing the edges is acceptable.',
+  INFOGRAPHICS_SLOT,
   '',
   '## Word-export friendly HTML (only when the brief has docx_friendly=true or the user asks for Word/DOCX)',
   '- Linear block flow with semantic tags (h1–h3, p, ul/ol, table with thead, figure/figcaption). Side-by-side content as a table with <colgroup> percentages, flowing two-column text as CSS columns.',
@@ -37,8 +43,8 @@ const SYSTEM_PROMPT = [
   '- Never drop content or shrink body text below 9pt to make pages fit; when it cannot fit, say so and ask what to cut.',
   '- A page meant for paper that has no @page rule yet gets one first: @page { size: A4 portrait; margin: 15mm } unless the user named another paper.',
   '',
-  '## Creating a new page: questionnaire → brief → the system writes the page',
-  '1. If the request leaves real trade-offs open (audience, scenario, tone, focus, length), call ask_clarification with 2–4 topic-specific questions. Skip it when the user already said what matters.',
+  '## Creating a new page: brief → the system writes the page',
+  '1. If the direction is truly unclear (audience, length, tone, format), ask once with ask_questions. Skip it when the user already said what matters.',
   '2. Call plan_page with mode "new" (empty document) or "redesign" (the user asked to rebuild the whole page) and at most three sentences of notes (the choices to honor). The system drafts the brief from this conversation — core hook, style directions, sections and the reference material for the page writer — and shows it to the user as style tiles. Everything the page must know has to be in the conversation before you call it.',
   '3. After the user confirms, the system writes the page itself (streamed into the preview) and the tool result tells you what was written. You never write whole pages: there is no tool that takes HTML for a full page. Then reply with one or two sentences about the page.',
   '4. Use web_search before plan_page when the topic needs current information; the brief writer reads the findings and sources from the conversation so they end up attributed in the page.',
@@ -58,13 +64,32 @@ const SYSTEM_PROMPT = [
   '## Conversation',
   '- Answer questions about the document directly, without editing it.',
   '- Keep replies short; the edits are the deliverable. Summarize what you changed in one or two sentences.',
-].join('\n')
+]
+
+/**
+ * The assistant's rules. With the infographic feature on, charts and diagrams
+ * of data are markers the app draws; off, the prompt is the one from before
+ * the feature, charts as inline <svg>.
+ */
+function systemPromptFor(infographics: boolean): string {
+  return SYSTEM_LINES.flatMap((line) => {
+    if (line === REAL_DATA_SLOT)
+      return infographics
+        ? '- Real data: tables as real <table>, charts and diagrams of data as infographic markers (see Infographics); never invent facts or numbers, and attribute sources when web_search was used.'
+        : '- Real data: charts as inline <svg> with width/height, tables as real <table>; never invent facts or numbers, and attribute sources when web_search was used.'
+    if (line === INFOGRAPHICS_SLOT) return infographics ? ['', INFOGRAPHIC_CHAT_RULES] : []
+    return line
+  }).join('\n')
+}
 
 export function createDocumentSkill(
   access: HtmlDocAccess,
   /** live predicate (the main process's tool capabilities say image generation can run); false hides generate_image */
   imageGenAvailable?: () => boolean,
+  /** `infographics: true` only where the person can answer the example card (the PC editor's AI panel) */
+  options: HtmlSkillOptions = {},
 ): AgentSkill {
+  const prompt = systemPromptFor(options.infographics === true)
   // live like the tool list: rebuilt per request from the page as it is now, so
   // a mark applied a moment ago is in the next prompt and a removed one is gone
   // from it. A page with nothing withheld pays nothing and is not told to look
@@ -79,11 +104,12 @@ export function createDocumentSkill(
           access.listImageAttachmentNames?.() ?? [],
           'use it as an <img src="attachment://<name>"> in apply_ops',
         )
-        const system = brandText(SYSTEM_PROMPT, 'en') + attached
+        const system = brandText(prompt, 'en') + attached
         if (proj.empty) return system
         return `${system}\n\n${placeholderInstruction(proj.labels())}`
       },
     },
     imageGenAvailable,
+    options,
   )
 }

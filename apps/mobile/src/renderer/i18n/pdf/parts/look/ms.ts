@@ -1,0 +1,27 @@
+import type { zh } from './zh'
+
+export const ms = {
+  pdfLookGroupFind: 'Pergi ke',
+  pdfLookGroupRead: 'Membaca',
+  pdfLookGroupDocument: 'Dokumen',
+  pdfLookTitle: 'Cara paparan',
+  pdfLookView: 'Paparan',
+  pdfLookPages: 'Halaman asal',
+  pdfLookText: 'Teks sahaja',
+  pdfLookSpread: 'Susun atur halaman',
+  pdfLookOne: 'Satu halaman',
+  pdfLookTwo: 'Dua halaman',
+  pdfLookCover: 'Kulit berasingan',
+  pdfLookFlow: 'Arah tatal',
+  pdfLookDown: 'Berterusan ke bawah',
+  pdfLookAcross: 'Ke sisi satu demi satu',
+  pdfLookPagesOf: 'Halaman {first}–{last} daripada {count}',
+  pdfLookPaper: 'Warna kertas',
+  pdfLookWhite: 'Putih',
+  pdfLookCream: 'Krim',
+  pdfLookDark: 'Gelap',
+  pdfLookSample: 'Aa',
+  pdfLookSide: 'Sebelah-menyebelah',
+  pdfLookSidePane: 'Rujukan',
+  pdfLookSwap: 'Tukar halaman',
+} as const satisfies Record<keyof typeof zh, string>

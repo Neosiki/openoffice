@@ -1,0 +1,17 @@
+export const en = {
+  title: 'Values the documents repeat',
+  titleCount: 'Values the documents repeat: {count}',
+  lead: 'Take them into the shared content, and the app finds the places to align when you change one. They were found on this PC.',
+  reading: 'Looking through the documents…',
+  none: 'There is no other value that several documents repeat.',
+  take: 'Take in {name}',
+  name: 'Name for {value}',
+  used: '{documents, plural, one {# document} other {# documents}}, {places, plural, one {# place} other {# places}}',
+  link: 'Same as {label} in {file}. Link them, and the app tells you when that cell changes.',
+  dismiss: "Don't show again",
+  dismissed: '{name} will not be shown again.',
+  more: 'Show {count} more',
+  textHint: 'You can add text, such as a place, yourself.',
+  cancel: 'Cancel',
+  add: 'Add {count, plural, one {# value} other {# values}}',
+}

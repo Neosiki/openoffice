@@ -20,6 +20,7 @@ function input(overrides: Partial<ReorderGateInput> = {}): ReorderGateInput {
     isAddedSheet: false,
     cellCounts: { gridCells: 60_000, storedCells: 60_000, valueCells: 60_000 },
     rangeCells: 60_000,
+    asOneChange: false,
     rangeHasStreamedFormulas: () => false,
     ...overrides,
   }

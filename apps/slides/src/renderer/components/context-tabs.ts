@@ -3,7 +3,14 @@ import type { RenderNode } from '@genoffice/pptx-render'
 /** 'mixed' = multi-select spanning pictures/groups: only selection-wide commands (outline) apply */
 export type ContextElementType =
   'table' | 'chart' | 'picture' | 'shape' | 'textShape' | 'mixed' | null
-export type ContextTab = 'tableDesign' | 'chartDesign' | 'pictureFormat' | 'shapeFormat'
+export type ContextTab =
+  | 'tableDesign'
+  | 'tableLayout'
+  | 'chartDesign'
+  | 'pictureFormat'
+  | 'playback'
+  | 'smartArtDesign'
+  | 'shapeFormat'
 /** Canvas request to activate a contextual tab (seq distinguishes repeated requests for the same tab) */
 export interface ContextTabRequest {
   tab: ContextTab
@@ -19,6 +26,10 @@ function nodeHasVisibleText(node: RenderNode): boolean {
   return node.type === 'group' && node.children.some(nodeHasVisibleText)
 }
 
+/** A real diagram, drawn as a group: one object, formatted through its own parts */
+export const isDiagramNode = (node: RenderNode | undefined | null): boolean =>
+  node?.type === 'group' && !!node.smartArt
+
 export function contextElementTypeForNode(node: RenderNode): ContextElementType {
   if (node.type === 'table' || node.type === 'chart' || node.type === 'picture') return node.type
   if (node.type === 'shape') return nodeHasVisibleText(node) ? 'textShape' : 'shape'
@@ -26,27 +37,40 @@ export function contextElementTypeForNode(node: RenderNode): ContextElementType 
   return null
 }
 
-export function contextTabForElement(type: ContextElementType): ContextTab | null {
-  if (type === 'table') return 'tableDesign'
-  if (type === 'chart') return 'chartDesign'
+const NO_TABS: ContextTab[] = []
+const TABS: Record<NonNullable<ContextElementType>, ContextTab[]> = {
+  table: ['tableDesign', 'tableLayout'],
+  chart: ['chartDesign'],
+  picture: ['pictureFormat'],
   // Mixed selections use picture-format: its outline command spans the whole
   // selection while picture-only tools (crop/transparency) stay disabled
-  if (type === 'picture' || type === 'mixed') return 'pictureFormat'
-  if (type === 'shape' || type === 'textShape') return 'shapeFormat'
-  return null
+  mixed: ['pictureFormat'],
+  shape: ['shapeFormat'],
+  textShape: ['shapeFormat'],
 }
 
+/** a video or a sound is a picture that also plays */
+const MEDIA_TABS: ContextTab[] = ['pictureFormat', 'playback']
+/** a real diagram has SmartArt Design before its format tab, as PowerPoint does */
+const DIAGRAM_TABS: ContextTab[] = ['smartArtDesign', 'shapeFormat']
+
 /**
- * Tab the ribbon jumps to on selection. PowerPoint only reveals Shape Format for
- * shapes and text boxes (Home stays active so text formatting is one click
- * away); pictures/tables/charts still switch to their dedicated tools.
+ * The tabs that come beside the others for what is selected. They are only shown: the tab that is up
+ * stays, as in PowerPoint, until one of them is asked for.
  */
-export function autoContextTabForElement(type: ContextElementType): ContextTab | null {
-  const tab = contextTabForElement(type)
-  return tab === 'shapeFormat' ? null : tab
-}
+export const contextTabsFor = (
+  type: ContextElementType | undefined,
+  special?: 'media' | 'diagram' | null,
+): ContextTab[] =>
+  special === 'media'
+    ? MEDIA_TABS
+    : special === 'diagram'
+      ? DIAGRAM_TABS
+      : type
+        ? TABS[type]
+        : NO_TABS
 
 /** Tab a double-click on a non-text object jumps to (PowerPoint opens the object's tools) */
 export function contextualTabFor(node: RenderNode): ContextTab | null {
-  return contextTabForElement(contextElementTypeForNode(node))
+  return contextTabsFor(contextElementTypeForNode(node))[0] ?? null
 }

@@ -1,0 +1,20 @@
+export const zh = {
+  pdfOcrOffer: '有些页面是扫描件',
+  pdfOcrStart: '识别文字',
+  pdfOcrPreparing: '正在查找需要识别的页面…',
+  pdfOcrReading: '正在识别文字…（第 {page}/{total} 页）',
+  pdfOcrStop: '停止',
+  pdfOcrStopped: '已识别 {total} 页中的 {done} 页后停止',
+  pdfOcrResume: '继续识别',
+  pdfOcrRetry: '重试',
+  pdfOcrProtected:
+    '受密码保护的文档不会识别扫描页上的文字。用 PDF 工具中的“{tool}”解锁后的副本可以识别。',
+  pdfOcrClose: '关闭提示',
+  pdfOcrMenu: '识别扫描页上的文字',
+  pdfOcrDone: '文字已全部识别，现在可以查找和复制。',
+  pdfOcrDoneFailed: '文字已识别，但有些页面无法识别：{pages}',
+  pdfOcrNoText: '扫描页上没有找到文字。',
+  pdfOcrAllText: '没有需要识别的页面了。',
+  pdfOcrNotSaved: '文档已保存，但识别出的文字未能写入文件。',
+  pdfOcrGettingModel: '正在准备文字识别模型（仅首次需要）…',
+} as const

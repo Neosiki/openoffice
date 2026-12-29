@@ -3,24 +3,34 @@
  * channel, wired to whatever the caller injects. Nothing here imports Electron,
  * so an app passes its `ipcMain` and the tests pass a stand-in.
  */
+import { join } from 'node:path'
+
 import { PRODUCT_NAME } from '@genoffice/i18n'
 import {
   createChatGptConnection,
   setChatGptConnection,
   type ChatGptConnection,
+  type ChatGptSignInResult,
 } from '../chatgpt/connection'
 import { createChatGptConnectionFileStore } from '../chatgpt/credentials'
+import { CHATGPT_SIGN_IN_LOG_FILE, appendChatGptSignInFailure } from '../chatgpt/sign-in-log'
 import type { FreeConnectPage } from '../free-connect'
 import { codexImageGenerationAvailable } from '../image-backend'
 import { isSubscriptionProvider } from '../provider-selection'
 import { isSubscriptionCli } from '../providers'
-import type { AiSettings, AiSubscriptionProviderId, AiSubscriptionSigningIn } from '../types'
+import type {
+  AiSettings,
+  AiSubscriptionCliId,
+  AiSubscriptionProviderId,
+  AiSubscriptionSigningIn,
+} from '../types'
 import {
   SUBSCRIPTION_INSTALL_URLS,
   SUBSCRIPTION_IPC_CHANNELS,
   type SubscriptionLaunchResult,
   type SubscriptionLoginMode,
   type SubscriptionMeteredResult,
+  type SubscriptionOffResult,
   type SubscriptionStatusMap,
 } from './contract'
 import {
@@ -94,8 +104,10 @@ function failure(error: unknown, provider: AiSubscriptionProviderId): Subscripti
  * Register the request channels of `SUBSCRIPTION_IPC_CHANNELS` on `ipcMain`
  * and forward status changes to the `changed` channel. Payloads come from a
  * renderer and are checked here: an unknown provider is answered with
- * `invalid`, never passed on. A login or logout the app ran withdraws that
- * provider's metered acceptance. Returns a function that undoes the registration.
+ * `invalid`, never passed on, and so is a login, logout, install, update or
+ * "use anyway" for a CLI turned off in this app (none of them starts it). A
+ * login or logout the app ran withdraws that provider's metered acceptance.
+ * Returns a function that undoes the registration.
  */
 export function registerSubscriptionIpc(
   ipcMain: SubscriptionIpcMain,
@@ -113,6 +125,13 @@ export function registerSubscriptionIpc(
         return failure(error, provider)
       }
     }
+  /** a launch that starts the program: none for a CLI turned off in this app */
+  const launchOn =
+    (start: (provider: AiSubscriptionProviderId) => Promise<SubscriptionLaunchResult>) =>
+    (event: unknown, payload: unknown): Promise<SubscriptionLaunchResult> =>
+      launch(async (provider) =>
+        (await service.isOff(provider)) ? { ok: false, reason: 'invalid' } : start(provider),
+      )(event, payload)
 
   const handlers: Record<string, (event: unknown, payload?: unknown) => unknown> = {
     [SUBSCRIPTION_IPC_CHANNELS.statuses]: () => {
@@ -135,23 +154,35 @@ export function registerSubscriptionIpc(
     // a function per call, so a launcher replaced on `deps` later is the one that runs
     [SUBSCRIPTION_IPC_CHANNELS.login]: (event, payload) => {
       const mode = loginModeOf(payload)
-      return launch((provider) => deps.launchLogin(provider, mode))(event, payload)
+      return launchOn((provider) => deps.launchLogin(provider, mode))(event, payload)
     },
     // the provider is looked at again before the answer goes back, so the window that asked
     // already shows the outcome; a logout that failed may have signed the CLI out all the same.
     // A check of its own time: one already under way may have asked before the logout ended.
     [SUBSCRIPTION_IPC_CHANNELS.logout]: (event, payload) =>
-      launch(async (provider) => {
+      launchOn(async (provider) => {
+        let result: SubscriptionLaunchResult = { ok: false, reason: 'failed' }
         try {
-          return await deps.launchLogout(provider)
+          result = await deps.launchLogout(provider)
         } finally {
-          await service.check([provider], { fresh: true }).catch(() => undefined)
+          const statuses = await service.check([provider], { fresh: true }).catch(() => undefined)
+          // Copilot goes on with the GitHub CLI's login once its own is gone.
+          // Antigravity CLI may report RPC success without clearing the OS keyring
+          // while another CLI session is active; report failure honestly if still signed in.
+          if (
+            (provider === 'antigravity' || provider === 'copilot') &&
+            result.ok &&
+            (statuses?.[provider]?.state === 'ready' || statuses?.[provider]?.state === 'metered')
+          ) {
+            result = { ok: false, reason: 'failed' }
+          }
         }
+        return result
       })(event, payload),
     [SUBSCRIPTION_IPC_CHANNELS.install]: (event, payload) =>
-      launch((provider) => deps.launchInstall(provider))(event, payload),
+      launchOn((provider) => deps.launchInstall(provider))(event, payload),
     [SUBSCRIPTION_IPC_CHANNELS.update]: (event, payload) =>
-      launch((provider) => deps.launchUpdate(provider))(event, payload),
+      launchOn((provider) => deps.launchUpdate(provider))(event, payload),
     [SUBSCRIPTION_IPC_CHANNELS.cancelLogin]: (event, payload) =>
       launch((provider) => deps.cancelLogin(provider))(event, payload),
     [SUBSCRIPTION_IPC_CHANNELS.metered]: async (
@@ -164,7 +195,23 @@ export function registerSubscriptionIpc(
       if (!provider || typeof accepted !== 'boolean') {
         return { ok: false, statuses: service.getStatuses() }
       }
+      if (await service.isOff(provider)) {
+        return { ok: false, statuses: service.getStatuses() }
+      }
       return service.setMeteredAccepted(provider, accepted)
+    },
+    // decision 0114: the screen offers it on the Settings cards alone (the shell preload)
+    [SUBSCRIPTION_IPC_CHANNELS.off]: async (_event, payload): Promise<SubscriptionOffResult> => {
+      const provider = providerOf(payload)
+      const off = (payload as { off?: unknown } | null | undefined)?.off
+      if (!isSubscriptionCli(provider) || typeof off !== 'boolean') {
+        return { ok: false, statuses: service.getStatuses() }
+      }
+      const result = await service.setOff(provider, off)
+      if (!result.ok || !off) return result
+      // a sign-in the app started for it ends with it: nothing is left running for a program off
+      await deps.cancelLogin(provider).catch(() => undefined)
+      return { ok: true, statuses: service.getStatuses() }
     },
     // true only in a process that loaded the Codex image backend (it registers itself on import)
     [SUBSCRIPTION_IPC_CHANNELS.codexImage]: () => codexImageGenerationAvailable(),
@@ -188,11 +235,19 @@ export function registerSubscriptionIpc(
 
 export interface SubscriptionIpcSetup {
   /** the AI settings as stored right now */
-  getSettings(): Pick<AiSettings, 'providers' | 'meteredAccepted'>
+  getSettings(): Pick<AiSettings, 'providers' | 'meteredAccepted' | 'subscriptionOff'>
   /** persist `AiSettings.meteredAccepted[provider]` */
   setMeteredAccepted(provider: AiSubscriptionProviderId, accepted: boolean): void | Promise<void>
+  /**
+   * persist `AiSettings.subscriptionOff[provider]` (decision 0114); without it
+   * a CLI cannot be turned off or on from this process
+   */
+  setSubscriptionOff?:
+    ((provider: AiSubscriptionCliId, off: boolean) => void | Promise<void>) | undefined
   /** the app's userData directory: the metered acceptance record is kept here */
   dataDir: string
+  /** the app's version, recorded with a failed ChatGPT sign-in so a report names its build */
+  appVersion?: string | undefined
   broadcast?: ((channel: string, payload: SubscriptionStatusMap) => void) | undefined
   /** stand-in for tests; `detectSubscriptionLogin` when absent */
   detect?: SubscriptionDetector | undefined
@@ -247,7 +302,9 @@ export const HIDDEN_LOGIN_TIMEOUT_MS = 10 * 60_000
 
 interface PendingLogin {
   mode: AiSubscriptionSigningIn
+  /** ends the login; asked before the program was found, it ends the login once it starts */
   stop: () => void
+  stopped?: boolean | undefined
   timer?: ReturnType<typeof setTimeout> | undefined
 }
 
@@ -269,6 +326,7 @@ export function createSubscriptionIpcDeps(setup: SubscriptionIpcSetup): Subscrip
   const service = createSubscriptionStatusService({
     getSettings: setup.getSettings,
     setMeteredAccepted: setup.setMeteredAccepted,
+    setSubscriptionOff: setup.setSubscriptionOff,
     acceptanceStore: createMeteredAcceptanceFileStore(setup.dataDir),
     detect: setup.detect,
     listModels: setup.listModels ?? listSubscriptionModels,
@@ -279,6 +337,7 @@ export function createSubscriptionIpcDeps(setup: SubscriptionIpcSetup): Subscrip
   })
   const logins = new Map<AiSubscriptionProviderId, PendingLogin>()
   const platform = setup.platform ?? process.platform
+  const signInLogFile = join(setup.dataDir, CHATGPT_SIGN_IN_LOG_FILE)
 
   /** The app's own browser sign-in; a press while one runs leaves it running */
   const launchChatGptLogin = async (): Promise<SubscriptionLaunchResult> => {
@@ -292,13 +351,28 @@ export function createSubscriptionIpcDeps(setup: SubscriptionIpcSetup): Subscrip
     service.setSigningIn('chatgpt', 'browser')
     void chatGpt
       .signIn({ openBrowser: signIn.openBrowser, pages: signIn.pages(), signal: attempt.signal })
-      .catch(() => ({ ok: false as const, reason: 'network' as const }))
+      .catch((): ChatGptSignInResult => ({ ok: false, reason: 'network' }))
       .then((result) => {
         if (logins.get('chatgpt') !== login) return
         logins.delete('chatgpt')
         service.setSigningIn('chatgpt', undefined)
-        // a sign-in nobody finished, or one that failed: the card says so and offers it again
-        if (!result.ok && result.reason !== 'cancelled') service.setLoginUnfinished('chatgpt', true)
+        // a sign-in nobody finished, or one that failed: the card says why and offers it again.
+        // It also goes to a file: the reason used to live only in memory, and the record it
+        // left behind could not tell the failing step once the app restarted.
+        if (!result.ok && result.reason !== 'cancelled') {
+          const failure = {
+            reason: result.reason,
+            ...(result.step ? { step: result.step } : {}),
+            ...(result.httpStatus !== undefined ? { httpStatus: result.httpStatus } : {}),
+            ...(result.oauthError ? { oauthError: result.oauthError } : {}),
+          }
+          service.setLoginUnfinished('chatgpt', true, failure)
+          appendChatGptSignInFailure(signInLogFile, {
+            failure,
+            appVersion: setup.appVersion,
+            platform,
+          })
+        }
         void service.check(['chatgpt'], { fresh: true }).catch(() => undefined)
       })
     return { ok: true }
@@ -320,7 +394,12 @@ export function createSubscriptionIpcDeps(setup: SubscriptionIpcSetup): Subscrip
     const mode: AiSubscriptionSigningIn =
       current || (requested === 'window' && platform === 'win32') ? 'window' : 'browser'
     current?.stop()
-    const login: PendingLogin = { mode, stop: () => undefined }
+    const login: PendingLogin = {
+      mode,
+      stop: () => {
+        login.stopped = true
+      },
+    }
     logins.set(provider, login)
     // a login is starting: whatever the last one left behind no longer applies
     service.setLoginUnfinished(provider, false)
@@ -347,6 +426,11 @@ export function createSubscriptionIpcDeps(setup: SubscriptionIpcSetup): Subscrip
       window: mode === 'browser' ? 'hidden' : 'visible',
       windowText: mode === 'window' ? windowTextOf(setup, provider) : undefined,
       onStarted: (stop) => {
+        // cancelled, turned off or replaced while the program was being looked for
+        if (login.stopped) {
+          stop()
+          return
+        }
         login.stop = stop
         // a sign-in nobody finishes does not wait unseen for ever
         if (mode === 'browser') {

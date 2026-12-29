@@ -1,0 +1,27 @@
+import type { zh } from './zh'
+
+export const vi = {
+  pdfLookGroupFind: 'Đi đến',
+  pdfLookGroupRead: 'Đọc',
+  pdfLookGroupDocument: 'Tài liệu',
+  pdfLookTitle: 'Cách xem',
+  pdfLookView: 'Xem',
+  pdfLookPages: 'Trang gốc',
+  pdfLookText: 'Chỉ văn bản',
+  pdfLookSpread: 'Bố trí trang',
+  pdfLookOne: 'Một trang',
+  pdfLookTwo: 'Hai trang',
+  pdfLookCover: 'Bìa riêng',
+  pdfLookFlow: 'Hướng lật trang',
+  pdfLookDown: 'Liên tục từ trên xuống',
+  pdfLookAcross: 'Sang ngang từng trang',
+  pdfLookPagesOf: 'Trang {first}–{last} trên {count}',
+  pdfLookPaper: 'Màu giấy',
+  pdfLookWhite: 'Trắng',
+  pdfLookCream: 'Kem',
+  pdfLookDark: 'Tối',
+  pdfLookSample: 'Aa',
+  pdfLookSide: 'Xem cạnh nhau',
+  pdfLookSidePane: 'Tham khảo',
+  pdfLookSwap: 'Đổi hai trang',
+} as const satisfies Record<keyof typeof zh, string>

@@ -9,6 +9,7 @@
 import type { Rect } from '../geometry'
 import { approxEq, bboxOfPoints, median, rectArea, rectUnion } from '../geometry'
 import type { PdfChar, RawPath, RawSubpath } from '../ir'
+import { clusterRects } from './cluster'
 import { rectOfSubpath } from './shapes'
 
 /** subpath bboxes within this distance (pt) cluster into one region */
@@ -96,38 +97,6 @@ function isArtSubpath(path: RawPath, sub: RawSubpath): boolean {
     if (!approxEq(a.x, b.x, AXIS_TOL) && !approxEq(a.y, b.y, AXIS_TOL)) return true
   }
   return false
-}
-
-const touches = (a: Rect, b: Rect, tol: number): boolean =>
-  a.x0 <= b.x1 + tol && b.x0 <= a.x1 + tol && a.y0 <= b.y1 + tol && b.y0 <= a.y1 + tol
-
-/** union-find clustering of rects by proximity */
-function clusterRects(boxes: readonly Rect[], tol: number): Rect[][] {
-  const parent = boxes.map((_, i) => i)
-  const find = (i: number): number => {
-    while (parent[i] !== i) {
-      parent[i] = parent[parent[i]!]!
-      i = parent[i]!
-    }
-    return i
-  }
-  for (let i = 0; i < boxes.length; i++) {
-    for (let j = i + 1; j < boxes.length; j++) {
-      if (touches(boxes[i]!, boxes[j]!, tol)) {
-        const ri = find(i)
-        const rj = find(j)
-        if (ri !== rj) parent[rj] = ri
-      }
-    }
-  }
-  const byRoot = new Map<number, Rect[]>()
-  for (let i = 0; i < boxes.length; i++) {
-    const root = find(i)
-    let list = byRoot.get(root)
-    if (!list) byRoot.set(root, (list = []))
-    list.push(boxes[i]!)
-  }
-  return [...byRoot.values()]
 }
 
 const centerInside = (r: Rect, region: Rect): boolean => {

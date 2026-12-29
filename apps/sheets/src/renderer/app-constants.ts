@@ -148,6 +148,9 @@ export function pixelsToCharacterWidth(pixels: number): number {
 // Sorting reorders the model in place; the journal snapshots the sorted
 // range afterwards, so the save writes exactly what the screen shows.
 export const REORDER_RANGE_MUTATION = 'sheet.mutation.reorder-range'
+// A change of a great many cells at once, and taking it back (wide-edits.ts).
+export const WIDE_EDIT_MUTATION = 'sheets.mutation.wide-edit'
+export const UNDO_WIDE_EDIT_MUTATION = 'sheets.mutation.undo-wide-edit'
 // Drag-moving a selection follows the same snapshot recipe: journal both the
 // vacated source and the landing target as plain cell edits.
 export const MOVE_RANGE_MUTATION = 'sheet.mutation.move-range'
@@ -157,6 +160,7 @@ export const MOVE_RANGE_COMMAND = 'sheet.command.move-range'
 export const RANGE_SHIFT_COMMAND_PATTERN =
   /^sheet\.command\.(insert|delete)-range-move-(left|right|up|down)$/
 export const CF_RULE_COMMAND_PATTERN = /^sheet\.command\.(add|set)-conditional-rule$/
+export const SORT_RANGE_COMMAND = 'sheet.command.sort-range'
 export const SORT_COMMAND_PATTERN =
   /^sheet\.command\.(sort-range|reorder-range|split-text-to-columns)$/
 // Filter changes mark the sheet dirty; the save snapshots the live filter

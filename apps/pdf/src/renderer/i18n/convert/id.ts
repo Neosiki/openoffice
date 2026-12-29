@@ -40,6 +40,7 @@ export const id = {
   cvOpenFolder: 'Buka folder',
   cvClose: 'Tutup',
   cvWarnPageAsImage: 'Halaman yang dimasukkan sebagai gambar karena teksnya tidak terbaca: {pages}',
+  cvWarnPageLost: 'Halaman yang tidak disertakan karena tidak ada di file PDF: {pages}',
   cvWarnScannedHint:
     'Halaman hasil pindaian dapat menjadi teks jika Anda membacanya dengan AI terlebih dahulu.',
   cvWarnAllPagesAsImages:
@@ -65,6 +66,9 @@ export const id = {
   cvErrFailed: 'Konversi gagal.',
   cvPageImageAlt: 'Halaman {page}',
   imgExportWholePages: 'Halaman utuh',
+  imgExportCurrentPage: 'Hanya halaman ini',
+  imgExportCurrentPageTip: 'Ekspor halaman yang sedang dilihat sebagai satu file PNG',
+  imgExportCurrentPageJpgTip: 'Ekspor halaman yang sedang dilihat sebagai satu file JPG',
   imgExportEmbedded: 'Hanya gambar di dalam halaman',
   imgExportEmbeddedTip:
     'Simpan gambar yang ada di dalam halaman sebagai file PNG dengan resolusi aslinya',

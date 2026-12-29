@@ -1,0 +1,27 @@
+import type { zh } from './zh'
+
+export const he = {
+  pdfLookGroupFind: 'מעבר אל',
+  pdfLookGroupRead: 'קריאה',
+  pdfLookGroupDocument: 'מסמך',
+  pdfLookTitle: 'אופן התצוגה',
+  pdfLookView: 'תצוגה',
+  pdfLookPages: 'דפים',
+  pdfLookText: 'טקסט בלבד',
+  pdfLookSpread: 'פריסת דפים',
+  pdfLookOne: 'דף אחד',
+  pdfLookTwo: 'שני דפים',
+  pdfLookCover: 'כריכה בנפרד',
+  pdfLookFlow: 'כיוון הדפדוף',
+  pdfLookDown: 'ברצף מלמעלה למטה',
+  pdfLookAcross: 'לצד, אחד אחד',
+  pdfLookPagesOf: 'דפים {first}–{last} מתוך {count}',
+  pdfLookPaper: 'צבע הנייר',
+  pdfLookWhite: 'לבן',
+  pdfLookCream: 'קרם',
+  pdfLookDark: 'כהה',
+  pdfLookSample: 'אב',
+  pdfLookSide: 'זה לצד זה',
+  pdfLookSidePane: 'חלון עזר',
+  pdfLookSwap: 'החלפת הדפים',
+} as const satisfies Record<keyof typeof zh, string>

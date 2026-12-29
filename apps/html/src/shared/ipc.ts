@@ -1,9 +1,12 @@
 import type { AiPanelPrefs } from '@genoffice/ui'
 import type { HeadlessExportTarget } from '@genoffice/electron-utils/headless-export'
+import type { PrintLayoutBridge } from '@genoffice/electron-utils/print-layout-bridge'
+import type { PageSize } from '@genoffice/print-layout/plan'
 import type { Lang } from '@genoffice/i18n'
 import type { AiSettings, AiStreamChunk, AiStreamRequest } from '@genoffice/ai-provider'
 import type { AiToolCapabilities } from '@genoffice/ai-search'
 import type { HtmlSubscriptionApi } from './subscription-api'
+import type { HtmlPrintPageRange } from './print-range'
 
 export const HTML_CHANNELS = {
   consumePending: 'html:consume-pending',
@@ -44,6 +47,8 @@ export const HTML_CHANNELS = {
   printRequest: 'html:print-request',
   printHtml: 'html:print-html',
   printPreview: 'html:print-preview',
+  /** invoke(PrintJobPagesRequest) → PrintJobPagesResult: the print job's page sizes */
+  printJobPages: 'html:print-job-pages',
   aiGenerateImage: 'html:ai-generate-image',
   filesPick: 'html:files-pick',
   filesAdd: 'html:files-add',
@@ -130,6 +135,11 @@ export type SaveHtmlResult =
   | {
       ok: true
       path: string
+      /**
+       * Save As › an export format: `path` is a PDF, Word or ODT copy of the page,
+       * not its save. The page keeps its path, unsaved edits and assets.
+       */
+      exported?: 'pdf' | 'docx' | 'odt'
       /** Save As may relocate local images into the new document's assets directory. */
       imageRewrites?: Array<{ from: string; to: string }>
     }
@@ -145,6 +155,7 @@ export const AI_CHANNELS = {
   stream: 'ai:stream',
   streamChunk: 'ai:stream-chunk',
   streamCancel: 'ai:stream-cancel',
+  toolCancel: 'ai:tool-cancel',
   webSearch: 'ai:web-search',
   readUrl: 'ai:read-url',
   imageSearch: 'ai:image-search',
@@ -237,6 +248,32 @@ export interface PrintHtmlRequest {
 /** A cancelled job is the user closing the system dialog: an outcome, not a failure,
  * so it must stay silent. Mirrors the `canceled` variant ExportResult already uses. */
 export type PrintResult = { ok: true } | { ok: true; canceled: true } | { ok: false; error: string }
+
+/**
+ * The editor's part of an advanced print request (decision 0141): the document
+ * as the print hands it over, and the typed page range when there is one.
+ */
+export interface HtmlPrintJob {
+  /** the document text, serialized as the print serializes it */
+  html: string
+  /** file name (no extension) the save dialog of the arranged PDF suggests */
+  suggestedName?: string
+  /** absent = every page */
+  ranges?: HtmlPrintPageRange[]
+}
+
+/** The document whose print job pages the print dialog counts. */
+export interface PrintJobPagesRequest {
+  html: string
+  /** preview-only copy with a hidden named destination at the cursor, never printed */
+  cursorHtml?: string
+  /** named destination id to locate inside the paginated PDF */
+  cursorMarkerId?: string
+}
+
+/** Every page of the print job PDF, in points; the dialog picks a range's pages out of these. */
+export type PrintJobPagesResult =
+  { ok: true; pages: PageSize[]; initialPage?: number } | { ok: false; error: string }
 
 export interface ImageData {
   base64: string
@@ -348,6 +385,10 @@ export interface HtmlApi {
   printHtml(request: PrintHtmlRequest): Promise<PrintResult>
   /** the PDF the export would write, in memory: the page thumbnails of the paper view are drawn from it; null when it cannot be rendered */
   renderPrintPreview(request: PrintHtmlRequest): Promise<Uint8Array | null>
+  /** the print job PDF's page sizes (made the way the print loads the document), once per print dialog */
+  printJobPages(request: PrintJobPagesRequest): Promise<PrintJobPagesResult>
+  /** advanced print layout (`html:print-layout-*`): preview, print and save the arranged job */
+  printLayout: PrintLayoutBridge<HtmlPrintJob>
   getLanguage(): Promise<Lang>
   onLanguageChanged(handler: (lang: Lang) => void): () => void
   getTheme(): Promise<UiTheme>
@@ -356,6 +397,8 @@ export interface HtmlApi {
   onAutoSaveDefaultChanged(handler: (value: AutoSaveDefault) => void): () => void
   /** AI panel text size + chat-input spellcheck (Settings → General in the shell) */
   getAiPanelPrefs(): Promise<AiPanelPrefs>
+  /** zoom (percent) a newly opened document starts at — Settings → General in the shell */
+  getDocDefaultZoom?(): Promise<number>
   setAiPanelPrefs(patch: Partial<AiPanelPrefs>): Promise<AiPanelPrefs>
   onAiPanelPrefsChanged(handler: (prefs: AiPanelPrefs) => void): () => void
   /** press on the shell chrome (tab strip is a sibling WebContentsView whose
@@ -373,9 +416,11 @@ export interface HtmlApi {
   aiStreamCancel(requestId: string): Promise<void>
   onAiStream(handler: (chunk: AiStreamChunk) => void): () => void
   /** Main-process web search (Serper/DuckDuckGo via the shared ai:web-search handler) */
-  webSearch(query: string, maxResults?: number): Promise<WebSearchResult>
+  webSearch(query: string, maxResults?: number, callId?: string): Promise<WebSearchResult>
   /** Read one web page as text (the shared ai:read-url handler), paged by character offset */
-  readUrl(url: string, offset?: number): Promise<ReadUrlResult>
+  readUrl(url: string, offset?: number, callId?: string): Promise<ReadUrlResult>
+  /** Cancel a single in-flight read_url / web_search call without aborting the AI stream */
+  cancelToolCall?(callId: string): Promise<void>
   /** Main-process image search (shared ai:image-search handler) */
   imageSearch(query: string, maxResults?: number): Promise<ImageSearchResult>
   /** Download an image URL in the main process (CORS-free, scheme/target validated) */
@@ -383,9 +428,11 @@ export interface HtmlApi {
   /** which search/media tools can run right now — gates generate_image (rejects while no handler answers) */
   aiToolCapabilities(): Promise<AiToolCapabilities | null>
   /** AI image generation (html-owned channel; the main process picks the backend) */
-  aiGenerateImage(op: { prompt: string; aspectRatio?: string }): Promise<{
+  aiGenerateImage(op: { prompt: string; aspectRatio?: string; model?: string }): Promise<{
     url?: string
     error?: string
+    /** the shared tool's remark for the model (e.g. Codex picked the image model) */
+    note?: string
   }>
 }
 

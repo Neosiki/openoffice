@@ -50,6 +50,7 @@ Karta strony głównej, najbardziej z lewej, nie można zamknąć; aby wrócić 
 
 - Przeciągnięta karta trafia do okienka, w którym ją upuszczono; drugie okienko zachowuje dokument, który był przed chwilą oglądany.
 - Gdy otwarty jest tylko jeden dokument, do obu okienek trafia kopia tego samego dokumentu — można patrzeć na początek i koniec razem. Nowy, jeszcze niezapisany dokument też można podzielić.
+- **Dokumenty Hangul, Word i Markdown** dzielą okno we własnym edytorze zamiast otwierać kopię. Oba panele pokazują ten sam dokument, więc wycięcie w jednym panelu i wklejenie w drugim od razu zmienia oba panele. W slajdach oba panele korzystają z tej samej prezentacji, więc zmiana w jednym od razu widać w drugim.
 - Przeciągnij **przegrodę** między okienkami, aby zmienić proporcje; dwuklik daje podział na pół, a dociśnięcie do końca zamyka to okienko. Dokument pozostaje otwarty jako karta.
 
 ## Jedno okno AI podążające za fokusem
@@ -60,7 +61,7 @@ Karta strony głównej, najbardziej z lewej, nie można zamknąć; aby wrócić 
 - Po zwykłym zamknięciu **ponowne uruchomienie aplikacji bez pliku** przywraca ostatnią parę podzielonych dokumentów dokładnie tak, jak były; uruchomienie z plikiem otwiera tylko ten plik. Po nagłym wyłączeniu poprzednie karty wracają tak, jak opisano niżej.
 - Karty Strona główna, Pomoc i Prezentacja (podgląd) nie mogą trafić do okienka; gdy któraś jest otwarta, oba okienka chowają się na chwilę i wracają po powrocie na kartę dokumentu.
 
-Trzy lub więcej okienek, dzielenie wewnątrz odłączonego okna i synchronizacja kopii na żywo zostają na później.
+Trzy lub więcej paneli, dzielenie wewnątrz odłączonego okna i synchronizacja na żywo kopii innych dokumentów zostały odłożone na później.
 
 ## Gdy aplikacja lub komputer nagle się wyłączy
 
@@ -77,3 +78,11 @@ Dopóki dokument ma niezapisane zmiany, GenOffice mniej więcej co 30 sekund zac
 Kopia jest usuwana, gdy zapiszesz dokument, zamkniesz go przyciskiem **Nie zapisuj** lub wybierzesz **Odrzuć**, a także po 30 dniach bez zmian. Po zwykłym zamknięciu GenOffice uruchamia się jak dawniej i nie przywraca kart.
 
 **To nie jest Autozapis.** Autozapis zapisuje zmiany w samym pliku i działa dopiero po pierwszym zapisaniu. Kopia odzyskiwania nigdy nie dotyka pliku; przechowuje tylko to, czego jeszcze nie zapisano, dopóki tego nie zapiszesz lub nie odrzucisz.
+
+## Automatyczne przewijanie środkowym przyciskiem
+
+W edytorach dokumentów naciśnij i puść raz środkowy przycisk myszy (kółko): w miejscu kliknięcia pojawi się okrągły znacznik, a widok zacznie się przewijać. Im dalej odsuniesz wskaźnik od znacznika, tym szybciej przewija się w tę stronę. Zatrzymuje je dowolny przycisk, dowolny klawisz lub kółko.
+
+- Gdy przytrzymasz środkowy przycisk podczas ruchu, widok przewija się tylko, dopóki go trzymasz. W plikach PDF chwyta stronę i ją przesuwa, jak dotąd.
+- Nad linkami i polami tekstowymi środkowy przycisk działa jak zwykle. W systemie Linux nadal wkleja tam, gdzie piszesz.
+- Mapy myśli, diagramy i tablice nie mają automatycznego przewijania.

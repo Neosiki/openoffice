@@ -27,12 +27,13 @@ export function buildLazyChangePlan(
   batch: WorkbookCommandBatch,
   readCell: CellReader,
   sheetNameById: (sheetId: string) => string,
+  maxRangeCells?: number,
 ): ChangePlan {
   const cellChanges: ChangePlan['cellChanges'][number][] = []
   const sheetRenames: ChangePlan['sheetRenames'][number][] = []
   const structuralChanges: ChangePlan['structuralChanges'][number][] = []
   const formatChanges: ChangePlan['formatChanges'][number][] = []
-  for (const operation of expandToPrimitiveOps(batch.operations, readCell)) {
+  for (const operation of expandToPrimitiveOps(batch.operations, readCell, maxRangeCells)) {
     if (operation.op === 'fill_range') {
       // Range-level bulk op: no per-cell before-state (like layout ops);
       // the apply executor performs one setValues over the target.

@@ -21,11 +21,25 @@
 import { createHash } from 'node:crypto'
 import { mkdir, readFile, unlink, writeFile } from 'node:fs/promises'
 import { basename, dirname, join } from 'node:path'
+import { PDFDocument } from 'pdf-lib'
 import type { OcrEngine, PdfiumModule } from '../../../../../packages/pdf2docx/src'
+import {
+  convertPdfToDocx,
+  convertPdfToPptx,
+  convertPdfToXlsx,
+} from '../../../../../packages/pdf2docx/src'
 import { withPdfDocument } from '../../../../../packages/pdf2docx/src/extract/pdfium'
 import { renderPageByIndexPng } from '../../../../../packages/pdf2docx/src/extract'
-import { findBlankPages } from '../../../../pdf/src/main/blank-pages'
-import { decryptPdfBytes, encryptPdfBytes } from '../../../../pdf/src/main/qpdf'
+import { HwpEngine, docxToHwp } from '@genoffice/docx2hwp'
+import { MissingPageError } from '@genoffice/pdf-ops'
+import { findBlankPages, type BlankPagesPdfium } from '../../../../pdf/src/main/blank-pages'
+import { stripDocumentMetadata } from '../../../../pdf/src/main/compress'
+import { ocrPdfBytes } from '../../../../pdf/src/main/ocr-pdf'
+import { pacePdfLib } from '../../../../pdf/src/main/pdf-lib-pace'
+import { renderPageThumbs, renderPdfPagesAtDpi } from '../../../../pdf/src/main/page-thumbs'
+import { erasePii, findPii } from '../../../../pdf/src/main/pii-mask'
+import { decryptPdfBytes, encryptPdfBytes, optimizePdfBytes } from '../../../../pdf/src/main/qpdf'
+import { extractPagesBytes } from '../../../../pdf/src/main/save-pdf'
 import {
   RepairFailedError,
   pdfiumOpens,
@@ -39,12 +53,15 @@ import {
   buildBilingualTree,
   buildTranslatedTree,
   ASSETS_DIR,
+  copyKeepingSeats,
+  type ChosenPages,
   deriveBilingualTree,
   deriveTranslatedTree,
   extractDocumentTree,
   extractEmbeddedImages,
   mergeAssetManifest,
   PageRangeError,
+  pageWarnings,
   parseAssetManifest,
   translationReport,
   treeToMarkdown,
@@ -67,17 +84,25 @@ import * as plugins from './plugins'
 import { NotAvailableError } from './plugins'
 import type { StructuredTextFormatter, TranslatedPdfWriter } from './plugins'
 import type {
+  ConvertDocJobValue,
   EpubJobValue,
   FingerprintsJobValue,
   ImagesJobValue,
   JobSource,
   MarkdownJobValue,
+  OcrPdfJobValue,
+  OptimizeJobValue,
+  RenderPagesJobValue,
+  RenderThumbsJobValue,
   StructuredTextJobValue,
   StructureJob,
   TranslationInput,
   TreeJobValue,
   WriteBackJobValue,
 } from './protocol'
+
+// its own process: the PDF editor's main-process call does not reach here
+pacePdfLib()
 
 export interface JobDeps {
   pdfium: () => Promise<PdfiumModule>
@@ -105,6 +130,8 @@ export interface JobDeps {
   writebackFontLocator?: WritebackFontLocator
   /** qpdf's wasm on disk; absent or null = adding and removing a password is not available */
   qpdfWasmPath?: string | null
+  /** rhwp wasm on disk; absent or null = PDF -> HWPX conversion is not available */
+  rhwpWasmPath?: string | null
 }
 
 /** the stored translation of a document hash into a language, or null */
@@ -231,6 +258,31 @@ function pagesOf(m: PdfiumModule, bytes: Uint8Array, source: JobSource): number[
     throw new PageRangeError(count, bad.length > 0 ? `page ${bad.join(', ')}` : 'empty range')
   }
   return [...new Set(source.pages)]
+}
+
+/**
+ * The chosen 0-based pages of `bytes`, which `unlocked` holds without its
+ * password (the same bytes when it has none).
+ */
+async function copyOfPages(
+  m: PdfiumModule,
+  source: JobSource,
+  bytes: Uint8Array,
+  unlocked: Uint8Array,
+  indices: readonly number[],
+): Promise<ChosenPages> {
+  const count = (pdf: Uint8Array, password?: string) =>
+    withPdfDocument(m, pdf, (doc) => m._FPDF_GetPageCount(doc), password)
+  // qpdf leaves the seats of lost pages out of the copy it unlocks
+  if (unlocked !== bytes && count(unlocked) !== count(bytes, source.password)) {
+    return copyKeepingSeats(m, bytes, indices, source.password)
+  }
+  try {
+    return { bytes: await extractPagesBytes(unlocked, [...indices]), lostPages: [] }
+  } catch (err) {
+    if (!(err instanceof MissingPageError)) throw err
+    return copyKeepingSeats(m, unlocked, indices)
+  }
 }
 
 /** write `data` only when nothing is at `path`; false when something is */
@@ -433,6 +485,7 @@ export async function runStructureJob(
       return {
         docHash,
         outPath: job.outPath,
+        warnings: pageWarnings(tree),
         ...(translated.report ? { translation: translated.report } : {}),
       } satisfies EpubJobValue
     }
@@ -449,7 +502,14 @@ export async function runStructureJob(
     }
     case 'encrypt': {
       if (!deps.qpdfWasmPath) throw new NotAvailableError('qpdf is not available')
-      const locked = await encryptPdfBytes(deps.qpdfWasmPath, bytes, {
+      let plain = bytes
+      if (job.source.password !== undefined) {
+        const m = (await deps.pdfium()) as unknown as RepairPdfium
+        plain = await decryptPdfBytes(deps.qpdfWasmPath, bytes, job.source.password, (b, p) =>
+          pdfiumOpens(m, b, p),
+        )
+      }
+      const locked = await encryptPdfBytes(deps.qpdfWasmPath, plain, {
         userPassword: job.userPassword,
         ...(job.ownerPassword !== undefined ? { ownerPassword: job.ownerPassword } : {}),
       })
@@ -475,6 +535,173 @@ export async function runStructureJob(
         return { bytes: salvaged.bytes }
       }
     }
+    case 'optimize': {
+      if (!deps.qpdfWasmPath) throw new NotAvailableError('qpdf is not available')
+      const stripMeta = async (pdfBytes: Uint8Array): Promise<Uint8Array> => {
+        const doc = await PDFDocument.load(pdfBytes, { updateMetadata: false })
+        stripDocumentMetadata(doc)
+        return doc.save({ useObjectStreams: false })
+      }
+      let working = bytes
+      if (job.stripMetadata && !job.source.password) {
+        working = await stripMeta(working)
+      }
+      let optimized = await optimizePdfBytes(deps.qpdfWasmPath, working, {
+        linearize: job.linearize,
+        ...(job.source.password !== undefined ? { password: job.source.password } : {}),
+      })
+      if (job.stripMetadata && job.source.password) {
+        optimized = await stripMeta(optimized)
+        optimized = await optimizePdfBytes(deps.qpdfWasmPath, optimized, {
+          linearize: job.linearize,
+        })
+      }
+      return { bytes: optimized } satisfies OptimizeJobValue
+    }
+    case 'ocrPdf': {
+      const ocr = deps.ocr()
+      if (!ocr) throw new NotAvailableError('OCR engine is not available')
+      const m = (await deps.pdfium()) as unknown as BlankPagesPdfium
+      const result = await ocrPdfBytes(
+        bytes,
+        ocr,
+        {
+          reocrExisting: job.reocrExisting,
+          ...(job.source.pages ? { pages: job.source.pages } : {}),
+          ...(job.source.password !== undefined ? { password: job.source.password } : {}),
+          onProgress,
+        },
+        m,
+      )
+      return result satisfies OcrPdfJobValue
+    }
+    case 'renderThumbs': {
+      const m = await deps.pdfium()
+      return withPdfDocument(
+        m,
+        bytes,
+        (doc) =>
+          renderPageThumbs(
+            m as unknown as BlankPagesPdfium,
+            doc,
+            {
+              startPage: job.startPage,
+              endPage: job.endPage,
+              longSide: job.longSide,
+            },
+            onProgress,
+          ),
+        job.source.password,
+      ) satisfies RenderThumbsJobValue
+    }
+    case 'renderPages': {
+      const m = await deps.pdfium()
+      return withPdfDocument(
+        m,
+        bytes,
+        (doc) =>
+          renderPdfPagesAtDpi(
+            m as unknown as BlankPagesPdfium,
+            doc,
+            {
+              pages: job.pages,
+              dpi: job.dpi,
+            },
+            onProgress,
+          ),
+        job.source.password,
+      ) satisfies RenderPagesJobValue
+    }
+    case 'convertDoc': {
+      const m = await deps.pdfium()
+      let working = bytes
+      let effectivePassword = job.source.password
+      let lostPages: number[] = []
+      /** the number a page of `working` has in the source document */
+      let sourcePage = (page: number): number => page
+      if (job.source.pages && job.source.pages.length > 0) {
+        const checkedPages = pagesOf(m, bytes, job.source)
+        sourcePage = (page) => checkedPages[page - 1] ?? page
+        if (effectivePassword !== undefined) {
+          if (!deps.qpdfWasmPath) throw new NotAvailableError('qpdf is not available')
+          working = await decryptPdfBytes(deps.qpdfWasmPath, working, effectivePassword, (b, p) =>
+            pdfiumOpens(m as unknown as RepairPdfium, b, p),
+          )
+        }
+        const indices = checkedPages.map((p) => p - 1)
+        const chosen = await copyOfPages(m, job.source, bytes, working, indices)
+        working = chosen.bytes
+        lostPages = chosen.lostPages
+        effectivePassword = undefined
+      }
+      const told = (r: Omit<ConvertDocJobValue, 'outPath'>) => ({
+        pages: r.pages,
+        warnings: r.warnings.map((w) =>
+          w.replace(/^page (\d+):/, (_, page: string) => `page ${sourcePage(Number(page))}:`),
+        ),
+        pageResults: r.pageResults.map((p) => ({ ...p, page: sourcePage(p.page) })),
+        scannedDocument: r.scannedDocument,
+      })
+      const ocr = deps.ocr()
+      if (job.format === 'docx') {
+        const res = await convertPdfToDocx(working, {
+          pdfium: m,
+          ...(ocr ? { ocr } : {}),
+          ...(effectivePassword !== undefined ? { password: effectivePassword } : {}),
+          lostPages,
+          onProgress,
+        })
+        await atomicWriteFile(job.outPath, res.docx)
+        return {
+          outPath: job.outPath,
+          ...told(res),
+        } satisfies ConvertDocJobValue
+      }
+      if (job.format === 'xlsx') {
+        const res = await convertPdfToXlsx(working, {
+          pdfium: m,
+          ...(effectivePassword !== undefined ? { password: effectivePassword } : {}),
+          lostPages,
+          onProgress,
+        })
+        await atomicWriteFile(job.outPath, res.xlsx)
+        return {
+          outPath: job.outPath,
+          ...told(res),
+        } satisfies ConvertDocJobValue
+      }
+      if (job.format === 'pptx') {
+        const res = await convertPdfToPptx(working, {
+          pdfium: m,
+          ...(effectivePassword !== undefined ? { password: effectivePassword } : {}),
+          lostPages,
+          onProgress,
+        })
+        await atomicWriteFile(job.outPath, res.pptx)
+        return {
+          outPath: job.outPath,
+          ...told(res),
+        } satisfies ConvertDocJobValue
+      }
+      if (!deps.rhwpWasmPath) throw new NotAvailableError('HWP engine is not available')
+      const docxRes = await convertPdfToDocx(working, {
+        pdfium: m,
+        ...(ocr ? { ocr } : {}),
+        ...(effectivePassword !== undefined ? { password: effectivePassword } : {}),
+        lostPages,
+        onProgress,
+      })
+      const rhwpBytes = await readFile(deps.rhwpWasmPath)
+      const engine = await HwpEngine.start(
+        new Uint8Array(rhwpBytes.buffer, rhwpBytes.byteOffset, rhwpBytes.byteLength),
+      )
+      const hwp = await docxToHwp(docxRes.docx, 'hwpx', engine)
+      await atomicWriteFile(job.outPath, hwp.bytes)
+      return {
+        outPath: job.outPath,
+        ...told(docxRes),
+      } satisfies ConvertDocJobValue
+    }
     case 'blankPages': {
       const m = await deps.pdfium()
       return withPdfDocument(
@@ -483,6 +710,18 @@ export async function runStructureJob(
         (doc) => findBlankPages(m, doc, onProgress),
         job.source.password,
       )
+    }
+    case 'piiFind': {
+      // `findPii` opens PDFium itself, so no `withPdfDocument` here; a refusal
+      // (form, encrypted, unreadable) is the value's answer, not a job error.
+      return findPii(bytes, '', job.options, (event) => onProgress(event.done, event.total))
+    }
+    case 'piiErase': {
+      // Same as above: a refusal (moved, blocked, residual, region-cap) is the answer.
+      // Only the first pass counts pages; the later ones would restart the count.
+      return erasePii(bytes, job.picked, job.options, (event) => {
+        if (event.stage === 'check') onProgress(event.done, event.total)
+      })
     }
     case 'fingerprints': {
       const m = await deps.pdfium()

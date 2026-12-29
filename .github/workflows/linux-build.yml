@@ -22,6 +22,10 @@ on:
       - .github/workflows/linux-build.yml
       - apps/shell/electron-builder.cjs
       - apps/shell/build/**
+      - apps/shell/voice-packaging.cjs
+      - tools/prepare-voice.mjs
+      - tools/check-voice-packaged.mjs
+      - vendor/speech-kit/**
 
 concurrency:
   group: linux-build-${{ github.ref }}
@@ -32,10 +36,20 @@ permissions:
 
 jobs:
   build:
-    # 22.04 matches the e2e runner and keeps glibc requirements broad across
-    # desktop distributions
+    # 22.04 matches the e2e runner. Its glibc (2.35) is newer than older
+    # desktops have, so programs built here are pinned to LINUX_GLIBC_FLOOR
+    # below rather than to the runner's glibc.
     runs-on: ubuntu-22.04
     timeout-minutes: 60
+    env:
+      # Oldest glibc the packages must start on: Debian 10 / RHEL 8 (2.28),
+      # which also covers Ubuntu 20.04 (2.31). Electron itself needs 2.25.
+      LINUX_GLIBC_FLOOR: '2.28'
+      # The libstdc++ of those same systems (GCC 8). Nothing packaged links
+      # libstdc++ today (Electron bundles libc++, the sidecar is Rust); these
+      # bound any native program that adds it.
+      LINUX_GLIBCXX_FLOOR: '3.4.25'
+      LINUX_CXXABI_FLOOR: '1.3.11'
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -52,10 +66,33 @@ jobs:
         with:
           toolchain: stable
 
-      - name: Cache cargo (xlsx-sidecar)
+      - name: Cache cargo (native sidecars)
         uses: Swatinem/rust-cache@c19371144df3bb44fab255c43d04cbc2ab54d1c4 # v2.9.1
         with:
-          workspaces: apps/sheets/native/xlsx-engine
+          workspaces: |
+            apps/sheets/native/xlsx-engine
+            packages/file-parse/native/parse-sidecar
+            packages/voice-recorder/native
+
+      # Voice notes are on trial until apps/voice/release.json says otherwise;
+      # until then nothing of them is built for a package
+      - name: Are voice notes released?
+        id: voice
+        run: echo "released=$(node -p "require('./apps/voice/release.json').released")" >> "$GITHUB_OUTPUT"
+
+      # cargo-zigbuild links with zig against the glibc version named in the
+      # target, not the runner's. Pinned by version and wheel hash.
+      - name: Install cargo-zigbuild
+        run: |
+          set -euo pipefail
+          python3 -m venv "$RUNNER_TEMP/zigbuild"
+          cat > "$RUNNER_TEMP/zigbuild-requirements.txt" <<'EOF'
+          cargo-zigbuild==0.24.1 --hash=sha256:238a1ab54a95053a4eadc34775c81f795a8ad75f80bfed63f3f445f518102375
+          ziglang==0.17.0.post0 --hash=sha256:c9528d6a2cdf56a701bb8cafbc9967f59d88ecc8bb42b87ec2f9693418f69ce3
+          EOF
+          "$RUNNER_TEMP/zigbuild/bin/pip" install --quiet --require-hashes --only-binary=:all: \
+            -r "$RUNNER_TEMP/zigbuild-requirements.txt"
+          echo "$RUNNER_TEMP/zigbuild/bin" >> "$GITHUB_PATH"
 
       - name: Cache electron binaries
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -83,6 +120,44 @@ jobs:
           GENOFFICE_GOOGLE_CLIENT_ID: ${{ secrets.GENOFFICE_GOOGLE_CLIENT_ID }}
           GENOFFICE_GOOGLE_CLIENT_SECRET: ${{ secrets.GENOFFICE_GOOGLE_CLIENT_SECRET }}
 
+      # The host build above links the sidecar against the runner's glibc
+      # (0.12.11 needed GLIBC_2.34), so it did not start on Ubuntu 20.04 and
+      # every spreadsheet failed to open there. Relink it for the floor and put
+      # it where the Linux config reads it; the engine's code is unchanged.
+      - name: Rebuild the xlsx sidecar for the glibc floor
+        working-directory: apps/sheets
+        run: |
+          set -euo pipefail
+          cargo zigbuild --release --target "x86_64-unknown-linux-gnu.$LINUX_GLIBC_FLOOR" \
+            --manifest-path native/xlsx-engine/Cargo.toml --config native/xlsx-engine/.cargo/config.toml
+          # install replaces the file instead of writing through it: cargo's
+          # target/release/xlsx-sidecar is a hard link to its deps/ copy
+          install -m 755 native/xlsx-engine/target/x86_64-unknown-linux-gnu/release/xlsx-sidecar \
+            native/xlsx-engine/target/release/xlsx-sidecar
+
+      - name: Rebuild the parse sidecar for the glibc floor
+        working-directory: packages/file-parse
+        run: |
+          set -euo pipefail
+          CARGO_HOME_DIR="${CARGO_HOME:-$HOME/.cargo}"
+          RUSTUP_HOME_DIR="${RUSTUP_HOME:-$HOME/.rustup}"
+          REPO_ROOT="$(git rev-parse --show-toplevel)"
+          CRATE_DIR="$PWD/native/parse-sidecar"
+          RUSTFLAGS="--remap-path-prefix=$HOME=/home --remap-path-prefix=$REPO_ROOT=/repo --remap-path-prefix=$CARGO_HOME_DIR=/cargo --remap-path-prefix=$RUSTUP_HOME_DIR=/rustup --remap-path-prefix=$CRATE_DIR=/parse-sidecar" \
+            cargo zigbuild --release --target "x86_64-unknown-linux-gnu.$LINUX_GLIBC_FLOOR" \
+              --manifest-path native/parse-sidecar/Cargo.toml --config native/parse-sidecar/.cargo/config.toml
+          install -m 755 native/parse-sidecar/target/x86_64-unknown-linux-gnu/release/ieum-parse-sidecar \
+            native/parse-sidecar/target/release/ieum-parse-sidecar
+
+      # libopus is compiled in, so zig compiles it too; ALSA is only linked to
+      - name: Install the ALSA headers
+        if: steps.voice.outputs.released == 'true'
+        run: sudo apt-get install -y --no-install-recommends libasound2-dev pkg-config
+
+      # for the glibc floor, by LINUX_GLIBC_FLOOR
+      - name: Prepare voice notes
+        run: node tools/prepare-voice.mjs
+
       - name: Package
         run: npm run dist:linux -w @genoffice/shell -- --publish never
         env:
@@ -103,6 +178,9 @@ jobs:
             exit 1
           }
 
+      - name: Voice notes are in the package if and only if they are released
+        run: node tools/check-voice-packaged.mjs apps/shell/release/linux-unpacked/resources
+
       - name: Check the bundled programs and packages
         run: |
           set -euo pipefail
@@ -110,9 +188,13 @@ jobs:
           for bin in \
             "$dir/ieumoffice" \
             "$dir/resources/native/xlsx-sidecar" \
-            "$dir/resources/cli/ieumoffice"; do
+            "$dir/resources/native/ieum-parse-sidecar" \
+            "$dir/resources/cli/ieumoffice" \
+            "$dir/resources/ieumoffice-launch"; do
             test -x "$bin" || { echo "missing or not executable: $bin"; exit 1; }
           done
+          test -f "$dir/resources/wasm/hwp5_bg.wasm" || { echo "missing: hwp5_bg.wasm"; exit 1; }
+          test -f "$dir/resources/wasm/print_layout_bg.wasm" || { echo "missing: print_layout_bg.wasm"; exit 1; }
           compgen -G "apps/shell/release/IeumOffice-*.AppImage" >/dev/null
           compgen -G "apps/shell/release/ieumoffice_*_amd64.deb" >/dev/null
           compgen -G "apps/shell/release/ieumoffice-*.x86_64.rpm" >/dev/null
@@ -163,6 +245,125 @@ jobs:
             xvfb-run --auto-servernum -- "$exe" --headless-export "$work/$input" --to pdf --out "$work/$input.pdf" --json --no-sandbox
             test -s "$work/$input.pdf"
           done
+
+      # A desktop session starts programs with an open-file soft limit of 1024.
+      # Chromium forks its zygote before any app code runs, and every renderer
+      # keeps the zygote's limit, so an editor that opens one file per font runs
+      # out on a PC with thousands of fonts and then blocks forever (#488).
+      # Started through the packaged launcher (the deb/rpm desktop entry points
+      # at it), the zygote and renderers must get the hard limit instead. The
+      # binary started directly is printed for comparison only.
+      - name: Renderers start with the raised open-file limit
+        run: |
+          set -euo pipefail
+          dir="$PWD/apps/shell/release/linux-unpacked"
+          work="$RUNNER_TEMP/nofile"
+          mkdir -p "$work"
+          # soft limits of the zygote and renderer processes of an app started from $1
+          child_limits() {
+            local start="$1" name="$2" pids="" soft="" pid
+            ( ulimit -Sn 1024; exec xvfb-run --auto-servernum -- "$start" --no-sandbox --user-data-dir="$work/profile-$name" ) >"$work/$name.log" 2>&1 &
+            local job=$!
+            for _ in $(seq 1 60); do
+              pgrep -f -- "$dir/ieumoffice --type=renderer" >/dev/null && break
+              sleep 1
+            done
+            pids="$(pgrep -f -- "$dir/ieumoffice --type=(zygote|renderer)" || true)"
+            for pid in $pids; do
+              soft="$soft $(awk '/^Max open files/ {print $4}' "/proc/$pid/limits" 2>/dev/null || true)"
+            done
+            pkill -f -- "$dir/ieumoffice" || true
+            kill "$job" 2>/dev/null || true
+            wait "$job" 2>/dev/null || true
+            echo $soft
+          }
+          launched="$(child_limits "$dir/resources/ieumoffice-launch" launcher)"
+          echo "through the launcher: ${launched:-none found}"
+          if [ -z "$launched" ]; then
+            echo "::error::no zygote or renderer process was found"
+            cat "$work/launcher.log" || true
+            exit 1
+          fi
+          for soft in $launched; do
+            if [ "$soft" != "unlimited" ] && [ "$soft" -le 1024 ]; then
+              echo "::error::a zygote or renderer started with an open-file soft limit of $soft"
+              exit 1
+            fi
+          done
+          echo "started directly (for comparison): $(child_limits "$dir/ieumoffice" direct)"
+
+      # Every ELF file the packages carry (Electron, its libraries, the xlsx
+      # sidecar, and any native program added later) must load on the floor
+      # systems. Reads the highest GLIBC_, GLIBCXX_ and CXXABI_ symbol version
+      # each one asks for ("-" when it asks for none).
+      - name: No bundled program needs a glibc above the floor
+        env:
+          VOICE_RELEASED: ${{ steps.voice.outputs.released }}
+        run: |
+          set -euo pipefail
+          dir="apps/shell/release/linux-unpacked"
+          highest() {
+            objdump -T "$2" 2>/dev/null | grep -o "$1_[0-9][0-9.]*" | sed "s/^$1_//" | sort -uV | tail -n 1 || true
+          }
+          above() { [ -n "$2" ] && [ "$(printf '%s\n' "$1" "$2" | sort -V | tail -n 1)" != "$1" ]; }
+          failed=0
+          sidecar_seen=0
+          parse_sidecar_seen=0
+          voice_seen=0
+          while IFS= read -r -d '' file; do
+            [ "$(head -c 4 "$file" | od -An -tx1 | tr -d ' \n')" = "7f454c46" ] || continue
+            glibc="$(highest GLIBC "$file")"
+            glibcxx="$(highest GLIBCXX "$file")"
+            cxxabi="$(highest CXXABI "$file")"
+            [ -n "$glibc$glibcxx$cxxabi" ] || continue
+            name="${file#"$dir"/}"
+            echo "$name: GLIBC_${glibc:--} GLIBCXX_${glibcxx:--} CXXABI_${cxxabi:--}"
+            [ "$name" != "resources/native/xlsx-sidecar" ] || sidecar_seen=1
+            [ "$name" != "resources/native/ieum-parse-sidecar" ] || parse_sidecar_seen=1
+            case "$name" in resources/native/ieum-voice-*) voice_seen=$((voice_seen + 1)) ;; esac
+            for check in "GLIBC $LINUX_GLIBC_FLOOR $glibc" "GLIBCXX $LINUX_GLIBCXX_FLOOR $glibcxx" "CXXABI $LINUX_CXXABI_FLOOR $cxxabi"; do
+              read -r kind floor need <<<"$check"
+              if above "$floor" "${need:-}"; then
+                echo "::error::$name needs ${kind}_$need, above the $floor floor"
+                failed=1
+              fi
+            done
+          done < <(find "$dir" -type f -print0)
+          [ "$sidecar_seen" -eq 1 ] || { echo "::error::the xlsx sidecar was not among the checked programs"; exit 1; }
+          [ "$parse_sidecar_seen" -eq 1 ] || { echo "::error::the parse sidecar was not among the checked programs"; exit 1; }
+          voice_wanted=0
+          [ "$VOICE_RELEASED" != "true" ] || voice_wanted=2
+          [ "$voice_seen" -eq "$voice_wanted" ] || { echo "::error::$voice_seen voice programs are in the package, not $voice_wanted"; exit 1; }
+          [ "$failed" -eq 0 ]
+
+      # Ubuntu 20.04 (glibc 2.31) is the oldest desktop the floor is meant for.
+      # Install the deb there, start the sidecar on its own (a glibc mismatch
+      # fails right here), then export the CSV through it as above. The bare
+      # image lacks libgbm1 and libasound2, which a desktop already has (the
+      # deb's default electron-builder Depends does not list them).
+      - name: The packaged app opens a CSV on Ubuntu 20.04
+        run: |
+          set -euo pipefail
+          docker run --rm --shm-size=1g \
+            -v "$PWD/apps/shell/release:/pkg:ro" \
+            -v "$RUNNER_TEMP/smoke:/work:ro" \
+            ubuntu:20.04 bash -c '
+              set -euo pipefail
+              export DEBIAN_FRONTEND=noninteractive
+              apt-get update -qq
+              apt-get install -y -qq --no-install-recommends /pkg/ieumoffice_*_amd64.deb \
+                libgbm1 libasound2 xvfb xauth > /dev/null
+              ldd --version | sed -n 1p
+              /opt/IeumOffice/resources/native/xlsx-sidecar < /dev/null
+              /opt/IeumOffice/resources/native/ieum-parse-sidecar < /dev/null
+              # the post-install step pointed the desktop entry at the launcher (#488)
+              test -x /opt/IeumOffice/resources/ieumoffice-launch
+              grep -q "^Exec=/opt/IeumOffice/resources/ieumoffice-launch " /usr/share/applications/ieumoffice.desktop
+              if ldd /opt/IeumOffice/ieumoffice | grep "not found"; then exit 1; fi
+              mkdir -p /tmp/out
+              xvfb-run --auto-servernum -- /opt/IeumOffice/ieumoffice --headless-export /work/table.csv --to pdf --out /tmp/out/table.pdf --json --no-sandbox
+              test -s /tmp/out/table.pdf
+            '
 
       # Sandboxes that hand the command line to an agent often cap virtual
       # memory (ulimit -v) far below what a WebAssembly memory reserves. Document

@@ -14,6 +14,7 @@ import {
   cellsCommandId,
   cellsCommandParams,
   decideCellsAction,
+  selectedLines,
   type SelectionShape,
 } from '../src/renderer/insert-delete-cells'
 import { _shortcutInternals } from '../src/renderer/excel-shortcuts'
@@ -103,6 +104,31 @@ describe('cellsCommandParams', () => {
   it('lets the other commands read the selection themselves', () => {
     expect(cellsCommandParams('insert', 'shift-vertical', range)).toBeUndefined()
     expect(cellsCommandParams('delete', 'entire-row', range)).toBeUndefined()
+  })
+})
+
+describe('selectedLines', () => {
+  const rows = (startRow: number, endRow: number) => shape(startRow, 0, endRow, 3).range
+
+  it('lists the lines of every selected area, the last ones first', () => {
+    expect(selectedLines([rows(99, 8999)], 'row')).toEqual([{ start: 99, count: 8901 }])
+    expect(selectedLines([rows(2, 2), rows(8, 9), rows(4, 5)], 'row')).toEqual([
+      { start: 8, count: 2 },
+      { start: 4, count: 2 },
+      { start: 2, count: 1 },
+    ])
+    expect(selectedLines([shape(0, 1, 5, 3).range], 'column')).toEqual([{ start: 1, count: 3 }])
+  })
+
+  it('counts a line that two areas share once, and keeps neighbours apart', () => {
+    expect(selectedLines([rows(2, 6), rows(5, 8), rows(3, 3)], 'row')).toEqual([
+      { start: 2, count: 7 },
+    ])
+    // Excel puts a line before each of them.
+    expect(selectedLines([rows(2, 2), rows(3, 3)], 'row')).toEqual([
+      { start: 3, count: 1 },
+      { start: 2, count: 1 },
+    ])
   })
 })
 

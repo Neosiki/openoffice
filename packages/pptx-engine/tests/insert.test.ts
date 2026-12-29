@@ -211,6 +211,28 @@ describe('insert-time shape options (genpptx parity)', () => {
   })
 })
 
+describe('the cells of a new table', () => {
+  it('have the mark of a paragraph, in the language of the deck', async () => {
+    const marks = async (lang?: string) => {
+      const opened = await openPptx(await createBlankPptx(lang ? { lang } : {}))
+      const offset = { x: 0, y: 0, cx: 3000000, cy: 1000000 }
+      const r = addTable(opened, 0, { rows: 2, cols: 1, offset })!
+      const table = r.slide.elements.at(-1)!
+      expect(table).toMatchObject({
+        rows: [
+          [{ text: { paragraphs: [{ runs: [{ text: '', bold: true, boldImplicit: true }] }] } }],
+          [{ text: { paragraphs: [{ runs: [{ text: '', bold: false, boldImplicit: true }] }] } }],
+        ],
+      })
+      return table.anchor.originalXml.match(/<a:endParaRPr[^>]*>/g)
+    }
+    expect(await marks('ko-KR')).toEqual(
+      Array(2).fill('<a:endParaRPr lang="ko-KR" altLang="en-US"/>'),
+    )
+    expect(await marks()).toEqual(Array(2).fill('<a:endParaRPr/>'))
+  })
+})
+
 describe('addTable explicit grid options (genpptx parity)', () => {
   it('length-matched colWidthsEmu/rowHeightsEmu override the equal split', async () => {
     const opened = await openPptx(fx('01_standard_business.pptx'))

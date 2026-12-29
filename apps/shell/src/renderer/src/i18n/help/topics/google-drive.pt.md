@@ -8,6 +8,7 @@ Conecte o Google Drive para abrir no GenOffice os arquivos do Drive que você es
 2. Leia **Antes de usar arquivos do Drive com IA**, desative o treinamento de modelos nas contas de IA que você usa com arquivos do Drive e depois marque esse item.
    - Claude: em **Configurações ▸ Privacidade** do Claude, desative o treinamento de modelos.
    - ChatGPT e Codex: em **Configurações ▸ Controles de dados** do ChatGPT, desative **Melhorar o modelo para todos**.
+   - Antigravity: em **Settings ▸ Account** do aplicativo Antigravity, desative **Enable Telemetry**. No Antigravity CLI, digite `/config` e desative o mesmo item. Não use arquivos do Drive com modelos que só funcionam com ele ativado.
    - Provedores com chave de API não usam dados da API para treinamento por padrão.
    - Conexões de IA gratuitas (modelos gratuitos do OpenRouter, Gemini) nunca recebem arquivos do Drive.
 3. Clique em **Conectar o Google Drive**. A página de login do Google abre no navegador. Entre e permita o acesso.
@@ -40,6 +41,8 @@ O login fica guardado neste PC com a criptografia que o sistema operacional ofer
 - Enquanto a IA em uso for uma conexão gratuita, anexar do Drive e a leitura do Drive pela IA não funcionam.
 - A IA não pode alterar, excluir nem compartilhar arquivos do Drive.
 - Quando uma conversa contém algo lido do Drive, essa conversa deixa de usar a pesquisa na web, a pesquisa de imagens, a leitura de páginas por endereço da web e a inserção de imagens por endereço da web. Comece uma nova conversa para usá-las de novo.
+
+Você também pode ativar ou desativar a leitura do Google Drive apenas nesta conversa pelo botão **Serviços conectados**. Com os recursos de IA desativados, o Google Drive continua visível em **Configurações ▸ Integrações** para abrir e salvar arquivos, ocultando apenas a opção de IA.
 
 ## Desconectar
 

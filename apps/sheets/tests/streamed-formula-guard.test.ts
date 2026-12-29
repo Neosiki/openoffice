@@ -100,6 +100,7 @@ function stateWithPinned(pinnedCount: number): LazyWorkbookState {
   const pinned = new Map<string, { v: number }>()
   for (let index = 0; index < pinnedCount; index += 1) pinned.set(`${index}:0`, { v: index })
   return {
+    flags: { preloadComplete: false },
     closure: { status: 'unavailable', pinned: new Map([['d1', pinned]]) },
   } as unknown as LazyWorkbookState
 }
@@ -131,6 +132,7 @@ describe('carryCopyFormulasPlan', () => {
       sheets: [{ id: 'd1', name: 'Data', rowCount: 20_000, columnCount: 26, pivotRanges: [] }],
       visuals: [],
     },
+    flags: { preloadComplete: false },
     closure: { status: 'unavailable', pinned: new Map() },
   } as unknown as LazyWorkbookState
   const workbook = {
