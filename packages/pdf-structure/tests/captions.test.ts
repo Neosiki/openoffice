@@ -77,6 +77,24 @@ describe('caption binding', () => {
     expect(textOf(table.caption!.runs)).toBe('Table 1: Unit prices')
   })
 
+  it('recognizes labels in brackets and Roman numeral characters', () => {
+    for (const t of [
+      '<표 1> 연도별 매출',
+      '[그림 2-1] 실험 장치',
+      '〈표 3〉',
+      '【그림 4】 구성도',
+      '<표 Ⅱ-1> 응답자 특성',
+      '표 Ⅳ. 결과',
+      '[Table 2] Results',
+      '[그림 5: 흐름]',
+    ]) {
+      expect(isCaptionText(t), t).toBe(true)
+    }
+    for (const t of ['[표 1]은 매출을 보여 준다', '<표준 절차>', '[그림 2]와 같이', '[1] 표 1']) {
+      expect(isCaptionText(t), t).toBe(false)
+    }
+  })
+
   it('recognizes caption words across scripts', () => {
     for (const t of [
       '그림 3 실험 장치',

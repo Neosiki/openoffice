@@ -16,14 +16,16 @@ import {
 
 /** caption words; Latin ones need a separator before the number */
 const CAPTION_RE = new RegExp(
-  '^\\s*(?:' +
+  // the label may stand in brackets: <표 1>, [그림 2]
+  '^\\s*[<\\[〈《【［「『＜]?\\s*(?:' +
     [
       '(?:Figure|Fig\\.?|Table|Tab\\.|Chart|Plate|Exhibit|Illustration|Abbildung|Abb\\.|Tabelle|Tableau|Tabla|Figura|Tabela|Рисунок|Рис\\.|Таблица)\\s*',
       '(?:그림|표|도표|사진|圖|图|表|図|插图|附图)\\s*',
     ].join('|') +
     ')' +
-    // number: arabic (3, 2.1, 3-4), roman (IV), or CJK numerals
-    '(?:[0-9０-９]+(?:[.\\-–][0-9]+)*|[IVXLC]+\\b|[一二三四五六七八九十百]+)' +
+    // number: arabic (3, 2.1, 3-4), roman (IV, Ⅱ-1), or CJK numerals
+    '(?:[0-9０-９]+(?:[.\\-–][0-9]+)*|[IVXLC]+\\b|[Ⅰ-Ⅻ]+|[一二三四五六七八九十百]+)' +
+    '(?:\\s*[>\\]〉》】］」』＞])?' +
     '(?=$|[\\s.:：、。)）\\-–—])',
   'u',
 )
