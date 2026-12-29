@@ -44,4 +44,14 @@ describe('safeExternalUrl', () => {
     expect(safeExternalUrl('   ')).toBeNull()
     expect(safeExternalUrl('  file:///etc/passwd  ')).toBeNull()
   })
+
+  it('rejects URLs that still carry embedded control characters', () => {
+    // WHATWG parsing drops tab/LF/CR, so returning the original string would
+    // hand shell.openExternal bytes that were never part of the parsed URL.
+    expect(safeExternalUrl('https://example.com/a\nb')).toBeNull()
+    expect(safeExternalUrl('https://example.com/a\rb')).toBeNull()
+    expect(safeExternalUrl('https://example.com/a\tb')).toBeNull()
+    expect(safeExternalUrl('https://example.com/\u0000x')).toBeNull()
+    expect(safeExternalUrl('https://example.com/\u007Fx')).toBeNull()
+  })
 })
