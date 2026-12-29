@@ -101,3 +101,20 @@ describe('isDateOnlyFormat', () => {
     expect(isDateOnlyFormat('mm/yy')).toBe(false)
   })
 })
+
+describe('dates typed the Korean way', () => {
+  it.each([
+    ['2026년 1월 5일', '01/05/2026'],
+    ['2026년1월5일', '01/05/2026'],
+    ['26년 12월 25일', '12/25/2026'],
+    ['20260105', '01/05/2026'],
+    ['12252026', '12/25/2026'],
+  ])('writes %s as %s', (typed, written) => {
+    expect(normalizeDateInput(typed, 'mm/dd/yyyy')).toBe(written)
+  })
+
+  it('refuses a day that does not exist', () => {
+    expect(normalizeDateInput('2026년 2월 30일', 'mm/dd/yyyy')).toBeNull()
+    expect(normalizeDateInput('20260230', 'mm/dd/yyyy')).toBeNull()
+  })
+})

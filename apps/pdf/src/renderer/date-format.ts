@@ -126,6 +126,11 @@ function isRealDate({ year, month, day, hour, hour12, minute, second }: DatePart
   return true
 }
 
+function realDate(year: number, month = '', day = ''): DateParts | null {
+  const got = { year, month: Number(month), day: Number(day) }
+  return isRealDate(got) ? got : null
+}
+
 /** Whether `value` is a real calendar date written in the AFDate `format` (empty is allowed). */
 export function isValidDateInput(value: string, format: string): boolean {
   const text = value.trim()
@@ -162,6 +167,17 @@ export function readDateParts(
       : null
   if (exact) return complete(exact)
   if (!isDateOnlyFormat(format)) return null
+  const korean = /^(\d{4}|\d{2})\s*년\s*(\d{1,2})\s*월\s*(\d{1,2})\s*일$/.exec(text)
+  if (korean) {
+    const year = Number(korean[1])
+    return complete(
+      realDate(korean[1]!.length === 2 ? expandYear(year) : year, korean[2], korean[3]),
+    )
+  }
+  // eight digits that are a date from the year on; in the format's own order they are read below
+  const compact = /^((?:19|20)\d{2})(\d{2})(\d{2})$/.exec(text)
+  const fromYear = compact && realDate(Number(compact[1]), compact[2], compact[3])
+  if (fromYear) return complete(fromYear)
   let dateOrder = formatParts(format) as ('year' | 'month' | 'day')[]
   let tokens = text.split(/[\s/.,-]+/).filter(Boolean)
   if (tokens.length === 1 && /^\d{6}$|^\d{8}$/.test(tokens[0]!)) {
