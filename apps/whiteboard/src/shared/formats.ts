@@ -25,11 +25,15 @@ export function whiteboardBaseName(filePath: string): string {
 }
 
 export function safeFileNameBase(raw: string): string {
-  return raw
-    .replace(/[<>:"/\\|?*\p{Cc}]/gu, '_')
-    .replace(/[. ]+$/, '')
-    .trim()
-    .slice(0, 120)
+  return (
+    raw
+      .replace(/[<>:"/\\|?*\p{Cc}]/gu, '_')
+      .replace(/[. ]+$/, '')
+      .trim()
+      .slice(0, 120)
+      // not half of a character the cut went through, which no file name can hold
+      .replace(/[\ud800-\udbff]$/, '')
+  )
 }
 
 export function withWhiteboardExtension(filePath: string): string {
