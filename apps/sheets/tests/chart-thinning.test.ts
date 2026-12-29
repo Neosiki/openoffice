@@ -197,6 +197,11 @@ describe('many columns', () => {
 })
 
 describe('a trend line', () => {
+  it('retains a finite linear trend when reducing a large horizontal series', () => {
+    const [first] = drawn([series(Array<number>(1001).fill(9e307), { trendline: 'linear' })], line)
+    expect(first!.trendEnds).toEqual([9e307, 9e307])
+  })
+
   it('is that of all the values', () => {
     const values = column(ROWS, (at) => at * 0.5 + 3)
     expect(trendEnds(values)[0]).toBeCloseTo(3, 6)

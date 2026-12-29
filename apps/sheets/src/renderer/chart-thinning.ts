@@ -313,15 +313,26 @@ function groupsAlong(
 
 /** The least-squares line over (point, value), at both ends. */
 export function trendEnds(values: readonly number[]): readonly [number, number] {
+  const ends = fitTrend(values, 1)
+  if (Number.isFinite(ends[0]) && Number.isFinite(ends[1])) return ends
+  // Retry in scaled units if the sum or covariance overflowed.
+  let scale = 0
+  for (const value of values) scale = Math.max(scale, Math.abs(value))
+  if (!Number.isFinite(scale) || scale === 0) return ends
+  const [first, last] = fitTrend(values, scale)
+  return [first * scale, last * scale]
+}
+
+function fitTrend(values: readonly number[], scale: number): readonly [number, number] {
   const count = values.length
   const middle = (count - 1) / 2
   let sum = 0
-  for (const value of values) sum += value
+  for (const value of values) sum += value / scale
   const mean = count === 0 ? 0 : sum / count
   let rise = 0
   let run = 0
   for (let point = 0; point < count; point += 1) {
-    rise += (point - middle) * ((values[point] ?? 0) - mean)
+    rise += (point - middle) * ((values[point] ?? 0) / scale - mean)
     run += (point - middle) ** 2
   }
   const slope = run === 0 ? 0 : rise / run
