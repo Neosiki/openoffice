@@ -263,10 +263,13 @@ describe('Windows reserved device names', () => {
     expect(existsSync(target)).toBe(false)
   })
 
-  it('writeNewDocument allows a reserved-looking name on darwin/linux', async () => {
-    const macGuard = new ProjectWriteGuard('darwin')
-    const target = join(root, 'CON.docx')
-    await macGuard.writeNewDocument(root, target, Buffer.from('x'))
-    expect(existsSync(target)).toBe(true)
-  })
+  it.skipIf(process.platform === 'win32')(
+    'writeNewDocument allows a reserved-looking name on darwin/linux',
+    async () => {
+      const macGuard = new ProjectWriteGuard('darwin')
+      const target = join(root, 'CON.docx')
+      await macGuard.writeNewDocument(root, target, Buffer.from('x'))
+      expect(existsSync(target)).toBe(true)
+    },
+  )
 })
