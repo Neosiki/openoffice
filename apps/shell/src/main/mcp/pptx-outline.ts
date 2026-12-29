@@ -12,7 +12,7 @@ import type { Op } from '@genoffice/pptx-ops'
  * Outline convention (markdown):
  *   `# Title`   starts a new slide (the text after `#` is its title)
  *   `## Text`   a bold body line on the current slide
- *   `- Text`    a bullet (indent with two leading spaces per level)
+ *   `- Text`    a bullet (indent with two leading spaces or one tab per level)
  *   `1. Text`   a numbered bullet
  *   plain line  a body paragraph without a bullet
  * The JSON format is `{ slides: [{ title, bullets }] }` with the same pieces:
@@ -44,6 +44,10 @@ const BODY = { x: 914_400, y: 2_057_400, cx: 10_363_200, cy: 4_114_800 }
 const BULLET_STEP = 342_900
 
 export const MAX_OUTLINE_SLIDES = 100
+
+/** The bullet level an indentation stands for */
+const levelOf = (indent: string): number =>
+  Math.min(Math.floor(indent.replace(/\t/g, '  ').length / 2), 4)
 
 /** Parse an outline in the given format into slides; throws a guided error on malformed input. */
 export function parsePptxOutline(format: PptxSourceFormat, content: string): OutlineSlide[] {
@@ -124,14 +128,14 @@ function parseMarkdownOutline(raw: string): OutlineSlide[] {
     const bullet = /^(\s*)[-*]\s+(.*)$/.exec(line)
     if (bullet) {
       current ??= { paragraphs: [] }
-      const level = Math.min(Math.floor(bullet[1]!.length / 2), 4)
+      const level = levelOf(bullet[1]!)
       current.paragraphs.push({ text: bullet[2]!, bullet: 'char', ...(level ? { level } : {}) })
       continue
     }
     const numbered = /^(\s*)\d+[.)]\s+(.*)$/.exec(line)
     if (numbered) {
       current ??= { paragraphs: [] }
-      const level = Math.min(Math.floor(numbered[1]!.length / 2), 4)
+      const level = levelOf(numbered[1]!)
       current.paragraphs.push({ text: numbered[2]!, bullet: 'number', ...(level ? { level } : {}) })
       continue
     }

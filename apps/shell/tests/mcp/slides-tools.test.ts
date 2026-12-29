@@ -116,6 +116,11 @@ describe('pptx outline mapping', () => {
     ])
   })
 
+  it('reads a tab as one bullet level', () => {
+    const [slide] = parsePptxOutline('markdown', '# T\n- a\n\t- b\n\t\t1. c\n  - d')
+    expect(slide!.paragraphs.map((p) => p.level ?? 0)).toEqual([0, 1, 2, 1])
+  })
+
   it('keeps `paragraphs` as plain text while `bullets` renders bullets', () => {
     const slides = parsePptxOutline(
       'json',
