@@ -541,8 +541,9 @@ function decodeBibTeXValue(raw) {
     .replace(/\\\$/g, '$')
     .replace(/\\_/g, '_')
     .replace(/\\#/g, '#')
-    .replace(/\\~\{\}/g, '~')
+    .replace(/\\~\{\}/g, '\uE003')
     .replace(/~/g, ' ')
+    .replace(/\uE003/g, '~')
 
   // Convert en-dash and em-dash sequences; normalize numeric page ranges and dashes.
   text = text.replace(/---/g, '\u2014').replace(/--/g, '-')
@@ -981,13 +982,22 @@ export function parseBibTeX(input, options = {}) {
   return { ok: true, entries, warnings }
 }
 
+/** A formula a .bib file brought along: it holds a command, a subscript or a superscript */
+const BIBTEX_FORMULA_RE = /(\$(?!\s)[^$]*[\\^_][^$]*(?<!\s)\$)/
+
+function escapeBibTeXText(text) {
+  return text
+    .split(BIBTEX_FORMULA_RE)
+    .map((part, index) =>
+      index % 2 === 1 ? part : part.replace(/[&%#$_]/g, '\\$&').replace(/~/g, '\\~{}'),
+    )
+    .join('')
+}
+
 function escapeBibTeXValue(value, preserveUrlChars = false) {
   const cleaned = sanitizeImportedField(value)
-  let escaped = cleaned.replace(/\{/g, '\\{').replace(/\}/g, '\\}')
-  if (!preserveUrlChars) {
-    escaped = escaped.replace(/&/g, '\\&').replace(/%/g, '\\%')
-  }
-  return escaped
+  const escaped = cleaned.replace(/\{/g, '\\{').replace(/\}/g, '\\}')
+  return preserveUrlChars ? escaped : escapeBibTeXText(escaped)
 }
 
 function formatBibTeXAuthor(author) {

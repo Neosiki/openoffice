@@ -419,6 +419,32 @@ ER -
   })
 })
 
+describe('characters LaTeX gives a meaning in exported BibTeX', () => {
+  const roundtrip = (title: string): { text: string; title?: string } => {
+    const text = exportBibTeX([makeEntry({ key: 'k', type: 'book', title, authors: ['Kim, C'] })])
+    return { text, title: parseBibTeX(text).entries[0]?.title }
+  }
+
+  it('escapes them and reads them back', () => {
+    const { text, title } = roundtrip('C# & a_b, 50% of $5 ~ $6')
+    expect(text).toContain(String.raw`title = {C\# \& a\_b, 50\% of \$5 \~{} \$6}`)
+    expect(title).toBe('C# & a_b, 50% of $5 ~ $6')
+  })
+
+  it('leaves a formula alone', () => {
+    const { text, title } = roundtrip(String.raw`The $\alpha_1$ study_2`)
+    expect(text).toContain(String.raw`title = {The $\alpha_1$ study\_2}`)
+    expect(title).toBe(String.raw`The $\alpha_1$ study_2`)
+  })
+
+  it('leaves an address alone', () => {
+    const text = exportBibTeX([
+      makeEntry({ key: 'k', type: 'webpage', title: 'T', url: 'https://e.com/~a_b?x=1&y=2#z' }),
+    ])
+    expect(text).toContain('url = {https://e.com/~a_b?x=1&y=2#z}')
+  })
+})
+
 describe('CSL JSON import and export', () => {
   it('parses top-level array and wrapped items/references objects', () => {
     const wrapped = JSON.stringify({
