@@ -57,6 +57,11 @@ function mapFont(fontFamily = '', mono = false, text = '') {
     const serif = HANGUL_RE.test(text) ? 'Batang' : KANA_RE.test(text) ? 'Yu Mincho' : 'SimSun'
     if (font === 'Arial') font = sans
     if (font === 'Times New Roman') font = serif
+    // "Noto Sans KR" and "Noto Serif CJK" map to the Chinese faces, which hold no Hangul
+    if (HANGUL_RE.test(text)) {
+      if (font === 'Microsoft YaHei') font = sans
+      if (font === 'SimSun') font = serif
+    }
   }
   return font
 }
