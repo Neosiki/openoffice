@@ -26,6 +26,14 @@ function crc32(data: Uint8Array): number {
   return (c ^ 0xffffffff) >>> 0
 }
 
+const ZIP16_MAX = 0xffff
+const ZIP32_MAX = 0xffffffff
+
+function setUint64(view: DataView, pos: number, value: number): void {
+  view.setUint32(pos, value >>> 0, true)
+  view.setUint32(pos + 4, Math.floor(value / 0x1_0000_0000), true)
+}
+
 function dosTimestamp(date: Date): { time: number; date: number } {
   const year = Math.min(2107, Math.max(1980, date.getFullYear()))
   const dosTime =
@@ -44,6 +52,12 @@ export function buildStoreZip(entries: readonly ZipStoreEntry[], now = new Date(
   const prepared = entries.map((e) => {
     const cleanName = e.name.replace(/\\/g, '/').replace(/^\/+/, '')
     const nameBytes = encoder.encode(cleanName)
+    if (nameBytes.length > ZIP16_MAX) {
+      throw new Error('ZIP entry name is longer than 65535 bytes')
+    }
+    if (e.data.length > ZIP32_MAX) {
+      throw new Error('ZIP entry is larger than 4 GiB')
+    }
     return {
       nameBytes,
       data: e.data,
@@ -59,7 +73,8 @@ export function buildStoreZip(entries: readonly ZipStoreEntry[], now = new Date(
     localSize += 30 + p.nameBytes.length + p.data.length
     centralSize += 46 + p.nameBytes.length
   }
-  const totalSize = localSize + centralSize + 22
+  const zip64 = prepared.length > ZIP16_MAX || centralSize > ZIP32_MAX || localSize > ZIP32_MAX
+  const totalSize = localSize + centralSize + (zip64 ? 56 + 20 : 0) + 22
   const out = new Uint8Array(totalSize)
   const view = new DataView(out.buffer, out.byteOffset, out.byteLength)
 
@@ -104,13 +119,34 @@ export function buildStoreZip(entries: readonly ZipStoreEntry[], now = new Date(
     pos += 46 + p.nameBytes.length
   }
 
+  if (zip64) {
+    const zip64At = pos
+    view.setUint32(pos, 0x06064b50, true) // ZIP64 end of central directory
+    setUint64(view, pos + 4, 44) // size of the remainder of this record
+    view.setUint16(pos + 12, 45, true) // version made by
+    view.setUint16(pos + 14, 45, true) // version needed
+    view.setUint32(pos + 16, 0, true) // this disk
+    view.setUint32(pos + 20, 0, true) // disk with central directory
+    setUint64(view, pos + 24, prepared.length)
+    setUint64(view, pos + 32, prepared.length)
+    setUint64(view, pos + 40, centralSize)
+    setUint64(view, pos + 48, centralStart)
+    pos += 56
+    view.setUint32(pos, 0x07064b50, true) // ZIP64 EOCD locator
+    view.setUint32(pos + 4, 0, true)
+    setUint64(view, pos + 8, zip64At)
+    view.setUint32(pos + 16, 1, true)
+    pos += 20
+  }
+
   view.setUint32(pos, 0x06054b50, true) // End of central directory signature
   view.setUint16(pos + 4, 0, true) // Disk number
   view.setUint16(pos + 6, 0, true) // Disk with central dir
-  view.setUint16(pos + 8, prepared.length, true)
-  view.setUint16(pos + 10, prepared.length, true)
-  view.setUint32(pos + 12, centralSize, true)
-  view.setUint32(pos + 16, centralStart, true)
+  const classicCount = zip64 ? ZIP16_MAX : prepared.length
+  view.setUint16(pos + 8, classicCount, true)
+  view.setUint16(pos + 10, classicCount, true)
+  view.setUint32(pos + 12, zip64 && centralSize > ZIP32_MAX ? ZIP32_MAX : centralSize, true)
+  view.setUint32(pos + 16, zip64 && centralStart > ZIP32_MAX ? ZIP32_MAX : centralStart, true)
   view.setUint16(pos + 20, 0, true) // Comment length
 
   return out
