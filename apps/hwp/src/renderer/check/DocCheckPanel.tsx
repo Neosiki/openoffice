@@ -1,14 +1,23 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from 'react'
+import { IconClose } from '@genoffice/ui/icons'
 import {
   ADMINISTRATION_RULES,
+  RULE_SETS,
   audit,
+  getRuleSet,
   type AuditResult,
+  type BuiltinRuleSetId,
   type Finding,
   type Place,
   type RuleId,
 } from '@genoffice/doc-rules'
-import type { AgentDocumentProfile } from '../../../studio-plugin/agent-plugin.mjs'
+import type {
+  AgentDocumentProfile,
+  AgentPageFitProfile,
+} from '../../../studio-plugin/agent-plugin.mjs'
 import type { AgentBridge } from '../ai/agent-bridge'
+import { FormReviewPanel } from './FormReviewPanel'
+import { createFormReviewSession, type FormReviewSession } from './form-review-session'
 import { useI18n } from '../i18n/locale'
 import type { HwpFormat } from '../../shared/ipc'
 
@@ -21,6 +30,11 @@ const EXTRA_RULES: Partial<Record<RuleId, boolean>> = {
   'numbering.mixed': true,
   'numbering.order': true,
   'blank.run': true,
+  'readability.short-last-line': true,
+  'readability.dense-line-spacing': true,
+  'readability.narrow-cell-justify': true,
+  'readability.long-centered': true,
+  'official.closing-mark': true,
 }
 
 /** Places listed under one finding; the count says how many there really are. */
@@ -40,30 +54,52 @@ interface Props {
   onHandOff?: (request: string) => void
   /** Bumped when the document was changed outside this panel, by an AI run. */
   revision?: number
+  formReview?: FormReviewSession
+  focusRequest?: number
+  closeRef?: RefObject<(() => void) | null>
 }
 
 /**
  * The format check of `@genoffice/doc-rules` over the open document. It reads the document
  * once through the editor's plugin and judges it here, with no model and no network: the
- * panel works with AI turned off. The font fix is a plain edit; everything else is handed
- * to the AI as a request the user reads before sending.
+ * panel works with AI turned off. Form answers are user edits. The AI handoff
+ * only receives the results of the document rules.
  */
-export function DocCheckPanel({ bridge, format, onClose, onHandOff, revision = 0 }: Props) {
+export function DocCheckPanel({
+  bridge,
+  format,
+  onClose,
+  onHandOff,
+  revision = 0,
+  formReview,
+  focusRequest = 0,
+  closeRef,
+}: Props) {
   const { t } = useI18n()
   const [profile, setProfile] = useState<AgentDocumentProfile | null>(null)
+  const [ruleSetId, setRuleSetId] = useState<BuiltinRuleSetId>('administration-ko')
+  const [fitProfile, setFitProfile] = useState<AgentPageFitProfile>('readable')
+  const [fitStatus, setFitStatus] = useState<
+    { kind: 'done'; applied: number; before: number; after: number } | { kind: 'none' } | null
+  >(null)
+  const session = useMemo(() => formReview ?? createFormReviewSession(bridge), [formReview, bridge])
+  const localClose = useRef<(() => void) | null>(null)
+  const guardClose = closeRef ?? localClose
   const [failed, setFailed] = useState(false)
   const [busy, setBusy] = useState(true)
   const [extra, setExtra] = useState(false)
   const [fixing, setFixing] = useState<string | null>(null)
   const [handedOff, setHandedOff] = useState(false)
 
-  // the document is read once; the switch only re-judges the same facts
+  const activeRuleSet = useMemo(() => getRuleSet(ruleSetId) ?? ADMINISTRATION_RULES, [ruleSetId])
+
+  // the document is read once; switching rule sets or extra checks re-judges the same facts
   const result: AuditResult | null = useMemo(
     () =>
       profile
-        ? audit({ ...profile, format }, ADMINISTRATION_RULES, extra ? { rules: EXTRA_RULES } : {})
+        ? audit({ ...profile, format }, activeRuleSet, extra ? { rules: EXTRA_RULES } : {})
         : null,
-    [profile, format, extra],
+    [profile, format, activeRuleSet, extra],
   )
 
   const run = useCallback(async () => {
@@ -83,9 +119,12 @@ export function DocCheckPanel({ bridge, format, onClose, onHandOff, revision = 0
     void run()
   }, [run])
 
-  // an AI run changes the document: read it again once the run has stopped writing
+  // an AI run changes the document: read it again once the run has stopped writing. Only
+  // a change after the panel opened: the count it opens with was read on opening, and a
+  // second read then would take the hand-off button away (busy) under the user's click
+  const openedAtRevision = useRef(revision)
   useEffect(() => {
-    if (revision === 0) return
+    if (revision === openedAtRevision.current) return
     const timer = setTimeout(() => void run(), REREAD_DELAY_MS)
     return () => clearTimeout(timer)
   }, [revision, run])
@@ -126,6 +165,26 @@ export function DocCheckPanel({ bridge, format, onClose, onHandOff, revision = 0
     [bridge, run],
   )
 
+  const runPageFit = useCallback(async () => {
+    setFixing('pagefit')
+    setFitStatus(null)
+    setFailed(false)
+    try {
+      const res = await bridge.fitPages({ profile: fitProfile })
+      const applied = res.applied.reduce((sum, item) => sum + item.count, 0)
+      setFitStatus(
+        applied > 0
+          ? { kind: 'done', applied, before: res.pagesBefore, after: res.pagesAfter }
+          : { kind: 'none' },
+      )
+      await run()
+    } catch {
+      setFailed(true)
+    } finally {
+      setFixing(null)
+    }
+  }, [bridge, fitProfile, run])
+
   const handOff = useCallback(() => {
     if (!result || !onHandOff) return
     onHandOff(requestFor(result))
@@ -146,14 +205,73 @@ export function DocCheckPanel({ bridge, format, onClose, onHandOff, revision = 0
         <button
           type="button"
           className="doc-check-close"
-          onClick={onClose}
+          onClick={() => guardClose.current?.()}
           aria-label={t('dismiss')}
         >
-          ×
+          <IconClose size={14} />
         </button>
       </header>
 
       <div className="doc-check-body">
+        <div className="doc-check-tools">
+          <div className="doc-check-row">
+            <label className="doc-check-label" htmlFor="doc-check-ruleset">
+              {t('checkRuleSetLabel')}
+            </label>
+            <select
+              id="doc-check-ruleset"
+              className="doc-check-select"
+              value={ruleSetId}
+              onChange={(e) => setRuleSetId(e.target.value as BuiltinRuleSetId)}
+            >
+              {RULE_SETS.map((set) => (
+                <option key={set.id} value={set.id}>
+                  {set.title}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div className="doc-check-row">
+            <select
+              aria-label={t('checkPageFitTitle')}
+              className="doc-check-select"
+              value={fitProfile}
+              onChange={(e) => setFitProfile(e.target.value as AgentPageFitProfile)}
+            >
+              <option value="minimal">{t('checkPageFitMinimal')}</option>
+              <option value="readable">{t('checkPageFitReadable')}</option>
+              <option value="gongmun">{t('checkPageFitGongmun')}</option>
+            </select>
+            <button
+              type="button"
+              className="doc-check-fix"
+              disabled={busy || fixing !== null}
+              onClick={() => void runPageFit()}
+            >
+              {t('checkPageFitRun')}
+            </button>
+          </div>
+          {fitStatus && (
+            <p className="doc-check-note">
+              {fitStatus.kind === 'done'
+                ? t('checkPageFitDone', {
+                    applied: String(fitStatus.applied),
+                    before: String(fitStatus.before),
+                    after: String(fitStatus.after),
+                  })
+                : t('checkPageFitNoChange')}
+            </p>
+          )}
+          <FormReviewPanel
+            session={session}
+            bridge={bridge}
+            focusRequest={focusRequest}
+            closeRef={guardClose}
+            onClose={onClose}
+          />
+        </div>
+
         {busy && <p className="doc-check-note">{t('checkRunning')}</p>}
         {!busy && failed && (
           <p className="doc-check-note doc-check-failed" role="alert">

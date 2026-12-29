@@ -22,9 +22,19 @@ export interface McpContext {
   files?: FileStore
   /** http mode: the URL the client reached this server at, used to build download links */
   baseUrl?: string
+  /** Resolve approved inputs in a stateless HTTP request before building the CLI arguments. */
+  fileInput?: (value: string, key: string) => Promise<string>
 }
 
 export type Outcome = { ok: JsonOk; error?: undefined } | { ok?: undefined; error: JsonError }
+
+export type McpToolScope = <T>(
+  name: string,
+  args: Record<string, unknown>,
+  ctx: McpContext,
+  invoke: (args: Record<string, unknown>, ctx: McpContext) => Promise<Outcome>,
+  respond: (outcome: Outcome, ctx: McpContext, present?: (outcome: Outcome) => Outcome) => T,
+) => Promise<T>
 
 export function createContext(base: {
   cwd: string

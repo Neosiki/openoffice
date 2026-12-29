@@ -2,6 +2,8 @@
 
 Sheets est l’éditeur de tableurs ; le calcul s’exécute dans un processus séparé, un moteur Rust (une panne à cet endroit n’entraîne jamais l’arrêt de l’application). Il ouvre et enregistre des fichiers .xlsx ; .csv et .tsv s’ouvrent comme des tables.
 
+**Révision → Mot de passe d'ouverture** (`.xlsx`, `.xlsm`). Les changements prennent effet à l’enregistrement. Les copies déjà enregistrées gardent leur mot de passe.
+
 ## L’interface
 
 - **Ruban** : huit onglets, présentés un par un ci-dessous.

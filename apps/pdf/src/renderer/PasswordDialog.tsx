@@ -17,6 +17,8 @@ export function PasswordDialog({
   onChange,
   onSubmit,
   onCancel,
+  body,
+  submitLabel,
 }: {
   fileName: string
   value: string
@@ -25,6 +27,10 @@ export function PasswordDialog({
   onChange: (value: string) => void
   onSubmit: () => void
   onCancel: () => void
+  /** replaces the default "enter the password to open" description */
+  body?: string
+  /** replaces the default Open label on the submit button */
+  submitLabel?: string
 }) {
   const { t } = useI18n()
   const [show, setShow] = useState(false)
@@ -58,7 +64,7 @@ export function PasswordDialog({
     <div className="pdf-modal-mask pdf-pwd-mask">
       <div className="pdf-modal pdf-pwd-dialog" role="dialog" aria-modal="true">
         <h2>{t('pwTitle')}</h2>
-        <p className="pdf-pwd-desc">{t('pwBody', { name: fileName })}</p>
+        <p className="pdf-pwd-desc">{body ?? t('pwBody', { name: fileName })}</p>
         <label className={`pdf-pwd-fld${wrong ? ' has-error' : ''}`}>
           {t('pwLabel')}
           <span className="pdf-pwd-wrap">
@@ -99,7 +105,7 @@ export function PasswordDialog({
             {t('cancel')}
           </button>
           <button className="pdf-modal-btn primary" disabled={!value} onClick={onSubmit}>
-            {t('pwOpen')}
+            {submitLabel ?? t('pwOpen')}
           </button>
         </div>
       </div>

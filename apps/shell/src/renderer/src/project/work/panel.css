@@ -1,0 +1,82 @@
+/* Documents handed over, as the AI panel of the project tells of them. Its cards are those
+   of the question card, its buttons those of the tab. */
+
+.work-line,
+.work-offer {
+  font-size: 13px;
+  color: var(--text-secondary);
+}
+
+.work-line p,
+.work-offer p {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.work-line button {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  /* the words stand in line with the messages, and what shows on hover around them */
+  max-width: calc(100% + 8px);
+  min-height: 28px;
+  margin: -4px;
+  padding: 4px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+
+.work-line button > span {
+  min-width: 0;
+}
+
+.work-line button:hover {
+  background: var(--bg-hover);
+  color: var(--text-primary);
+}
+
+.work-line svg {
+  flex: none;
+  width: 14px;
+  height: 14px;
+}
+
+[dir='rtl'] .work-line svg {
+  transform: scaleX(-1);
+}
+
+.work-line p.work-line-problem {
+  margin-top: 4px;
+  color: var(--text-primary);
+}
+
+.work-offer {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  margin-block: 4px auto;
+  text-align: center;
+}
+
+/* the two stand in the middle together */
+.kb-ask-hint:has(+ .work-offer) {
+  margin-bottom: 0;
+}
+
+.work-rule-said {
+  margin: 0;
+  font-size: 13px;
+  color: var(--text-primary);
+  overflow-wrap: anywhere;
+}
+
+:is(.work-line, .work-offer, .proposal-card, [data-own-ai]):lang(ko) {
+  word-break: keep-all;
+}

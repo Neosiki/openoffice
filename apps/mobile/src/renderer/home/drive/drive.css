@@ -1,0 +1,10 @@
+/* The question about a save that Google Drive cannot simply take: its text and its answers. */
+.drive-question {
+  display: flex;
+  flex-direction: column;
+  gap: var(--m-space-2);
+}
+
+.drive-question > p {
+  margin: 0 0 var(--m-space-2);
+}

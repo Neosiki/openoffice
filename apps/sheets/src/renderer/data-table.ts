@@ -22,8 +22,9 @@ import {
   type RangeBounds,
 } from '@genoffice/xlsx-gateway/domain/cell-address'
 
-import { calculateNow, isManualCalculation } from './calc-options'
+import { heldValue, mutateAndAwaitRecalc } from './await-recalc'
 import { t } from './i18n/locale'
+import type { LiveFormulas } from './live-formulas'
 import { beginUndoBatch } from './op-executor'
 import type { UniverRuntime, UniverWorksheet } from './univer-state'
 
@@ -158,27 +159,6 @@ export function planDataTable(
   return plan
 }
 
-/// Runs `mutate` and resolves after the recalc it triggers (Goal Seek's
-/// helper, kept local so the two what-if tools cannot drift).
-function mutateAndAwaitRecalc(runtime: UniverRuntime, mutate: () => void): Promise<void> {
-  const formula = runtime.univerAPI.getFormula()
-  return new Promise((resolve) => {
-    let settled = false
-    let timer: ReturnType<typeof setTimeout> | null = null
-    const finish = (): void => {
-      if (settled) return
-      settled = true
-      disposable.dispose()
-      if (timer) clearTimeout(timer)
-      resolve()
-    }
-    const disposable = formula.calculationEnd(finish)
-    timer = setTimeout(finish, 2_000)
-    mutate()
-    if (isManualCalculation(runtime)) calculateNow(runtime)
-  })
-}
-
 export interface DataTableInput {
   /// The whole table region in A1 notation, e.g. "B4:D8" — corner, value
   /// headers and the (existing or empty) result cells.
@@ -216,6 +196,7 @@ const errorMessage = (reason: DataTablePlanError): string => {
 export async function applyDataTable(
   runtime: UniverRuntime,
   input: DataTableInput,
+  live?: LiveFormulas | null,
 ): Promise<DataTableOutcome> {
   const worksheet = runtime.univerAPI.getActiveWorkbook()?.getActiveSheet()
   if (!worksheet) throw new Error(t('appNoActiveSheet'))
@@ -248,7 +229,7 @@ export async function applyDataTable(
   }
   const originals: (number | null)[] = []
   for (const { range } of inputRanges) {
-    const raw = range.getValue()
+    const raw = heldValue(range)
     if (range.getFormula() || (raw != null && typeof raw !== 'number')) {
       throw new Error(t('dlgDataTableInputNotNumber'))
     }
@@ -260,7 +241,7 @@ export async function applyDataTable(
   const readNumbers = (cells: readonly CellCoordinates[]): number[] => {
     const values: number[] = []
     for (const cell of cells) {
-      const raw = worksheet.getRange(cell.row, cell.column, 1, 1).getValue()
+      const raw = heldValue(worksheet.getRange(cell.row, cell.column, 1, 1))
       if (typeof raw !== 'number') throw new Error(t('dlgDataTableValuesNotNumber'))
       values.push(raw)
     }
@@ -281,14 +262,14 @@ export async function applyDataTable(
     for (let index = 0; index < inputRanges.length; index += 1) {
       const { range } = inputRanges[index]!
       const original = originals[index] ?? null
-      await mutateAndAwaitRecalc(runtime, () =>
+      await mutateAndAwaitRecalc(runtime, live, () =>
         original === null ? range.setValue({ v: null }) : range.setValue(original),
       )
     }
   }
   try {
     const readFormula = (): ScalarValue => {
-      const value = formulaRange.getValue()
+      const value = heldValue(formulaRange)
       return typeof value === 'number' || typeof value === 'string' || typeof value === 'boolean'
         ? value
         : null
@@ -298,9 +279,9 @@ export async function applyDataTable(
       const columnInputRange = inputRanges[1]!.range
       for (const columnValue of columnValues) {
         const row: ScalarValue[] = []
-        await mutateAndAwaitRecalc(runtime, () => columnInputRange.setValue(columnValue))
+        await mutateAndAwaitRecalc(runtime, live, () => columnInputRange.setValue(columnValue))
         for (const rowValue of rowValues) {
-          await mutateAndAwaitRecalc(runtime, () => rowInputRange.setValue(rowValue))
+          await mutateAndAwaitRecalc(runtime, live, () => rowInputRange.setValue(rowValue))
           row.push(readFormula())
           report()
         }
@@ -311,7 +292,7 @@ export async function applyDataTable(
       const values = plan.kind === 'column' ? columnValues : rowValues
       const evaluated: ScalarValue[] = []
       for (const value of values) {
-        await mutateAndAwaitRecalc(runtime, () => axisRange.setValue(value))
+        await mutateAndAwaitRecalc(runtime, live, () => axisRange.setValue(value))
         evaluated.push(readFormula())
         report()
       }
@@ -329,7 +310,7 @@ export async function applyDataTable(
       plan.resultRows,
       plan.resultColumns,
     )
-    await mutateAndAwaitRecalc(runtime, () =>
+    await mutateAndAwaitRecalc(runtime, live, () =>
       target.setValues(results.map((row) => row.map((value) => ({ v: value })))),
     )
     await restoreInputs()

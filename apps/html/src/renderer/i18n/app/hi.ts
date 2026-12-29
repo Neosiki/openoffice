@@ -45,6 +45,10 @@ export const hi = {
   saveFailedStatus: 'सहेजना विफल',
   exportFailed: 'निर्यात विफल',
   printFailed: 'प्रिंट विफल: {error}',
+  printRangeEmpty: 'इस दस्तावेज़ में {count} पृष्ठ हैं। इन्हीं के भीतर के पृष्ठ क्रमांक लिखें।',
+  printPagesFailed: 'प्रिंट होने वाले पृष्ठ गिने नहीं जा सके: {error}',
+  printLayoutSaved: 'व्यवस्थित परिणाम PDF के रूप में सहेजा गया।',
+  printLayoutSaveFailed: 'PDF सहेजा नहीं जा सका: {error}',
   exportHtmlSkipped: 'निर्यात हो गया, लेकिन {count} संसाधन एम्बेड नहीं हो सके (जैसे {first})',
   viewPreview: 'पूर्वावलोकन',
   viewSplit: 'विभाजित',
@@ -79,7 +83,7 @@ export const hi = {
   slideThumbGo: 'स्लाइड {n} पर जाएँ',
   previewNeedsSave: 'फ़ाइल सहेजने के बाद सापेक्ष चित्र और शैलियाँ पूर्वावलोकन में दिखेंगी',
   inspectHint:
-    'चयन के लिए पूर्वावलोकन में किसी तत्व पर क्लिक करें, टेक्स्ट संपादित करने के लिए डबल-क्लिक करें',
+    'चयन के लिए पूर्वावलोकन में किसी तत्व पर क्लिक करें, टेक्स्ट संपादित करने के लिए डबल-क्लिक करें, कई चुनने के लिए Shift+क्लिक या {alt}+खींचें',
   nodeDynamic:
     'यह तत्व पेज स्क्रिप्ट ने बनाया है और स्रोत में नहीं है; स्रोत या AI से संपादित करें',
   nodeDynamicShort: 'स्क्रिप्ट-निर्मित',
@@ -191,4 +195,6 @@ export const hi = {
   presentInTab: 'इसी टैब में',
   presentFullscreen: 'पूर्ण स्क्रीन',
   presentNewTab: 'नया टैब',
+  base64Badge: '[Base64 डेटा · {size}]',
+  base64Tooltip: 'Base64 डेटा दिखाएँ (लगभग {size})',
 } satisfies Record<keyof typeof zh, string>

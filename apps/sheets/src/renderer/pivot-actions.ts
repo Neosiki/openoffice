@@ -3,7 +3,7 @@
  * refresh, slicer panels). Extracted from App.tsx; the App component passes a
  * PivotActionContext built fresh per call so refs and state never go stale.
  */
-import { columnLabel, parseRange } from '@genoffice/xlsx-gateway/domain/cell-address'
+import { columnLabel, parseAddress, parseRange } from '@genoffice/xlsx-gateway/domain/cell-address'
 import {
   applyPivotSlicer,
   growPivotDefinition,
@@ -32,7 +32,24 @@ import {
   type PivotLayoutModel,
   type PivotValueSpec,
 } from './pivot-field-model'
-import type { SlicerMember, SlicerUiState } from './SlicerPanel'
+import {
+  DEFAULT_ALL_VALUE,
+  encodeCellSlicerBinding,
+  encodePivotSlicerBinding,
+  formatSheetQualifiedRef,
+  nextBindingId,
+  parseSheetQualifiedRef,
+  parseTargetCellRef,
+  type CellSlicerBinding,
+} from './interactive-bindings'
+import type {
+  CellSlicerUiState,
+  DropdownCellCandidate,
+  SlicerMember,
+  SlicerPickerMode,
+  SlicerUiState,
+} from './SlicerPanel'
+export type { DropdownCellCandidate } from './SlicerPanel'
 import type { TimelineUiState } from './TimelinePanel'
 import { resolvePivotSource } from './pivot-source'
 import type { LazyWorkbookState, UniverRuntime, UniverWorksheet } from './univer-state'
@@ -41,6 +58,7 @@ import {
   applyGrownPivotOutput,
   pivotConfigToOpParts,
   pivotPageRows,
+  pivotSource,
   readPivotSourceGrid,
   type PivotRelayoutTarget,
 } from './workbook-ops'
@@ -67,12 +85,20 @@ export interface PivotEditSeed {
   readonly model: PivotLayoutModel
 }
 
-/// Non-null while the "Insert Slicer" field picker is open.
+/// Non-null while the "Insert Slicer" picker dialog is open.
 export interface SlicerPickerState {
+  mode: SlicerPickerMode
   sheetId: string
   pivotPath: string
   fields: readonly { field: number; name: string }[]
+  cellTargets: readonly DropdownCellCandidate[]
 }
+
+/// Sync action emitted when creating or deleting a slicer backed by a
+/// `_ieum_ps_*` or `_ieum_cs_*` workbook defined name.
+export type SlicerBindingSyncAction =
+  | { readonly kind: 'upsert'; readonly name: string; readonly ref: string }
+  | { readonly kind: 'delete'; readonly name: string }
 
 /// Non-null while the "Insert Timeline" field picker is open.
 export interface TimelinePickerState {
@@ -90,6 +116,13 @@ export interface PivotActionContext {
   slicerPicker: SlicerPickerState | null
   setSlicers: (update: (current: readonly SlicerUiState[]) => readonly SlicerUiState[]) => void
   setSlicerPicker: (value: SlicerPickerState | null) => void
+  cellSlicers?: readonly CellSlicerUiState[] | undefined
+  setCellSlicers?:
+    | ((update: (current: readonly CellSlicerUiState[]) => readonly CellSlicerUiState[]) => void)
+    | undefined
+  onSyncBindingDefinedName?: ((action: SlicerBindingSyncAction) => void) | undefined
+  existingDefinedNames?: (() => readonly string[]) | undefined
+  onWriteFilterCell?: ((target: string, value: string) => string | null) | undefined
   timelines: readonly TimelineUiState[]
   timelinePicker: TimelinePickerState | null
   setTimelines: (
@@ -222,7 +255,7 @@ export function refreshPivotTables(ctx: PivotActionContext, sheetId: string): nu
   if (sheetMeta.pivotTables.length === 0) {
     throw new Error(t('appSheetNoPivot'))
   }
-  if (!state.formulaMode || !state.flags.preloadComplete) {
+  if (!state.flags.preloadComplete) {
     throw new Error(t('appPivotNeedsFullLoad'))
   }
   const target = workbook.getSheetBySheetId(sheetId)
@@ -240,7 +273,7 @@ export function refreshPivotTables(ctx: PivotActionContext, sheetId: string): nu
       throw new Error(t('appPivotSourceSheetMissing', { name: definition.sourceSheet }))
     }
     const sourceValues = readPivotSourceGrid(
-      sourceSheet.getRange(definition.sourceRef),
+      pivotSource(workbook.getWorkbook(), sourceSheet, sourceSheet.getRange(definition.sourceRef)),
       ctx.lazyWorkbookRef.current?.file.date1904 === true,
       pivotSourceValueFields(definition),
     )
@@ -651,17 +684,12 @@ export function pivotFieldMembers(ctx: PivotActionContext, fieldIndex: number): 
   const context = ctx.pivotEditContextRef.current
   const workbook = ctx.univerRef.current?.univerAPI.getActiveWorkbook()
   const sourceSheet = context ? workbook?.getSheetBySheetId(context.sourceSheetId) : undefined
-  if (!context || !sourceSheet) return []
+  if (!context || !workbook || !sourceSheet) return []
   const grid = readPivotSourceGrid(
-    sourceSheet.getRange(context.sourceRange),
+    pivotSource(workbook.getWorkbook(), sourceSheet, sourceSheet.getRange(context.sourceRange)),
     ctx.lazyWorkbookRef.current?.file.date1904 === true,
   )
-  const members: string[] = []
-  for (const row of grid.slice(1)) {
-    const label = String(row[fieldIndex] ?? '')
-    if (!members.includes(label)) members.push(label)
-  }
-  return members
+  return [...new Set(grid.slice(1).map((row) => String(row[fieldIndex] ?? '')))]
 }
 
 /// Applies a layout from the Fields pane to the pivot locked in the edit
@@ -804,47 +832,496 @@ function fieldsWithFilterPanel(ctx: PivotActionContext, pivotPath: string): Set<
   return taken
 }
 
-/// Insert slicer: when the cursor hits a pivot, open the field picker
-/// (row/column/report-filter dimension fields).
-export function handleOpenSlicerPicker(ctx: PivotActionContext): void {
-  const state = ctx.lazyWorkbookRef.current
-  if (!state) {
-    ctx.setMessage(t('appSlicerNeedsFile'))
-    return
+interface DropdownRangeLike {
+  getValue(): unknown
+  getValues(): unknown[][]
+  setValue?(value: unknown): unknown
+}
+
+export interface DropdownWorksheetLike {
+  getSheetId(): string
+  getSheetName(): string
+  getMaxRows(): number
+  getMaxColumns(): number
+  getRange(
+    rowOrRef: number | string,
+    col?: number,
+    numRows?: number,
+    numCols?: number,
+  ): DropdownRangeLike
+  getDataValidations?: () => readonly {
+    readonly rule?: {
+      readonly type?: unknown
+      readonly formula1?: unknown
+      readonly ranges?: readonly {
+        readonly startRow: number
+        readonly endRow: number
+        readonly startColumn: number
+        readonly endColumn: number
+      }[]
+    }
+  }[]
+}
+
+export interface DropdownWorkbookLike {
+  getSheets(): readonly DropdownWorksheetLike[]
+  getDefinedNames?: () => readonly {
+    getName(): string
+    getFormulaOrRefString(): string
+  }[]
+}
+
+const MAX_DROPDOWN_OPTION_ROWS = 500
+const MAX_DROPDOWN_OPTION_COLS = 20
+const MAX_FILTER_RANGE_CELLS = 8
+const MAX_FILTER_CELL_CANDIDATES = 50
+const UNQUALIFIED_RANGE_RE =
+  /^\$?([A-Za-z]{1,3})(?:\$?([1-9][0-9]{0,6}))?(?::\$?([A-Za-z]{1,3})(?:\$?([1-9][0-9]{0,6}))?)?$/
+
+function colLettersToIndex(letters: string): number {
+  let index = 0
+  for (const ch of letters.toUpperCase()) {
+    index = index * 26 + ch.charCodeAt(0) - 64
   }
-  const found = filePivotAtSelection(ctx)
-  if (!found) return
-  const definition = found.definition
-  const taken = fieldsWithFilterPanel(ctx, found.pivot.path)
-  const seen = new Set<number>()
-  const fields: { field: number; name: string }[] = []
-  for (const field of [
-    ...definition.rowFields,
-    ...definition.colFields,
-    ...definition.pageFields.map((page) => page.field),
-  ]) {
-    if (field < 0 || seen.has(field)) continue
-    seen.add(field)
-    fields.push({
-      field,
-      name: definition.fields[field]?.name ?? t('appFieldN', { n: field + 1 }),
+  return index - 1
+}
+
+function parseRangeBounds(
+  rawRange: string,
+  maxRows: number,
+  maxCols: number,
+): { startRow: number; startColumn: number; endRow: number; endColumn: number } | null {
+  const match = UNQUALIFIED_RANGE_RE.exec(rawRange.trim())
+  if (!match) return null
+  const [, firstCol = 'A', firstRow, lastCol, lastRow] = match
+  const wholeCols = firstRow === undefined
+  if (
+    wholeCols
+      ? lastCol === undefined || lastRow !== undefined
+      : lastCol !== undefined && lastRow === undefined
+  ) {
+    return null
+  }
+  const startColumn = colLettersToIndex(firstCol)
+  const endColumn = Math.min(
+    colLettersToIndex(lastCol ?? firstCol),
+    Math.max(0, maxCols - 1),
+    startColumn + MAX_DROPDOWN_OPTION_COLS - 1,
+  )
+  const startRow = wholeCols ? 0 : Number(firstRow) - 1
+  const rawEndRow = wholeCols ? Math.max(0, maxRows - 1) : Number(lastRow ?? firstRow) - 1
+  const endRow = Math.min(
+    rawEndRow,
+    Math.max(0, maxRows - 1),
+    startRow + MAX_DROPDOWN_OPTION_ROWS - 1,
+  )
+  if (startRow > endRow || startColumn > endColumn) return null
+  return { startRow, startColumn, endRow, endColumn }
+}
+
+function dedupeNonEmptyStrings(values: Iterable<unknown>): string[] {
+  const seen = new Set<string>()
+  const out: string[] = []
+  for (const raw of values) {
+    if (raw === null || raw === undefined) continue
+    const text = String(raw).trim()
+    if (text.length === 0 || seen.has(text)) continue
+    seen.add(text)
+    out.push(text)
+  }
+  return out
+}
+
+function resolveFormulaRangeTarget(
+  expr: string,
+  workbook: DropdownWorkbookLike,
+  defaultSheet?: DropdownWorksheetLike,
+  depth = 0,
+): {
+  readonly sheet: DropdownWorksheetLike
+  readonly rawRange: string
+  readonly qualifiedRef: string
+} | null {
+  const cleaned = expr.trim().replace(/^=/, '').trim()
+  if (cleaned.length === 0) return null
+  const qualified = parseSheetQualifiedRef(cleaned)
+  if (qualified) {
+    const sheet = workbook
+      .getSheets()
+      .find((s) => s.getSheetName().toLowerCase() === qualified.sheetName.toLowerCase())
+    if (!sheet) return null
+    return {
+      sheet,
+      rawRange: qualified.rawRange,
+      qualifiedRef: formatSheetQualifiedRef(sheet.getSheetName(), qualified.rawRange),
+    }
+  }
+  if (UNQUALIFIED_RANGE_RE.test(cleaned) && defaultSheet) {
+    return {
+      sheet: defaultSheet,
+      rawRange: cleaned,
+      qualifiedRef: formatSheetQualifiedRef(defaultSheet.getSheetName(), cleaned),
+    }
+  }
+  if (depth === 0 && workbook.getDefinedNames) {
+    const lower = cleaned.toLowerCase()
+    const match = workbook.getDefinedNames().find((dn) => {
+      try {
+        return dn.getName().toLowerCase() === lower
+      } catch {
+        return false
+      }
     })
+    if (match) {
+      try {
+        return resolveFormulaRangeTarget(match.getFormulaOrRefString(), workbook, defaultSheet, 1)
+      } catch {
+        return null
+      }
+    }
   }
-  if (fields.length === 0) {
-    ctx.setMessage(t('appPivotNoSlicerFields'))
+  return null
+}
+
+/// Extracts unique, non-empty dropdown list items from a data-validation
+/// `formula1` string (either an inline comma-separated list or a cell/range
+/// reference such as `='Lookup Data'!$A$2:$A$10`).
+export function extractDropdownOptionsFromFormula(
+  formula1: string | undefined,
+  workbook: DropdownWorkbookLike,
+  defaultSheet?: DropdownWorksheetLike,
+): string[] {
+  const trimmed = formula1?.trim() ?? ''
+  if (trimmed.length === 0) return []
+  if (!trimmed.startsWith('=')) {
+    const unwrapped =
+      trimmed.length >= 2 && trimmed.startsWith('"') && trimmed.endsWith('"')
+        ? trimmed.slice(1, -1).replaceAll('""', '"')
+        : trimmed
+    return dedupeNonEmptyStrings(unwrapped.split(','))
+  }
+  const target = resolveFormulaRangeTarget(trimmed, workbook, defaultSheet)
+  if (!target) return []
+  const bounds = parseRangeBounds(
+    target.rawRange,
+    target.sheet.getMaxRows(),
+    target.sheet.getMaxColumns(),
+  )
+  if (!bounds) return []
+  try {
+    const grid = target.sheet
+      .getRange(
+        bounds.startRow,
+        bounds.startColumn,
+        bounds.endRow - bounds.startRow + 1,
+        bounds.endColumn - bounds.startColumn + 1,
+      )
+      .getValues()
+    return dedupeNonEmptyStrings(grid.flat())
+  } catch {
+    return []
+  }
+}
+
+type DropdownValidationEntry = NonNullable<
+  ReturnType<NonNullable<DropdownWorksheetLike['getDataValidations']>>
+>[number]
+
+function sheetValidationRules(
+  worksheet: DropdownWorksheetLike,
+): readonly DropdownValidationEntry[] {
+  try {
+    const list = worksheet.getDataValidations?.()
+    return Array.isArray(list) ? list : []
+  } catch {
+    return []
+  }
+}
+
+/// Extracts dropdown options for a sheet-qualified target filter cell
+/// (`Dashboard!$B$2`), honoring an explicit `optionsRef` override if supplied
+/// and otherwise reading the cell's `list` data-validation rule.
+export function extractDropdownOptionsForCell(
+  workbook: DropdownWorkbookLike,
+  target: string,
+  optionsOverride?: string | undefined,
+): { readonly options: string[]; readonly optionsRef?: string | undefined } {
+  const parsed = parseTargetCellRef(target)
+  const targetSheet = parsed
+    ? workbook
+        .getSheets()
+        .find((sheet) => sheet.getSheetName().toLowerCase() === parsed.sheetName.toLowerCase())
+    : undefined
+
+  const override = optionsOverride?.trim()
+  if (override) {
+    const formulaLike =
+      override.startsWith('=') || parseSheetQualifiedRef(override) !== null
+        ? override.startsWith('=')
+          ? override
+          : `=${override}`
+        : override
+    const options = extractDropdownOptionsFromFormula(formulaLike, workbook, targetSheet)
+    if (options.length > 0) {
+      return { options, optionsRef: override }
+    }
+  }
+
+  if (!parsed || !targetSheet) return { options: [] }
+  let cellPos: { row: number; column: number }
+  try {
+    cellPos = parseAddress(parsed.cell)
+  } catch {
+    return { options: [] }
+  }
+
+  for (const entry of sheetValidationRules(targetSheet)) {
+    const rule = entry.rule
+    if (!rule || rule.type !== 'list' || typeof rule.formula1 !== 'string') continue
+    const ranges = rule.ranges ?? []
+    const hits = ranges.some(
+      (range) =>
+        cellPos.row >= range.startRow &&
+        cellPos.row <= range.endRow &&
+        cellPos.column >= range.startColumn &&
+        cellPos.column <= range.endColumn,
+    )
+    if (!hits) continue
+    const options = extractDropdownOptionsFromFormula(rule.formula1, workbook, targetSheet)
+    if (options.length === 0) continue
+    const formulaTrimmed = rule.formula1.trim()
+    const resolvedRange = formulaTrimmed.startsWith('=')
+      ? resolveFormulaRangeTarget(formulaTrimmed, workbook, targetSheet)
+      : null
+    return {
+      options,
+      ...(resolvedRange ? { optionsRef: resolvedRange.qualifiedRef } : {}),
+    }
+  }
+
+  return { options: [] }
+}
+
+function readCellText(worksheet: DropdownWorksheetLike, row: number, column: number): string {
+  if (
+    row < 0 ||
+    column < 0 ||
+    row >= worksheet.getMaxRows() ||
+    column >= worksheet.getMaxColumns()
+  ) {
+    return ''
+  }
+  try {
+    const value = worksheet.getRange(row, column, 1, 1).getValue()
+    return value === null || value === undefined ? '' : String(value).trim()
+  } catch {
+    return ''
+  }
+}
+
+function adjacentLabelHint(
+  worksheet: DropdownWorksheetLike,
+  row: number,
+  column: number,
+  options: readonly string[],
+): string | undefined {
+  const optionSet = new Set(options.map((entry) => entry.toLowerCase()))
+  for (const [r, c] of [
+    [row, column - 1],
+    [row - 1, column],
+  ] as const) {
+    const text = readCellText(worksheet, r, c)
+    if (text.length === 0 || text.length > 40) continue
+    if (Number.isFinite(Number(text))) continue
+    if (optionSet.has(text.toLowerCase())) continue
+    return text
+  }
+  return undefined
+}
+
+/// Scans the workbook for cells carrying `list` data validation suitable as
+/// filter cells (single cells and small filter blocks, skipping large data
+/// entry columns).
+export function listDropdownFilterCells(workbook: DropdownWorkbookLike): DropdownCellCandidate[] {
+  const seen = new Set<string>()
+  const candidates: DropdownCellCandidate[] = []
+  for (const sheet of workbook.getSheets()) {
+    const sheetId = sheet.getSheetId()
+    const sheetName = sheet.getSheetName()
+    for (const entry of sheetValidationRules(sheet)) {
+      const rule = entry.rule
+      if (!rule || rule.type !== 'list' || typeof rule.formula1 !== 'string') continue
+      const options = extractDropdownOptionsFromFormula(rule.formula1, workbook, sheet)
+      if (options.length === 0) continue
+      const formulaTrimmed = rule.formula1.trim()
+      const resolvedRange = formulaTrimmed.startsWith('=')
+        ? resolveFormulaRangeTarget(formulaTrimmed, workbook, sheet)
+        : null
+      for (const range of rule.ranges ?? []) {
+        const cellCount =
+          (range.endRow - range.startRow + 1) * (range.endColumn - range.startColumn + 1)
+        if (cellCount <= 0 || cellCount > MAX_FILTER_RANGE_CELLS) continue
+        for (let row = range.startRow; row <= range.endRow; row += 1) {
+          for (let column = range.startColumn; column <= range.endColumn; column += 1) {
+            if (candidates.length >= MAX_FILTER_CELL_CANDIDATES) return candidates
+            const colStr = columnLabel(column)
+            const cell = `${colStr}${row + 1}`
+            const target = formatSheetQualifiedRef(sheetName, `$${colStr}$${row + 1}`)
+            const key = target.toLowerCase()
+            if (seen.has(key)) continue
+            seen.add(key)
+            const hint = adjacentLabelHint(sheet, row, column, options)
+            const currentValue = readCellText(sheet, row, column)
+            candidates.push({
+              target,
+              label: hint ? `${sheetName}!${cell} (${hint})` : `${sheetName}!${cell}`,
+              sheetId,
+              sheetName,
+              cell,
+              ...(resolvedRange ? { optionsRef: resolvedRange.qualifiedRef } : {}),
+              options,
+              ...(currentValue.length > 0 ? { currentValue } : {}),
+              ...(hint !== undefined ? { titleHint: hint } : {}),
+            })
+          }
+        }
+      }
+    }
+  }
+  return candidates
+}
+
+/// Rehydrates a live `CellSlicerUiState` from a persisted `_ieum_cs_*`
+/// `CellSlicerBinding` and the current workbook state.
+export function buildCellSlicerFromBinding(
+  workbook: DropdownWorkbookLike,
+  binding: CellSlicerBinding,
+): CellSlicerUiState | null {
+  const parsed = parseTargetCellRef(binding.target)
+  if (!parsed) return null
+  const sheet = workbook
+    .getSheets()
+    .find((candidate) => candidate.getSheetName().toLowerCase() === parsed.sheetName.toLowerCase())
+  if (!sheet) return null
+  const { options, optionsRef } = extractDropdownOptionsForCell(
+    workbook,
+    binding.target,
+    binding.options,
+  )
+  let activeValue = binding.allValue
+  try {
+    const pos = parseAddress(parsed.cell)
+    const raw = readCellText(sheet, pos.row, pos.column)
+    if (raw.length > 0) activeValue = raw
+  } catch {
+    return null
+  }
+  const effectiveOptions = options.length > 0 ? options : [binding.allValue]
+  return {
+    id: `cell-slicer-${binding.id}`,
+    bindingName: binding.name,
+    title: binding.title,
+    target: binding.target,
+    ...(optionsRef !== undefined
+      ? { optionsRef }
+      : binding.options !== undefined
+        ? { optionsRef: binding.options }
+        : {}),
+    options: effectiveOptions,
+    activeValue,
+    allValue: binding.allValue,
+  }
+}
+
+function collectExistingDefinedNames(ctx: PivotActionContext): string[] {
+  const names = new Set<string>()
+  for (const existing of ctx.existingDefinedNames?.() ?? []) names.add(existing)
+  const workbook = ctx.univerRef.current?.univerAPI.getActiveWorkbook()
+  try {
+    for (const dn of (workbook as DropdownWorkbookLike | null | undefined)?.getDefinedNames?.() ??
+      []) {
+      names.add(dn.getName())
+    }
+  } catch {
+    // Ignore when workbook mock does not expose defined names.
+  }
+  for (const slicer of ctx.slicers) {
+    if (slicer.bindingName) names.add(slicer.bindingName)
+  }
+  for (const cellSlicer of ctx.cellSlicers ?? []) {
+    if (cellSlicer.bindingName) names.add(cellSlicer.bindingName)
+  }
+  return [...names]
+}
+
+/// Insert slicer: opens the unified picker in pivot-field mode when the cursor
+/// is inside a loaded PivotTable with available fields, or in dropdown filter
+/// cell mode otherwise.
+export function handleOpenSlicerPicker(
+  ctx: PivotActionContext,
+  preferredMode?: SlicerPickerMode,
+): void {
+  const workbook = ctx.univerRef.current?.univerAPI.getActiveWorkbook()
+  if (!workbook) {
+    ctx.setMessage(t('appOpenWorkbookFirst'))
     return
   }
-  const available = fields.filter((entry) => !taken.has(entry.field))
-  if (available.length === 0) {
-    ctx.setMessage(t('appFieldFilterTaken'))
-    return
+  const existingCellTargets = new Set(
+    (ctx.cellSlicers ?? []).map((entry) => entry.target.toLowerCase()),
+  )
+  const cellTargets = listDropdownFilterCells(workbook as unknown as DropdownWorkbookLike).filter(
+    (candidate) => !existingCellTargets.has(candidate.target.toLowerCase()),
+  )
+
+  let pivotSheetId = workbook.getActiveSheet()?.getSheetId() ?? ''
+  let pivotPath = ''
+  let availableFields: { field: number; name: string }[] = []
+
+  const hit = findPivotAtSelection(ctx)
+  if (hit?.kind === 'file' && hit.definition) {
+    const definition = hit.definition
+    const taken = fieldsWithFilterPanel(ctx, hit.pivot.path)
+    const seen = new Set<number>()
+    const fields: { field: number; name: string }[] = []
+    for (const field of [
+      ...definition.rowFields,
+      ...definition.colFields,
+      ...definition.pageFields.map((page) => page.field),
+    ]) {
+      if (field < 0 || seen.has(field)) continue
+      seen.add(field)
+      fields.push({
+        field,
+        name: definition.fields[field]?.name ?? t('appFieldN', { n: field + 1 }),
+      })
+    }
+    availableFields = fields.filter((entry) => !taken.has(entry.field))
+    pivotSheetId = hit.sheetId
+    pivotPath = hit.pivot.path
   }
-  ctx.setSlicerPicker({ sheetId: found.sheetId, pivotPath: found.pivot.path, fields: available })
+
+  const mode: SlicerPickerMode =
+    preferredMode === 'cell'
+      ? 'cell'
+      : preferredMode === 'pivot' && availableFields.length > 0
+        ? 'pivot'
+        : availableFields.length > 0
+          ? 'pivot'
+          : 'cell'
+
+  ctx.setSlicerPicker({
+    mode,
+    sheetId: pivotSheetId,
+    pivotPath,
+    fields: availableFields,
+    cellTargets,
+  })
 }
 
 /// Creates the slicer panel after field selection: members come from the pivot
 /// cache's sharedItems; initial selection = currently visible (unhidden)
-/// members. Returns an error message; null = success.
+/// members. Also syncs a `_ieum_ps_*` defined name when a persistence hook is
+/// provided. Returns an error message; null = success.
 export function handleCreateSlicer(ctx: PivotActionContext, field: number): string | null {
   const state = ctx.lazyWorkbookRef.current
   const picker = ctx.slicerPicker
@@ -864,18 +1341,134 @@ export function handleCreateSlicer(ctx: PivotActionContext, field: number): stri
     if (!item.hidden) selected.push(member)
   })
   if (members.length === 0) return t('appFieldNoMembers')
+  const fieldName = definition.fields[field]?.name ?? t('appFieldN', { n: field + 1 })
+  const sheetName =
+    state.file.sheets.find((sheet) => sheet.id === picker.sheetId)?.name ??
+    ctx.univerRef.current?.univerAPI
+      .getActiveWorkbook()
+      ?.getSheetBySheetId(picker.sheetId)
+      ?.getSheetName() ??
+    picker.sheetId
+  const bindingId = nextBindingId(collectExistingDefinedNames(ctx), 'pivotSlicer', fieldName)
+  const encoded = encodePivotSlicerBinding(bindingId, {
+    pivotPath: picker.pivotPath,
+    sheet: sheetName,
+    field: fieldName,
+  })
   const slicer: SlicerUiState = {
     id: `slicer-${Date.now().toString(36)}-${ctx.slicers.length + 1}`,
+    bindingName: encoded.name,
     sheetId: picker.sheetId,
     pivotPath: picker.pivotPath,
     field,
-    fieldName: definition.fields[field]?.name ?? t('appFieldN', { n: field + 1 }),
+    fieldName,
     members,
     selected,
   }
   ctx.setSlicers((current) => [...current, slicer])
+  ctx.onSyncBindingDefinedName?.({ kind: 'upsert', name: encoded.name, ref: encoded.ref })
   ctx.setMessage(t('appSlicerCreated', { name: slicer.fieldName }))
   return null
+}
+
+function writeFilterCellValue(
+  ctx: PivotActionContext,
+  target: string,
+  value: string,
+): string | null {
+  if (ctx.onWriteFilterCell) return ctx.onWriteFilterCell(target, value)
+  const workbook = ctx.univerRef.current?.univerAPI.getActiveWorkbook()
+  const parsed = parseTargetCellRef(target)
+  if (!workbook || !parsed) return t('appChartFilterBroken')
+  const sheet = workbook
+    .getSheets()
+    .find((candidate) => candidate.getSheetName().toLowerCase() === parsed.sheetName.toLowerCase())
+  if (!sheet) return t('appChartFilterBroken')
+  try {
+    sheet.getRange(parsed.cell).setValue(value)
+    return null
+  } catch {
+    return t('appChartFilterBroken')
+  }
+}
+
+/// Creates a general filter-cell slicer for a workbook dropdown cell and syncs
+/// its `_ieum_cs_*` defined name. Returns an error message; null = success.
+export function handleCreateCellSlicer(
+  ctx: PivotActionContext,
+  candidate: DropdownCellCandidate,
+  allValue = DEFAULT_ALL_VALUE,
+): string | null {
+  if (!parseTargetCellRef(candidate.target) || candidate.options.length === 0) {
+    return t('dlgSlicerCellEmpty')
+  }
+  const title = candidate.titleHint?.trim() || `${candidate.sheetName}!${candidate.cell}`
+  const bindingId = nextBindingId(
+    collectExistingDefinedNames(ctx),
+    'cellSlicer',
+    candidate.titleHint ?? candidate.cell,
+  )
+  const encoded = encodeCellSlicerBinding(bindingId, {
+    title,
+    target: candidate.target,
+    ...(candidate.optionsRef !== undefined ? { options: candidate.optionsRef } : {}),
+    allValue,
+  })
+  const slicer: CellSlicerUiState = {
+    id: `cell-slicer-${bindingId}`,
+    bindingName: encoded.name,
+    title,
+    target: candidate.target,
+    ...(candidate.optionsRef !== undefined ? { optionsRef: candidate.optionsRef } : {}),
+    options: [...candidate.options],
+    activeValue: candidate.currentValue ?? allValue,
+    allValue,
+  }
+  ctx.setCellSlicers?.((current) => [...current, slicer])
+  ctx.onSyncBindingDefinedName?.({ kind: 'upsert', name: encoded.name, ref: encoded.ref })
+  ctx.setMessage(t('appSlicerCreated', { name: slicer.title }))
+  return null
+}
+
+export function handleCellSlicerSelect(
+  ctx: PivotActionContext,
+  slicerId: string,
+  nextValue: string,
+): void {
+  const slicer = (ctx.cellSlicers ?? []).find((entry) => entry.id === slicerId)
+  if (!slicer) return
+  const failure = writeFilterCellValue(ctx, slicer.target, nextValue)
+  if (failure !== null) {
+    ctx.setMessage(failure)
+    return
+  }
+  ctx.setCellSlicers?.((current) =>
+    current.map((entry) => (entry.id === slicerId ? { ...entry, activeValue: nextValue } : entry)),
+  )
+  ctx.setMessage(
+    nextValue.trim() === slicer.allValue.trim()
+      ? t('appChartFilterCleared', { value: nextValue })
+      : t('appChartFilterApplied', { value: nextValue }),
+  )
+}
+
+export function handleCellSlicerClear(ctx: PivotActionContext, slicerId: string): void {
+  const slicer = (ctx.cellSlicers ?? []).find((entry) => entry.id === slicerId)
+  if (!slicer) return
+  handleCellSlicerSelect(ctx, slicerId, slicer.allValue)
+}
+
+export function handleRemoveCellSlicer(ctx: PivotActionContext, slicerId: string): void {
+  const slicer = (ctx.cellSlicers ?? []).find((entry) => entry.id === slicerId)
+  if (!slicer) return
+  if (slicer.activeValue.trim() !== '' && slicer.activeValue.trim() !== slicer.allValue.trim()) {
+    writeFilterCellValue(ctx, slicer.target, slicer.allValue)
+  }
+  ctx.setCellSlicers?.((current) => current.filter((entry) => entry.id !== slicerId))
+  if (slicer.bindingName) {
+    ctx.onSyncBindingDefinedName?.({ kind: 'delete', name: slicer.bindingName })
+  }
+  ctx.setMessage(t('appSlicerRemoved', { name: slicer.title }))
 }
 
 /// Applies the slicer's selection to the pivot: unselected members become
@@ -891,7 +1484,7 @@ export function applySlicerSelection(
   const state = ctx.lazyWorkbookRef.current
   const runtime = ctx.univerRef.current
   if (!state || !runtime) return t('appOpenXlsxFirst')
-  if (!state.formulaMode || !state.flags.preloadComplete) {
+  if (!state.flags.preloadComplete) {
     return t('appSlicerNeedsFullLoad')
   }
   const workbook = runtime.univerAPI.getActiveWorkbook()
@@ -908,7 +1501,7 @@ export function applySlicerSelection(
   if (!sourceSheet) return t('appPivotSourceSheetMissing', { name: definition.sourceSheet })
   try {
     const sourceValues = readPivotSourceGrid(
-      sourceSheet.getRange(definition.sourceRef),
+      pivotSource(workbook.getWorkbook(), sourceSheet, sourceSheet.getRange(definition.sourceRef)),
       ctx.lazyWorkbookRef.current?.file.date1904 === true,
       pivotSourceValueFields(definition),
     )
@@ -1000,6 +1593,9 @@ export function handleRemoveSlicer(ctx: PivotActionContext, slicerId: string): v
     return
   }
   ctx.setSlicers((current) => current.filter((entry) => entry.id !== slicerId))
+  if (slicer.bindingName) {
+    ctx.onSyncBindingDefinedName?.({ kind: 'delete', name: slicer.bindingName })
+  }
   ctx.setMessage(t('appSlicerRemoved', { name: slicer.fieldName }))
 }
 

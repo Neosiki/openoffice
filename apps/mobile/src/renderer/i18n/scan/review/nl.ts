@@ -1,0 +1,71 @@
+import type { zh } from './zh'
+
+export const nl = {
+  scanDiscardDraft: 'Bundel verwijderen',
+  scanDiscardDraftConfirm:
+    'Deze bundel en alle gescande pagina’s verwijderen? Dit kan niet ongedaan worden gemaakt.',
+  scanDiscardDraftAction: 'Verwijderen',
+  scanMultiSelectCount: '{n} geselecteerd',
+  scanSelectAll: 'Alles selecteren',
+  scanDeselectAll: 'Selectie opheffen',
+  scanBatchLook: 'Weergave',
+  scanBatchDelete: 'Verwijderen',
+  scanEditorTitle: 'Pagina {n} van {total}',
+  scanEditorReset: 'Standaard herstellen',
+  scanEditorTabCrop: 'Bijsnijden',
+  scanEditorTabRotate: 'Draaien',
+  scanEditorTabLook: 'Weergave',
+  scanCropApply: 'Bijsnijden toepassen',
+  scanCropCornerTopLeft: 'Linkerbovenhoek',
+  scanCropCornerTopRight: 'Rechterbovenhoek',
+  scanCropCornerBottomRight: 'Rechteronderhoek',
+  scanCropCornerBottomLeft: 'Linkeronderhoek',
+  scanFineRotateLabel: 'Fijn draaien',
+  scanFineRotateDecrease: 'Hoek verkleinen',
+  scanFineRotateIncrease: 'Hoek vergroten',
+  scanLookOriginal: 'Origineel',
+  scanLookClear: 'Helder',
+  scanLookGray: 'Grijstinten',
+  scanLookBw: 'Zwart-wit',
+  scanLookApplyAll: 'Op alle pagina’s toepassen',
+  scanLookAppliedAllToast: 'Op alle pagina’s toegepast.',
+  scanFlagDewarpFailedTitle: 'Vlak maken mislukt',
+  scanFlagDewarpFailedDesc:
+    'Er zijn geen tekstregels gevonden, dus alleen het perspectief is gecorrigeerd.',
+  scanFlagSplitFailedTitle: 'Splitsen mislukt',
+  scanFlagSplitFailedDesc:
+    'Kon niet in twee pagina’s worden gesplitst en is als één pagina behouden.',
+  scanFlagFingerOverTextTitle: 'Vinger over tekst',
+  scanFlagFingerOverTextDesc:
+    'Sommige delen konden niet worden verwijderd omdat een vinger tekst bedekt.',
+  scanFlagPossibleDuplicateTitle: 'Mogelijk duplicaat',
+  scanFlagPossibleDuplicateDesc:
+    'Deze pagina lijkt op de vorige. Verwijder deze als u hem niet nodig hebt.',
+  scanFlagBadgeLabel: 'Paginamelding',
+  scanDamagedPagesNotice:
+    'Sommige pagina’s konden niet worden gelezen. U kunt beschadigde pagina’s uit de lijst verwijderen.',
+  scanPageDamagedLabel: 'Onleesbaar',
+  scanErrUnsupportedVersionTitle: 'Kan deze bundel niet openen.',
+  scanErrUnsupportedVersionBody:
+    'Deze bundel gebruikt een onbekende formaatversie. Werk GenOffice bij.',
+  scanErrDraftCorruptTitle: 'Deze bundel is beschadigd.',
+  scanErrDraftCorruptBody: 'Het bestand kon niet worden gelezen.',
+  scanDraftAlreadyOpenToast: 'Overgeschakeld naar de reeds geopende bundel.',
+  scanSelect: 'Selecteren',
+  scanAddPages: 'Pagina’s toevoegen',
+  scanBundleMenu: 'Bundelmenu',
+  scanMoveEarlierShort: 'Naar voren',
+  scanMoveLaterShort: 'Naar achteren',
+  scanMovedStatus: 'Verplaatst naar pagina {n}',
+  scanFlagSummary: 'Te controleren pagina’s: {n}',
+  scanFlagShowFirst: 'Tonen',
+  scanDeletePageConfirm: 'Pagina {n} verwijderen? Dit kan niet ongedaan worden gemaakt.',
+  scanDeletePagesConfirm:
+    'Geselecteerde pagina’s ({n}) verwijderen? Dit kan niet ongedaan worden gemaakt.',
+  scanDeleteLastPagesConfirm:
+    'Als je alle pagina’s verwijdert, verdwijnt ook de bundel. Verwijderen?',
+  scanEditorHeading: 'Pagina bewerken',
+  scanToolDone: 'Gereed',
+  scanCropWhole: 'Hele foto',
+  scanSourceReadFailed: 'De originele foto kon niet worden gelezen.',
+} as const satisfies Record<keyof typeof zh, string>

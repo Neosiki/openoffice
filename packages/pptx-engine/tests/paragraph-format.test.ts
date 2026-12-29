@@ -5,7 +5,7 @@
 import { describe, it, expect } from 'vitest'
 import { parseSlide } from '../src/parse'
 import { generateParagraphXml } from '../src/generate'
-import { patchedElementXml, setElementParagraphFormat } from '../src/index'
+import { patchedElementXml, setElementFont, setElementParagraphFormat } from '../src/index'
 import { parseMasterTextStyles } from '../src/placeholder'
 import type { TextElement } from '../src/types'
 
@@ -285,6 +285,53 @@ describe('paragraph direction rtl', () => {
   })
 })
 
+// Measured in PowerPoint for Windows
+describe('how far a list hangs', () => {
+  const format = (pPr: string, patch: Parameters<typeof setElementParagraphFormat>[2]) => {
+    const { slide, el } = parseOne(`<a:bodyPr/><a:p>${pPr}<a:r><a:t>x</a:t></a:r></a:p>`)
+    setElementParagraphFormat(slide, el.id, patch)
+    const { marL, indent } = el.text!.paragraphs[0]!
+    return [marL, indent]
+  }
+
+  it('hangs a number further than a bullet, and a Roman one further still', () => {
+    expect(format('', { bullet: 'char' })).toEqual([285750, -285750])
+    expect(format('', { bullet: 'number' })).toEqual([342900, -342900])
+    expect(format('', { bullet: 'number', numType: 'romanUcPeriod' })).toEqual([400050, -400050])
+  })
+
+  it('hangs from where the text of the level starts, and leaves it there once taken off', () => {
+    const second = '<a:pPr marL="457200" lvl="1"/>'
+    expect(format(second, { bullet: 'char' })).toEqual([742950, -285750])
+    const listed =
+      '<a:pPr marL="800100" lvl="1" indent="-342900"><a:buAutoNum type="arabicPeriod"/></a:pPr>'
+    expect(format(listed, { bullet: 'none' })).toEqual([457200, 0])
+  })
+
+  it('draws a new bullet in a font of its own', () => {
+    const { slide, el } = parseOne('<a:bodyPr/><a:p><a:r><a:t>x</a:t></a:r></a:p>')
+    setElementParagraphFormat(slide, el.id, { bullet: 'char' })
+    expect(patchedElementXml(el)).toContain('<a:buFont typeface="Arial"/><a:buChar char="\u2022"/>')
+  })
+})
+
+describe('Paragraph > Asian Typography and Distributed', () => {
+  it('writes the switches and dist, and takes dist off for another alignment', () => {
+    const { slide, el } = parseOne('<a:bodyPr/><a:p><a:r><a:t>x</a:t></a:r></a:p>')
+    setElementParagraphFormat(slide, el.id, {
+      align: 'dist',
+      eaLnBrk: false,
+      latinLnBrk: true,
+      hangingPunct: false,
+    })
+    const out = patchedElementXml(el)
+    for (const attr of ['algn="dist"', 'eaLnBrk="0"', 'latinLnBrk="1"', 'hangingPunct="0"'])
+      expect(out).toContain(attr)
+    setElementParagraphFormat(slide, el.id, { align: 'justify' })
+    expect(patchedElementXml(el)).toContain('algn="just"')
+  })
+})
+
 describe('multi-level indentation indentDelta', () => {
   it('bounds imported paragraph levels before numbering layout', () => {
     const { el } = parseOne(
@@ -302,7 +349,7 @@ describe('multi-level indentation indentDelta', () => {
     setElementParagraphFormat(slide, el.id, { indentDelta: 1 })
     const out = patchedElementXml(el)
     expect(out).toContain('lvl="1"')
-    expect(out).toContain('marL="571500"') // 285750 * (1+1)
+    expect(out).toContain('marL="742950"') // half an inch more, as PowerPoint writes it
     setElementParagraphFormat(slide, el.id, { indentDelta: -1 })
     const out2 = patchedElementXml(el)
     expect(out2).not.toContain('lvl=')
@@ -392,6 +439,81 @@ describe('empty paragraph endParaRPr', () => {
   })
 })
 
+describe('East Asian language tag (line-breaking rules)', () => {
+  const runs = (txBodyInner: string) => parseOne(txBodyInner).el.text!.paragraphs[0]!.runs
+  const eaLang = (txBodyInner: string) => runs(txBodyInner).map((r) => r.eaLang ?? null)
+
+  it('lang or altLang picks the language; en-US is "none"; no tag at all leaves it unset', () => {
+    expect(
+      eaLang(
+        '<a:bodyPr/><a:p>' +
+          '<a:r><a:rPr lang="ko-KR"/><a:t>\uac00</a:t></a:r>' +
+          '<a:r><a:rPr lang="en-US" altLang="ko-KR"/><a:t>\ub098</a:t></a:r>' +
+          '<a:r><a:rPr/><a:t>\ub2e4</a:t></a:r>' +
+          '<a:r><a:rPr lang="en-US"/><a:t>\ub77c</a:t></a:r>' +
+          '<a:r><a:rPr lang="ja-JP" altLang="en-US"/><a:t>\u3042</a:t></a:r>' +
+          '<a:r><a:rPr lang="zh-CN"/><a:t>\u4e2d</a:t></a:r>' +
+          '<a:r><a:rPr lang="zh-TW"/><a:t>\u4e2d</a:t></a:r>' +
+          '</a:p>',
+      ),
+    ).toEqual(['ko', 'ko', null, 'none', 'ja', 'sc', 'tc'])
+  })
+
+  it('an inherited lstStyle lang counts, en-US included; an explicit run lang overrides it', () => {
+    const KO_LEVEL = '<a:lstStyle><a:lvl1pPr><a:defRPr lang="ko-KR"/></a:lvl1pPr></a:lstStyle>'
+    const EN_LEVEL = '<a:lstStyle><a:lvl1pPr><a:defRPr lang="en-US"/></a:lvl1pPr></a:lstStyle>'
+    expect(
+      eaLang(
+        `<a:bodyPr/>${KO_LEVEL}<a:p>` +
+          '<a:r><a:rPr/><a:t>\uac00</a:t></a:r>' +
+          '<a:r><a:rPr lang="en-US"/><a:t>\ub098</a:t></a:r>' +
+          '</a:p>',
+      ),
+    ).toEqual(['ko', 'none'])
+    // an inherited en-US is still a tag: the default editing language does not apply
+    expect(eaLang(`<a:bodyPr/>${EN_LEVEL}<a:p><a:r><a:rPr/><a:t>\u3042</a:t></a:r></a:p>`)).toEqual(
+      ['none'],
+    )
+  })
+
+  // PowerPoint for Windows, a box as wide as six letters: 저마다의생각을 goes to the next line
+  // whole where the text counts as Korean and is cut otherwise. Rows are the tags of the list
+  // level, columns those of the run; each tag is inherited on its own, and altLang is read first.
+  it('takes each tag the run lacks from the level', () => {
+    const tag = { none: '', en: 'lang="en-US"', ko: 'lang="ko-KR"', ja: 'lang="ja-JP"' }
+    const runTags = [...Object.values(tag), 'altLang="en-US"', 'altLang="ko-KR"']
+    const whole: Record<string, string> = {
+      '': '..x..x',
+      'lang="ko-KR"': 'x.x.xx',
+      'lang="en-US"': '..x..x',
+      'lang="en-US" altLang="ko-KR"': 'xxxx.x',
+      'lang="ko-KR" altLang="en-US"': 'x.x.xx',
+      'altLang="ko-KR"': 'xxxx.x',
+    }
+    for (const [level, row] of Object.entries(whole)) {
+      const read = eaLang(
+        `<a:bodyPr/><a:lstStyle><a:lvl1pPr><a:defRPr ${level}/></a:lvl1pPr></a:lstStyle><a:p>${runTags
+          .map((t) => `<a:r><a:rPr ${t}/><a:t>\uac00</a:t></a:r>`)
+          .join('')}</a:p>`,
+      )
+      expect(read.map((l) => (l === 'ko' ? 'x' : '.')).join(''), level).toBe(row)
+    }
+  })
+
+  it('the run keeps its own lang/altLang, and a regenerated run writes them back', () => {
+    const [run] = runs(
+      '<a:bodyPr/><a:p><a:r><a:rPr lang="ja-JP" altLang="en-US" sz="1800"/><a:t>\u3042</a:t></a:r></a:p>',
+    )
+    expect(run).toMatchObject({ lang: 'ja-JP', altLang: 'en-US', eaLang: 'ja' })
+    const { el } = parseOne(
+      '<a:bodyPr/><a:p><a:r><a:rPr lang="ja-JP" altLang="en-US"/><a:t>\u3042</a:t></a:r></a:p>',
+    )
+    const out = generateParagraphXml(el.text!.paragraphs[0]!)
+    expect(out).toContain('lang="ja-JP"')
+    expect(out).toContain('altLang="en-US"')
+  })
+})
+
 describe('East Asian wrap flags', () => {
   it('eaLnBrk/latinLnBrk/hangingPunct parse from pPr and are written back by the generator', () => {
     const { el } = parseOne(
@@ -439,5 +561,65 @@ describe('East Asian wrap flags', () => {
     expect(generateParagraphXml(b!)).not.toMatch(/hangingPunct/)
     expect(generateParagraphXml(c!)).toContain('hangingPunct="1"')
     expect(generateParagraphXml(c!)).not.toMatch(/eaLnBrk/)
+  })
+})
+
+describe('indentation, exact line spacing, casing and character spacing', () => {
+  const BODY =
+    '<a:bodyPr/><a:p><a:pPr><a:lnSpc><a:spcPct val="150000"/></a:lnSpc></a:pPr>' +
+    '<a:r><a:rPr lang="en-US" sz="1800"/><a:t>Hello</a:t></a:r></a:p>'
+
+  it('writes marL / indent and replaces a percentage line spacing by exact points', () => {
+    const { slide, el } = parseOne(BODY)
+    expect(
+      setElementParagraphFormat(slide, el.id, {
+        marLEmu: 685800,
+        indentEmu: -228600,
+        lineSpacingPt: 18,
+      }),
+    ).toBe(true)
+    const out = patchedElementXml(el)
+    expect(out).toContain('marL="685800"')
+    expect(out).toContain('indent="-228600"')
+    expect(out).toContain('<a:lnSpc><a:spcPts val="1800"/></a:lnSpc>')
+    expect(out).not.toContain('spcPct')
+    expect(out).toContain('<a:t>Hello</a:t>')
+
+    const back = parseSlide({
+      path: 'ppt/slides/slide1.xml',
+      slideXml: slideWith(out),
+      ctx: {},
+    }).elements[0] as TextElement
+    const p = back.text!.paragraphs[0]!
+    expect([p.marL, p.indent, p.lineExact, p.lineHeight]).toEqual([685800, -228600, 18, undefined])
+  })
+
+  it('a percentage set afterwards replaces the exact spacing again', () => {
+    const { slide, el } = parseOne(BODY)
+    setElementParagraphFormat(slide, el.id, { lineSpacingPt: 18 })
+    setElementParagraphFormat(slide, el.id, { lineSpacingPct: 200 })
+    const out = patchedElementXml(el)
+    expect(out).toContain('<a:spcPct val="200000"/>')
+    expect(out).not.toContain('spcPts')
+  })
+
+  it('writes cap and spc on the runs, and an explicit cap="none" to switch casing off', () => {
+    const { slide, el } = parseOne(BODY)
+    expect(setElementFont(slide, el.id, { cap: 'small', letterSpacingPt: 1.5 })).toBe(true)
+    let out = patchedElementXml(el)
+    expect(out).toContain('cap="small"')
+    expect(out).toContain('spc="150"')
+
+    const back = parseSlide({
+      path: 'ppt/slides/slide1.xml',
+      slideXml: slideWith(out),
+      ctx: {},
+    })
+    const again = back.elements[0] as TextElement
+    expect(again.text!.paragraphs[0]!.runs[0]).toMatchObject({ cap: 'small', letterSpacing: 1.5 })
+    setElementFont(back, again.id, { cap: 'none', letterSpacingPt: -2 })
+    out = patchedElementXml(again)
+    expect(out).toContain('cap="none"')
+    expect(out).toContain('spc="-200"')
   })
 })

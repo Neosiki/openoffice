@@ -2,6 +2,8 @@
 
 Sheets là trình soạn thảo bảng tính; việc tính toán chạy trong một tiến trình công cụ Rust riêng (sự cố ở đó không bao giờ làm sập ứng dụng). Nó mở và lưu tập tin .xlsx; .csv và .tsv mở ra dưới dạng bảng.
 
+**Xem lại → Mật khẩu mở tài liệu** (`.xlsx`, `.xlsm`). Thay đổi có hiệu lực khi lưu. Các bản sao đã lưu giữ nguyên mật khẩu.
+
 ## Giao diện
 
 - **Dải ruy-bâng**: tám thẻ, được giải thích từng thẻ bên dưới.

@@ -25,7 +25,7 @@ const resolved =
   () =>
     Promise.resolve(v)
 ;(window as unknown as { slidesApi: unknown }).slidesApi = {
-  getTransition: resolved('none'),
+  getShowTimings: resolved([]),
   getAnimations: resolved([]),
   getShapeKeys: resolved([]),
   getSlideLinks: resolved([]),
@@ -77,6 +77,10 @@ function openMenu(show: HTMLElement) {
   return menu
 }
 
+/** the row that opens the flyout of that name */
+const subHost = (menu: HTMLElement, label: string) =>
+  [...menu.querySelectorAll('.ctx-sub-host')].find((h) => h.textContent?.startsWith(label))!
+
 function clickItem(menu: HTMLElement, label: string) {
   const btn = Array.from(menu.querySelectorAll<HTMLButtonElement>('.ctx-item')).find(
     (b) => b.querySelector('span')?.textContent === label,
@@ -105,7 +109,7 @@ describe('slide show context menu clicks', () => {
     const { show } = await mountShow()
     const menu = openMenu(show)
     act(() => {
-      ;(menu.querySelector('.ctx-sub-host') as HTMLElement).dispatchEvent(
+      subHost(menu, t('paneShowMenuScreen')).dispatchEvent(
         new MouseEvent('mouseover', { bubbles: true }),
       )
     })
@@ -118,7 +122,7 @@ describe('slide show context menu clicks', () => {
     const { show, onExit } = await mountShow()
     clickItem(openMenu(show), t('paneShowMenuEnd'))
     expect(onExit).toHaveBeenCalledTimes(1)
-    expect(onExit).toHaveBeenCalledWith(0)
+    expect(onExit).toHaveBeenCalledWith(0, undefined)
   })
 
   it('the click that dismisses the menu does not advance', async () => {

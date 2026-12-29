@@ -42,6 +42,10 @@ function asSheetPdfium(m: WritebackPdfium): SheetPdfium {
   return m as SheetPdfium
 }
 
+/** the size of a lost page with no page before it to take one from */
+const LOST_WIDTH = 612
+const LOST_HEIGHT = 792
+
 interface Placed {
   width: number
   height: number
@@ -50,11 +54,12 @@ interface Placed {
 /**
  * The page's size as shown (crop box, turned by /Rotate). The form object
  * PDFium makes of a page is already shown that way, clipped to the crop
- * box, with its lower-left corner at the origin.
+ * box, with its lower-left corner at the origin. Null for a page the file
+ * has lost.
  */
-function shownSize(m: WritebackPdfium, doc: number, index: number): Placed {
+function shownSize(m: WritebackPdfium, doc: number, index: number): Placed | null {
   const page = m._FPDF_LoadPage(doc, index)
-  if (!page) throw new Error(`could not load page ${index + 1}`)
+  if (!page) return null
   try {
     const frame = new PageFrame(m, page)
     return { width: frame.widthPt, height: frame.heightPt }
@@ -65,7 +70,10 @@ function shownSize(m: WritebackPdfium, doc: number, index: number): Placed {
 
 /**
  * The bilingual document: sheet i holds page i of `source` and page i of
- * `translated` (the same document with the translation written in).
+ * `translated` (the same document with the translation written in). A page
+ * the source has lost is an empty sheet, so the sheets after it keep the
+ * numbers of their pages; one that only the translation is without is an
+ * error, for that file is ours.
  */
 export function writeBilingualPdf(
   pdfium: WritebackPdfium,
@@ -79,16 +87,21 @@ export function writeBilingualPdf(
       const out = m._FPDF_CreateNewDocument()
       if (!out) throw new Error('PDFium could not create a document')
       try {
+        let size: Placed = { width: LOST_WIDTH, height: LOST_HEIGHT }
         for (let i = 0; i < count; i++) {
-          const left = shownSize(m, src, i)
-          const right = shownSize(m, tr, i)
+          const source = shownSize(m, src, i)
+          const target = source && shownSize(m, tr, i)
+          if (source && !target) throw new Error(`could not load page ${i + 1}`)
+          const left = source ?? size
+          const right = target ?? left
+          size = left
           const height = Math.max(left.height, right.height)
           const sheet = m._FPDFPage_New(out, i, left.width + right.width, height)
           if (!sheet) throw new Error(`could not add sheet ${i + 1}`)
           try {
             // pages of unequal height sit at the top of the sheet
-            place(m, out, sheet, src, i, 0, height - left.height)
-            place(m, out, sheet, tr, i, left.width, height - right.height)
+            if (source) place(m, out, sheet, src, i, 0, height - left.height)
+            if (target) place(m, out, sheet, tr, i, left.width, height - right.height)
             if (!m._FPDFPage_GenerateContent(sheet))
               throw new Error(`could not write sheet ${i + 1}`)
           } finally {

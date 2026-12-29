@@ -19,7 +19,7 @@ Tabs: **Start / Invoegen / Tekenen / Indeling / Ontwerpen / Verwijzingen / Contr
 - **Controleren**: **Editor** controleert het hele document op spelling, grammatica en interpunctie; **Vertalen**; spellingcontrole; opmerkingen (**AI-opmerkingen** werkt de openstaande door); wijzigingen bijhouden met de weergaven Alle markeringen / Eenvoudige markeringen, accepteren/weigeren en **AI-revisieoverzicht**; woordentelling; **Vergelijken** met een ander bestand; **Document beveiligen**.
 - **Beeld**: vijf manieren om het bestand te bekijken — **Afdrukweergave**, **Webindeling**, **Overzicht**, **Leesmodus** en **Paginavoorbeeld**; uitzoomen/innen/100 %/paginabreedte/één pagina; **AI-deelvenster**; **Donkere modus**; liniaal, rasterlijnen en het navigatiedeelvenster; **Nieuw tabblad**, **Splitsen** en **Tabbladen wisselen**; het doorzoekbare dialoogvenster met **sneltoetsen**.
   - **Donkere modus** verduistert de pagina en het tekenvlak eromheen, nooit het lint — Words splitsing tussen een donker bewerkingsvlak en een donker venster. De keuze wordt onthouden en wint hoe dan ook boven het app-thema.
-  - **Splitsen** opent daaronder een tweede deelvenster dat onafhankelijk scrolt en het eerste spiegelt; sluit het met de × op de rand.
+  - **Splitsen** toont één document in twee deelvensters boven elkaar. Elk deelvenster scrolt apart, en een wijziging in het ene is meteen zichtbaar in het andere. Klik op het andere deelvenster om daar verder te bewerken. Druk nogmaals op **Splitsen** of duw de lijn tussen de deelvensters tot de rand om te sluiten.
 
 ## Het navigatievenster
 
@@ -55,6 +55,7 @@ Rechtermuisklik ergens in de tekst — het menu volgt waarop je klikte. Hoofdgro
 - **Klembord**: knippen / kopiëren / plakken / **plakken als platte tekst**.
 - **Lettertype, alinea**: lettertype en maat wijzigen, vet/curatief/onderstreept, uitlijning/inspringen/regelafstand zonder naar het lint te gaan.
 - **Synoniemen**: toont synoniemen voor het geselecteerde woord; klik er een aan om het te vervangen.
+- **Uitleggen in eenvoudige woorden** (AI): stuurt de selectie naar het AI-paneel om haar in eenvoudige woorden in de taal van de interface uit te leggen, en voert dat meteen uit. Zonder selectie staat het uit, en tekst die voor de AI verborgen is, wordt niet verstuurd.
 - **Vertalen** (AI): vertaalt de selectie naar de doeltaal (Engels, vereenvoudigd Chinees, Japans, Koreaans, Frans, Duits, Spaans, ...) via het AI-paneel.
 - **Nieuwe opmerking**: koppelt een opmerking aan de selectie.
 - **Spelling** (bij een verkeerd gespeld woord): voorgestelde vervangingen, alles negeren, aan woordenboek toevoegen, proefleestaal instellen.
@@ -79,7 +80,7 @@ Rechtermuisklik ergens in de tekst — het menu volgt waarop je klikte. Hoofdgro
 ## AI
 
 - AI-knop op het lint en het zijpaneel: herschrijven, uitbreiden, vertalen, samenvatten, kant-en-klare tabellen invoegen, plus vrije instructies.
-- Elke AI-beurt maakt eerst een momentopname; je kunt terug naar elke versie uit de versielijst, en die terugstap is zelf ongedaan te maken.
+- De plekken die de AI heeft veranderd, worden geel gemarkeerd. **Deze wijzigingen ongedaan maken** op de kaart onder het antwoord draait die beurt in zijn geheel terug (de beurten daarna gaan ook terug), en die terugstap is zelf ongedaan te maken.
 
 ## Opslaan en exporteren
 
@@ -89,4 +90,4 @@ Rechtermuisklik ergens in de tekst — het menu volgt waarop je klikte. Hoofdgro
 
 ## Afdrukken
 
-ctrl+P via het systeemvenster, met WYSIWYG-pagina's.
+ctrl+P opent het afdrukvenster. Kies printer, aantal exemplaren, dubbelzijdig en bereik (ook de selectie); onder **Pagina-indeling** kies je meerdere pagina's per vel, boekje, affiche, etiketten, oneven of even zijden en grijstinten (zie [Bestandsbewerkingen](help://file-ops)).

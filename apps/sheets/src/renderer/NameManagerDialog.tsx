@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Dropdown } from '@genoffice/ui'
 import { useI18n } from './i18n/locale'
+import { isInternalBindingDefinedName } from './interactive-bindings'
 import { useModalDialog } from './modal-dialog'
 
 /// The Name Manager dialog, minimal: list, add, edit (name / refers-to), and
@@ -12,6 +13,11 @@ export interface DefinedNameRow {
   /// null = workbook scope.
   readonly scopeSheetId: string | null
   readonly scopeLabel: string
+}
+
+/// Filters internal `_ieum_*` interactive-binding defined names out of user UI.
+export function visibleDefinedNameRows(names: readonly DefinedNameRow[]): DefinedNameRow[] {
+  return names.filter((row) => !isInternalBindingDefinedName(row.name))
 }
 
 export type DefinedNameAction =
@@ -60,6 +66,7 @@ export function NameManagerDialog({
     }
   }
 
+  const visibleNames = visibleDefinedNameRows(names)
   const modal = useModalDialog(onClose)
   return (
     <div className="dialog-backdrop" onClick={onClose}>
@@ -82,14 +89,14 @@ export function NameManagerDialog({
               </tr>
             </thead>
             <tbody>
-              {names.length === 0 && (
+              {visibleNames.length === 0 && (
                 <tr>
                   <td colSpan={4} className="name-manager-empty">
                     {t('dlgNmNoNames')}
                   </td>
                 </tr>
               )}
-              {names.map((row) => (
+              {visibleNames.map((row) => (
                 <tr
                   key={`${row.scopeSheetId ?? ''}!${row.name}`}
                   className={

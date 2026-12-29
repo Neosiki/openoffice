@@ -2,15 +2,15 @@
 
 **한국어** · [English](README.en.md)
 
-[![누적 다운로드](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fraw.githubusercontent.com%2Fpblsketch%2Fopenoffice%2Fmain%2Fdocs%2Ftracking%2Fgrowth-latest.json&query=%24.totalDownloads&label=%EB%88%84%EC%A0%81%20%EB%8B%A4%EC%9A%B4%EB%A1%9C%EB%93%9C)](https://github.com/pblsketch/openoffice/releases)
-[![별](https://img.shields.io/github/stars/pblsketch/openoffice?style=social)](https://github.com/pblsketch/openoffice/stargazers)
+[![누적 다운로드](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fraw.githubusercontent.com%2Fpblsketch%2Fieumoffice%2Fmain%2Fdocs%2Ftracking%2Fgrowth-latest.json&query=%24.totalDownloads&label=%EB%88%84%EC%A0%81%20%EB%8B%A4%EC%9A%B4%EB%A1%9C%EB%93%9C)](https://github.com/pblsketch/ieumoffice/releases)
+[![별](https://img.shields.io/github/stars/pblsketch/ieumoffice?style=social)](https://github.com/pblsketch/ieumoffice/stargazers)
 
 이음오피스가 도움이 된다면 위의 **별**을 눌러 주세요. 별 하나가 이 프로그램을
 더 많은 사람에게 알리는 힘이 됩니다.
 
 이음오피스는 누구나 무료로 쓸 수 있는 오픈소스 데스크톱 오피스 프로그램입니다.
-워드, 엑셀, 파워포인트, PDF, 마크다운, HTML 문서와 마인드맵을 한 창에서 열고
-고칩니다.
+워드, 엑셀, 파워포인트, PDF, 마크다운, HTML 문서와 마인드맵, 다이어그램을 한 창에서
+열고 고칩니다.
 AI는 옆에서 답만 하는 것이 아니라 문서 자체를 고칩니다.
 
 AI는 **이미 쓰고 있는 Claude 구독이나 ChatGPT 요금제**로 돌아갑니다. API 키를
@@ -63,7 +63,7 @@ AI는 **이미 쓰고 있는 Claude 구독이나 ChatGPT 요금제**로 돌아�
 ## 지금 되는 것
 
 - **탭으로 묶인 편집기**: 워드(`.docx`), 엑셀(`.xlsx`), 파워포인트(`.pptx`),
-  PDF, 한글(`.hwp`, `.hwpx`), 마크다운, HTML, 마인드맵. 파일은 내 PC에서 원래 형식 그대로
+  PDF, 한글(`.hwp`, `.hwpx`), 마크다운, HTML, 마인드맵, 다이어그램(draw.io 파일 `.drawio`). 파일은 내 PC에서 원래 형식 그대로
   열고 저장합니다. 고친 부분만 원본 파일에 반영하므로, 손대지 않은 부분은
   그대로 남습니다.
 - **편집기마다 있는 AI 창.** 말로 부탁하면 AI가 앱의 편집 도구로 문서를
@@ -74,7 +74,23 @@ AI는 **이미 쓰고 있는 Claude 구독이나 ChatGPT 요금제**로 돌아�
 - **마인드맵**: XMind 파일(`.xmind`)을 열고 고쳐서 같은 파일로 저장합니다. 이
   편집기가 보여 주지 않는 요소도 저장할 때 지워지지 않고, 아무것도 고치지 않으면
   원래 파일과 똑같이 저장됩니다. 여러 시트, 테마, 그림·PDF·마크다운 개요로
-  내보내기, 인쇄를 지원합니다.
+  내보내기, 인쇄를 지원합니다. FreeMind·Freeplane 파일(`.mm`)은 새 지도로
+  가져오고 `.xmind`로 저장합니다.
+- **다이어그램**: draw.io 파일(`.drawio`, `.dio`, `.drawio.svg`, `.drawio.png`)을
+  열고 고쳐서 같은 형식으로 저장합니다. 그리는 화면은 이 PC 안에서만 돌고
+  인터넷으로 아무것도 보내지 않습니다. Visio 파일(`.vsdx`)은
+  새 다이어그램으로 가져옵니다. PNG·SVG·PDF 내보내기, 인쇄, AI 창에서 Mermaid로
+  그리기를 지원합니다.
+- **이미지**: 사진과 그림(PNG, JPEG, WebP, GIF, BMP)을 열어 자르고, 밝기와 색을
+  고치고, 글자·화살표·번호를 넣고, 필요 없는 것을 지웁니다. 사진 속 얼굴을 찾아
+  여러 장을 한꺼번에 가릴 수 있고, 얼굴은 내 PC 안에서 찾습니다. AI 창에서 말로
+  부탁해도 같은 도구로 고칩니다. PNG, JPEG, WebP로 저장합니다.
+- **녹음 노트**: 회의나 인터뷰를 녹음하거나 소리 파일을 열면, 누가 언제 무슨
+  말을 했는지 내 PC 안에서 글로 옮깁니다. 녹음은 앱과 따로 도는 작은 프로그램이
+  맡아서 창을 닫거나 앱이 멈춰도 이어집니다. 글과 화자 이름을 고치고, 소리를 들으며
+  확인하고, 한글·워드·마크다운·텍스트·자막 파일로 만들 수 있습니다. 같은 사람으로 보이는
+  화자는 묻기만 하고 저절로 합치지 않습니다. 글로 옮기는 모델(약 500MB)은 처음 쓸
+  때 받겠다고 하면 받습니다. 녹음 노트 파일(`.voicenote`)은 모바일 앱과 같습니다.
 - **문서로 새 문서 만들기**: 홈의 별표 그룹, 고른 파일, 편집기의 파일 메뉴에서
   "새 문서 만들기"를 시작하면 그 자료를 읽어 PPT, HTML, 마인드맵을 만듭니다. 글은
   만들 문서 쪽 편집기의 AI가 씁니다. 지도와 마크다운 사이, 지도에서 PPT 뼈대로는
@@ -84,12 +100,12 @@ AI는 **이미 쓰고 있는 Claude 구독이나 ChatGPT 요금제**로 돌아�
   만들어집니다.
 - **터미널 명령어(`ieumoffice`), MCP 서버, 에이전트 스킬**: 코딩 에이전트가 같은
   파일을 읽고 만들고 고칠 수 있습니다.
-- **화면 언어 21개.** 한국어와 영어는 직접 썼고, 나머지 19개는 기계 번역입니다.
+- **화면 언어 22개.** 한국어와 영어는 직접 썼고, 나머지 20개는 기계 번역입니다.
 
-배포하는 운영체제는 **Windows**이고, **Mac용 베타**(Apple Silicon과 Intel)와
-**Linux(64비트 x64)용 베타**가 따로 있습니다. Mac판과 Linux판은 개발자가 직접
-확인하지 못했습니다. 문제가 있으면
-[이슈](https://github.com/pblsketch/openoffice/issues)로 알려 주세요.
+배포하는 운영체제는 **Windows**, **Mac**(Apple Silicon과 Intel),
+**Linux(64비트 x64)**입니다. Mac판과 Linux판은 개발자가 직접
+확인하지 못하고 사용자 보고로 확인합니다. 문제가 있으면
+[이슈](https://github.com/pblsketch/ieumoffice/issues)로 알려 주세요.
 
 ## 구독 연결하기
 
@@ -184,11 +200,16 @@ OpenAI가 공식 권장하는 방식이 아닙니다.** 구독을 이런 식으�
 
 ## 이미지 생성, 사진 보기, 검색
 
-- **이미지 생성**은 **설정 → AI → 고급**에 이미지 제공업체의 키를 넣었거나,
-  이 PC의 Codex 프로그램이 ChatGPT 유료 요금제로 로그인되어 있을 때 됩니다.
-  Codex로 만든 그림의 값은 그 요금제에서 나갑니다. 앱에서 바로 연결한
-  ChatGPT로는 이미지를 만들지 않습니다. 둘 다 없으면 슬라이드는 검색으로 찾은
-  사진을 씁니다.
+- **이미지 생성**은 다음 가운데 하나가 있을 때 됩니다.
+  - 이 PC의 Codex 프로그램에 로그인한 ChatGPT 유료 요금제
+  - 연결해 둔 Google Antigravity(Google AI 요금제). 앱 안에서 직접 부탁할
+    때만 쓰고, 터미널 명령어와 MCP에서는 쓰지 않습니다.
+  - **설정 → AI → 고급**에 넣은 이미지 제공업체의 키
+
+  Codex와 Antigravity로 만든 그림은 그 요금제의 사용량을 씁니다. 앱에서 바로
+  연결한 ChatGPT로는 이미지를 만들지 않습니다. 셋 다 없으면 슬라이드는
+  검색으로 찾은 사진을 씁니다.
+
 - **사진 보기**: 첨부한 사진은 지금 쓰고 있는 AI(구독 포함)에게 그대로 보여
   줍니다. 영상과 소리 분석은 영상 분석이 되는 키 방식 제공업체가 있어야 합니다.
 - **웹 검색과 이미지 검색은 기본이 무료**이고 키가 필요 없습니다. Parallel의
@@ -214,7 +235,7 @@ ieumoffice open report.docx
 
 - **에이전트 스킬.** **설정 → 연동**에 PC에서 찾은 코딩 에이전트가 나오고, 고른
   에이전트에 `ieumoffice` 스킬을 설치해 줍니다. 터미널에서는
-  `npx skills add pblsketch/openoffice`로 설치합니다.
+  `npx skills add pblsketch/ieumoffice`로 설치합니다.
 - **MCP 서버.** `ieumoffice mcp`는 같은 명령들을 MCP(Model Context Protocol)
   도구로 제공합니다. 같은 설정 화면에 바로 쓸 수 있는 예시가 있습니다. 예:
   `claude mcp add --transport stdio ieumoffice -- ieumoffice mcp`
@@ -239,17 +260,22 @@ MCP 도구 호출은 화면을 보는 사람이 아니라 프로그램이 보내
 
 ## 내려받기와 설치
 
-설치 파일은 [릴리스 페이지](https://github.com/pblsketch/openoffice/releases)에
+설치 파일은 [릴리스 페이지](https://github.com/pblsketch/ieumoffice/releases)에
 `IeumOffice-Setup-<버전>.exe`라는 이름으로 올라옵니다. 64비트 Windows 10과
 11용입니다. 그 페이지가 아직 비어 있다면 공개된 버전이 없는 것이니, 아래
 방법으로 직접 빌드하세요.
+
+[Microsoft Store](https://apps.microsoft.com/detail/9N4S71CQXZWH)에서도 받을 수 있습니다. Store 판은 Microsoft가
+서명해서 아래의 경고 창이나 스마트 앱 컨트롤의 차단 없이 설치되고, 업데이트도
+Store가 합니다. 새 버전은 Microsoft의 심사를 거쳐 GitHub 릴리스보다 조금 늦게
+올라옵니다.
 
 **설치 파일에는 코드 서명이 없습니다.** 그래서 Windows가 "알 수 없는
 게시자"라고 경고합니다. 보통 "Windows의 PC 보호" 창이 뜨고, **추가 정보 →
 실행**을 눌러야 설치가 시작됩니다(문구는 Windows 버전에 따라 조금 다릅니다).
 설치 파일은 반드시 이 저장소의 릴리스 페이지에서만 받으세요.
 
-### Mac (베타)
+### Mac
 
 같은 릴리스 페이지에 두 가지로 올라옵니다. 둘 다 macOS 12 이상용입니다.
 
@@ -259,32 +285,38 @@ MCP 도구 호출은 화면을 보는 사람이 아니라 프로그램이 보내
 내 Mac이 어느 쪽인지는 Apple 메뉴 → **이 Mac에 관하여**의 "칩"(Apple M…) 또는
 "프로세서"(Intel …) 칸에서 봅니다.
 
-Mac판에는 Apple 개발자 서명이 없어서 처음 열 때 macOS가 "확인할 수 없다"고
-경고합니다. 처음 한 번만 아래처럼 허용하면 됩니다.
+Mac판은 0.13.5부터 Apple Developer ID로 서명하고 Apple의 공증을 받습니다.
+그래서 "확인할 수 없다"는 경고 없이 열립니다.
 
 1. dmg를 열고 **IeumOffice**를 **응용 프로그램** 폴더로 끌어다 놓습니다.
-2. 응용 프로그램 폴더에서 IeumOffice를 엽니다. 경고 창이 뜨면 **완료**를 누릅니다.
-3. **시스템 설정 → 개인정보 보호 및 보안**을 열고 아래쪽의 "IeumOffice이(가)
-   차단되었습니다" 옆 **그래도 열기**를 누른 뒤 Mac 암호를 넣습니다.
-4. 다시 뜨는 창에서 **열기**를 누릅니다. 이후로는 경고 없이 열립니다.
+2. 응용 프로그램 폴더에서 IeumOffice를 엽니다. 인터넷에서 받은 앱을 열지 묻는
+   창이 처음 한 번 뜨면 **열기**를 누릅니다.
 
-"손상되었기 때문에 열 수 없습니다"라고 나오면 휴지통으로 옮기지 말고, 터미널에서
-아래 한 줄을 실행한 뒤 다시 엽니다(인터넷에서 받은 파일에 붙는 표시를 지웁니다).
-
-```sh
-xattr -dr com.apple.quarantine /Applications/IeumOffice.app
-```
+0.13.4 이하의 Mac판에는 서명이 없습니다. 그 버전을 직접 설치하면 처음 열 때
+경고가 뜨고, **시스템 설정 → 개인정보 보호 및 보안**의 **그래도 열기**로 허용해야
+합니다. 이미 설치한 앱은 업데이트로 그대로 새 버전을 받습니다.
 
 Mac판에서 다른 점:
 
-- **스스로 업데이트하지 않습니다.** 새 버전이 나오면 알려 주고 다운로드 페이지를
-  엽니다. 새 dmg를 받아 덮어 설치합니다.
-- AI 연결 카드에 **설치 버튼이 없습니다.** "공식 설치 안내" 링크를 따라 Claude
-  Code나 Codex를 설치합니다.
+- **업데이트는 앱이 스스로 설치합니다.** 업데이트 창에서 **지금 업데이트** →
+  **다시 시작 및 설치**를 누르면 앱이 닫히고 새 버전으로 바뀐 뒤 다시 열립니다.
+  "그래도 열기"를 다시 누를 필요는 없습니다. 응용 프로그램 폴더에 옮겨 둔 앱만
+  이렇게 되고, 디스크 이미지에서 바로 연 앱이나 쓰기 권한이 없는 폴더의 앱은
+  다운로드 페이지를 엽니다. 이 기능이 없는 예전 버전에서 올라올 때는 한 번만 새
+  dmg를 받아 덮어 설치합니다.
+- AI 연결 카드에 **설치 버튼이 없습니다.** 터미널에서 직접 설치합니다. Claude
+  Code는 `curl -fsSL https://claude.ai/install.sh | bash`, Codex는
+  `npm install -g @openai/codex`입니다. 카드의 "공식 설치 안내" 링크에도 같은
+  안내가 있습니다.
+- **터미널에만 등록된 경로는 앱에 전달되지 않습니다.** Mac에서 Dock이나 응용
+  프로그램 폴더로 연 앱은 `~/.zshrc`가 설정한 PATH를 물려받지 않습니다. 대신 앱이
+  설치 프로그램과 패키지 관리자가 쓰는 자리(`~/.local/bin`, Homebrew, MacPorts,
+  nvm·fnm·volta·asdf·mise, npm 전역 설치 폴더)를 직접 찾습니다. 그래도 찾지 못하면
+  **설정 → AI → 고급**에서 그 프로그램의 실행 파일 경로를 적을 수 있습니다.
 - 로그인은 브라우저에서 끝납니다. 브라우저가 코드를 붙여 넣으라고 하면 터미널에서
   `claude auth login` 또는 `codex login`을 직접 실행합니다.
 
-### Linux (베타)
+### Linux
 
 같은 릴리스 페이지에 64비트(x86_64) Linux용 파일 세 가지가 올라옵니다.
 
@@ -302,7 +334,7 @@ Linux판에서 다른 점:
   버전이 나오면 알려 주고 다운로드 페이지를 엽니다.
 - Mac판과 마찬가지로 AI 연결 카드에 **설치 버튼이 없으며**, 로그인 코드를 붙여
   넣어야 할 때는 터미널에서 `claude auth login` 또는 `codex login`을 직접
-  실행합니다.
+  실행합니다. 설치 명령과 실행 파일을 찾는 자리도 Mac판과 같습니다.
 
 데스크톱 앱 없이 터미널 명령어만 쓰려면(화면이 없는 서버, AI 에이전트의 작업
 공간) 같은 릴리스의 명령줄 묶음 `ieumoffice-cli_<버전>_linux-x64.tar.gz`를
@@ -324,8 +356,10 @@ Windows 설치본과 Linux `AppImage`는 켠 직후에 한 번, 그 뒤로는 4�
 릴리스가 없거나, 인터넷이 안 되거나, 확인에 실패하면 아무 일도 일어나지 않고 앱은
 그대로 쓸 수 있습니다. 직접 확인하려면 탭 줄 왼쪽의 **메뉴(☰) → 업데이트 확인…**을
 누릅니다(Mac은 **도움말 → 업데이트 확인…**). 시험판(프리릴리스)은 **설정 → 정보**에서 업데이트 채널을 "베타 버전"으로
-바꾼 경우에만 받습니다. Mac판과 Linux `deb`·`rpm` 설치본은 새 버전을 알려 주기만
-합니다.
+바꾼 경우에만 받습니다. Mac판은 응용 프로그램 폴더에 둔 앱만 스스로 설치하고,
+Linux `deb`·`rpm` 설치본은 새 버전을 알려 주기만 합니다. Microsoft Store에서
+받은 Windows 판은 Store가 업데이트하고, **업데이트 확인…**은 Store의 업데이트
+화면을 엽니다.
 
 ## 직접 빌드하기
 
@@ -333,8 +367,8 @@ Node 22.12 이상(npm 10 이상)과 Rust가 필요합니다. `cargo`가 PATH에 
 합니다(엑셀 처리 프로그램을 만드는 데 씁니다).
 
 ```bash
-git clone https://github.com/pblsketch/openoffice.git
-cd openoffice
+git clone https://github.com/pblsketch/ieumoffice.git
+cd ieumoffice
 npm install
 npm run dev      # 모든 편집기와 앱 창을 개발 모드로 실행
 npm run shell    # 또는: 전체를 빌드한 뒤 앱 실행
@@ -364,10 +398,10 @@ Actions에서 "macOS build"를, Linux 패키지는 "Linux build"를 실행해 �
 
 ## 알려진 한계
 
-- **Windows와 Mac(베타, Apple Silicon·Intel)·Linux x64(베타)만 지원합니다.**
+- **Windows, Mac(Apple Silicon·Intel), Linux x64만 지원합니다.**
   Mac판과 Linux판은 개발자가 직접 확인하지 못하고 사용자들의 보고로 확인합니다.
 - **설치 파일에 서명이 없습니다.** 위에서 설명한 대로입니다. Mac판은 그래서
-  스스로 업데이트하지 못합니다.
+  Apple의 업데이트 장치 대신 앱이 직접 새 버전으로 바꿔 끼웁니다.
 - **Claude Code와 Codex는 API 키보다 답이 조금 늦게 시작됩니다.** 요청마다 그
   프로그램을 먼저 띄우기 때문에 첫 글자가 나오기까지 몇 초가 걸립니다(개발에 쓴
   PC에서 Claude는 4초쯤).
@@ -385,8 +419,10 @@ Actions에서 "macOS build"를, Linux 패키지는 "Linux build"를 실행해 �
   따릅니다. Claude Code와 Codex는 별도의 프로그램이라 프록시 환경
   변수(`HTTPS_PROXY` 등)만 봅니다. Windows에만 설정해 둔 프록시는 전달되지
   않습니다.
-- **이미지 생성에는 키가 필요합니다.** 위에서 설명한 대로입니다.
-- **번역.** 화면 언어 21개 가운데 19개는 기계 번역이고, 그 언어를 쓰는 사람이
+- **이미지 생성에는 요금제나 키가 필요합니다.** Codex에 로그인한 ChatGPT 유료
+  요금제(Plus 이상), 연결한 Google Antigravity, 이미지 제공업체의 키 가운데
+  하나가 있어야 합니다. 위에서 설명한 대로입니다.
+- **번역.** 화면 언어 22개 가운데 20개는 기계 번역이고, 그 언어를 쓰는 사람이
   검토하지 않았습니다.
 - **가리기가 닿지 않는 곳이 있습니다.** 파워포인트·마크다운·HTML 편집기에서 AI에게
   가린 부분은 다른 편집기에 첨부하거나 홈에서 물을 때도 가려지지만, 워드 문서의
@@ -419,13 +455,17 @@ OpenAI에 전송됩니다(API 키를 넣었다면 그 회사로). 그 내용이 
 쓰이는지는 그 회사에 있는 내 계정 설정이 정합니다. 검색어는 기본적으로
 Parallel과 DuckDuckGo로, 업데이트 확인은 GitHub로 갑니다. 편집기나 앱이
 비정상으로 꺼지면 그 시각, 종류, 이유, 어느 편집기였는지와 그때의 메모리
-사용량(숫자만)을 데이터 폴더의 `crash-log.jsonl`에 적습니다. AI 작업 중에 PC의
-메모리가 바닥나도 같은 숫자를 한 줄 적습니다. 문서 내용, 파일 이름, 경로는 적지
-않고 어디에도 보내지 않습니다. 전체 목록은 [PRIVACY.md](PRIVACY.md)(영어)에 있습니다.
+사용량(숫자만)을 데이터 폴더의 `crash-log.jsonl`에 적습니다. PC나 앱의
+메모리가 바닥나도 같은 숫자를 한 줄 적습니다. AI가 문서를 고치다 앱이 스스로 멈춘 때에는
+멈춘 까닭을 낱말과 횟수로 한 줄 적습니다. 앱이 통째로 꺼졌을 때를 알아보려고
+켜져 있는 동안 30초마다 메모리 숫자를 `crash-heartbeat.json`에 적어 둡니다. 문서 내용, 파일 이름, 경로는 적지
+않고 어디에도 보내지 않습니다.
+
+모바일 앱의 문서 스캔 기능은 찍은 사진과 인식한 글자를 기기 안에서만 처리하고 밖으로 보내지 않습니다. Android판에서 [문서]는 Google 스캐너를 쓰고, [책]은 앱의 카메라 화면을 쓰며 카메라 권한은 [책]을 처음 쓸 때만 묻습니다. 다만 Android판은 [문서] 스캔과 기기 안 글자 인식([책] 쪽 글자 인식 포함)에 Google ML Kit을 쓰며, ML Kit SDK가 기기 정보·앱 버전·설치별 진단 식별자·성능·API 설정·입출력 크기·오류 코드 같은 사용 지표를 Google로 보냅니다(끄는 기능 없음). PDF의 손글씨를 글자로 바꾸거나 찾을 때도 Android판은 ML Kit을 쓰고, 처음에 물어본 뒤 인식 자료를 Google에서 받으며, 설정한 언어가 지표에 더해집니다. 쓴 글씨와 읽어 낸 글은 보내지 않습니다. iOS판은 Apple 내장 기능을 써서 지표를 보내지 않습니다. 전체 목록은 [PRIVACY.md](PRIVACY.md)(영어)에 있습니다.
 
 ## 기여와 문제 신고
 
-- 버그와 제안: [GitHub Issues](https://github.com/pblsketch/openoffice/issues)
+- 버그와 제안: [GitHub Issues](https://github.com/pblsketch/ieumoffice/issues)
 - 보안 문제: 공개 이슈로 올리지 말고 [SECURITY.md](SECURITY.md)에 적힌 대로
   비공개로 알려 주세요.
 - 코드 기여: [CONTRIBUTING.md](CONTRIBUTING.md)와
@@ -439,11 +479,17 @@ Parallel과 DuckDuckGo로, 업데이트 확인은 GitHub로 갑니다. 편집기
 - [@CauchyRiemannEquations](https://github.com/CauchyRiemannEquations) — HTML 수식 편집
 - [@dossamlab](https://github.com/dossamlab) — 엑셀 PDF 내보내기
 - [@hahadark](https://github.com/hahadark) — 제어된 폴더 액세스 첫 실행 멈춤
+- [@HubInSoft](https://github.com/HubInSoft) — 마인드맵에 캡처 붙여 넣기
 - [@hunkim](https://github.com/hunkim) — Upstage Solar 연결, 시험 개선
+- [@jmkim](https://github.com/jmkim) — 네트워크 폴더 저장, 문서 열기 속도
+- [@kimisjun](https://github.com/kimisjun) — 마인드맵 명령줄·MCP
 - [@Neosiki](https://github.com/Neosiki) — CLI·HWP·ODT 수정
+- [@ryu982](https://github.com/ryu982) — 휠 확대·축소 5%씩
+- [@seunggabi](https://github.com/seunggabi) — CI 검사 시간 줄이기
 - [@thecodinglog](https://github.com/thecodinglog) — 엑셀 수식 입력줄·셀 메뉴
 - [@wlsgur11](https://github.com/wlsgur11) — 마크다운 내보내기
 - [@wonby1n](https://github.com/wonby1n) — EPUB MCP 읽기
+- [@yazzang-homelab](https://github.com/yazzang-homelab) — 한글 문서 읽기·확인 명령
 
 ## 라이선스와 출처
 
@@ -470,6 +516,12 @@ License 1.1입니다. 고지와 글꼴 목록은 [NOTICE](NOTICE)에 있습니�
 > 본 제품은 한글과컴퓨터의 한글 문서 파일(.hwp) 공개 문서를 참고하여
 > 개발하였습니다.
 
+다이어그램 편집기는 [draw.io](https://github.com/jgraph/drawio)(Apache-2.0
+라이선스)의 웹 편집기를 바탕으로 합니다. 라이선스 허용 목록 밖의 부품(PlantUML
+변환기, libavoid, ELK)은 빼고 실었고, 무엇을 어떻게 뺐는지는 설치 폴더의
+`THIRD-PARTY-NOTICES.txt`에 있습니다. 이음오피스는 draw.io를 만든 회사와
+제휴하거나 보증을 받은 관계가 아닙니다.
+
 이음오피스는 독립된 프로젝트입니다. Genspark / Mainfunc, Inc., Anthropic,
 OpenAI, Microsoft, 한글과컴퓨터, Adobe, XMind, Google과 제휴하거나
 후원·보증을 받은 관계가 아닙니다. "GenOffice"와 "Genspark"라는 이름과 로고는
@@ -485,7 +537,7 @@ Google LLC의 상표입니다. 그 밖에 이 글에 나오는 제품 이름도 
 ### 공식 배포처와 다시 배포할 때
 
 이음오피스는 무료입니다. 공식 배포처는
-[GitHub 릴리스](https://github.com/pblsketch/openoffice/releases)와
+[GitHub 릴리스](https://github.com/pblsketch/ieumoffice/releases)와
 [ieumoffice.com](https://ieumoffice.com) 두 곳뿐이고, 돈을 받고 파는 곳이
 있다면 공식 배포가 아닙니다.
 

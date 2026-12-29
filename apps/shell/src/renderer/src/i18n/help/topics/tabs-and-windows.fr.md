@@ -50,6 +50,7 @@ L’onglet Accueil le plus à gauche ne peut pas être fermé ; pour revenir d�
 
 - L’onglet déposé va dans le volet où vous l’avez lâché ; l’autre volet garde le document que vous consultiez juste avant.
 - S’il n’y a qu’un seul document ouvert, une copie du même document est placée dans les deux volets, pour regarder le début et la fin ensemble. Un nouveau document jamais enregistré se scinde aussi.
+- **Les documents Hangul, Word et Markdown** se divisent dans leur propre éditeur au lieu d’ouvrir une copie. Les deux volets affichent le même document : couper dans l’un et coller dans l’autre modifie aussitôt les deux volets. Pour les diapositives, les deux volets partagent la même présentation : une modification dans l’un apparaît aussitôt dans l’autre.
 - Faites glisser le **séparateur** entre les volets pour changer leur part, double-cliquez dessus pour un partage égal, ou poussez-le jusqu’à un bord pour fermer ce volet ; le document reste ouvert comme onglet.
 
 ## Une seule fenêtre IA, qui suit le focus
@@ -60,7 +61,7 @@ L’onglet Accueil le plus à gauche ne peut pas être fermé ; pour revenir d�
 - Après une fermeture normale, **relancer l’application sans fichier** ramène la dernière paire de documents scindés exactement comme elle était ; la lancer avec un fichier n’ouvre que ce fichier. Après un arrêt soudain, les onglets précédents reviennent comme décrit plus bas.
 - Les onglets Accueil, Aide et Présentation (aperçu) ne peuvent pas entrer dans un volet ; tant qu’un de ces onglets est ouvert, les deux volets se cachent un moment et reviennent dès que vous retournez à un onglet de document.
 
-Trois volets ou plus, la scission dans une fenêtre détachée et la synchronisation en direct des deux copies sont remises à plus tard.
+Trois volets ou plus, la division dans une fenêtre détachée et la synchronisation en direct des copies d’autres documents sont prévues pour plus tard.
 
 ## Quand l’application ou le PC s’éteint brusquement
 
@@ -77,3 +78,11 @@ Tant qu’un document a des modifications non enregistrées, GenOffice en garde 
 Une copie est supprimée quand vous enregistrez le document, le fermez avec **Ne pas enregistrer** ou choisissez **Abandonner**, ainsi qu’après 30 jours sans modification. Après une fermeture normale, GenOffice démarre comme avant, sans rouvrir d’onglets.
 
 **Ce n’est pas l’enregistrement automatique.** L’enregistrement automatique écrit vos modifications dans le fichier lui-même, et seulement après un premier enregistrement. Une copie de récupération ne touche jamais votre fichier ; elle garde seulement ce que vous n’avez pas encore enregistré, jusqu’à ce que vous enregistriez ou abandonniez.
+
+## Défilement automatique avec le bouton central
+
+Dans les éditeurs de documents, appuyez une fois sur le bouton central de la souris (la molette) puis relâchez-le : un repère rond apparaît à cet endroit et l'affichage commence à défiler. Plus vous éloignez le pointeur du repère, plus le défilement est rapide dans cette direction. N'importe quel bouton, n'importe quelle touche ou la molette l'arrête.
+
+- Si vous maintenez le bouton central en déplaçant la souris, le défilement ne dure que tant qu'il est maintenu. Dans les PDF, il saisit la page et la déplace, comme avant.
+- Sur les liens et les champs de saisie, le bouton central fonctionne comme d'habitude. Sous Linux, il colle toujours là où vous écrivez.
+- Les cartes mentales, les diagrammes et les tableaux blancs n'ont pas de défilement automatique.

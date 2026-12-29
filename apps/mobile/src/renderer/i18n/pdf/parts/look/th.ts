@@ -1,0 +1,27 @@
+import type { zh } from './zh'
+
+export const th = {
+  pdfLookGroupFind: 'ไปที่',
+  pdfLookGroupRead: 'การอ่าน',
+  pdfLookGroupDocument: 'เอกสาร',
+  pdfLookTitle: 'รูปแบบการดู',
+  pdfLookView: 'มุมมอง',
+  pdfLookPages: 'หน้าตามจริง',
+  pdfLookText: 'เฉพาะข้อความ',
+  pdfLookSpread: 'การจัดหน้า',
+  pdfLookOne: 'หน้าเดียว',
+  pdfLookTwo: 'สองหน้า',
+  pdfLookCover: 'แยกหน้าปก',
+  pdfLookFlow: 'ทิศทางการเลื่อน',
+  pdfLookDown: 'ต่อเนื่องขึ้นลง',
+  pdfLookAcross: 'ด้านข้างทีละหน้า',
+  pdfLookPagesOf: 'หน้า {first}–{last} จาก {count}',
+  pdfLookPaper: 'สีกระดาษ',
+  pdfLookWhite: 'ขาว',
+  pdfLookCream: 'ครีม',
+  pdfLookDark: 'มืด',
+  pdfLookSample: 'กข',
+  pdfLookSide: 'ดูเคียงข้างกัน',
+  pdfLookSidePane: 'หน้าอ้างอิง',
+  pdfLookSwap: 'สลับหน้า',
+} as const satisfies Record<keyof typeof zh, string>

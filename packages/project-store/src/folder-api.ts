@@ -1,7 +1,7 @@
 /**
  * Project folders: the shared contract between the shell main process and every
- * renderer that talks to it (the nine editor AI panels, the home ask panel and
- * the home project screen).
+ * renderer that talks to it (the nine editor AI panels, home's list of
+ * projects and a project's own tab).
  *
  * A project is one local folder. Its instructions, memory and chats live inside
  * the folder under `.ieumoffice/`, so moving or copying the folder carries the
@@ -16,6 +16,8 @@
  * path the renderer picked for a scope decision; the renderer names a project
  * id, and read tools carry an opaque run scope minted by main from that id.
  */
+import type { AlignMark } from './align-marks.js'
+import type { SharedKind } from './bundle-api.js'
 import type {
   ChatAttachment,
   ChatMessage,
@@ -24,6 +26,7 @@ import type {
   ChatSkillChip,
   ToolActivity,
 } from './types.js'
+import type { WorkState } from './work-api.js'
 
 // ────────────────────────────────────────────────────────────
 // Ids and fixed names
@@ -52,6 +55,7 @@ export function isValidProjectId(value: unknown): value is ProjectId {
  *     ├── memory.md
  *     ├── memory.<YYYYMMDD-HHmmss>.bak.md   backup before a consolidation, newest 3 kept
  *     ├── ignore
+ *     ├── bundle.json               shared content and document roles (`BUNDLE_FILE`)
  *     └── chats/
  *         ├── <chatId>.json         chat info
  *         └── <chatId>.jsonl        chat messages, one per line
@@ -83,7 +87,7 @@ export const PROJECT_FORMAT_VERSION = 1
 // Editors
 // ────────────────────────────────────────────────────────────
 
-/** Where a chat message was written: one of the nine editors or the home ask panel */
+/** Where a chat message was written: one of the nine editors, or `home` for a project's own tab */
 export const PROJECT_EDITORS = [
   'docs',
   'sheets',
@@ -92,6 +96,9 @@ export const PROJECT_EDITORS = [
   'markdown',
   'html',
   'mindmap',
+  'whiteboard',
+  'image',
+  'voice',
   'hwp',
   'epub',
   'home',
@@ -133,6 +140,8 @@ export interface ProjectChatInfo {
    * outside the folder are never listed here; their last chat id lives in settings.
    */
   documents: string[]
+  /** The chat of a document the app wrote (`work-api`); absent: a chat a person began */
+  kind?: 'task'
 }
 
 /**
@@ -162,7 +171,7 @@ export type ProjectTrustDecision = 'use' | 'without'
 export type ProjectTrustState = ProjectTrustDecision | 'unconfirmed'
 
 /** The files whose content hash the app records when it last saw or wrote them */
-export type ProjectHashedFile = 'instructions' | 'memory' | 'agents' | 'claude'
+export type ProjectHashedFile = 'instructions' | 'memory' | 'agents' | 'claude' | 'bundle'
 
 /** One project in this PC's list */
 export interface ProjectListEntry {
@@ -216,7 +225,7 @@ export interface ProjectsAppSettings {
   optedOutDocuments: Record<string, DocumentOptOut>
   /** Project id → switches */
   settings: Record<ProjectId, ProjectSettings>
-  /** The home ask panel's last choice (null: "no project"); absent before the first choice */
+  /** What home's question had chosen in an older version; kept for it, not used any more */
   homeProjectId?: ProjectId | null
 }
 
@@ -336,6 +345,8 @@ export type ProjectNotice =
   | { kind: 'instructions-changed'; files: ProjectInstructionsSource[] }
   /** `memory.md` changed outside the app; "[view]" opens the screen */
   | { kind: 'memory-changed' }
+  /** `bundle.json` changed outside the app; "[view]" opens the project, not a section of it */
+  | { kind: 'shared-changed' }
   /** Memory is over the soft length; still sent in full; offers "[consolidate]" */
   | { kind: 'memory-long'; chars: number; limit: number }
   /** Instructions were over the limit; the tail was dropped */
@@ -344,6 +355,48 @@ export type ProjectNotice =
   | { kind: 'unwritable' }
   /** First use of a folder under a sync service; instructions, memory and chats upload with it */
   | { kind: 'sync-folder'; service?: 'onedrive' | 'google-drive' }
+
+/** One value of the project's shared content, in words */
+export interface ProjectSharedText {
+  name: string
+  kind: SharedKind
+  /** The value as a reader writes it */
+  text: string
+  /** Texts only: the short form the documents use for the same thing */
+  short?: string
+}
+
+/** The shared content one request carries */
+export interface ProjectSharedContext {
+  items: ProjectSharedText[]
+  /** The project has shared content and this request goes without it: `items` is empty */
+  withheld: boolean
+}
+
+/** A document of the project as it stands, for the AI that hands out the work */
+export interface ProjectDocumentNow {
+  /** Folder-relative; for one that is not made yet the name it will have */
+  path: string
+  /** Absent for a document the person makes and the app does nothing with */
+  work?: WorkState
+}
+
+/** What the project's own tab and runs without a window get beside the file names */
+export interface ProjectOverview {
+  /**
+   * `files` holds the documents the person makes and the most recent others only. False in a
+   * small project, where it holds every file
+   */
+  short: boolean
+  /** The documents the person makes and those handed to the app, as they stand now */
+  documents: ProjectDocumentNow[]
+  /** Files right in each folder, the fullest first ('' is the project folder); [] unless `short` */
+  folders: { path: string; files: number }[]
+  foldersOmitted: number
+  /** How many Hangul and how many Word documents the whole project has */
+  hangulDocuments: number
+  wordDocuments: number
+}
 
 /** What a send carries for the chosen project; read just before the send and fixed for that request */
 export interface ProjectContextBundle {
@@ -357,10 +410,14 @@ export interface ProjectContextBundle {
   instructions: { text: string; sources: ProjectInstructionsSource[] } | null
   /** Full `memory.md` (never cut), or null when empty or trust is `without` */
   memory: { text: string; chars: number } | null
+  /** Absent when the project has no shared content or trust is `without` */
+  shared?: ProjectSharedContext
   /** File names the AI sees, most recently modified first, up to the list limit */
   files: ProjectFileEntry[]
   /** Files left out of `files` past the limit ("N more, use the search tool") */
   filesOmitted: number
+  /** Never in the context of an editor or of home */
+  overview?: ProjectOverview
   /** Whether `project_remember` is offered (memory on, trust `use`, folder writable) */
   canRemember: boolean
   notices: ProjectNotice[]
@@ -379,6 +436,10 @@ export const PROJECT_TOOL_NAMES = {
   search: 'project_search',
   read: 'project_read',
   remember: 'project_remember',
+  /** These three only in the AI panel of a project's own tab */
+  proposeShared: 'project_propose_shared',
+  makeDocuments: 'project_make_documents',
+  proposeRule: 'project_rule',
 } as const
 
 export type ProjectToolName = (typeof PROJECT_TOOL_NAMES)[keyof typeof PROJECT_TOOL_NAMES]
@@ -530,6 +591,8 @@ export interface ProjectTrustPrompt {
   memory: string | null
   agents: string | null
   claude: string | null
+  /** The current values of `bundle.json`; empty when it holds none */
+  shared: ProjectSharedText[]
   foreignChats: ProjectForeignChat[]
 }
 
@@ -545,10 +608,10 @@ export type DecideTrustResult =
 // Project screen
 // ────────────────────────────────────────────────────────────
 
-/** Section of the home project screen */
+/** Section of a project's settings a notice leads to */
 export type ProjectScreenSection = 'instructions' | 'memory'
 
-/** Everything the home project screen shows for one project, read as-is (trust does not hide it) */
+/** Everything a project's settings show, read as-is (trust does not hide it) */
 export interface ProjectDetail {
   project: ProjectListItem
   trust: ProjectTrustState
@@ -574,7 +637,7 @@ export type ProjectWriteResult = { status: 'ok' } | { status: 'unwritable' }
 // Chats
 // ────────────────────────────────────────────────────────────
 
-/** One row of the [chat ▾] list and the project screen's chat list */
+/** One row of the [chat ▾] list and of the chats in a project's settings */
 export interface ProjectChatListItem {
   id: ProjectId
   title: string
@@ -652,10 +715,10 @@ export interface ProjectChatAppendedEvent extends ProjectChatRef {
   message: ProjectChatMessage
 }
 
-/** Tells an AI panel to open a chat (from the project screen or another window) */
+/** Tells an AI panel to open a chat (from the project's settings or another window) */
 export type OpenProjectChatEvent = ProjectChatRef
 
-/** Tells the home renderer to show the project screen at a section */
+/** Tells a project's tab to show a section of its settings, or its documents without one */
 export interface OpenProjectScreenEvent {
   projectId: ProjectId
   section?: ProjectScreenSection
@@ -667,7 +730,7 @@ export type ProjectChangedPart = 'memory' | 'instructions' | 'settings' | 'chats
 /**
  * The app wrote something of a project (memory, instructions, its switches,
  * trust or name, or its chats), from any window. Sent to every window that
- * listens, the writing one included, so the project screen and the panels'
+ * listens, the writing one included, so a project's settings and the panels'
  * memory lines can read again. Changes made outside the app are not announced;
  * the screen reads again whenever it is shown.
  */
@@ -707,6 +770,14 @@ export interface RenameProjectArgs extends ProjectIdArgs {
 export interface SetSelectionArgs {
   /** null: "no project" */
   projectId: ProjectId | null
+}
+
+export interface ReadProjectContextArgs extends ProjectIdArgs {
+  /**
+   * Whether this window's document hides something from AIs right now, saved or not.
+   * Only the editor knows; without its word main sends no shared content.
+   */
+  hiding?: boolean
 }
 
 export interface SetProjectSettingsArgs extends ProjectIdArgs {
@@ -771,8 +842,10 @@ export interface ProjectFolderApi {
   adoptFolderHint(): Promise<AddFolderResult>
 
   // ---- one send ----
+  /** An AI run starts or ended in this window, with a project chosen or not */
+  noteRun(args: { active: boolean }): Promise<void>
   /** Name, instructions, memory and file names for the next request; records changed hashes */
-  readContext(args: ProjectIdArgs): Promise<ProjectContextResult>
+  readContext(args: ReadProjectContextArgs): Promise<ProjectContextResult>
   /** Mints the run scope the tools carry; rejects for an unknown or missing project */
   openScope(args: ProjectIdArgs): Promise<string>
   /** Ends a run; only the window that opened a scope can close it */
@@ -810,12 +883,18 @@ export interface ProjectFolderApi {
    * 5.3.6). Main takes the path from the calling window, never from the request.
    */
   attachDocument(args: ProjectChatRef): Promise<ProjectWriteResult>
-  /** Opens the chat's latest document (or the home ask panel) and tells that AI panel to open the chat */
+  /** Opens the chat's latest document (or the project's own tab) and tells that AI panel to open the chat */
   openDocumentChat(args: ProjectChatRef): Promise<void>
   onChatMessageAppended(listener: (event: ProjectChatAppendedEvent) => void): () => void
   onOpenChat(listener: (event: OpenProjectChatEvent) => void): () => void
 
-  // ---- project screen ----
+  // ---- places the app aligned ----
+  /** Changed places of this window's document the person has not confirmed yet */
+  alignMarks(): Promise<AlignMark[]>
+  /** They changed (confirmed, taken back): ask for them again */
+  onAlignMarksChanged(listener: () => void): () => void
+
+  // ---- a project's settings ----
   getProjectDetail(args: ProjectIdArgs): Promise<ProjectDetail>
   getSettings(args: ProjectIdArgs): Promise<ProjectSettings>
   setSettings(args: SetProjectSettingsArgs): Promise<ProjectSettings>
@@ -826,7 +905,7 @@ export interface ProjectFolderApi {
   removeIgnore(args: IgnorePathArgs): Promise<ProjectWriteResult>
   /** Files left out by `ignore` (screen only; never offered to AI tools) */
   listIgnoredFiles(args: ProjectIdArgs): Promise<ProjectFileEntry[]>
-  /** Switches to the home tab and shows the project screen at a section */
+  /** Opens the project's own tab at a section of its settings, or at its documents without one */
   openProjectScreen(args: OpenProjectScreenArgs): Promise<void>
   onOpenProjectScreen(listener: (event: OpenProjectScreenEvent) => void): () => void
   /** The app wrote memory, instructions, settings or chats of a project (any window) */
@@ -839,7 +918,11 @@ export interface ProjectFolderApi {
 
 /** The bridge's subscribe methods; each has an event channel instead of a request channel */
 export type ProjectFolderEventMethod =
-  'onChatMessageAppended' | 'onOpenChat' | 'onOpenProjectScreen' | 'onProjectChanged'
+  | 'onChatMessageAppended'
+  | 'onOpenChat'
+  | 'onOpenProjectScreen'
+  | 'onProjectChanged'
+  | 'onAlignMarksChanged'
 
 /** Event channels (main → renderer `webContents.send`), keyed by the bridge's subscribe method */
 export const PROJECT_FOLDER_EVENTS = {
@@ -847,6 +930,7 @@ export const PROJECT_FOLDER_EVENTS = {
   onOpenChat: 'projectFolder:event:openChat',
   onOpenProjectScreen: 'projectFolder:event:openProjectScreen',
   onProjectChanged: 'projectFolder:event:projectChanged',
+  onAlignMarksChanged: 'projectFolder:event:alignMarksChanged',
 } as const satisfies Record<ProjectFolderEventMethod, `projectFolder:event:${string}`>
 
 /** Request channels (`ipcRenderer.invoke`), one per bridge method */
@@ -864,6 +948,7 @@ export const PROJECT_FOLDER_CHANNELS = {
   getSelection: 'projectFolder:getSelection',
   setSelection: 'projectFolder:setSelection',
   adoptFolderHint: 'projectFolder:adoptFolderHint',
+  noteRun: 'projectFolder:noteRun',
   readContext: 'projectFolder:readContext',
   openScope: 'projectFolder:openScope',
   closeScope: 'projectFolder:closeScope',
@@ -883,6 +968,7 @@ export const PROJECT_FOLDER_CHANNELS = {
   deleteChat: 'projectFolder:deleteChat',
   attachDocument: 'projectFolder:attachDocument',
   openDocumentChat: 'projectFolder:openDocumentChat',
+  alignMarks: 'projectFolder:alignMarks',
   getProjectDetail: 'projectFolder:getProjectDetail',
   getSettings: 'projectFolder:getSettings',
   setSettings: 'projectFolder:setSettings',

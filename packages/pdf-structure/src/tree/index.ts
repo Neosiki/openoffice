@@ -11,6 +11,7 @@ export { buildDocumentTree, type BuildTreeInput } from './build'
 export { tableFromSpans, type SpanCellInput } from './tables'
 export { isCaptionText } from './captions'
 export { runsText } from './inline'
+export { fromStoredEnds, storedText, toStoredEnds } from './word-wraps'
 export {
   deriveBilingualTree,
   deriveTranslatedTree,
@@ -19,3 +20,4 @@ export {
   type Translations,
 } from './derive'
 export { sha256Hex } from './hash'
+export { copyKeepingSeats, lostPagesOf, withEmptySeats, type ChosenPages } from './page-seats'

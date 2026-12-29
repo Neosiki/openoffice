@@ -106,11 +106,27 @@ describe('markdown:ai-generate-image', () => {
     expect(options).toEqual({
       mediaRoots: ['/doc-dir'],
       context: { path: 'screen', statuses },
+      owner: { senderId: expect.any(Number) },
       signal: expect.any(AbortSignal),
     })
     expect((options as { signal: AbortSignal }).signal.aborted).toBe(false)
     // no login gate of a removed provider is passed along any more
     expect(options).not.toHaveProperty('notLoggedInError')
+  })
+
+  it('hands a model the user named to the image tool unchanged', async () => {
+    generateImageTool.mockClear()
+    const view = createMarkdownView(null)
+    const handler = handlers.get(MARKDOWN_CHANNELS.aiGenerateImage)!
+    await handler(
+      { sender: view.webContents as never },
+      { prompt: 'a lighthouse at dusk', model: 'gpt-image-2' },
+    )
+    expect(generateImageTool.mock.calls.at(-1)![1]).toEqual({
+      prompt: 'a lighthouse at dusk',
+      aspectRatio: undefined,
+      model: 'gpt-image-2',
+    })
   })
 
   describe('cancelling', () => {

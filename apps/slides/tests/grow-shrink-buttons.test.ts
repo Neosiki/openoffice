@@ -42,6 +42,8 @@ describe('onGrowShrinkFont', () => {
       current: 2,
       selectedIds: ['t1', 't2', 't3'],
       groupIdOf: () => undefined,
+      findNodeCtx: () => null,
+      tableSelection: null,
       applySlide,
     } as unknown as ActionCtx
 

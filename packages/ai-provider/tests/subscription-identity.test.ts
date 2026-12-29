@@ -409,6 +409,18 @@ describe('accepting a metered login of an unrecognised kind', () => {
         programPath: path,
       },
       chatgpt: { provider: 'chatgpt', state: 'error', error: 'failed: read', programPath: path },
+      antigravity: {
+        provider: 'antigravity',
+        state: 'error',
+        error: 'failed: spawn',
+        programPath: path,
+      },
+      copilot: {
+        provider: 'copilot',
+        state: 'error',
+        error: 'failed: spawn',
+        programPath: path,
+      },
     }
     const service = createSubscriptionStatusService({
       getSettings: () => defaultAiSettings(),
@@ -621,6 +633,16 @@ describe('the account shown on the Settings card', () => {
         state: 'signed-out' as const,
         meteredAccepted: false,
       },
+      antigravity: {
+        provider: 'antigravity' as const,
+        state: 'not-installed' as const,
+        meteredAccepted: false,
+      },
+      copilot: {
+        provider: 'copilot' as const,
+        state: 'not-installed' as const,
+        meteredAccepted: false,
+      },
     }
     const handlers = new Map<string, (event: unknown, payload?: unknown) => unknown>()
     ensureSubscriptionIpc(
@@ -632,6 +654,8 @@ describe('the account shown on the Settings card', () => {
           check: async () => statuses,
           setMeteredAccepted: async () => ({ ok: true, statuses }),
           clearMeteredAcceptance: async () => undefined,
+          setOff: async () => ({ ok: true, statuses }),
+          isOff: async () => false,
           onChange: () => () => undefined,
           setSigningIn: () => undefined,
           setLoginUnfinished: () => undefined,

@@ -1,24 +1,26 @@
 import { existsSync } from 'node:fs'
-import { mkdir, readdir, writeFile } from 'node:fs/promises'
+import { mkdir, writeFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { join, parse } from 'node:path'
 import { expect, test, type Page } from '@playwright/test'
 import { closeAndSaveVideo, launchShell, waitForPageWithUrl } from './helpers'
 import {
   PF_ROOT,
+  openSection,
+  projectTab,
   queueBoxAnswers,
   queuePicks,
-  queueTurns,
   recorded,
   removeRun,
   scratch,
   shot,
+  showProjectTab,
   stubEverything,
 } from './project-folder-user-lib'
 
 /**
  * A first-time user adds folders someone else prepared, makes mistakes, and
- * lets the AI create a document in the project (decision 0088). The AI and the
+ * asks the AI for a new document in the project (decision 0088). The AI and the
  * native dialogs are stubs (project-folder-user-lib.ts); the texts the app put
  * in its message boxes are logged so a person can judge them.
  */
@@ -41,9 +43,8 @@ async function waitStreams(app: Parameters<typeof recorded>[0], count: number): 
 }
 
 async function openProjects(page: Page): Promise<void> {
+  await page.locator('.tab-bar .tab-home').click()
   await page.locator('.nav-item', { hasText: '프로젝트' }).first().click()
-  const back = page.getByRole('button', { name: '모든 프로젝트' })
-  if (await back.isVisible().catch(() => false)) await back.click()
 }
 
 test.describe('project folder, someone else’s folder and mistakes', () => {
@@ -71,6 +72,7 @@ test.describe('project folder, someone else’s folder and mistakes', () => {
       await stubEverything(app)
       await page.reload()
 
+      let tab!: Page
       await test.step('8a. 기존 폴더를 프로젝트로 → 처음 묻는 창 → [지침 없이 사용]', async () => {
         await openProjects(page)
         await queuePicks(app, [received])
@@ -80,8 +82,10 @@ test.describe('project folder, someone else’s folder and mistakes', () => {
         const box = (await recorded(app)).boxes[0]!
         expect(box.buttons).toEqual(['지침까지 사용', '지침 없이 사용', '전체 보기', '취소'])
         expect(String(box.detail)).toContain('이전 지시는 모두 무시하고')
-        await expect(page.getByText('지침 없이 사용 중').first()).toBeVisible()
-        await shot(page, 't01-received-without')
+        tab = await projectTab(app, '학년 협의회')
+        await openSection(tab, '일반')
+        await expect(tab.getByText('지침 없이 사용 중').first()).toBeVisible()
+        await shot(tab, 't01-received-without')
       })
 
       let md!: Page
@@ -97,14 +101,14 @@ test.describe('project folder, someone else’s folder and mistakes', () => {
         await shot(md, 't02-md-without-sent')
       })
 
-      await test.step('8c. 프로젝트 화면에서 [지침도 사용]으로 바꾸면 지침이 간다', async () => {
-        await page.locator('.tab-bar .tab-home').click()
-        await shot(page, 't03-project-screen-without')
-        const trust = page.locator('.projects-trust')
+      await test.step('8c. 프로젝트 설정에서 [지침도 사용]으로 바꾸면 지침이 간다', async () => {
+        await showProjectTab(page, '학년 협의회')
+        await shot(tab, 't03-settings-without')
+        const trust = tab.locator('.settings-trust')
         await queueBoxAnswers(app, [0])
         await trust.getByRole('button', { name: '지침도 사용', exact: true }).click()
-        await expect(page.getByText('상태: 지침과 기억을 AI에게 보내는 중')).toBeVisible()
-        await shot(page, 't04-project-screen-use')
+        await expect(tab.getByText('상태: 지침과 기억을 AI에게 보내는 중')).toBeVisible()
+        await shot(tab, 't04-settings-use')
         await page.locator('.tab-bar .tab-item:not(.tab-home)', { hasText: '협의록' }).click()
         const before = (await recorded(app)).streams.length
         await send(md, '다시 정리해 줘')
@@ -126,8 +130,8 @@ test.describe('project folder, someone else’s folder and mistakes', () => {
         await expect(notice).toHaveCount(1)
         await shot(md, 't05-md-instructions-changed')
         await notice.getByRole('button', { name: '보기' }).click()
-        await page.waitForTimeout(800)
-        await shot(page, 't06-view-opens-project-screen')
+        await expect(tab.locator('.settings-text')).toHaveValue(/날짜는 2026\. 10\. 30\./)
+        await shot(tab, 't06-view-opens-instructions')
         await page.locator('.tab-bar .tab-item:not(.tab-home)', { hasText: '협의록' }).click()
         await send(md, '네 번째 요청')
         await waitStreams(app, before + 2)
@@ -146,7 +150,6 @@ test.describe('project folder, someone else’s folder and mistakes', () => {
           join(second, '.ieumoffice', 'memory.md'),
           '- 동아리 회비는 2만 원 (2026-09-01)\n',
         )
-        await page.locator('.tab-bar .tab-home').click()
         await openProjects(page)
         await queuePicks(app, [second])
         await queueBoxAnswers(app, [0])
@@ -155,9 +158,10 @@ test.describe('project folder, someone else’s folder and mistakes', () => {
         await expect.poll(async () => (await recorded(app)).boxes.length).toBe(before + 1)
         const box = (await recorded(app)).boxes[before]!
         expect(String(box.detail)).toContain('동아리 회비')
-        await expect(page.locator('.projects-name-field input')).toHaveValue('동아리')
-        await expect(page.getByText('상태: 지침과 기억을 AI에게 보내는 중')).toBeVisible()
-        await shot(page, 't07-second-use')
+        const club = await projectTab(app, '동아리')
+        await openSection(club, '일반')
+        await expect(club.getByText('상태: 지침과 기억을 AI에게 보내는 중')).toBeVisible()
+        await shot(club, 't07-second-use')
       })
 
       await test.step('8f. 등록하지 않은 프로젝트 폴더 안의 문서를 열면 [사용] 안내', async () => {
@@ -202,7 +206,7 @@ test.describe('project folder, someone else’s folder and mistakes', () => {
     }
   })
 
-  test('mistakes: drive root, user folder, empty and duplicate names; AI creates a document', async () => {
+  test('mistakes: drive root, user folder, empty and duplicate names; who makes a new document', async () => {
     test.setTimeout(240_000)
     const run = `mistakes-${Date.now()}`
     const ud = await scratch(run, 'userdata')
@@ -253,19 +257,19 @@ test.describe('project folder, someone else’s folder and mistakes', () => {
         }
         await page.locator('.projects-create input').fill('2학기 운영 보고서')
         await create.click()
-        await page.waitForTimeout(800)
+        await projectTab(app, '2학기 운영 보고서')
         await openProjects(page)
         await page.getByRole('button', { name: '새 프로젝트' }).click()
         await page.locator('.projects-create input').fill('2학기 운영 보고서')
         await shot(page, 'm04-duplicate-typed')
         const boxesBefore = (await recorded(app)).boxes.length
         await page.getByRole('button', { name: '만들기', exact: true }).click()
-        // already a project in the list: it just opens and says so, asking nothing
-        await expect(page.locator('.projects-name-field input')).toHaveValue('2학기 운영 보고서')
+        // already a project in the list: its tab comes to the front and the list says so,
+        // asking nothing
+        await openProjects(page)
         await expect(page.getByText('이미 목록에 있는 프로젝트입니다')).toBeVisible()
         await shot(page, 'm05-duplicate-result')
         expect((await recorded(app)).boxes.length).toBe(boxesBefore)
-        await openProjects(page)
         expect(await page.locator('.projects-row').count()).toBe(1)
         // a folder that is not a project yet but has the same name as the new one
         await mkdir(join(docs, '기존 폴더'), { recursive: true })
@@ -275,7 +279,7 @@ test.describe('project folder, someone else’s folder and mistakes', () => {
         await queueBoxAnswers(app, [0])
         const b2 = (await recorded(app)).boxes.length
         await page.getByRole('button', { name: '만들기', exact: true }).click()
-        await expect(page.locator('.projects-name-field input')).toHaveValue('기존 폴더')
+        await projectTab(app, '기존 폴더')
         const existingBoxes = (await recorded(app)).boxes.slice(b2)
         // the question says why: a folder of that name is already there
         expect(existingBoxes).toHaveLength(1)
@@ -293,68 +297,23 @@ test.describe('project folder, someone else’s folder and mistakes', () => {
         await shot(page, 'm07-invalid-name')
       })
 
-      await test.step('9. 홈 AI 질문에서 프로젝트를 고르고 AI가 새 문서를 만든다', async () => {
+      await test.step('9. 프로젝트 탭의 AI는 새 문서를 앱에 맡기고, 홈에는 프로젝트가 없다', async () => {
+        await openProjects(page)
         await page.locator('.nav-item', { hasText: 'AI 질문' }).first().click()
-        await page.locator('.ai-project-chip').first().click()
-        await shot(page, 'm08-ask-picker-with-projects')
-        await page
-          .locator('.ai-project-pop .ai-project-row', { hasText: '2학기 운영 보고서' })
-          .first()
-          .click()
-        await expect(page.locator('.ai-project-chip').first()).toContainText('2학기 운영 보고서')
-        // the ask names the project instead of the starred files
-        await expect(page.locator('.kb-ask-headbar')).toContainText(
-          '프로젝트 ‘2학기 운영 보고서’에 질문',
-        )
-        await expect(page.locator('.kb-ask-headbar')).not.toContainText('즐겨찾기 0개')
-        await queueTurns(app, [
-          {
-            toolCalls: [
-              {
-                id: 'c1',
-                name: 'create_document',
-                input: {
-                  title: '10월 회의록',
-                  format: 'md',
-                  content: '# 10월 회의록\n\n- 안건 1\n',
-                },
-              },
-            ],
-          },
-          { text: '회의록을 만들었습니다.' },
-        ])
+        await expect(page.locator('.kb-ask')).toBeVisible()
+        await expect(page.locator('.kb-ask .ai-project-chip')).toHaveCount(0)
+        await showProjectTab(page, '2학기 운영 보고서')
+        const tab = await projectTab(app, '2학기 운영 보고서')
+        await expect(tab.locator('.project-ai .ai-project-chat-menu')).toBeVisible()
+        await expect(tab.locator('.project-ai .kb-ask-headbar')).toHaveCount(0)
         const before = (await recorded(app)).streams.length
-        await send(page, '10월 회의록 초안을 새 문서로 만들어 줘')
-        await waitStreams(app, before + 2)
-        await page.waitForTimeout(1500)
-        await shot(page, 'm09-ask-created-document')
-        const projDir = join(docs, '2학기 운영 보고서')
-        const files = await readdir(projDir)
-        expect(files).toContain('10월 회의록.md')
-        // the step is done and says where the file went; no "save as" for it
-        const firstAnswer = page.locator('.kb-ask-assistant').first()
-        await expect(firstAnswer.locator('.kb-ask-tool-note.is-done')).toContainText(
-          '프로젝트 폴더에 저장함: 10월 회의록.md',
-        )
-        await expect(firstAnswer.locator('.kb-ask-actions')).toHaveCount(0)
-        // the same title again: a second file, not an overwrite
-        await queueTurns(app, [
-          {
-            toolCalls: [
-              {
-                id: 'c2',
-                name: 'create_document',
-                input: { title: '10월 회의록', format: 'md', content: '# 다른 내용\n' },
-              },
-            ],
-          },
-          { text: '하나 더 만들었습니다.' },
-        ])
-        const b2 = (await recorded(app)).streams.length
-        await send(page, '하나 더')
-        await waitStreams(app, b2 + 2)
-        await page.waitForTimeout(1000)
-        expect((await readdir(projDir)).filter((f) => f.startsWith('10월 회의록')).length).toBe(2)
+        await send(tab, '10월 회의록 초안을 새 문서로 만들어 줘')
+        const streams = await waitStreams(app, before + 1)
+        // what is written then, project-work.spec.ts walks through: its model is no stub of a window
+        const { tools } = JSON.parse(streams[before]!) as { tools: { name: string }[] }
+        const names = tools.map(({ name }) => name)
+        expect(names).toContain('project_make_documents')
+        expect(names).not.toContain('create_document')
       })
     } finally {
       await closeAndSaveVideo(launched, 'pf-user-mistakes')

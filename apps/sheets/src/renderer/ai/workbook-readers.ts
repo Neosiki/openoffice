@@ -5,14 +5,27 @@
  * WorkbookReadContext closing over its refs.
  */
 import type { IRange } from '@univerjs/core'
+import { isHidingName } from '@genoffice/agent-core/hiding-name'
 import { columnLabel, parseAddress } from '@genoffice/xlsx-gateway/domain/cell-address'
 import { MAX_PATCH_ENTRY_BYTES } from '../../shared/desktop-api'
 import type { InMemoryWorkbookAdapter } from '@genoffice/xlsx-gateway/domain/in-memory-workbook'
 import type { CellFormatState, CellScalar } from '@genoffice/xlsx-gateway/domain/workbook.types'
+import { readLiveCell, readLiveWorksheetCells } from '../demo-sync'
 import { planFileTableRegistrations } from '../file-tables'
+import {
+  isInternalBindingDefinedName,
+  parseInteractiveBindings,
+  type InteractiveBindings,
+} from '../interactive-bindings'
+import { rangeOpLimit } from '../load-budget'
 import { toSelectionFormat } from '../selection-format'
-import { lazyCellReader } from '../univer-sync'
-import { lazySheetScreenExtent, type LazyWorkbookState, type UniverRuntime } from '../univer-state'
+import { lazyCellReader, univerDefinedNames } from '../univer-sync'
+import {
+  gridHasWorkbook,
+  lazySheetScreenExtent,
+  type LazyWorkbookState,
+  type UniverRuntime,
+} from '../univer-state'
 import type { ActiveSheetInfo, FrozenSelection } from './tools'
 
 /** The App refs the readers need; passed per call so they never go stale. */
@@ -20,6 +33,20 @@ export interface WorkbookReadContext {
   univerRef: { readonly current: UniverRuntime | null }
   lazyWorkbookRef: { readonly current: LazyWorkbookState | null }
   adapterRef: { readonly current: InMemoryWorkbookAdapter }
+}
+
+/**
+ * Whether the open workbook, as edited now, has cells hidden from AIs. The mark is a defined
+ * name (@genoffice/agent-core/hiding-name); names the grid could not take in are still in the
+ * file and count too. True while there is no workbook to look at.
+ */
+export function workbookHidesSomething(
+  ctx: Pick<WorkbookReadContext, 'univerRef' | 'lazyWorkbookRef'>,
+): boolean {
+  if (!ctx.univerRef.current?.univerAPI.getActiveWorkbook()) return true
+  const names = univerDefinedNames(ctx.univerRef.current).map((name) => name.getName())
+  const fileOnly = ctx.lazyWorkbookRef.current?.uninstalledDefinedNames ?? []
+  return [...names, ...fileOnly].some(isHidingName)
 }
 
 /// Feature-state report for the AI: what already exists before it edits.
@@ -191,7 +218,9 @@ export function readSheetFeatures(ctx: WorkbookReadContext, sheetIdInput?: strin
   }
 
   try {
-    const names = workbook.getDefinedNames()
+    const names = workbook
+      .getDefinedNames()
+      .filter((name) => !isInternalBindingDefinedName(name.getName()))
     lines.push(
       names.length === 0
         ? 'Defined names: none'
@@ -305,6 +334,63 @@ export function readFormats(
 }
 
 /**
+ * Computes the effective data extent of a file-backed (`lazy`) sheet for AI
+ * context and range validation: the union of the file's screen extent, any
+ * session cell edits or bulk fills recorded in the edit journal, and (for
+ * formula-mode / empty / session-added sheets) populated live Univer cells.
+ * Without this, cells pasted into a newly created blank `.xlsx` sheet (whose
+ * file extent is 0x0) would be rejected by `read_range` as empty.
+ */
+export function effectiveLazySheetExtent(
+  state: LazyWorkbookState,
+  worksheet: ReturnType<
+    NonNullable<ReturnType<UniverRuntime['univerAPI']['getActiveWorkbook']>>['getSheets']
+  >[number],
+): { rows: number; columns: number } | null {
+  const sheetId = worksheet.getSheetId()
+  const base = lazySheetScreenExtent(state, sheetId)
+  let rows = base?.rows ?? 0
+  let columns = base?.columns ?? 0
+  let hasExtraData = false
+
+  const journal = state.editJournal.cells.get(sheetId)
+  if (journal) {
+    for (const entry of journal.values()) {
+      if (!entry.hasValue) continue
+      if (entry.value === null && !entry.formula) continue
+      hasExtraData = true
+      if (entry.row + 1 > rows) rows = entry.row + 1
+      if (entry.column + 1 > columns) columns = entry.column + 1
+    }
+  }
+
+  const fills = state.editJournal.bulkConstantFills.get(sheetId)
+  if (fills) {
+    for (const fill of fills) {
+      if (fill.value === null && !fill.values && fill.formula === undefined) continue
+      hasExtraData = true
+      if (fill.endRow + 1 > rows) rows = fill.endRow + 1
+      if (fill.endColumn + 1 > columns) columns = fill.endColumn + 1
+    }
+  }
+
+  if (state.formulaMode || !base || (rows === 0 && columns === 0)) {
+    const live = readLiveWorksheetCells(worksheet)
+    if (live.available) {
+      for (const address of Object.keys(live.cells)) {
+        const cell = parseAddress(address)
+        hasExtraData = true
+        if (cell.row + 1 > rows) rows = cell.row + 1
+        if (cell.column + 1 > columns) columns = cell.column + 1
+      }
+    }
+  }
+
+  if (!base && !hasExtraData) return null
+  return { rows, columns }
+}
+
+/**
  * `frozen` is the selection scope of the run in flight: `undefined` when no run
  * owns one (report the live grid selection), `null` when the user dropped the
  * scope off the composer chip, otherwise the send-time snapshot.
@@ -329,6 +415,16 @@ export function getActiveSheetInfo(
         ...(frozen?.columns?.length ? { selectionColumns: frozen.columns } : {}),
       }
     : {}
+  const interactiveBindings: InteractiveBindings | undefined = (() => {
+    try {
+      if (workbook && typeof workbook.getDefinedNames === 'function') {
+        return parseInteractiveBindings(workbook.getDefinedNames())
+      }
+    } catch {
+      // Defined names facade unavailable on minimal mocks.
+    }
+    return undefined
+  })()
   const state = ctx.lazyWorkbookRef.current
   if (state) {
     const worksheet = workbook?.getActiveSheet()
@@ -342,13 +438,14 @@ export function getActiveSheetInfo(
       : undefined
     return {
       mode: 'lazy',
-      streaming: !state.formulaMode,
+      streaming: !gridHasWorkbook(state),
+      rangeOpCells: rangeOpLimit(state),
       sheetId,
       sheetName: worksheet.getSheetName(),
       knownAddresses: [],
       loadedRange,
       sheets: workbook.getSheets().map((sheet) => {
-        const extent = lazySheetScreenExtent(state, sheet.getSheetId())
+        const extent = effectiveLazySheetExtent(state, sheet)
         const meta = state.file.sheets.find((candidate) => candidate.id === sheet.getSheetId())
         const oversized = (meta?.sourceXmlBytes ?? 0) > MAX_PATCH_ENTRY_BYTES
         return {
@@ -371,11 +468,85 @@ export function getActiveSheetInfo(
           types: visual.chart?.chartTypes.join('+') ?? '',
           sheetId: visual.sheetId,
         })),
+      ...(interactiveBindings ? { interactiveBindings } : {}),
     }
   }
   const snapshot = ctx.adapterRef.current.getSnapshot()
-  // The adapter has no active-sheet notion — resolve it from the grid (demo
-  // Univer sheets reuse the snapshot ids), falling back to the first sheet.
+  const snapshotById = new Map(snapshot.sheets.map((entry) => [entry.id, entry]))
+  const liveSheets =
+    workbook && typeof workbook.getSheets === 'function' ? workbook.getSheets() : null
+  if (liveSheets && liveSheets.length > 0) {
+    const activeWorksheet = workbook?.getActiveSheet() ?? liveSheets[0]
+    if (!activeWorksheet) {
+      return { mode: 'none', sheetId: '', sheetName: '', knownAddresses: [], sheets: [] }
+    }
+    const activeId = activeWorksheet.getSheetId()
+    const liveSheetIds = new Set<string>()
+    let activeKnownAddresses: string[] = []
+    let activeLiveAvailable = false
+
+    const sheetRefs = liveSheets.map((worksheet) => {
+      const id = worksheet.getSheetId()
+      const name = worksheet.getSheetName()
+      liveSheetIds.add(id)
+      const live = readLiveWorksheetCells(worksheet)
+      const addresses = live.available
+        ? Object.keys(live.cells)
+        : Object.keys(snapshotById.get(id)?.cells ?? {})
+      if (id === activeId) {
+        activeKnownAddresses = addresses
+        activeLiveAvailable = live.available
+      }
+      let maxRow = -1
+      let maxColumn = -1
+      for (const address of addresses) {
+        const cell = parseAddress(address)
+        if (cell.row > maxRow) maxRow = cell.row
+        if (cell.column > maxColumn) maxColumn = cell.column
+      }
+      return {
+        id,
+        name,
+        ...(maxRow >= 0 ? { rows: maxRow + 1, columns: maxColumn + 1 } : {}),
+      }
+    })
+
+    let merges: readonly string[] = snapshotById.get(activeId)?.merges ?? []
+    try {
+      if (typeof activeWorksheet.getMergedRanges === 'function') {
+        const liveMerges = activeWorksheet.getMergedRanges().map((range) => range.getA1Notation())
+        if (activeLiveAvailable || liveMerges.length > 0) {
+          merges = liveMerges
+        }
+      }
+    } catch {
+      // Keep snapshot merges if the facade call fails.
+    }
+
+    return {
+      mode: 'demo',
+      sheetId: activeId,
+      sheetName: activeWorksheet.getSheetName(),
+      revision: snapshot.revision,
+      knownAddresses: activeKnownAddresses,
+      sheets: sheetRefs,
+      selection,
+      ...frozenFields,
+      merges,
+      charts: snapshot.sheets
+        .filter((entry) => liveSheetIds.has(entry.id))
+        .flatMap((entry) =>
+          (entry.visuals ?? []).map((visual) => ({
+            path: visual.id,
+            title: visual.chart.title,
+            types: visual.chart.chartTypes.join('+'),
+            sheetId: visual.sheetId,
+          })),
+        ),
+      ...(interactiveBindings ? { interactiveBindings } : {}),
+    }
+  }
+  // Fallback for unit-test environments with no mounted Univer runtime.
   const activeId = workbook?.getActiveSheet()?.getSheetId()
   const sheet = snapshot.sheets.find((entry) => entry.id === activeId) ?? snapshot.sheets[0]
   if (!sheet) return { mode: 'none', sheetId: '', sheetName: '', knownAddresses: [], sheets: [] }
@@ -441,29 +612,45 @@ export function readCells(
     return result
   }
   const sheets = ctx.adapterRef.current.getSnapshot().sheets
+  const worksheet =
+    sheetId === undefined ? workbook?.getActiveSheet() : workbook?.getSheetBySheetId(sheetId)
+  if (worksheet && typeof worksheet.getRange === 'function') {
+    const targetId = worksheet.getSheetId?.() ?? sheetId
+    const fallbackSheet = sheets.find((s) => s.id === targetId)
+    for (const address of addresses) {
+      const live = readLiveCell(worksheet, address)
+      if (live) {
+        const formula =
+          live.formula ?? (!live.hasFormulaApi ? fallbackSheet?.cells[address]?.formula : undefined)
+        result[address] =
+          formula !== undefined
+            ? {
+                value: live.value,
+                formula,
+                ...(live.rawValue !== undefined ? { rawValue: live.rawValue } : {}),
+              }
+            : {
+                value: live.value,
+                ...(live.rawValue !== undefined ? { rawValue: live.rawValue } : {}),
+              }
+      } else {
+        const cell = fallbackSheet?.cells[address] ?? { value: null }
+        result[address] = cell.formula
+          ? { value: cell.value, formula: cell.formula }
+          : { value: cell.value }
+      }
+    }
+    return result
+  }
   const targetId = sheetId ?? workbook?.getActiveSheet()?.getSheetId()
   const sheet =
     sheets.find((s) => s.id === targetId) ?? (sheetId === undefined ? sheets[0] : undefined)
   if (!sheet) return result
-  // The in-memory model stores only value:null for formula cells; computed
-  // values live in Univer's formula engine, backfilled by reading the grid
-  const worksheet =
-    sheetId === undefined ? workbook?.getActiveSheet() : workbook?.getSheetBySheetId(sheetId)
   for (const address of addresses) {
     const cell = sheet.cells[address] ?? { value: null }
-    if (cell.formula) {
-      let computed = cell.value
-      if (computed === null && worksheet) {
-        try {
-          computed = worksheet.getRange(address).getValue() ?? null
-        } catch {
-          /* fail-open */
-        }
-      }
-      result[address] = { value: computed, formula: cell.formula }
-    } else {
-      result[address] = { value: cell.value }
-    }
+    result[address] = cell.formula
+      ? { value: cell.value, formula: cell.formula }
+      : { value: cell.value }
   }
   return result
 }

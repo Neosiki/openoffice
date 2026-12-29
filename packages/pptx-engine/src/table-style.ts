@@ -5,22 +5,22 @@
  * Two sources:
  * 1. <a:tblStyle> in ppt/tableStyles.xml (custom styles embedded in the file);
  * 2. PowerPoint built-in styles (tableStyles.xml usually has only the def id, no body):
- *    All 74 built-in GUIDs are generated from family patterns (Themed 1-2 / Light 1-3 /
- *    Medium 1-4 / Dark 1-2 x no-accent + Accent1-6). The GUID table comes from official
- *    Microsoft docs; family color rules are converted against the LibreOffice oox
- *    predefined-table-styles implementation; banded colors with alpha are pre-blended
- *    into solid colors over the white/table background. Unknown GUIDs return undefined
- *    (keeping the unstyled rendering).
+ *    the definitions PowerPoint itself writes for its gallery (table-style-builtin.ts), read
+ *    the way those of a deck are. The GUID table comes from official Microsoft docs. Unknown
+ *    GUIDs return undefined (keeping the unstyled rendering).
  */
 import { XMLParser } from 'fast-xml-parser'
 import { applyColorMods } from './color'
 import { resolveSchemeColor, type Theme } from './theme'
 import type { Fill, Stroke } from './types'
-import { asXmlNode, xmlArray, type XmlNode } from './xml-utils'
+import { builtinTableStyleXml, type TableStyleFamily } from './table-style-builtin'
+import { asXmlNode, srgbHexValue, xmlArray, type XmlNode } from './xml-utils'
 
 /** Style for one table region (whole table / banding / first row, etc.). */
 export interface TablePartStyle {
   fill?: Fill
+  /** <a:fillRef>: a fill of the theme with a color in it (parse.ts instantiates it with phClr) */
+  fillRef?: { idx: number; phClr?: string }
   bold?: boolean
   textColor?: string
   /** <a:tcTxStyle><a:fontRef idx>: the theme font scheme cell text follows (every built-in
@@ -28,26 +28,30 @@ export interface TablePartStyle {
   fontRef?: 'minor' | 'major'
   /** <a:tcTxStyle><a:font>: explicit per-bucket typefaces */
   font?: { latin?: string; ea?: string; cs?: string }
+  /** <a:tcBdr>: the region's own edges and the lines between its cells; null = expressly none */
+  lines?: Partial<Record<'l' | 'r' | 't' | 'b' | 'insideH' | 'insideV', Stroke | null>>
 }
 
-export interface TableStyleDef {
-  wholeTbl?: TablePartStyle
-  band1H?: TablePartStyle
-  band2H?: TablePartStyle
-  band1V?: TablePartStyle
-  band2V?: TablePartStyle
-  firstRow?: TablePartStyle
-  lastRow?: TablePartStyle
-  firstCol?: TablePartStyle
-  lastCol?: TablePartStyle
-  /** Inner separator lines between cells (lt1 white lines for the Medium family) */
-  insideH?: Stroke
-  insideV?: Stroke
-  /** Four sides of the whole-table outer border */
-  outer?: { l?: Stroke; r?: Stroke; t?: Stroke; b?: Stroke }
-  /** First-row bottom edge / last-row top edge (header separator lines, used when the firstRow/lastRow flags are on) */
-  firstRowBottom?: Stroke
-  lastRowTop?: Stroke
+/** The regions of a table, each overriding those before it */
+const REGIONS = [
+  'wholeTbl',
+  'band1H',
+  'band2H',
+  'band1V',
+  'band2V',
+  'lastCol',
+  'firstCol',
+  'lastRow',
+  'firstRow',
+  'seCell',
+  'swCell',
+  'neCell',
+  'nwCell',
+] as const
+
+export type TableRegion = (typeof REGIONS)[number]
+
+export interface TableStyleDef extends Partial<Record<TableRegion, TablePartStyle>> {
   /** <a:tblBg> direct fill: whole-table background under transparent/alpha cell fills */
   tblBg?: Fill
   /** <a:tblBg><a:fillRef>: theme fillStyleLst template ref (parse.ts instantiates it with phClr) */
@@ -64,22 +68,9 @@ export interface TableStyleFlags {
   bandCol: boolean
 }
 
-type BuiltinFamily =
-  | 'themed1'
-  | 'themed2'
-  | 'light1'
-  | 'light2'
-  | 'light3'
-  | 'medium1'
-  | 'medium2'
-  | 'medium3'
-  | 'medium4'
-  | 'dark1'
-  | 'dark2'
-
 // 74 built-in style GUIDs -> family + accent (GUID table from official Microsoft docs hh273476).
 // themed1 without accent = No Style, No Grid; themed2 without accent = No Style, Table Grid.
-const BUILTIN: Record<string, { family: BuiltinFamily; accent?: string }> = {
+const BUILTIN: Record<string, { family: TableStyleFamily; accent?: string }> = {
   '{2D5ABB26-0587-4C30-8999-92F81FD0307C}': { family: 'themed1' },
   '{3C2FFA5D-87B4-456A-9821-1D502468CF0F}': { family: 'themed1', accent: 'accent1' },
   '{284E427A-3D55-4303-BF80-6455036E1DE7}': { family: 'themed1', accent: 'accent2' },
@@ -156,7 +147,7 @@ const BUILTIN: Record<string, { family: BuiltinFamily; accent?: string }> = {
   '{46F890A9-2807-4EBB-B81D-B2AA78EC7F39}': { family: 'dark2', accent: 'accent5' },
 }
 
-const FAMILY_LABEL: Record<BuiltinFamily, string> = {
+const FAMILY_LABEL: Record<TableStyleFamily, string> = {
   themed1: 'Themed Style 1',
   themed2: 'Themed Style 2',
   light1: 'Light Style 1',
@@ -174,11 +165,11 @@ export interface BuiltinTableStyle {
   id: string
   /** Gallery name as PowerPoint shows it ("Medium Style 2 - Accent 1") */
   name: string
-  family: BuiltinFamily
+  family: TableStyleFamily
   accent?: string
 }
 
-function builtinName(family: BuiltinFamily, accent?: string): string {
+function builtinName(family: TableStyleFamily, accent?: string): string {
   if (!accent) {
     if (family === 'themed1') return 'No Style, No Grid'
     if (family === 'themed2') return 'No Style, Table Grid'
@@ -233,227 +224,21 @@ export function resolveBuiltinTableStyleId(nameOrId: string): string | undefined
 /** Compatibility: the made-up "no style" GUID this app used to write (not in the official table). */
 export const LEGACY_NO_STYLE = '{2D5ABB26-0587-4C30-8999-92F81FD0307D}'
 
-/** tint: keep pct of the color and blend the rest toward white (OOXML <a:tint val="20000"> = 20%). */
-function tint(hex: string, pct: number): string {
-  return mixToward(hex, pct, 255)
-}
-
-/** shade: keep pct of the color and blend the rest toward black (OOXML <a:shade>). */
-function shade(hex: string, pct: number): string {
-  return mixToward(hex, pct, 0)
-}
-
-function mixToward(hex: string, pct: number, target: number): string {
-  const h = hex.replace('#', '')
-  const ch = (i: number) => parseInt(h.slice(i, i + 2), 16)
-  const mix = (c: number) => Math.round(target * (1 - pct) + c * pct)
-  const to = (c: number) => c.toString(16).toUpperCase().padStart(2, '0')
-  return `#${to(mix(ch(0)))}${to(mix(ch(2)))}${to(mix(ch(4)))}`
-}
-
-/** Pre-blended solid color of fg composited over bg at alpha opacity (banded alpha fill -> solid color). */
-function over(fg: string, alpha: number, bg: string): string {
-  const f = fg.replace('#', '')
-  const b = bg.replace('#', '')
-  const ch = (s: string, i: number) => parseInt(s.slice(i, i + 2), 16)
-  const mix = (i: number) => Math.round(ch(f, i) * alpha + ch(b, i) * (1 - alpha))
-  const to = (c: number) => c.toString(16).toUpperCase().padStart(2, '0')
-  return `#${to(mix(0))}${to(mix(2))}${to(mix(4))}`
-}
-
 const solid = (color: string): Fill => ({ type: 'solid', color })
 const line = (color: string, width = 12700): Stroke => ({ fill: solid(color), width })
 
-/**
- * Built-in style family -> region styles (color rules follow the LibreOffice
- * predefined-table-styles implementation; colors are resolved to final values via the
- * theme; banded alpha is pre-blended against the underlying background).
- */
-function builtinStyle(
-  family: BuiltinFamily,
-  accentName: string | undefined,
-  theme: Theme | undefined,
-): TableStyleDef {
-  const lt1 = resolveSchemeColor('lt1', theme) ?? '#FFFFFF'
-  const dk1 = resolveSchemeColor('dk1', theme) ?? '#000000'
-  const accent = accentName ? (resolveSchemeColor(accentName, theme) ?? '#4472C4') : undefined
-
-  switch (family) {
-    case 'themed1': {
-      if (!accent) return { wholeTbl: { textColor: dk1 } } // No Style, No Grid
-      const band = solid(over(accent, 0.4, lt1))
-      return {
-        wholeTbl: { textColor: dk1 },
-        firstRow: { fill: solid(accent), textColor: lt1 },
-        band1H: { fill: band },
-        band1V: { fill: band },
-        insideH: line(accent),
-        insideV: line(accent),
-        outer: { l: line(accent), r: line(accent), t: line(accent), b: line(accent) },
-        firstRowBottom: line(lt1),
-      }
-    }
-    case 'themed2': {
-      if (!accent) {
-        // No Style, Table Grid: all-dk1 grid
-        return {
-          wholeTbl: { textColor: dk1 },
-          insideH: line(dk1),
-          insideV: line(dk1),
-          outer: { l: line(dk1), r: line(dk1), t: line(dk1), b: line(dk1) },
-        }
-      }
-      const outer = line(tint(accent, 0.5))
-      const band = solid(over(lt1, 0.2, accent))
-      return {
-        wholeTbl: { fill: solid(accent), textColor: lt1 },
-        band1H: { fill: band },
-        band1V: { fill: band },
-        outer: { l: outer, r: outer, t: outer, b: outer },
-        firstRowBottom: line(lt1),
-        lastRowTop: line(lt1),
-      }
-    }
-    case 'light1': {
-      const a = accent ?? dk1
-      const band = solid(over(a, 0.2, lt1))
-      return {
-        wholeTbl: { textColor: dk1 },
-        firstRow: { bold: true, textColor: dk1 },
-        firstCol: { bold: true },
-        lastCol: { bold: true, textColor: dk1 },
-        band1H: { fill: band },
-        band1V: { fill: band },
-        outer: { t: line(a), b: line(a) },
-        firstRowBottom: line(a),
-        lastRowTop: line(a),
-      }
-    }
-    case 'light2': {
-      const a = accent ?? dk1
-      return {
-        wholeTbl: { textColor: dk1 },
-        firstRow: { fill: solid(a), textColor: lt1, bold: true },
-        outer: { l: line(a), r: line(a), t: line(a), b: line(a) },
-        lastRowTop: line(a),
-      }
-    }
-    case 'light3': {
-      const a = accent ?? dk1
-      const band = solid(over(a, 0.2, lt1))
-      return {
-        wholeTbl: { textColor: dk1 },
-        firstRow: { textColor: a, bold: true },
-        band1H: { fill: band },
-        band1V: { fill: band },
-        insideH: line(a),
-        insideV: line(a),
-        outer: { l: line(a), r: line(a), t: line(a), b: line(a) },
-        firstRowBottom: line(a),
-        lastRowTop: line(a),
-      }
-    }
-    case 'medium1': {
-      const a = accent ?? dk1
-      const band = solid(tint(a, 0.2))
-      return {
-        wholeTbl: { fill: solid(lt1), textColor: dk1 },
-        firstRow: { fill: solid(a), textColor: lt1, bold: true },
-        lastRow: { fill: solid(lt1), bold: true },
-        band1H: { fill: band },
-        band1V: { fill: band },
-        insideH: line(a),
-        outer: { l: line(a), r: line(a), t: line(a), b: line(a) },
-        lastRowTop: line(a),
-      }
-    }
-    case 'medium2': {
-      const a = accent ?? dk1
-      return {
-        wholeTbl: { fill: solid(tint(a, 0.2)), textColor: dk1 },
-        band1H: { fill: solid(tint(a, 0.4)) },
-        band1V: { fill: solid(tint(a, 0.4)) },
-        firstRow: { fill: solid(a), textColor: lt1, bold: true },
-        lastRow: { fill: solid(a), textColor: lt1, bold: true },
-        firstCol: { fill: solid(a), textColor: lt1, bold: true },
-        lastCol: { fill: solid(a), textColor: lt1, bold: true },
-        insideH: line(lt1),
-        insideV: line(lt1),
-        outer: { l: line(lt1), r: line(lt1), t: line(lt1), b: line(lt1) },
-        firstRowBottom: line(lt1),
-        lastRowTop: line(lt1),
-      }
-    }
-    case 'medium3': {
-      const a = accent ?? dk1
-      const band = solid(tint(dk1, 0.2))
-      return {
-        wholeTbl: { fill: solid(lt1), textColor: dk1 },
-        firstRow: { fill: solid(a), textColor: lt1, bold: true },
-        lastRow: { fill: solid(lt1), bold: true },
-        firstCol: { fill: solid(a), textColor: lt1 },
-        lastCol: { fill: solid(a), textColor: lt1 },
-        band1H: { fill: band },
-        band1V: { fill: band },
-        outer: { t: line(dk1), b: line(dk1) },
-        firstRowBottom: line(dk1),
-        lastRowTop: line(dk1),
-      }
-    }
-    case 'medium4': {
-      const a = accent ?? dk1
-      const band = solid(tint(a, 0.4))
-      return {
-        wholeTbl: { fill: solid(tint(a, 0.2)), textColor: dk1 },
-        firstRow: { fill: solid(tint(a, 0.2)), textColor: a, bold: true },
-        lastRow: { fill: solid(tint(dk1, 0.2)) },
-        band1H: { fill: band },
-        band1V: { fill: band },
-        insideH: line(a),
-        insideV: line(a),
-        outer: { l: line(a), r: line(a), t: line(a), b: line(a) },
-        lastRowTop: line(dk1),
-      }
-    }
-    case 'dark1': {
-      // accent variants use shade (dark background, light text); the no-accent variant uses dk1 tint (light gray background, dark text)
-      const a = accent ?? dk1
-      const tf = accent ? shade : tint
-      const body = accent ? lt1 : dk1
-      return {
-        wholeTbl: { fill: solid(tf(a, 0.2)), textColor: body },
-        firstRow: { fill: solid(dk1), textColor: lt1, bold: true },
-        lastRow: { fill: solid(tf(a, 0.2)), textColor: body, bold: true },
-        firstCol: { fill: solid(tf(a, 0.6)) },
-        lastCol: { fill: solid(tf(a, 0.6)) },
-        band1H: { fill: solid(tf(a, 0.4)) },
-        band1V: { fill: solid(tf(a, 0.4)) },
-        firstRowBottom: line(lt1),
-        lastRowTop: line(lt1),
-      }
-    }
-    case 'dark2': {
-      const a = accent ?? dk1
-      // Header paired colors: base=dk1, Accent1->accent2 / Accent3->accent4 / Accent5->accent6
-      const headerPair: Record<string, string> = {
-        accent1: 'accent2',
-        accent3: 'accent4',
-        accent5: 'accent6',
-      }
-      const header = accentName
-        ? (resolveSchemeColor(headerPair[accentName] ?? accentName, theme) ?? dk1)
-        : dk1
-      const band = solid(tint(a, 0.4))
-      return {
-        wholeTbl: { fill: solid(tint(a, 0.2)), textColor: dk1 },
-        firstRow: { fill: solid(header), textColor: lt1, bold: true },
-        lastRow: { fill: solid(tint(a, 0.2)), bold: true },
-        band1H: { fill: band },
-        band1V: { fill: band },
-        lastRowTop: line(dk1),
-      }
-    }
-  }
+/** The definition of a built-in style as PowerPoint writes it into tableStyles.xml, else undefined. */
+export function builtinTableStyleDefinition(styleId: string): string | undefined {
+  const known = BUILTIN[styleId]
+  return (
+    known &&
+    builtinTableStyleXml(
+      styleId,
+      builtinName(known.family, known.accent),
+      known.family,
+      known.accent,
+    )
+  )
 }
 
 /**
@@ -474,41 +259,97 @@ export function resolveTableStyle(
   // (prod deck: Light Style 1 - Accent 3 banding drawn next to a one-entry part). The
   // earlier "transparent with a populated part" reading came from decks whose cells
   // carried an explicit <a:noFill/>, which hides any style fill anyway.
-  const builtin = BUILTIN[styleId]
-  if (builtin) {
-    const def = builtinStyle(builtin.family, builtin.accent, theme)
-    def.wholeTbl = { fontRef: 'minor', ...def.wholeTbl }
-    return def
-  }
+  const builtin = builtinTableStyleDefinition(styleId)
+  if (builtin)
+    return parseTableStylesXml(`<a:tblStyleLst>${builtin}</a:tblStyleLst>`, styleId, theme)
   if (styleId === LEGACY_NO_STYLE) return {}
   return undefined
 }
 
-/**
- * Style borders for cell (r,c) (composed from region borders; explicit tcPr borders
- * take precedence): inner separator lines + whole-table outer border + header
- * separator lines (when the firstRow/lastRow flags are on).
- */
-export function cellStyleBorders(
-  def: TableStyleDef,
+/** The cells of a region: rows r0 to r1, columns c0 to c1 */
+interface Extent {
+  r0: number
+  r1: number
+  c0: number
+  c1: number
+}
+
+/** The regions cell (r, c) is in with these flags, the overriding ones last. */
+function regionsOf(
   flags: TableStyleFlags,
   r: number,
   c: number,
   nRows: number,
   nCols: number,
-): { l?: Stroke; r?: Stroke; t?: Stroke; b?: Stroke } {
-  const out: { l?: Stroke; r?: Stroke; t?: Stroke; b?: Stroke } = {}
-  if (r < nRows - 1 && def.insideH) out.b = def.insideH
-  if (c < nCols - 1 && def.insideV) out.r = def.insideV
-  if (def.outer) {
-    if (r === 0 && def.outer.t) out.t = def.outer.t
-    if (r === nRows - 1 && def.outer.b) out.b = def.outer.b
-    if (c === 0 && def.outer.l) out.l = def.outer.l
-    if (c === nCols - 1 && def.outer.r) out.r = def.outer.r
-  }
-  if (flags.firstRow && r === 0 && nRows > 1 && def.firstRowBottom) out.b = def.firstRowBottom
-  if (flags.lastRow && r === nRows - 1 && nRows > 1 && def.lastRowTop) out.t = def.lastRowTop
+): Array<[TableRegion, Extent]> {
+  const head = flags.firstRow && r === 0
+  const foot = flags.lastRow && r === nRows - 1
+  const start = flags.firstCol && c === 0
+  const end = flags.lastCol && c === nCols - 1
+  const row = { r0: r, r1: r, c0: 0, c1: nCols - 1 }
+  const column = { r0: 0, r1: nRows - 1, c0: c, c1: c }
+  const cell = { r0: r, r1: r, c0: c, c1: c }
+  const out: Array<[TableRegion, Extent]> = [
+    ['wholeTbl', { r0: 0, r1: nRows - 1, c0: 0, c1: nCols - 1 }],
+  ]
+  if (flags.bandRow && !head && !foot)
+    out.push([(r - (flags.firstRow ? 1 : 0)) % 2 === 0 ? 'band1H' : 'band2H', row])
+  if (flags.bandCol && !start && !end)
+    out.push([(c - (flags.firstCol ? 1 : 0)) % 2 === 0 ? 'band1V' : 'band2V', column])
+  if (end) out.push(['lastCol', column])
+  if (start) out.push(['firstCol', column])
+  if (foot) out.push(['lastRow', row])
+  if (head) out.push(['firstRow', row])
+  if (foot && end) out.push(['seCell', cell])
+  if (foot && start) out.push(['swCell', cell])
+  if (head && end) out.push(['neCell', cell])
+  if (head && start) out.push(['nwCell', cell])
   return out
+}
+
+/** The lines of a table: `h[i][c]` above row i (one more than rows) in column c, `v[r][i]` left of column i in row r */
+export interface TableLines {
+  h: Array<Array<Stroke | undefined>>
+  v: Array<Array<Stroke | undefined>>
+}
+
+/**
+ * The lines the style draws, between all the cells and around them. On a line two cells share,
+ * the region that overrides the other one has the word, and it may be that there is none.
+ */
+export function tableStyleLines(
+  def: TableStyleDef,
+  flags: TableStyleFlags,
+  nRows: number,
+  nCols: number,
+): TableLines {
+  const lines: TableLines = {
+    h: Array.from({ length: nRows + 1 }, () => Array<Stroke | undefined>(nCols).fill(undefined)),
+    v: Array.from({ length: nRows }, () => Array<Stroke | undefined>(nCols + 1).fill(undefined)),
+  }
+  const ranks = {
+    h: lines.h.map((row) => row.map(() => -1)),
+    v: lines.v.map((row) => row.map(() => -1)),
+  }
+  const put = (axis: 'h' | 'v', i: number, k: number, rank: number, to?: Stroke | null) => {
+    if (to === undefined || rank < ranks[axis][i]![k]!) return
+    ranks[axis][i]![k] = rank
+    lines[axis][i]![k] = to ?? undefined
+  }
+  for (let r = 0; r < nRows; r++) {
+    for (let c = 0; c < nCols; c++) {
+      for (const [region, { r0, r1, c0, c1 }] of regionsOf(flags, r, c, nRows, nCols)) {
+        const own = def[region]?.lines
+        if (!own) continue
+        const rank = REGIONS.indexOf(region)
+        put('h', r, c, rank, r === r0 ? own.t : own.insideH)
+        put('h', r + 1, c, rank, r === r1 ? own.b : own.insideH)
+        put('v', r, c, rank, c === c0 ? own.l : own.insideV)
+        put('v', r, c + 1, rank, c === c1 ? own.r : own.insideV)
+      }
+    }
+  }
+  return lines
 }
 
 // ── tableStyles.xml parsing ─────────────────────────────────────────
@@ -519,6 +360,14 @@ const tsParser = new XMLParser({
   isArray: (name) => name === 'a:tblStyle',
 })
 
+/** The two colors a table is not read without, for a deck that has no theme to name them */
+const WITHOUT_THEME: Record<string, string> = {
+  dk1: '#000000',
+  tx1: '#000000',
+  lt1: '#FFFFFF',
+  bg1: '#FFFFFF',
+}
+
 function readColor(node: unknown, theme: Theme | undefined): string | undefined {
   if (!node || typeof node !== 'object') return undefined
   const n = asXmlNode(node)
@@ -528,11 +377,13 @@ function readColor(node: unknown, theme: Theme | undefined): string | undefined 
   // as an #RRGGBBAA suffix so banded fills composite over <a:tblBg>
   if (n['a:srgbClr']) {
     const srgb = asXmlNode(n['a:srgbClr'])
-    return applyColorMods('#' + String(srgb['@_val']).toUpperCase(), srgb)
+    const base = srgbHexValue(srgb['@_val'])
+    return base ? applyColorMods(base, srgb) : undefined
   }
   if (n['a:schemeClr']) {
     const scheme = asXmlNode(n['a:schemeClr'])
-    const base = resolveSchemeColor(String(scheme['@_val']), theme)
+    const name = String(scheme['@_val'])
+    const base = resolveSchemeColor(name, theme) ?? WITHOUT_THEME[name]
     if (!base) return undefined
     return applyColorMods(base, scheme)
   }
@@ -542,12 +393,40 @@ function readColor(node: unknown, theme: Theme | undefined): string | undefined 
   return undefined
 }
 
+function readRef(node: unknown, theme: Theme | undefined): TablePartStyle['fillRef'] {
+  if (!node) return undefined
+  const ref = asXmlNode(node)
+  const idx = parseInt(String(ref['@_idx'] ?? '0'), 10) || 0
+  return idx > 0 ? { idx, phClr: readColor(ref, theme) } : undefined
+}
+
+const SIDES = {
+  l: 'a:left',
+  r: 'a:right',
+  t: 'a:top',
+  b: 'a:bottom',
+  insideH: 'a:insideH',
+  insideV: 'a:insideV',
+} as const
+
 function readPart(part: unknown, theme: Theme | undefined): TablePartStyle | undefined {
   if (!part || typeof part !== 'object') return undefined
   const p = asXmlNode(part)
   const out: TablePartStyle = {}
-  const fillColor = readColor(asXmlNode(asXmlNode(p['a:tcStyle'])['a:fill'])['a:solidFill'], theme)
+  const style = asXmlNode(p['a:tcStyle'])
+  const fill = asXmlNode(style['a:fill'])
+  const fillColor = readColor(fill['a:solidFill'], theme)
   if (fillColor) out.fill = solid(fillColor)
+  else if ('a:noFill' in fill) out.fill = { type: 'none' }
+  const fillRef = readRef(style['a:fillRef'], theme)
+  if (fillRef) out.fillRef = fillRef
+  const edges = asXmlNode(style['a:tcBdr'])
+  const lines: NonNullable<TablePartStyle['lines']> = {}
+  for (const side of Object.keys(SIDES) as Array<keyof typeof SIDES>) {
+    const read = readLine(edges[SIDES[side]], theme)
+    if (read !== undefined) lines[side] = read
+  }
+  if (Object.keys(lines).length) out.lines = lines
   if (p['a:tcTxStyle']) {
     const tx = asXmlNode(p['a:tcTxStyle'])
     if (tx['@_b'] === 'on') out.bold = true
@@ -564,23 +443,27 @@ function readPart(part: unknown, theme: Theme | undefined): TablePartStyle | und
   return Object.keys(out).length ? out : undefined
 }
 
-function readInside(
-  part: unknown,
-  tag: 'a:insideH' | 'a:insideV' | 'a:left' | 'a:right' | 'a:top' | 'a:bottom',
-  theme: Theme | undefined,
-): Stroke | undefined {
-  const bdr = asXmlNode(asXmlNode(asXmlNode(part)['a:tcStyle'])['a:tcBdr'])
-  const edge = asXmlNode(bdr[tag])
-  const lnRaw = edge['a:ln']
+/** One line of a region: null where it says there is none, undefined where it says nothing. */
+function readLine(edge: unknown, theme: Theme | undefined): Stroke | null | undefined {
+  const lnRaw = asXmlNode(edge)['a:ln']
   if (lnRaw) {
     const ln = asXmlNode(lnRaw)
-    if ('a:noFill' in ln) return undefined
+    if ('a:noFill' in ln) return null
     const c = readColor(ln['a:solidFill'], theme)
     if (!c) return undefined
-    return line(c, parseInt(String(ln['@_w']), 10) || 12700)
+    const compound = ln['@_cmpd']
+    return {
+      ...line(c, parseInt(String(ln['@_w']), 10) || 12700),
+      ...(compound === 'dbl' ||
+      compound === 'thickThin' ||
+      compound === 'thinThick' ||
+      compound === 'tri'
+        ? { compound }
+        : {}),
+    }
   }
   // <a:lnRef idx>: theme lnStyleLst template; the ref's child color substitutes phClr
-  const refRaw = edge['a:lnRef']
+  const refRaw = asXmlNode(edge)['a:lnRef']
   if (refRaw) {
     const ref = asXmlNode(refRaw)
     const c = readColor(ref, theme)
@@ -612,45 +495,17 @@ function parseTableStylesXml(
     const bg = asXmlNode(tblBgRaw)
     const direct = readColor(asXmlNode(bg['a:fill'])['a:solidFill'], theme)
     if (direct) def.tblBg = solid(direct)
-    const refRaw = bg['a:fillRef']
-    if (refRaw) {
-      const ref = asXmlNode(refRaw)
-      const idx = parseInt(String(ref['@_idx'] ?? '0'), 10) || 0
-      if (idx > 0) def.tblBgRef = { idx, phClr: readColor(ref, theme) }
-    }
+    const ref = readRef(bg['a:fillRef'], theme)
+    if (ref) def.tblBgRef = ref
   }
-  for (const key of [
-    'wholeTbl',
-    'band1H',
-    'band2H',
-    'band1V',
-    'band2V',
-    'firstRow',
-    'lastRow',
-    'firstCol',
-    'lastCol',
-  ] as const) {
+  for (const key of REGIONS) {
     const p = readPart(style['a:' + key], theme)
     if (p) def[key] = p
   }
-  def.insideH = readInside(style['a:wholeTbl'], 'a:insideH', theme)
-  def.insideV = readInside(style['a:wholeTbl'], 'a:insideV', theme)
-  if (!def.insideH) delete def.insideH
-  if (!def.insideV) delete def.insideV
-  const outer = {
-    l: readInside(style['a:wholeTbl'], 'a:left', theme),
-    r: readInside(style['a:wholeTbl'], 'a:right', theme),
-    t: readInside(style['a:wholeTbl'], 'a:top', theme),
-    b: readInside(style['a:wholeTbl'], 'a:bottom', theme),
-  }
-  if (outer.l || outer.r || outer.t || outer.b) def.outer = outer
   return Object.keys(def).length ? def : undefined
 }
 
-/**
- * Compute the final region style for cell (r,c) (OOXML precedence:
- * wholeTbl < banding < lastRow/firstCol/lastCol < firstRow).
- */
+/** The style's fill and text for cell (r, c): each region overrides what those under it say. */
 export function cellPartStyle(
   def: TableStyleDef,
   flags: TableStyleFlags,
@@ -659,28 +514,13 @@ export function cellPartStyle(
   nRows: number,
   nCols: number,
 ): TablePartStyle {
-  const merge = (base: TablePartStyle, over?: TablePartStyle): TablePartStyle =>
-    over
-      ? { ...base, ...Object.fromEntries(Object.entries(over).filter(([, v]) => v !== undefined)) }
-      : base
-
-  let out: TablePartStyle = { ...(def.wholeTbl ?? {}) }
-  const isFirstRow = flags.firstRow && r === 0
-  const isLastRow = flags.lastRow && r === nRows - 1
-  const isFirstCol = flags.firstCol && c === 0
-  const isLastCol = flags.lastCol && c === nCols - 1
-
-  if (flags.bandRow && !isFirstRow && !isLastRow) {
-    const dataR = r - (flags.firstRow ? 1 : 0)
-    out = merge(out, dataR % 2 === 0 ? def.band1H : def.band2H)
+  const out: TablePartStyle = {}
+  for (const [region] of regionsOf(flags, r, c, nRows, nCols)) {
+    const { lines: _lines, ...part } = def[region] ?? {}
+    // one fill at a time: a colour hides a theme fill under it, and the other way round
+    if (part.fill) delete out.fillRef
+    if (part.fillRef) delete out.fill
+    Object.assign(out, part)
   }
-  if (flags.bandCol && !isFirstCol && !isLastCol) {
-    const dataC = c - (flags.firstCol ? 1 : 0)
-    out = merge(out, dataC % 2 === 0 ? def.band1V : def.band2V)
-  }
-  if (isLastCol) out = merge(out, def.lastCol)
-  if (isFirstCol) out = merge(out, def.firstCol)
-  if (isLastRow) out = merge(out, def.lastRow)
-  if (isFirstRow) out = merge(out, def.firstRow)
   return out
 }

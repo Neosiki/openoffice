@@ -2,6 +2,8 @@
 
 Sheets ialah editor hamparan. Pengiraan dijalankan dalam proses berasingan yang menggunakan enjin ditulis dalam Rust, jadi kerosakan di sana tidak akan menjatuhkan aplikasi ini. Ia membuka dan menyimpan fail .xlsx, manakala .csv dan .tsv dibuka sebagai jadual.
 
+**Semak → Kata laluan untuk membuka** (`.xlsx`, `.xlsm`). Perubahan digunakan apabila disimpan. Salinan yang disimpan sebelum ini mengekalkan kata laluannya.
+
 ## Antara muka
 
 - **Reben**: lapan tab, diterangkan satu per satu di bawah.

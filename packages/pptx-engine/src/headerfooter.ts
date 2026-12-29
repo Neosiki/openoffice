@@ -11,6 +11,7 @@ import { generateParagraphXml } from './generate'
 import { cNvPrIdsInXml, pruneTimingForSpids } from './animation'
 import { materializeSlide, type OpenedPptx } from './index'
 import { nextCNvPrId } from './insert'
+import { deckTextLang, tagNewParagraphs } from './text-lang'
 
 export interface HeaderFooterOptions {
   /** Footer text; null/undefined/'' = no footer */
@@ -31,6 +32,7 @@ function hfSpXml(
   idx: number,
   box: { x: number; y: number; cx: number; cy: number },
   para: Paragraph,
+  deckLang: string | undefined,
 ): string {
   const id = nextCNvPrId(slide)
   const nameMap = {
@@ -45,7 +47,7 @@ function hfSpXml(
     `<p:spPr><a:xfrm><a:off x="${box.x}" y="${box.y}"/><a:ext cx="${box.cx}" cy="${box.cy}"/></a:xfrm>` +
     '<a:prstGeom prst="rect"><a:avLst/></a:prstGeom></p:spPr>' +
     '<p:txBody><a:bodyPr vert="horz" lIns="0" tIns="0" rIns="0" bIns="0" rtlCol="0" anchor="ctr"/><a:lstStyle/>' +
-    generateParagraphXml(para) +
+    tagNewParagraphs([para], deckLang).map(generateParagraphXml).join('') +
     '</p:txBody></p:sp>'
   )
 }
@@ -66,6 +68,7 @@ export function applyHeaderFooter(
   const barH = Math.round(cy * 0.045)
   const barY = Math.round(cy * 0.93)
   const style = { fontSize: 12, color: '898989' }
+  const deckLang = deckTextLang(opened)
   let changed = false
 
   for (const i of targets) {
@@ -115,6 +118,7 @@ export function applyHeaderFooter(
                 : { text: opts.date, ...style },
             ],
           },
+          deckLang,
         ),
       )
     }
@@ -129,6 +133,7 @@ export function applyHeaderFooter(
             align: 'center',
             runs: [{ text: opts.footer, ...style }],
           },
+          deckLang,
         ),
       )
     }
@@ -141,8 +146,11 @@ export function applyHeaderFooter(
           { x: Math.round(cx * 0.86), y: barY, cx: Math.round(cx * 0.09), cy: barH },
           {
             align: 'right',
-            runs: [{ text: String(i + 1), field: 'slidenum', ...style }],
+            // cache the real deck position: targets may be a subset, and the
+            // cached field text is what readers show before recomputation
+            runs: [{ text: String(deck.slides.indexOf(slide) + 1), field: 'slidenum', ...style }],
           },
+          deckLang,
         ),
       )
     }

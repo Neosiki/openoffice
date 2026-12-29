@@ -28,6 +28,7 @@ function generalNumberText(value: number): string {
 export function cfDisplayKey(cell: ICellData | null | undefined): string | null {
   if (!cell) return null
   if (cell.t === CellValueType.BOOLEAN) {
+    if (cell.v === null || cell.v === undefined || cell.v === '') return null
     return cell.v === BooleanNumber.TRUE || cell.v === true ? 'TRUE' : 'FALSE'
   }
   let value: unknown = cell.v
