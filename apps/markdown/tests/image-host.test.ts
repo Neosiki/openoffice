@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it } from 'vitest'
 import {
   imageObjectKey,
   isImageHostUsable,
@@ -248,5 +248,22 @@ describe('imageObjectKey', () => {
     expect(imageObjectKey(undefined, 'jpg', new Date('2026-09-30T08:09:00Z'))).toMatch(
       /^20260930\//,
     )
+  })
+})
+
+describe('the day in an object key', () => {
+  const zone = process.env.TZ
+  afterEach(() => {
+    if (zone === undefined) delete process.env.TZ
+    else process.env.TZ = zone
+  })
+
+  it('is the day on this PC, not the one in UTC', () => {
+    process.env.TZ = 'Asia/Seoul'
+    // half past eight in the morning of 1 January in Seoul
+    const now = new Date('2026-12-31T23:30:00Z')
+    expect(imageObjectKey('', 'png', now)).toMatch(/^20270101\//)
+    process.env.TZ = 'America/New_York'
+    expect(imageObjectKey('', 'png', now)).toMatch(/^20261231\//)
   })
 })

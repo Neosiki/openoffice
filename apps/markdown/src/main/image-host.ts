@@ -74,7 +74,8 @@ export function isImageHostUsable(config: ImageHostConfig | null | undefined): b
 
 /** object key inside the host, date-sharded so a directory listing stays navigable */
 export function imageObjectKey(prefix: string | undefined, ext: string, now: Date): string {
-  const date = now.toISOString().slice(0, 10).replace(/-/g, '')
+  const two = (part: number) => String(part).padStart(2, '0')
+  const date = `${now.getFullYear()}${two(now.getMonth() + 1)}${two(now.getDate())}`
   const id = `${now.getTime().toString(36)}${Math.floor(Math.random() * 0xffff).toString(36)}`
   return `${(prefix ?? '').replace(/^\/+|\/+$/g, '')}${prefix ? '/' : ''}${date}/${id}.${ext}`
 }
