@@ -125,6 +125,18 @@ const textRecord = (v: unknown): Record<string, string> =>
       )
     : {}
 
+/**
+ * The comments of a JSON text as spaces, so every other character stays in its line. Text in
+ * quotes is left alone.
+ */
+function withoutComments(text: string): string {
+  const blank = (match: string) => match.replace(/[^\r\n]/g, ' ')
+  return text.replace(
+    /("(?:[^"\\\r\n]|\\.)*")|\/\/[^\r\n]*|\/\*[\s\S]*?\*\//g,
+    (match, quoted?: string) => (quoted === undefined ? blank(match) : match),
+  )
+}
+
 /** The code inside the first fenced block, when the paste came with prose around it */
 function unfence(text: string): string {
   const fenced = text.match(/```[A-Za-z0-9_-]*[ \t]*\r?\n([\s\S]*?)```/)
@@ -197,18 +209,6 @@ function readServer(
     ignored: Object.keys(raw).filter((k) => !KNOWN_FIELDS.has(k)),
     problem,
   }
-}
-
-/**
- * The comments of a JSON text as spaces, so every other character stays in its line. Text in
- * quotes is left alone.
- */
-function withoutComments(text: string): string {
-  const blank = (match: string) => match.replace(/[^\r\n]/g, ' ')
-  return text.replace(
-    /("(?:[^"\\\r\n]|\\.)*")|\/\/[^\r\n]*|\/\*[\s\S]*?\*\//g,
-    (match, quoted?: string) => (quoted === undefined ? blank(match) : match),
-  )
 }
 
 /** The line (from 1) of a JSON syntax error in `text`, from the parser's message */
