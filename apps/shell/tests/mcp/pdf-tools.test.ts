@@ -87,6 +87,16 @@ describe('readPdfText (pdfium extraction)', () => {
   })
 })
 
+describe('parsePageList with a wave mark or a dash', () => {
+  it.each(['2~4', '2 ~ 4', '2\u301C4', '2\u223C4', '2\uFF5E4', '2\u20134'])('reads %s', (spec) => {
+    expect(parsePageList(`1, ${spec}`, 10)).toEqual([1, 2, 3, 4])
+  })
+
+  it('still refuses what is no range', () => {
+    for (const spec of ['~4', '2~', '4~2']) expect(() => parsePageList(spec, 10)).toThrowError()
+  })
+})
+
 describe('parsePageList', () => {
   it('parses single pages, ranges and lists; sorted and unique', () => {
     expect(parsePageList('3', 10)).toEqual([3])

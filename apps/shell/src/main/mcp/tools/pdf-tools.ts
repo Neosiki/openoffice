@@ -27,7 +27,7 @@ export function parsePageList(spec: string, pageCount: number): number[] {
   for (const part of spec.split(',')) {
     const trimmed = part.trim()
     if (!trimmed) continue
-    const range = trimmed.match(/^(\d+)(?:\s*-\s*(\d+))?$/)
+    const range = trimmed.match(/^(\d+)(?:\s*[-\u2013~\u301C\u223C\uFF5E]\s*(\d+))?$/)
     if (!range) throw new Error(`invalid page "${trimmed}" — use "3" or "1-5,8"`)
     const from = Number(range[1])
     const to = range[2] === undefined ? from : Number(range[2])
