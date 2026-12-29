@@ -194,6 +194,28 @@ describe('hwp and hwpx to text', () => {
   it('reads an empty document as empty text', async () => {
     expect(await hwpToText(build(['']).exportHwp())).toBe('')
   })
+
+  it('keeps footnote text without repeating the body paragraph', async () => {
+    const doc = build(['본문 각주'])
+    const note = JSON.parse(doc.insertFootnote(0, 0, 5)) as { ok: boolean; controlIdx: number }
+    expect(note.ok).toBe(true)
+    doc.insertTextInFootnote(0, 0, note.controlIdx, 0, 0, '각주 내용')
+    for (const bytes of [doc.exportHwp(), doc.exportHwpx()]) {
+      const lines = (await hwpToText(bytes)).split('\n')
+      expect(lines.filter((line) => line.includes('본문 각주'))).toHaveLength(1)
+      expect(lines.some((line) => line.includes('각주 내용'))).toBe(true)
+    }
+  })
+
+  it('keeps endnote text without repeating the body paragraph', async () => {
+    const doc = build(['본문 미주'])
+    const note = JSON.parse(doc.insertEndnote(0, 0, 5)) as { ok: boolean; controlIdx: number }
+    expect(note.ok).toBe(true)
+    doc.insertTextInFootnote(0, 0, note.controlIdx, 0, 0, '미주 내용')
+    const lines = (await hwpToText(doc.exportHwp())).split('\n')
+    expect(lines.filter((line) => line.includes('본문 미주'))).toHaveLength(1)
+    expect(lines.some((line) => line.includes('미주 내용'))).toBe(true)
+  })
 })
 
 describe('hwp and hwpx memos', () => {

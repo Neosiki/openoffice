@@ -271,26 +271,62 @@ function withMissingText(
   })
   /** occurrences of a line already matched */
   const taken = new Map<string, number>()
+  const takeCover = (cover: string): number | null => {
+    const list = places.get(cover)
+    const used = taken.get(cover) ?? 0
+    if (!list || used >= list.length) return null
+    taken.set(cover, used + 1)
+    return list[used]!
+  }
+  /**
+   * The engine's plain text writes a footnote or endnote on the same line as its
+   * body paragraph (`본문 각주1)각주 내용1)`). The walk sees only the body, so the
+   * longer line is that paragraph plus the note, not a second copy of the body.
+   */
+  const takeNoteCover = (line: string): { index: number; rest: string } | null => {
+    let best: { cover: string; index: number; rest: string } | null = null
+    for (const [cover, list] of places) {
+      if (!cover || cover.length >= line.length || !line.startsWith(cover)) continue
+      const rest = line.slice(cover.length)
+      if (!/^\d+\)/.test(rest)) continue
+      const used = taken.get(cover) ?? 0
+      if (used >= list.length) continue
+      if (!best || cover.length > best.cover.length) {
+        best = { cover, index: list[used]!, rest }
+      }
+    }
+    if (!best) return null
+    taken.set(best.cover, (taken.get(best.cover) ?? 0) + 1)
+    return { index: best.index, rest: best.rest }
+  }
   /** lines put back, by the entry they follow (-1: in front of everything) */
   const extras = new Map<number, string[]>()
+  const putExtra = (after: number, text: string) => {
+    const bucket = extras.get(after)
+    if (bucket) bucket.push(text)
+    else extras.set(after, [text])
+  }
   let pointer = -1
   for (const raw of decodeEntities(flat).split(/\r?\n/)) {
     const line = normalize(raw)
     if (!line) continue
-    const list = places.get(line)
-    const used = taken.get(line) ?? 0
-    if (list && used < list.length) {
-      taken.set(line, used + 1)
-      pointer = Math.max(pointer, list[used]!)
+    const matched = takeCover(line)
+    if (matched !== null) {
+      pointer = Math.max(pointer, matched)
+      continue
+    }
+    const note = takeNoteCover(line)
+    if (note) {
+      pointer = Math.max(pointer, note.index)
+      const rest = conceal ? conceal(note.rest) : note.rest
+      putExtra(note.index, rest)
       continue
     }
     // the cells of a table inside a table cell arrive on one line, tab-separated
     const put = raw.includes('\t') ? rowText(raw.split('\t').map(normalize)) : raw.trim()
     // a line no walked paragraph accounts for can hold hidden words too
     const text = conceal ? conceal(put) : put
-    const bucket = extras.get(pointer)
-    if (bucket) bucket.push(text)
-    else extras.set(pointer, [text])
+    putExtra(pointer, text)
   }
   const out = [...(extras.get(-1) ?? [])]
   entries.forEach((entry, index) => {
