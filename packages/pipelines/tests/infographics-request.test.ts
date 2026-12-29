@@ -485,3 +485,27 @@ describe('formatInfographicProblems', () => {
     ).toBe('- request: The title is empty.\n- rows[2]: The value is missing.')
   })
 })
+
+describe('a line by halves of a year', () => {
+  const line = (...periods: string[]) =>
+    request(
+      'line',
+      periods.map((period, i) => row({ label: '매출', value: 10 + i, unit: '억 원', period })),
+      { sample: true },
+    )
+
+  it('takes them in their order', () => {
+    for (const periods of [
+      ['2024년 상반기', '2024년 하반기', '2025년 상반기'],
+      ['2024年上半期', '2024年下半期'],
+      ['2024年上半年', '2024年下半年'],
+    ]) {
+      expect(parseInfographicRequest(line(...periods)).ok, periods.join()).toBe(true)
+    }
+  })
+
+  it('still refuses the wrong order and the same half twice', () => {
+    expect(reasons(line('2024년 하반기', '2024년 상반기'))).toMatch(/is not later than/)
+    expect(reasons(line('2024년 상반기', '2024년 상반기'))).toMatch(/is not later than/)
+  })
+})

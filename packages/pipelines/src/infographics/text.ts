@@ -84,6 +84,8 @@ const MONTHS: Record<string, number> = {
 }
 const MONTH_WORD =
   /\b(jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\b/g
+/** The first and the second half of a year, in Korean, Japanese and Chinese */
+const HALF_YEAR = /([상上前전])(?:반기|半期|半年)|[하下後后후](?:반기|半期|半年)/g
 const UNSIGNED = /\d+(?:\.\d+)?/g
 
 /**
@@ -98,6 +100,8 @@ export function periodOrderKey(period: string): number[] | null {
     parts.push({ at: m.index!, value: Number(m[0]), year: /^\d{4}$/.test(m[0]) })
   for (const m of form.matchAll(MONTH_WORD))
     parts.push({ at: m.index!, value: MONTHS[m[1]!.slice(0, 3)]!, year: false })
+  for (const m of form.matchAll(HALF_YEAR))
+    parts.push({ at: m.index!, value: m[1] ? 1 : 2, year: false })
   if (parts.length === 0) return null
   parts.sort((a, b) => a.at - b.at)
   const year = parts.findIndex((p) => p.year)
