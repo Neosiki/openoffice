@@ -85,6 +85,21 @@ describe('addressInConversation', () => {
     expect(addressInConversation('https://s.example/3', history)).toBe(true)
     expect(addressInConversation('https://ai.example/2', history)).toBe(false)
   })
+
+  it('does not treat a shorter address as present inside a longer host or path', () => {
+    const history: AgentMessage[] = [
+      { role: 'user', text: 'see https://example.com.evil.test/doc and https://ok.example/a/b' },
+    ]
+    expect(addressInConversation('https://example.com', history)).toBe(false)
+    expect(addressInConversation('https://ok.example/a', history)).toBe(false)
+    expect(addressInConversation('https://example.com.evil.test/doc', history)).toBe(true)
+    expect(addressInConversation('https://ok.example/a/b', history)).toBe(true)
+  })
+
+  it('still counts an address that ends a sentence', () => {
+    const history: AgentMessage[] = [{ role: 'user', text: 'Open https://u.example/1.' }]
+    expect(addressInConversation('https://u.example/1', history)).toBe(true)
+  })
 })
 
 describe('guardOutbound', () => {

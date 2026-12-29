@@ -84,6 +84,37 @@ export interface GuardOutboundOptions {
   isLocalOnlyTool?: (name: string) => boolean
 }
 
+/** Characters that continue a URL token; a match followed by one of these is a longer address. */
+const URL_CONTINUE = /[A-Za-z0-9\-._~:/?#[\]@!$&'()*+,;=%]/
+
+/**
+ * True when `address` stands in `text` as its own URL, not as a prefix of a
+ * longer host or path (`https://example.com` inside `https://example.com.evil`).
+ * A trailing sentence mark still counts: `https://example.com.`
+ */
+function addressStandsIn(text: string, address: string): boolean {
+  if (!address) return false
+  let from = 0
+  while (from <= text.length - address.length) {
+    const at = text.indexOf(address, from)
+    if (at < 0) return false
+    const before = at > 0 ? text.charAt(at - 1) : ''
+    if (before && URL_CONTINUE.test(before)) {
+      from = at + 1
+      continue
+    }
+    const afterIndex = at + address.length
+    const after = afterIndex < text.length ? text.charAt(afterIndex) : ''
+    if (!after || !URL_CONTINUE.test(after)) return true
+    if (/[.,;:!?)]/.test(after)) {
+      const next = afterIndex + 1 < text.length ? text.charAt(afterIndex + 1) : ''
+      if (!next || !URL_CONTINUE.test(next)) return true
+    }
+    from = at + 1
+  }
+  return false
+}
+
 /**
  * Whether the address already stands in text the AI did not write: the
  * person's messages and tool results. The AI's own replies do not count, or
@@ -97,13 +128,13 @@ export function addressInConversation(
 ): boolean {
   return history.some((m) =>
     m.role === 'user'
-      ? m.text.includes(address)
+      ? addressStandsIn(m.text, address)
       : m.role === 'tool' &&
         m.results.some(
           (r) =>
             !UNVOUCHED_RESULT_TOOLS.has(r.name) &&
             !options?.isUnvouchedTool?.(r.name) &&
-            r.output.includes(address),
+            addressStandsIn(r.output, address),
         ),
   )
 }
