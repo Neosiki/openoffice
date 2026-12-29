@@ -29,7 +29,8 @@ const NON_ASIAN_WORD_RE =
 /* eslint-enable no-misleading-character-class */
 
 export function asianCharCount(text: string): number {
-  return (text.match(ASIAN_RE) ?? []).length
+  // a syllable can be stored as its separate parts (macOS does so): it is one character
+  return (text.normalize('NFC').match(ASIAN_RE) ?? []).length
 }
 
 export function nonAsianWordCount(text: string): number {

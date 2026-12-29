@@ -180,3 +180,10 @@ describe('document word-count text', () => {
     }
   })
 })
+
+describe('Hangul stored as separate parts', () => {
+  it('counts each syllable once', () => {
+    expect(asianCharCount('한국어'.normalize('NFD'))).toBe(3)
+    expect(countWords('한국어 test'.normalize('NFD'))).toBe(4)
+  })
+})
