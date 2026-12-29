@@ -118,6 +118,8 @@ export interface RibbonCollapse {
 export function useRibbonCollapse(
   storageKey: string,
   labels: RibbonCollapseLabels,
+  /** PowerPoint: one press on the selected tab does nothing, only a double-click hides the band */
+  { byDoubleClickOnly = false }: { byDoubleClickOnly?: boolean } = {},
 ): RibbonCollapse {
   const compactEnabled = Boolean(labels.compact && labels.expandFull)
   const [density, setDensity] = useState<RibbonDensity>(() =>
@@ -170,9 +172,9 @@ export function useRibbonCollapse(
   const onTabPress = useCallback(
     (wasActive: boolean) => {
       pressHistory.current = [...pressHistory.current.slice(-1), densityRef.current]
-      if (densityRef.current === 'collapsed' || wasActive) toggle()
+      if (densityRef.current === 'collapsed' || (wasActive && !byDoubleClickOnly)) toggle()
     },
-    [toggle],
+    [toggle, byDoubleClickOnly],
   )
 
   const onTabsDoubleClick = useCallback(

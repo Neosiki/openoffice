@@ -1,0 +1,27 @@
+import type { zh } from './zh'
+
+export const zhTW = {
+  pdfLookGroupFind: '跳至',
+  pdfLookGroupRead: '閱讀',
+  pdfLookGroupDocument: '文件',
+  pdfLookTitle: '檢視方式',
+  pdfLookView: '檢視',
+  pdfLookPages: '原始頁面',
+  pdfLookText: '僅文字',
+  pdfLookSpread: '頁面排列',
+  pdfLookOne: '單頁',
+  pdfLookTwo: '雙頁',
+  pdfLookCover: '封面獨立',
+  pdfLookFlow: '翻頁方向',
+  pdfLookDown: '上下連續',
+  pdfLookAcross: '左右逐頁',
+  pdfLookPagesOf: '第 {first}–{last} 頁，共 {count} 頁',
+  pdfLookPaper: '紙張顏色',
+  pdfLookWhite: '白色',
+  pdfLookCream: '米色',
+  pdfLookDark: '深色',
+  pdfLookSample: '文',
+  pdfLookSide: '並排檢視',
+  pdfLookSidePane: '參考窗格',
+  pdfLookSwap: '交換兩側頁面',
+} as const satisfies Record<keyof typeof zh, string>

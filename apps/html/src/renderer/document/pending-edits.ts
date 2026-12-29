@@ -17,12 +17,23 @@ export function withPendingEdits(
 ): string {
   let current = text
   let currentMap = map
-  for (const ops of batches) {
+  let lastNonEmpty = -1
+  for (let i = batches.length - 1; i >= 0; i--) {
+    if (batches[i]!.length > 0) {
+      lastNonEmpty = i
+      break
+    }
+  }
+  if (lastNonEmpty < 0) return text
+  for (let i = 0; i <= lastNonEmpty; i++) {
+    const ops = batches[i]!
     if (ops.length === 0) continue
     const compiled = compileOps(current, currentMap, ops)
     if (compiled.errors.length > 0) continue
     current = applyPatches(current, compiled.patches)
-    currentMap = buildParseMap(current, currentMap.version, currentMap)
+    if (i < lastNonEmpty) {
+      currentMap = buildParseMap(current, currentMap.version, currentMap)
+    }
   }
   return current
 }

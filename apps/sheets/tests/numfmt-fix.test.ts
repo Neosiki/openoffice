@@ -270,11 +270,34 @@ describe('decimal half-way rounding (Excel rounds the decimal literal)', () => {
     expect(decimalRoundForPattern('0.00%', 0.12345)).toBeCloseTo(0.1235, 10)
   })
 
-  it('skips multi-section, date, fraction and scientific patterns', () => {
-    expect(decimalRoundForPattern('#,##0.0;(#,##0.00)', 1.005)).toBeNull()
+  it('rounds by the part of the pattern for the sign, and amounts of money', () => {
+    const ACCOUNTING = '_-* #,##0.00_-;-* #,##0.0_-;_-* "-"??_-;_-@_-'
+    expect(decimalRoundForPattern(ACCOUNTING, 1.005)).toBe(1.01)
+    expect(decimalRoundForPattern(ACCOUNTING, -1.45)).toBe(-1.5)
+    expect(decimalRoundForPattern('"$"#,##0.00', 8670.525)).toBe(8670.53)
+    // It is shown by the part for negative numbers, whatever it rounds to.
+    expect(decimalRoundForPattern(ACCOUNTING, -0.004)).toBeNull()
+  })
+
+  it('leaves no sign on what rounds to zero', () => {
+    expect(fixFormattedValue('0.00', -1e-7, '-0.00')).toBe('0.00')
+  })
+
+  it('rounds the digits before an exponent', () => {
+    expect(fixFormattedValue('0.00E+00', 1.255, '1.25E+00')).toBe('1.26E+00')
+    expect(fixFormattedValue('0.00E+00', -95.85, '-9.58E+01')).toBe('-9.59E+01')
+  })
+
+  it('shows a fraction that comes to a whole as the whole number', () => {
+    expect(fixFormattedValue('# ?/?', 99.995, '99 1/1')?.trim()).toBe('100')
+    expect(decimalRoundForPattern('# ?/?', 0.5)).toBeNull()
+  })
+
+  it('skips conditions, dates and multiples of three in the exponent', () => {
+    expect(decimalRoundForPattern('[>1]#,##0.0;0.00', 1.005)).toBeNull()
     expect(decimalRoundForPattern('yyyy-mm-dd', 1.005)).toBeNull()
     expect(decimalRoundForPattern('# ?/?', 1.005)).toBeNull()
-    expect(decimalRoundForPattern('0.00E+00', 1.005)).toBeNull()
+    expect(decimalRoundForPattern('##0.0E+0', 1.005)).toBeNull()
   })
 })
 

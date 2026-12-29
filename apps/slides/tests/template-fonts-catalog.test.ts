@@ -4,6 +4,7 @@
  * other here, the one place that sees both packages.
  */
 import { describe, expect, it } from 'vitest'
+import { loadTemplateSamples } from '@genoffice/pipelines/slides'
 import { listSlideTemplates, SLIDE_TEMPLATE_FONTS } from '@genoffice/pipelines/slides/templates'
 import { TEMPLATE_FONTS, TEMPLATE_FONT_FAMILY_NAMES } from '@genoffice/ui/template-fonts'
 
@@ -30,17 +31,21 @@ describe('template fonts against the bundled font set', () => {
 
   it('every template names only bundled families', () => {
     for (const t of listSlideTemplates()) {
-      const named = [t.fonts.title, t.fonts.body, t.fonts.latinTitle].filter(
-        (f): f is string => !!f,
-      )
+      const named = [
+        t.fonts.title,
+        t.fonts.body,
+        t.fonts.latinTitle,
+        ...(t.fonts.extra ?? []),
+      ].filter((f): f is string => !!f)
       for (const family of named) expect(bundled.has(family), `${t.id}: ${family}`).toBe(true)
     }
   })
 
-  it('bold runs on the sample covers use a family that ships a bold face', () => {
+  it('bold runs on the sample covers use a family that ships a bold face', async () => {
     const misses: string[] = []
     for (const t of listSlideTemplates()) {
-      for (const [lang, page] of Object.entries(t.sampleCover)) {
+      const samples = await loadTemplateSamples(t)
+      for (const [lang, page] of Object.entries(samples?.cover ?? {})) {
         for (const el of page.elements) {
           const paragraphs = 'paragraphs' in el ? (el.paragraphs ?? []) : []
           for (const p of paragraphs) {

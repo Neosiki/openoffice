@@ -6,8 +6,10 @@ import {
   applyUniverLocale,
   insertRowsBelowLocale,
   numberAsTextAlertLocale,
+  statusBarLocale,
   univerLocaleFor,
 } from '../src/renderer/univer-locales'
+import { setModuleLang } from '../src/renderer/i18n/locale'
 import { numfmtLocaleFor } from '../src/renderer/i18n/numfmt-locale'
 
 vi.mock('@univerjs/preset-sheets-core', () => ({
@@ -69,6 +71,24 @@ describe('numberAsTextAlertLocale', () => {
     expect(title).not.toBe(coreNumfmt.info.error)
     expect(title).toBe(coreNumfmt.info.forceStringInfo)
     expect((patched['sheets-ui'] as { info: Record<string, string> }).info.error).toBe(title)
+  })
+})
+
+describe('statusBarLocale', () => {
+  const statusBarOf = (pack: Record<string, unknown>) =>
+    (pack['sheets-ui'] as { statusbar: Record<string, string> }).statusbar
+
+  it('names what the Korean pack has in English, and leaves the other packs alone', async () => {
+    setModuleLang('ko')
+    const korean = (await import('@univerjs/preset-sheets-core/locales/ko-KR')).default
+    expect(statusBarOf(statusBarLocale(korean))).toEqual({
+      ...statusBarOf(korean),
+      ...{ sum: '합계', average: '평균', min: '최소값', max: '최대값' },
+      ...{ count: '숫자 셀 수', countA: '개수' },
+    })
+    const german = (await import('@univerjs/preset-sheets-core/locales/de-DE')).default
+    expect(statusBarOf(statusBarLocale(german))).toBe(statusBarOf(german))
+    setModuleLang('en')
   })
 })
 

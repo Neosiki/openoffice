@@ -74,9 +74,11 @@ function largestReferenceCells(
   let largest = 0
   const segments = fragment.split('"')
   for (let index = 0; index < segments.length; index += 2) {
-    for (const match of (segments[index] ?? '').matchAll(FORMULA_REFERENCE_PATTERN)) {
+    for (const match of (segments[index] ?? '').matchAll(
+      new RegExp(FORMULA_REFERENCE_PATTERN.source, 'giu'),
+    )) {
       const qualifier = match[2]
-      const token = match[3] ?? ''
+      const token = (match[3] ?? '').toUpperCase()
       const targetName =
         qualifier === undefined
           ? hostSheet
@@ -163,16 +165,17 @@ export function estimateQuadraticCost(
   sheets: readonly FormulaCostSheet[],
 ): number {
   let cost = 0
-  const pattern = /[A-Za-z_][A-Za-z0-9_.]*(?=\()/g
+  const pattern = /[A-Za-z_][A-Za-z0-9_.]*(?=\s*\()/g
   for (const match of formula.matchAll(pattern)) {
     // Skip names inside string literals (odd number of quotes before them).
     const before = formula.slice(0, match.index)
     if ((before.match(/"/g)?.length ?? 0) % 2 === 1) continue
     const preceding = match.index === 0 ? '' : (formula[match.index - 1] ?? '')
     if (/[A-Za-z0-9_.$!]/.test(preceding)) continue
-    const kind = CRITERIA_PAIRS[match[0].toUpperCase()]
+    const name = match[0].toUpperCase().replace(/^(?:_XLFN\.|_XLWS\.)+/, '')
+    const kind = CRITERIA_PAIRS[name]
     if (!kind) continue
-    const args = splitArguments(formula, match.index + match[0].length)
+    const args = splitArguments(formula, formula.indexOf('(', match.index + match[0].length))
     if (!args) continue
     for (const [scanIndex, elementIndex] of argPairs(kind, args.length)) {
       const scanFragment = args[scanIndex]

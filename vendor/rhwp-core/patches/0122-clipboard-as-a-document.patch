@@ -1,0 +1,242 @@
+From: pblsketch <239486537+pblsketch@users.noreply.github.com>
+Subject: [PATCH] feat(clipboard): hand out copied cells as a small document (0122)
+
+exportClipboardDocument writes the table on the engine's clipboard into a new HWP
+document with nothing else of the document it comes from. Another document takes it
+in with importParagraphBlock. HTML, the only way between two documents before,
+leaves out the space around paragraphs, the width of letters, notes and equations.
+---
+diff --git a/src/document_core/commands/clipboard_document.rs b/src/document_core/commands/clipboard_document.rs
+new file mode 100644
+index 00000000..6ff49683
+--- /dev/null
++++ b/src/document_core/commands/clipboard_document.rs
+@@ -0,0 +1,195 @@
++//! [ieum] 엔진 클립보드에 든 것만 담은 작은 HWP 문서.
++//!
++//! 엔진 클립보드는 문서마다 따로 있어 다른 창에서 연 문서가 볼 수 없다. HTML 로 건너간 칸에서는 문단
++//! 간격, 장평, 각주, 수식이 빠진다. 복사한 문단과 그것이 쓰는 글자·문단 모양, 테두리, 그림만 새 문서에
++//! 담아 넘기면 받는 쪽은 그 문서를 열어 `importParagraphBlock` 으로 그대로 들여온다.
++use super::paragraph_block::{ImportParagraphBlockLimits, ImportParagraphBlockRequest};
++use crate::document_core::DocumentCore;
++use crate::error::HwpError;
++use crate::model::control::{Control, Field, FieldType};
++use crate::model::document::{Document, Section};
++use crate::model::image::Picture;
++use crate::model::paragraph::{ColumnBreakType, Paragraph};
++use crate::model::shape::ShapeObject;
++use crate::model::table::Table;
++
++impl DocumentCore {
++    /// 복사한 문단은 둘째 문단부터 놓인다. 클립보드가 비었거나 옮길 수 없는 것(양식 개체 등)이 있으면
++    /// 오류다. 이 문서는 바뀌지 않는다.
++    pub fn export_clipboard_document_native(&self) -> Result<Vec<u8>, HwpError> {
++        let refused = |why: &str| HwpError::RenderError(format!("클립보드 내보내기: {why}"));
++        let copied = self
++            .clipboard
++            .as_ref()
++            .map(|clipboard| clipboard.paragraphs.as_slice())
++            .filter(|paragraphs| !paragraphs.is_empty())
++            .ok_or_else(|| refused("복사한 것이 없습니다"))?;
++        if self.document.is_hwp3_variant {
++            // 문단 간격을 다른 단위로 적는 문서다.
++            return Err(refused("HWP 3 변환본입니다"));
++        }
++
++        let mut section = Section::default();
++        if let Some(first) = self.document.sections.first() {
++            section.section_def.outline_numbering_id = first.section_def.outline_numbering_id;
++        }
++        section.paragraphs = copied.to_vec();
++        leave_page_parts_behind(&mut section.paragraphs);
++        let source = Document {
++            doc_info: self.document.doc_info.clone(),
++            bin_data_content: self.document.bin_data_content.clone(),
++            sections: vec![section],
++            ..Document::default()
++        };
++
++        let mut page = Section::default();
++        page.section_def.page_def = crate::model::page::PageDef::a4_default();
++        page.paragraphs.push(Paragraph::new_empty());
++        let mut carrier = DocumentCore::new_empty();
++        carrier.set_document(Document {
++            sections: vec![page],
++            ..Document::default()
++        });
++        carrier.import_paragraph_block_native(
++            &source,
++            &ImportParagraphBlockRequest {
++                source_section: 0,
++                source_start: 0,
++                source_end: copied.len(),
++                target_section: 0,
++                // 첫 문단은 저장할 때 구역 정의를 갖는다. 복사한 문단은 그 뒤에 둔다.
++                insert_before: 1,
++                count: 1,
++                limits: ImportParagraphBlockLimits::default(),
++            },
++        )?;
++        // HWPX 에서 온 문단은 저장할 때와 같은 변환을 거친다.
++        carrier.source_format = self.source_format;
++        carrier.export_hwp_with_adapter_snapshot()
++    }
++}
++
++/// 쪽이나 구역에 붙는 것(쪽 번호 위치, 단 정의, 책갈피 따위)과 뜻을 모르는 꼬리 바이트는 칸과 함께 건너가지
++/// 않는다. 남겨 두면 받는 쪽이 통째로 거절한다. 누름틀과 하이퍼링크가 아닌 필드는 보이는 글만 남긴다.
++/// 글과 개체, 그 모양은 그대로다.
++fn leave_page_parts_behind(paragraphs: &mut [Paragraph]) {
++    for paragraph in paragraphs {
++        for index in (0..paragraph.controls.len()).rev() {
++            match &paragraph.controls[index] {
++                Control::SectionDef(_)
++                | Control::ColumnDef(_)
++                | Control::PageNumberPos(_)
++                | Control::PageNumCtrl(_)
++                | Control::PageHide(_)
++                | Control::Bookmark(_) => {
++                    paragraph.remove_control(index);
++                }
++                Control::Field(field) if !stands_alone(field) => {
++                    if !paragraph.unwrap_field_control(index) {
++                        paragraph.remove_unclosed_field_begin(index);
++                    }
++                }
++                _ => {}
++            }
++        }
++        if matches!(
++            paragraph.column_type,
++            ColumnBreakType::Section | ColumnBreakType::MultiColumn
++        ) {
++            paragraph.column_type = ColumnBreakType::None;
++        }
++        paragraph.raw_break_type &= !0x03;
++        paragraph.range_tags.clear();
++        paragraph.raw_header_extra.truncate(HEADER_EXTRA);
++        for (index, record) in paragraph.ctrl_data_records.iter_mut().enumerate() {
++            if !matches!(paragraph.controls.get(index), Some(Control::Field(_))) {
++                *record = None;
++            }
++        }
++        for control in &mut paragraph.controls {
++            match control {
++                Control::Table(table) => leave_page_parts_of_table(table),
++                Control::Picture(picture) => leave_tail_of_picture(picture),
++                Control::Equation(equation) => {
++                    equation.common.raw_extra.clear();
++                    truncate_object_header(&mut equation.raw_ctrl_data);
++                }
++                Control::Shape(shape) => leave_page_parts_of_shape(shape),
++                Control::Footnote(note) => leave_page_parts_behind(&mut note.paragraphs),
++                Control::Endnote(note) => leave_page_parts_behind(&mut note.paragraphs),
++                _ => {}
++            }
++        }
++    }
++}
++
++/// 문단 머리의 덧붙은 바이트 가운데 뜻이 정해진 길이. 그 뒤는 변경 추적이다.
++const HEADER_EXTRA: usize = 10;
++
++/// 칸 머리의 덧붙은 바이트: 너비(4)와 0 아홉. 옛 한/글은 너비까지만 적는다.
++const CELL_EXTRA: usize = 13;
++
++/// 다른 문서에서도 그대로 뜻이 통하는 필드인가.
++fn stands_alone(field: &Field) -> bool {
++    matches!(
++        field.field_type,
++        FieldType::ClickHere | FieldType::Hyperlink
++    ) && field.raw_type.is_none()
++        && field.memo_paragraphs.is_empty()
++        && field.memo_index == 0
++        && field.memo_text_direction.is_none()
++}
++
++fn leave_page_parts_of_table(table: &mut Table) {
++    table.common.raw_extra.clear();
++    table.raw_table_record_extra.clear();
++    truncate_object_header(&mut table.raw_ctrl_data);
++    for cell in &mut table.cells {
++        if (1..CELL_EXTRA).contains(&cell.raw_list_extra.len()) {
++            cell.raw_list_extra.resize(CELL_EXTRA, 0);
++        }
++        leave_page_parts_behind(&mut cell.paragraphs);
++    }
++    if let Some(caption) = &mut table.caption {
++        leave_page_parts_behind(&mut caption.paragraphs);
++    }
++}
++
++/// 개체 머리(CTRL_HEADER)에서 설명문 뒤에 남은 바이트를 뗀다.
++fn truncate_object_header(raw: &mut Vec<u8>) {
++    const DESCRIPTION: usize = 42;
++    if let Some(length) = raw.get(DESCRIPTION - 2..DESCRIPTION) {
++        let units = usize::from(u16::from_le_bytes([length[0], length[1]]));
++        raw.truncate(DESCRIPTION + units * 2);
++    }
++}
++
++fn leave_tail_of_picture(picture: &mut Picture) {
++    picture.common.raw_extra.clear();
++    if !matches!(picture.raw_picture_extra.len(), 0 | 5 | 17 | 18) {
++        picture.raw_picture_extra.clear();
++    }
++    if let Some(caption) = &mut picture.caption {
++        leave_page_parts_behind(&mut caption.paragraphs);
++    }
++}
++
++fn leave_page_parts_of_shape(shape: &mut ShapeObject) {
++    match shape {
++        ShapeObject::Picture(picture) => return leave_tail_of_picture(picture),
++        ShapeObject::Group(group) => {
++            for child in &mut group.children {
++                leave_page_parts_of_shape(child);
++            }
++        }
++        _ => {}
++    }
++    shape.common_mut().raw_extra.clear();
++    if let Some(text_box) = shape
++        .drawing_mut()
++        .and_then(|drawing| drawing.text_box.as_mut())
++    {
++        text_box.raw_list_header_extra.clear();
++        leave_page_parts_behind(&mut text_box.paragraphs);
++    }
++}
+diff --git a/src/document_core/commands/mod.rs b/src/document_core/commands/mod.rs
+index ccbe8e01..96cda112 100644
+--- a/src/document_core/commands/mod.rs
++++ b/src/document_core/commands/mod.rs
+@@ -8,6 +8,8 @@ mod bullet_create;
+ // 표 칸 배경 그림 넣기·지우기.
+ mod cell_background_image;
+ mod clipboard;
++// 엔진 클립보드에 든 것만 담은 작은 문서 — 다른 창의 문서로 건너갈 때 쓴다.
++mod clipboard_document;
+ mod clone_identity;
+ mod column_zone;
+ // 덧말·글자 겹침 넣기와 고치기.
+diff --git a/src/wasm_api/template_automation.rs b/src/wasm_api/template_automation.rs
+index 64f7eb89..38f2bc70 100644
+--- a/src/wasm_api/template_automation.rs
++++ b/src/wasm_api/template_automation.rs
+@@ -16,6 +16,15 @@ impl HwpDocument {
+             .map_err(JsValue::from)
+     }
+ 
++    /// [ieum] A small HWP document holding what the engine's clipboard does, and nothing else of this
++    /// one: another window opens it and takes it in with `importParagraphBlock`. Throws when the
++    /// clipboard is empty or holds something that cannot be carried over.
++    #[wasm_bindgen(js_name = exportClipboardDocument)]
++    pub fn export_clipboard_document(&self) -> Result<Vec<u8>, JsValue> {
++        self.export_clipboard_document_native()
++            .map_err(JsValue::from)
++    }
++
+     /// Options JSON: {operation:{action,request},dryRun?:boolean}.
+     /// Preview prepares detached changes; it never mutates or saves the document.
+     #[wasm_bindgen(js_name = applyTemplateOperation)]

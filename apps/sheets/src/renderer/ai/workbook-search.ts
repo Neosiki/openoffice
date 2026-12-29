@@ -8,6 +8,8 @@
  */
 import { formatAddress, type RangeBounds } from '@genoffice/xlsx-gateway/domain/cell-address'
 import type { CellScalar } from '@genoffice/xlsx-gateway/domain/workbook.types'
+import { readLiveWorksheetCells } from '../demo-sync'
+import { loadedSheet } from '../loaded-cells'
 import { findSheetCellsInFile, sidecarFindAvailable } from '../sidecar-find'
 import { ensureLazyRangeLoaded, readSheetRangeMapped } from '../univer-sync'
 import type { LazyWorkbookState } from '../univer-state'
@@ -102,6 +104,61 @@ function findInDemoWorkbook(
 ): FindCellsOutcome {
   const snapshot = ctx.adapterRef.current.getSnapshot()
   const workbook = ctx.univerRef.current?.univerAPI.getActiveWorkbook()
+  const liveSheets =
+    workbook && typeof workbook.getSheets === 'function' ? workbook.getSheets() : null
+
+  if (liveSheets && liveSheets.length > 0) {
+    const targets = options.sheetId
+      ? liveSheets.filter((sheet) => sheet.getSheetId() === options.sheetId)
+      : liveSheets
+    if (options.sheetId && targets.length === 0) {
+      return {
+        matches: [],
+        truncated: false,
+        incompleteSheets: [],
+        error: `Unknown sheet: ${options.sheetId}`,
+      }
+    }
+    const snapshotById = new Map(snapshot.sheets.map((sheet) => [sheet.id, sheet]))
+    const matches: FindCellsMatch[] = []
+    let truncated = false
+    for (const worksheet of targets) {
+      const sheetId = worksheet.getSheetId()
+      const sheetName = worksheet.getSheetName()
+      const live = readLiveWorksheetCells(worksheet)
+      if (live.available) {
+        for (const [address, cell] of Object.entries(live.cells)) {
+          if (!test(cell.value, cell.formula)) continue
+          if (matches.length >= options.maxResults) {
+            truncated = true
+            break
+          }
+          matches.push({ sheetName, address, value: cell.value, formula: cell.formula })
+        }
+      } else {
+        const fallbackSheet = snapshotById.get(sheetId)
+        for (const [address, cell] of Object.entries(fallbackSheet?.cells ?? {})) {
+          let value = cell.value
+          if (cell.formula && value === null) {
+            try {
+              value = (worksheet.getRange(address).getValue() as CellScalar) ?? null
+            } catch {
+              /* fail-open: match on the formula text alone */
+            }
+          }
+          if (!test(value, cell.formula)) continue
+          if (matches.length >= options.maxResults) {
+            truncated = true
+            break
+          }
+          matches.push({ sheetName, address, value, formula: cell.formula })
+        }
+      }
+      if (truncated) break
+    }
+    return { matches, truncated, incompleteSheets: [] }
+  }
+
   const targets = options.sheetId
     ? snapshot.sheets.filter((sheet) => sheet.id === options.sheetId)
     : snapshot.sheets
@@ -182,6 +239,15 @@ async function findInLazyWorkbook(
   for (const worksheet of targets) {
     const sheetId = worksheet.getSheetId()
     const sheetName = worksheet.getSheetName()
+    const loaded = loadedSheet(state, worksheet)
+    if (loaded) {
+      for await (const { row, column, value, formula } of loaded.cells()) {
+        if (!test(value, formula)) continue
+        if (!push({ sheetName, address: formatAddress(row, column), value, formula })) break
+      }
+      if (truncated) break
+      continue
+    }
     // Session edits first: they shadow file cells at the same coordinates
     const journal = state.editJournal.cells.get(sheetId)
     const shadowed = new Set<string>()

@@ -11,10 +11,26 @@ export type TabKind =
   | 'mindmap'
   | 'hwp'
   | 'epub'
+  | 'diagram'
+  | 'whiteboard'
+  | 'image'
+  | 'voice'
+  | 'video'
+  | 'project'
   | 'help'
 
-/** a tab that holds a document — every kind except the Home screen and the in-app manual */
-export type DocumentTabKind = Exclude<TabKind, 'home' | 'help'>
+/**
+ * a tab that holds a document — every kind except the Home screen, the in-app
+ * manual, a project and the video prototype (its projects are folders, not documents)
+ */
+export type DocumentTabKind = Exclude<TabKind, 'home' | 'help' | 'video' | 'project'>
+
+export function isDocumentTabKind(kind: TabKind): kind is DocumentTabKind {
+  return kind !== 'home' && kind !== 'help' && kind !== 'video' && kind !== 'project'
+}
+
+/** a tab the next launch can bring back: a document, or a project by its id */
+export type SessionTabKind = DocumentTabKind | 'project'
 
 /** one open tab in the top tab strip; Home is always id 'home' and not closable */
 export interface TabSummary {
@@ -25,6 +41,12 @@ export interface TabSummary {
   active: boolean
   /** absolute path behind the tab; absent while the document is untitled */
   filePath?: string
+  /** the project a `project` tab shows */
+  projectId?: string
+  /** a project's tab with something to look at: a question, a stop, or all is made */
+  marked?: boolean
+  /** sound is being recorded in it right now, or the recording is paused */
+  recording?: boolean
 }
 
 /**

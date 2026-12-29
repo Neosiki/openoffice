@@ -24,7 +24,7 @@ export function createWorkbookSkill(deps: SheetsSkillDeps): AgentSkill {
     systemPrompt: basePrompt,
     tools: WORKBOOK_TOOLS,
     buildContext: () => buildWorkbookContext(deps),
-    executeTool: (call) => executeWorkbookTool(call, deps),
+    executeTool: (call, signal) => executeWorkbookTool(call, deps, signal),
     verifyResponse: verifySheetsResponse,
   }
 }

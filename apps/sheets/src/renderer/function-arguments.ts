@@ -29,7 +29,7 @@ export interface ArgumentRow {
 }
 
 /// Advances past a string literal ("" escapes), a quoted sheet name, or an
-/// array literal; returns the index of the character following it.
+/// array literal or structured reference; returns the next character's index.
 function skipLiteral(text: string, i: number): number {
   const open = text[i]
   if (open === '"' || open === "'") {
@@ -43,9 +43,22 @@ function skipLiteral(text: string, i: number): number {
     }
     return text.length
   }
-  if (open === '{') {
-    const close = text.indexOf('}', i + 1)
-    return close === -1 ? text.length : close + 1
+  if (open === '{' || open === '[') {
+    const close = open === '{' ? '}' : ']'
+    let depth = 1
+    for (let j = i + 1; j < text.length; j++) {
+      if (open === '[' && text[j] === "'") {
+        j++
+        continue
+      }
+      if (open === '{' && text[j] === '"') {
+        j = skipLiteral(text, j) - 1
+        continue
+      }
+      if (text[j] === open) depth++
+      else if (text[j] === close && --depth === 0) return j + 1
+    }
+    return text.length
   }
   return i + 1
 }
@@ -60,7 +73,7 @@ export function splitTopLevelArgs(text: string): string[] {
   let i = 0
   while (i < text.length) {
     const ch = text[i]!
-    if (ch === '"' || ch === "'" || ch === '{') {
+    if (ch === '"' || ch === "'" || ch === '{' || ch === '[') {
       i = skipLiteral(text, i)
       continue
     }
@@ -86,7 +99,7 @@ export function findFunctionCallAtCaret(formula: string, caret: number): Functio
   let i = 0
   while (i < formula.length) {
     const ch = formula[i]!
-    if (ch === '"' || ch === "'" || ch === '{') {
+    if (ch === '"' || ch === "'" || ch === '{' || ch === '[') {
       i = skipLiteral(formula, i)
       continue
     }

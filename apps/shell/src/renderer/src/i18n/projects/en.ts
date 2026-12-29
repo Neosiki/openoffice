@@ -8,7 +8,6 @@ export const en = {
   newNameLabel: 'New project name',
   create: 'Create',
   cancel: 'Cancel',
-  backToList: 'All projects',
   projectNameLabel: 'Project name',
   saveName: 'Save name',
   renameHint: 'The folder keeps its name.',
@@ -77,8 +76,8 @@ export const en = {
   ignoredEmpty: 'None.',
   restoreAria: 'Undo: {name}',
   chatsDesc:
-    'Chats in this project. Click one to continue it in the AI panel of the document it was last used in.',
-  actionFailed: 'That did not work. Please try again.',
+    'Chats in this project. Click one to continue it in the AI panel of the document it was last used in. A chat without a document continues in the project tab.',
+  actionFailed: 'That did not work. Try again.',
   loadFailed: 'The project could not be read.',
   addExistingFolder: 'Use an existing folder',
   trustStatus: 'Status: {state}',

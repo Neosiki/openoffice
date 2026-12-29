@@ -6,7 +6,6 @@ export const zh = {
   newNameLabel: '新项目名称',
   create: '创建',
   cancel: '取消',
-  backToList: '所有项目',
   projectNameLabel: '项目名称',
   saveName: '保存名称',
   renameHint: '文件夹名称保持不变。',
@@ -68,7 +67,8 @@ export const zh = {
   ignoredDesc: '此列表只在此页面显示。撤销后 AI 会重新看到该文件。',
   ignoredEmpty: '无。',
   restoreAria: '撤销：{name}',
-  chatsDesc: '此项目中的对话。点击即可在最后使用它的文档的 AI 面板中继续。',
+  chatsDesc:
+    '此项目中的对话。点击即可在最后使用它的文档的 AI 面板中继续。没有关联文档的对话会在项目标签页中继续。',
   actionFailed: '操作未完成。请重试。',
   loadFailed: '无法读取项目。',
   addExistingFolder: '把已有文件夹用作项目',

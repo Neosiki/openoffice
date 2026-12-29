@@ -126,6 +126,16 @@ export function renderItem(
 }
 
 export const StyledListItem = ListItem.extend({
+  parseMarkdown: (token, h) => {
+    // Marked emits block-level text tokens in tight lists. The stock parser
+    // wraps the first one, but later ones (e.g. after a fence) become inline nodes.
+    const tokens = token.tokens?.map((block) =>
+      block.type === 'text'
+        ? { ...block, type: 'paragraph', tokens: block.tokens ?? [block] }
+        : block,
+    )
+    return ListItem.config.parseMarkdown!({ ...token, tokens }, h)
+  },
   renderMarkdown: (node, h, ctx) => {
     const style = activeMarkdownStyle()
     let prefix = `${style.bullet} `

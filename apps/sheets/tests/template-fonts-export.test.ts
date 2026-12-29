@@ -21,6 +21,7 @@ vi.mock('electron', () => ({
       return null
     }
     webContents = {
+      once: () => undefined,
       printToPDF: async () => Buffer.from('%PDF-1.7'),
       print: (_options: unknown, done: (ok: boolean, reason: string) => void) => done(true, ''),
     }

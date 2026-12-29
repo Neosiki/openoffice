@@ -11,7 +11,8 @@ import {
   openXmind,
   type XmindOpenStatus,
 } from '@genoffice/xmind-engine'
-import type { MindmapCopySeed, MindmapOutlineSeed } from '../../shared/ipc'
+import type { MindmapCopySeed, MindmapOutlineSeed, OpenFileResult } from '../../shared/ipc'
+import { freeMindToXmind, parseFreeMind } from './freemind'
 import { DocumentSession } from './session'
 
 export type OpenFailure = Exclude<XmindOpenStatus, 'ok'>
@@ -22,6 +23,7 @@ export interface OpenNotices {
   preserved: number
   /** a sheet carries a theme this app did not write and is drawn with the default look */
   unknownTheme: boolean
+  imported?: 'freemind' | 'thinkwise'
 }
 
 export type OpenedMap =
@@ -82,4 +84,40 @@ export async function openCopiedMap(seed: MindmapCopySeed): Promise<OpenedMap> {
     session,
     notices: { preserved: session.preservedTotal(), unknownTheme: session.hasUnknownTheme() },
   }
+}
+
+/**
+ * A FreeMind or Freeplane file (`.mm`) read into a NEW, UNSAVED map named
+ * `title`, like a seeded map: the `.mm` is never its path, and the first save
+ * asks where to put the `.xmind`. A file that cannot be read is `unreadable`.
+ * `pictureTitle` names a topic that shows only a picture with no name.
+ */
+export async function importedMap(
+  bytes: Uint8Array,
+  title: string,
+  pictureTitle: string,
+): Promise<OpenedMap> {
+  const read = parseFreeMind(bytes)
+  if (!read.ok) {
+    console.warn(`[mindmap] the .mm file cannot be read (${read.problem})`)
+    return { status: 'unreadable' }
+  }
+  const document = await freeMindToXmind(read.root, title, pictureTitle)
+  const baseline = await document.save()
+  document.markChanged()
+  return {
+    status: 'ok',
+    session: new DocumentSession(document, baseline),
+    notices: { preserved: 0, unknownTheme: false, imported: 'freemind' },
+  }
+}
+
+export async function openImportedMap(
+  file: Extract<OpenFileResult, { status: 'import' }>,
+  pictureTitle: string,
+): Promise<OpenedMap> {
+  if (file.importer === 'freemind') return importedMap(file.bytes, file.title, pictureTitle)
+  const opened = await openCopiedMap({ bytes: file.bytes })
+  if (opened.status === 'ok') opened.notices.imported = file.importer
+  return opened
 }

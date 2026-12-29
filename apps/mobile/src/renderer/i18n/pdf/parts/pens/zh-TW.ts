@@ -1,0 +1,26 @@
+import type { zh } from './zh'
+
+export const zhTW = {
+  pdfPensBrush: '毛筆',
+  pdfPensDashed: '虛線筆',
+  pdfPensMoreColors: '其他顏色',
+  pdfPensMoreColorsHint: '所選顏色會留在這個筆位',
+  pdfPensRecentColors: '最近使用的顏色',
+  pdfPensColorOrange: '橙色',
+  pdfPensColorPurple: '紫色',
+  pdfPensColorGray: '灰色',
+  pdfPensColorWhite: '白色',
+  pdfPensToneDarkest: '很深的{color}',
+  pdfPensToneDark: '深{color}',
+  pdfPensToneLight: '淺{color}',
+  pdfPensToneLightest: '很淺的{color}',
+  pdfPensPaperDots: '點陣',
+  pdfPensPaperCornell: '康乃爾筆記',
+  pdfPensPaperStaff: '五線譜',
+  pdfPensPaperChecklist: '待辦事項',
+  pdfPensPaperWeek: '週計畫',
+  pdfPensPaperSpacing: '行距',
+  pdfPensPaperTone: '紙張顏色',
+  pdfPensPaperCream: '米色',
+  pdfPensPaperInsert: '插入到第 {n} 頁之後',
+} as const satisfies Record<keyof typeof zh, string>

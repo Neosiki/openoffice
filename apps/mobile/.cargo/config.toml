@@ -1,0 +1,11 @@
+# wry puts this into the RustWebViewClient it generates for Android ({{class-extension}} in its
+# own template), so gen/ stays untouched. Without onRenderProcessGone the system ends the whole
+# app when the WebView's renderer is gone; RendererRestart.kt starts it again instead.
+# This file is here and not in src-tauri because the Tauri CLI runs cargo from this folder;
+# cargo started in src-tauri finds it too. src-tauri/build.rs stops an Android build without it.
+# force: the value has to reach wry's build script even when a build tool sets it empty.
+[env]
+WRY_RUSTWEBVIEWCLIENT_CLASS_EXTENSION = { force = true, value = """
+    override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean =
+        com.ieumoffice.mobile.plugin.RendererRestart.onGone(view, detail)
+""" }

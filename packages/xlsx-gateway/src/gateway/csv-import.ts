@@ -115,6 +115,22 @@ function sniffUtf16WithoutBom(bytes: Uint8Array): 'utf-16le' | 'utf-16be' | null
   return oddNul >= evenNul ? 'utf-16le' : 'utf-16be'
 }
 
+/// Bytes that are looked at to tell a charset: judging takes seconds for a long file.
+const JUDGED_BYTES = 1 << 20
+
+/// The part of a file its charset is told by: all of it, or a megabyte from the
+/// first character on that is not plain ASCII.
+function judgedPart(bytes: Uint8Array): Uint8Array {
+  if (bytes.length <= JUDGED_BYTES) return bytes
+  // UTF-16 has its characters at even places
+  const start =
+    Math.max(
+      0,
+      bytes.findIndex((byte) => byte >= 0x80),
+    ) & ~1
+  return bytes.subarray(start, start + JUDGED_BYTES)
+}
+
 export function decodeCsvBuffer(bytes: Uint8Array, preferred?: string): string {
   if (bytes[0] === 0xef && bytes[1] === 0xbb && bytes[2] === 0xbf) {
     return decode(bytes.subarray(3), 'utf-8') ?? ''
@@ -126,6 +142,7 @@ export function decodeCsvBuffer(bytes: Uint8Array, preferred?: string): string {
 
   const utf8 = decode(bytes, 'utf-8', true)
   if (utf8 !== null) return utf8
+  const judged = judgedPart(bytes)
 
   // Korean Excel CSVs (code page 949) decode as plausible GBK too, so without a
   // Korean locale they came out as Chinese. Pick Korean from the bytes alone, but
@@ -133,24 +150,24 @@ export function decodeCsvBuffer(bytes: Uint8Array, preferred?: string): string {
   // reads the bytes cleanly, and the text is overwhelmingly Hangul.
   if (!preferred || preferred === 'euc-kr' || decode(bytes, preferred, true) === null) {
     const korean = decode(bytes, 'euc-kr', true)
-    if (korean !== null && looksKorean(korean)) return korean
+    if (korean !== null && looksKorean(decode(judged, 'euc-kr') ?? '')) return korean
   }
 
-  let best = decode(bytes, 'utf-8') ?? ''
-  let bestScore = score(best)
+  let best = 'utf-8'
+  let bestScore = score(decode(judged, best) ?? '')
   const utf16 = ['utf-16le', 'utf-16be'] as const
   const candidates = preferred ? [preferred, ...LEGACY_CHARSETS] : LEGACY_CHARSETS
   // CJK-only UTF-16 carries too few NUL bytes for the sniffer above; let the scorer pick.
   for (const charset of [...utf16, ...candidates]) {
-    const candidate = decode(bytes, charset)
+    const candidate = decode(judged, charset)
     if (candidate === null) continue
     const candidateScore = score(candidate)
     if (candidateScore > bestScore) {
-      best = candidate
+      best = charset
       bestScore = candidateScore
     }
   }
-  return best
+  return decode(bytes, best) ?? ''
 }
 
 /// Excel's own hint line: a first line of exactly `sep=<char>` names the
@@ -164,20 +181,21 @@ export function splitSepDeclaration(text: string): { text: string; delimiter?: s
   return { text: text.slice(match[0].length), delimiter: match[1]! }
 }
 
-/// Counts delimiter occurrences outside quotes over the first lines and
-/// picks the most frequent one; ties favor the comma. A `sep=` line wins.
+/// Prefer separators that give complete records a consistent width. Fall
+/// back to frequency (comma first on ties). A `sep=` line always wins.
 export function sniffDelimiter(input: string): string {
   const { text, delimiter } = splitSepDeclaration(input)
   if (delimiter !== undefined) return delimiter
-  const sample = text
-    .slice(0, 64 * 1024)
-    .split(/\r?\n/)
-    .slice(0, 20)
+  const sample = text.slice(0, 64 * 1024)
+  const lines = sample.split(/\r\n?|\n/, 21)
   const counts = new Map<string, number>(DELIMITERS.map((d) => [d, 0]))
+  const rows: Map<string, number>[] = []
+  let row = new Map<string, number>()
   // Quote state carries across lines: a quoted field may span line breaks,
   // and delimiters inside it must never be counted.
   let quoted = false
-  for (const line of sample) {
+  for (const [lineIndex, line] of lines.slice(0, 20).entries()) {
+    if (!quoted && line === '') continue
     for (let index = 0; index < line.length; index += 1) {
       const character = line[index]
       if (character === undefined) continue
@@ -191,12 +209,21 @@ export function sniffDelimiter(input: string): string {
         }
       } else if (!quoted && counts.has(character)) {
         counts.set(character, (counts.get(character) ?? 0) + 1)
+        row.set(character, (row.get(character) ?? 0) + 1)
       }
     }
+    if (quoted) continue
+    // The character limit may cut the last sampled record in half.
+    if (lineIndex < lines.length - 1 || sample.length === text.length) rows.push(row)
+    row = new Map()
   }
+  const consistent = DELIMITERS.filter((d) => {
+    const width = rows[0]?.get(d)
+    return rows.length >= 2 && width !== undefined && rows.every((r) => r.get(d) === width)
+  })
   let best: string = DELIMITERS[0]
   let bestCount = -1
-  for (const delimiter of DELIMITERS) {
+  for (const delimiter of consistent.length > 0 ? consistent : DELIMITERS) {
     const count = counts.get(delimiter) ?? 0
     if (count > bestCount) {
       best = delimiter
@@ -207,62 +234,94 @@ export function sniffDelimiter(input: string): string {
 }
 
 export function parseCsv(input: string, delimiter = sniffDelimiter(input)): string[][] {
+  const rows: string[][] = []
+  for (const batch of csvRows(input, delimiter)) for (const row of batch) rows.push(row)
+  return rows
+}
+
+const QUOTE = 0x22
+const CR = 0x0d
+const LF = 0x0a
+
+/**
+ * The rows of a CSV text, some thousand at a time: all the cells of a long file
+ * take several times the memory of its text.
+ */
+export function* csvRows(
+  input: string,
+  delimiter = sniffDelimiter(input),
+  batchSize = 4_096,
+): Generator<string[][], void> {
   const stripped = splitSepDeclaration(input).text
   const text = stripped.startsWith('﻿') ? stripped.slice(1) : stripped
-  const rows: string[][] = []
+  const separator = delimiter.charCodeAt(0)
   const fail = (msg: string): never => {
     throw new Error(`CSV import rejected: ${msg}`)
   }
+  let batch: string[][] = []
+  let count = 0
+  // Unquoted blank rows at the end are dropped; an explicitly quoted empty cell
+  // is kept. So a blank row waits for one that is not.
+  let blanks: string[][] = []
   let row: string[] = []
   let field = ''
+  let rowHadQuote = false
   const pushField = (): void => {
     row.push(field)
     if (row.length > MAX_CSV_COLS) fail(`too many columns (cap ${MAX_CSV_COLS})`)
     field = ''
   }
   const pushRow = (): void => {
-    rows.push(row)
-    if (rows.length > MAX_CSV_ROWS) fail(`too many rows (cap ${MAX_CSV_ROWS})`)
+    if (!rowHadQuote && row.every((cell) => cell === '')) blanks.push(row)
+    else {
+      count += blanks.length + 1
+      if (count > MAX_CSV_ROWS) fail(`too many rows (cap ${MAX_CSV_ROWS})`)
+      for (const blank of blanks) batch.push(blank)
+      batch.push(row)
+      blanks = []
+    }
     row = []
+    rowHadQuote = false
   }
-  let quoted = false
-  for (let index = 0; index < text.length; index += 1) {
-    const character = text[index]
-    if (quoted) {
-      if (character === '"') {
-        if (text[index + 1] === '"') {
-          field += '"'
-          index += 1
-        } else {
-          quoted = false
-        }
-      } else if (character === '\r') {
-        if (text[index + 1] === '\n') index += 1
-        field += '\n'
-      } else {
-        field += character
+  let index = 0
+  while (index < text.length) {
+    let code = text.charCodeAt(index)
+    if (code === QUOTE && field === '') {
+      rowHadQuote = true
+      index += 1
+      for (;;) {
+        const close = text.indexOf('"', index)
+        const inside = text.slice(index, close < 0 ? text.length : close)
+        field += inside.includes('\r') ? inside.replace(/\r\n?/g, '\n') : inside
+        index = close < 0 ? text.length : close + 1
+        // an escaped quote ("") stays inside
+        if (close < 0 || text.charCodeAt(index) !== QUOTE) break
+        field += '"'
+        index += 1
       }
       continue
     }
-    if (character === '"' && field === '') {
-      quoted = true
-    } else if (character === delimiter) {
-      pushField()
-    } else if (character === '\n' || character === '\r') {
-      if (character === '\r' && text[index + 1] === '\n') index += 1
-      pushField()
-      pushRow()
-    } else {
-      field += character
+    const start = index
+    while (code !== separator && code !== LF && code !== CR && index < text.length) {
+      index += 1
+      code = text.charCodeAt(index)
     }
+    field = field === '' ? text.slice(start, index) : field + text.slice(start, index)
+    if (index >= text.length) break
+    index += 1
+    pushField()
+    if (code === separator) continue
+    if (code === CR && text.charCodeAt(index) === LF) index += 1
+    pushRow()
+    if (batch.length < batchSize) continue
+    yield batch
+    batch = []
   }
-  if (field !== '' || row.length > 0) {
+  if (field !== '' || row.length > 0 || rowHadQuote) {
     pushField()
     pushRow()
   }
-  // A trailing newline produces one empty row — drop it.
-  while (rows.length > 0 && rows[rows.length - 1]?.every((cell) => cell === '')) rows.pop()
-  return rows
+  if (batch.length > 0) yield batch
 }
 
 /// Plain decimal numbers only (".5", "1." and "-.5" count, as in Excel); leading
@@ -294,7 +353,11 @@ function escapeXml(value: string): string {
     .replaceAll('"', '&quot;')
 }
 
+const columnLabels: string[] = []
+
 function columnLabel(column: number): string {
+  const known = columnLabels[column]
+  if (known !== undefined) return known
   let label = ''
   let remaining = column + 1
   while (remaining > 0) {
@@ -302,7 +365,52 @@ function columnLabel(column: number): string {
     label = String.fromCharCode(65 + (remaining % 26)) + label
     remaining = Math.floor(remaining / 26)
   }
+  columnLabels[column] = label
   return label
+}
+
+/// Whether a text goes into XML as it is: no markup, no control characters, and
+/// no underscore that could begin an escape.
+// eslint-disable-next-line no-control-regex
+const PLAIN_TEXT = /^[^&<>"_\u0000-\u0008\u000B-\u001F\uFFFE\uFFFF]*$/
+
+function cellXml(reference: string, value: string): string {
+  const quoted = value.startsWith('=') ? quotedTextFormula(value) : null
+  if (quoted === null && isNumericCell(value)) {
+    return `<c r="${reference}"><v>${Number(value)}</v></c>`
+  }
+  const text = quoted ?? value
+  const xml = PLAIN_TEXT.test(text) ? text : escapeXml(encodeXlsxEscapes(text))
+  return `<c r="${reference}" t="inlineStr"><is><t xml:space="preserve">${xml}</t></is></c>`
+}
+
+/** A row of plain cells; '' when there is nothing in it. */
+export function rowXml(row: readonly string[], rowNumber: number): string {
+  let cells = ''
+  for (let column = 0; column < row.length; column += 1) {
+    const value = row[column]
+    if (value) cells += cellXml(`${columnLabel(column)}${rowNumber}`, value)
+  }
+  return cells === '' ? '' : `<row r="${rowNumber}">${cells}</row>`
+}
+
+/** How many columns of a row count: up to its last value. */
+export function filledWidth(row: readonly string[]): number {
+  let width = row.length
+  while (width > 0 && !row[width - 1]) width -= 1
+  return width
+}
+
+export function worksheetStart(rows: number, columns: number): string {
+  return (
+    '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n' +
+    '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">' +
+    `<dimension ref="A1:${columnLabel(columns - 1)}${rows}"/><sheetData>`
+  )
+}
+
+export function worksheetEnd(mergeXml = ''): string {
+  return `</sheetData>${mergeXml}</worksheet>`
 }
 
 export function buildWorksheetXml(
@@ -313,19 +421,9 @@ export function buildWorksheetXml(
   let maxColumns = 1
   let maxRows = Math.max(rows.length, 1)
   rows.forEach((row, rowIndex) => {
-    const cells: string[] = []
-    row.forEach((value, columnIndex) => {
-      if (value === '') return
-      maxColumns = Math.max(maxColumns, columnIndex + 1)
-      const reference = `${columnLabel(columnIndex)}${rowIndex + 1}`
-      const quoted = quotedTextFormula(value)
-      cells.push(
-        quoted === null && isNumericCell(value)
-          ? `<c r="${reference}"><v>${Number(value)}</v></c>`
-          : `<c r="${reference}" t="inlineStr"><is><t xml:space="preserve">${escapeXml(encodeXlsxEscapes(quoted ?? value))}</t></is></c>`,
-      )
-    })
-    if (cells.length > 0) lines.push(`<row r="${rowIndex + 1}">${cells.join('')}</row>`)
+    maxColumns = Math.max(maxColumns, filledWidth(row))
+    const line = rowXml(row, rowIndex + 1)
+    if (line !== '') lines.push(line)
   })
   // A merge can cover empty cells past the last value, and Excel expects the
   // sheet dimension to reach its far corner.
@@ -336,16 +434,11 @@ export function buildWorksheetXml(
     maxColumns = Math.max(maxColumns, columnIndexFromLabel(match[1]!) + 1)
     maxRows = Math.max(maxRows, Number(match[2]))
   }
-  const dimension = `A1:${columnLabel(maxColumns - 1)}${maxRows}`
   const mergeXml =
     merges.length > 0
       ? `<mergeCells count="${merges.length}">${merges.map((ref) => `<mergeCell ref="${ref}"/>`).join('')}</mergeCells>`
       : ''
-  return (
-    '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n' +
-    '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">' +
-    `<dimension ref="${dimension}"/><sheetData>${lines.join('')}</sheetData>${mergeXml}</worksheet>`
-  )
+  return worksheetStart(maxRows, maxColumns) + lines.join('') + worksheetEnd(mergeXml)
 }
 
 function columnIndexFromLabel(label: string): number {
@@ -376,10 +469,8 @@ export async function csvToXlsxBufferForOpen(
 }
 
 /**
- * Delimiter for the open-file path. The sniffer counts raw occurrences, so a
- * single-column prose file whose notes hold more semicolons/tabs than commas
- * ("hello; world") mis-sniffs and shatters into phantom columns — the same
- * trap sheetCsvToXlsxBuffer avoids by pinning comma for the AI grid path.
+ * Delimiter for the open-file path. The frequency fallback can split
+ * single-column prose containing semicolons or tabs into phantom columns.
  * Guard: when the sniffed delimiter opens a single-field header row, the
  * body rows do not agree on a field count, and a comma parse stays
  * single-column throughout, the file is prose, not delimited data — keep it
@@ -393,21 +484,27 @@ export function resolveImportDelimiter(csvText: string): string {
   if (declared !== undefined) return declared
   const sniffed = sniffDelimiter(csvText)
   if (sniffed === ',') return sniffed
-  const sniffedRows = parseCsv(csvText, sniffed)
-  if (sniffedRows.length === 0 || sniffedRows[0]!.length !== 1) return sniffed
-  if (bodyRowsAgreeOnWidth(sniffedRows.slice(1))) return sniffed
-  if (parseCsv(csvText, ',').every((row) => row.length === 1)) return ','
-  return sniffed
+  const [first] = csvRows(csvText, sniffed, 1).next().value ?? []
+  if (!first || first.length !== 1) return sniffed
+  if (bodyRowsAgreeOnWidth(csvText, sniffed)) return sniffed
+  for (const rows of csvRows(csvText, ',')) if (rows.some((row) => row.length !== 1)) return sniffed
+  return ','
 }
 
 const TABLE_WIDTH_AGREEMENT = 0.6
 
-function bodyRowsAgreeOnWidth(rows: readonly (readonly string[])[]): boolean {
+function bodyRowsAgreeOnWidth(csvText: string, delimiter: string): boolean {
   const widths = new Map<number, number>()
-  for (const row of rows)
-    if (row.length > 1) widths.set(row.length, (widths.get(row.length) ?? 0) + 1)
+  // the first row is not one of them
+  let count = -1
+  for (const rows of csvRows(csvText, delimiter)) {
+    for (const row of rows) {
+      count += 1
+      if (count > 0 && row.length > 1) widths.set(row.length, (widths.get(row.length) ?? 0) + 1)
+    }
+  }
   const dominant = Math.max(0, ...widths.values())
-  return dominant >= 2 && dominant >= rows.length * TABLE_WIDTH_AGREEMENT
+  return dominant >= 2 && dominant >= count * TABLE_WIDTH_AGREEMENT
 }
 
 /**
@@ -440,20 +537,17 @@ async function xlsxBufferFromRows(
   return xlsxBufferFromSheets([{ name: sheetName, rows }])
 }
 
-/** A minimal workbook from plain cell text, shared by CSV and HTML imports. */
-export async function xlsxBufferFromSheets(
-  worksheets: readonly MinimalWorksheet[],
-): Promise<Buffer> {
-  if (worksheets.length === 0) throw new Error('A workbook needs at least one worksheet.')
-  for (const worksheet of worksheets) validateSheetName(worksheet.name)
-  const zip = new JSZip()
-  const sheetOverrides = worksheets
+/** The parts of a minimal workbook, except the worksheets themselves. */
+export function workbookParts(sheetNames: readonly string[]): [path: string, xml: string][] {
+  const parts: [path: string, xml: string][] = []
+  const part = (path: string, xml: string): void => void parts.push([path, xml])
+  const sheetOverrides = sheetNames
     .map(
       (_, index) =>
         `<Override PartName="/xl/worksheets/sheet${index + 1}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>`,
     )
     .join('')
-  zip.file(
+  part(
     '[Content_Types].xml',
     '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n' +
       '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">' +
@@ -465,42 +559,53 @@ export async function xlsxBufferFromSheets(
       '<Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>' +
       '</Types>',
   )
-  zip.file(
+  part(
     '_rels/.rels',
     '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n' +
       '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' +
       '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/>' +
       '</Relationships>',
   )
-  const sheetEntries = worksheets
+  const sheetEntries = sheetNames
     .map(
-      (worksheet, index) =>
-        `<sheet name="${escapeXml(worksheet.name)}" sheetId="${index + 1}" r:id="rId${index + 1}"/>`,
+      (name, index) =>
+        `<sheet name="${escapeXml(name)}" sheetId="${index + 1}" r:id="rId${index + 1}"/>`,
     )
     .join('')
-  zip.file(
+  part(
     'xl/workbook.xml',
     '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n' +
       '<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">' +
       `<sheets>${sheetEntries}</sheets></workbook>`,
   )
-  const sheetRelationships = worksheets
+  const sheetRelationships = sheetNames
     .map(
       (_, index) =>
         `<Relationship Id="rId${index + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet${index + 1}.xml"/>`,
     )
     .join('')
-  zip.file(
+  part(
     'xl/_rels/workbook.xml.rels',
     '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n' +
       '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' +
       sheetRelationships +
-      `<Relationship Id="rId${worksheets.length + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/theme" Target="theme/theme1.xml"/>` +
-      `<Relationship Id="rId${worksheets.length + 2}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>` +
+      `<Relationship Id="rId${sheetNames.length + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/theme" Target="theme/theme1.xml"/>` +
+      `<Relationship Id="rId${sheetNames.length + 2}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>` +
       '</Relationships>',
   )
-  zip.file('xl/theme/theme1.xml', DEFAULT_THEME_XML)
-  zip.file('xl/styles.xml', MINIMAL_STYLESHEET_XML)
+  part('xl/theme/theme1.xml', DEFAULT_THEME_XML)
+  part('xl/styles.xml', MINIMAL_STYLESHEET_XML)
+  return parts
+}
+
+/** A minimal workbook from plain cell text, shared by CSV and HTML imports. */
+export async function xlsxBufferFromSheets(
+  worksheets: readonly MinimalWorksheet[],
+): Promise<Buffer> {
+  if (worksheets.length === 0) throw new Error('A workbook needs at least one worksheet.')
+  for (const worksheet of worksheets) validateSheetName(worksheet.name)
+  const zip = new JSZip()
+  for (const [path, xml] of workbookParts(worksheets.map(({ name }) => name))) zip.file(path, xml)
   worksheets.forEach((worksheet, index) => {
     zip.file(
       `xl/worksheets/sheet${index + 1}.xml`,

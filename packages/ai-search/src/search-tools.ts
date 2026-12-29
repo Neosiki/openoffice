@@ -58,8 +58,23 @@ export function searchOptionsFromSettings(settings: AiSettings): SearchOptions {
   }
 }
 
-export function webSearchTool(settingsPath: string, query: string, maxResults = 6) {
-  return webSearch(query, maxResults, searchOptionsFromSettings(readAiSettingsFile(settingsPath)))
+export interface WebSearchToolOptions {
+  /** cancels the search; an aborted call returns an error result without throwing */
+  signal?: AbortSignal | undefined
+}
+
+export function webSearchTool(
+  settingsPath: string,
+  query: string,
+  maxResults = 6,
+  options: WebSearchToolOptions = {},
+) {
+  const searchOptions = searchOptionsFromSettings(readAiSettingsFile(settingsPath))
+  return webSearch(
+    query,
+    maxResults,
+    options.signal ? { ...searchOptions, signal: options.signal } : searchOptions,
+  )
 }
 
 export function imageSearchTool(settingsPath: string, query: string, maxResults = 8) {

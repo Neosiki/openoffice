@@ -8,6 +8,7 @@ Collega Google Drive per aprire in GenOffice i file di Drive che scegli e modifi
 2. Leggi **Prima di usare i file di Drive con l'IA**, disattiva l'addestramento dei modelli negli account IA che usi con i file di Drive, poi seleziona quella voce.
    - Claude: in **Impostazioni ▸ Privacy** di Claude, disattiva l'addestramento dei modelli.
    - ChatGPT e Codex: in **Impostazioni ▸ Controlli dati** di ChatGPT, disattiva **Migliora il modello per tutti**.
+   - Antigravity: in **Settings ▸ Account** dell'app Antigravity, disattiva **Enable Telemetry**. In Antigravity CLI, digita `/config` e disattiva la stessa voce. Non usare i file di Drive con i modelli che funzionano solo quando è attiva.
    - I fornitori con chiave API non usano i dati dell'API per l'addestramento per impostazione predefinita.
    - Le connessioni IA gratuite (modelli gratuiti di OpenRouter, Gemini) non ricevono mai file di Drive.
 3. Fai clic su **Collega Google Drive**. La pagina di accesso di Google si apre nel browser. Accedi e consenti l'accesso.
@@ -40,6 +41,8 @@ L'accesso è conservato su questo PC con la cifratura che il sistema operativo f
 - Se l'IA in uso è una connessione gratuita, l'allegato da Drive e la lettura di Drive da parte dell'IA non funzionano.
 - L'IA non può modificare, eliminare né condividere i file di Drive.
 - Quando una chat contiene qualcosa letto da Drive, quella chat smette di usare la ricerca web, la ricerca di immagini, la lettura di pagine tramite indirizzo web e l'inserimento di immagini tramite indirizzo web. Avvia una nuova chat per usarle di nuovo.
+
+Puoi anche attivare o disattivare la lettura di Google Drive per la chat corrente dal pulsante **Servizi connessi**. Quando le funzioni IA sono disattivate, Google Drive resta visibile in **Impostazioni ▸ Integrazioni** per aprire e salvare file, nascondendo solo l’interruttore IA.
 
 ## Scollegare
 

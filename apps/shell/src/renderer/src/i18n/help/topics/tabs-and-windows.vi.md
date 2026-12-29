@@ -50,6 +50,7 @@ Thẻ Trang chủ ngoài cùng bên trái không thể đóng; muốn quay về 
 
 - Thẻ được kéo sẽ vào khung mà bạn thả nó xuống; khung còn lại giữ tài liệu bạn vừa xem lúc trước.
 - Nếu chỉ có một tài liệu đang mở, một bản sao của chính tài liệu đó được đặt vào cả hai khung, để bạn xem phần đầu và phần cuối cùng lúc. Tài liệu mới chưa lưu cũng chia được.
+- **Tài liệu Hangul, Word và Markdown** được chia cửa sổ ngay trong trình soạn thảo thay vì mở một bản sao. Hai ngăn hiển thị cùng một tài liệu, nên cắt ở ngăn này và dán ở ngăn kia sẽ thay đổi cả hai ngăn ngay lập tức. Với trang chiếu, hai ngăn dùng chung một bản trình bày, nên chỉnh sửa ở ngăn này hiện ngay ở ngăn kia.
 - Kéo **đường phân cách** giữa hai khung để đổi tỉ lệ, nháy đúp để chia đôi, hoặc đẩy đến hết một bên để đóng khung đó; tài liệu vẫn mở dưới dạng thẻ.
 
 ## Một cửa sổ AI đi theo tiêu điểm
@@ -60,7 +61,7 @@ Thẻ Trang chủ ngoài cùng bên trái không thể đóng; muốn quay về 
 - Sau khi đóng bình thường, **mở lại ứng dụng không kèm tệp** sẽ đưa cặp tài liệu chia đôi lần trước trở lại đúng như cũ; mở kèm tệp thì chỉ mở tệp đó. Sau khi tắt đột ngột, các thẻ trước đó sẽ quay lại như mô tả bên dưới.
 - Thẻ Trang chủ, Trợ giúp và Trình bày (xem trước) không vào được khung; trong lúc một thẻ như vậy đang mở, hai khung tạm ẩn đi và trở lại khi bạn quay về thẻ tài liệu.
 
-Ba khung trở lên, chia ngay trong cửa sổ đã tách ra, và đồng bộ trực tiếp hai bản sao để sau.
+Ba ngăn trở lên, chia ngăn trong cửa sổ đã tách ra, và đồng bộ trực tiếp giữa các bản sao của các tài liệu khác sẽ được làm sau.
 
 ## Khi ứng dụng hoặc máy tính tắt đột ngột
 
@@ -77,3 +78,11 @@ Khi một tài liệu có thay đổi chưa lưu, GenOffice giữ một bản sa
 Bản sao bị xóa khi bạn lưu tài liệu, đóng nó bằng **Không lưu** hoặc chọn **Bỏ đi**, và cả khi không có thay đổi trong 30 ngày. Sau khi đóng bình thường, GenOffice khởi động như trước và không đưa thẻ nào trở lại.
 
 **Đây không phải là Tự động lưu.** Tự động lưu ghi thay đổi vào chính tệp, và chỉ sau khi bạn đã lưu một lần. Bản sao khôi phục không bao giờ chạm vào tệp của bạn; nó chỉ giữ phần bạn chưa lưu cho đến khi bạn lưu hoặc bỏ đi.
+
+## Tự cuộn bằng nút giữa
+
+Trong các trình soạn thảo tài liệu, nhấn rồi thả nút giữa của chuột (bánh xe) một lần: một dấu tròn hiện ra tại chỗ bạn nhấp và khung nhìn bắt đầu cuộn. Đưa con trỏ càng xa dấu tròn thì cuộn về hướng đó càng nhanh. Bất kỳ nút nào, phím nào hoặc bánh xe cũng làm nó dừng.
+
+- Nếu giữ nút giữa trong khi di chuyển, khung nhìn chỉ cuộn khi bạn còn giữ. Trong PDF, nút này nắm trang và kéo đi như trước.
+- Trên liên kết và ô nhập liệu, nút giữa hoạt động như bình thường. Trên Linux, nút này vẫn dán ở chỗ bạn đang gõ.
+- Sơ đồ tư duy, sơ đồ và bảng trắng không có tự cuộn.

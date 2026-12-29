@@ -6,9 +6,11 @@
  * The revision marks are the ones the rest of the suite already writes. A run
  * carries `ins` / `del` (see Run in types.ts) and the generator wraps
  * consecutive runs of the same revision in w:ins / w:del (see generate.ts);
- * a paragraph inserted or deleted as a whole is wrapped in a block-level
- * w:ins / w:del, the shape `docs apply --track` produces. A redline written
- * here therefore resolves through the same accept / reject path.
+ * a paragraph inserted or deleted as a whole additionally carries the record
+ * on its paragraph mark (w:pPr/w:rPr) — Word's own Compare shape, which
+ * accept / reject resolve to the revised / original document. A non-paragraph
+ * block (a table) keeps the block-level w:ins / w:del wrapper. A redline
+ * written here therefore resolves through the same accept / reject path.
  *
  * Out of scope: w:rPrChange / w:pPrChange records and moved text. A run whose
  * formatting changed is reported as a deletion of the old run plus an
@@ -423,7 +425,22 @@ function paragraphChunks(
   const rightText = rightRuns.map((r) => r.text).join('')
   const leftTokens = tokenize(leftText, granularity)
   const rightTokens = tokenize(rightText, granularity)
-  const pairs = lcsPairs(leftTokens, rightTokens, (a, b) => tokenEqual(a.text, b.text, rules))
+
+  const intern = new Map<string, number>()
+  const normId = (text: string): number => {
+    let key = text
+    if (rules.ignoreWhitespace) key = key.replace(/\s+/g, ' ')
+    if (rules.ignoreCase) key = key.toLowerCase()
+    let id = intern.get(key)
+    if (id === undefined) {
+      id = intern.size
+      intern.set(key, id)
+    }
+    return id
+  }
+  const leftIds = leftTokens.map((t) => normId(t.text))
+  const rightIds = rightTokens.map((t) => normId(t.text))
+  const pairs = lcsIdPairs(leftIds, rightIds)
 
   type Op =
     { kind: 'eq'; l: Token; r: Token } | { kind: 'del'; l: Token } | { kind: 'ins'; r: Token }
@@ -442,6 +459,25 @@ function paragraphChunks(
 
   const leftStarts = runStarts(leftRuns)
   const rightStarts = runStarts(rightRuns)
+  const leftStyleCache = new Array<string | undefined>(leftRuns.length)
+  const rightStyleCache = new Array<string | undefined>(rightRuns.length)
+  const cachedStyle = (
+    runs: Run[],
+    starts: number[],
+    cache: Array<string | undefined>,
+    tok: Token,
+  ) => {
+    const index = runIndexAt(starts, tok.start)
+    if (index < 0) return ''
+    let s = cache[index]
+    if (s === undefined) {
+      const run = runs[index]
+      s = run ? runStyleKey(run) : ''
+      cache[index] = s
+    }
+    return s
+  }
+
   const chunks: Chunk[] = []
   let keepLeft: [number, number] | null = null
   let keepRight: [number, number] | null = null
@@ -466,7 +502,8 @@ function paragraphChunks(
     }
     const styled =
       !rules.ignoreFormatting &&
-      styleOf(leftRuns, leftStarts, op.l) !== styleOf(rightRuns, rightStarts, op.r)
+      cachedStyle(leftRuns, leftStarts, leftStyleCache, op.l) !==
+        cachedStyle(rightRuns, rightStarts, rightStyleCache, op.r)
     if (styled) {
       flush()
       chunks.push({ kind: 'del', left: [op.l.start, op.l.end] })
@@ -517,6 +554,45 @@ function tokenize(text: string, granularity: CompareGranularity): Token[] {
   return out
 }
 
+/** LCS pairs for integer-interned token sequences, trimming any matching prefix first */
+function lcsIdPairs(a: readonly number[], b: readonly number[]): Array<[number, number]> {
+  const n = a.length
+  const m = b.length
+  const out: Array<[number, number]> = []
+  let p = 0
+  while (p < n && p < m && a[p] === b[p]) {
+    out.push([p, p])
+    p++
+  }
+  const nr = n - p
+  const mr = m - p
+  if (nr === 0 || mr === 0) return out
+  const w = mr + 1
+  const lcs = new Int32Array((nr + 1) * w)
+  for (let i = nr - 1; i >= 0; i--) {
+    const ai = a[p + i]!
+    const row = i * w
+    const nextRow = (i + 1) * w
+    for (let j = mr - 1; j >= 0; j--) {
+      lcs[row + j] =
+        ai === b[p + j]!
+          ? lcs[nextRow + j + 1]! + 1
+          : Math.max(lcs[nextRow + j]!, lcs[row + j + 1]!)
+    }
+  }
+  let i = 0
+  let j = 0
+  while (i < nr && j < mr) {
+    if (a[p + i] === b[p + j]) {
+      out.push([p + i, p + j])
+      i++
+      j++
+    } else if (lcs[(i + 1) * w + j]! >= lcs[i * w + j + 1]!) i++
+    else j++
+  }
+  return out
+}
+
 /** the longest common subsequence of two sequences, as index pairs */
 function lcsPairs<T>(
   a: readonly T[],
@@ -548,21 +624,6 @@ function lcsPairs<T>(
   return out
 }
 
-/** two tokens are the same when the ignored differences are set aside */
-function tokenEqual(a: string, b: string, rules: Rules): boolean {
-  let x = a
-  let y = b
-  if (rules.ignoreWhitespace) {
-    x = x.replace(/\s+/g, ' ')
-    y = y.replace(/\s+/g, ' ')
-  }
-  if (rules.ignoreCase) {
-    x = x.toLowerCase()
-    y = y.toLowerCase()
-  }
-  return x === y
-}
-
 /** the runs covering a char range of the paragraph text */
 function sliceRuns(runs: Run[], start: number, end: number): Run[] {
   const out: Run[] = []
@@ -592,11 +653,8 @@ function runStarts(runs: Run[]): number[] {
   return out
 }
 
-/** the formatting of the run a token starts in */
-function styleOf(runs: Run[], starts: number[], token: Token): string {
-  const index = runIndexAt(starts, token.start)
-  const run = index >= 0 ? runs[index] : undefined
-  if (!run) return ''
+/** the formatting of a run as a comparable key */
+function runStyleKey(run: Run): string {
   return JSON.stringify([
     run.styleId ?? null,
     run.bold ?? false,

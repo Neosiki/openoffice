@@ -9,7 +9,6 @@ export const ja = {
   newNameLabel: '新しいプロジェクトの名前',
   create: '作成',
   cancel: 'キャンセル',
-  backToList: 'すべてのプロジェクト',
   projectNameLabel: 'プロジェクト名',
   saveName: '名前を保存',
   renameHint: 'フォルダー名は変わりません。',
@@ -75,7 +74,7 @@ export const ja = {
   ignoredEmpty: 'ありません。',
   restoreAria: '元に戻す: {name}',
   chatsDesc:
-    'このプロジェクトでの会話です。クリックすると、最後に使った文書の AI パネルで続けます。',
+    'このプロジェクトでの会話です。クリックすると、最後に使った文書の AI パネルで続けます。文書を使わない会話は、プロジェクトのタブで続けます。',
   actionFailed: 'できませんでした。もう一度お試しください。',
   loadFailed: 'プロジェクトを読み取れませんでした。',
   addExistingFolder: '既存のフォルダーを使う',

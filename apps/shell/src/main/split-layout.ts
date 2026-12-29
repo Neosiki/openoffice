@@ -147,7 +147,7 @@ export type SplitActivationMode = 'normal' | 'pane' | 'replace-pane' | 'cover'
 /**
  * What activating a tab means while a split exists: pane tabs only move
  * focus; home/help/present cover the split for a visit; any other document
- * tab replaces the focused pane's document.
+ * or project tab replaces what the focused pane shows.
  */
 export function activationMode(
   split: Pick<SplitViewState, 'aTabId' | 'bTabId'> | null,
@@ -155,7 +155,8 @@ export function activationMode(
 ): SplitActivationMode {
   if (!split) return 'normal'
   if (tab.id === split.aTabId || tab.id === split.bTabId) return 'pane'
-  if (tab.kind === 'home' || tab.kind === 'help' || tab.present === true) return 'cover'
+  if (tab.kind === 'home' || tab.kind === 'help' || tab.kind === 'video' || tab.present === true)
+    return 'cover'
   return 'replace-pane'
 }
 
@@ -184,7 +185,7 @@ export function oppositeDocumentId(input: {
     if (candidate === null || candidate === input.excludeId) continue
     const tab = input.tabs.find((t) => t.id === candidate)
     if (!tab || !tab.hasView || tab.present) continue
-    if (tab.kind === 'home' || tab.kind === 'help') continue
+    if (tab.kind === 'home' || tab.kind === 'help' || tab.kind === 'video') continue
     return tab.id
   }
   return null

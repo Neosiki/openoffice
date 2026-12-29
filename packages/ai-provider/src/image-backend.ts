@@ -1,10 +1,12 @@
 /**
- * Which backend a generate_image request starts on: the Codex subscription or
- * a key provider. Pure and browser-safe.
+ * Which backend a generate_image request starts on: the Codex subscription,
+ * the Antigravity subscription (decision 0248) or a key provider. Pure and
+ * browser-safe.
  *
  * The choice is made once, when the request starts. A request that fails
  * midway (a used-up limit, say) ends in its error; it is not retried on
- * another backend.
+ * another backend. The one exception is a ChatGPT plan without the image tool:
+ * no picture was started there, so Antigravity may take the request.
  */
 import { DEFAULT_AI_IMAGE_PROVIDER } from './legacy-settings'
 import { AI_MEDIA_PROVIDERS, mediaConfigUsable, providerHasCapability } from './media'
@@ -34,6 +36,7 @@ export function codexImageGenerationAvailable(): boolean {
 
 export type AiImageBackend =
   | { kind: 'codex' }
+  | { kind: 'antigravity' }
   | { kind: 'key'; provider: AiMediaKeyProviderId; config: AiMediaProviderConfig }
   /** nothing can generate an image: the tool answers "unavailable" */
   | { kind: 'none' }
@@ -43,6 +46,10 @@ export interface AiImageBackendContext {
   codex?: AiSubscriptionStatus | undefined
   /** defaults to codexImageGenerationAvailable() */
   codexImageAvailable?: boolean | undefined
+  /** Antigravity connection status; leave it out where Antigravity may not make pictures (a headless caller) */
+  antigravity?: AiSubscriptionStatus | undefined
+  /** this process can run the Antigravity image backend; defaults to false */
+  antigravityImageAvailable?: boolean | undefined
 }
 
 type MediaSettings = Pick<AiSettings, 'media'> | null | undefined
@@ -80,6 +87,7 @@ export function imageProviderSelection(
 ): AiImageProviderSelection {
   const stored: unknown = settings?.media?.imageProvider
   if (stored === 'none') return 'none'
+  if (stored === 'antigravity') return 'antigravity'
   const key = AI_MEDIA_PROVIDERS.find((m) => m.id === stored)
   if (key && providerHasCapability(key, 'image')) return key.id
   const selection = stored === 'codex' ? 'codex' : DEFAULT_AI_IMAGE_PROVIDER
@@ -90,27 +98,33 @@ export function imageProviderSelection(
  * The backend for a request that is about to start:
  *
  * 1. the selected backend, when it can run;
- * 2. otherwise the other kind: a configured key provider for a selected Codex,
- *    Codex for a selected key provider;
+ * 2. otherwise a subscription that can: Codex, then Antigravity;
  * 3. otherwise any configured key provider; several are tried in catalog order.
  *
- * Codex generates only on a `ready` subscription, never on a `metered` login
+ * A subscription generates only on a `ready` plan, never on a `metered` login
  * (accepted or not): paying per image is what the key providers are for.
- * `none` selected means no preference, which starts at step 2 with Codex first.
+ * `none` selected means no preference, which starts at step 2.
  */
 export function resolveImageBackend(
   settings: MediaSettings,
   context: AiImageBackendContext = {},
 ): AiImageBackend {
-  const available = context.codexImageAvailable ?? codexImageGenerationAvailable()
-  const codexUsable = available && context.codex?.state === 'ready'
+  const usable = {
+    codex:
+      (context.codexImageAvailable ?? codexImageGenerationAvailable()) &&
+      context.codex?.state === 'ready',
+    antigravity:
+      context.antigravityImageAvailable === true && context.antigravity?.state === 'ready',
+  }
   const selection = imageProviderSelection(settings, true)
-  if (selection === 'codex' && codexUsable) return { kind: 'codex' }
-  if (selection !== 'codex' && selection !== 'none') {
+  if (selection === 'codex' || selection === 'antigravity') {
+    if (usable[selection]) return { kind: selection }
+  } else if (selection !== 'none') {
     const selected = usableKeyConfig(settings, selection)
     if (selected) return { kind: 'key', ...selected }
   }
-  if (selection !== 'codex' && codexUsable) return { kind: 'codex' }
+  if (usable.codex) return { kind: 'codex' }
+  if (usable.antigravity) return { kind: 'antigravity' }
   const first = configuredImageKeyProviders(settings)[0]
   const fallback = first ? usableKeyConfig(settings, first) : null
   return fallback ? { kind: 'key', ...fallback } : { kind: 'none' }

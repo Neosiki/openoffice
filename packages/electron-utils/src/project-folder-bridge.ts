@@ -61,5 +61,6 @@ export function projectFolderBridge(ipc: ProjectFolderBridgeIpc): ProjectFolderA
     onOpenChat: (listener) => subscribe('onOpenChat', listener),
     onOpenProjectScreen: (listener) => subscribe('onOpenProjectScreen', listener),
     onProjectChanged: (listener) => subscribe('onProjectChanged', listener),
+    onAlignMarksChanged: (listener) => subscribe('onAlignMarksChanged', listener),
   }
 }

@@ -8,6 +8,7 @@ Hubungkan Google Drive untuk membuka file Drive yang Anda pilih di GenOffice dan
 2. Baca **Sebelum memakai file Drive dengan AI**, matikan pelatihan model di akun AI yang Anda pakai dengan file Drive, lalu centang item itu.
    - Claude: di **Pengaturan ▸ Privasi** milik Claude, matikan pelatihan model.
    - ChatGPT dan Codex: di **Pengaturan ▸ Kontrol data** milik ChatGPT, matikan **Improve the model for everyone**.
+   - Antigravity: di **Settings ▸ Account** aplikasi Antigravity, matikan **Enable Telemetry**. Di Antigravity CLI, ketik `/config` lalu matikan item yang sama. Jangan pakai file Drive dengan model yang hanya berfungsi saat item itu aktif.
    - Penyedia kunci API secara bawaan tidak memakai data API untuk pelatihan.
    - Koneksi AI gratis (model gratis OpenRouter, Gemini) tidak pernah diberi file Drive.
 3. Klik **Hubungkan Google Drive**. Halaman login Google terbuka di browser. Masuk dan izinkan akses.
@@ -40,6 +41,8 @@ Login disimpan di PC ini dengan enkripsi yang disediakan sistem operasi untuk ak
 - Selama AI yang dipakai adalah koneksi gratis, melampirkan dari Drive dan pembacaan Drive oleh AI tidak berjalan.
 - AI tidak dapat mengubah, menghapus, atau membagikan file Drive.
 - Setelah percakapan berisi konten yang dibaca dari Drive, percakapan itu berhenti memakai pencarian web, pencarian gambar, pembacaan halaman melalui alamat web, dan penyisipan gambar melalui alamat web. Mulai percakapan baru untuk menggunakannya lagi.
+
+Anda juga dapat menyalakan atau mematikan pembacaan Google Drive untuk obrolan ini melalui tombol **Layanan terhubung**. Saat fitur AI dimatikan, Google Drive tetap tampil di **Pengaturan ▸ Integrasi** untuk membuka dan menyimpan file, hanya tombol AI yang disembunyikan.
 
 ## Memutuskan koneksi
 

@@ -18,11 +18,25 @@
  *   3. register it in app-mcp.ts. Nothing else in the MCP layer needs touching.
  */
 
+import { imageEditorOn } from '../../image-editor-on'
+import { voiceNotesOn } from '../../voice-notes-on'
+
 /** families with a visible editing session today */
 export type SessionFamily = 'docx' | 'pptx' | 'xlsx'
 
 /** every family the app can edit, including ones MCP does not drive yet */
-export type EditorFamily = SessionFamily | 'md' | 'html' | 'pdf' | 'xmind' | 'hwp' | 'epub'
+export type EditorFamily =
+  | SessionFamily
+  | 'md'
+  | 'html'
+  | 'pdf'
+  | 'xmind'
+  | 'hwp'
+  | 'epub'
+  | 'drawio'
+  | 'whiteboard'
+  | 'image'
+  | 'voice'
 
 export interface McpFormats {
   /** format the headless `create_*` tool writes, when exposed */
@@ -66,9 +80,9 @@ export const FORMAT_FAMILIES: readonly FormatFamily[] = [
   {
     family: 'xlsx',
     label: 'spreadsheet',
-    // .tsv opens as a converted copy and saves as .xlsx, so it is an open-only
-    // format: it must not appear in editorSave
-    editorOpen: ['xlsx', 'xlsm', 'xls', 'csv', 'tsv'],
+    // .tsv and .ods open as converted copies and save as .xlsx, so they are
+    // open-only formats: they must not appear in editorSave
+    editorOpen: ['xlsx', 'xlsm', 'xls', 'csv', 'tsv', 'ods'],
     // the interactive Save As also offers .xlsm/.csv; the explicit-path save the
     // MCP bridge uses writes .xlsx only (sheets-main.ts forces the extension),
     // so mcp.save stays xlsx until that pipeline is widened
@@ -114,7 +128,8 @@ export const FORMAT_FAMILIES: readonly FormatFamily[] = [
   {
     family: 'xmind',
     label: 'mind map',
-    editorOpen: ['xmind'],
+    // a FreeMind / Freeplane map opens as a new map, saved as .xmind
+    editorOpen: ['xmind', 'mm'],
     editorSave: ['xmind'],
     // the map menu's three exports: picture of a sheet, PDF, Markdown outline
     editorExport: ['png', 'pdf', 'md'],
@@ -141,6 +156,42 @@ export const FORMAT_FAMILIES: readonly FormatFamily[] = [
     editorExport: [],
     // no `mcp` block: an open book is listed, read, saved and closed through
     // open_documents only (epub_translate and epub_status are the command line's)
+  },
+  {
+    family: 'drawio',
+    label: 'diagram',
+    // a Visio drawing opens as a new, untitled diagram made from it: open-only
+    editorOpen: ['drawio', 'dio', 'drawio.svg', 'drawio.png', 'vsdx'],
+    // a diagram is saved back in the format it was opened in; a new one as .drawio
+    editorSave: ['drawio', 'dio', 'drawio.svg', 'drawio.png'],
+    editorExport: ['png', 'svg', 'pdf'],
+    // no `mcp` block: there is no session, generator or file reader for
+    // diagrams; an open diagram is listed, read, saved and closed through
+    // open_documents and read and edited through read_diagram / apply_diagram_ops
+  },
+  {
+    family: 'whiteboard',
+    label: 'whiteboard',
+    // Excalidraw files are GUI import-only and never overwritten
+    editorOpen: ['whiteboard', 'excalidraw', 'excalidraw.png', 'excalidraw.svg'],
+    editorSave: ['whiteboard'],
+    editorExport: ['png', 'svg', 'pdf'],
+  },
+  {
+    family: 'image',
+    label: 'image',
+    editorOpen: ['png', 'jpg', 'jpeg', 'jfif', 'webp', 'gif', 'bmp'],
+    editorSave: ['png', 'jpg', 'webp'],
+    editorExport: [],
+    // no `mcp` block: an open image is only listed; its editor has no tools for an agent yet
+  },
+  {
+    family: 'voice',
+    label: 'voice note',
+    editorOpen: ['voicenote'],
+    editorSave: ['voicenote'],
+    editorExport: [],
+    // no `mcp` block: an open note is listed and read through open_documents only
   },
 ]
 
@@ -204,7 +255,9 @@ export function capabilityReport(options: { generating?: boolean } = {}): Array<
   mcp?: McpFormats
 }> {
   const generating = options.generating !== false
-  return FORMAT_FAMILIES.map((f) => {
+  return FORMAT_FAMILIES.filter(
+    (f) => (f.family !== 'image' || imageEditorOn()) && (f.family !== 'voice' || voiceNotesOn()),
+  ).map((f) => {
     const mcp = f.mcp ? { ...f.mcp } : undefined
     if (mcp && !generating) delete mcp.generate
     return {

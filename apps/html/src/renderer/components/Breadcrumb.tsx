@@ -1,3 +1,4 @@
+import { memo } from 'react'
 import type { ReactElement } from 'react'
 import { ancestorsOf, type ParseMap } from '../document/parse-map'
 import { useI18n } from '../i18n/locale'
@@ -6,11 +7,14 @@ export type NodeState = 'static' | 'dynamic' | 'dirty'
 
 interface Props {
   text: string
-  map: ParseMap
+  map: ParseMap | null
   sid: number | null
   state: NodeState
   onSelect: (sid: number) => void
 }
+
+/** the key that starts a rubber band anywhere in the preview, as its keycap reads */
+export const ALT_KEY = /Mac/i.test(navigator.platform) ? 'Option' : 'Alt'
 
 /** Max id chars shown in a crumb (minified pages carry KB-long ids). Exported for tests. */
 export const MAX_CRUMB_ID_CHARS = 48
@@ -27,11 +31,23 @@ export function label(text: string | undefined, tag: string): string {
 }
 
 /** Ancestor chain of the selected element; clicking a crumb selects that ancestor */
-export function Breadcrumb({ text, map, sid, state, onSelect }: Props): ReactElement | null {
+export const Breadcrumb = memo(function Breadcrumb({
+  text,
+  map,
+  sid,
+  state,
+  onSelect,
+}: Props): ReactElement | null {
   const { t } = useI18n()
-  if (sid === null) return <div className="crumbs crumbs-empty">{t('inspectHint')}</div>
+  const hint = t('inspectHint', { alt: ALT_KEY })
+  const empty = (
+    <div className="crumbs crumbs-empty" title={hint}>
+      {hint}
+    </div>
+  )
+  if (sid === null || !map) return empty
   const current = map.bySid.get(sid)
-  if (!current) return <div className="crumbs crumbs-empty">{t('inspectHint')}</div>
+  if (!current) return empty
   const chain = [
     ...ancestorsOf(map, sid).filter((e) => !['html', 'head', 'body'].includes(e.tag)),
     current,
@@ -66,4 +82,4 @@ export function Breadcrumb({ text, map, sid, state, onSelect }: Props): ReactEle
       )}
     </nav>
   )
-}
+})

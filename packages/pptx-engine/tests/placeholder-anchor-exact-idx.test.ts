@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import {
   parsePlaceholderMap,
   resolvePlaceholderAnchor,
+  resolvePlaceholderFlow,
   resolvePlaceholderInsets,
 } from '../src/placeholder'
 
@@ -35,6 +36,34 @@ describe('placeholder bodyPr inheritance follows the exact (type, idx) layout en
   it('insets skip the sibling too and merge from the master', () => {
     expect(resolvePlaceholderInsets(layout, master, undefined, '2')).toEqual({ t: 45720 })
     expect(resolvePlaceholderInsets(layout, master, 'body', '1')).toEqual({ l: 0, t: 45720 })
+  })
+
+  it('each part of the text flow comes from the nearest layer that states it', () => {
+    const near = parsePlaceholderMap(
+      layer(
+        sp(
+          '<p:ph type="body" idx="1"/>',
+          '<a:bodyPr numCol="2"><a:normAutofit fontScale="70000"/></a:bodyPr>',
+        ),
+      ),
+    )
+    const far = parsePlaceholderMap(
+      layer(
+        sp(
+          '<p:ph type="body" idx="1"/>',
+          '<a:bodyPr wrap="none" vert="horz" spcCol="9525"><a:spAutoFit/></a:bodyPr>',
+        ),
+      ),
+    )
+    expect(resolvePlaceholderFlow(near, far, 'body', '1')).toEqual({
+      autofit: { autofit: 'shrink', fontScale: 0.7 },
+      wrap: false,
+      vert: 'horz',
+      numCol: 2,
+      spcCol: 9525,
+    })
+    // the placeholder with this very index decides, not a sibling of the same type
+    expect(resolvePlaceholderFlow(layout, undefined, 'body', '1')).toEqual({})
   })
 
   it('without an exact layout entry the same-type fallback still applies', () => {

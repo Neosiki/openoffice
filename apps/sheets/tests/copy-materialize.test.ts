@@ -42,6 +42,7 @@ function harness(opts: {
   }
   const state = {
     formulaMode: false,
+    flags: { preloadComplete: false },
     file: { sheets: [{ id: 's1', rowCount: opts.fileRows, columnCount: opts.fileCols }] },
     editJournal: { structuralOps: new Map([['s1', opts.ops]]) },
     loadedRanges: new Map(opts.loaded ? [['s1', opts.loaded]] : []),

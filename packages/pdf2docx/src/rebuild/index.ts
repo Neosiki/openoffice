@@ -290,7 +290,9 @@ function runFromSpan(span: Span): Run {
     if (named) run.highlight = named
   }
   if (span.color && span.color !== '000000') run.color = span.color
-  const halfPoints = Math.round(span.fontSize * 2)
+  if (span.vertAlign) run.vertAlign = span.vertAlign.kind
+  // Word draws a script at two thirds of its size: it takes its neighbours'
+  const halfPoints = Math.round((span.vertAlign?.basePt ?? span.fontSize) * 2)
   // corrupt Tf operands (Infinity, 1e22) would otherwise land verbatim in w:val
   if (Number.isInteger(halfPoints) && halfPoints > 0 && halfPoints <= MAX_HALF_POINTS)
     run.sizeHalfPoints = halfPoints
@@ -335,6 +337,7 @@ const sameRunStyle = (a: Run, b: Run): boolean =>
   a.vanishOwn === b.vanishOwn &&
   a.charSpacingTwips === b.charSpacingTwips &&
   a.charScalePct === b.charScalePct &&
+  a.vertAlign === b.vertAlign &&
   a.link?.href === b.link?.href
 
 function pushRun(runs: Run[], run: Run): void {
@@ -366,6 +369,7 @@ function paragraphRuns(block: TextBlock): Run[] {
         last &&
         lastSpan &&
         nextSpan &&
+        !line.continuesWord &&
         !isNoSpaceScript(lastSpan.script) &&
         !isNoSpaceScript(nextSpan.script)
       ) {
@@ -645,6 +649,7 @@ function rawRPrXml(run: Run): string {
   if (run.sizeHalfPoints) {
     props.push(`<w:sz w:val="${run.sizeHalfPoints}"/><w:szCs w:val="${run.sizeHalfPoints}"/>`)
   }
+  if (run.vertAlign) props.push(`<w:vertAlign w:val="${run.vertAlign}"/>`)
   return props.length > 0 ? `<w:rPr>${props.join('')}</w:rPr>` : ''
 }
 

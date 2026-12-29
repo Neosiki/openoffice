@@ -41,6 +41,7 @@ export const de = {
   cvClose: 'Schließen',
   cvWarnPageAsImage:
     'Als Bild eingefügte Seiten, weil ihr Text nicht gelesen werden konnte: {pages}',
+  cvWarnPageLost: 'Ausgelassene Seiten, weil sie in der PDF-Datei fehlen: {pages}',
   cvWarnScannedHint:
     'Gescannte Seiten werden zu Text, wenn Sie sie vorher mit der KI lesen lassen.',
   cvWarnAllPagesAsImages:
@@ -70,6 +71,9 @@ export const de = {
   cvErrFailed: 'Die Umwandlung ist fehlgeschlagen.',
   cvPageImageAlt: 'Seite {page}',
   imgExportWholePages: 'Ganze Seiten',
+  imgExportCurrentPage: 'Nur die aktuelle Seite',
+  imgExportCurrentPageTip: 'Die angezeigte Seite als eine PNG-Datei exportieren',
+  imgExportCurrentPageJpgTip: 'Die angezeigte Seite als eine JPG-Datei exportieren',
   imgExportEmbedded: 'Nur die Bilder in den Seiten',
   imgExportEmbeddedTip:
     'Die in den Seiten platzierten Bilder in Originalauflösung als PNG-Dateien speichern',

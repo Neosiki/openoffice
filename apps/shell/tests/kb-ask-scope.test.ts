@@ -242,7 +242,7 @@ describe('shell wiring (src/main/index.ts needs a running Electron, so the text 
     expect(flat).toContain(
       'const starred = kbRunScopes.narrow( event.sender.id, raw, readStarredFiles(), readStarredGroupMap, )',
     )
-    expect(flat).toContain('return listKnowledgeFiles(starred)')
+    expect(flat).toContain('const files = listKnowledgeFiles(starred)')
   })
 
   it('narrows the search after the unsaved and on-disk filters, never instead of them', () => {

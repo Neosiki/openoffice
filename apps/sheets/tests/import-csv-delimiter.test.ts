@@ -15,9 +15,11 @@ function importInto(text: string): { values: (string | number)[][]; messages: st
         values = next
       },
     }),
+    ...{ getSheetId: () => 's1', getSheet: () => ({ getUnitId: () => 'u' }) },
+    ...{ getMaxRows: () => 1000, getMaxColumns: () => 26 },
   }
   const workbook = {
-    getActiveSheet: () => worksheet,
+    ...{ getActiveSheet: () => worksheet, getSheetBySheetId: () => worksheet },
     getActiveRange: () => ({ getRow: () => 0, getColumn: () => 0 }),
   }
   const ctx = {
@@ -25,7 +27,7 @@ function importInto(text: string): { values: (string | number)[][]; messages: st
     setMessage: (message: string) => messages.push(message),
   } as unknown as DataToolsContext
   importCsvText(ctx, text)
-  return { values: values.map((row) => row.map((cell) => cell.v)), messages }
+  return { values: values.map((row) => row.map((cell) => cell.v ?? '')), messages }
 }
 
 /// What opening the same text as a .csv produces, padded to a rectangle the

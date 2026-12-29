@@ -6,12 +6,15 @@
  */
 import React, { useEffect, useRef, useState } from 'react'
 import type { PictureRenderNode, RenderNode, ShapeRenderNode } from '@genoffice/pptx-render'
-import type { GradientFillSpec, SetEffectsPatch } from '../../shared/ipc'
+import type { ThemeColorPick } from '@genoffice/ui'
+import type { FillSpec, SetEffectsPatch, StrokeEdit, TextVert } from '../../shared/ipc'
 import { Dropdown, useDismissablePopover } from '@genoffice/ui'
 import { useI18n } from '../i18n/locale'
-import { pathGradientCanvas } from '../konva-adapter'
+import { canTurn, pathGradientCanvas } from '../konva-adapter'
+import { listedVert, TEXT_DIRECTIONS, writtenVert } from '../text-direction'
 import { ColorWell } from './ColorWell'
 import { IconSidebarCollapse } from './icons'
+import { ArrowRows, type LineEnds } from './LineEnds'
 
 /** PPT "Offset: Bottom Right" style defaults for a freshly enabled shadow (60% transparency, 4pt blur, 3pt dist). */
 const DEFAULT_SHADOW = { color: '#00000066', blurRad: 50800, dist: 38100, dirDeg: 45 }
@@ -408,8 +411,6 @@ function ReflectionPresetPicker({
   )
 }
 
-type TextVert = 'horz' | 'eaVert' | 'vert' | 'vert270' | 'wordArtVert'
-
 /** PPT-style text-direction glyph: a CJK sample word + ABC laid out the way the
  * option lays out text. Icon art (like WordArt previews), so the glyph text is fixed. */
 function TextDirIcon({ kind }: { readonly kind: TextVert }): React.JSX.Element {
@@ -485,7 +486,7 @@ interface Props {
     sourceId: string,
     box: { x: number; y: number; w: number; h: number; rotationDeg: number },
   ) => void
-  onFill: (sourceId: string, fill: string | GradientFillSpec) => void
+  onFill: (sourceId: string, fill: FillSpec) => void
   /** Shape picture fill (main process opens the image picker dialog) */
   onImageFill?: (sourceId: string) => void
   /** Text box vertical alignment */
@@ -494,7 +495,7 @@ interface Props {
   onTextBodyProps?: (
     sourceId: string,
     props: {
-      vert?: 'horz' | 'eaVert' | 'vert' | 'vert270' | 'wordArtVert'
+      vert?: TextVert
       autofit?: 'none' | 'shrink' | 'resize'
       insets?: Partial<{ l: number; t: number; r: number; b: number }>
       wrap?: boolean
@@ -502,22 +503,11 @@ interface Props {
   ) => void
   /** Shape/picture effects (shadow / glow / soft edge); null clears an effect */
   onEffects?: (sourceId: string, effects: SetEffectsPatch) => void
-  onStroke: (
-    sourceId: string,
-    stroke: {
-      color: string
-      widthPt: number
-      dash?: string
-      cap?: 'flat' | 'rnd' | 'sq'
-      join?: 'round' | 'bevel' | 'miter'
-      compound?: 'sng' | 'dbl' | 'thickThin' | 'thinThick' | 'tri'
-      gradient?: { stops: Array<{ pos: number; color: string }>; angleDeg: number }
-    } | null,
-  ) => void
+  onStroke: (sourceId: string, stroke: StrokeEdit | null) => void
   onCollapse: () => void
-  /** Bumped by "Size and Position…": jump to the Size & Properties tab, then report back so the request is one-shot */
-  sizeRequest?: number
-  onSizeRequestDone?: () => void
+  /** "Size and Position…" and the text options of the ribbon: show that part, then report back so the request is one-shot */
+  request?: 'size' | 'textbox' | null
+  onRequestDone?: () => void
   /** Picture: enter crop mode */
   onPictureCrop?: () => void
   /** Picture: enter cutout (background removal) mode */
@@ -529,11 +519,28 @@ interface Props {
     kind: string
     categories: string[]
     series: Array<{ name: string; values: number[] }>
+    /** rows that hold a bubble series' sizes: no marks of their own to colour */
+    sizeRows: number[]
+    seriesShapes?: Array<ChartColumnShape | null>
     seriesColors: Array<string | undefined>
     pointColors: Array<Array<string | undefined> | undefined>
   } | null
   onChartPointColor?: (seriesIdx: number, pointIdx: number, color: string) => void
+  /** What is picked inside the chart: the pane then shows that alone */
+  chartPick?: { row: number; pt?: number } | null
+  onChartSeriesShape?: (seriesIdx: number, shape: ChartColumnShape) => void
 }
+
+type ChartColumnShape = 'box' | 'cylinder' | 'cone' | 'coneToMax' | 'pyramid' | 'pyramidToMax'
+
+const COLUMN_SHAPES = [
+  ['box', 'paneSeriesShapeBox'],
+  ['pyramid', 'paneSeriesShapeFullPyramid'],
+  ['pyramidToMax', 'paneSeriesShapePartialPyramid'],
+  ['cylinder', 'paneSeriesShapeCylinder'],
+  ['cone', 'paneSeriesShapeFullCone'],
+  ['coneToMax', 'paneSeriesShapePartialCone'],
+] as const
 
 const TRANSFORMABLE = new Set(['shape', 'text', 'picture', 'group', 'table', 'chart'])
 
@@ -803,18 +810,20 @@ export function FormatPane({
   onEffects,
   onStroke,
   onCollapse,
-  sizeRequest,
-  onSizeRequestDone,
+  request,
+  onRequestDone,
   onPictureCrop,
   onPictureCutout,
   pictureCanCutout,
   chartData,
   onChartPointColor,
+  chartPick,
+  onChartSeriesShape,
 }: Props) {
   const { t } = useI18n()
   // The color picker fires change repeatedly while dragging; debounce before IPC
   const fillTimer = useRef<number | null>(null)
-  const debouncedFill = (sourceId: string, value: string) => {
+  const debouncedFill = (sourceId: string, value: FillSpec) => {
     if (fillTimer.current) window.clearTimeout(fillTimer.current)
     fillTimer.current = window.setTimeout(() => onFill(sourceId, value), 200)
   }
@@ -826,6 +835,7 @@ export function FormatPane({
     pointColorTimer.current = window.setTimeout(() => onChartPointColor?.(si, pi, value), 200)
   }
   // The two gradient edit colors (stashed locally before applying)
+  const [seriesOptOpen, setSeriesOptOpen] = useState(true)
   const [gradFrom, setGradFrom] = useState('#4472C4')
   const [gradTo, setGradTo] = useState('#FFFFFF')
   // PPT-style "Shape Options" / "Text Options" tabs; text tab only exists for text-bearing shapes
@@ -834,12 +844,13 @@ export function FormatPane({
   const [shapeSub, setShapeSub] = useState<'fill' | 'effects' | 'size'>('fill')
   const [textSub, setTextSub] = useState<'fill' | 'effects' | 'textbox'>('textbox')
   useEffect(() => {
-    if (!sizeRequest) return
-    setPaneTab('shape')
-    setShapeSub('size')
-    onSizeRequestDone?.()
+    if (!request) return
+    setPaneTab(request === 'size' ? 'shape' : 'text')
+    if (request === 'size') setShapeSub('size')
+    else setTextSub('textbox')
+    onRequestDone?.()
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [sizeRequest])
+  }, [request])
   // PPT-style collapsible fill / line sections
   const [fillOpen, setFillOpen] = useState(true)
   const [lineOpen, setLineOpen] = useState(true)
@@ -1003,16 +1014,16 @@ export function FormatPane({
   const gradPrevFrom = toHex6(gradStops[0]!.color)
   const gradPrevTo = toHex6(gradStops[gradStops.length - 1]!.color)
   // Gradient-style tiles (PPT Mac-style): linear/radial previewed via CSS gradients; rect/shape via
-  // the canvas renderer's own output so the tiles show the real metric (X seams / 45° inset)
+  // the canvas renderer's own output so the tiles show the real metric (X seams / a diamond's outline)
   const styleTiles: Array<{ kind: 'linear' | 'circle' | 'rect' | 'shape'; css: string }> = (() => {
     const two = [
       { pos: 0, color: gradPrevFrom },
       { pos: 1, color: gradPrevTo },
     ]
-    const mini = (kind: 'rect' | 'shape', mw: number, mh: number) =>
-      pathGradientCanvas(kind, two, mw, mh, 0.5, 0.5)?.toDataURL()
-    const rectUrl = mini('rect', 24, 24)
-    const shapeUrl = mini('shape', 34, 22)
+    const mini = (mw: number, mh: number, outline?: string) =>
+      pathGradientCanvas(two, mw, mh, 0.5, 0.5, outline)?.toDataURL()
+    const rectUrl = mini(24, 24)
+    const shapeUrl = mini(34, 22, 'M17 0L34 11L17 22L0 11Z')
     return [
       { kind: 'linear', css: `linear-gradient(135deg, ${gradPrevFrom}, ${gradPrevTo})` },
       { kind: 'circle', css: `radial-gradient(circle, ${gradPrevFrom}, ${gradPrevTo})` },
@@ -1123,11 +1134,12 @@ export function FormatPane({
       : `${color}${Math.max(0, alpha).toString(16).padStart(2, '0')}`
   }
 
-  // Latest intended stroke: each input contributes only its own dimension, so a debounced color
-  // commit can't overwrite a width committed meanwhile (and vice versa)
-  interface StrokeDraft {
+  // Latest intended stroke, for the inputs to step on from while it is on its way
+  interface StrokeDraft extends LineEnds {
     id: string
     color: string
+    /** the color of the theme it was just picked as */
+    colorScheme?: ThemeColorPick | undefined
     transparencyPct: number
     widthPt: number
     dash: string
@@ -1138,6 +1150,9 @@ export function FormatPane({
     gradient: { stops: Array<{ pos: number; color: string }>; angleDeg: number } | null
   }
   const strokeDraft = useRef<StrokeDraft | null>(null)
+  // What of it was changed and not sent yet. Only that is sent: the rest of the line, a theme
+  // colour say, stays as the file has it
+  const strokeChanged = useRef<Partial<Omit<StrokeDraft, 'id'>>>({})
   useEffect(() => {
     if (!strokeTimer.current) strokeDraft.current = null
   }, [stroke, node?.sourceId])
@@ -1147,8 +1162,10 @@ export function FormatPane({
     immediate = false,
   ) => {
     if (strokeTimer.current) window.clearTimeout(strokeTimer.current)
+    const same = strokeDraft.current?.id === sourceId
+    strokeChanged.current = { ...(same ? strokeChanged.current : {}), ...patch }
     const prev: StrokeDraft =
-      strokeDraft.current?.id === sourceId
+      same && strokeDraft.current
         ? strokeDraft.current
         : {
             id: sourceId,
@@ -1167,19 +1184,19 @@ export function FormatPane({
     strokeDraft.current = draft
     const fire = () => {
       strokeTimer.current = null
+      const { color, colorScheme, transparencyPct, gradient, ...asIs } = strokeChanged.current
+      strokeChanged.current = {}
+      const recolored = color !== undefined || gradient !== undefined
+      const reseen = !recolored && transparencyPct !== undefined
       const alpha = Math.round(((100 - draft.transparencyPct) / 100) * 255)
-      const color =
-        alpha >= 255
-          ? draft.color
-          : `${draft.color}${Math.max(0, alpha).toString(16).padStart(2, '0')}`
+      const hex = Math.max(0, alpha).toString(16).padStart(2, '0')
       onStroke(sourceId, {
-        color,
-        widthPt: draft.widthPt,
-        dash: draft.dash,
-        cap: draft.cap,
-        join: draft.join,
-        compound: draft.compound,
-        ...(draft.gradient ? { gradient: draft.gradient } : {}),
+        ...asIs,
+        ...(recolored ? { color: alpha >= 255 ? draft.color : `${draft.color}${hex}` } : {}),
+        ...(colorScheme && !gradient ? { colorScheme } : {}),
+        // another transparency alone: the color stays the theme's when it is
+        ...(reseen ? { alpha: (100 - draft.transparencyPct) / 100 } : {}),
+        ...(gradient ? { gradient } : {}),
       })
     }
     if (immediate) fire()
@@ -1189,6 +1206,7 @@ export function FormatPane({
     if (strokeTimer.current) window.clearTimeout(strokeTimer.current)
     strokeTimer.current = null
     strokeDraft.current = null
+    strokeChanged.current = {}
     onStroke(sourceId, null)
   }
   /** Patch the gradient-line's first/last stop color, keeping any mid-stops. */
@@ -1568,15 +1586,17 @@ export function FormatPane({
                     },
                     (dir) => sizeCommit({ w: box.w + dir * 0.1 * pxPerCm }),
                   )}
-                  {spinRow(
-                    t('paneSizeRotation'),
-                    `${Math.round(box.rotationDeg)}°`,
-                    (raw) => {
-                      const v = parseFloat(raw)
-                      if (!Number.isNaN(v)) commit({ rotationDeg: ((v % 360) + 360) % 360 })
-                    },
-                    (dir) => commit({ rotationDeg: (((box.rotationDeg + dir) % 360) + 360) % 360 }),
-                  )}
+                  {canTurn(node) &&
+                    spinRow(
+                      t('paneSizeRotation'),
+                      `${Math.round(box.rotationDeg)}°`,
+                      (raw) => {
+                        const v = parseFloat(raw)
+                        if (!Number.isNaN(v)) commit({ rotationDeg: ((v % 360) + 360) % 360 })
+                      },
+                      (dir) =>
+                        commit({ rotationDeg: (((box.rotationDeg + dir) % 360) + 360) % 360 }),
+                    )}
                   {spinRow(
                     t('paneSizeScaleH'),
                     `${Math.round((box.h / (scaleBasis?.h ?? box.h)) * 100)}%`,
@@ -1751,8 +1771,11 @@ export function FormatPane({
                         <ColorWell
                           value={fillColor ?? '#ffffff'}
                           label={t('paneFormatSolidFill')}
-                          onPick={(hex) =>
-                            debouncedFill(node.sourceId, fillValue(hex, fillTransparency))
+                          onPick={(hex, theme) =>
+                            debouncedFill(
+                              node.sourceId,
+                              theme ? { ...theme, hex } : fillValue(hex, fillTransparency),
+                            )
                           }
                         />
                       </div>
@@ -1760,9 +1783,7 @@ export function FormatPane({
                         <span>{t('ribbonTransparency')}</span>
                         <PctControl
                           value={fillTransparency}
-                          onChange={(pct) =>
-                            onFill(node.sourceId, fillValue(fillColor ?? '#ffffff', pct))
-                          }
+                          onChange={(pct) => onFill(node.sourceId, { alpha: (100 - pct) / 100 })}
                         />
                       </label>
                     </>
@@ -2041,7 +2062,9 @@ export function FormatPane({
                         <ColorWell
                           value={strokeColor}
                           label={t('paneFormatOutlineColor')}
-                          onPick={(hex) => commitStroke(node.sourceId, { color: hex })}
+                          onPick={(hex, theme) =>
+                            commitStroke(node.sourceId, { color: hex, colorScheme: theme })
+                          }
                         />
                       </div>
                       <label className="fp-prow">
@@ -2273,6 +2296,12 @@ export function FormatPane({
                           onPick={(join) => commitStroke(node.sourceId, { join }, true)}
                         />
                       </div>
+                      {shape?.looseEnds && (
+                        <ArrowRows
+                          ends={stroke}
+                          onPick={(ends) => commitStroke(node.sourceId, ends, true)}
+                        />
+                      )}
                     </>
                   )}
                 </>
@@ -2281,39 +2310,83 @@ export function FormatPane({
           )}
 
           {effTab === 'shape' &&
+            shapeSub === 'size' &&
+            node.type === 'chart' &&
+            chartData?.seriesShapes?.some(
+              (shape, si) => shape != null && (!chartPick || chartPick.row === si),
+            ) &&
+            onChartSeriesShape && (
+              <>
+                {secHeader(t('paneSeriesOptions'), seriesOptOpen, () =>
+                  setSeriesOptOpen((v) => !v),
+                )}
+                {seriesOptOpen &&
+                  chartData.seriesShapes.map((shape, si) =>
+                    shape == null || (chartPick && chartPick.row !== si) ? null : (
+                      <React.Fragment key={si}>
+                        {chartData.seriesShapes!.length > 1 && (
+                          <div className="fp-chart-series">
+                            {chartData.series[si]?.name ||
+                              t('paneFormatChartSeriesN', { n: si + 1 })}
+                          </div>
+                        )}
+                        <div className="fp-prow">
+                          <span>{t('paneSeriesColumnShape')}</span>
+                        </div>
+                        <div className="fp-radios">
+                          {COLUMN_SHAPES.map(([key, label]) =>
+                            radioRow(
+                              `column-shape-${node.sourceId}-${si}`,
+                              shape === key,
+                              t(label),
+                              () => onChartSeriesShape(si, key),
+                            ),
+                          )}
+                        </div>
+                      </React.Fragment>
+                    ),
+                  )}
+              </>
+            )}
+
+          {effTab === 'shape' &&
             shapeSub === 'fill' &&
             node.type === 'chart' &&
             chartData &&
             onChartPointColor && (
               <>
                 <div className="fp-section">{t('paneFormatChartPoints')}</div>
-                {chartData.series.map((s, si) => (
-                  <React.Fragment key={si}>
-                    {chartData.series.length > 1 && (
-                      <div className="fp-chart-series">
-                        {s.name || t('paneFormatChartSeriesN', { n: si + 1 })}
-                      </div>
-                    )}
-                    {s.values.map((_, pi) => (
-                      <div className="fp-row fp-chart-point" key={pi}>
-                        <ColorWell
-                          value={toHex6(
-                            chartData.pointColors[si]?.[pi] ??
-                              (chartData.kind === 'pie'
-                                ? CHART_PALETTE[pi % CHART_PALETTE.length]!
-                                : (chartData.seriesColors[si] ??
-                                  CHART_PALETTE[si % CHART_PALETTE.length]!)),
-                          )}
-                          label={chartData.categories[pi] || `#${pi + 1}`}
-                          onPick={(hex) => debouncedPointColor(si, pi, hex)}
-                        />
-                        <span className="fp-chart-point-label">
-                          {chartData.categories[pi] || `#${pi + 1}`}
-                        </span>
-                      </div>
-                    ))}
-                  </React.Fragment>
-                ))}
+                {chartData.series.map((s, si) =>
+                  chartData.sizeRows.includes(si) || (chartPick && chartPick.row !== si) ? null : (
+                    <React.Fragment key={si}>
+                      {chartData.series.length > 1 && (
+                        <div className="fp-chart-series">
+                          {s.name || t('paneFormatChartSeriesN', { n: si + 1 })}
+                        </div>
+                      )}
+                      {s.values.map((_, pi) =>
+                        chartPick?.pt != null && chartPick.pt !== pi ? null : (
+                          <div className="fp-row fp-chart-point" key={pi}>
+                            <ColorWell
+                              value={toHex6(
+                                chartData.pointColors[si]?.[pi] ??
+                                  (chartData.kind === 'pie'
+                                    ? CHART_PALETTE[pi % CHART_PALETTE.length]!
+                                    : (chartData.seriesColors[si] ??
+                                      CHART_PALETTE[si % CHART_PALETTE.length]!)),
+                              )}
+                              label={chartData.categories[pi] || `#${pi + 1}`}
+                              onPick={(hex) => debouncedPointColor(si, pi, hex)}
+                            />
+                            <span className="fp-chart-point-label">
+                              {chartData.categories[pi] || `#${pi + 1}`}
+                            </span>
+                          </div>
+                        ),
+                      )}
+                    </React.Fragment>
+                  ),
+                )}
               </>
             )}
 
@@ -2342,27 +2415,19 @@ export function FormatPane({
                     <span>{t('paneTextboxDirection')}</span>
                     <Dropdown
                       className="fp-dd-textdir"
-                      value={shape.text.vert ?? 'horz'}
+                      value={listedVert(shape.text.vert)}
                       ariaLabel={t('paneTextboxDirection')}
-                      options={(
-                        [
-                          ['horz', t('paneTextDirH')],
-                          ['eaVert', t('paneTextDirV')],
-                          ['vert', t('paneTextDirRot90')],
-                          ['vert270', t('paneTextDirRot270')],
-                          ['wordArtVert', t('paneTextDirStacked')],
-                        ] as const
-                      ).map(([k, label]) => ({
+                      options={TEXT_DIRECTIONS.map(([k, label]) => ({
                         value: k,
-                        label,
+                        label: t(label),
                         render: (
                           <>
                             <TextDirIcon kind={k} />
-                            <span className="fp-dirico-label">{label}</span>
+                            <span className="fp-dirico-label">{t(label)}</span>
                           </>
                         ),
                       }))}
-                      onPick={(vert) => onTextBodyProps(node.sourceId, { vert })}
+                      onPick={(vert) => onTextBodyProps(node.sourceId, { vert: writtenVert(vert) })}
                     />
                   </div>
                   <div className="fp-radios">
@@ -2395,7 +2460,7 @@ export function FormatPane({
                   ).map(([side, key]) =>
                     spinRow(
                       t(key),
-                      fmtCm(shape.text!.insets[side]),
+                      fmtCm((shape.text!.bodyInsets ?? shape.text!.insets)[side]),
                       (raw) => {
                         const v = parseFloat(raw)
                         if (!Number.isNaN(v) && v >= 0)
@@ -2404,7 +2469,7 @@ export function FormatPane({
                           })
                       },
                       (dir) => {
-                        const curCm = shape.text!.insets[side] / pxPerCm
+                        const curCm = (shape.text!.bodyInsets ?? shape.text!.insets)[side] / pxPerCm
                         const next = Math.max(0, Math.round((curCm + dir * 0.1) * 100) / 100)
                         onTextBodyProps(node.sourceId, {
                           insets: { [side]: Math.round(next * 360000) },

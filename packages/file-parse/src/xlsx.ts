@@ -1,4 +1,6 @@
 import JSZip from 'jszip'
+import { parseAddress } from '@genoffice/xlsx-gateway/domain/cell-address'
+import { offsetFormulaRefs } from '@genoffice/xlsx-gateway/domain/formula-shift'
 import { assertZipInflatesWithinLimits, assertZipWithinLimits } from '@genoffice/docx-engine'
 import { resolveTarget } from './opc'
 import { XMLParser } from 'fast-xml-parser'
@@ -8,6 +10,16 @@ import {
   formatSerial,
   type DateFormatParts,
 } from './xlsx-dates'
+import { decodeXlsxEscapes } from '@genoffice/xlsx-gateway/gateway/xlsx-escapes'
+import { RedactionMarkError } from './redaction-error'
+import {
+  areaOfReference,
+  createXlsxRedactor,
+  formulaReferences,
+  xlsxHidingMarksOf,
+  type XlsxDependent,
+  type XlsxRedactor,
+} from './xlsx-redaction'
 
 function stripNamespacePrefix(name: string): string {
   const separator = name.indexOf(':')
@@ -23,10 +35,10 @@ const parser = new XMLParser({
   parseTagValue: false,
   removeNSPrefix: false,
   transformTagName: stripNamespacePrefix,
-  // trimValues also governs attributes; nothing read here (r:id, Target, cell ref, sheet
-  // name) carries meaningful edge whitespace, and an untrimmed Target builds the wrong zip
-  // path, which silently drops the whole sheet
-  attributeValueProcessor: (_name, value) => value.trim(),
+  // trimValues also governs attributes. Preserve worksheet names, but trim relationship
+  // IDs, targets and cell references: an untrimmed Target builds the wrong zip path,
+  // which silently drops the whole sheet.
+  attributeValueProcessor: (name, value) => (name === 'name' ? value : value.trim()),
 })
 
 function asArray<T>(value: T | T[] | undefined): T[] {
@@ -53,11 +65,11 @@ function sharedStringText(si: Record<string, unknown>): string {
   let out = ''
   for (const key of Object.keys(si)) {
     if (key === 't') {
-      for (const node of asArray(si[key] as unknown)) out += textOf(node)
+      for (const node of asArray(si[key] as unknown)) out += decodeXlsxEscapes(textOf(node))
     } else if (key === 'r') {
       for (const run of asArray(si[key] as unknown)) {
         const r = run as Record<string, unknown>
-        for (const node of asArray(r['t'] as unknown)) out += textOf(node)
+        for (const node of asArray(r['t'] as unknown)) out += decodeXlsxEscapes(textOf(node))
       }
     }
   }
@@ -86,7 +98,7 @@ interface Cell {
   is?: Record<string, unknown>
 }
 
-type SharedFormulas = Map<string, string>
+type SharedFormulas = Map<string, { formula: string; ref: string | undefined }>
 
 function sharedIndex(cell: Cell): string | undefined {
   const si =
@@ -100,13 +112,26 @@ function sharedIndex(cell: Cell): string | undefined {
 function recordSharedFormula(cell: Cell, sharedFormulas: SharedFormulas): void {
   const si = sharedIndex(cell)
   const own = textOf(cell.f).trim()
-  if (si !== undefined && own) sharedFormulas.set(si, own)
+  if (si !== undefined && own) sharedFormulas.set(si, { formula: own, ref: cell['@_r'] })
 }
 
 /** openpyxl/ExcelJS write formulas with no cached <v>; the formula text is all there is until Excel recalculates */
 function formulaText(cell: Cell, sharedFormulas: SharedFormulas): string {
   const si = sharedIndex(cell)
-  const text = textOf(cell.f).trim() || (si !== undefined ? (sharedFormulas.get(si) ?? '') : '')
+  const own = textOf(cell.f).trim()
+  const master = si !== undefined ? sharedFormulas.get(si) : undefined
+  let text = own || master?.formula || ''
+  const ref = cell['@_r']
+  if (
+    !own &&
+    master?.ref &&
+    ref &&
+    [master.ref, ref].every((address) => /^\$?[A-Z]+\$?[1-9]\d*$/i.test(address))
+  ) {
+    const source = parseAddress(master.ref.toUpperCase())
+    const target = parseAddress(ref.toUpperCase())
+    text = offsetFormulaRefs(master.formula, target.row - source.row, target.column - source.column)
+  }
   return text ? `=${text}` : ''
 }
 
@@ -117,9 +142,9 @@ type DateStyles = Map<number, DateFormatParts>
  * A date cell is stored as a plain serial; without its style the model sees 45292 where the
  * sheet shows 1-Jan-24. Resolve each cellXfs entry's numFmt once per workbook.
  */
-async function loadDateStyles(zip: JSZip): Promise<DateStyles> {
+async function loadDateStyles(zip: JSZip, path: string): Promise<DateStyles> {
   const styles: DateStyles = new Map()
-  const xml = await zipText(zip, 'xl/styles.xml')
+  const xml = await zipText(zip, path)
   if (!xml) return styles
   const sheet = (parser.parse(xml) as Record<string, any>).styleSheet
   const custom = new Map<number, DateFormatParts | null>()
@@ -153,14 +178,13 @@ function cellText(
   const type = cell['@_t'] ?? ''
   if (type === 'inlineStr') return cell.is ? sharedStringText(cell.is) : ''
   if (cell.f !== undefined) {
-    recordSharedFormula(cell, sharedFormulas)
     if (textOf(cell.v).trim() === '') return formulaText(cell, sharedFormulas)
   }
   // <v> is ST_Xstring so it reaches the caller verbatim; the two reads that need it as a
   // scalar handle their own whitespace (Number tolerates it, the boolean compare strips it)
   const value = textOf(cell.v)
-  if ((type === '' || type === 'n') && cell['@_s'] !== undefined) {
-    const parts = dates.get(Number(cell['@_s']))
+  if (type === '' || type === 'n') {
+    const parts = dates.get(Number(cell['@_s'] ?? 0))
     if (parts && value.trim() !== '') {
       const rendered = formatSerial(Number(value), parts, date1904)
       if (rendered !== null) return rendered
@@ -176,7 +200,13 @@ function cellText(
     if (!Number.isInteger(index) || index < 0 || index >= shared.length) return ''
     return shared[index] ?? ''
   }
-  if (type === 'b') return value.trim() === '1' ? 'TRUE' : 'FALSE'
+  if (type === 'b') {
+    // ECMA-376 ST_OnOff / boolean cell values: 1/0 or true/false (any case)
+    const token = value.trim().toLowerCase()
+    if (token === '') return ''
+    return token === '1' || token === 'true' ? 'TRUE' : 'FALSE'
+  }
+  if (type === 'str') return decodeXlsxEscapes(value)
   return value
 }
 
@@ -303,35 +333,63 @@ export function clipSheetXml(xml: string, budgetChars: number, truncated = false
 /** extract sheet text from an xlsx: one "# SheetName" section per sheet, cells joined with " | " */
 export async function xlsxToText(bytes: Uint8Array, opts: XlsxTextOptions = {}): Promise<string> {
   const maxChars = opts.maxChars ?? Infinity
+  if (maxChars <= 0) return ''
   let used = 0
   // The declared-size pass below is advisory; this metered gate is the one that
   // holds when a part lies about its size (GH #759).
   await assertZipInflatesWithinLimits(bytes)
   const zip = await JSZip.loadAsync(bytes)
   assertZipWithinLimits(zip)
-  const workbookXml = await zipText(zip, 'xl/workbook.xml')
-  if (!workbookXml) throw new Error('Invalid xlsx: missing xl/workbook.xml')
+  let workbookPath = 'xl/workbook.xml'
+  const packageRels = await zipText(zip, '_rels/.rels')
+  if (packageRels) {
+    const root = parser.parse(packageRels)
+    for (const rel of asArray(root.Relationships?.Relationship) as Record<string, string>[]) {
+      if (
+        !String(rel['@_Type'] ?? '').endsWith('/officeDocument') ||
+        String(rel['@_TargetMode'] ?? '').toLowerCase() === 'external'
+      )
+        continue
+      const target = String(rel['@_Target'] ?? '')
+      const resolved = target ? resolveTarget('', target) : ''
+      if (resolved) {
+        workbookPath = resolved
+        break
+      }
+    }
+  }
+  const workbookXml = await zipText(zip, workbookPath)
+  if (!workbookXml) throw new Error(`Invalid xlsx: missing ${workbookPath}`)
 
   // Sheet order and names come from workbook.xml; r:id maps to the actual sheet path via the workbook rels
   const workbook = parser.parse(workbookXml) as Record<string, any>
   const sheets = asArray(workbook.workbook?.sheets?.sheet) as Array<Record<string, unknown>>
-  const dateStyles = await loadDateStyles(zip)
   const date1904 = isDate1904(workbook)
 
-  const relsXml = await zipText(zip, 'xl/_rels/workbook.xml.rels')
+  const workbookRelsPath = workbookPath.replace(/([^/]+)$/, '_rels/$1.rels')
+  const relsXml = await zipText(zip, workbookRelsPath)
   const relTargets = new Map<string, string>()
+  let stylesPath = resolveTarget(workbookPath, 'styles.xml')
+  let sharedStringsPath = resolveTarget(workbookPath, 'sharedStrings.xml')
   if (relsXml) {
     const rels = parser.parse(relsXml) as Record<string, any>
     for (const rel of asArray(rels.Relationships?.Relationship) as Array<Record<string, unknown>>) {
+      if (String(rel['@_TargetMode'] ?? '').toLowerCase() === 'external') continue
       const id = String(rel['@_Id'] ?? '')
       const target = String(rel['@_Target'] ?? '')
-      const resolved = target.trim() === '' ? '' : resolveTarget('xl/workbook.xml', target)
+      const resolved = target.trim() === '' ? '' : resolveTarget(workbookPath, target)
       if (id !== '' && resolved !== '') relTargets.set(id, resolved)
+      if (resolved && String(rel['@_TargetMode'] ?? '').toLowerCase() !== 'external') {
+        const type = String(rel['@_Type'] ?? '')
+        if (type.endsWith('/styles')) stylesPath = resolved
+        if (type.endsWith('/sharedStrings')) sharedStringsPath = resolved
+      }
     }
   }
 
+  const dateStyles = await loadDateStyles(zip, stylesPath)
   const shared: string[] = []
-  const sharedXml = await zipText(zip, 'xl/sharedStrings.xml')
+  const sharedXml = await zipText(zip, sharedStringsPath)
   if (sharedXml) {
     const sst = parser.parse(sharedXml) as Record<string, any>
     for (const si of asArray(sst.sst?.si) as Array<Record<string, unknown>>) {
@@ -339,10 +397,11 @@ export async function xlsxToText(bytes: Uint8Array, opts: XlsxTextOptions = {}):
     }
   }
 
+  const hiding = await hidingOf(zip, workbook, sheets, relTargets, maxChars)
   const sections: string[] = []
   let sheetsWithData = 0
   let imageOnlySheets = 0
-  for (const sheet of sheets) {
+  for (const [sheetIndex, sheet] of sheets.entries()) {
     if (used >= maxChars) break
     const path = relTargets.get(relationshipId(sheet))
     const budget = maxChars - used
@@ -351,16 +410,27 @@ export async function xlsxToText(bytes: Uint8Array, opts: XlsxTextOptions = {}):
     const sheetXml =
       maxChars === Infinity ? raw.text : clipSheetXml(raw.text, budget, raw.truncated)
     const worksheet = parser.parse(sheetXml) as Record<string, any>
-    const lines: string[] = [`# ${String(sheet['@_name'] ?? '')}`]
+    const lines: string[] = [`# ${decodeXlsxEscapes(String(sheet['@_name'] ?? ''))}`]
     let sheetChars = lines[0].length
     const rows = asArray(worksheet.worksheet?.sheetData?.row) as Array<Record<string, unknown>>
     let hasData = false
     const sharedFormulas: SharedFormulas = new Map()
     for (const row of rows) {
+      for (const cell of asArray(row.c as Cell | Cell[])) recordSharedFormula(cell, sharedFormulas)
+    }
+    let rowIndex = -1
+    for (const row of rows) {
+      rowIndex = rowNumberOf(row, rowIndex)
+      let lastCol = -1
       // Sparse by column; a slot holds several values only when refs collide.
       const slots: string[][] = []
       for (const cell of asArray(row.c as Cell | Cell[])) {
-        const text = cellText(cell, shared, dateStyles, date1904, sharedFormulas)
+        let text = cellText(cell, shared, dateStyles, date1904, sharedFormulas)
+        if (hiding) {
+          const place = cellPlace(cell, rowIndex, lastCol)
+          lastCol = place.col
+          text = hiding.redactor.cell(sheetIndex, place.row, place.col, text)
+        }
         const ref = cell['@_r']
         // A malformed ref (no leading column letters) yields -1; append in
         // document order instead of writing slots[-1] which would drop text.
@@ -376,6 +446,13 @@ export async function xlsxToText(bytes: Uint8Array, opts: XlsxTextOptions = {}):
         else if (slot[slot.length - 1] === '') slot[slot.length - 1] = text
         else slot.push(text)
         if (text.trim()) hasData = true
+      }
+      // a hidden cell that holds nothing reads as a value too: which rows are
+      // empty there is not the model's to know
+      for (let c = 0; hiding && c < (hiding.widths[sheetIndex] ?? 0); c++) {
+        if (!slots[c] && hiding.redactor.hidden(sheetIndex, rowIndex, c)) {
+          slots[c] = [hiding.redactor.cell(sheetIndex, rowIndex, c, '')]
+        }
       }
       const cells: string[] = []
       for (let i = 0; i < slots.length; i++) {
@@ -404,9 +481,9 @@ export async function xlsxToText(bytes: Uint8Array, opts: XlsxTextOptions = {}):
   if (sheets.length > 0 && sections.length === 0) {
     throw new Error(
       relsXml === undefined
-        ? `Invalid xlsx: xl/_rels/workbook.xml.rels is missing, so none of the ` +
+        ? `Invalid xlsx: ${workbookRelsPath} is missing, so none of the ` +
             `${sheets.length} declared sheet${sheets.length === 1 ? '' : 's'} can be resolved`
-        : `Invalid xlsx: no sheet relationship in xl/_rels/workbook.xml.rels resolves to a ` +
+        : `Invalid xlsx: no sheet relationship in ${workbookRelsPath} resolves to a ` +
             `readable worksheet part (${sheets.length} declared)`,
     )
   }
@@ -442,4 +519,181 @@ async function countDrawingPictures(
     return drawingXml ? countElements(parser.parse(drawingXml), 'pic') : 0
   }
   return 0
+}
+
+/** a row's 0-based number: its `r`, or the one after the previous row */
+function rowNumberOf(row: Record<string, unknown>, previous: number): number {
+  const r = Number(row['@_r'])
+  return Number.isInteger(r) && r >= 1 ? r - 1 : previous + 1
+}
+
+/**
+ * Where a cell sits, 0-based: its reference, or the place after the previous
+ * cell of its row when it has none, as a spreadsheet program reads it. A
+ * reference with no column letters names no place, and hiding cannot be
+ * judged for it.
+ */
+function cellPlace(cell: Cell, rowIndex: number, lastCol: number): { row: number; col: number } {
+  const ref = cell['@_r']
+  if (!ref) return { row: rowIndex, col: lastCol + 1 }
+  const col = columnIndex(ref)
+  if (col < 0) throw new RedactionMarkError('a cell in a workbook with hidden cells has no place')
+  const digits = /^[A-Za-z]+(\d+)$/.exec(ref.trim())?.[1]
+  return { row: digits ? Number(digits) - 1 : rowIndex, col }
+}
+
+interface Hiding {
+  redactor: XlsxRedactor
+  /** per sheet: one past the last column any cell takes */
+  widths: number[]
+}
+
+/** the formula cells of one sheet, as what they read */
+function sheetDependents(
+  rows: Array<Record<string, unknown>>,
+  sheetIndex: number,
+  sheetNames: readonly string[],
+  sharedFormulas: SharedFormulas,
+): { dependents: XlsxDependent[]; width: number; lastRow: number } {
+  const dependents: XlsxDependent[] = []
+  let width = 0
+  let rowIndex = -1
+  for (const row of rows) {
+    rowIndex = rowNumberOf(row, rowIndex)
+    let lastCol = -1
+    for (const cell of asArray(row.c as Cell | Cell[])) {
+      const place = cellPlace(cell, rowIndex, lastCol)
+      lastCol = place.col
+      if (place.col < MAX_XLSX_COLS) width = Math.max(width, place.col + 1)
+      if (cell.f === undefined) continue
+      const own = { sheet: sheetIndex, r1: place.row, c1: place.col, r2: place.row, c2: place.col }
+      const attrs =
+        typeof cell.f === 'object' && cell.f !== null ? (cell.f as Record<string, unknown>) : {}
+      const type = String(attrs['@_t'] ?? '')
+      // an array formula and a data table fill every cell of their range
+      const filled =
+        (type === 'array' || type === 'dataTable') && attrs['@_ref'] !== undefined
+          ? (areaOfReference(String(attrs['@_ref']), sheetIndex) ?? own)
+          : own
+      const formula = formulaText(cell, sharedFormulas)
+      const refs =
+        type === 'dataTable' || !formula
+          ? 'unknown'
+          : formulaReferences(formula, sheetIndex, sheetNames)
+      dependents.push({ area: filled, refs })
+    }
+  }
+  return { dependents, width, lastRow: rowIndex }
+}
+
+/** the parts a part's relationships of this type point at */
+async function relatedParts(zip: JSZip, partPath: string, type: string): Promise<string[]> {
+  const relsXml = await zipText(zip, partPath.replace(/([^/]+)$/, '_rels/$1.rels'))
+  if (!relsXml) return []
+  const rels = parser.parse(relsXml) as Record<string, any>
+  return (asArray(rels.Relationships?.Relationship) as Array<Record<string, unknown>>)
+    .filter(
+      (rel) =>
+        String(rel['@_Type'] ?? '').endsWith(`/${type}`) &&
+        String(rel['@_TargetMode'] ?? '').toLowerCase() !== 'external',
+    )
+    .map((rel) => resolveTarget(partPath, String(rel['@_Target'] ?? '')))
+    .filter(Boolean)
+}
+
+/**
+ * The pivot tables of a sheet: the cells each fills, and the range its cache
+ * was built from (unknown when that is a name, a table, another workbook, or
+ * cannot be found). A pivot table whose place cannot be read fails the read.
+ */
+async function sheetPivots(
+  zip: JSZip,
+  sheetPath: string,
+  sheetIndex: number,
+  sheetNames: readonly string[],
+): Promise<XlsxDependent[]> {
+  const out: XlsxDependent[] = []
+  for (const pivotPath of await relatedParts(zip, sheetPath, 'pivotTable')) {
+    const xml = await zipText(zip, pivotPath)
+    const pivot = xml ? (parser.parse(xml) as Record<string, any>).pivotTableDefinition : undefined
+    const location = pivot?.location?.['@_ref']
+    const area = location ? areaOfReference(String(location), sheetIndex) : null
+    if (!area) throw new RedactionMarkError('the place of a pivot table cannot be read')
+    let refs: XlsxDependent['refs'] = 'unknown'
+    const [cachePath] = await relatedParts(zip, pivotPath, 'pivotCacheDefinition')
+    const cacheXml = cachePath ? await zipText(zip, cachePath) : undefined
+    const source = cacheXml
+      ? (parser.parse(cacheXml) as Record<string, any>).pivotCacheDefinition?.cacheSource
+      : undefined
+    const from = source?.worksheetSource as Record<string, unknown> | undefined
+    if (
+      String(source?.['@_type'] ?? '') === 'worksheet' &&
+      from &&
+      from['@_name'] === undefined &&
+      !Object.keys(from).some((key) => /^@_[^:]+:id$/.test(key)) &&
+      from['@_ref'] !== undefined &&
+      from['@_sheet'] !== undefined
+    ) {
+      const wanted = String(from['@_sheet']).toLowerCase()
+      const target = sheetNames.findIndex((name) => name.toLowerCase() === wanted)
+      const range = target >= 0 ? areaOfReference(String(from['@_ref']), target) : null
+      if (range) refs = [range]
+    }
+    out.push({ area, refs })
+  }
+  return out
+}
+
+/**
+ * The hiding of a workbook, or null when it has no hiding mark (the text then
+ * reads exactly as it did before marks existed). Every sheet is read for what
+ * its formulas and pivot tables read, up to the same character budget as the
+ * text, so a cell leaning on hidden cells is found wherever it leans from.
+ */
+async function hidingOf(
+  zip: JSZip,
+  workbook: Record<string, any>,
+  sheets: Array<Record<string, unknown>>,
+  relTargets: Map<string, string>,
+  maxChars: number,
+): Promise<Hiding | null> {
+  const sheetNames = sheets.map((sheet) => String(sheet['@_name'] ?? ''))
+  const names = (asArray(workbook.workbook?.definedNames?.definedName) as unknown[]).map((node) => {
+    const attrs = (typeof node === 'object' && node !== null ? node : {}) as Record<string, unknown>
+    const local = Number(attrs['@_localSheetId'])
+    return {
+      name: String(attrs['@_name'] ?? ''),
+      ref: textOf(node),
+      ...(attrs['@_localSheetId'] !== undefined && Number.isInteger(local)
+        ? { localSheetId: local }
+        : {}),
+    }
+  })
+  const marks = xlsxHidingMarksOf(names, sheetNames)
+  if (marks.length === 0) return null
+  const dependents: XlsxDependent[] = []
+  const widths: number[] = []
+  const lastRows: number[] = []
+  for (const [sheetIndex, sheet] of sheets.entries()) {
+    widths.push(0)
+    lastRows.push(Infinity)
+    const path = relTargets.get(relationshipId(sheet))
+    if (!path) continue
+    const raw = await zipTextPrefix(zip, path, sheetXmlByteLimit(maxChars))
+    if (!raw?.text) continue
+    const sheetXml =
+      maxChars === Infinity ? raw.text : clipSheetXml(raw.text, maxChars, raw.truncated)
+    const worksheet = parser.parse(sheetXml) as Record<string, any>
+    const rows = asArray(worksheet.worksheet?.sheetData?.row) as Array<Record<string, unknown>>
+    const sharedFormulas: SharedFormulas = new Map()
+    for (const row of rows) {
+      for (const cell of asArray(row.c as Cell | Cell[])) recordSharedFormula(cell, sharedFormulas)
+    }
+    const read = sheetDependents(rows, sheetIndex, sheetNames, sharedFormulas)
+    dependents.push(...read.dependents, ...(await sheetPivots(zip, path, sheetIndex, sheetNames)))
+    widths[sheetIndex] = read.width
+    // a sheet cut short by the budget: what lies past its last parsed row is unknown
+    if (raw.truncated || sheetXml !== raw.text) lastRows[sheetIndex] = read.lastRow
+  }
+  return { redactor: createXlsxRedactor(marks, dependents, lastRows), widths }
 }

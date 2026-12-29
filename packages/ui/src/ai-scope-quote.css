@@ -2,9 +2,9 @@
 .ai-msg-scope {
   display: flex;
   flex-direction: column;
-  gap: 3px;
+  gap: 4px;
   margin-bottom: 6px;
-  padding-left: 9px;
+  padding-left: 8px;
   border-left: 2px solid var(--color-brand-secondary);
   white-space: normal;
 }
@@ -12,7 +12,7 @@
 .ai-msg-scope-label {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
+  gap: 6px;
   font-size: var(--text-caption);
   font-weight: 500;
   color: var(--color-brand-secondary);

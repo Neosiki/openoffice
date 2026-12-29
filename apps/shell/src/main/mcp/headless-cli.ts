@@ -1,4 +1,4 @@
-import { mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { cliErrorMessage, type CliRunOutcome, type CliRunner } from './cli-runner'
@@ -17,7 +17,8 @@ async function withTempDir<T>(fn: (dir: string) => Promise<T>): Promise<T> {
   try {
     return await fn(dir)
   } finally {
-    await rm(dir, { recursive: true, force: true })
+    // a program that was just ended may hold it for a moment longer
+    await rm(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 250 })
   }
 }
 
@@ -48,6 +49,30 @@ export async function createFileViaCli(
     const inputPath = await stage(dir, opts.input.name, opts.input.content)
     const args = ['create', '--type', opts.type, '--from', inputPath]
     return runCreate(runner, args, opts.out, opts.overwrite)
+  })
+}
+
+/** With `signal` the caller sets the time limit; this is the longest a run may get */
+const LONGEST_RUN_MS = 600_000
+
+/** Markdown as the bytes of a Word document. An abort ends the command */
+export function markdownDocxViaCli(
+  runner: CliRunner,
+  markdown: string,
+  signal?: AbortSignal,
+): Promise<Uint8Array> {
+  const until: CliRunner = {
+    run: (args, options) =>
+      runner.run(args, signal ? { ...options, signal, timeoutMs: LONGEST_RUN_MS } : options),
+  }
+  return withTempDir(async (dir) => {
+    const out = join(dir, 'document.docx')
+    await createFileViaCli(until, {
+      type: 'docx',
+      input: { name: 'content.md', content: markdown },
+      out,
+    })
+    return new Uint8Array(await readFile(out))
   })
 }
 

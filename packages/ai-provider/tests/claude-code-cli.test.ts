@@ -447,6 +447,39 @@ describe('Claude Code bridge: what is started', () => {
     expect(record.child).toBeUndefined()
   })
 
+  it('hands a configured effort to --effort, and only a level the CLI takes', async () => {
+    expect(claudeCodeCliLaunchArgs('opus', undefined, 'high')).toEqual([
+      ...claudeCodeCliLaunchArgs('opus'),
+      '--effort',
+      'high',
+    ])
+    // after the model and before the schema
+    const schema = claudeCodeOutputSchema(tools)
+    expect(claudeCodeCliLaunchArgs('opus', schema, ' max ').slice(-4)).toEqual([
+      '--effort',
+      'max',
+      '--json-schema',
+      JSON.stringify(schema),
+    ])
+    // Codex's levels, flag-shaped text and anything else run the CLI's own default
+    for (const effort of ['', 'none', 'minimal', '--tools Bash', 'HIGH', 'ultra']) {
+      expect(claudeCodeCliLaunchArgs('opus', undefined, effort)).toEqual(
+        claudeCodeCliLaunchArgs('opus'),
+      )
+    }
+    const record = harness(answer(turnJson('Done.')))
+    await streamClaudeCodeCli(
+      { ...config, effort: 'low' },
+      'system',
+      [{ role: 'user', text: 'hi' }],
+      tools,
+      1024,
+      record.callbacks,
+      record.deps,
+    )
+    expect(record.args).toEqual(claudeCodeCliLaunchArgs('haiku', schema, 'low'))
+  })
+
   it('starts the CLI without the variables that would move it off the subscription', async () => {
     const record = harness(answer(turnJson('Done.')), {
       baseEnv: {
@@ -913,11 +946,25 @@ describe('Claude Code bridge: the structured turn', () => {
     expect(() => parseClaudeCodeTurn('{"text":1,"toolCalls":[]}', tools)).toThrow(/text/)
     expect(() => parseClaudeCodeTurn('{"text":"x","toolCalls":{}}', tools)).toThrow(/toolCalls/)
     expect(() => parseClaudeCodeTurn('{"text":"x","toolCalls":[{}]}', tools)).toThrow(/tool call/)
-    const many = Array.from({ length: MAX_STREAM_TOOL_CALLS + 1 }, () => ({
+  })
+
+  it('runs the first calls of a long list and tells the model the rest were not run', () => {
+    const many = Array.from({ length: MAX_STREAM_TOOL_CALLS + 14 }, (_, i) => ({
       name: 'replace_text',
-      inputJson: '{}',
+      inputJson: JSON.stringify({ a: i }),
     }))
-    expect(() => parseClaudeCodeTurn(turnJson('', many), tools)).toThrow(/Too many/)
+    const { toolCalls } = parseClaudeCodeTurn(turnJson('', many), tools)
+    expect(toolCalls).toHaveLength(MAX_STREAM_TOOL_CALLS + 1)
+    expect(toolCalls[MAX_STREAM_TOOL_CALLS - 1]).toMatchObject({
+      name: 'replace_text',
+      input: { a: MAX_STREAM_TOOL_CALLS - 1 },
+    })
+    expect(toolCalls.slice(0, -1).some((call) => call.inputError)).toBe(false)
+    expect(toolCalls.at(-1)).toMatchObject({ name: 'replace_text', input: {} })
+    expect(toolCalls.at(-1)?.inputError).toContain('this one and the 13 after it were not')
+    expect(new Set(toolCalls.map((call) => call.id)).size).toBe(toolCalls.length)
+    const full = parseClaudeCodeTurn(turnJson('', many.slice(0, MAX_STREAM_TOOL_CALLS)), tools)
+    expect(full.toolCalls.some((call) => call.inputError)).toBe(false)
   })
 
   it('finds the structure inside surrounding prose', () => {
@@ -1123,6 +1170,7 @@ describe('Claude Code bridge: only the allowed tool, or no run', () => {
           cells: { type: 'array', items: { type: 'object' } },
           note: { type: 'string' },
           options: { type: 'object' },
+          header: { type: 'boolean' },
         },
       },
     }
@@ -1146,10 +1194,17 @@ describe('Claude Code bridge: only the allowed tool, or no run', () => {
         options: { fit: true },
       },
     })
+    // seen live: a yes/no written as a string, which the loop refused three times over
+    expect(directCallInput(fill, { header: 'true', note: 'true' })).toEqual({
+      input: { header: true, note: 'true' },
+    })
+    expect(directCallInput(fill, { header: 'false' })).toEqual({ input: { header: false } })
     // a string that is not the declared shape stays as it is, for the loop to report
     expect(directCallInput(fill, { cells: 'three cells' })).toEqual({
       input: { cells: 'three cells' },
     })
+    expect(directCallInput(fill, { header: 'yes' })).toEqual({ input: { header: 'yes' } })
+    expect(directCallInput(fill, { header: '1' })).toEqual({ input: { header: '1' } })
     expect(directCallInput(fill, 'not an object')).toEqual({ input: {} })
   })
 
@@ -1881,6 +1936,44 @@ describe('Claude Code bridge: the model list', () => {
     const failure = (await list(record).catch((error: unknown) => error)) as Error
     expect(failure).toBeInstanceOf(Error)
     expect(failure.message).not.toMatch(/Acme|Seoul/)
+  })
+
+  it('reads the effort levels each model takes, only those --effort accepts', () => {
+    const models = claudeCodeModels({
+      models: [
+        {
+          value: 'default',
+          resolvedModel: 'claude-opus-5-5',
+          displayName: 'Default',
+          supportsEffort: true,
+          supportedEffortLevels: ['max', 'low', 'high', 'medium', 'xhigh'],
+        },
+        {
+          value: 'sonnet',
+          displayName: 'Sonnet',
+          supportsEffort: true,
+          supportedEffortLevels: ['low', 'medium', 'high', 'ultra', '--tools'],
+        },
+        { value: 'haiku', displayName: 'Haiku' },
+        // the CLI says the model takes none: a stray list is not believed
+        {
+          value: 'claude-haiku-4-5',
+          displayName: 'Haiku 4.5',
+          supportsEffort: false,
+          supportedEffortLevels: ['low'],
+        },
+        { value: 'fable', displayName: 'Fable', supportedEffortLevels: ['none', 'minimal'] },
+      ],
+    })
+    expect(models.map((model) => [model.id, model.efforts])).toEqual([
+      ['', ['low', 'medium', 'high', 'xhigh', 'max']],
+      ['sonnet', ['low', 'medium', 'high']],
+      ['haiku', undefined],
+      ['claude-haiku-4-5', undefined],
+      ['fable', undefined],
+    ])
+    // the status keeps them as they are
+    expect(subscriptionModelsOf(models)).toEqual(models)
   })
 
   it('is the model source of the status check for Claude', async () => {

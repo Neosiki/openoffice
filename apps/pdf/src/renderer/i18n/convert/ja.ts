@@ -39,6 +39,7 @@ export const ja = {
   cvOpenFolder: 'フォルダーを開く',
   cvClose: '閉じる',
   cvWarnPageAsImage: '文字を読み取れず画像として入れたページ: {pages}',
+  cvWarnPageLost: 'PDF ファイル内に存在しないため含まれていないページ: {pages}',
   cvWarnScannedHint: 'スキャンしたページは、先に AI でページを読み取ると文字にできます。',
   cvWarnAllPagesAsImages:
     'すべてのページを画像として入れました。先に AI でページを読み取ると文字にできます。',
@@ -63,6 +64,9 @@ export const ja = {
   cvErrFailed: '変換できませんでした。',
   cvPageImageAlt: '{page} ページ',
   imgExportWholePages: 'ページ全体',
+  imgExportCurrentPage: '表示中のページのみ',
+  imgExportCurrentPageTip: '表示しているページを 1 つの PNG ファイルとして書き出します',
+  imgExportCurrentPageJpgTip: '表示しているページを 1 つの JPG ファイルとして書き出します',
   imgExportEmbedded: 'ページ内の画像のみ',
   imgExportEmbeddedTip: 'ページに埋め込まれた画像を元の解像度の PNG ファイルとして保存します',
   imgExportFolderTitle: '画像を書き出すフォルダー',

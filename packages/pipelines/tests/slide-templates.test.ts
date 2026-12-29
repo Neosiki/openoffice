@@ -3,9 +3,10 @@
  * lookup, and the guarantee that this entry never loads Node-only code.
  */
 import { existsSync, readFileSync } from 'node:fs'
-import { dirname, resolve } from 'node:path'
+import { dirname, isAbsolute, relative, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it, vi } from 'vitest'
+import { DESIGN_DIVERSITY_SOURCES } from '../src/slides/templates/design-diversity-sources'
 import {
   findSlideTemplate,
   listSlideTemplates,
@@ -30,6 +31,7 @@ const ENTRY = resolve(here, '../src/slides/templates/index.ts')
 
 /** The fixed list: id, name and scheme in display order. */
 const ROSTER = [
+  ['research-talk', 'Research Talk', 'light'],
   ['coral', 'Coral', 'mixed'],
   ['blue-professional', 'Blue Professional', 'light'],
   ['monochrome', 'Monochrome', 'light'],
@@ -45,10 +47,29 @@ const ROSTER = [
 ] as const
 
 describe('listSlideTemplates', () => {
-  it('lists exactly the fixed templates in display order, each with its fixed name and scheme', () => {
+  it('preserves the original roster and adds all pinned Design Diversity styles in source order', () => {
     const list = listSlideTemplates()
-    expect(list.map((t) => [t.id, t.name, t.scheme])).toEqual(ROSTER.map((row) => [...row]))
+    expect(list).toHaveLength(63)
+    expect(list.slice(0, ROSTER.length).map((t) => [t.id, t.name, t.scheme])).toEqual(
+      ROSTER.map((row) => [...row]),
+    )
+    expect(list.slice(ROSTER.length).map(({ id, name, source }) => ({ id, name, source }))).toEqual(
+      DESIGN_DIVERSITY_SOURCES.map(({ id, name, source }) => ({ id, name, source })),
+    )
     expect(new Set(list.map((t) => t.id)).size).toBe(list.length)
+    expect(new Set(list.map((t) => t.name.toLowerCase())).size).toBe(list.length)
+    for (const template of list.slice(0, ROSTER.length)) {
+      expect(template.useCases?.length).toBeGreaterThan(0)
+      expect(Object.keys(template.sampleCover ?? {})).toEqual(['ko', 'en'])
+      expect(Object.keys(template.sampleBody ?? {})).toEqual(['ko', 'en'])
+      expect(Object.keys(template.sampleAnalysis?.samples ?? {})).toEqual(['ko', 'en'])
+    }
+    // The pack styles keep their pages out of the renderer bundle (decision 0199).
+    for (const template of list.slice(ROSTER.length)) {
+      expect(template.useCases?.length).toBeGreaterThan(0)
+      expect(template.sampleCover).toBeUndefined()
+      expect(['table', 'diagram']).toContain(template.analysisKind)
+    }
   })
 
   it('returns the same list every time', () => {
@@ -58,7 +79,7 @@ describe('listSlideTemplates', () => {
 
 describe('findSlideTemplate', () => {
   it('finds a template by id or by name, ignoring case and outer spaces', () => {
-    const coral = listSlideTemplates()[0]!
+    const coral = listSlideTemplates().find((t) => t.id === 'coral')!
     for (const key of ['coral', 'CORAL', 'Coral', '  coRAL  ']) {
       expect(findSlideTemplate(key)).toBe(coral)
     }
@@ -110,9 +131,9 @@ describe('coral', () => {
     expect(translucent[0]).toMatch(/^- Divider: .* rect at 15% opacity/)
     expect(translucent[0]).toMatch(/text is always a solid color/)
     expect(coral.styleSheet).toMatch(/- Wallpaper numeral: .* numeral in solid #D44A4A /)
-    for (const spec of Object.values(coral.sampleCover)) {
+    for (const spec of Object.values(coral.sampleCover ?? {})) {
       for (const el of spec.elements) {
-        if (el.type === 'image') continue
+        if (el.type === 'image' || el.type === 'table') continue
         for (const p of el.paragraphs ?? [])
           for (const r of p.runs) expect(r.color).toMatch(/^#[0-9A-F]{6}$/)
       }
@@ -138,25 +159,45 @@ function moduleFile(from: string, specifier: string): string {
   return hit
 }
 
-describe('the renderer-safe templates entry', () => {
-  it('reaches only files of its own folder and no package at all', () => {
-    const folder = dirname(ENTRY)
-    const seen = new Set<string>()
-    const packages: string[] = []
-    const queue = [ENTRY]
-    while (queue.length > 0) {
-      const file = queue.pop()!
-      if (seen.has(file)) continue
-      seen.add(file)
-      for (const specifier of valueImports(readFileSync(file, 'utf8'))) {
-        if (specifier.startsWith('.')) queue.push(moduleFile(file, specifier))
-        else packages.push(`${specifier} (from ${file})`)
-      }
+/** What a module loads at run time: every file it reaches, the packages, and the files outside the templates folder */
+function reachedFrom(entry: string) {
+  const seen = new Set<string>()
+  const packages: string[] = []
+  const queue = [entry]
+  while (queue.length > 0) {
+    const file = queue.pop()!
+    if (seen.has(file)) continue
+    seen.add(file)
+    for (const specifier of valueImports(readFileSync(file, 'utf8'))) {
+      if (specifier.startsWith('.')) queue.push(moduleFile(file, specifier))
+      else packages.push(`${specifier} (from ${file})`)
     }
+  }
+  const outside = [...seen].filter((file) => {
+    const path = relative(dirname(ENTRY), file)
+    return path === '..' || path.startsWith(`..${sep}`) || isAbsolute(path)
+  })
+  return { seen, packages, outside }
+}
+
+describe('the renderer-safe entries', () => {
+  it('the writer texts load nothing but the templates folder', () => {
+    const entry = resolve(here, '../src/slides/writer-prompt.ts')
+    const { packages, outside } = reachedFrom(entry)
     expect(packages).toEqual([])
-    expect([...seen].filter((file) => dirname(file) !== folder)).toEqual([])
+    expect(outside).toEqual([entry])
+  })
+
+  it('the templates reach only files of their own folder and no package at all', () => {
+    const folder = dirname(ENTRY)
+    const { seen, packages, outside } = reachedFrom(ENTRY)
+    expect(packages).toEqual([])
+    expect(outside).toEqual([])
     // the walk really followed the catalog down to a template file
     expect([...seen].some((file) => file.endsWith('coral.ts'))).toBe(true)
+    expect(seen.has(resolve(folder, 'design-diversity', 'styles.ts'))).toBe(true)
+    // and never into the pack pages, which only the main process loads
+    expect([...seen].some((file) => file.includes(`${sep}template-samples${sep}`))).toBe(false)
   })
 
   it('loads without pptx-engine or pptx-render, which the slides entry does pull in', async () => {

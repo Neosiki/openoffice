@@ -36,6 +36,7 @@ vi.mock('../src/main/shaped-metrics', () => ({
   shapedMeasure: () => null,
   shapedFamily: () => null,
   gtMeasure: () => null,
+  gtVersion: () => 0,
   complexScriptOf: () => null,
 }))
 
