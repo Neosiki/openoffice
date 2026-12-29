@@ -1964,7 +1964,8 @@ function splitFirstSentence(text) {
       continue
     }
     return {
-      first: cleaned.slice(0, i).trim(),
+      // a question or exclamation mark belongs to the title, a full stop does not
+      first: cleaned.slice(0, ch === '.' ? i : i + 1).trim(),
       rest: cleaned.slice(i + 1).trim(),
       quoted: false,
     }

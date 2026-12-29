@@ -864,6 +864,23 @@ describe('document reference list rule parser', () => {
   })
 })
 
+describe('reference titles that end in a question or exclamation mark', () => {
+  it('keeps the mark', () => {
+    const res = parseDocumentReferenceLines([
+      'Smith, J. (2020). Is it real? Journal of Tests, 12(3), 45-67.',
+      '홍길동(2020). 왜 읽는가? 창비.',
+      '김철수(2021). 읽어라!. 창비.',
+      '이영희(2022). 읽기의 힘. 창비.',
+    ])
+    expect(res.entries.map((e) => e.title)).toEqual([
+      'Is it real?',
+      '왜 읽는가?',
+      '읽어라!',
+      '읽기의 힘',
+    ])
+  })
+})
+
 describe('duplicate detection and import preview planning', () => {
   it('normalizes DOIs and titles consistently', () => {
     expect(normalizeDoi('https://doi.org/10.1234/ABC.2020')).toBe('10.1234/abc.2020')
