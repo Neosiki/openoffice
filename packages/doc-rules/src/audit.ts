@@ -690,12 +690,12 @@ function checkOfficialNotation(
   }
 
   if (on('official.attachment-list')) {
-    const { listed, headings } = readAttachments(body)
-    const bySection = new Map(body.map((p) => [p.index, p.section]))
+    // by the place in the body: `index` starts again in every section
+    const { listed, headings } = readAttachments(body.map(({ text }, index) => ({ index, text })))
     add(
       'official.attachment-list',
       attachmentProblems(listed, headings).map((problem) => ({
-        anchor: { section: bySection.get(problem.index), para: problem.index },
+        anchor: at(body[problem.index]!),
         label: problem.label,
       })),
     )

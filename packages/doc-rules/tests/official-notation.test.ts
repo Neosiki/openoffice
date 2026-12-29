@@ -307,6 +307,21 @@ describe('the official style rule set', () => {
     expect(byId.get('official.placeholder-left')?.count).toBe(1)
   })
 
+  it('leads to an attachment page in the section it is in', () => {
+    const paragraphs: ParagraphInfo[] = [
+      { section: 0, index: 0, text: '알려 드립니다.' },
+      { section: 0, index: 1, text: '붙임  1. 참가 신청서 1부.  끝.' },
+      { section: 1, index: 0, text: '[붙임 1] 참가 신청서' },
+      { section: 1, index: 1, text: '[붙임 2] 동의서' },
+      { section: 2, index: 0, text: '이름' },
+      { section: 2, index: 1, text: '주소' },
+    ]
+    const finding = audit({ ...profileOf([]), paragraphs }, OFFICIAL_STYLE_RULES).findings.find(
+      (f) => f.id === 'official.attachment-list',
+    )
+    expect(finding?.places.map((place) => place.anchor)).toEqual([{ section: 1, para: 1 }])
+  })
+
   it('finds nothing in a letter that follows the rules', () => {
     const result = audit(
       profileOf([
