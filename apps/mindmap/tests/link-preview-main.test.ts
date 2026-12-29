@@ -224,3 +224,14 @@ describe('reading a link', () => {
     expect(served).toBeLessThan(PAGE_READ_LIMIT)
   })
 })
+
+describe('the signs HTML has names for', () => {
+  it('are read in a title', () => {
+    const title = (text: string) =>
+      parsePagePreview(`<title>${text}</title>`, 'https://example.com/').title
+    expect(title('News &middot; Example &ndash; &ldquo;A&rdquo;')).toBe(
+      'News · Example \u2013 \u201cA\u201d',
+    )
+    expect(title('25&deg;C&hellip; &unknown;')).toBe('25°C… &unknown;')
+  })
+})
