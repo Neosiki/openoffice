@@ -106,6 +106,22 @@ describe('HTML owned asset lifecycle', () => {
     ])
   })
 
+  it('keeps an owned asset whose reference still carries a query string', async () => {
+    const directory = await temporaryDirectory('html-assets-query-')
+    const documentPath = join(directory, 'note.html')
+    const authored = await writeImageIntoOwnedAssets(
+      documentPath,
+      'cached.png',
+      Buffer.from('image bytes'),
+    )
+    const assetPath = join(directory, authored)
+
+    const kept = await reconcileOwnedAssets(documentPath, [`${authored}?v=1`])
+    expect(kept.errors).toEqual([])
+    expect(kept.deleted).toEqual([])
+    expect(existsSync(assetPath)).toBe(true)
+  })
+
   it('keeps a deleted insertion undoable until save, then collects it', async () => {
     const directory = await temporaryDirectory('html-assets-gc-')
     const documentPath = join(directory, 'note.html')

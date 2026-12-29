@@ -341,20 +341,21 @@ export async function writeImageIntoOwnedAssets(
 
 function decodeLocalSource(source: string): string | null {
   const trimmed = source.trim()
+  // a query or fragment is not part of the file name the browser would load
+  const cut = trimmed.search(/[?#]/)
+  const path = cut < 0 ? trimmed : trimmed.slice(0, cut)
   if (
-    !trimmed ||
-    trimmed.includes('\0') ||
-    trimmed.includes('?') ||
-    trimmed.includes('#') ||
-    trimmed.startsWith('/') ||
-    trimmed.startsWith('\\') ||
-    /^[a-zA-Z]:[\\/]/.test(trimmed) ||
-    /^[a-z][a-z0-9+.-]*:/i.test(trimmed)
+    !path ||
+    path.includes('\0') ||
+    path.startsWith('/') ||
+    path.startsWith('\\') ||
+    /^[a-zA-Z]:[\\/]/.test(path) ||
+    /^[a-z][a-z0-9+.-]*:/i.test(path)
   ) {
     return null
   }
   try {
-    return decodeURIComponent(trimmed)
+    return decodeURIComponent(path)
   } catch {
     return null
   }

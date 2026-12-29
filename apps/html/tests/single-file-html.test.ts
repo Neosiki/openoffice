@@ -48,6 +48,17 @@ describe('inlineImagesForSingleFile', () => {
     expect(r.html).not.toContain('assets/logo.png')
   })
 
+  it('inlines a local image whose src still carries a query or fragment', async () => {
+    const r = await inlineImagesForSingleFile(
+      '<img src="assets/logo.png?v=1"><img src="assets/logo.png#thumb">',
+      docPath,
+    )
+    expect(r.inlined).toBe(2)
+    expect(r.skipped).toEqual([])
+    expect(r.html).toContain(`src="${PNG_DATA_URL}"`)
+    expect(r.html).not.toContain('assets/logo.png')
+  })
+
   it('types an extensionless asset from its binary signature', async () => {
     const r = await inlineImagesForSingleFile('<img src="assets/photo">', docPath)
     expect(r.inlined).toBe(1)
