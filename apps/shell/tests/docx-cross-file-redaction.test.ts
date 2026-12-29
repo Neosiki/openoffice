@@ -52,7 +52,7 @@ it('discards DOCX bodies stored before DOCX redaction was applied', async () => 
     const rebuilt = new DatabaseSync(dbPath, { readOnly: true })
     try {
       expect(rebuilt.prepare("SELECT value FROM meta WHERE key = 'extract'").get()).toMatchObject({
-        value: '3',
+        value: '4',
       })
     } finally {
       rebuilt.close()

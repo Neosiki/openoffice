@@ -23,8 +23,9 @@ const TOKENIZER_VERSION = 2
  * marker. An index with no stamp predates that and may hold the withheld words,
  * which search excerpts would quote. 2: pptx comments join the extracted body.
  * 3: Word marks, workbook hiding names and Hangul hiding memos are honoured too.
+ * 4: a UTF-16 page is decoded before its marks are read.
  */
-const EXTRACT_VERSION = 3
+const EXTRACT_VERSION = 4
 
 /**
  * `cloud`: indexed by name only because the file is not on this PC and lies in

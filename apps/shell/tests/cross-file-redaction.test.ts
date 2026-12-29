@@ -111,6 +111,32 @@ describe('the search index never holds withheld text', () => {
     }
   })
 
+  it('reads a UTF-16 page the way a read of it as material does', async () => {
+    // Notepad's "Unicode": a byte order mark, then two bytes for each character
+    const utf16 = (text: string, littleEndian: boolean) => {
+      const out = new Uint8Array(2 + text.length * 2)
+      out.set(littleEndian ? [0xff, 0xfe] : [0xfe, 0xff])
+      for (let i = 0; i < text.length; i++) {
+        out[2 + 2 * i + (littleEndian ? 0 : 1)] = text.charCodeAt(i) & 0xff
+        out[2 + 2 * i + (littleEndian ? 1 : 0)] = text.charCodeAt(i) >> 8
+      }
+      return out
+    }
+    for (const littleEndian of [true, false]) {
+      const extracted = await extractText(
+        write(`le-${littleEndian}.html`, utf16(HTML, littleEndian)),
+      )
+      expect(extracted.kind).toBe('text')
+      const text = extracted.kind === 'text' ? extracted.text : ''
+      expect(text.replace(/\0/g, '')).not.toContain(SECRET)
+      expect(text).toContain(MARKER)
+      expect(text).toContain('to confirm the order')
+    }
+    // a UTF-32 page cannot be read: no body rather than one with the marks unread
+    const utf32 = new Uint8Array([0xff, 0xfe, 0, 0, 0x3c, 0, 0, 0, 0x70, 0, 0, 0])
+    expect((await extractText(write('utf32.html', utf32))).kind).toBe('error')
+  })
+
   it('records a file whose mark cannot be processed as an error, with no body', async () => {
     const broken = [
       write('broken.md', MD_BROKEN),
