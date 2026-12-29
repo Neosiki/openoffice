@@ -107,8 +107,12 @@ export function diagramBaseName(path: string | null | undefined): string {
 
 /** A file name base made safe for every file system. */
 export function safeFileNameBase(name: string | undefined): string {
-  return (name ?? '')
-    .replace(/[/\\:*?"<>|]/g, '_')
-    .slice(0, 80)
-    .trim()
+  return (
+    (name ?? '')
+      .replace(/[/\\:*?"<>|]/g, '_')
+      .slice(0, 80)
+      // the cut can fall between the two halves of one character
+      .replace(/[\uD800-\uDBFF]$/, '')
+      .trim()
+  )
 }

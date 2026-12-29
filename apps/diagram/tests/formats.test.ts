@@ -122,3 +122,10 @@ describe('picture export file names (spec 5, 9.3)', () => {
     ])
   })
 })
+
+describe('a file name cut at a character of two halves', () => {
+  it('leaves the character out', () => {
+    expect(safeFileNameBase(`${'가'.repeat(79)}😀`)).toBe('가'.repeat(79))
+    expect(safeFileNameBase(`${'가'.repeat(78)}😀`)).toBe(`${'가'.repeat(78)}😀`)
+  })
+})
