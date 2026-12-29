@@ -48,11 +48,16 @@ export function presetSize(key: SlideSizePreset, portrait: boolean): { cx: numbe
   return portrait ? { cx: p.cy, cy: p.cx } : { ...p }
 }
 
-/** a typed length in `unit` as EMU, or null when it is not a number or outside the slide limits */
+const TYPED_LENGTH = /^\s*([\d.,]+)\s*(mm|cm|in|inch|inches|")?\s*$/i
+
+/** a typed length in `unit`, or in the unit it is typed with, as EMU, or null when it is not a number or outside the slide limits */
 export function lengthToEmu(value: string, unit: SizeUnit): number | null {
-  const n = Number(value.trim().replace(',', '.'))
-  if (!value.trim() || !Number.isFinite(n)) return null
-  const emu = Math.round(n * EMU_PER_UNIT[unit])
+  const typed = TYPED_LENGTH.exec(value)
+  const n = Number(typed?.[1]!.replace(',', '.'))
+  if (!typed || !Number.isFinite(n)) return null
+  const suffix = typed[2]?.toLowerCase()
+  const own = suffix === 'mm' || suffix === 'cm' ? suffix : suffix ? 'in' : unit
+  const emu = Math.round(n * EMU_PER_UNIT[own])
   return emu >= MIN_SLIDE_EMU && emu <= MAX_SLIDE_EMU ? emu : null
 }
 

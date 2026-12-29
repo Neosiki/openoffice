@@ -57,6 +57,20 @@ describe('lengthToEmu / emuToLength', () => {
   })
 })
 
+describe('a slide size typed with its unit', () => {
+  it('is read in that unit', () => {
+    for (const text of ['25.4cm', '25.4 cm', '254 mm', '10in', '10 inches', '10"']) {
+      expect(lengthToEmu(text, 'mm')).toBe(9144000)
+      expect(lengthToEmu(text, 'in')).toBe(9144000)
+    }
+  })
+
+  it('still refuses other text', () => {
+    for (const text of ['10pt', 'cm', '1.2.3', ',', '10 cm x'])
+      expect(lengthToEmu(text, 'cm')).toBeNull()
+  })
+})
+
 describe('defaultNewSlideSize', () => {
   beforeEach(() => localStorage.clear())
 
