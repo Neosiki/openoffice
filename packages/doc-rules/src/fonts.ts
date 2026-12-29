@@ -84,9 +84,28 @@ function fold(name: string): string {
   return name.trim().toLowerCase().replace(/\s+/g, '')
 }
 
+/**
+ * The names the same fonts have in English. A document keeps whichever the program that made
+ * it uses: Word writes "Malgun Gothic" where the word processor writes "맑은 고딕".
+ */
+const ENGLISH_NAMES: readonly string[] = [
+  // RECOMMENDED_FONTS
+  'HCR Batang',
+  'HCR Dotum',
+  'Malgun Gothic',
+  // COMPATIBLE_FONTS
+  'Batang',
+  'BatangChe',
+  'Dotum',
+  'DotumChe',
+  'Gulim',
+  'GulimChe',
+]
+
 const HANGUL_ONLY_SET = new Set(HANGUL_ONLY_FONTS.map(fold))
 const RECOMMENDED_SET = new Set(RECOMMENDED_FONTS.map(fold))
 const COMPATIBLE_SET = new Set(COMPATIBLE_FONTS.map(fold))
+const ENGLISH_SET = new Set(ENGLISH_NAMES.map(fold))
 const GENERIC_SET = new Set(GENERIC_FONTS.map(fold))
 
 export function isHangulOnlyFont(name: string): boolean {
@@ -100,6 +119,6 @@ export function isHangulOnlyFont(name: string): boolean {
 export function isOutsideRecommendedFont(name: string): boolean {
   const key = fold(name)
   if (key === '') return false
-  if (RECOMMENDED_SET.has(key) || COMPATIBLE_SET.has(key)) return false
+  if (RECOMMENDED_SET.has(key) || COMPATIBLE_SET.has(key) || ENGLISH_SET.has(key)) return false
   return !GENERIC_SET.has(key)
 }

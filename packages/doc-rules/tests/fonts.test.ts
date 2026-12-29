@@ -33,6 +33,12 @@ describe('fonts', () => {
     expect(isOutsideRecommendedFont('sans-serif')).toBe(false)
   })
 
+  it('knows the same fonts by their English names', () => {
+    for (const name of ['Malgun Gothic', 'HCR Batang', 'HCR Dotum', 'Batang', 'DotumChe', 'gulim'])
+      expect(isOutsideRecommendedFont(name), name).toBe(false)
+    expect(isOutsideRecommendedFont('Malgun Gothic Semilight X')).toBe(true)
+  })
+
   it('does call an unusual font outside the list', () => {
     expect(isOutsideRecommendedFont('Arial')).toBe(true)
     expect(isOutsideRecommendedFont('신명조')).toBe(true)
