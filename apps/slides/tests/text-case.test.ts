@@ -24,6 +24,17 @@ describe('changeCase', () => {
     expect(changeCase('한글 텍스트', 'upper')).toBe('한글 텍스트')
   })
 
+  it('keeps an apostrophe inside its word', () => {
+    expect(changeCase("it's the DON'T list", 'title')).toBe("It's The Don't List")
+    expect(changeCase("say 'hello' now", 'title')).toBe("Say 'Hello' Now")
+  })
+
+  it('does not end a sentence at the point of a number', () => {
+    expect(changeCase('ADD 3.5 KG. then v2.0 WORKS', 'sentence')).toBe(
+      'Add 3.5 kg. Then v2.0 works',
+    )
+  })
+
   it('starts words after hyphens and brackets in title case', () => {
     expect(changeCase('well-known (fact)', 'title')).toBe('Well-Known (Fact)')
   })

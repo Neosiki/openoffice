@@ -37,8 +37,10 @@ export function changeCase(text: string, mode: CaseMode): string {
     case 'title': {
       let atWord = true
       return chars
-        .map((c) => {
+        .map((c, i) => {
           const out = atWord && isLetter(c) ? up(c) : down(c)
+          // "it's" is one word
+          if (c === "'" && i > 0 && isLetter(chars[i - 1]!)) return out
           if (isLetter(c) || /\d/.test(c)) atWord = false
           else if (WORD_BREAK.test(c)) atWord = true
           return out
@@ -63,6 +65,8 @@ export function changeCase(text: string, mode: CaseMode): string {
             return out
           }
           if (SENTENCE_END.test(c)) sawEnd = true
+          // the point of "3.5" ends nothing
+          else if (/\d/.test(c)) sawEnd = false
           else if (/\s/.test(c) && sawEnd) atStart = true
           return c
         })
