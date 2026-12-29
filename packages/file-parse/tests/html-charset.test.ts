@@ -166,3 +166,23 @@ describe('parseFileToText HTML charset', () => {
     }
   })
 })
+
+describe('a page that declares no usable charset', () => {
+  // "한글 본문 한글" in CP949
+  const korean = Buffer.from([
+    0xc7, 0xd1, 0xb1, 0xdb, 0x20, 0xba, 0xbb, 0xb9, 0xae, 0x20, 0xc7, 0xd1, 0xb1, 0xdb,
+  ])
+
+  it('is read as Korean when its text is', () => {
+    for (const head of ['', '<meta charset="no-such-charset">']) {
+      const page = Buffer.concat([Buffer.from(`${head}<p>`), korean, Buffer.from('</p>')])
+      expect(decodeHtmlBytes(page)).toBe(`${head}<p>한글 본문 한글</p>`)
+    }
+  })
+
+  it('is read as windows-1252 otherwise', () => {
+    expect(decodeHtmlBytes(Buffer.from('<p>caf\xe9 ni\xf1o</p>', 'latin1'))).toBe(
+      '<p>café niño</p>',
+    )
+  })
+})

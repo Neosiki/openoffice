@@ -1,3 +1,4 @@
+import { looksKorean } from '@genoffice/xlsx-gateway/gateway/csv-import'
 import { RedactionMarkError } from './redaction-error'
 
 /**
@@ -104,6 +105,15 @@ function startsWith(bytes: Uint8Array, ...head: number[]): boolean {
   return head.every((byte, index) => bytes[index] === byte)
 }
 
+function koreanText(bytes: Uint8Array): string | null {
+  try {
+    const text = new TextDecoder('euc-kr', { fatal: true }).decode(bytes)
+    return looksKorean(text) ? text : null
+  } catch {
+    return null
+  }
+}
+
 function textOf(bytes: Uint8Array): string | null {
   if (startsWith(bytes, 0x00, 0x00, 0xfe, 0xff) || startsWith(bytes, 0xff, 0xfe, 0x00, 0x00)) {
     return null
@@ -113,13 +123,15 @@ function textOf(bytes: Uint8Array): string | null {
   try {
     return new TextDecoder('utf-8', { fatal: true }).decode(bytes)
   } catch {
-    return (decoderFor(declaredCharset(bytes)) ?? new TextDecoder('windows-1252')).decode(bytes)
+    const declared = decoderFor(declaredCharset(bytes))
+    if (declared) return declared.decode(bytes)
+    return koreanText(bytes) ?? new TextDecoder('windows-1252').decode(bytes)
   }
 }
 
 /**
  * HTML bytes as text: a byte order mark first, then valid UTF-8, then the charset
- * the page declares, then windows-1252. Valid UTF-8 comes before the declaration
+ * the page declares, then Korean when the text clearly is, then windows-1252. Valid UTF-8 comes before the declaration
  * because the HTML editor always saves UTF-8, also a page whose declaration from
  * before still names another charset; reading that by its declaration would break
  * the text and could hide a redaction mark. null only for UTF-32, which is not
