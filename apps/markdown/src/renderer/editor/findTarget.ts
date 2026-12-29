@@ -29,6 +29,7 @@ export function findMatches(editor: Editor, query: string, opts: FindOptions): S
 
 export function tiptapFindTarget(editor: Editor): FindTarget {
   let ranges: SearchRange[] = []
+  let searchedDoc = editor.state.doc
   const highlight = (activeIndex: number) => {
     editor.view.dispatch(
       editor.state.tr.setMeta(searchPluginKey, { ranges, activeIndex }).setMeta('uiOnly', true),
@@ -39,11 +40,13 @@ export function tiptapFindTarget(editor: Editor): FindTarget {
       return editor.isEditable
     },
     search(query, opts, activeIndex) {
+      searchedDoc = editor.state.doc
       ranges = findMatches(editor, query, opts)
       highlight(ranges.length === 0 ? 0 : Math.min(activeIndex, ranges.length - 1))
       return ranges.length
     },
     activate(index) {
+      if (searchedDoc !== editor.state.doc) return
       const range = ranges[index]
       if (!range) return
       highlight(index)
@@ -52,6 +55,7 @@ export function tiptapFindTarget(editor: Editor): FindTarget {
       el?.scrollIntoView({ block: 'center' })
     },
     replaceOne(index, replacement) {
+      if (!editor.isEditable || searchedDoc !== editor.state.doc) return
       const m = ranges[index]
       if (!m) return
       editor.commands.command(({ tr }) => {
@@ -60,6 +64,7 @@ export function tiptapFindTarget(editor: Editor): FindTarget {
       })
     },
     replaceAll(replacement) {
+      if (!editor.isEditable || searchedDoc !== editor.state.doc) return
       if (ranges.length === 0) return
       const all = [...ranges].reverse()
       editor.commands.command(({ tr }) => {
@@ -68,6 +73,7 @@ export function tiptapFindTarget(editor: Editor): FindTarget {
       })
     },
     clear() {
+      searchedDoc = editor.state.doc
       ranges = []
       highlight(0)
     },
