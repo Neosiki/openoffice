@@ -37,6 +37,28 @@ export function dirOf(path: string): string {
 /** renderer-local: double-click on a picture asks App to open the viewer */
 export const VIEW_IMAGE_EVENT = 'markdown-view-image'
 
+/** Split a local image reference into its file path and any `?query` / `#fragment`. */
+function splitLocalImageRef(src: string): { path: string; suffix: string } {
+  const cut = src.search(/[?#]/)
+  if (cut < 0) return { path: src, suffix: '' }
+  return { path: src.slice(0, cut), suffix: src.slice(cut) }
+}
+
+/** Decode each path segment; a lone `%` (a file named `100%.png`) stays as written. */
+function decodeLocalPath(path: string): string {
+  return path
+    .replace(/\\/g, '/')
+    .split('/')
+    .map((segment) => {
+      try {
+        return decodeURIComponent(segment)
+      } catch {
+        return segment
+      }
+    })
+    .join('/')
+}
+
 export function resolveImageSrc(src: string, baseDir: string | null = imageBaseDir): string {
   if (!src) return src
   // ':' is legal in URL path segments (RFC 3986) — restore it after encoding so
@@ -44,11 +66,14 @@ export function resolveImageSrc(src: string, baseDir: string | null = imageBaseD
   const encodeSegment = (seg: string) => encodeURIComponent(seg).replace(/%3A/gi, ':')
   const toAssetUrl = (path: string) =>
     `md-asset://${path.startsWith('/') ? '' : '/'}${path.replace(/\\/g, '/').split('/').map(encodeSegment).join('/')}`
+  const { path, suffix } = splitLocalImageRef(src)
+  const decoded = decodeLocalPath(path)
   // a Windows drive path would also match the URL-scheme regex — check it first
-  if (src.startsWith('/') || /^[a-zA-Z]:[\\/]/.test(src)) return toAssetUrl(src)
+  if (decoded.startsWith('/') || /^[a-zA-Z]:[\\/]/.test(decoded))
+    return toAssetUrl(decoded) + suffix
   if (/^[a-z][a-z0-9+.-]*:/i.test(src)) return src
   if (!baseDir) return src
-  return toAssetUrl(`${baseDir.replace(/\\/g, '/').replace(/\/$/, '')}/${src}`)
+  return toAssetUrl(`${baseDir.replace(/\\/g, '/').replace(/\/$/, '')}/${decoded}`) + suffix
 }
 
 // A lone `%` (a file named `100%.png`) makes decodeURIComponent throw; such a
@@ -71,14 +96,15 @@ export function unresolveImageSrc(src: string, baseDir: string | null = imageBas
   // Reuse the guarded decoder: a lone `%` (e.g. in a file named `100%.png`)
   // throws a URIError from decodeURIComponent, and parseHTML calls this for
   // every md-asset img, so the throw would break paste/document load.
-  let path = decodePath(src.slice('md-asset://'.length))
+  const { path: encodedPath, suffix } = splitLocalImageRef(src.slice('md-asset://'.length))
+  let path = decodePath(encodedPath)
   // Windows drive paths were prefixed with '/' to form a valid URL path
   if (/^\/[a-zA-Z]:\//.test(path)) path = path.slice(1)
   if (baseDir) {
     const base = `${baseDir.replace(/\\/g, '/').replace(/\/$/, '')}/`
-    if (path.startsWith(base)) return path.slice(base.length)
+    if (path.startsWith(base)) return path.slice(base.length) + suffix
   }
-  return path
+  return path + suffix
 }
 
 const EXT_BY_MIME: Record<string, string> = {
