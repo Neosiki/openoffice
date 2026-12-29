@@ -151,6 +151,21 @@ describe('insertField', () => {
     expect(dup.error).toContain('already exists')
   })
 
+  it('takes a bookmark name in any script', () => {
+    const editor = createEditor([para('마무리 문단'), para('참고: ')])
+    const outcome = executeOps(editor, [
+      { op: 'insertBookmark', target: at(0), name: '결론_1' },
+      { op: 'insertField', target: at(1), type: 'REF', args: '결론_1 \\h' },
+    ])
+    expect(outcome.ok, outcome.error).toBe(true)
+    expect(editor.state.doc.child(0).attrs.bookmarks).toEqual(['결론_1'])
+    expect(fieldsOf(editor)).toEqual([{ text: '마무리 문단', ref: '결론_1' }])
+    for (const name of ['1결론', '결 론', '결론-1', '가'.repeat(41)]) {
+      const refused = executeOps(editor, [{ op: 'insertBookmark', target: at(1), name }])
+      expect(refused.ok, name).toBe(false)
+    }
+  })
+
   it('refuses fields it cannot compute without a result, and blocked keywords', () => {
     const editor = createEditor([para('By ')])
     const noResult = executeOps(editor, [{ op: 'insertField', target: at(0), type: 'AUTHOR' }])

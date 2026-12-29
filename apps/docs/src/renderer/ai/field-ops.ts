@@ -55,7 +55,7 @@ const NO_INHERIT = new Set([
   'revisionOriginal',
   'rprChange',
 ])
-const BOOKMARK_NAME = /^[A-Za-z_][A-Za-z0-9_]{0,39}$/
+const BOOKMARK_NAME = /^[\p{L}_][\p{L}\p{M}\p{N}_]{0,39}$/u
 const SCOPES = ['all', 'SEQ', 'REF', 'DATE'] as const
 
 const MONTHS = [
