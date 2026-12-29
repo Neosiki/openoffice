@@ -137,6 +137,11 @@ export function selectionFormatEquals(
   )
 }
 
+/// A section that starts with a gap the width of a character and fills the cell
+/// up to its digits: `_-* #,##0` in Korean and most European Excels, `_ * #,##0`
+/// in the Chinese one, `_(* #,##0` in the English one.
+const ALIGNED_SECTION = /^_[-( ](?:"[^"]*"|\[\$[^\]]*\]|[^;*"])*\*.[#0]/
+
 /// Category label for the Number group indicator.
 export function numberFormatLabel(pattern: string): string {
   if (!pattern || pattern === 'General') return 'General'
@@ -144,7 +149,7 @@ export function numberFormatLabel(pattern: string): string {
   // detection must not read date/digit letters inside them.
   const bare = pattern.replace(/\[[^\]]*\]/g, '').replace(/"[^"]*"/g, '')
   if (bare.includes('%')) return 'Percentage'
-  if (isAccountingPattern(pattern)) return 'Accounting'
+  if (isAccountingPattern(pattern) || ALIGNED_SECTION.test(pattern)) return 'Accounting'
   // Accounting is currency plus the aligning fill/padding tokens (_( and *).
   const quoted = pattern.match(/"[^"]*"/g)?.join('') ?? ''
   // Currency symbols appear bare ($#,##0), quoted ("$"#,##0), or as a

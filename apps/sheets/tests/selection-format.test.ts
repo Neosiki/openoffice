@@ -156,3 +156,20 @@ describe('numberFormatLabel', () => {
     expect(numberFormatLabel(pattern)).toBe(label)
   })
 })
+
+describe('accounting styles of Excels in other languages', () => {
+  it.each([
+    '_-* #,##0_-;\\-* #,##0_-;_-* "-"_-;_-@_-',
+    '_-* #,##0.00_-;\\-* #,##0.00_-;_-* "-"??_-;_-@_-',
+    '_-"₩"* #,##0_-;\\-"₩"* #,##0_-;_-"₩"* "-"_-;_-@_-',
+    '_-[$₩-412]* #,##0_-;\\-[$₩-412]* #,##0_-;_-[$₩-412]* "-"_-;_-@_-',
+    '_ * #,##0_ ;_ * \\-#,##0_ ;_ * "-"_ ;_ @_ ',
+  ])('%s → Accounting', (pattern) => {
+    expect(numberFormatLabel(pattern)).toBe('Accounting')
+  })
+
+  it('leaves a plain number with a trailing gap a number', () => {
+    expect(numberFormatLabel('#,##0_-')).toBe('Number')
+    expect(numberFormatLabel('_-@_-')).toBe('Text')
+  })
+})
