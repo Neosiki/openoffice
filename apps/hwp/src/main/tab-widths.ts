@@ -366,8 +366,12 @@ interface XmlTab {
 }
 
 const TAG = /<(\/?)([A-Za-z_][\w.-]*:)?([A-Za-z_][\w.-]*)((?:[^>"']|"[^"]*"|'[^']*')*?)(\/?)>/g
-const attrOf = (attrs: string, name: string): string | undefined =>
-  new RegExp(`\\s${name}="([^"]*)"`).exec(attrs)?.[1]
+const attrOf = (attrs: string, name: string): string | undefined => {
+  const match = new RegExp(`\\s${name}\\s*=\\s*(?:"([^"]*)"|'([^']*)')`).exec(attrs)
+  return match?.[1] ?? match?.[2]
+}
+
+const ATTR_VALUE = (name: string) => new RegExp(`\\s${name}\\s*=\\s*(?:"[^"]*"|'[^']*')`)
 
 /**
  * The tabs without values of one section part: `width="0"` (the engine's way of writing a
@@ -505,9 +509,9 @@ function writeHwpxTabs(file: Uint8Array, measured: Map<string, TabMeasure>): Uin
       if (!value) continue
       const element = section.xml
         .slice(tab.start, tab.end)
-        .replace(/\swidth="[^"]*"/, ` width="${value.width}"`)
-        .replace(/\sleader="[^"]*"/, ` leader="${value.fill}"`)
-        .replace(/\stype="[^"]*"/, ` type="${value.type + 1}"`)
+        .replace(ATTR_VALUE('width'), ` width="${value.width}"`)
+        .replace(ATTR_VALUE('leader'), ` leader="${value.fill}"`)
+        .replace(ATTR_VALUE('type'), ` type="${value.type + 1}"`)
       xml += section.xml.slice(at, tab.start) + element
       at = tab.end
       any = true
