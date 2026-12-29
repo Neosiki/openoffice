@@ -23,13 +23,13 @@ export async function fetchImageBytes(url: unknown): Promise<FetchedImageBytes |
     const resp = await fetchRemoteImage(url)
     if (!resp?.ok) return null
     const ct = resp.headers.get('content-type') ?? ''
+    // Match the media type token only: a substring check would treat
+    // `multipart/form-data; boundary=----png` as a PNG.
+    const media = (ct.split(';', 1)[0] ?? '').trim().toLowerCase()
     // remoteImageHeaders advertises only png/jpeg/gif, so anything else is a
     // mislabelled JPEG — the same rule the document editors' insert paths use
-    const mime: FetchedImageMime = ct.includes('png')
-      ? 'image/png'
-      : ct.includes('gif')
-        ? 'image/gif'
-        : 'image/jpeg'
+    const mime: FetchedImageMime =
+      media === 'image/png' ? 'image/png' : media === 'image/gif' ? 'image/gif' : 'image/jpeg'
     const bytes = await readBodyCapped(resp, MAX_REMOTE_IMAGE_BYTES)
     return { base64: Buffer.from(bytes).toString('base64'), mime }
   } catch {

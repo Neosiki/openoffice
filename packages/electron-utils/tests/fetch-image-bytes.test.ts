@@ -44,6 +44,10 @@ describe('fetchImageBytes', () => {
       ['image/gif', 'image/gif'],
       ['image/jpeg', 'image/jpeg'],
       ['image/webp', 'image/jpeg'],
+      ['image/png; charset=binary', 'image/png'],
+      ['IMAGE/GIF', 'image/gif'],
+      ['multipart/form-data; boundary=----png', 'image/jpeg'],
+      ['application/json; charset=png', 'image/jpeg'],
     ] as const) {
       fetchRemoteImage.mockResolvedValue(response(contentType))
       expect(await fetchImageBytes('https://example.com/a')).toEqual({
