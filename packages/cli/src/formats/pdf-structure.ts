@@ -216,8 +216,11 @@ export async function withStoredReadings(
   return { tree: merged, aiPages }
 }
 
-/** Every chosen page is a picture (scanned or unreadable text): the conversion holds no text. */
+/**
+ * Every chosen page is a picture (scanned or unreadable text): the conversion holds no text.
+ * A printed contents page says nothing about the others, as in the converter's own check.
+ */
 export function onlyPageImages(tree: DocumentTree): boolean {
-  const there = tree.pages.filter((p) => p.status !== 'lost')
+  const there = tree.pages.filter((p) => p.status !== 'lost' && p.status !== 'toc')
   return there.length > 0 && there.every((p) => p.status === 'scanned' || p.status === 'degraded')
 }
