@@ -9,12 +9,18 @@ const NAMED_ENTITIES: Record<string, string> = {
   nbsp: ' ',
 }
 
+/** The character of a numeric reference; U+FFFD for a number that names none, as a browser reads it. */
+function charOfRef(code: number): string {
+  const names = code > 0 && code <= 0x10ffff && (code < 0xd800 || code > 0xdfff)
+  return names ? String.fromCodePoint(code) : '\ufffd'
+}
+
 function decodeHtmlEntities(text: string): string {
   return text.replace(/&(#x[0-9a-fA-F]+|#[0-9]+|[a-zA-Z]+);/g, (match, ref: string) => {
     if (ref.startsWith('#x') || ref.startsWith('#X')) {
-      return String.fromCodePoint(parseInt(ref.slice(2), 16))
+      return charOfRef(parseInt(ref.slice(2), 16))
     }
-    if (ref.startsWith('#')) return String.fromCodePoint(parseInt(ref.slice(1), 10))
+    if (ref.startsWith('#')) return charOfRef(parseInt(ref.slice(1), 10))
     return NAMED_ENTITIES[ref] ?? match
   })
 }
