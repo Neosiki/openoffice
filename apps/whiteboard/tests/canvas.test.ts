@@ -135,6 +135,11 @@ describe('WhiteboardSession & canvas rendering', () => {
     expect(parsePdfPageRange('1-100', 80, 50)).toHaveLength(50)
   })
 
+  it('reads the dashes and separators people type for PDF pages', () => {
+    for (const text of ['1~3, 5', '1～3、5', '1 〜 3；5', '1–3;5'])
+      expect(parsePdfPageRange(text, 10), text).toEqual([1, 2, 3, 5])
+  })
+
   it('computes straight, curved, and rounded-elbow connector geometry with distinct arrowheads', () => {
     const start = { x: 100, y: 120 }
     const end = { x: 420, y: 260 }

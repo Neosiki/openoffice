@@ -81,10 +81,10 @@ export function parsePdfPageRange(
     return Array.from({ length: Math.min(maxPages, cap) }, (_, i) => i + 1)
   }
   const set = new Set<number>()
-  for (const part of cleaned.split(',')) {
+  for (const part of cleaned.split(/[,，、;；]/)) {
     const seg = part.trim()
     if (!seg) continue
-    const range = /^(\d+)\s*-\s*(\d+)$/.exec(seg)
+    const range = /^(\d+)\s*[-‐–—~～〜]\s*(\d+)$/.exec(seg)
     if (range) {
       const a = Math.max(1, Number(range[1]))
       const b = Math.min(maxPages, Number(range[2]))
