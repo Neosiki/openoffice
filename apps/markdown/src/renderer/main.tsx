@@ -2,6 +2,7 @@ import { createRoot } from 'react-dom/client'
 import { htmlDir, htmlLang, type Lang } from '@genoffice/i18n'
 import App from './App'
 import { LocaleProvider } from './i18n/locale'
+import { AiVisibilityProvider, editorChoiceSource, initialAppChoice } from './ai-visibility'
 import type { DocTheme, UiTheme } from '../shared/ipc'
 import '@genoffice/ui/tokens.css'
 import '@genoffice/ui/screentip.css'
@@ -18,10 +19,14 @@ import '@genoffice/ui/image-viewer.css'
 import 'katex/dist/katex.min.css'
 import './styles.css'
 import './markdown-themes.css'
-import { applyAiPanelPrefs, installScreenTips } from '@genoffice/ui'
+import '@genoffice/ui/ai-panel.css'
+import { applyAiPanelPrefs, installMiddleAutoscroll, installScreenTips } from '@genoffice/ui'
 import type { MarkdownTheme } from '../shared/markdown-theme'
+import { applyEditorFont, storedEditorFont } from './editor-font'
 
 installScreenTips()
+installMiddleAutoscroll()
+applyEditorFont(storedEditorFont())
 
 function applyTheme(theme: UiTheme): void {
   if (theme === 'system') document.documentElement.removeAttribute('data-theme')
@@ -59,9 +64,13 @@ void (async () => {
     .then(applyAiPanelPrefs)
     .catch(() => {})
   window.markdownApi?.onAiPanelPrefsChanged?.(applyAiPanelPrefs)
+  const choiceSource = editorChoiceSource()
+  const choice = await initialAppChoice(choiceSource)
   createRoot(document.getElementById('root')!).render(
     <LocaleProvider initial={lang}>
-      <App />
+      <AiVisibilityProvider source={choiceSource} initial={choice}>
+        <App />
+      </AiVisibilityProvider>
     </LocaleProvider>,
   )
 })()

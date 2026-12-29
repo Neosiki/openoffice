@@ -37,7 +37,7 @@ describe('subscription CLI lifetime in the shell main process', () => {
 
   it('ends the CLIs when the app quits', () => {
     // will-quit (and an OS session end) release everything through one function
-    expect(blockAfter("app.on('will-quit', () => {")).toContain('releaseAppResources()')
+    expect(blockAfter("app.on('will-quit', (event) => {")).toContain('releaseAppResources()')
     const start = source.indexOf('function releaseAppResources(): void {')
     expect(start).toBeGreaterThanOrEqual(0)
     expect(source.slice(start, source.indexOf('\n}\n', start))).toContain(
@@ -47,7 +47,10 @@ describe('subscription CLI lifetime in the shell main process', () => {
 
   it('ends them on the exits that skip the quit events', () => {
     // app.exit() (the headless export) emits neither before-quit nor will-quit
-    expect(source).toMatch(/process\.on\('exit', \(\) => shutdownSubscriptionChildren\(\)\)/)
+    const onExit = blockAfter("process.on('exit', () => {")
+    expect(onExit).toContain('shutdownSubscriptionChildren()')
+    expect(onExit).toContain('fileIndexer?.stop()')
+    expect(onExit).toContain('stopParseSidecar()')
   })
 
   it('has no crash handler that would leave the CLIs running', () => {

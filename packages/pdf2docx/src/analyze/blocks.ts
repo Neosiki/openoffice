@@ -295,7 +295,7 @@ const HEADING_BREAK_MAX_LINES = 3
  * (character-proportional share of the first span's box), or a single
  * character for no-space scripts where any character may wrap.
  */
-function firstWordWidthPt(line: Line): number {
+export function firstWordWidthPt(line: Line): number {
   const span = line.spans[0]
   if (!span) return 0
   const spanW = span.box.x1 - span.box.x0

@@ -74,8 +74,24 @@ function sameStyle(a: PdfChar, b: PdfChar): boolean {
     a.underline === b.underline &&
     a.strike === b.strike &&
     a.invisible === b.invisible &&
-    a.href === b.href
+    a.href === b.href &&
+    a.vertAlign?.kind === b.vertAlign?.kind &&
+    a.vertAlign?.basePt === b.vertAlign?.basePt
   )
+}
+
+/** the space after a super- or subscript belongs to the line */
+function withoutEndSpace(span: Span): Span[] {
+  const text = span.text.trimEnd()
+  if (text === span.text || text === '') return [span]
+  const { vertAlign, ...plain } = span
+  const space: Span = {
+    ...plain,
+    text: span.text.slice(text.length),
+    box: { ...span.box, x0: span.box.x1 },
+    fontSize: vertAlign!.basePt,
+  }
+  return [{ ...span, text }, space]
 }
 
 const dirOf = (script: UnicodeScript): Dir => (isRtlScript(script) ? 'rtl' : 'ltr')
@@ -127,6 +143,7 @@ export function buildSpans(words: readonly Word[]): Span[] {
     if (open.anchor.strike) span.strike = true
     if (open.anchor.invisible) span.invisible = true
     if (open.anchor.href !== undefined) span.href = open.anchor.href
+    if (open.anchor.vertAlign) span.vertAlign = open.anchor.vertAlign
     // squeezed text (AI docs: w:w scale + negative w:spacing): restore both,
     // or every rebuilt line wraps earlier than the original and pages overflow.
     // Hostile PDF metrics can be non-finite: Infinity passes `> 0`, so require
@@ -176,7 +193,7 @@ export function buildSpans(words: readonly Word[]): Span[] {
         span.charSpacingPt = tracking
       }
     }
-    spans.push(span)
+    spans.push(...(span.vertAlign ? withoutEndSpace(span) : [span]))
     open = null
   }
 

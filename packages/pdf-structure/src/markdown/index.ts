@@ -1,6 +1,7 @@
 /** Markdown writer (spec §3): document tree → Markdown text, pictures and manifest entries. */
 export {
   ASSETS_DIR,
+  pageWarnings,
   treeToMarkdown,
   type MarkdownAsset,
   type MarkdownConversion,

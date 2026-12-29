@@ -49,10 +49,16 @@ function makeRuntime(
     extraFormulaCells.some((cell) => cell.row === row && cell.column === column)
   const range = (row: number, column: number, numRows = 1, numColumns = 1) => ({
     getFormula: () => (isFormula(row, column) ? '=FAKE()' : null),
-    getValue: () =>
-      row === formulaCell.row && column === formulaCell.column
-        ? compute()
-        : (cells.get(key(row, column)) ?? null),
+    getCellDatas: () => [
+      [
+        {
+          v:
+            row === formulaCell.row && column === formulaCell.column
+              ? compute()
+              : (cells.get(key(row, column)) ?? null),
+        },
+      ],
+    ],
     setValue: (value: number | string | boolean | ICellDataLike) => {
       writes.push(`set ${key(row, column)} ${JSON.stringify(value)}`)
       if (typeof value === 'object' && value !== null) {

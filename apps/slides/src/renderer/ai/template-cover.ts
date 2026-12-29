@@ -1,47 +1,55 @@
-/**
- * The template gallery's cover previews on the renderer side: which of the two
- * sample covers a UI language shows, and the covers asked of the main process
- * (slides:template-cover-render), kept per template and language so reopening
- * the gallery draws at once. No AI and no network are involved.
- */
 import type { Lang } from '@genoffice/i18n'
+import type { SlideTemplatePreviewRole } from '@genoffice/pipelines/slides/templates'
 import type { RenderSlide } from '@genoffice/pptx-render'
 import type { TemplateCoverLang } from '../../shared/ipc'
 
-/** A Korean UI shows the Korean cover; the other 20 languages show the English one */
+/** A Korean UI shows the Korean sample; every other language shows the English one */
 export function templateCoverLang(lang: Lang): TemplateCoverLang {
   return lang === 'ko' ? 'ko' : 'en'
 }
 
-const covers = new Map<string, Promise<RenderSlide | null>>()
+const previews = new Map<string, Promise<RenderSlide | null>>()
 
-/**
- * The cover of a built-in template as a render tree, or null when it cannot be
- * had (a stale preload, a failed build). A failure is not kept.
- */
-export function loadTemplateCover(
+function loadPreview(
   id: string,
   lang: TemplateCoverLang,
+  role: SlideTemplatePreviewRole,
+  request: () => Promise<RenderSlide | null>,
 ): Promise<RenderSlide | null> {
-  const key = `${id}\n${lang}`
-  const cached = covers.get(key)
+  const key = [id, lang, role].join('\n')
+  const cached = previews.get(key)
   if (cached) return cached
   const pending = (async () => {
     try {
-      const slide = await window.slidesApi.renderTemplateCover(id, lang)
+      const slide = await request()
       return slide && Array.isArray(slide.nodes) ? slide : null
     } catch {
       return null
     }
   })()
-  covers.set(key, pending)
+  previews.set(key, pending)
   void pending.then((slide) => {
-    if (!slide) covers.delete(key)
+    if (!slide && previews.get(key) === pending) previews.delete(key)
   })
   return pending
 }
 
-/** Forget the kept covers (tests) */
+export function loadTemplateCover(
+  id: string,
+  lang: TemplateCoverLang,
+): Promise<RenderSlide | null> {
+  return loadPreview(id, lang, 'cover', () => window.slidesApi.renderTemplateCover(id, lang))
+}
+
+export function loadTemplatePreview(
+  id: string,
+  lang: TemplateCoverLang,
+  role: SlideTemplatePreviewRole,
+): Promise<RenderSlide | null> {
+  return loadPreview(id, lang, role, () => window.slidesApi.renderTemplatePreview(id, lang, role))
+}
+
+/** Forget the kept previews (tests) */
 export function clearTemplateCoverCache(): void {
-  covers.clear()
+  previews.clear()
 }

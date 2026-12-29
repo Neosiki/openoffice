@@ -2,18 +2,22 @@ import { describe, expect, it, vi } from 'vitest'
 
 import { createEditJournal } from '../src/renderer/edit-journal'
 import { t } from '../src/renderer/i18n/locale'
+import { handleTableDesignCommand } from '../src/renderer/table-design-actions'
 import type { LazyWorkbookState, UniverRuntime } from '../src/renderer/univer-state'
 
 vi.mock('../src/renderer/univer-sync', () => ({
   ensureLazyRangeLoaded: vi.fn(() => Promise.resolve(true)),
   loadVisibleRange: vi.fn(() => Promise.resolve()),
 }))
+vi.mock('../src/renderer/table-bands', () => ({ tablesOnScreen: () => [] }))
 vi.mock('../src/renderer/workbook-ops', () => ({
   applyAiTableAdd: vi.fn(),
   applySessionTableTheme: vi.fn(),
 }))
 
 const flush = () => new Promise((resolve) => setTimeout(resolve, 0))
+
+const undoService = { __tempBatchingUndoRedo: () => ({ dispose: () => undefined }) }
 
 function fakeSheet(rows: number) {
   const activated: number[][] = []
@@ -29,11 +33,17 @@ function fakeSheet(rows: number) {
     getRange: () => range,
     getLastRow: () => rows - 1,
     getLastColumn: () => 1,
+    getMaxRows: () => rows,
+    getMaxColumns: () => 2,
+    getSheet: () => ({ getUnitId: () => 'unit' }),
   }
   const runtime = {
+    univer: { __getInjector: () => ({ get: () => undoService }) },
     univerAPI: {
       getActiveWorkbook: () => ({
+        getId: () => 'unit',
         getActiveSheet: () => worksheet,
+        getSheetBySheetId: () => worksheet,
         getActiveRange: () => null,
       }),
     },
@@ -49,7 +59,6 @@ function fakeSheet(rows: number) {
 
 describe('Create Table completion signal', () => {
   it('fires onTableCreated after the asynchronous create succeeds', async () => {
-    const { handleTableDesignCommand } = await import('../src/renderer/table-design-actions')
     const { runtime, state, activated } = fakeSheet(10)
     const created = vi.fn()
     const messages: string[] = []
@@ -72,7 +81,6 @@ describe('Create Table completion signal', () => {
   })
 
   it('does not signal when the create fails', async () => {
-    const { handleTableDesignCommand } = await import('../src/renderer/table-design-actions')
     const { runtime, state } = fakeSheet(10)
     const created = vi.fn()
     handleTableDesignCommand(

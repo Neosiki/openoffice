@@ -1,4 +1,4 @@
-import { execFile, execFileSync } from 'node:child_process'
+import { execFile } from 'node:child_process'
 import { existsSync, realpathSync } from 'node:fs'
 import { copyFile, mkdtemp, readdir, readFile, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
@@ -8,7 +8,7 @@ import { promisify } from 'node:util'
 import { test, expect, type ElectronApplication, type Page } from '@playwright/test'
 import { PDFDocument } from 'pdf-lib'
 import { createXmindDocumentFromOutline } from '@genoffice/xmind-engine'
-import { closeAndSaveVideo, launchShell, waitForPageWithUrl, type LaunchedApp } from './helpers'
+import { closeAndSaveVideo, hardKill, launchShell, waitForPageWithUrl } from './helpers'
 
 /**
  * Crash recovery end to end against the built app (spec 4-7): edits in every
@@ -96,35 +96,6 @@ async function waitForCopies(userDataDir: string, wanted: ExpectedCopy[]): Promi
     )
     .toEqual([])
   return metas
-}
-
-/**
- * End the app the way a power cut or Task Manager would: the main process,
- * by the PID this test started, with its child processes. No quit path runs.
- */
-async function hardKill(launched: LaunchedApp): Promise<void> {
-  const child = launched.app.process()
-  const pid = child.pid
-  if (pid === undefined) throw new Error('the app has no process id')
-  if (child.exitCode !== null || child.signalCode !== null) {
-    throw new Error(`the app had already ended (exit ${child.exitCode}, ${child.signalCode})`)
-  }
-  const closed = launched.app.waitForEvent('close', { timeout: 30_000 }).catch(() => undefined)
-  if (process.platform === 'win32') {
-    try {
-      execFileSync('taskkill', ['/PID', String(pid), '/T', '/F'], { stdio: 'pipe' })
-    } catch (error) {
-      // a child that ended on its own makes /T report a failure; the main process must be gone
-      if (child.exitCode === null && child.signalCode === null) {
-        await new Promise((r) => setTimeout(r, 2_000))
-        if (child.exitCode === null && child.signalCode === null) throw error
-      }
-    }
-  } else {
-    process.kill(pid, 'SIGKILL')
-  }
-  await closed
-  await expect.poll(() => child.exitCode !== null || child.signalCode !== null).toBe(true)
 }
 
 const shellPageOf = (app: ElectronApplication): Promise<Page> =>
@@ -370,7 +341,7 @@ test.describe('crash recovery', () => {
       const shell = await shellPageOf(app)
 
       // an untitled document: the Home card's new Markdown tab
-      await shell.locator('.quick-card', { hasText: 'AI Markdown' }).click()
+      await shell.locator('.quick-card', { hasText: 'Markdown' }).click()
       const untitled = await waitForPageWithUrl(app, '://markdown/')
       await editMarkdown(untitled, UNTITLED_MARK)
       const untitledTab = (await documentTabs(shell)).find((tab) => tab.kind === 'markdown')
@@ -714,7 +685,7 @@ test.describe('crash recovery', () => {
     try {
       const { app } = first
       const shell = await shellPageOf(app)
-      await shell.locator('.quick-card', { hasText: 'AI HTML' }).click()
+      await shell.locator('.quick-card', { hasText: 'HTML' }).click()
       const html = await waitForPageWithUrl(app, '://html/')
       await expect(html.locator('.ribbon-body')).toBeVisible()
       await html.locator('.rb-view', { hasText: /Source/ }).click()
@@ -725,7 +696,7 @@ test.describe('crash recovery', () => {
       await expect(source).toContainText(HTML_MARK)
 
       await shell.locator('.tab-bar .tab-home').click()
-      await shell.locator('.quick-card', { hasText: 'AI Markdown' }).click()
+      await shell.locator('.quick-card', { hasText: 'Markdown' }).click()
       const md = await waitForPageWithUrl(app, '://markdown/')
       await editMarkdown(md, MD_MARK)
 

@@ -287,9 +287,21 @@ describe('HWP dialog design system', () => {
 
     // Deliberate: every dialog gets the same capped shell, padding and accent.
     const allowed = new Set([
+      '.dialog-wrap > .dialog-title | flex',
+      '.dialog-wrap > .dialog-footer | flex',
+      '.dialog-wrap > .dialog-body | overscroll-behavior',
+      '.cs-left-col > .dialog-body | overscroll-behavior',
+      '.dialog-wrap.about-dialog | display,flex-direction,max-height,overflow',
+      '.about-dialog > .dialog-title | flex',
+      '.about-dialog > .dialog-footer | flex',
+      '.about-dialog > .dialog-footer | border-top',
       '.dialog-wrap.recovery-dialog | display,flex-direction,max-height,overflow',
       '.recovery-dialog > .dialog-title | flex',
       '.recovery-dialog > .dialog-footer | flex',
+      // rhwp devel's PDF import dialog uses the same capped shell as its recovery dialog
+      '.dialog-wrap.dialog-pdf-import | display,flex-direction,max-height,overflow',
+      '.dialog-pdf-import > .dialog-title | flex',
+      '.dialog-pdf-import > .dialog-footer | flex',
       '.dialog-btn-primary.hml-save-format-primary | background,border-color',
       '.dialog-btn-primary.hml-save-format-primary:hover | background',
       '.dialog-wrap.tcp-dialog | display,flex-direction',
@@ -301,6 +313,10 @@ describe('HWP dialog design system', () => {
       '.tcp-border-preview-wrap .tcp-dir-btn | border-radius,background,color',
       '.tcp-border-preview-wrap .tcp-dir-btn:hover | background,border-color',
       '.pp-dialog .dialog-body | flex',
+      // only the word `.active` is shared: our rules name the dialogs' own tabs and buttons, not the
+      // toolbar's style list, nor the memo submenu (which this app takes out of the page)
+      '.style-picker-list button.active | background',
+      '.md-memo-sub .md-item:is(:hover, .active):not(:disabled) | background',
     ])
 
     const overridden: string[] = []

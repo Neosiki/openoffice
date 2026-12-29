@@ -4,6 +4,7 @@ export const id = {
   windowTitle: 'Pratinjau Cepat',
   openInEditor: 'Buka di GenOffice',
   revealInFolder: 'Tampilkan di Folder',
+  deleteFile: 'Pindahkan ke Sampah',
   close: 'Tutup',
   prevFile: 'File sebelumnya (↑)',
   nextFile: 'File berikutnya (↓)',

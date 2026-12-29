@@ -85,6 +85,12 @@ export function cellIsLocked(
 /// is one of the dialog's permission flags.
 export type GuardKind = 'edit' | SheetProtectionPermission
 
+/// The edit commands that put a typed value into a cell.
+const TYPING_COMMANDS: ReadonlySet<string> = new Set([
+  'sheet.operation.set-cell-edit-visible',
+  'sheet.command.set-range-values',
+])
+
 const EDIT_COMMANDS = [
   'sheet.operation.set-cell-edit-visible',
   'sheet.command.set-range-values',
@@ -369,6 +375,10 @@ export interface LockedCellLookup {
   /// rows resident. Frozen rows stay installed on their own.
   readonly residentRows: { readonly startRow: number; readonly endRow: number } | null
   readonly frozenRows: number
+  /// The merge over a cell. Given for typing only: Excel lets a value into a
+  /// merged cell by the lock of its first cell, but clears one only when every
+  /// cell under it is unlocked; the other edits keep that stricter rule here.
+  readonly mergeAt?: (row: number, column: number) => IRange | null | undefined
 }
 
 /// True when any cell of the ranges is locked. Whole-row/column selections
@@ -389,6 +399,15 @@ export function rangesTouchLockedCell(
     for (let row = Math.max(0, range.startRow); row <= endRow; row += 1) {
       for (let column = Math.max(0, range.startColumn); column <= endColumn; column += 1) {
         if (budget-- <= 0) return true
+        const merge = lookup.mergeAt?.(row, column)
+        if (
+          merge &&
+          (row !== merge.startRow || column !== merge.startColumn) &&
+          // Only when the first cell is checked too: nothing else speaks for it.
+          ranges.some((other) => rangeContains(other, merge.startRow, merge.startColumn))
+        ) {
+          continue
+        }
         if (allowEdit.some((area) => rangeContains(area, row, column))) continue
         const resident =
           lookup.residentRows === null ||
@@ -488,11 +507,13 @@ export function installSheetProtectionGuard(
       ),
       maxRow: sheet.getRowCount() - 1,
       maxColumn: sheet.getColumnCount() - 1,
-      residentRows:
-        state.formulaMode && state.flags.preloadComplete
-          ? null
-          : (state.loadedRanges.get(worksheet.getSheetId()) ?? { startRow: -1, endRow: -1 }),
+      residentRows: state.flags.preloadComplete
+        ? null
+        : (state.loadedRanges.get(worksheet.getSheetId()) ?? { startRow: -1, endRow: -1 }),
       frozenRows: sheet.getFreeze().ySplit,
+      ...(TYPING_COMMANDS.has(event.id)
+        ? { mergeAt: (row: number, column: number) => sheet.getMergedCell(row, column) || null }
+        : {}),
     })
     if (!locked) return
     event.cancel = true

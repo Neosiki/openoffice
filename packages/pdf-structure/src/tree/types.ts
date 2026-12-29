@@ -21,6 +21,11 @@ export interface TextRun {
   italic?: true
   /** URI, or `#page=N` (1-based original page) for an in-document link */
   href?: string
+  /**
+   * where source lines cut a Korean word: ascending offsets into `text`. Stored results are found
+   * by the text with a space there (word-wraps.ts); whoever cuts or changes `text` moves or drops them.
+   */
+  wordWraps?: number[]
 }
 
 /** body marker of a footnote; `id` matches a FootnoteDef.id in the tree */
@@ -250,7 +255,8 @@ export interface TocEntry {
   targetPage?: number
 }
 
-export type PageStatus = 'text' | 'ocr' | 'scanned' | 'degraded' | 'toc' | 'ai'
+/** 'lost': counted in the document, but its page is not in the file (no blocks) */
+export type PageStatus = 'text' | 'ocr' | 'scanned' | 'degraded' | 'toc' | 'ai' | 'lost'
 
 export interface PageInfo {
   /** 1-based page number in the original document */
@@ -258,7 +264,7 @@ export interface PageInfo {
   /** content hash (text + images); independent of the page's position */
   fingerprint: string
   status: PageStatus
-  /** IR degrade reason, when status is 'degraded' */
+  /** IR degrade reason, when status is 'degraded' or 'lost' */
   reason?: string
   widthPt: number
   heightPt: number

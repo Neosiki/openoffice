@@ -9,7 +9,15 @@ import {
 import type { AgentSkill } from '../src/skill'
 import type { AgentMessage } from '../src/types'
 
-const PROJECT_TOOLS = ['project_list_files', 'project_search', 'project_read', 'project_remember']
+const PROJECT_TOOLS = [
+  'project_list_files',
+  'project_search',
+  'project_read',
+  'project_remember',
+  'project_propose_shared',
+  'project_make_documents',
+  'project_rule',
+]
 
 const toolResult = (name: string, output: string): AgentMessage => ({
   role: 'tool',
@@ -17,7 +25,7 @@ const toolResult = (name: string, output: string): AgentMessage => ({
 })
 
 describe('addressInConversation and project folder tools (spec 5.5)', () => {
-  it('names exactly the four project tools as tools whose results vouch for nothing', () => {
+  it('names exactly the project tools as tools whose results vouch for nothing', () => {
     expect([...UNVOUCHED_RESULT_TOOLS].sort()).toEqual([...PROJECT_TOOLS].sort())
   })
 

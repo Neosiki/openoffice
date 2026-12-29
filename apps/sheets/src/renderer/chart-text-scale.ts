@@ -57,7 +57,11 @@ export function valueAxisLayout(
   }
   const a = zoomedPt / box.width
   let unit = a * base
-  if (c * unit > available && a * c < 1) unit = (a * (base - available)) / (1 - a * c)
+  if (c * unit > available) {
+    if (a * c >= 1) return { unit: round(a * (base + 300)), extra: 300 }
+    unit = (a * (base - available)) / (1 - a * c)
+    if (c * unit - available > 300) return { unit: round(a * (base + 300)), extra: 300 }
+  }
   return { unit: round(unit), extra: extraFor(unit) }
 }
 

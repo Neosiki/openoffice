@@ -11,7 +11,7 @@
 .ai-md-table th,
 .ai-md-table td {
   border: 1px solid var(--border);
-  padding: 4px 10px;
+  padding: 4px 12px;
   text-align: left;
   vertical-align: top;
 }
@@ -21,7 +21,7 @@
 }
 .ai-md-pre {
   margin: 0 0 16px;
-  padding: 10px 12px;
+  padding: 8px 12px;
   border-radius: 6px;
   background: var(--color-bg-subtle);
   overflow-x: auto;
@@ -36,4 +36,13 @@
   color: inherit;
   font-size: inherit;
   white-space: pre;
+}
+.ai-md-math-display {
+  display: block;
+  margin: 0 0 16px;
+  overflow-x: auto;
+  overflow-y: hidden;
+}
+.ai-md-math-display .katex-display {
+  margin: 0;
 }

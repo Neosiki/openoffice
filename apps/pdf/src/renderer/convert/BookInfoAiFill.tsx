@@ -5,12 +5,13 @@
  * the status check or in front of the first-connection notice is held and
  * starts once the way is clear, a press in front of "not connected" shows the
  * connect prompt and sends nothing. A run is one tool-less request
- * (`streamText`) over the panel's own IPC transport.
+ * (`streamText`) over the panel's own IPC transport, or an agent task with two
+ * tools (`runToolTask`) on a connection that refuses such requests.
  */
 import { useEffect, useRef, useState } from 'react'
 import type { ReactElement } from 'react'
-import { streamText } from '@genoffice/agent-core'
-import type { AiSettings } from '@genoffice/ai-provider/browser'
+import { runToolTask, streamText } from '@genoffice/agent-core'
+import { chatOnlyProviderSelected, type AiSettings } from '@genoffice/ai-provider/browser'
 import type { Lang } from '@genoffice/i18n'
 import {
   AiConnectPrompt,
@@ -24,6 +25,8 @@ import { useSubscriptionConnection } from '../ai/useSubscriptionConnection'
 import {
   AI_FILL_REPLY_MAX_CHARS,
   BOOK_INFO_SYSTEM,
+  BOOK_INFO_TASK,
+  BOOK_INFO_TOOLS,
   bookInfoUserMessage,
   parseBookInfoReply,
   type BookInfoSuggestion,
@@ -58,6 +61,8 @@ export function BookInfoAiFill({
 }): ReactElement {
   const connection = useSubscriptionConnection()
   const [settings, setSettings] = useState<AiSettings | null>(null)
+  const statusesRef = useRef(connection.statuses)
+  statusesRef.current = connection.statuses
   const runningRef = useRef(false)
   const abortRef = useRef<AbortController | null>(null)
   const langRef = useRef(lang)
@@ -105,12 +110,41 @@ export function BookInfoAiFill({
       }
       // the stored settings as they are now: the provider the gate just let through
       const current = await window.pdfApi.getAiSettings()
+      const transport = createElectronTransport(() => current, {
+        lang: () => langRef.current,
+        // a one-off request: cancelling it must not end the chat's media calls
+        cancelScope: 'request',
+      })
+      if (chatOnlyProviderSelected(current, statusesRef.current)) {
+        // the agent reads the pages and fills the fields through tools; its reply is not used
+        let filled: BookInfoSuggestion | null = null
+        const task = await runToolTask({
+          transport,
+          system: BOOK_INFO_TASK,
+          instruction: 'Fill the book information of this document.',
+          tools: BOOK_INFO_TOOLS,
+          execute: (call) => {
+            if (call.name === 'read_first_pages')
+              return { output: bookInfoUserMessage(text), summary: call.name }
+            filled = parseBookInfoReply(JSON.stringify(call.input))
+            return filled
+              ? { output: 'filled', summary: call.name }
+              : { output: 'no usable field', isError: true, summary: call.name }
+          },
+          signal: abort.signal,
+        })
+        if (abort.signal.aborted) return
+        if (filled) {
+          suggest(filled)
+          report({ kind: 'filled' })
+        } else {
+          const message = task.status === 'failed' && task.error ? task.error : tr('cvAiUnreadable')
+          report({ kind: 'error', message })
+        }
+        return
+      }
       const outcome = await streamText({
-        transport: createElectronTransport(() => current, {
-          lang: () => langRef.current,
-          // a one-off request: cancelling it must not end the chat's media calls
-          cancelScope: 'request',
-        }),
+        transport,
         system: BOOK_INFO_SYSTEM,
         user: bookInfoUserMessage(text),
         signal: abort.signal,

@@ -204,3 +204,166 @@ describe('streamOpenAiCompatible options', () => {
     await request
   })
 })
+
+describe('OpenRouter reasoning_details echo', () => {
+  function sseEvents(events: unknown[]): Response {
+    const body = events.map((e) => `data: ${JSON.stringify(e)}\n`).join('') + 'data: [DONE]\n'
+    return new Response(body, { status: 200, headers: { 'content-type': 'text/event-stream' } })
+  }
+
+  it('folds streamed reasoning_details into the first tool call and sends them back', async () => {
+    const mock = stubFetch(() =>
+      sseEvents([
+        {
+          choices: [
+            {
+              delta: {
+                reasoning: 'Check ',
+                reasoning_details: [
+                  { type: 'reasoning.text', text: 'Check ', format: 'unknown', index: 0 },
+                ],
+              },
+            },
+          ],
+        },
+        {
+          choices: [
+            {
+              delta: {
+                reasoning: 'both sheets',
+                reasoning_details: [
+                  { type: 'reasoning.text', text: 'both sheets', signature: 'sig', index: 0 },
+                ],
+              },
+            },
+          ],
+        },
+        {
+          choices: [
+            {
+              delta: {
+                tool_calls: [
+                  { index: 0, id: 'call_1', function: { name: 'list_sheets', arguments: '{}' } },
+                ],
+              },
+            },
+          ],
+        },
+        { choices: [{ delta: {}, finish_reason: 'tool_calls' }] },
+      ]),
+    )
+    const c = collector()
+
+    await streamOpenAiCompatible(
+      BASE,
+      CONFIG,
+      'system',
+      [{ role: 'user', text: 'go' }],
+      [],
+      64,
+      c.cb,
+    )
+
+    expect(c.toolCalls).toHaveLength(1)
+    const call = c.toolCalls[0]!
+    expect(call.signature).toBeDefined()
+
+    mock.mockImplementation(() => sseAnswer('done'))
+    await streamOpenAiCompatible(
+      BASE,
+      CONFIG,
+      'system',
+      [
+        { role: 'user', text: 'go' },
+        { role: 'assistant', text: '', toolCalls: [call] },
+        { role: 'tool', results: [{ id: 'call_1', name: 'list_sheets', output: '[]' }] },
+      ],
+      [],
+      64,
+      collector().cb,
+    )
+
+    const messages = sentBody(mock, 1).messages as Array<Record<string, unknown>>
+    const assistant = messages.find((m) => m.role === 'assistant')!
+    expect(assistant.reasoning_details).toEqual([
+      {
+        type: 'reasoning.text',
+        text: 'Check both sheets',
+        format: 'unknown',
+        signature: 'sig',
+        index: 0,
+      },
+    ])
+    expect(assistant.reasoning_content).toBeUndefined()
+  })
+
+  it('reads reasoning_details from a plain JSON body as well', async () => {
+    stubFetch(
+      () =>
+        new Response(
+          JSON.stringify({
+            choices: [
+              {
+                message: {
+                  content: null,
+                  reasoning_details: [{ type: 'reasoning.encrypted', data: 'abc', index: 0 }],
+                  tool_calls: [
+                    { id: 'call_1', function: { name: 'list_sheets', arguments: '{}' } },
+                  ],
+                },
+                finish_reason: 'tool_calls',
+              },
+            ],
+          }),
+          { status: 200, headers: { 'content-type': 'application/json' } },
+        ),
+    )
+    const c = collector()
+
+    await streamOpenAiCompatible(
+      BASE,
+      CONFIG,
+      'system',
+      [{ role: 'user', text: 'go' }],
+      [],
+      64,
+      c.cb,
+    )
+
+    expect(c.toolCalls[0]!.signature).toBe(
+      'or-rd:' + JSON.stringify([{ type: 'reasoning.encrypted', data: 'abc', index: 0 }]),
+    )
+  })
+
+  it('leaves tool calls without a signature when no reasoning_details arrive', async () => {
+    stubFetch(() =>
+      sseEvents([
+        {
+          choices: [
+            {
+              delta: {
+                tool_calls: [
+                  { index: 0, id: 'call_1', function: { name: 'list_sheets', arguments: '{}' } },
+                ],
+              },
+              finish_reason: 'tool_calls',
+            },
+          ],
+        },
+      ]),
+    )
+    const c = collector()
+
+    await streamOpenAiCompatible(
+      BASE,
+      CONFIG,
+      'system',
+      [{ role: 'user', text: 'go' }],
+      [],
+      64,
+      c.cb,
+    )
+
+    expect(c.toolCalls[0]!.signature).toBeUndefined()
+  })
+})

@@ -8,7 +8,9 @@
 import { describe, it, expect, beforeAll } from 'vitest'
 import {
   addChart,
+  addDiagram,
   addElement,
+  addMedia,
   addPicture,
   addSection,
   addSlideComment,
@@ -57,6 +59,14 @@ beforeAll(async () => {
       offset: box(0, 3000000),
     }),
   ).toBeTruthy()
+  expect(
+    addMedia(opened, 0, {
+      kind: 'audio',
+      bytes: new Uint8Array([1]),
+      ext: 'mp3',
+      offset: box(0, 4000000),
+    }),
+  ).toBeTruthy()
   expect(addTable(opened, 0, { rows: 2, cols: 2, offset: box(2000000, 0) })).toBeTruthy()
   expect(
     addChart(opened, 0, {
@@ -64,6 +74,20 @@ beforeAll(async () => {
       categories: ['A', 'B'],
       series: [{ name: 'S', values: [1, 2] }],
       offset: box(2000000, 1000000),
+    }),
+  ).toBeTruthy()
+  expect(
+    addDiagram(opened, 0, {
+      layout: 'basicProcess',
+      items: ['One', 'Two'],
+      offset: box(4000000, 3000000),
+    }),
+  ).toBeTruthy()
+  expect(
+    addDiagram(opened, 0, {
+      layout: 'organizationChart',
+      items: [{ text: 'Lead', children: [{ text: 'A' }, { text: 'B' }] }],
+      offset: box(6000000, 3000000),
     }),
   ).toBeTruthy()
   const a = addElement(slide(), { kind: 'rect', offset: box(4000000, 0) }).id
@@ -87,11 +111,17 @@ beforeAll(async () => {
     e_TEXT: pick((e) => e.type === 'text', 'text box'),
     e_SHAPE: pick((e) => e.type === 'shape' && e.id.startsWith('sp_'), 'shape'),
     e_LINE: pick((e) => e.id.startsWith('cxn_'), 'connector'),
-    e_PICTURE: pick((e) => e.type === 'picture', 'picture'),
+    e_PICTURE: pick((e) => e.type === 'picture' && !e.media, 'picture'),
+    e_MEDIA: pick((e) => e.type === 'picture' && e.media?.kind === 'audio', 'sound'),
     e_TABLE: pick((e) => e.type === 'table', 'table'),
     e_CHART: pick((e) => e.type === 'chart', 'chart'),
     e_GROUP: pick((e) => e.type === 'group', 'group'),
     e_CHILD: group?.children[0]?.id ?? '',
+    e_DIAGRAM: pick((e) => e.type === 'passthrough' && !!e.diagram, 'diagram'),
+    e_ORGCHART: pick(
+      (e) => e.type === 'passthrough' && e.diagram?.layout === 'organizationChart',
+      'organization chart',
+    ),
     SECTION_ID: section,
   }
   // The fixture contract the docs rely on (see prompts/ops/_format.md)

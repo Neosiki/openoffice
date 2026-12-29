@@ -647,7 +647,7 @@ function buildSeriesReplacement(
     .join('')
   const cat =
     categories === undefined || categories.length === 0
-      ? ''
+      ? bareCategories(entry)
       : '<c:cat>' +
         (entry.categoriesRef !== undefined
           ? `<c:strRef><c:f>${escapeXmlText(entry.categoriesRef)}</c:f>` +
@@ -661,8 +661,24 @@ function buildSeriesReplacement(
   )
 }
 
+/// Series whose values were left out (CHART_COPY_MAX_VALUES) have the reference
+/// alone, and so do their categories. c:strCache and c:numCache are optional:
+/// whoever opens the file reads the cells.
+export function bareCategories(series: {
+  readonly values: readonly number[]
+  readonly categoriesRef?: string | undefined
+}): string {
+  if (series.values.length > 0 || series.categoriesRef === undefined) return ''
+  return `<c:cat><c:strRef><c:f>${escapeXmlText(series.categoriesRef)}</c:f></c:strRef></c:cat>`
+}
+
+export function bareNumbers(ref: string): string {
+  return `<c:numRef><c:f>${escapeXmlText(ref)}</c:f></c:numRef>`
+}
+
 /// numRef with cache when a ref is given, numLit otherwise.
 function numDataXml(ref: string | undefined, values: readonly number[]): string {
+  if (ref !== undefined && values.length === 0) return bareNumbers(ref)
   const points =
     `<c:ptCount val="${values.length}"/>` +
     values.map((value, idx) => `<c:pt idx="${idx}"><c:v>${value}</c:v></c:pt>`).join('')
@@ -691,7 +707,10 @@ function buildScatterSeriesReplacement(
     categories.length > 0 &&
     numericCategories.every((value) => Number.isFinite(value))
   const xValues = categoriesAreNumeric ? numericCategories : entry.values.map((_, idx) => idx)
-  const xVal = `<c:xVal>${numDataXml(categoriesAreNumeric ? entry.categoriesRef : undefined, xValues)}</c:xVal>`
+  const xVal =
+    entry.values.length === 0 && entry.categoriesRef !== undefined
+      ? `<c:xVal>${bareNumbers(entry.categoriesRef)}</c:xVal>`
+      : `<c:xVal>${numDataXml(categoriesAreNumeric ? entry.categoriesRef : undefined, xValues)}</c:xVal>`
   const yVal = `<c:yVal>${numDataXml(entry.valuesRef, entry.values)}</c:yVal>`
   return (
     `<c:ser><c:idx val="${index}"/><c:order val="${index}"/>` +
@@ -892,9 +911,11 @@ function setSeriesData(
         // Numeric categories cached as numRef/numLit (dates) keep that
         // shape and its formatCode; a strRef rewrite drops the format for good.
         const numeric = entry.categories.map((value) => Number(value))
+        // Left out: only what the previous cells were can still be told.
+        const bare = entry.categories.length === 0 && entry.categoriesRef !== undefined
         const keepNumeric =
           /<c:num(?:Ref|Lit)[\s>]/.test(previousCat) &&
-          entry.categories.length > 0 &&
+          (bare || entry.categories.length > 0) &&
           entry.categories.every(
             (value, idx) => value.trim() !== '' && Number.isFinite(numeric[idx]),
           )
@@ -911,7 +932,7 @@ function setSeriesData(
             /<c:formatCode>([^<]*)<\/c:formatCode>/.exec(previousCat)?.[1] ?? 'General'
           const data =
             `<c:formatCode>${formatCode}</c:formatCode>` +
-            `<c:ptCount val="${entry.categories.length}"/>` +
+            (bare ? '' : `<c:ptCount val="${entry.categories.length}"/>`) +
             numeric.map((value, idx) => `<c:pt idx="${idx}"><c:v>${value}</c:v></c:pt>`).join('')
           // c:f is mandatory inside numRef, so ref-less data must be a literal.
           cat =
@@ -930,7 +951,7 @@ function setSeriesData(
             catRefXml === undefined
               ? `<c:cat><c:strLit>${points}</c:strLit></c:cat>`
               : `<c:cat><c:strRef><c:f>${catRefXml}</c:f>` +
-                `<c:strCache>${points}</c:strCache></c:strRef></c:cat>`
+                `${bare ? '' : `<c:strCache>${points}</c:strCache>`}</c:strRef></c:cat>`
         }
         if (previousCat !== '') {
           next = next.replace(catPattern, () => cat)
@@ -950,9 +971,10 @@ function setSeriesData(
       const valPattern = new RegExp(`<c:${tag}/>|<c:${tag}>[\\s\\S]*?</c:${tag}>`)
       const previousVal = valPattern.exec(next)?.[0] ?? ''
       const formatCode = /<c:formatCode>([^<]*)<\/c:formatCode>/.exec(previousVal)?.[1] ?? 'General'
+      const bare = entry.values.length === 0 && entry.valuesRef !== undefined
       const data =
         `<c:formatCode>${formatCode}</c:formatCode>` +
-        `<c:ptCount val="${entry.values.length}"/>${points}`
+        (bare ? '' : `<c:ptCount val="${entry.values.length}"/>${points}`)
       // c:f is mandatory inside numRef, so ref-less data must be a literal —
       // but never demote an existing reference (see the c:cat rewrite above).
       const valRefXml =
@@ -980,8 +1002,10 @@ function setScatterXValues(
   categories: readonly string[],
   categoriesRef: string | undefined,
 ): string {
+  const bare = categories.length === 0 && categoriesRef !== undefined
   const points =
-    `<c:formatCode>General</c:formatCode><c:ptCount val="${categories.length}"/>` +
+    '<c:formatCode>General</c:formatCode>' +
+    (bare ? '' : `<c:ptCount val="${categories.length}"/>`) +
     categories
       .map((value, idx) => {
         const numeric = Number(value)

@@ -4,6 +4,7 @@ export const cs = {
   windowTitle: 'Rychlý náhled',
   openInEditor: 'Otevřít v GenOffice',
   revealInFolder: 'Zobrazit ve složce',
+  deleteFile: 'Přesunout do koše',
   close: 'Zavřít',
   prevFile: 'Předchozí soubor (↑)',
   nextFile: 'Další soubor (↓)',

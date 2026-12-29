@@ -2,9 +2,13 @@ import { app, dialog } from 'electron'
 import type { BrowserWindow, RenderProcessGoneDetails, WebContents } from 'electron'
 import { freemem, totalmem } from 'node:os'
 import { join } from 'node:path'
+import { getHeapStatistics } from 'node:v8'
 import { appendCrashLog, CRASH_LOG_FILE, errorReason } from './crash-log'
 import type { CrashEntry, CrashMemory } from './crash-log'
+import { isLowMemory } from './low-memory'
 import { wasReleasedRenderer } from './renderer-disposal'
+
+export { isLowMemory, LOW_MEMORY_FLOOR_MB, LOW_MEMORY_SHARE } from './low-memory'
 
 /**
  * Records abnormal process ends in `<userData>/crash-log.jsonl` (see
@@ -14,7 +18,7 @@ import { wasReleasedRenderer } from './renderer-disposal'
  */
 
 export type CrashStringKey =
-  'crashTitle' | 'crashBody' | 'crashReopen' | 'crashReload' | 'crashClose' | 'crashLater'
+  'crashTitle' | 'crashBody' | 'crashReopen' | 'crashReload' | 'crashClose' | 'crashMemoryNotice'
 
 export interface CrashedDocument {
   kind: string
@@ -80,9 +84,25 @@ function record(entry: CrashEntry): void {
 const MB = 1024 * 1024
 
 /**
+ * The main process's own figures: its resident memory, and its JavaScript heap
+ * in use against the size the heap may not pass. A main process that reaches
+ * that size ends at once, with no exception and no quit path, so these are
+ * what tell such an end apart from the PC running out of memory.
+ */
+export function mainProcessFigures(): Pick<CrashMemory, 'mainMB' | 'heapMB' | 'heapLimitMB'> {
+  const heap = getHeapStatistics()
+  return {
+    mainMB: Math.round(process.memoryUsage.rss() / MB),
+    heapMB: Math.round(heap.used_heap_size / MB),
+    heapLimitMB: Math.round(heap.heap_size_limit / MB),
+  }
+}
+
+/**
  * Memory figures for a log line: the working set of all the app's own
  * processes (the subscription CLIs are not among them, so their count goes
- * along), the PC's free and total physical memory, and the AI requests in flight.
+ * along), the PC's free and total physical memory, the AI requests in flight,
+ * and the main process's own figures.
  */
 export function memoryFigures(counts: {
   aiStreams: () => number
@@ -96,22 +116,40 @@ export function memoryFigures(counts: {
     totalMB: Math.round(totalmem() / MB),
     aiStreams: counts.aiStreams(),
     cliChildren: counts.cliChildren(),
+    ...mainProcessFigures(),
   }
 }
 
-/** below this much free memory the PC counts as short, whatever its size */
-export const LOW_MEMORY_FLOOR_MB = 512
-/** …and below this share of its physical memory */
-export const LOW_MEMORY_SHARE = 0.08
+/** past this share of its limit the main process's heap counts as short */
+export const HEAP_SHORT_SHARE = 0.85
 
-export function isLowMemory(freeMB: number, totalMB: number): boolean {
-  return freeMB < Math.max(LOW_MEMORY_FLOOR_MB, totalMB * LOW_MEMORY_SHARE)
+export function isHeapShort(heapMB: number, heapLimitMB: number): boolean {
+  return heapLimitMB > 0 && heapMB > heapLimitMB * HEAP_SHORT_SHARE
+}
+
+/** the cheap figures each sample looks at, before any full figures are taken */
+export interface MemoryProbe {
+  freeMB: number
+  totalMB: number
+  heapMB: number
+  heapLimitMB: number
+}
+
+function probeMemory(): MemoryProbe {
+  const heap = getHeapStatistics()
+  return {
+    freeMB: Math.round(freemem() / MB),
+    totalMB: Math.round(totalmem() / MB),
+    heapMB: Math.round(heap.used_heap_size / MB),
+    heapLimitMB: Math.round(heap.heap_size_limit / MB),
+  }
 }
 
 export interface LowMemoryWatchOptions {
-  /** AI requests in flight: the PC is looked at only while there is one */
-  aiStreams: () => number
+  /** the full figures for the line (see `memoryFigures`) */
   memory: () => CrashMemory
+  /** injectable for tests; defaults to the PC's memory and the main heap */
+  probe?: () => MemoryProbe
   sampleMs?: number
   /** minimum gap between two `low-memory` lines */
   cooldownMs?: number
@@ -119,24 +157,30 @@ export interface LowMemoryWatchOptions {
 }
 
 /**
- * While an AI request runs, look at the PC's free memory every `sampleMs` and
- * write a `low-memory` line when it runs short. It only records: nothing is
- * stopped or delayed. A PC that freezes instead of crashing leaves this trace.
- * Returns the stop function.
+ * Every `sampleMs`, look at the PC's free memory and the main process's heap,
+ * and write a `low-memory` line when either runs short: reason `pc` for the
+ * PC, `main-heap` for the heap. It runs whether or not an AI request does,
+ * since an app that died in plain editing must leave the trace too. It only
+ * records: nothing is stopped or delayed. A PC that freezes instead of
+ * crashing leaves this trace. Returns the stop function.
  */
 export function startLowMemoryWatch(options: LowMemoryWatchOptions): () => void {
   const cooldownMs = options.cooldownMs ?? 10 * 60_000
   const now = options.now ?? Date.now
+  const probe = options.probe ?? probeMemory
   let lastAt = -Infinity
   const timer = setInterval(() => {
     try {
-      if (options.aiStreams() <= 0) return
       if (now() - lastAt < cooldownMs) return
-      const memory = options.memory()
-      if (memory.freeMB === undefined || memory.totalMB === undefined) return
-      if (!isLowMemory(memory.freeMB, memory.totalMB)) return
+      const seen = probe()
+      const reason = isLowMemory(seen.freeMB, seen.totalMB)
+        ? 'pc'
+        : isHeapShort(seen.heapMB, seen.heapLimitMB)
+          ? 'main-heap'
+          : null
+      if (!reason) return
       lastAt = now()
-      appendCrashLog(crashLogPath(), { kind: 'low-memory', ...memory })
+      appendCrashLog(crashLogPath(), { ...seen, ...options.memory(), kind: 'low-memory', reason })
     } catch {
       /* best effort */
     }
@@ -189,20 +233,23 @@ export function startCrashWatch(options: CrashWatchOptions): void {
     } catch {
       /* no copy known: the tab is handled as before */
     }
-    void promptForCrashedDocument(wc, options, prompting, untitledCopy)
+    void promptForCrashedDocument(wc, details.reason, options, prompting, untitledCopy)
   })
 }
 
 async function promptForCrashedDocument(
   wc: WebContents,
+  reason: string,
   options: CrashWatchOptions,
   prompting: Set<number>,
   untitledCopy: UntitledCrashCopy | null,
 ): Promise<void> {
-  if (wc.isDestroyed() || prompting.has(wc.id)) return
+  if (wc.isDestroyed()) return
+  const wcId = wc.id
+  if (prompting.has(wcId)) return
   const doc = options.documentOf(wc)
   if (!doc) return
-  prompting.add(wc.id)
+  prompting.add(wcId)
   try {
     // slides keeps the open deck in the main process, so a reload brings it all back;
     // an untitled document comes back from its recovery copy (a working file it
@@ -216,13 +263,16 @@ async function promptForCrashedDocument(
         : action === 'reopen' || action === 'reopenUntitled'
           ? options.t('crashReopen')
           : options.t('crashClose')
+    const closeLabel = options.t('crashClose')
+    const buttons = action === 'close' ? [closeLabel] : [actionLabel, closeLabel]
+    const detail = options.t('crashBody', { title: doc.title })
     const dialogOptions = {
       type: 'warning' as const,
       message: options.t('crashTitle'),
-      detail: options.t('crashBody', { title: doc.title }),
-      buttons: [actionLabel, options.t('crashLater')],
+      detail: reason === 'oom' ? [detail, options.t('crashMemoryNotice')].join('\n\n') : detail,
+      buttons,
       defaultId: 0,
-      cancelId: 1,
+      cancelId: buttons.length - 1,
       noLink: true,
     }
     const parent = options.parentWindow(wc)
@@ -230,18 +280,18 @@ async function promptForCrashedDocument(
       parent && !parent.isDestroyed()
         ? await dialog.showMessageBox(parent, dialogOptions)
         : await dialog.showMessageBox(dialogOptions)
-    if (response !== 0 || wc.isDestroyed()) return
-    if (action === 'reload') {
+    if (wc.isDestroyed()) return
+    if (response === 0 && action === 'reload') {
       wc.reload()
       return
     }
     const gone = options.closeDocument(wc)
-    if (!gone) return
+    if (!gone || response !== 0) return
     if (action === 'reopenUntitled' && copy) options.reopenUntitled?.(doc, copy)
     else if (action === 'reopen' && doc.filePath) options.reopen(doc.filePath)
   } catch {
     /* a failed prompt leaves the tab as it is */
   } finally {
-    prompting.delete(wc.id)
+    prompting.delete(wcId)
   }
 }

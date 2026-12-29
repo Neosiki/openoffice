@@ -45,6 +45,10 @@ export const he = {
   saveFailedStatus: 'השמירה נכשלה',
   exportFailed: 'הייצוא נכשל',
   printFailed: 'הדפסה נכשלה: {error}',
+  printRangeEmpty: 'במסמך זה יש {count} עמודים. הקלד מספרי עמודים בתוך הטווח הזה.',
+  printPagesFailed: 'לא ניתן לספור את העמודים להדפסה: {error}',
+  printLayoutSaved: 'התוצאה המסודרת נשמרה כ-PDF.',
+  printLayoutSaveFailed: 'לא ניתן לשמור את ה-PDF: {error}',
   exportHtmlSkipped: 'יוצא, אך לא ניתן היה להטמיע {count} משאבים (למשל {first})',
   viewPreview: 'תצוגה מקדימה',
   viewSplit: 'מפוצל',
@@ -78,7 +82,8 @@ export const he = {
   slideThumbs: 'שקופיות',
   slideThumbGo: 'מעבר לשקופית {n}',
   previewNeedsSave: 'תמונות וסגנונות יחסיים יוצגו בתצוגה המקדימה לאחר שמירת הקובץ',
-  inspectHint: 'לחצו על אלמנט בתצוגה המקדימה לבחירה, לחיצה כפולה לעריכת טקסט',
+  inspectHint:
+    'לחצו על אלמנט בתצוגה המקדימה לבחירה, לחיצה כפולה לעריכת טקסט, Shift+לחיצה או {alt}+גרירה לבחירת כמה',
   nodeDynamic: 'אלמנט זה נוצר על ידי סקריפט הדף ואינו קיים במקור; ערכו דרך המקור או ה-AI',
   nodeDynamicShort: 'נוצר בסקריפט',
   nodeDirty: 'סקריפט הדף שינה אלמנט זה; עריכות במקור עלולות להידרס',
@@ -188,4 +193,6 @@ export const he = {
   presentInTab: 'בכרטיסייה זו',
   presentFullscreen: 'מסך מלא',
   presentNewTab: 'כרטיסייה חדשה',
+  base64Badge: '[נתוני Base64 · {size}]',
+  base64Tooltip: 'הצגת נתוני Base64 (כ-{size})',
 } satisfies Record<keyof typeof zh, string>

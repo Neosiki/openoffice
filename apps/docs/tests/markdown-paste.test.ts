@@ -11,6 +11,18 @@ describe('looksLikeMarkdown', () => {
     expect(looksLikeMarkdown('| A | B |\n| --- | --- |\n| 1 | 2 |')).toBe(true)
   })
 
+  it('treats CommonMark ATX headings indented by up to three spaces as Markdown', () => {
+    expect(looksLikeMarkdown(' # Hello')).toBe(true)
+    expect(looksLikeMarkdown('  # Hello\nworld')).toBe(true)
+    expect(looksLikeMarkdown('   ## Section')).toBe(true)
+    expect(looksLikeMarkdown('    # four spaces')).toBe(false)
+    expect(markdownPasteHtml('  # Title\n\nBody')).toContain('<h1>')
+  })
+
+  it('does not treat a tab-indented "#" line as a heading (CommonMark: tab indents a code block)', () => {
+    expect(looksLikeMarkdown('\t# Hello')).toBe(false)
+  })
+
   it('requires repetition for list and quote markers', () => {
     expect(looksLikeMarkdown('- one item only')).toBe(false)
     expect(looksLikeMarkdown('- one\n- two')).toBe(true)
@@ -41,6 +53,17 @@ describe('markdownPasteHtml', () => {
     expect(html).toContain('<li>one</li>')
     const fenced = markdownPasteHtml('```\nlet x = 1\n```')
     expect(fenced).toContain('<pre><code>')
+  })
+
+  it('keeps Korean dates and ranges as the text they are', () => {
+    const html = markdownPasteHtml(
+      '## 일정\n\n2026. 3. 2.(월) 개학식\n\n14:00~16:00, 3~4명이 참여\n\n- 3. 9.~3. 13. 상담 주간',
+    )
+    expect(html).toContain('<p>2026. 3. 2.(월) 개학식</p>')
+    expect(html).toContain('<p>14:00~16:00, 3~4명이 참여</p>')
+    expect(html).toContain('<li>3. 9.~3. 13. 상담 주간</li>')
+    expect(html).not.toContain('<ol')
+    expect(html).not.toContain('<del>')
   })
 
   it('normalizes Windows line endings before conversion', () => {

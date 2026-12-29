@@ -1,0 +1,26 @@
+import type { zh } from './zh'
+
+export const cs = {
+  pdfPensBrush: 'Štětcové pero',
+  pdfPensDashed: 'Čárkované pero',
+  pdfPensMoreColors: 'Další barvy',
+  pdfPensMoreColorsHint: 'Vybraná barva zůstane u tohoto pera',
+  pdfPensRecentColors: 'Naposledy použité barvy',
+  pdfPensColorOrange: 'Oranžová',
+  pdfPensColorPurple: 'Fialová',
+  pdfPensColorGray: 'Šedá',
+  pdfPensColorWhite: 'Bílá',
+  pdfPensToneDarkest: 'Velmi tmavá {color}',
+  pdfPensToneDark: 'Tmavá {color}',
+  pdfPensToneLight: 'Světlá {color}',
+  pdfPensToneLightest: 'Velmi světlá {color}',
+  pdfPensPaperDots: 'Tečky',
+  pdfPensPaperCornell: 'Cornellovy poznámky',
+  pdfPensPaperStaff: 'Notová osnova',
+  pdfPensPaperChecklist: 'Seznam úkolů',
+  pdfPensPaperWeek: 'Týdenní plán',
+  pdfPensPaperSpacing: 'Řádkování',
+  pdfPensPaperTone: 'Barva papíru',
+  pdfPensPaperCream: 'Krémová',
+  pdfPensPaperInsert: 'Vložit za stranu {n}',
+} as const satisfies Record<keyof typeof zh, string>

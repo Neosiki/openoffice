@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto'
 import { existsSync } from 'node:fs'
-import { mkdir, mkdtemp, readFile, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readdir, readFile, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { crc32, deflateSync } from 'node:zlib'
@@ -18,6 +18,8 @@ import {
   pushGraphicsState,
   rgb,
 } from 'pdf-lib'
+import JSZip from 'jszip'
+import { lostPagePdf } from '../packages/pdf2docx/tests/helpers/lost-page'
 import { closeAndSaveVideo, launchShell, screenshotPath, waitForPageWithUrl } from './helpers'
 
 /**
@@ -144,12 +146,12 @@ test.describe('PDF tools window', () => {
       // merge: an unreadable pick is named and left out, the order can change
       await tools.getByRole('button', { name: /Merge PDF/ }).click()
       await queueDialogs(app, { open: [[a, bad], [b]], save: [merged] })
-      await tools.getByRole('button', { name: 'Choose PDF', exact: true }).click()
+      await tools.getByRole('button', { name: 'Choose files', exact: true }).click()
       await expect(tools.getByText('bad.pdf: could not be read as a PDF.')).toBeVisible()
       await expect(tools.locator('.pt-item')).toHaveCount(1)
       const run = tools.getByRole('button', { name: 'Save as new file' })
       await expect(run).toBeDisabled()
-      await tools.getByRole('button', { name: 'Add more PDFs' }).click()
+      await tools.getByRole('button', { name: 'Add more files' }).click()
       await expect(tools.locator('.pt-item')).toHaveCount(2)
       await tools.locator('.pt-item').nth(1).getByRole('button', { name: 'Move up' }).click()
       await expect(tools.locator('.pt-item-name').first()).toHaveText('b.pdf')
@@ -174,12 +176,14 @@ test.describe('PDF tools window', () => {
         tools.getByText('You cannot save over a source file. Choose another name.'),
       ).toBeVisible()
 
-      // split: one file per page, into a folder the dialog picks
+      // split: one file per page (By pages tab, without subfolder), into a folder the dialog picks
       await tools.getByRole('button', { name: 'All tools' }).click()
       await tools.getByRole('button', { name: /Split PDF/ }).click()
       await queueDialogs(app, { open: [[a], [parts]] })
       await tools.getByRole('button', { name: 'Choose PDF', exact: true }).click()
       await expect(tools.getByText('3 pages', { exact: false })).toBeVisible()
+      await tools.getByRole('tab', { name: 'By pages' }).click()
+      await tools.getByRole('checkbox', { name: /Save into a new subfolder/ }).uncheck()
       await tools.getByRole('button', { name: 'Save as new file' }).click()
       await expect(tools.getByText('Made 3 files.')).toBeVisible()
       for (const n of [1, 2, 3]) {
@@ -289,7 +293,8 @@ test.describe('PDF tools window', () => {
         .drawText('Revised page', { x: 20, y: 200, size: 14, font: revisedFont })
       await writeFile(join(dir, 'revised.pdf'), await revised.save({ useObjectStreams: false }))
       await queueDialogs(app, { open: [[join(dir, 'revised.pdf')]], save: [reportText] })
-      await tools.getByRole('button', { name: 'Choose another PDF' }).click()
+      await tools.locator('.pt-item').first().getByRole('button', { name: 'Remove' }).click()
+      await tools.getByRole('button', { name: 'Choose PDF', exact: true }).click()
       await tools.getByRole('button', { name: 'Save as new file' }).click()
       await expect(tools.getByText('Made a new file: report.txt')).toBeVisible()
       await tools.getByRole('button', { name: 'Open in a tab' }).click()
@@ -298,7 +303,8 @@ test.describe('PDF tools window', () => {
 
       // a PDF without any text is named, and nothing is asked or written
       await queueDialogs(app, { open: [[scan]], save: [join(dir, 'scan.txt')] })
-      await tools.getByRole('button', { name: 'Choose another PDF' }).click()
+      await tools.locator('.pt-item').first().getByRole('button', { name: 'Remove' }).click()
+      await tools.getByRole('button', { name: 'Choose PDF', exact: true }).click()
       await tools.getByRole('button', { name: 'Save as new file' }).click()
       await expect(tools.getByText(/No text was found in this PDF/)).toBeVisible()
       expect(existsSync(join(dir, 'scan.txt'))).toBe(false)
@@ -447,7 +453,8 @@ test.describe('PDF tools window', () => {
       // a PDF without any of the chosen kinds is named, and no file is written
       await tools.getByRole('checkbox', { name: 'Comments' }).check()
       await queueDialogs(app, { open: [[plain]], save: [join(dir, 'plain-clean.pdf')] })
-      await tools.getByRole('button', { name: 'Choose another PDF' }).click()
+      await tools.locator('.pt-item').first().getByRole('button', { name: 'Remove' }).click()
+      await tools.getByRole('button', { name: 'Choose PDF', exact: true }).click()
       await tools.getByRole('button', { name: 'Save as new file' }).click()
       await expect(tools.getByText('There are no annotations of the chosen kinds.')).toBeVisible()
       expect(existsSync(join(dir, 'plain-clean.pdf'))).toBe(false)
@@ -740,6 +747,63 @@ test.describe('PDF tools window', () => {
       await editor.screenshot({ path: shot('pdf-tools-repair-result') })
     } finally {
       await closeAndSaveVideo(launched, 'pdf-tools-security')
+    }
+  })
+
+  test('a PDF that has lost a page: to Word and split, with the lost page told', async () => {
+    test.setTimeout(180_000)
+    const dir = await mkdtemp(join(tmpdir(), 'genoffice-pdf-tools-e2e-'))
+    const lost = join(dir, 'lost.pdf')
+    const word = join(dir, 'lost.docx')
+    const parts = join(dir, 'parts')
+    const texts = ['The first page', 'The second page', 'The third page', 'The fourth page']
+    await writeFile(lost, await lostPagePdf({ pages: texts, lost: [2] }))
+    await mkdir(parts)
+    if (EVIDENCE_DIR) await mkdir(EVIDENCE_DIR, { recursive: true })
+    const told = 'Page(s) 2 are missing from the PDF file itself and were left out.'
+
+    const launched = await launchShell({ onboardingSeen: true, videoDir: 'pdf-tools-lost-page' })
+    const { app, page } = launched
+    try {
+      const tools = await openToolsWindow(app, page, /PDF tools/)
+
+      await tools.getByRole('button', { name: /PDF Converter/ }).click()
+      await queueDialogs(app, { open: [[lost]], save: [word] })
+      await tools.getByRole('button', { name: 'Choose PDF', exact: true }).click()
+      await expect(tools.getByText('4 pages', { exact: false })).toBeVisible()
+      await tools.getByRole('button', { name: 'Save as new file' }).click()
+      await expect(tools.getByText('Made a new file: lost.docx')).toBeVisible({ timeout: 60_000 })
+      await expect(tools.getByText(told)).toBeVisible()
+      const zip = await JSZip.loadAsync(await readFile(word))
+      const body = (await zip.file('word/document.xml')!.async('string')).replace(/<[^>]+>/g, '')
+      expect(texts.map((text) => body.includes(text))).toEqual([true, false, true, true])
+      await tools.screenshot({ path: shot('pdf-tools-lost-page-word') })
+
+      await tools.getByRole('button', { name: 'All tools' }).click()
+      await tools.getByRole('button', { name: /Split PDF/ }).click()
+      await queueDialogs(app, { open: [[lost], [parts]] })
+      await tools.getByRole('button', { name: 'Choose PDF', exact: true }).click()
+      await expect(tools.getByText('4 pages', { exact: false })).toBeVisible()
+      await tools.getByRole('tab', { name: 'By pages' }).click()
+      await tools.getByRole('checkbox', { name: /Save into a new subfolder/ }).uncheck()
+      await tools.getByRole('button', { name: 'Save as new file' }).click()
+      await expect(tools.getByText('Made 3 files.')).toBeVisible()
+      await expect(tools.getByText(told)).toBeVisible()
+      await tools.screenshot({ path: shot('pdf-tools-lost-page-split') })
+      const names = (await readdir(parts)).sort()
+      expect(names).toHaveLength(3)
+
+      // the third file is page 4: the tools window reads its words
+      const words = join(dir, 'third.txt')
+      await tools.getByRole('button', { name: 'All tools' }).click()
+      await tools.getByRole('button', { name: /Save as text/ }).click()
+      await queueDialogs(app, { open: [[join(parts, names[2]!)]], save: [words] })
+      await tools.getByRole('button', { name: 'Choose PDF', exact: true }).click()
+      await tools.getByRole('button', { name: 'Save as new file' }).click()
+      await expect(tools.getByText('Made a new file: third.txt')).toBeVisible()
+      expect((await readFile(words, 'utf8')).trim()).toBe(texts[3])
+    } finally {
+      await closeAndSaveVideo(launched, 'pdf-tools-lost-page')
     }
   })
 

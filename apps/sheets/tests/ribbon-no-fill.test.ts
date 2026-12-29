@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { ICommandService, IUndoRedoService } from '@univerjs/core'
+import { ICommandService, IUndoRedoService, RANGE_TYPE } from '@univerjs/core'
 
 import { createEditJournal, journalSize } from '../src/renderer/edit-journal'
 import { handleRibbonCommand, type RibbonCommandContext } from '../src/renderer/ribbon-actions'
@@ -13,6 +13,7 @@ function makeHarness(selection: {
   endRow: number
   startColumn: number
   endColumn: number
+  rangeType?: RANGE_TYPE
 }) {
   const commands: { id: string; params: unknown }[] = []
   const messages: string[] = []
@@ -121,6 +122,17 @@ describe('ribbon No Fill', () => {
     expect(editJournal.structuralOps.get('sheet-1')).toEqual([
       { kind: 'set-col-style', start: 2, end: 2, style: { fillColor: '#00AA55' } },
     ])
+  })
+
+  it('knows a whole column from a range down to the end of a large grid', () => {
+    const filled = (rangeType: RANGE_TYPE) => {
+      const { ctx, editJournal } = makeHarness({ ...WHOLE_COLUMN, rangeType })
+      Object.assign(ctx.lazyWorkbookRef.current!, { live: { ready: true } })
+      handleRibbonCommand(ctx, 'fill:#00aa55')
+      return editJournal.structuralOps.get('sheet-1')
+    }
+    expect(filled(RANGE_TYPE.NORMAL)).toBeUndefined()
+    expect(filled(RANGE_TYPE.COLUMN)).toHaveLength(1)
   })
 
   it('leaves the column default alone for a partial selection', () => {

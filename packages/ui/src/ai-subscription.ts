@@ -7,6 +7,7 @@
  */
 import {
   AI_PROVIDERS,
+  AI_AUTO_SUBSCRIPTION_PROVIDERS,
   AI_SUBSCRIPTION_PROVIDERS,
   SUBSCRIPTION_CHATGPT_USAGE_URL,
   isSubscriptionProvider,
@@ -26,21 +27,31 @@ import {
   type AiUsageWindow,
   type SubscriptionStatusErrorKind,
 } from '@genoffice/ai-provider/browser'
+import {
+  FREE_PARTNER_ID,
+  isFreePartnerStopCode,
+  type FreePartnerStopCode,
+} from '@genoffice/ai-provider/browser'
 import { htmlLang, type Lang } from '@genoffice/i18n'
 import { aiSubscriptionText, type AiSubscriptionStringKey } from './strings-ai-subscription'
 import { aiContextText } from './strings-ai-context'
+import { aiDiagnosticsText } from './strings-ai-diagnostics'
 
 /** Subscription providers are named in plain text only: no vendor mark, no CLI product name */
 const SUBSCRIPTION_NAMES: Record<AiSubscriptionProviderId, string> = {
   'claude-code': 'Claude',
   codex: 'Codex',
   chatgpt: 'ChatGPT',
+  antigravity: 'Antigravity',
+  copilot: 'GitHub Copilot',
 }
 
 const SUBSCRIPTION_VENDORS: Record<AiSubscriptionProviderId, string> = {
   'claude-code': 'Anthropic',
   codex: 'OpenAI',
   chatgpt: 'OpenAI',
+  antigravity: 'Google',
+  copilot: 'GitHub',
 }
 
 /**
@@ -52,6 +63,9 @@ export const AI_SUBSCRIPTION_INSTALL_HELP_URLS: Record<AiSubscriptionProviderId,
   'claude-code': 'https://code.claude.com/docs/en/setup',
   codex: 'https://developers.openai.com/codex/cli',
   chatgpt: SUBSCRIPTION_CHATGPT_USAGE_URL,
+  antigravity: 'https://antigravity.google/docs/install?tab=cli',
+  copilot:
+    'https://docs.github.com/en/copilot/how-tos/copilot-cli/set-up-copilot-cli/install-copilot-cli',
 }
 
 /** Usage at or above this share of a window is shown; below it the panel stays quiet */
@@ -89,6 +103,8 @@ export type AiSubscriptionCardAction =
   | 'switch-account'
   | 'logout'
   | 'manage-usage'
+  | 'turn-off'
+  | 'turn-on'
 
 /**
  * The two actions on the account of a signed-in CLI: sign in with another
@@ -103,6 +119,14 @@ export const AI_SUBSCRIPTION_ACCOUNT_ACTIONS = [
 export function isAiSubscriptionAccountAction(action: AiSubscriptionCardAction): boolean {
   return (AI_SUBSCRIPTION_ACCOUNT_ACTIONS as readonly AiSubscriptionCardAction[]).includes(action)
 }
+
+/** The states of a CLI the Settings card can turn off in this app (decision 0114) */
+const OFF_SWITCH_STATES: readonly AiSubscriptionState[] = [
+  'signed-out',
+  'ready',
+  'metered',
+  'error',
+]
 
 /** What only the card in Settings shows; every other card leaves both off */
 export interface AiSubscriptionCardOptions {
@@ -126,6 +150,11 @@ export interface AiSubscriptionCardOptions {
   readonly cancelLogin?: boolean | undefined
   /** the host can open ChatGPT's usage settings: the connected ChatGPT card links there */
   readonly manageUsage?: boolean | undefined
+  /**
+   * the host can turn a CLI off in this app and back on (the Settings card,
+   * decision 0114). Without it an off card says where that is done.
+   */
+  readonly offSwitch?: boolean | undefined
   /**
    * a browser sign-in has gone on for `AI_SIGNING_IN_STALLED_MS` without an
    * answer: the way to the CLI's window becomes a button, with why to press it
@@ -207,8 +236,9 @@ const STATUS_ERROR_KEYS: Record<SubscriptionStatusErrorKind, AiSubscriptionStrin
 
 /**
  * The spec table of connection states: what one provider's card shows in each
- * of the six. `options` adds what belongs to the Settings card alone: the
- * signed-in account, and the two actions on it.
+ * of them. `options` adds what belongs to the Settings card alone: the
+ * signed-in account, the two actions on it, and the switch that turns the CLI
+ * off in this app.
  */
 export function aiSubscriptionCardView(
   status: AiSubscriptionStatus,
@@ -216,11 +246,50 @@ export function aiSubscriptionCardView(
 ): AiSubscriptionCardView {
   // ChatGPT reached directly has no program: no install, no update, no window of its own
   if (status.provider === 'chatgpt') return chatGptCardView(status, options)
+  const view = cliCardView(status, options)
+  if (!options.offSwitch) return view
+  // off: the Settings card turns it back on (elsewhere the card says that is where)
+  if (status.state === 'off') {
+    return { ...view, noteKeys: ['offNote'], actions: ['turn-on'], links: [] }
+  }
+  if (status.signingIn || !OFF_SWITCH_STATES.includes(status.state)) return view
+  // beside sign-out, which reaches the whole PC, one line says this reaches the app alone
+  const signedIn = status.state === 'ready' || status.state === 'metered'
+  return {
+    ...view,
+    noteKeys: signedIn ? [...view.noteKeys, 'offSwitchNote'] : view.noteKeys,
+    actions: [...view.actions, 'turn-off'],
+  }
+}
+
+/** What a person should know before using a program here, on its Settings card */
+const SETTINGS_CARD_NOTES: Partial<Record<AiSubscriptionProviderId, AiSubscriptionStringKey>> = {
+  antigravity: 'antigravityCardNote',
+  copilot: 'copilotCardNote',
+}
+
+function cliCardView(
+  status: AiSubscriptionStatus,
+  options: AiSubscriptionCardOptions,
+): AiSubscriptionCardView {
   const terminalWindows = options.terminalWindows !== false
   if (status.signingIn) return signingInCardView(status, terminalWindows, options)
-  const view = connectionCardView(status, terminalWindows)
+  const baseView = connectionCardView(status, terminalWindows)
+  const isSettingsCard = Boolean(options.account || options.accountActions || options.offSwitch)
+  const providerNote = SETTINGS_CARD_NOTES[status.provider]
+  const view: AiSubscriptionCardView =
+    providerNote &&
+    isSettingsCard &&
+    (status.state === 'ready' || status.state === 'signed-out' || status.state === 'not-installed')
+      ? { ...baseView, noteKeys: [...baseView.noteKeys, providerNote] }
+      : baseView
   if (status.state === 'not-installed' && !terminalWindows) {
-    return { ...view, noteKeys: [], actions: ['install-help'], links: ['install-help'] }
+    return {
+      ...view,
+      noteKeys: desktopAppNoteOf(status.provider),
+      actions: ['install-help', 'recheck'],
+      links: ['install-help'],
+    }
   }
   if (view.detailKey && subscriptionStatusErrorKind(status) === 'needs-update') {
     // the copy a Linux terminal under WSL updates is not the one Windows runs;
@@ -248,6 +317,43 @@ export function aiSubscriptionCardView(
     actions: options.accountActions
       ? [...view.actions, ...AI_SUBSCRIPTION_ACCOUNT_ACTIONS]
       : view.actions,
+  }
+}
+
+/**
+ * OpenAI's answers when the ChatGPT account belongs to a workspace that does not
+ * let another app spend its plan. No workspace setting can allow this app: plan
+ * use outside ChatGPT is offered only on personal plans, so pressing sign-in
+ * again leads to the same page. The chatgpt note says so instead of pointing at
+ * a consent choice the user never had.
+ */
+const CHATGPT_WORKSPACE_POLICY_OAUTH_ERRORS: ReadonlySet<string> = new Set([
+  '3p_delegated_access_policy_denied',
+])
+
+/**
+ * What the ChatGPT card says after a sign-in that ended without a connection:
+ * why, when the main side knows; the plain "did not finish" otherwise (it ran
+ * out of time, or an older main side gave no reason).
+ */
+function chatGptLoginFailedNoteKey(status: AiSubscriptionStatus): AiSubscriptionStringKey {
+  const failure = status.loginFailure
+  // a workspace that does not allow third-party plan use has nothing the user can
+  // allow, whether OpenAI refused at the callback or at the token endpoint
+  if (failure?.oauthError && CHATGPT_WORKSPACE_POLICY_OAUTH_ERRORS.has(failure.oauthError)) {
+    return 'chatgptLoginWorkspacePolicyNote'
+  }
+  // the browser came back with an error: most often the user did not allow the app
+  if (failure?.step === 'callback-error') return 'chatgptLoginNotAllowedNote'
+  switch (failure?.reason) {
+    case 'no-plan':
+      return 'chatgptLoginNoPlanNote'
+    case 'denied':
+      return 'chatgptLoginDeniedNote'
+    case 'network':
+      return 'chatgptLoginNetworkNote'
+    default:
+      return 'chatgptLoginUnfinishedNote'
   }
 }
 
@@ -317,7 +423,7 @@ function chatGptCardView(
         statusKey: 'cardSignedOut',
         noteKeys:
           status.loginUnfinished === true
-            ? ['chatgptLoginUnfinishedNote', 'loginNote']
+            ? [chatGptLoginFailedNoteKey(status), 'loginNote']
             : ['chatgptLoginNote', 'loginNote'],
         actions: ['login'],
         links: [],
@@ -372,6 +478,10 @@ function connectionCardView(
   }
 }
 
+function desktopAppNoteOf(provider: AiSubscriptionProviderId): AiSubscriptionStringKey[] {
+  return provider === 'claude-code' ? ['claudeDesktopNote'] : []
+}
+
 function connectionCardParts(
   status: AiSubscriptionStatus,
   terminalWindows: boolean,
@@ -385,8 +495,9 @@ function connectionCardParts(
         ...base,
         tone: 'neutral',
         statusKey: 'cardNotInstalled',
-        noteKeys: ['installNote', 'installReturnNote'],
-        actions: ['install', 'install-help'],
+        noteKeys: [...desktopAppNoteOf(status.provider), 'installNote', 'installReturnNote'],
+        // installed some other way (the vendor's guide, a terminal): the user can ask again
+        actions: ['install', 'recheck', 'install-help'],
       }
     case 'signed-out': {
       // the browser hands back a code, not the sign-in, when it cannot reach the
@@ -438,6 +549,15 @@ function connectionCardParts(
             noteKeys: ['meteredWarning', 'meteredMeaning'],
             actions: ['accept-metered'],
           }
+    case 'off':
+      // turned off in this app: nothing was asked, so there is no login to show
+      return {
+        ...base,
+        tone: 'neutral',
+        statusKey: 'cardOff',
+        noteKeys: ['offElsewhereNote'],
+        actions: [],
+      }
     case 'error': {
       const kind = subscriptionStatusErrorKind(status)
       const outdated = subscriptionNeedsUpdate(status)
@@ -449,7 +569,7 @@ function connectionCardParts(
         ...base,
         tone: 'error',
         statusKey: 'cardError',
-        noteKeys: [],
+        noteKeys: kind === 'needs-update' ? desktopAppNoteOf(status.provider) : [],
         ...(outdated
           ? { detailKey: 'cardErrNeedsUpdateVersion', detailParams: outdated }
           : { detailKey: STATUS_ERROR_KEYS[kind ?? 'failed'] }),
@@ -505,12 +625,33 @@ export function aiConnectPromptView(choice: AiProviderChoice): AiConnectPromptVi
     return {
       titleKey: 'connectTitle',
       bodyKey: 'connectBody',
-      providers: AI_SUBSCRIPTION_PROVIDERS,
+      providers: AI_AUTO_SUBSCRIPTION_PROVIDERS,
       settings: false,
       free: true,
     }
   }
   const providerName = aiProviderDisplayName(choice.provider)
+  // turned off in this app on purpose: the way back is the switch in Settings, not a sign-in
+  if (choice.reason === 'off-in-app') {
+    return {
+      titleKey: 'connectOffTitle',
+      bodyKey: 'connectOffBody',
+      providerName,
+      providers: [],
+      settings: true,
+      free: false,
+    }
+  }
+  // free Solar is chosen but turned off: the way in is its switch in Settings → AI
+  if (choice.provider === FREE_PARTNER_ID) {
+    return {
+      titleKey: 'connectFreeSolarTitle',
+      bodyKey: 'connectFreeSolarBody',
+      providers: [],
+      settings: true,
+      free: false,
+    }
+  }
   if (isSubscriptionProvider(choice.provider)) {
     return {
       titleKey: 'connectProviderTitle',
@@ -543,6 +684,8 @@ export const AI_BLOCKED_RUN_KINDS = [
   'not-connected',
   'free-limit',
   'free-tier-model',
+  'off-in-app',
+  'free-ai',
 ] as const satisfies readonly AiRunErrorKind[]
 
 export type AiBlockedRunKind = (typeof AI_BLOCKED_RUN_KINDS)[number]
@@ -586,6 +729,8 @@ export interface AiRunErrorCause {
   readonly provider?: AiProviderId | undefined
   /** epoch milliseconds: when the limit resets or calls are allowed again */
   readonly resetsAt?: number | undefined
+  /** why free Solar stopped, on kind 'free-ai' */
+  readonly freeCode?: string | undefined
 }
 
 /**
@@ -605,6 +750,40 @@ export function formatAiResetTime(lang: Lang, resetsAt: number, now: number = Da
       ? { hour: 'numeric', minute: '2-digit' }
       : { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' },
   ).format(at)
+}
+
+// ---- free Solar ----
+
+const FREE_SOLAR_STOP_KEYS: Record<FreePartnerStopCode, AiSubscriptionStringKey> = {
+  daily_limit: 'errSolarDaily',
+  address_daily_limit: 'errSolarNetworkDaily',
+  budget_exhausted: 'errSolarMonth',
+  token_shared: 'errSolarShared',
+  token_too_new: 'errSolarTooNew',
+  token_revoked: 'errSolarRevoked',
+  region_not_allowed: 'errSolarRegion',
+  network_not_eligible: 'errSolarNetwork',
+  install_limit: 'errSolarInstallLimit',
+  partner_disabled: 'errSolarPaused',
+  installs_paused: 'errSolarInstallsPaused',
+  request_too_large: 'errSolarTooLarge',
+  upstream_rejected: 'errSolarRejected',
+  app_error: 'errSolarFailed',
+  unavailable: 'errSolarUnavailable',
+  network: 'errSolarUnreachable',
+  off_topic: 'errSolarOffTopic',
+}
+
+/**
+ * Why free Solar stopped, in the screen's language: one sentence per answer
+ * code of the service (the service's own English text is never shown). The
+ * daily limit names the reset time when it is known.
+ */
+export function freeSolarStopText(lang: Lang, code: unknown, time?: string): string {
+  const stop: FreePartnerStopCode = isFreePartnerStopCode(code) ? code : 'unavailable'
+  if (stop === 'daily_limit' && time)
+    return aiSubscriptionText(lang, 'errSolarDailyReset', { time })
+  return aiSubscriptionText(lang, FREE_SOLAR_STOP_KEYS[stop])
 }
 
 /**
@@ -633,6 +812,9 @@ export function aiRunErrorText(
     case 'signed-out':
       return aiSubscriptionText(lang, 'errSignedOut', { provider })
     case 'rate-limit':
+      // OpenAI: this error may be a limit set for this app, not the whole
+      // plan, and it does not tell when usage comes back
+      if (cause.provider === 'chatgpt') return aiSubscriptionText(lang, 'errChatGptAppLimit')
       return hasTime
         ? aiSubscriptionText(lang, 'errRateLimitReset', { provider, time })
         : aiSubscriptionText(lang, 'errRateLimit', { provider })
@@ -652,8 +834,22 @@ export function aiRunErrorText(
         : aiSubscriptionText(lang, 'errFreeLimit')
     case 'free-tier-model':
       return aiSubscriptionText(lang, 'errFreeTierModel')
+    case 'free-ai':
+      return freeSolarStopText(lang, cause.freeCode, hasTime ? time : undefined)
+    case 'off-in-app':
+      return aiSubscriptionText(lang, 'errOffInApp', { provider })
+    case 'chat-only':
+      return aiSubscriptionText(lang, 'errChatOnly', { provider })
     case 'context-limit':
       return aiContextText(lang, 'errContextLimit')
+    case 'proxy-error':
+      return aiDiagnosticsText(lang, 'errProxyError')
+    case 'cert-error':
+      return aiDiagnosticsText(lang, 'errCertError')
+    case 'network-unreachable':
+      return aiDiagnosticsText(lang, 'errNetworkUnreachable')
+    case 'timeout':
+      return aiDiagnosticsText(lang, 'errTimeout')
     default:
       return undefined
   }

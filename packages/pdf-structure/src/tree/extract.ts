@@ -11,9 +11,12 @@ import { PdfLoadError, withPdfDocument } from '../../../pdf2docx/src/extract'
 import type { PdfiumModule } from '../../../pdf2docx/src/extract/pdfium'
 import type { OcrEngine } from '../../../pdf2docx/src/ocr'
 import { extractIrDocument } from '../../../pdf2docx/src/pipeline'
+import { pageSeats } from '../../../pdf-ops/src/page-seats'
 import { buildDocumentTree } from './build'
 import { planFigures, type FigurePlan } from './figures'
+import { copyKeepingSeats } from './page-seats'
 import {
+  LOST_PAGE_FINGERPRINT,
   pageFingerprint,
   readBookmarks,
   readDocumentInfo,
@@ -86,8 +89,12 @@ async function subsetWithPdfLib(pdf: Uint8Array, indices: number[]): Promise<Uin
   const src = await PDFDocument.load(pdf, { ignoreEncryption: true, updateMetadata: false })
   // pdf-lib copies encrypted objects without decrypting them
   if (src.isEncrypted) return null
+  // its page numbers are not the reader's when a page is missing or malformed
+  const seats = pageSeats(src)
+  const own = indices.map((i) => seats[i] ?? null)
+  if (own.includes(null)) return null
   const out = await PDFDocument.create({ updateMetadata: false })
-  for (const page of await out.copyPages(src, indices)) out.addPage(page)
+  for (const page of await out.copyPages(src, own as number[])) out.addPage(page)
   return out.save()
 }
 
@@ -123,14 +130,20 @@ export async function extractDocumentTree(
   let analyzed = pdf
   let password = opts.password
   let pageNumbers: number[] | null = null
+  /** analyzed page indexes that hold the seat of a page the file has lost */
+  let lostPages: number[] = []
   if (opts.pages !== undefined) {
     pageNumbers = normalizeRange(opts.pages, facts.pageCount)
     const indices = pageNumbers.map((p) => p - 1)
     // pdf-lib first (spec); PDFium import for what pdf-lib cannot read
     let subset = await subsetWithPdfLib(pdf, indices).catch(() => null)
     subset ??= withPdfDocument(m, pdf, (doc) => subsetWithPdfium(m, doc, indices), opts.password)
-    if (!subset) throw new Error('could not copy the selected pages')
-    analyzed = subset
+    if (subset) analyzed = subset
+    else {
+      const kept = await copyKeepingSeats(m, pdf, indices, opts.password)
+      analyzed = kept.bytes
+      lostPages = kept.lostPages
+    }
     password = undefined
     checkAbort(signal)
   }
@@ -140,6 +153,7 @@ export async function extractDocumentTree(
     ...(password !== undefined ? { password } : {}),
     ...(opts.ocr ? { ocr: opts.ocr } : {}),
     ...(opts.renderScale !== undefined ? { renderScale: opts.renderScale } : {}),
+    ...(lostPages.length > 0 ? { lostPages } : {}),
     onProgress: (done, total) => {
       checkAbort(signal)
       opts.onProgress?.(done, total)
@@ -157,9 +171,9 @@ export async function extractDocumentTree(
       const count = m._FPDF_GetPageCount(doc)
       for (let i = 0; i < count; i++) {
         checkAbort(signal)
-        out.push(pageFingerprint(m, doc, i))
         const irPage = ir.irPages[i]
-        const page = irPage ? m._FPDF_LoadPage(doc, i) : 0
+        out.push(irPage?.lost ? LOST_PAGE_FINGERPRINT : pageFingerprint(m, doc, i))
+        const page = irPage && !irPage.lost ? m._FPDF_LoadPage(doc, i) : 0
         if (!page) continue
         try {
           figures[i] = planFigures(m, page, irPage!, opts.renderScale ?? DEFAULT_RENDER_SCALE)

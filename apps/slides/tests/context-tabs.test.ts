@@ -1,23 +1,25 @@
 import type { RenderNode } from '@genoffice/pptx-render'
 import { describe, expect, it } from 'vitest'
 import {
-  autoContextTabForElement,
   contextElementTypeForNode,
-  contextTabForElement,
+  contextTabsFor,
   contextualTabFor,
 } from '../src/renderer/components/context-tabs'
 
 describe('slides contextual ribbon tabs', () => {
-  it('maps every selection type to its dedicated contextual tab', () => {
-    expect(contextTabForElement('picture')).toBe('pictureFormat')
-    expect(contextTabForElement('shape')).toBe('shapeFormat')
-    expect(contextTabForElement('textShape')).toBe('shapeFormat')
-    expect(contextTabForElement('table')).toBe('tableDesign')
-    expect(contextTabForElement('chart')).toBe('chartDesign')
+  it('offers every selection type its own contextual tabs', () => {
+    expect(contextTabsFor('picture')).toEqual(['pictureFormat'])
+    expect(contextTabsFor('shape')).toEqual(['shapeFormat'])
+    expect(contextTabsFor('textShape')).toEqual(['shapeFormat'])
+    expect(contextTabsFor('table')).toEqual(['tableDesign', 'tableLayout'])
+    expect(contextTabsFor('chart')).toEqual(['chartDesign'])
+    expect(contextTabsFor('picture', 'media')).toEqual(['pictureFormat', 'playback'])
+    // PowerPoint has SmartArt Design before Format
+    expect(contextTabsFor('textShape', 'diagram')).toEqual(['smartArtDesign', 'shapeFormat'])
   })
 
   it('keeps picture-format for mixed selections so outline stays available', () => {
-    expect(contextTabForElement('mixed')).toBe('pictureFormat')
+    expect(contextTabsFor('mixed')).toEqual(['pictureFormat'])
   })
 
   it('distinguishes text-bearing shapes and groups from ordinary shapes', () => {
@@ -34,18 +36,11 @@ describe('slides contextual ribbon tabs', () => {
     expect(contextElementTypeForNode(textGroup)).toBe('textShape')
   })
 
-  it('auto-switches for dedicated object tools but only reveals the shape tab', () => {
-    expect(autoContextTabForElement('picture')).toBe('pictureFormat')
-    expect(autoContextTabForElement('mixed')).toBe('pictureFormat')
-    expect(autoContextTabForElement('table')).toBe('tableDesign')
-    expect(autoContextTabForElement('chart')).toBe('chartDesign')
-    expect(autoContextTabForElement('shape')).toBeNull()
-    expect(autoContextTabForElement('textShape')).toBeNull()
-    expect(autoContextTabForElement(null)).toBeNull()
-  })
-
-  it('does not expose a contextual tab without a supported selection', () => {
-    expect(contextTabForElement(null)).toBeNull()
+  it('does not offer a contextual tab without a supported selection, and hands out one list each', () => {
+    expect(contextTabsFor(null)).toEqual([])
+    expect(contextTabsFor(null)).toBe(contextTabsFor(undefined))
+    expect(contextTabsFor('table')).toBe(contextTabsFor('table'))
+    expect(contextTabsFor('shape', 'diagram')).toBe(contextTabsFor('textShape', 'diagram'))
   })
 
   it('maps a node straight to the tab a double-click opens', () => {

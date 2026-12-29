@@ -5,7 +5,7 @@
  */
 import { describe, expect, it } from 'vitest'
 
-import { createEditJournal } from '../src/renderer/edit-journal'
+import { createEditJournal, recordSetRangeValues } from '../src/renderer/edit-journal'
 import { journalRangeSnapshot } from '../src/renderer/univer-sync'
 import type { LazyWorkbookState, UniverRuntime } from '../src/renderer/univer-state'
 
@@ -44,8 +44,8 @@ function snapshot(cells: ({ v: unknown; s?: unknown } | null)[][], order?: Recor
     { startRow: 0, endRow: cells.length - 1, startColumn: 0, endColumn: 0 },
     order,
   )
-  const entries = journal.cells.get('sheet-1')!
-  return cells.map((_, row) => entries.get(`${row}:0`))
+  const entries = journal.cells.get('sheet-1')
+  return cells.map((_, row) => entries?.get(`${row}:0`))
 }
 
 describe('journalRangeSnapshot', () => {
@@ -88,6 +88,28 @@ describe('journalRangeSnapshot', () => {
   it('keeps a style-only cell that moved instead of deleting it', () => {
     const entries = snapshot([[{ v: null, s: 'red' }], [{ v: 'x' }]], { 0: 1, 1: 0 })
     expect(entries[0]).toMatchObject({ styleReset: true, style: { fillColor: '#FF0000' } })
+  })
+
+  it('empties the cell that a blank one with a format lands on', () => {
+    // A bordered table: the blank cells have the same format as the others.
+    const blank = { s: 'red' } as unknown as { v: unknown }
+    const sorted = snapshot([[{ v: 1, s: 'red' }], [blank]], { 0: 1, 1: 0 })
+    expect(sorted[0]).toMatchObject({ hasValue: true, value: 1 })
+    expect(sorted[1]).toMatchObject({ hasValue: true, value: null })
+    const [moved] = snapshot([[blank]])
+    expect(moved).toMatchObject({ hasValue: true, value: null, style: { fillColor: '#FF0000' } })
+    // blank before and after: nothing to write
+    expect(snapshot([[blank], [blank]], { 0: 1, 1: 0 })).toEqual([undefined, undefined])
+  })
+
+  it('writes a value over a formula the journal has for the cell', () => {
+    const state = { editJournal: createEditJournal() } as LazyWorkbookState
+    recordSetRangeValues(state.editJournal, 'sheet-1', { 0: { 0: { f: '=B1*2' } } })
+    const range = { startRow: 0, endRow: 0, startColumn: 0, endColumn: 0 }
+    journalRangeSnapshot(fakeRuntime([[{ v: 25 }]]), state, 'sheet-1', range)
+    const entry = state.editJournal.cells.get('sheet-1')!.get('0:0')
+    expect(entry).toMatchObject({ value: 25 })
+    expect(entry?.formula).toBeUndefined()
   })
 
   it('treats every cell of a moved range as replaced when no order is known', () => {

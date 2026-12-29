@@ -3,7 +3,7 @@
  * the App component passes a VisualActionContext built fresh per call so
  * refs and state never go stale.
  */
-import { columnLabel, parseAddress, parseRange } from '@genoffice/xlsx-gateway/domain/cell-address'
+import { parseAddress, parseRange } from '@genoffice/xlsx-gateway/domain/cell-address'
 import {
   hasNumericYearAxis,
   recommendCharts,
@@ -23,6 +23,12 @@ import type { ChangePlan } from '@genoffice/xlsx-gateway/domain/workbook.types'
 import { IRenderManagerService, Vector2 } from '@univerjs/engine-render'
 import { SheetSkeletonManagerService } from '@univerjs/preset-sheets-core'
 import type { WorkbookVisualObject } from '../shared/desktop-api'
+import { areaRef, chartedArea } from './chart-source'
+import {
+  readLiveRangeValues,
+  reconcileAdapterFromUniver,
+  syncLiveRangeValuesToAdapter,
+} from './demo-sync'
 import {
   isSheetRemoved,
   journalSize,
@@ -34,12 +40,14 @@ import { t } from './i18n/locale'
 import { filePivotAtSelection, type PivotActionContext } from './pivot-actions'
 import {
   fitPictureFrame,
+  measureImage,
   pictureFileProblem,
   pictureMediaType,
   pointInRect,
+  readAsDataUrl,
   type PictureAnchor,
 } from './picture-paste'
-import { startSheetShapeDraw } from './shape-draw'
+import { isLineDrawKind, startSheetShapeDraw, type DrawRectPx } from './shape-draw'
 import {
   a1RangeRef,
   a1RowRangeRef,
@@ -51,6 +59,7 @@ import {
 import type { LazyWorkbookState, UniverRuntime } from './univer-state'
 import {
   clearVisualSelection,
+  type ChartClickFilterController,
   type ChartEditData,
   type ChartVectorRead,
   type ShapeEditChanges,
@@ -66,6 +75,7 @@ export interface VisualActionContext {
   chartEditRef: { current: (chartPath: string, edit: ChartEditData) => void }
   chartVectorRef: { current: (chartPath: string, range: string) => Promise<ChartVectorRead> }
   shapeEditRef: { current: (visualId: string, changes: ShapeEditChanges) => void }
+  chartClickFilter?: ChartClickFilterController | undefined
   setMessage: (message: string) => void
   setRevision: (revision: number) => void
   setPreview: (plan: ChangePlan | null) => void
@@ -73,6 +83,9 @@ export interface VisualActionContext {
   pivotContext: () => PivotActionContext
   queueDemoVisualInstall: (runtime: UniverRuntime) => void
   refreshLazyVisuals: (state: LazyWorkbookState) => void
+  /// Runs an edit that awaits before it records (a file read, a sidecar read):
+  /// as one step a save waits for, refused while a save runs (App.tsx).
+  runEdit?: (edit: () => Promise<void>) => Promise<void>
 }
 
 function queueCtxVisualInstall(ctx: VisualActionContext, runtime: UniverRuntime): void {
@@ -84,6 +97,7 @@ function queueCtxVisualInstall(ctx: VisualActionContext, runtime: UniverRuntime)
     ctx.chartEditRef,
     ctx.chartVectorRef,
     ctx.shapeEditRef,
+    ctx.chartClickFilter,
   )
 }
 
@@ -107,10 +121,10 @@ function pushVisualAddUndo(
   })
 }
 
-/// Ribbon Insert Chart in demo mode: routes the selection through the same
-/// adapter add_chart op as the AI path, so the chart lives in the snapshot
-/// (undo/rebuild replay it). Values come from the snapshot — formula cells
-/// carry no cached value there and read as empty.
+/// Ribbon Insert Chart in demo mode: reconciles live Univer grid values
+/// (including evaluated formula results and user-added sheets) into the
+/// adapter before routing through the same `add_chart` op as the AI path, so
+/// the chart lives in the snapshot and plots computed numbers.
 function insertDemoChartFromSelection(
   ctx: VisualActionContext,
   runtime: UniverRuntime,
@@ -137,12 +151,10 @@ function insertDemoChartFromSelection(
     ctx.setMessage(t('appUnsupportedChartType', { kind: chartKind }))
     return
   }
-  const startRow = range.getRow()
-  const startColumn = range.getColumn()
-  const dataRange =
-    `${columnLabel(startColumn)}${startRow + 1}` +
-    `:${columnLabel(startColumn + range.getWidth() - 1)}${startRow + range.getHeight()}`
+  const dataRange = areaRef(chartedArea(null, worksheet, range.getRange()))
   try {
+    reconcileAdapterFromUniver(runtime, ctx.adapterRef.current)
+    syncLiveRangeValuesToAdapter(worksheet, dataRange, ctx.adapterRef.current)
     const plan = ctx.adapterRef.current.plan({
       dslVersion: 1,
       transactionId: `ribbon-chart-${crypto.randomUUID()}`,
@@ -167,10 +179,40 @@ function insertDemoChartFromSelection(
   }
 }
 
+/// Demo-mode counterpart of `insertAiChartVisual`: syncs live Univer grid
+/// values (including computed formula results and user-added sheets) into the
+/// in-memory adapter before committing the `add_chart` operation.
+export function insertDemoAiChartVisual(
+  ctx: VisualActionContext,
+  runtime: UniverRuntime,
+  op: AddChartOperation,
+): void {
+  const workbook = runtime.univerAPI.getActiveWorkbook()
+  const target = workbook?.getSheetBySheetId(op.sheetId)
+  if (!workbook || !target) throw new Error(`Unknown sheet: ${op.sheetId}`)
+  reconcileAdapterFromUniver(runtime, ctx.adapterRef.current)
+  syncLiveRangeValuesToAdapter(target, op.dataRange, ctx.adapterRef.current)
+  const plan = ctx.adapterRef.current.plan({
+    dslVersion: 1,
+    transactionId: `ai-demo-chart-${crypto.randomUUID()}`,
+    baseRevision: ctx.adapterRef.current.getSnapshot().revision,
+    summary: `Insert ${op.chartType} chart`,
+    operations: [op],
+  })
+  const receipt = ctx.adapterRef.current.apply(plan)
+  ctx.setRevision(receipt.revision)
+  ctx.setPreview(null)
+  ctx.queueDemoVisualInstall(runtime)
+}
+
 export async function handleInsertChart(
   ctx: VisualActionContext,
   chartKind: string,
 ): Promise<void> {
+  if (ctx.runEdit) {
+    const { runEdit, ...rest } = ctx
+    return runEdit(() => handleInsertChart(rest, chartKind))
+  }
   const runtime = ctx.univerRef.current
   const state = ctx.lazyWorkbookRef.current
   if (!runtime) return
@@ -187,20 +229,13 @@ export async function handleInsertChart(
   }
   const sheetId = worksheet.getSheetId()
   if (isSheetRemoved(state.editJournal, sheetId)) return
-  const startRow = range.getRow()
-  const startColumn = range.getColumn()
-  const endColumn = startColumn + range.getWidth() - 1
-  const endRow = startRow + range.getHeight() - 1
+  const area = chartedArea(state, worksheet, range.getRange())
+  const { startRow, endRow, startColumn, endColumn } = area
   // Sidecar-backed read: the Univer grid returns empty for cells outside
   // the streamed window on partially loaded workbooks.
   let values: (string | number | boolean | null | undefined)[][]
   try {
-    values = await readChartGridValues(
-      state,
-      runtime,
-      sheetId,
-      `${columnLabel(startColumn)}${startRow + 1}:${columnLabel(endColumn)}${endRow + 1}`,
-    )
+    values = await readChartGridValues(state, runtime, sheetId, areaRef(area))
   } catch (error) {
     ctx.setMessage(error instanceof Error ? error.message : t('appChartNeedsNumericColumn'))
     return
@@ -301,6 +336,10 @@ export async function handleInsertPivotChart(
   ctx: VisualActionContext,
   chartKind: string,
 ): Promise<void> {
+  if (ctx.runEdit) {
+    const { runEdit, ...rest } = ctx
+    return runEdit(() => handleInsertPivotChart(rest, chartKind))
+  }
   const runtime = ctx.univerRef.current
   const state = ctx.lazyWorkbookRef.current
   if (!runtime) return
@@ -394,7 +433,9 @@ export function startShapeDraw(ctx: VisualActionContext, shapeType: string): voi
     ctx.setMessage(t('appShapeNeedsFile'))
     return
   }
-  startSheetShapeDraw(runtime, shapeType, (anchor) => insertShapeAtAnchor(ctx, shapeType, anchor))
+  startSheetShapeDraw(runtime, shapeType, (anchor, direction) =>
+    insertShapeAtAnchor(ctx, shapeType, anchor, direction),
+  )
 }
 
 /** Insert a gallery shape at an explicit twoCellAnchor (draw-mode commit). */
@@ -402,6 +443,7 @@ export function insertShapeAtAnchor(
   ctx: VisualActionContext,
   shapeType: string,
   anchor: WorkbookVisualObject['anchor'],
+  direction?: Pick<DrawRectPx, 'flipH' | 'flipV'>,
 ): void {
   const runtime = ctx.univerRef.current
   const state = ctx.lazyWorkbookRef.current
@@ -416,7 +458,14 @@ export function insertShapeAtAnchor(
     kind: 'shape',
     anchor,
     shapeType,
-    fillColor: '#DDEBF7',
+    ...(isLineDrawKind(shapeType) ? { lineColor: '#4472C4' } : { fillColor: '#DDEBF7' }),
+    ...(isLineDrawKind(shapeType) && direction
+      ? {
+          flipH: direction.flipH ?? false,
+          // The line preset starts at the top left; the gallery connectors start at the bottom left.
+          flipV: shapeType === 'line' ? Boolean(direction.flipV) : !direction.flipV,
+        }
+      : {}),
   }
   pushVisualAddUndo(ctx, runtime, state, visual)
   ctx.setPendingEdits(journalSize(state.editJournal))
@@ -611,15 +660,17 @@ export async function insertAiChartVisual(
   const workbook = runtime.univerAPI.getActiveWorkbook()
   const target = workbook?.getSheetBySheetId(op.sheetId)
   if (!workbook || !target) throw new Error(`Unknown sheet: ${op.sheetId}`)
-  const values = await readChartGridValues(state, runtime, op.sheetId, op.dataRange)
+  const dataRange = areaRef(chartedArea(state, target, parseRange(op.dataRange)))
+  const values = await readChartGridValues(state, runtime, op.sheetId, dataRange)
   const visual: WorkbookVisualObject = buildChartVisual({
     id: `added-chart-${Date.now().toString(36)}-${state.editJournal.visualAdds.length + 1}`,
     sheetId: op.sheetId,
     sheetName: target.getSheetName(),
     chartType: op.chartType,
-    dataRange: op.dataRange,
+    dataRange,
     title: op.title,
     anchorCell: op.anchorCell,
+    columns: op.columns,
     values,
   })
   pushVisualAddUndo(ctx, runtime, state, visual)
@@ -698,25 +749,25 @@ export function handleInsertPictureFile(
     return
   }
   const mediaType = pictureMediaType(file.type)
-  const reader = new FileReader()
-  reader.onload = () => {
-    const dataUrl = typeof reader.result === 'string' ? reader.result : null
-    if (!dataUrl) return
-    const image = new Image()
-    image.onload = () =>
-      insertPictureVisual(
-        ctx,
-        dataUrl,
-        mediaType,
-        file.name,
-        image.naturalWidth,
-        image.naturalHeight,
-        anchor,
-      )
-    image.onerror = () => insertPictureVisual(ctx, dataUrl, mediaType, file.name, 480, 320, anchor)
-    image.src = dataUrl
+  const state = ctx.lazyWorkbookRef.current
+  // the sheet and cell the picture was dropped on, whatever is active once it is read
+  const workbook = ctx.univerRef.current?.univerAPI.getActiveWorkbook()
+  const sheetId = workbook?.getActiveSheet()?.getSheetId()
+  const range = workbook?.getActiveRange()
+  if (!sheetId || (!anchor && !range)) {
+    ctx.setMessage(t('appSelectCellFirst'))
+    return
   }
-  reader.readAsDataURL(file)
+  const target = { sheetId, ...(anchor ?? { row: range!.getRow(), column: range!.getColumn() }) }
+  const insert = async (): Promise<void> => {
+    const dataUrl = await readAsDataUrl(file)
+    if (!dataUrl) return
+    const size = await measureImage(dataUrl)
+    // the workbook the picture was dropped on
+    if (ctx.lazyWorkbookRef.current !== state) return
+    insertPictureVisual(ctx, dataUrl, mediaType, file.name, size.width, size.height, null, target)
+  }
+  void (ctx.runEdit ? ctx.runEdit(insert) : insert())
 }
 
 /// Grid cell under a viewport point (drop target), mirroring Univer's own
@@ -759,7 +810,7 @@ export async function handleRecommendedCharts(
 ): Promise<ChartRecommendations | null> {
   const runtime = ctx.univerRef.current
   const state = ctx.lazyWorkbookRef.current
-  if (!runtime || !state) {
+  if (!runtime) {
     ctx.setMessage(t('appSelectDataRangeFirst'))
     return null
   }
@@ -770,18 +821,12 @@ export async function handleRecommendedCharts(
     ctx.setMessage(t('appSelectDataRangeFirst'))
     return null
   }
-  const startRow = range.getRow()
-  const startColumn = range.getColumn()
-  const endColumn = startColumn + range.getWidth() - 1
-  const endRow = startRow + range.getHeight() - 1
+  const area = areaRef(chartedArea(state, worksheet, range.getRange()))
   let values: (string | number | boolean | null | undefined)[][]
   try {
-    values = await readChartGridValues(
-      state,
-      runtime,
-      worksheet.getSheetId(),
-      `${columnLabel(startColumn)}${startRow + 1}:${columnLabel(endColumn)}${endRow + 1}`,
-    )
+    values = state
+      ? await readChartGridValues(state, runtime, worksheet.getSheetId(), area)
+      : readLiveRangeValues(worksheet, area)
   } catch (error) {
     ctx.setMessage(error instanceof Error ? error.message : t('appChartNeedsNumericColumn'))
     return null
@@ -829,22 +874,33 @@ function insertPictureVisual(
   naturalWidth: number,
   naturalHeight: number,
   anchor: PictureAnchor | null = null,
+  /** where a picture read in the background was dropped, rather than the active cell now */
+  target?: { readonly sheetId: string; readonly row: number; readonly column: number },
 ): void {
   const runtime = ctx.univerRef.current
   const state = ctx.lazyWorkbookRef.current
   if (!runtime || !state) return
   const workbook = runtime.univerAPI.getActiveWorkbook()
+  if (target) {
+    if (
+      !workbook?.getSheetBySheetId(target.sheetId) ||
+      isSheetRemoved(state.editJournal, target.sheetId)
+    ) {
+      ctx.setMessage(t('appPictureSheetGone'))
+      return
+    }
+  }
   const worksheet = workbook?.getActiveSheet()
   const range = workbook?.getActiveRange()
-  if (!workbook || !worksheet || !range) {
+  if (!target && (!workbook || !worksheet || !range)) {
     ctx.setMessage(t('appSelectCellFirst'))
     return
   }
-  const sheetId = worksheet.getSheetId()
+  const sheetId = target?.sheetId ?? worksheet!.getSheetId()
   if (isSheetRemoved(state.editJournal, sheetId)) return
   const { columns, rows } = fitPictureFrame(naturalWidth, naturalHeight)
-  const row = anchor?.row ?? range.getRow()
-  const column = anchor?.column ?? range.getColumn()
+  const row = target?.row ?? anchor?.row ?? range!.getRow()
+  const column = target?.column ?? anchor?.column ?? range!.getColumn()
   const visual: WorkbookVisualObject = {
     id: `added-image-${Date.now().toString(36)}-${state.editJournal.visualAdds.length + 1}`,
     sheetId,

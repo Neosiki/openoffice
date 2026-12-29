@@ -10,6 +10,7 @@ import { formatAddress, parseAddress } from '@genoffice/xlsx-gateway/domain/cell
 import type { CellScalar } from '@genoffice/xlsx-gateway/domain/workbook.types'
 import { qualifierMatches, type StructuralOp } from '@genoffice/xlsx-gateway/gateway/xlsx-structure'
 import { containsUnresolvedNames, parseFormulaReferences } from '../formula-closure'
+import { loadedSheet, type LoadedSheet } from '../loaded-cells'
 import { lazySheetScreenExtent } from '../univer-state'
 import { readSheetRangeMapped } from '../univer-sync'
 import { fileRangeToScreenRange, fileToScreen } from '../view-transform'
@@ -87,6 +88,11 @@ function listSheets(ctx: WorkbookReadContext): { sheets: SheetInfo[]; activeId: 
   }
 }
 
+function loadedSheetOf(ctx: WorkbookReadContext, sheetId: string): LoadedSheet | null {
+  const workbook = ctx.univerRef.current?.univerAPI.getActiveWorkbook()
+  return loadedSheet(ctx.lazyWorkbookRef.current, workbook?.getSheetBySheetId(sheetId))
+}
+
 /** Data extent in screen coordinates (rows, columns); zeros when unknown. */
 function sheetExtent(ctx: WorkbookReadContext, sheetId: string): { rows: number; columns: number } {
   const state = ctx.lazyWorkbookRef.current
@@ -137,7 +143,10 @@ async function sampleCells(
   }
   const cells = new Map<string, { value: CellScalar; formula?: string | undefined }>()
   const state = ctx.lazyWorkbookRef.current
-  if (state) {
+  const loaded = loadedSheetOf(ctx, sheetId)
+  if (loaded) {
+    for await (const cell of loaded.cells(clamped)) cells.set(`${cell.row}:${cell.column}`, cell)
+  } else if (state) {
     const meta = state.file.sheets.find((sheet) => sheet.id === sheetId)
     if (meta) {
       try {
@@ -207,6 +216,8 @@ async function readAuditCell(
     const cell = sheet?.cells[formatAddress(row, column)]
     return cell ? { value: cell.value, formula: cell.formula, fromFile: false } : undefined
   }
+  const loaded = loadedSheetOf(ctx, sheetId)
+  if (loaded) return { ...loaded.at(row, column), fromFile: false }
   for (const entry of state.editJournal.cells.get(sheetId)?.values() ?? []) {
     if (!entry.hasValue || entry.row !== row || entry.column !== column) continue
     return { value: entry.value, formula: entry.formula, fromFile: false }
@@ -364,6 +375,13 @@ async function collectSheetFormulas(
     return { cells, complete: true }
   }
   const cells: SheetFormulaCell[] = []
+  const loaded = loadedSheetOf(ctx, sheet.id)
+  if (loaded) {
+    for await (const { formula, ...cell } of loaded.cells()) {
+      if (formula !== undefined) cells.push({ ...cell, formula, fromFile: false })
+    }
+    return { cells, complete: true }
+  }
   const shadowed = new Set<string>()
   for (const entry of state.editJournal.cells.get(sheet.id)?.values() ?? []) {
     if (!entry.hasValue) continue

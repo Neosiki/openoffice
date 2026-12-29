@@ -15,6 +15,8 @@ export const zh = {
   cardErrNeedsUpdatePath: '此应用运行的文件：',
   cardErrNeedsUpdateWindows:
     '在 WSL（Ubuntu）或其他文件夹中更新 {provider} 不会更改此文件。请在 Windows PowerShell 中运行 {command}。',
+  claudeDesktopNote:
+    'Claude 桌面应用不是本应用运行的 Claude Code。Claude Code 是在终端中使用的独立程序，安装或更新桌面应用不会改变它。',
   cardErrTimeout: '{provider} 程序未及时响应。请稍后重新检查。',
   cardErrFailed: '检查 {provider} 时出现问题。请重新检查。',
   actionInstall: '安装',
@@ -38,14 +40,18 @@ export const zh = {
   meteredMeaning:
     '当前登录使用的是 API 密钥或按量付费账户，或者无法确认登录方式。选择“仍然使用”后，AI 将通过此连接运行，每次请求都会向该账户计费。',
   connectTitle: '连接 AI 即可开始使用',
-  connectBody: 'AI 使用你已有的 Claude 或 ChatGPT 订阅运行，无需 API 密钥。',
+  connectBody: 'AI 使用你已有的 Claude、ChatGPT 或 Google Antigravity 订阅运行，无需 API 密钥。',
   connectProviderTitle: '{provider} 连接目前无法使用',
+  connectRequestHeld: '连接恢复后会继续发送刚才的请求。如果修改输入内容，则不会发送。',
   connectKeyBody: '{provider} 的设置尚未完成。请在设置中完成配置，或选择其他 AI。',
-  errNotConnected: '尚未连接任何 AI。请先连接 Claude 或 Codex 订阅，或连接免费 AI。',
+  errNotConnected:
+    '尚未连接任何 AI。请先连接 Claude、ChatGPT、Codex 或 Antigravity 订阅，或连接免费 AI。',
   errNotInstalled: '在这台电脑上找不到 {provider} 程序。',
   errSignedOut: '{provider} 的登录已失效。请重新登录后继续。',
   errRateLimit: '{provider} 的订阅额度已用完。',
   errRateLimitReset: '{provider} 的订阅额度已用完，将于 {time} 重置。',
+  errChatGptAppLimit:
+    '本应用可用的 ChatGPT 用量已用完。这可能是整个套餐的额度，也可能是为本应用设定的额度。请在 ChatGPT 的“设置 → 用量”中查看。',
   errUnsafeTools: '{provider} 程序启动时带有自身的工具，为安全起见已停止本次运行。',
   errMeteredNotAccepted:
     '{provider} 连接是按量付费的登录，你尚未允许使用。请在连接设置中选择“仍然使用”。',
@@ -53,7 +59,7 @@ export const zh = {
   errHeadlessLimit: '自动调用已达到每小时上限。',
   errHeadlessLimitReset: '自动调用已达到每小时上限，{time} 后可再次使用。',
   connectFreeHint: '没有订阅？在设置中大约一分钟就能连接免费 AI。',
-  actionConnectFree: '连接免费 AI',
+  actionConnectFree: '使用 API 密钥连接',
   errFreeLimit: '今日免费额度已用完。请明天再试，或在设置中选择其他 AI。',
   errFreeLimitReset: '今日免费额度已用完。{time} 后可再次使用。',
   errFreeTierModel:
@@ -65,7 +71,7 @@ export const zh = {
   usageWindowSevenDay: '7 天额度',
   noticeTitle: '使用订阅运行 AI 之前',
   noticeSend:
-    '文档内容和对话会以你本人的账户发送给 Anthropic 或 OpenAI。每次请求也会附上设为“自动使用”的每个技能的名称、标题和说明；使用的技能内容和 AI 读取的技能文件也会一并发送。',
+    '文档内容和对话会以你本人的账户发送给 Anthropic、OpenAI 或 Google。每次请求也会附上设为“自动使用”的每个技能的名称、标题和说明；使用的技能内容和 AI 读取的技能文件也会一并发送。',
   noticeTraining: '这些内容是否用于 AI 训练，取决于你在该公司账户中的设置。',
   noticeCodexHistory:
     '本应用会关闭 Codex 的对话历史保存，但 Codex 仍可能在这台电脑上保留自己的诊断日志。',
@@ -99,7 +105,8 @@ export const zh = {
   stepInstall: '安装程序',
   stepLogin: '登录',
   stepReady: '连接完成',
-  installReturnNote: '在那个窗口中安装完成后，请回到这里。应用会自动重新检查。',
+  installReturnNote:
+    '下载期间，那个窗口可能有几分钟不显示任何内容。请不要关闭它。安装完成后，请回到这里。应用会自动重新检查。',
   loginHowNote: '按下后会打开浏览器。用你的 {vendor} 账户登录并点击允许，就会自动完成连接。',
   signingInStalledNote:
     '如果浏览器中没有打开登录页面，请用下面的按钮打开登录窗口。如果你还在浏览器中登录，请不要按，先在浏览器中完成。按下按钮会停止当前的登录并重新开始。',
@@ -132,13 +139,132 @@ export const zh = {
   chatgptLoginNote:
     '浏览器中会打开 ChatGPT 登录页面。登录后允许本应用使用你的 ChatGPT 套餐，即可自动完成连接。',
   chatgptLoginUnfinishedNote: '登录未完成。再按一次会重新开始。需要允许使用 ChatGPT 套餐才能连接。',
+  chatgptLoginNoPlanNote:
+    '已登录 ChatGPT，但本应用未获得使用套餐的许可。请再按一次，并在授权页面允许使用套餐。如果已经允许，可能是 OpenAI 未向此账号（例如公司或学校管理的账号）或此套餐开放这项使用。这时可以改用 Codex 程序连接。',
+  chatgptLoginDeniedNote:
+    '已在浏览器中登录，但 OpenAI 没有接受此连接，或返回的应答未通过检查。请确认这台电脑的日期和时间正确，然后再按一次重新开始。',
+  chatgptLoginNetworkNote:
+    '无法连接 OpenAI 或未能打开浏览器，登录没有完成。请检查网络连接（包括公司网络、VPN 或代理），然后再按一次。',
+  chatgptLoginWorkspacePolicyNote:
+    '此 ChatGPT 账户属于公司或学校管理的工作区，OpenAI 不允许应用使用工作区的 ChatGPT 套餐。工作区管理员没有可以允许此应用的设置，因此重新登录也不会有帮助。请使用个人 ChatGPT 账户（Go、Plus 或 Pro）登录，或改用 Codex 卡片连接。',
+  chatgptLoginNotAllowedNote:
+    '你没有允许本应用使用 ChatGPT 套餐，或者浏览器带着登录失败返回了。请再按一次，登录后在授权页面允许。',
   chatgptSigningInNote:
     '请在打开的浏览器中用 ChatGPT 账号登录，并允许本应用使用你的套餐。完成后会自动连接。',
   chatgptPlanNote:
     '本应用中的 AI 在你的 ChatGPT 套餐内运行。断开连接只影响本应用，这台电脑上的其他程序不受影响。',
   actionContinueWithChatGpt: '使用 ChatGPT 继续',
   actionManageUsage: '管理用量',
-  browserPageDoneBody: '可以关闭此标签页并返回应用。',
+  browserPageDoneTitle: '正在应用中完成',
+  browserPageDoneBody: '请关闭此标签页并返回应用。应用会完成连接并显示结果。',
   browserPageFailedTitle: '未能完成连接',
   browserPageFailedBody: '请返回应用后重试。',
+  cardOff: '已在本应用中关闭',
+  offNote:
+    '本应用不会运行 {provider} 程序，也不会检查它的状态。这台电脑上 {provider} 的登录以及在终端中的使用都保持不变。',
+  offElsewhereNote: '可以在“设置 → AI”中重新使用。',
+  offSwitchNote:
+    '“不在本应用中使用”会保留这台电脑上 {provider} 的登录，只在本应用中停用。退出登录则对整台电脑生效。',
+  actionTurnOff: '不在本应用中使用',
+  actionTurnOn: '重新使用',
+  connectOffTitle: '{provider} 已在本应用中关闭',
+  connectOffBody: '在“设置 → AI”的 {provider} 卡片上点击“重新使用”，或选择其他 AI。',
+  errOffInApp: '{provider} 已在本应用中关闭，因此没有运行。可以在“设置 → AI”中重新使用。',
+  guideBadgeOff: '已关闭',
+  guidePathAntigravityTitle: '我在用 Google Antigravity',
+  guidePathAntigravityBody:
+    '使用 Google 账号登录 Google 的 Antigravity 程序，即可使用您的 Google AI 方案。',
+  antigravityCardNote:
+    '在 AI 面板和智能体模式中通过官方 Antigravity CLI ACP 协议运行。根据 Google 条款，Google 员工和承包商可能会查看往来内容，这些内容也可能用于改进 Google 产品，因此请勿发送机密资料。是否用于改进可在 Antigravity 设置中更改。仅限 18 岁及以上用户。从本应用运行时，即使超出套餐限额也不会消耗 AI 点数。',
+  copilotCardNote:
+    '此连接尚在试用。“自动”不会选择它，要使用请自行选择。仅在 AI 面板中可用。每次请求都会消耗 Copilot 套餐的 AI 额度，免费套餐可能很快用完。个人套餐如未在 GitHub 设置中关闭，往来内容可能会用于训练模型，请勿发送机密资料。如果已登录 GitHub CLI，将使用该登录。Google 云端硬盘中的文档不会通过此连接发送。',
+  errChatOnly: '{provider} 连接只能在 AI 对话中使用。此任务请在“设置 → AI”中选择其他 AI。',
+  freeSolarDesc:
+    '无需登录或 API 密钥，每天最多免费对话 100 次。较长的任务可能会计为多次。仅在开启时使用，不会从其他 AI 自动切换过来。',
+  freeSolarTurnOn: '开启',
+  freeSolarTurnOff: '关闭',
+  freeSolarOn: '已开启',
+  freeSolarOff: '已关闭',
+  freeSolarStarting: '正在启动…',
+  freeSolarQuota: '今日剩余免费对话：{remaining}/{limit} 次（韩国时间零点重置）',
+  freeSolarPrivacy:
+    '开启后，对话内容和本次安装的免费使用令牌会发送到 Solar Free 服务。服务根据连接地址判断国家和网络。如不作可选同意，不会保存对话内容。',
+  errSolarDaily: '今日免费对话已用完，将于韩国时间零点重置。',
+  errSolarDailyReset: '今日免费对话已用完，{time} 起可再次使用。',
+  errSolarNetworkDaily: '此网络今日的免费用量已用完。请换用其他网络，或在韩国时间零点后重试。',
+  errSolarMonth: '本月Solar Free 额度已用完，下个月可再次使用。',
+  errSolarShared:
+    '今天在多个网络中使用，此网络的免费使用受到限制。在今天用过的网络中仍可继续使用。',
+  errSolarTooNew: '免费使用暂时受限，请几小时后再试。',
+  errSolarRevoked: '免费使用权限已被撤销。请在 设置 → AI 中重新开启Solar Free。',
+  errSolarRegion: '目前无法在海外新开始使用Solar Free，请稍后再试。',
+  errSolarNetwork: '当前网络（云或托管）无法使用Solar Free。',
+  errSolarInstallLimit: '此网络中的安装过多，无法开始免费使用。请明天再试。',
+  errSolarPaused: 'Solar Free 已暂停提供，下次启动应用时会再次检查。',
+  errSolarInstallsPaused: '目前无法新开始使用Solar Free，请稍后再试。',
+  errSolarTooLarge: '内容过长，请缩短对话后再试。',
+  errSolarRejected: '无法处理该请求。请缩短内容或去掉图片后再试。',
+  errSolarFailed: '无法处理该请求。',
+  errSolarUnavailable: '发生临时错误，请稍后再试。',
+  errSolarUnreachable: '无法连接到Solar Free 服务，请检查网络连接。',
+  errSolarOffTopic:
+    'Solar Free 仅用于本应用的文档工作。如果您的请求与文档有关，请加上“在这个文档中”后重新发送。',
+  connectFreeSolarTitle: 'Solar Free 已关闭',
+  connectFreeSolarBody: '在 设置 → AI 中开启Solar Free，无需登录即可立即使用。也可以选择其他 AI。',
+  freeSolarQuotaLine: '今日免费对话剩余 {remaining}/{limit} 次',
+  freeSolarQuotaTip: '今日免费对话剩余 {remaining} 次',
+  freeSolarStatusOn: '已连接',
+  freeSolarStatusInUse: '已连接 · 使用中',
+  freeSolarStatusOff: '未连接',
+  freeSolarBadgeFree: '免费',
+  freeSolarBadgeKey: '自有密钥',
+  freeSolarKeyOpen: '使用我自己的 Upstage 密钥',
+  freeSolarKeyTitle: 'Upstage API 密钥',
+  freeSolarKeyMake: '创建密钥',
+  freeSolarKeyConnect: '连接',
+  freeSolarKeyCost: '使用自己的 Upstage 密钥会向 Upstage 账户收费。',
+  freeSolarKeyInUse: '自己的 Upstage 密钥 · 无每日上限，费用计入 Upstage 账户',
+  freeSolarKeyDisconnect: '断开密钥',
+  freeSolarKeyInvalid: '此密钥无法使用。请检查复制的密钥是否完整。',
+  freeSolarKeyNetwork: '无法验证密钥。请检查网络连接后再按一次。',
+  freeSolarOtherAi: '其他 AI 设置',
+  freeSolarExhausted: '今日可用的 Solar Free 对话 {limit} 次已用完。从 {time} 起可再次免费使用。',
+  freeSolarStartTitle: '用 Solar Free 开始',
+  freeSolarStartBody:
+    '无需密钥和注册，每天最多免费对话 100 次。较长的任务可能会计为多次。发送给 AI 的内容会传送到 Upstage；如不作可选同意，不会保存对话内容。',
+  guideOtherFreeTitle: '连接其他免费 AI',
+  guideOtherFreeBody: '连接 OpenRouter 或 Google Gemini。',
+  freeSolarSectionTitle: '免费使用',
+  freeSolarSectionBody: '即使没有订阅，也可以连接免费 AI 立即使用。每天的用量有上限。',
+  freeSolarProvidedBy: '由 Upstage 提供的免费 AI',
+  freeSolarOfferTitle: '现在用 Solar Free 发送吗？',
+  freeSolarOfferBody:
+    '无需登录，每天最多免费对话 100 次。较长的任务可能会计为多次。发送的内容会传给 Upstage；如不作可选同意，不会保存对话内容。',
+  freeSolarOfferSend: '用 Solar Free 发送',
+  freeSolarOfferOther: '连接其他 AI',
+  // Solar Free's start screens: the collection notice, the two optional consents and the terms line (wording version FREE_PARTNER_CONSENT_VERSION)
+  freeSolarCollector: '收集方：Upstage',
+  freeSolarNoticeLead: '为提供 Solar Free，无论是否同意，都会自动收集以下信息。',
+  freeSolarNoticeItems:
+    '项目：连接信息（IP）、应用安装令牌、服务使用记录\n目的：Solar Free 认证、使用额度管理、防止滥用\n保存期限：1年',
+  freeSolarPrivacyPolicy: '隐私政策',
+  freeSolarDataLead:
+    '只有同意下面两项，才会保存对话内容。如不同意，对话内容只用于生成回答，不会保存。',
+  freeSolarDataAll: '同意全部可选项',
+  freeSolarDataUse: '[可选] 1. 同意使用对话内容',
+  freeSolarDataUseDetail:
+    '保存对话内容（请求和回答），用于服务诊断、模型评估和模型训练。\n保存期限：1年\n已用于训练的模型不会删除。\n您可以拒绝同意，拒绝后使用 Solar Free 不受任何限制。',
+  freeSolarDataUseTerms: '服务条款第22条',
+  freeSolarDataPersonal: '[可选] 2. 同意收集和使用个人信息',
+  freeSolarDataPersonalDetail:
+    '项目：对话内容中包含的个人信息\n目的：服务诊断、模型评估、模型训练\n电话号码、电子邮件等个人信息会先遮盖再保存。\n保存期限：1年\n您可以拒绝同意，拒绝后使用 Solar Free 不受任何限制。',
+  freeSolarDataDetails: '详情',
+  freeSolarDataWithdraw: '可以随时在设置中关闭。关闭后不再保存，5天后删除已保存的原始数据。',
+  freeSolarDataNoDrive: '同意开启期间，不会将 Google 云端硬盘文件发送给 Solar Free。',
+  freeSolarDataAgreedOn: '已于{date}同意',
+  freeSolarDataWithdrawn: '从现在起不再保存。已保存的原始数据将在5天后删除。',
+  freeSolarMinAge: 'Solar Free 仅限年满 14 周岁的用户使用。未满 14 周岁需要法定代理人同意。',
+  freeSolarTermsName: 'Upstage 服务条款',
+  freeSolarTermsPress: '按下 [{button}] 即视为同意{terms}。',
+  // every language but Korean carries the English text until then
 }

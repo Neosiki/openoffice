@@ -26,7 +26,7 @@ describe('pdf skill prompt', () => {
     expect(toolNames(skill)).not.toContain('generate_image')
     expect(toolNames(skill)).toContain('image_search')
     expect(skill.systemPrompt).toContain('generate_image is currently unavailable')
-    expect(skill.systemPrompt).toContain('Codex subscription')
+    expect(skill.systemPrompt).toContain('no Codex or Google Antigravity subscription')
     expect(skill.systemPrompt).toContain('media API key')
   })
 

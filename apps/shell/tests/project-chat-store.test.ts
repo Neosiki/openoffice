@@ -720,3 +720,48 @@ describe('append events', () => {
     expect(listener).not.toHaveBeenCalled()
   })
 })
+
+describe('what the app adds by itself', () => {
+  const app: ChatSender = { editor: 'home', docPath: null }
+
+  it('goes into a chat that is there, on disk or waiting for its first answer', async () => {
+    const { id } = await addProject('p')
+    const store = makeStore()
+    const ref = { projectId: id, ...(await store.newChat(id)) }
+    expect(await store.isThere(ref)).toBe(false)
+    expect(await store.appendIfThere(args(ref, 'assistant', 'line'), app)).toEqual({
+      status: 'gone',
+    })
+    await store.append(args(ref, 'user', 'q'), home)
+    expect(await store.isThere(ref)).toBe(true)
+    expect(await store.appendIfThere(args(ref, 'assistant', 'line'), app)).toMatchObject({
+      status: 'saved',
+    })
+    await store.deleteChat(ref)
+    expect(await store.isThere(ref)).toBe(false)
+    expect((await store.appendIfThere(args(ref, 'assistant', 'x'), app)).status).toBe('gone')
+    expect(await store.listChats(id)).toEqual([])
+  })
+
+  it('makes the chat of a document: marked, named after it, and opened with it', async () => {
+    const { id, root } = await addProject('p')
+    const store = makeStore()
+    const docPath = join(root, 'Plan.docx')
+    writeFileSync(docPath, '')
+    const messages = [
+      { role: 'user', text: 'write a plan' },
+      { role: 'assistant', text: 'It is there.' },
+    ] as const
+    const { chatId } = await store.addTaskChat(id, 'Plan.docx', messages, {
+      editor: 'docs',
+      docPath,
+    })
+    const info = { kind: 'task', title: 'Plan.docx', documents: ['Plan.docx'], lastEditor: 'docs' }
+    const ref = { projectId: id, chatId }
+    expect(await store.chatInfo(ref)).toMatchObject(info)
+    expect(await store.chatForDocument(id, docPath)).toBe(chatId)
+    // the person goes on with it in the editor, with a store of a later run
+    await makeStore().append(args(ref, 'user', 'more'), { editor: 'docs', docPath })
+    expect(await makeStore().chatInfo(ref)).toMatchObject(info)
+  })
+})

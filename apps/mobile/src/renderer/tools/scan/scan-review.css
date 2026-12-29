@@ -1,0 +1,646 @@
+/* The pages of a scan bundle and the page editor. Semantic design tokens only
+ * (apps/mobile/DESIGN.md & tests/ds-guard.test.ts). */
+
+/* ── Page pictures ─────────────────────────────────────────────────────── */
+
+.scan-flag-summary {
+  display: flex;
+  align-items: center;
+  gap: var(--m-space-2);
+}
+
+.scan-flag-summary > svg {
+  flex: none;
+  color: var(--danger);
+}
+
+.scan-grid {
+  list-style: none;
+  margin-block: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--m-space-1) var(--m-space-3);
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+
+:root[data-window='medium'] .scan-grid {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+:root[data-window='expanded'] .scan-grid {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+:root[data-window='large'] .scan-grid {
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+}
+
+/* one page: as large as fits above its tools */
+:root[data-window] .scan-grid[data-one='true'],
+.scan-grid[data-one='true'] {
+  grid-template-columns: minmax(0, min(100%, 30rem, (100dvh - 18rem) * 0.707));
+  justify-content: center;
+}
+
+.scan-page {
+  position: relative;
+  min-width: 0;
+}
+
+.scan-page[data-dragged='true'] {
+  z-index: var(--m-z-page-2);
+  opacity: 0.75;
+}
+
+/* where the dragged page would go, in the gap beside this one */
+.scan-page[data-drop]::before {
+  content: '';
+  position: absolute;
+  inset-block: 0 var(--m-hit);
+  width: var(--m-space-1);
+  border-radius: var(--m-radius-full);
+  background: var(--m-accent);
+}
+
+.scan-page[data-drop='before']::before {
+  inset-inline-start: calc(-1 * var(--m-space-2));
+}
+
+.scan-page[data-drop='after']::before {
+  inset-inline-end: calc(-1 * var(--m-space-2));
+}
+
+.scan-page-btn {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 210 / 297;
+  padding: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-8);
+  background: var(--surface-subtle);
+  color: var(--text-secondary);
+  font: inherit;
+  overflow: hidden;
+}
+
+button.scan-page-btn {
+  cursor: pointer;
+}
+
+.scan-page-btn img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  -webkit-user-drag: none;
+}
+
+.scan-page-btn[aria-pressed='true'] {
+  border-color: var(--m-selected-ring);
+  background: var(--m-selected-bg);
+  box-shadow: 0 0 0 1px var(--m-selected-ring);
+}
+
+.scan-page-btn[data-damaged='true'] {
+  border-color: var(--danger);
+  border-style: dashed;
+}
+
+.scan-page-damaged {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--m-space-1);
+  padding: var(--m-space-2);
+  color: var(--danger);
+  font-size: var(--m-text-body-s);
+  font-weight: 600;
+  text-align: center;
+}
+
+.scan-page-placeholder {
+  font-size: var(--m-text-title-m);
+  font-weight: 600;
+}
+
+/* ── Below a picture: number, what to check, grip ──────────────────────── */
+
+.scan-page-foot {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--m-space-1);
+  min-height: var(--m-hit);
+}
+
+.scan-page-no {
+  flex: none;
+  min-width: var(--m-space-5);
+  padding-block-start: var(--m-space-2);
+  font-size: var(--m-text-body-s);
+  font-weight: 600;
+  line-height: var(--m-icon-l);
+  font-variant-numeric: tabular-nums;
+}
+
+.scan-flag {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: var(--m-hit);
+  padding: var(--m-space-2) 0;
+  display: inline-flex;
+  align-items: flex-start;
+  gap: var(--m-space-half);
+  border: 0;
+  background: none;
+  color: var(--danger);
+  font: inherit;
+  font-size: var(--m-text-caption);
+  font-weight: 600;
+  line-height: var(--m-line-tight);
+  text-align: start;
+  cursor: pointer;
+}
+
+.scan-flag > svg {
+  flex: none;
+  margin-block-start: var(--m-space-1);
+}
+
+.scan-flag > span {
+  min-width: 0;
+  padding-block-start: var(--m-space-1);
+  overflow-wrap: anywhere;
+}
+
+/* the grip drags; everywhere else a finger scrolls the pages */
+.scan-grip {
+  flex: none;
+  width: var(--m-hit);
+  height: var(--m-hit);
+  margin-inline-start: auto;
+  padding-block-start: var(--m-space-2);
+  display: inline-flex;
+  align-items: flex-start;
+  justify-content: flex-end;
+  color: var(--text-secondary);
+  cursor: grab;
+  touch-action: none;
+}
+
+.scan-check {
+  flex: none;
+  width: var(--m-icon-l);
+  height: var(--m-icon-l);
+  margin-inline-start: auto;
+  margin-block-start: var(--m-space-2);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 2px solid var(--m-control-edge);
+  border-radius: var(--m-radius-full);
+  background: var(--surface);
+}
+
+.scan-check[data-on='true'] {
+  border-color: var(--m-primary);
+  background: var(--m-primary);
+  color: var(--m-on-primary);
+}
+
+.scan-single-tools {
+  padding-block-start: var(--m-space-4);
+}
+
+.scan-single-tools > .scan-flag {
+  width: 100%;
+  justify-content: center;
+}
+
+:root[dir='rtl'] .scan-icon-inline {
+  transform: scaleX(-1);
+}
+
+.scan-page-sheet {
+  display: flex;
+  flex-direction: column;
+  gap: var(--m-space-4);
+}
+
+.scan-page-sheet :is(h3, p) {
+  margin: 0;
+  font-size: var(--m-text-body);
+  line-height: var(--m-line-body);
+}
+
+.scan-page-sheet h3 {
+  font-weight: 600;
+}
+
+.scan-page-sheet-actions {
+  display: flex;
+  gap: var(--m-space-2);
+}
+
+/* ── Settings of one tool, in the place of the tool bar ────────────────── */
+
+.scan-panel {
+  width: 100%;
+  max-width: var(--m-measure);
+  margin-inline: auto;
+  padding: var(--m-space-2);
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: var(--m-space-3);
+}
+
+.scan-panel-end {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: var(--m-space-2);
+}
+
+.scan-panel-end > :only-child {
+  margin-inline-start: auto;
+}
+
+/* The samples show what a look does to paper, ink and a stamp, the same in both themes like a
+ * document's own colors (exception in apps/mobile/DESIGN.md). */
+.scan-looks .ds-choice-group {
+  grid-template-columns: repeat(auto-fit, minmax(4rem, 1fr));
+}
+
+.scan-looks .ds-choice {
+  flex-direction: column;
+  gap: var(--m-space-2);
+  padding: var(--m-space-2) var(--m-space-1);
+  font-size: var(--m-text-caption);
+  font-weight: 600;
+}
+
+.scan-look-sample {
+  --look-paper: #f6f1e4;
+  --look-shade: #e3d9c2;
+  --look-ink: #45413a;
+  --look-mark: #b4553c;
+
+  position: relative;
+  width: var(--m-space-10);
+  aspect-ratio: 10 / 13;
+  padding: var(--m-space-2);
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: var(--m-space-1);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-4, 4px);
+  background: var(--look-paper);
+  overflow: hidden;
+}
+
+/* the shadow a photo of paper has at one side */
+.scan-look-sample::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: var(--look-shade);
+  clip-path: polygon(78% 0, 100% 0, 100% 100%, 48% 100%);
+}
+
+.scan-look-sample > * {
+  position: relative;
+}
+
+.scan-look-sample i {
+  height: 3px;
+  background: var(--look-ink);
+}
+
+.scan-look-sample i:nth-child(3) {
+  width: 60%;
+}
+
+.scan-look-sample b {
+  width: var(--m-space-3);
+  height: var(--m-space-2);
+  margin-block-start: auto;
+  background: var(--look-mark);
+}
+
+.scan-look-sample[data-look='clear'] {
+  --look-paper: #ffffff;
+  --look-shade: #ffffff;
+  --look-ink: #15161a;
+  --look-mark: #d2452a;
+}
+
+.scan-look-sample[data-look='gray'] {
+  --look-paper: #f2f2f2;
+  --look-shade: #dcdcdc;
+  --look-ink: #444444;
+  --look-mark: #777777;
+}
+
+.scan-look-sample[data-look='bw'] {
+  --look-paper: #ffffff;
+  --look-shade: #ffffff;
+  --look-ink: #000000;
+  --look-mark: #000000;
+}
+
+.scan-rotate-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--m-space-2);
+}
+
+.scan-fine-slider {
+  width: 100%;
+  min-height: var(--m-hit);
+  accent-color: var(--m-accent);
+}
+
+/* ── Page editor ───────────────────────────────────────────────────────── */
+
+.scan-page-editor {
+  position: fixed;
+  inset: 0;
+  z-index: var(--m-z-sheet);
+  display: flex;
+  flex-direction: column;
+  background: var(--bg-content);
+}
+
+.scan-editor-body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.scan-editor-stage {
+  flex: 1;
+  min-height: 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--m-space-3);
+  padding: var(--m-space-4) calc(var(--m-space-4) + var(--m-safe-right)) var(--m-space-4)
+    calc(var(--m-space-4) + var(--m-safe-left));
+}
+
+.scan-editor-stage > .scan-notice {
+  flex: none;
+  width: 100%;
+  max-width: var(--m-content-max);
+  margin: 0;
+}
+
+.scan-editor-stage > .ds-page-indicator-own {
+  flex: none;
+  align-self: center;
+}
+
+/* the page keeps its shape in whatever room is left */
+.scan-editor-picture {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  container-type: size;
+  overflow: hidden;
+}
+
+.scan-editor-picture > img {
+  max-width: 100cqw;
+  max-height: 100cqh;
+  border: 1px solid var(--border-strong);
+  box-sizing: border-box;
+}
+
+.scan-editor-loading {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: var(--m-space-4);
+}
+
+.scan-editor-whole {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  padding: 0 calc(var(--m-space-4) + var(--m-safe-right)) 0
+    calc(var(--m-space-4) + var(--m-safe-left));
+}
+
+/* a wide window has room for the tools and their settings beside the page (DESIGN.md) */
+:root:is([data-window='expanded'], [data-window='large']) .scan-editor-body {
+  flex-direction: row;
+}
+
+:root:is([data-window='expanded'], [data-window='large']) .scan-editor-foot {
+  width: var(--m-panel-w);
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: var(--m-space-4);
+  padding-block-start: var(--m-space-4);
+  border-top: 0;
+  border-inline-start: 1px solid var(--border);
+  overflow-y: auto;
+}
+
+/* ── Crop on the original, with the loupe over the finger ──────────────── */
+
+.scan-crop-workspace {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+/* half a handle fits around the picture */
+.scan-crop-stage-wrap {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: var(--m-space-6);
+  overflow: hidden;
+}
+
+/* Its size comes from pictureStage.ts: exactly the drawn picture, never the room around it. */
+.scan-crop-stage {
+  position: relative;
+  flex: none;
+  touch-action: none;
+}
+
+.scan-crop-source-img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  user-select: none;
+  pointer-events: none;
+}
+
+.scan-crop-svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  z-index: var(--m-z-page-1);
+}
+
+.scan-crop-polygon {
+  fill: none;
+  stroke: var(--m-accent);
+  stroke-width: 1.5;
+  vector-effect: non-scaling-stroke;
+}
+
+/* the shared press effect replaces `transform`: without this the held handle jumps off its point */
+.scan-crop-handle,
+.scan-crop-handle:active:not(:disabled) {
+  transform: translate(-50%, -50%);
+}
+
+.scan-crop-handle {
+  position: absolute;
+  width: var(--m-hit);
+  height: var(--m-hit);
+  padding: 0;
+  border: 0;
+  border-radius: var(--m-radius-full);
+  background: transparent;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: grab;
+  touch-action: none;
+  z-index: var(--m-z-page-2);
+}
+
+.scan-crop-handle-dot {
+  width: 20px;
+  height: 20px;
+  border-radius: var(--m-radius-full);
+  background: var(--surface);
+  border: 3px solid var(--m-accent);
+  box-shadow: var(--m-elev-1);
+}
+
+.scan-crop-handle[aria-pressed='true'] {
+  cursor: grabbing;
+}
+
+.scan-crop-handle[aria-pressed='true'] .scan-crop-handle-dot {
+  background: var(--m-accent);
+  border-color: var(--m-accent);
+}
+
+.scan-crop-loupe {
+  position: absolute;
+  top: var(--m-space-2);
+  width: 96px;
+  height: 96px;
+  border-radius: var(--m-radius-full);
+  border: 2px solid var(--m-accent);
+  background: var(--surface);
+  box-shadow: var(--m-elev-2);
+  overflow: hidden;
+  pointer-events: none;
+  z-index: var(--m-z-page-3);
+}
+
+.scan-crop-loupe-left {
+  left: var(--m-space-2);
+}
+
+.scan-crop-loupe-right {
+  right: var(--m-space-2);
+}
+
+/* as large as the stage, drawn from the middle of the loupe and magnified around it */
+.scan-crop-loupe-zoom {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: scale(2);
+  transform-origin: 0 0;
+}
+
+.scan-crop-loupe-img {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.scan-crop-loupe-crosshair {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.scan-crop-loupe-crosshair::before,
+.scan-crop-loupe-crosshair::after {
+  content: '';
+  position: absolute;
+  background: var(--m-accent);
+}
+
+.scan-crop-loupe-crosshair::before {
+  left: 50%;
+  top: 25%;
+  bottom: 25%;
+  width: 2px;
+  transform: translateX(-50%);
+}
+
+.scan-crop-loupe-crosshair::after {
+  top: 50%;
+  left: 25%;
+  right: 25%;
+  height: 2px;
+  transform: translateY(-50%);
+}
+
+/* reset at the start, cancel and apply at the end */
+.scan-stage-actions {
+  flex: none;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--m-space-2);
+  padding-block: var(--m-space-2) calc(var(--m-space-3) + var(--m-safe-bottom));
+}
+
+.scan-stage-actions > .mobile-btn-ghost {
+  margin-inline-end: auto;
+  padding-inline: 0;
+  color: var(--m-accent);
+}
+
+/* the minus sign stays in front of the angle in right-to-left languages */
+.scan-panel .ds-stepper-value {
+  direction: ltr;
+  unicode-bidi: isolate;
+}

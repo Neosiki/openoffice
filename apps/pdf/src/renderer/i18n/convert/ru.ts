@@ -41,6 +41,7 @@ export const ru = {
   cvClose: 'Закрыть',
   cvWarnPageAsImage:
     'Страницы, вставленные как изображения, потому что текст не удалось прочитать: {pages}',
+  cvWarnPageLost: 'Страницы, пропущенные, потому что их нет в PDF-файле: {pages}',
   cvWarnScannedHint:
     'Отсканированные страницы можно превратить в текст, если сначала прочитать их с помощью ИИ.',
   cvWarnAllPagesAsImages:
@@ -66,6 +67,9 @@ export const ru = {
   cvErrFailed: 'Не удалось выполнить преобразование.',
   cvPageImageAlt: 'Страница {page}',
   imgExportWholePages: 'Страницы целиком',
+  imgExportCurrentPage: 'Только текущая страница',
+  imgExportCurrentPageTip: 'Экспортировать просматриваемую страницу в один файл PNG',
+  imgExportCurrentPageJpgTip: 'Экспортировать просматриваемую страницу в один файл JPG',
   imgExportEmbedded: 'Только изображения на страницах',
   imgExportEmbeddedTip:
     'Сохранить изображения, размещённые на страницах, в файлы PNG в исходном разрешении',

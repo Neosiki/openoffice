@@ -20,12 +20,14 @@ import { visibleBlocks } from '../src/renderer/ai/AiDock'
 import type {
   BookAiHost,
   BookAiView,
+  BookPictures,
   BookTranslationAnswer,
   StartBookTranslation,
 } from '../src/renderer/ai/book-tools'
 import {
   BOOK_TOOL_NAMES,
   EPUB_SYSTEM_PROMPT,
+  IMAGE_GEN_OFF_NOTE,
   SELECTION_CONTEXT_CHARS,
   bookContext,
   createEpubSkill,
@@ -50,6 +52,8 @@ function setup(
     view?: BookAiView | null
     start?: StartBookTranslation | null
     limits?: Parameters<typeof createEpubSkill>[0]['limits']
+    pictures?: Partial<BookPictures>
+    imageGen?: () => boolean
   } = {},
 ): Setup {
   const book = new FakeBook(specs)
@@ -114,7 +118,17 @@ function setup(
     view: () => options.view ?? null,
     startBookTranslation: options.start ?? null,
   }
-  const skill = createEpubSkill({ host: () => aiHost, limits: options.limits })
+  const skill = createEpubSkill({
+    host: () => aiHost,
+    limits: options.limits,
+    pictures: {
+      generate: async () => ({ url: 'file:///store/made.png' }),
+      attached: async () => new Uint8Array([1]),
+      add: async () => ({ ok: true, path: 'OEBPS/images/picture-1.png' }),
+      ...options.pictures,
+    },
+    imageGenAvailable: options.imageGen ?? (() => true),
+  })
   let n = 0
   const run = async (name: string, input: Record<string, unknown> = {}) => {
     const result = await skill.executeTool({ id: `call-${++n}`, name, input })
@@ -146,13 +160,15 @@ const THREE = [
 const toolNames = (s: Setup) => s.skill.tools.map((tool) => tool.name)
 
 describe('the tool list', () => {
-  it('offers the five tools with the inputs of spec §7', () => {
+  it('offers the book tools with the inputs of spec §7', () => {
     const s = setup(THREE)
     expect(toolNames(s)).toEqual([
       'read_book',
       'read_chapter',
       'find_text',
       'edit_blocks',
+      'generate_image',
+      'insert_image',
       'start_book_translation',
     ])
     const schema = (name: string) => s.skill.tools.find((t) => t.name === name)!.inputSchema
@@ -645,5 +661,114 @@ describe('a run with a fake model', () => {
     await s.controller.undo()
     expect(s.book.source(0)).toBe(before)
     expect(s.controller.state().canUndo).toBe(false)
+  })
+})
+
+describe('pictures', () => {
+  const PLACE = { chapter: 1, blockId: 'b2', alt: 'A whale' }
+
+  it('makes one picture after the block, as one step of the history', async () => {
+    const generate = vi.fn<BookPictures['generate']>(async () => ({
+      url: 'file:///store/made.png',
+      note: 'Codex picked the model.',
+    }))
+    const add = vi.fn<BookPictures['add']>(async () => ({
+      ok: true,
+      path: 'OEBPS/images/picture-1.png',
+    }))
+    const s = setup(THREE, { pictures: { generate, add } })
+    const before = s.book.source(0)
+    const result = await s.run('generate_image', {
+      ...PLACE,
+      prompt: 'a whale',
+      aspectRatio: '4:3',
+    })
+    expect(result.isError).toBe(false)
+    expect(result.output).toContain('Codex picked the model.')
+    expect(generate).toHaveBeenCalledWith({ prompt: 'a whale', aspectRatio: '4:3' })
+    expect(add).toHaveBeenCalledWith({ generatedUrl: 'file:///store/made.png' })
+    expect(s.book.source(0)).toContain(
+      'rose.</p>\n<figure><img src="../images/picture-1.png" alt="A whale" style="max-width: 100%"/></figure>\n<p>See',
+    )
+    await s.controller.undo()
+    expect(s.book.source(0)).toBe(before)
+    await s.controller.redo()
+    expect(s.book.source(0)).toContain('picture-1.png')
+  })
+
+  it('puts an attached picture into the book, and says when there is none', async () => {
+    const add = vi.fn<BookPictures['add']>(async () => ({ ok: true, path: 'OEBPS/images/p.png' }))
+    const attached = vi.fn<BookPictures['attached']>(async (name) =>
+      name === 'cat.png' ? new Uint8Array([7]) : `no attachment named "${name}"`,
+    )
+    const s = setup(THREE, { pictures: { add, attached } })
+    expect((await s.run('insert_image', { ...PLACE, attachment: 'dog.png' })).output).toContain(
+      'no attachment named "dog.png"',
+    )
+    expect(add).not.toHaveBeenCalled()
+    expect((await s.run('insert_image', { ...PLACE, attachment: 'cat.png' })).isError).toBe(false)
+    expect(add).toHaveBeenCalledWith({ bytes: new Uint8Array([7]) })
+    expect(s.book.source(0)).toContain('../images/p.png')
+  })
+
+  it('checks the place before it makes a picture', async () => {
+    const generate = vi.fn<BookPictures['generate']>()
+    const s = setup(
+      [
+        { body: '<ul><li>One</li></ul><table><tr><td>Cell</td></tr></table>' },
+        { body: '<p>Fixed</p>', readOnly: 'fixed-layout-chapter' },
+      ],
+      { pictures: { generate } },
+    )
+    const refusal = async (input: Record<string, unknown>) => {
+      const result = await s.run('generate_image', { prompt: 'x', alt: '', ...input })
+      expect(result.isError).toBe(true)
+      return result.output
+    }
+    expect(await refusal({ chapter: 1, blockId: 'b1' })).toContain('cannot go after a li')
+    expect(await refusal({ chapter: 1, blockId: 'b2' })).toContain('cannot go after a td')
+    expect(await refusal({ chapter: 1, blockId: 'b9' })).toContain('unknown block')
+    expect(await refusal({ chapter: 2, blockId: 'b1' })).toContain('read-only chapter')
+    expect(await refusal({ chapter: 9, blockId: 'b1' })).toContain('from 1 to 2')
+    await s.controller.setTranslationLock(true)
+    expect(await refusal({ chapter: 1, blockId: 'b1' })).toContain('locked')
+    expect(generate).not.toHaveBeenCalled()
+  })
+
+  it('changes nothing when no picture came, the book refused it, or the user stopped', async () => {
+    const failed = setup(THREE, { pictures: { generate: async () => ({ error: 'limit' }) } })
+    expect(await failed.run('generate_image', { ...PLACE, prompt: 'x' })).toEqual({
+      output: 'limit',
+      isError: true,
+    })
+    const refused = setup(THREE, {
+      pictures: { add: async () => ({ ok: false, error: 'invalid-request', message: 'webp' }) },
+    })
+    expect((await refused.run('generate_image', { ...PLACE, prompt: 'x' })).output).toContain(
+      'webp',
+    )
+    const stopped = setup(THREE)
+    const controller = new AbortController()
+    controller.abort()
+    const result = await stopped.skill.executeTool(
+      { id: 'c', name: 'generate_image', input: { ...PLACE, prompt: 'x' } },
+      controller.signal,
+    )
+    expect(result.isError).toBe(true)
+    for (const s of [failed, refused, stopped]) expect(s.book.source(0)).not.toContain('<img')
+  })
+
+  it('offers generate_image only while a route can run, and neither for a fixed-layout book', () => {
+    let on = false
+    const s = setup(THREE, { imageGen: () => on })
+    expect(toolNames(s)).not.toContain('generate_image')
+    expect(toolNames(s)).toContain('insert_image')
+    expect(s.skill.systemPrompt).toContain(IMAGE_GEN_OFF_NOTE)
+    on = true
+    expect(toolNames(s)).toContain('generate_image')
+    expect(s.skill.systemPrompt).not.toContain(IMAGE_GEN_OFF_NOTE)
+    const fixed = toolNames(setup(THREE, { fixedLayout: true }))
+    expect(fixed).not.toContain('generate_image')
+    expect(fixed).not.toContain('insert_image')
   })
 })

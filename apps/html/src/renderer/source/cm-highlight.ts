@@ -1,13 +1,14 @@
 import { StateEffect, StateField, type Extension } from '@codemirror/state'
 import { Decoration, EditorView, type DecorationSet } from '@codemirror/view'
 
-/** transient wash over ranges the AI just wrote; mapped through later edits, cleared on demand */
+/** the wash over ranges the AI wrote; mapped through later edits, cleared on demand */
 export const addAiRanges = StateEffect.define<Array<[number, number]>>({
   map: (ranges, change) => ranges.map(([a, b]) => [change.mapPos(a), change.mapPos(b, 1)]),
 })
 export const clearAiRanges = StateEffect.define<null>()
 
-const mark = Decoration.mark({ class: 'cm-ai-changed' })
+// the shared look of a mark over what the AI changed (@genoffice/ui ai-changes.css)
+const mark = Decoration.mark({ class: 'ai-changed-mark' })
 
 export const aiHighlightField = StateField.define<DecorationSet>({
   create: () => Decoration.none,
@@ -28,6 +29,23 @@ export const aiHighlightField = StateField.define<DecorationSet>({
   provide: (f) => EditorView.decorations.from(f),
 })
 
+/** the ranges an alignment changed: the same look, apart from what an AI run marks and clears */
+export const setAlignedRanges = StateEffect.define<Array<[number, number]>>()
+
+export const alignedField = StateField.define<DecorationSet>({
+  create: () => Decoration.none,
+  update(set, tr) {
+    let next = set.map(tr.changes)
+    for (const effect of tr.effects) {
+      if (effect.is(setAlignedRanges)) {
+        next = Decoration.set(effect.value.map(([a, b]) => mark.range(a, b)))
+      }
+    }
+    return next
+  },
+  provide: (f) => EditorView.decorations.from(f),
+})
+
 export function aiHighlight(): Extension {
-  return [aiHighlightField]
+  return [aiHighlightField, alignedField]
 }

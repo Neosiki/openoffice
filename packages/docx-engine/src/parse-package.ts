@@ -15,6 +15,7 @@ import {
 import { customEnumItems } from './list-markers'
 import { decodeNumericCharRefs, onOffOf, type RelInfo } from './parse-xml-text'
 import type {
+  CommentImage,
   CommentInfo,
   DocProtection,
   NumberingDef,
@@ -103,6 +104,58 @@ function resultTextOf(node: XNode): string {
   return out
 }
 
+/**
+ * The first picture a comment carries: the blip's relationship resolves
+ * against word/_rels/comments.xml.rels, the bytes come from the media part,
+ * the display size from wp:extent. Everything missing (no rels part, an
+ * external target, an unknown media path) degrades to no image — the text
+ * still shows.
+ */
+async function commentImageOf(zip: JSZip, comment: XNode): Promise<CommentImage | undefined> {
+  let blipAttrs: Record<string, string> | undefined
+  let extent: Record<string, string> | undefined
+  const walk = (node: XNode): void => {
+    if (blipAttrs) return
+    const name = nameOf(node)
+    if (name === 'a:blip') {
+      blipAttrs = attrsOf(node)
+      return
+    }
+    if (name === 'wp:extent') extent = attrsOf(node)
+    for (const child of childrenOf(node)) walk(child)
+  }
+  for (const para of findChildren(comment, 'w:p')) walk(para)
+  const relId = blipAttrs?.['r:embed']
+  if (!relId) return undefined
+  const relsFile = zip.file('word/_rels/comments.xml.rels')
+  if (!relsFile) return undefined
+  const relsXml = await relsFile.async('string')
+  // relId comes from the document: escape it before it reaches RegExp (a
+  // metacharacter would throw and fail the whole open), and anchor Id=" on
+  // whitespace so TargetId="…" and friends cannot false-match
+  const relIdRe = relId.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+  const relRe = new RegExp(`<Relationship\\b[^>]*\\sId="${relIdRe}"[^>]*/>`)
+  const rel = relRe.exec(relsXml)?.[0]
+  const target = rel ? /Target="([^"]+)"/.exec(rel)?.[1] : undefined
+  if (!target || /TargetMode="External"/.test(rel ?? '')) return undefined
+  const mediaPath = `word/${target.replace(/^\//, '').replace(/^word\//, '')}`
+  const mediaFile = zip.file(mediaPath)
+  if (!mediaFile) return undefined
+  const mime = mediaPath.toLowerCase().endsWith('.png')
+    ? 'image/png'
+    : mediaPath.toLowerCase().endsWith('.gif')
+      ? 'image/gif'
+      : 'image/jpeg'
+  const widthPx = extent?.cx ? Math.round(parseInt(extent.cx, 10) / 9525) : 0
+  const heightPx = extent?.cy ? Math.round(parseInt(extent.cy, 10) / 9525) : 0
+  return {
+    mime,
+    base64: await mediaFile.async('base64'),
+    ...(widthPx > 0 ? { widthPx } : { widthPx: 160 }),
+    ...(heightPx > 0 ? { heightPx } : { heightPx: 120 }),
+  }
+}
+
 /** word/comments.xml (+ reply/resolved relations from commentsExtended) -> display list, file order */
 export async function parseComments(zip: JSZip): Promise<CommentInfo[]> {
   const file = zip.file('word/comments.xml')
@@ -116,6 +169,7 @@ export async function parseComments(zip: JSZip): Promise<CommentInfo[]> {
     if (!attrs['w:id']) continue
     const paras = findChildren(node, 'w:p')
     const paraId = paras.length > 0 ? attrsOf(paras[paras.length - 1])['w14:paraId'] : undefined
+    const image = await commentImageOf(zip, node)
     out.push({
       id: attrs['w:id'],
       author: attrs['w:author'] ?? '',
@@ -123,6 +177,7 @@ export async function parseComments(zip: JSZip): Promise<CommentInfo[]> {
       date: attrs['w:date'],
       text: paras.map(resultTextOf).join('\n'),
       ...(paraId ? { paraId } : {}),
+      ...(image ? { image } : {}),
     })
   }
   // commentsExtended.xml: paraId → parent paraId / done (Word 2013+ replies and resolution)
@@ -203,6 +258,17 @@ export async function parseWriteProtection(zip: JSZip): Promise<WriteProtection 
 
 /** settings.xml removePersonalInformation (namespace prefix and quote style are arbitrary). */
 export async function parseRemovePersonalInfo(zip: JSZip): Promise<boolean> {
+  return parseSettingsOnOff(zip, 'removePersonalInformation')
+}
+
+/** settings.xml removeDateAndTime: Word saves comments and tracked changes without their
+ *  dates (every user file carrying it has no w:date on a comment or revision) */
+export async function parseRemoveDateAndTime(zip: JSZip): Promise<boolean> {
+  return parseSettingsOnOff(zip, 'removeDateAndTime')
+}
+
+/** an on/off settings.xml flag, whatever its namespace prefix and quote style */
+async function parseSettingsOnOff(zip: JSZip, localName: string): Promise<boolean> {
   const file = zip.file('word/settings.xml')
   if (!file) return false
   const xml = await file.async('string')
@@ -221,7 +287,7 @@ export async function parseRemovePersonalInfo(zip: JSZip): Promise<boolean> {
     .filter(Boolean)
     .map((prefix) => prefix.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))
   for (const prefix of prefixes) {
-    const qName = prefix ? `${prefix}:removePersonalInformation` : 'removePersonalInformation'
+    const qName = prefix ? `${prefix}:${localName}` : localName
     const escapedName = qName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
     const tag = new RegExp(`<${escapedName}\\b[^>]*(?:\\/\\s*>|>\\s*<\\/${escapedName}\\s*>)`).exec(
       xml,

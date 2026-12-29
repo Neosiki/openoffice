@@ -40,6 +40,7 @@ export const pl = {
   cvOpenFolder: 'Otwórz folder',
   cvClose: 'Zamknij',
   cvWarnPageAsImage: 'Strony wstawione jako obraz, bo nie udało się odczytać ich tekstu: {pages}',
+  cvWarnPageLost: 'Strony pominięte, bo nie ma ich w pliku PDF: {pages}',
   cvWarnScannedHint:
     'Zeskanowane strony mogą stać się tekstem, jeśli najpierw odczytasz je za pomocą AI.',
   cvWarnAllPagesAsImages:
@@ -66,6 +67,9 @@ export const pl = {
   cvErrFailed: 'Konwersja nie powiodła się.',
   cvPageImageAlt: 'Strona {page}',
   imgExportWholePages: 'Całe strony',
+  imgExportCurrentPage: 'Tylko bieżąca strona',
+  imgExportCurrentPageTip: 'Eksportuj oglądaną stronę jako jeden plik PNG',
+  imgExportCurrentPageJpgTip: 'Eksportuj oglądaną stronę jako jeden plik JPG',
   imgExportEmbedded: 'Tylko obrazy na stronach',
   imgExportEmbeddedTip:
     'Zapisz obrazy umieszczone na stronach jako pliki PNG w oryginalnej rozdzielczości',

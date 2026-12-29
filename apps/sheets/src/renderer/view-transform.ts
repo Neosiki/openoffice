@@ -260,6 +260,30 @@ function spanEnvelope(
   return { start, end }
 }
 
+/// Piecewise translation of screen rows for the native filter. Inserted rows
+/// have no file span; deleted rows never enter the filter's input.
+export function screenFileRowSpans(
+  ops: readonly StructuralOp[],
+  startRow: number,
+  endRow: number,
+  fileRowCount: number,
+): { startRow: number; endRow: number; fileStartRow: number }[] {
+  return spanSegments(ops, 'row', { start: startRow, end: endRow }, false)
+    .flatMap(({ start, end }) => {
+      if (start >= fileRowCount) return []
+      const screen = fileToScreen(ops, 'row', start)
+      if (screen === null) return []
+      return [
+        {
+          startRow: screen,
+          endRow: screen + Math.min(end, fileRowCount - 1) - start,
+          fileStartRow: start,
+        },
+      ]
+    })
+    .sort((a, b) => a.startRow - b.startRow)
+}
+
 /// File-space range backing a screen-space range. The result may span file
 /// lines that were deleted (they map back to nothing and are dropped on
 /// install). Null when no line in the range has file backing.
@@ -341,6 +365,21 @@ export function indexedThroughScreenRow(
   return -1
 }
 
+/// Where a file span ends on screen: its last line that was not deleted. The
+/// caller has checked that the first line is still there.
+function lastLineOnScreen(
+  ops: readonly StructuralOp[],
+  axis: Axis,
+  first: number,
+  last: number,
+): number {
+  for (let index = last; index > first; index -= 1) {
+    const position = fileToScreen(ops, axis, index)
+    if (position !== null) return position
+  }
+  return fileToScreen(ops, axis, first) ?? first
+}
+
 /// Translates a sidecar range result (file coordinates) into screen
 /// coordinates. Cells, row properties, and hyperlinks on deleted lines are
 /// dropped; merges with a deleted edge are skipped (display-only loss —
@@ -376,7 +415,18 @@ export function mapRangeResultToScreen(
     const row = fileToScreen(ops, 'row', hyperlink.row)
     const column = fileToScreen(ops, 'column', hyperlink.column)
     if (row === null || column === null) continue
-    hyperlinks.push({ ...hyperlink, row, column })
+    const { endRow: _endRow, endColumn: _endColumn, ...link } = hyperlink
+    hyperlinks.push({
+      ...link,
+      row,
+      column,
+      ...(hyperlink.endRow === undefined
+        ? {}
+        : { endRow: lastLineOnScreen(ops, 'row', hyperlink.row, hyperlink.endRow) }),
+      ...(hyperlink.endColumn === undefined
+        ? {}
+        : { endColumn: lastLineOnScreen(ops, 'column', hyperlink.column, hyperlink.endColumn) }),
+    })
   }
   return { cells, rows, merges, hyperlinks }
 }

@@ -16,6 +16,8 @@ export interface AiBlockedRun {
   readonly provider?: AiSubscriptionProviderId | undefined
   /** epoch milliseconds: when a used-up limit resets */
   readonly resetsAt?: number | undefined
+  /** why free Solar stopped, on kind 'free-ai' */
+  readonly freeCode?: string | undefined
 }
 
 /**
@@ -34,6 +36,7 @@ export function aiBlockedRunOf(
     kind: error.kind,
     ...(error.provider !== undefined ? { provider: error.provider } : {}),
     ...(error.resetsAt !== undefined ? { resetsAt: error.resetsAt } : {}),
+    ...(typeof error.freeCode === 'string' ? { freeCode: error.freeCode } : {}),
   }
 }
 

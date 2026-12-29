@@ -12,7 +12,9 @@ import {
 import type { ChatAppendedListener, ChatSender } from '../src/main/projects/chat-store'
 import {
   PROJECT_IPC_BAD_REQUEST,
+  PROJECT_IPC_OTHER_PROJECT,
   PROJECT_IPC_UNKNOWN_WINDOW,
+  namesOtherProject,
   registerProjectFolderIpc,
   waitForPageReturn,
   type ProjectFolderServices,
@@ -39,6 +41,9 @@ const SHEETS = 3
 const UNTITLED = 4
 const STRANGER = 99
 const NEW_TAB = 50
+/** the tab of project p1 */
+const PROJECT = 5
+const OTHER_PROJECT = 6
 
 type Handler = (sender: number, args?: unknown) => unknown
 
@@ -64,6 +69,8 @@ function setup(extra: Partial<ProjectIpcDeps> = {}) {
     [DOCS, { kind: 'editor', editor: 'docs', docPath: DOC }],
     [SHEETS, { kind: 'editor', editor: 'sheets', docPath: OUTSIDE_DOC }],
     [UNTITLED, { kind: 'editor', editor: 'markdown', docPath: null }],
+    [PROJECT, { kind: 'project', projectId: 'p1' }],
+    [OTHER_PROJECT, { kind: 'project', projectId: 'p2' }],
   ])
   const sent: Array<{ target: number; channel: string; payload: unknown }> = []
   const gone = new Set<number>()
@@ -188,7 +195,9 @@ function setup(extra: Partial<ProjectIpcDeps> = {}) {
   const openFolder = vi.fn(async (_path: string) => undefined)
   const projectsChanged = vi.fn()
   const openDocument = vi.fn((_path: string) => NEW_TAB as number | null)
-  const showHome = vi.fn(() => HOME as number | null)
+  const openProjectTab = vi.fn((projectId: string) =>
+    projectId === 'p1' ? PROJECT : projectId === 'p2' ? OTHER_PROJECT : null,
+  )
   const legacyChatFor = vi.fn((_path: string) => ({
     projectId: 'default',
     chatId: 'old',
@@ -209,7 +218,7 @@ function setup(extra: Partial<ProjectIpcDeps> = {}) {
     legacyChatFor,
     openFolder,
     openDocument,
-    showHome,
+    openProjectTab,
     projectsChanged,
     ...extra,
   })
@@ -237,7 +246,7 @@ function setup(extra: Partial<ProjectIpcDeps> = {}) {
     projectsChanged,
     openDocument,
     openFolder,
-    showHome,
+    openProjectTab,
     legacyChatFor,
     controller,
     call,
@@ -264,6 +273,7 @@ const trustPrompt: ProjectTrustPrompt = {
   memory: null,
   agents: null,
   claude: null,
+  shared: [],
   foreignChats: [],
 }
 
@@ -301,6 +311,50 @@ describe('the asking window decides the document', () => {
     expect(t.guide.getSelection).toHaveBeenCalledWith({ kind: 'home' })
     expect(t.chats.chatForDocument).not.toHaveBeenCalled()
     expect(selection).toEqual({ projectId: null, initialChatId: null })
+  })
+
+  it('opens a project’s own tab with the chat of its work, and other windows as before', async () => {
+    t = setup({ firstChatOf: async (id) => (id === 'p1' ? 'work' : null) })
+    expect(await t.call('getSelection', PROJECT)).toMatchObject({ initialChatId: 'work' })
+    expect(await t.call('getSelection', OTHER_PROJECT)).toMatchObject({ initialChatId: null })
+    expect(await t.call('getSelection', HOME)).toMatchObject({ initialChatId: null })
+  })
+
+  it('tells who writes into a chat before it is written, and who is shown one', async () => {
+    const told: unknown[] = []
+    t = setup({
+      chatWritten: async (sender, { chatId }) => {
+        await Promise.resolve()
+        told.push(['written', sender, chatId, t.chats.append.mock.calls.length])
+      },
+      chatShown: (window, { chatId }) => void told.push(['shown', window, chatId, t.sent.length]),
+    })
+    const ref = { projectId: 'p1', chatId: 'c1' }
+    await t.call('openChat', PROJECT, ref)
+    await t.call('appendChat', DOCS, { ...ref, role: 'user', text: 'x' })
+    t.emitAppended({ ...ref, message: {} } as never, DOCS)
+    // the window is known to show it before it gets the message
+    expect(told).toEqual([
+      ['shown', PROJECT, 'c1', 0],
+      ['written', DOCS, 'c1', 0],
+      ['shown', PROJECT, 'c1', 0],
+    ])
+    expect(t.sent.filter(({ target }) => target === PROJECT)).toHaveLength(1)
+  })
+
+  it('knows in which chats an AI is answering, and tells of a project that left the list', async () => {
+    const removed = vi.fn()
+    t = setup({ projectRemoved: removed })
+    const ref = { projectId: 'p1', chatId: 'c1' }
+    await t.call('openChat', PROJECT, ref)
+    expect(t.controller.isAnswering(ref)).toBe(false)
+    await t.call('noteRun', PROJECT, { active: true })
+    expect(t.controller.isAnswering(ref)).toBe(true)
+    expect(t.controller.isAnswering({ ...ref, chatId: 'c2' })).toBe(false)
+    t.controller.forget(PROJECT)
+    expect(t.controller.isAnswering(ref)).toBe(false)
+    await t.call('removeFromList', HOME, { projectId: 'p1' })
+    expect(removed).toHaveBeenCalledWith('p1')
   })
 
   it('keeps an untitled document’s choice with its window', async () => {
@@ -392,6 +446,160 @@ describe('the asking window decides the document', () => {
       status: 'refused',
       reason: 'not-a-folder',
     })
+  })
+})
+
+describe('who asks for a request’s context', () => {
+  const askedAs = async (sender: number, hiding?: unknown) => {
+    t.guide.readContext.mockClear()
+    await t.call('readContext', sender, {
+      projectId: 'p1',
+      ...(hiding === undefined ? {} : { hiding }),
+      // none of this is the renderer's to say
+      kind: 'home',
+      docPath: 'C:/elsewhere/other.docx',
+    })
+    expect(t.guide.readContext).toHaveBeenCalledTimes(1)
+    const [project, asking] = t.guide.readContext.mock.calls[0] as unknown[]
+    expect(project).toBe('p1')
+    return asking
+  }
+
+  it('is the window as main knows it, with its word on whether its document hides something', async () => {
+    expect(await askedAs(DOCS, true)).toEqual({ kind: 'docs', docPath: DOC, hiding: true })
+    expect(await askedAs(DOCS, false)).toEqual({ kind: 'docs', docPath: DOC, hiding: false })
+    expect(await askedAs(UNTITLED, true)).toEqual({
+      kind: 'markdown',
+      docPath: null,
+      hiding: true,
+    })
+  })
+
+  it('is not known to hide nothing while an editor that can hide text does not say', async () => {
+    for (const editor of ['docs', 'sheets', 'slides', 'hwp', 'markdown', 'html'] as const) {
+      t.windows.set(DOCS, { kind: 'editor', editor, docPath: DOC })
+      expect(await askedAs(DOCS), editor).toEqual({ kind: editor, docPath: DOC, hiding: null })
+      expect(await askedAs(DOCS, 'no'), editor).toMatchObject({ hiding: null })
+    }
+  })
+
+  it('hides nothing in a window whose documents cannot, whatever the request says', async () => {
+    expect(await askedAs(HOME, true)).toEqual({ kind: 'home', docPath: null, hiding: false })
+    for (const editor of ['pdf', 'mindmap', 'epub', 'whiteboard', 'image', 'voice'] as const) {
+      t.windows.set(DOCS, { kind: 'editor', editor, docPath: DOC })
+      expect(await askedAs(DOCS, true), editor).toEqual({
+        kind: editor,
+        docPath: DOC,
+        hiding: false,
+      })
+    }
+  })
+
+  it('is refused for a window main does not know', async () => {
+    await expect(t.call('readContext', STRANGER, { projectId: 'p1' })).rejects.toThrow(
+      PROJECT_IPC_UNKNOWN_WINDOW,
+    )
+    expect(t.guide.readContext).not.toHaveBeenCalled()
+  })
+})
+
+describe('AI runs of a window', () => {
+  const runs = () => {
+    const noteRun = vi.fn()
+    t = setup({ noteRun })
+    return noteRun
+  }
+
+  it('are passed on as they start and end', async () => {
+    const noteRun = runs()
+    await t.call('noteRun', DOCS, { active: true })
+    await t.call('noteRun', HOME, { active: true })
+    await t.call('noteRun', DOCS, { active: false })
+    expect(noteRun.mock.calls).toEqual([
+      [DOCS, true],
+      [HOME, true],
+      [DOCS, false],
+    ])
+  })
+
+  it('end with the window, and when it loads a page anew', async () => {
+    const noteRun = runs()
+    await t.call('noteRun', DOCS, { active: true })
+    await t.call('noteRun', SHEETS, { active: true })
+    t.controller.reset(DOCS)
+    t.windows.delete(SHEETS)
+    t.controller.forget(SHEETS)
+    expect(noteRun.mock.calls.slice(2)).toEqual([
+      [DOCS, false],
+      [SHEETS, false],
+    ])
+    // nothing more to end
+    t.controller.forget(DOCS)
+    await t.call('noteRun', DOCS, { active: false })
+    expect(noteRun).toHaveBeenCalledTimes(4)
+  })
+
+  it('can still end after main lost sight of the window, but not start', async () => {
+    const noteRun = runs()
+    await t.call('noteRun', DOCS, { active: true })
+    t.windows.delete(DOCS)
+    await t.call('noteRun', DOCS, { active: false })
+    expect(noteRun).toHaveBeenLastCalledWith(DOCS, false)
+    await expect(t.call('noteRun', DOCS, { active: true })).rejects.toThrow(
+      PROJECT_IPC_UNKNOWN_WINDOW,
+    )
+    await expect(t.call('noteRun', HOME, { active: 'yes' })).rejects.toThrow(
+      PROJECT_IPC_BAD_REQUEST,
+    )
+    expect(noteRun).toHaveBeenCalledTimes(2)
+  })
+
+  it('go nowhere while nobody listens to them', async () => {
+    await t.call('noteRun', DOCS, { active: true })
+    t.controller.forget(DOCS)
+  })
+})
+
+describe('places the app aligned', () => {
+  const mark = { now: '3월 21일', before: '행사일은', after: '입니다' }
+  const changesTo = (target: number) =>
+    t.sent.filter(
+      (s) => s.target === target && s.channel === PROJECT_FOLDER_EVENTS.onAlignMarksChanged,
+    )
+
+  it('are those of the window’s own document', async () => {
+    const alignMarks = vi.fn(async (path: string) => (path === DOC ? [mark] : []))
+    t = setup({ alignMarks })
+    expect(await t.call('alignMarks', DOCS, { path: OUTSIDE_DOC })).toEqual([mark])
+    expect(await t.call('alignMarks', SHEETS)).toEqual([])
+    expect(alignMarks.mock.calls).toEqual([[DOC], [OUTSIDE_DOC]])
+  })
+
+  it('are none without a saved document, or while nobody knows any', async () => {
+    const alignMarks = vi.fn(async () => [mark])
+    t = setup({ alignMarks })
+    expect(await t.call('alignMarks', UNTITLED)).toEqual([])
+    expect(await t.call('alignMarks', HOME)).toEqual([])
+    expect(alignMarks).not.toHaveBeenCalled()
+    await expect(t.call('alignMarks', STRANGER)).rejects.toThrow(PROJECT_IPC_UNKNOWN_WINDOW)
+    t = setup()
+    expect(await t.call('alignMarks', DOCS)).toEqual([])
+  })
+
+  it('tell the windows of that document when they change', () => {
+    const second = 77
+    t.windows.set(second, { kind: 'editor', editor: 'docs', docPath: DOC })
+    for (const target of [DOCS, SHEETS, UNTITLED, HOME]) {
+      t.controller.listen(target, 'onAlignMarksChanged', true)
+    }
+    t.controller.alignMarksChanged(DOC)
+    expect(changesTo(DOCS)).toHaveLength(1)
+    for (const other of [SHEETS, UNTITLED, HOME, second]) expect(changesTo(other)).toEqual([])
+    // nothing is kept for a window that starts to listen later: it asks when it opens
+    t.controller.listen(second, 'onAlignMarksChanged', true)
+    expect(changesTo(second)).toEqual([])
+    t.controller.alignMarksChanged(DOC)
+    expect(changesTo(second)).toHaveLength(1)
   })
 })
 
@@ -563,6 +771,14 @@ describe('dialogs', () => {
       expect(t.dialogs.askTrust).toHaveBeenCalledTimes(2)
       expect(t.dialogs.askTrust).toHaveBeenLastCalledWith(DOCS, quoted)
       expect(result).toMatchObject({ status: 'added' })
+    })
+
+    it('opens the file the shared content is in', async () => {
+      const shared = [{ name: '날짜', kind: 'date' as const, text: '2027-03-21' }]
+      addWith({ ...trustPrompt, instructions: null, shared })
+      t.dialogs.askTrust.mockResolvedValueOnce('view').mockResolvedValueOnce('use')
+      expect(await t.call('addFolder', DOCS)).toMatchObject({ status: 'added' })
+      expect(t.openDocument.mock.calls).toEqual([[join(ROOT, '.ieumoffice', 'bundle.json')]])
     })
 
     it('keeps asking after each [view all] until the person answers', async () => {
@@ -784,40 +1000,46 @@ describe('"open this chat" in another window', () => {
     expect(openChatTo(NEW_TAB)).toEqual([])
   })
 
-  it('opens a chat with no document in the home ask panel', async () => {
+  it('opens a chat with no document in the project’s tab', async () => {
     t.chats.chatInfo.mockResolvedValueOnce(chatInfo({ documents: [] }))
-    t.controller.listen(HOME, 'onOpenChat', true)
+    t.controller.listen(PROJECT, 'onOpenChat', true)
     await t.call('openDocumentChat', DOCS, { projectId: 'p1', chatId: 'c1' })
     expect(t.openDocument).not.toHaveBeenCalled()
-    expect(t.showHome).toHaveBeenCalled()
-    expect(openChatTo(HOME)).toHaveLength(1)
+    expect(t.openProjectTab).toHaveBeenCalledWith('p1')
+    expect(openChatTo(PROJECT)).toHaveLength(1)
+    expect(openChatTo(HOME)).toEqual([])
   })
 
-  it('opens a chat last used at home in the home ask panel', async () => {
+  it('opens an old chat asked at home in the project’s tab, once that tab listens', async () => {
     t.chats.chatInfo.mockResolvedValueOnce(chatInfo({ lastEditor: 'home' }))
     await t.call('openDocumentChat', DOCS, { projectId: 'p1', chatId: 'c1' })
     expect(t.openDocument).not.toHaveBeenCalled()
-    expect(t.showHome).toHaveBeenCalled()
+    expect(t.openProjectTab).toHaveBeenCalledWith('p1')
+    // the tab was just made: its page loads first
+    expect(openChatTo(PROJECT)).toEqual([])
+    t.controller.reset(PROJECT)
+    t.controller.listen(PROJECT, 'onOpenChat', true)
+    expect(openChatTo(PROJECT).map((s) => s.payload)).toEqual([{ projectId: 'p1', chatId: 'c1' }])
   })
 
   it('never opens a document path that leaves the project folder', async () => {
     t.chats.chatInfo.mockResolvedValueOnce(chatInfo({ documents: ['../../secret.docx'] }))
     await t.call('openDocumentChat', DOCS, { projectId: 'p1', chatId: 'c1' })
     expect(t.openDocument).not.toHaveBeenCalled()
-    expect(t.showHome).toHaveBeenCalled()
+    expect(t.openProjectTab).toHaveBeenCalled()
   })
 
-  it('falls back to home when the document cannot be opened', async () => {
+  it('falls back to the project’s tab when the document cannot be opened', async () => {
     t.openDocument.mockReturnValueOnce(null)
     await t.call('openDocumentChat', DOCS, { projectId: 'p1', chatId: 'c1' })
-    expect(t.showHome).toHaveBeenCalled()
+    expect(t.openProjectTab).toHaveBeenCalled()
   })
 
   it('does nothing for a chat the list does not show', async () => {
     t.chats.chatInfo.mockResolvedValueOnce(null)
     await t.call('openDocumentChat', DOCS, { projectId: 'p1', chatId: 'c1' })
     expect(t.openDocument).not.toHaveBeenCalled()
-    expect(t.showHome).not.toHaveBeenCalled()
+    expect(t.openProjectTab).not.toHaveBeenCalled()
   })
 })
 
@@ -827,26 +1049,250 @@ describe('"open the project screen"', () => {
       (s) => s.target === target && s.channel === PROJECT_FOLDER_EVENTS.onOpenProjectScreen,
     )
 
-  it('switches to home and shows the section once the screen listens', async () => {
+  it('opens the project’s tab and shows the section once its page listens', async () => {
     await t.call('openProjectScreen', DOCS, { projectId: 'p1', section: 'memory' })
-    expect(t.showHome).toHaveBeenCalled()
-    expect(screenTo(HOME)).toEqual([])
-    t.controller.listen(HOME, 'onOpenProjectScreen', true)
-    expect(screenTo(HOME).map((s) => s.payload)).toEqual([{ projectId: 'p1', section: 'memory' }])
+    expect(t.openProjectTab).toHaveBeenCalled()
+    expect(screenTo(PROJECT)).toEqual([])
+    t.controller.listen(PROJECT, 'onOpenProjectScreen', true)
+    expect(screenTo(PROJECT).map((s) => s.payload)).toEqual([
+      { projectId: 'p1', section: 'memory' },
+    ])
   })
 
   it('drops an unknown section and ignores unknown listen messages', async () => {
-    t.controller.listen(HOME, 'onSomethingElse', true)
-    t.controller.listen(HOME, 'onOpenProjectScreen', true)
+    t.controller.listen(PROJECT, 'onSomethingElse', true)
+    t.controller.listen(PROJECT, 'onOpenProjectScreen', true)
     await t.call('openProjectScreen', DOCS, { projectId: 'p1', section: 'everything' })
-    expect(screenTo(HOME).map((s) => s.payload)).toEqual([{ projectId: 'p1' }])
+    expect(screenTo(PROJECT).map((s) => s.payload)).toEqual([{ projectId: 'p1' }])
   })
 
   it('holds the request again after the screen stopped listening', async () => {
-    t.controller.listen(HOME, 'onOpenProjectScreen', true)
-    t.controller.listen(HOME, 'onOpenProjectScreen', false)
+    t.controller.listen(PROJECT, 'onOpenProjectScreen', true)
+    t.controller.listen(PROJECT, 'onOpenProjectScreen', false)
     await t.call('openProjectScreen', DOCS, { projectId: 'p1' })
-    expect(screenTo(HOME)).toEqual([])
+    expect(screenTo(PROJECT)).toEqual([])
+  })
+
+  it('opens nothing for a project that is not in the list', async () => {
+    await t.call('openProjectScreen', DOCS, { projectId: 'p9', section: 'memory' })
+    expect(t.openProjectTab).toHaveBeenCalledWith('p9')
+    expect(t.sent).toEqual([])
+  })
+})
+
+describe('a project’s own tab', () => {
+  type Method = keyof typeof PROJECT_FOLDER_CHANNELS
+
+  /** every request that names a project, with what else it needs */
+  const NAMED: Partial<Record<Method, Record<string, unknown>>> = {
+    removeFromList: {},
+    setPinned: { pinned: true },
+    renameProject: { name: 'New' },
+    relocateProject: {},
+    openInFileManager: {},
+    retryUnwritable: {},
+    setSelection: {},
+    readContext: {},
+    openScope: {},
+    editMemory: { change: { op: 'add', text: 'x' } },
+    saveMemory: { text: 'x' },
+    applyMemoryConsolidation: { entries: [] },
+    undoMemoryConsolidation: { backupName: 'b' },
+    listChats: {},
+    newChat: {},
+    openChat: { chatId: 'c1' },
+    appendChat: { chatId: 'c1', role: 'user', text: 'hi' },
+    renameChat: { chatId: 'c1', title: 'New' },
+    deleteChat: { chatId: 'c1' },
+    attachDocument: { chatId: 'c1' },
+    openDocumentChat: { chatId: 'c1' },
+    getProjectDetail: {},
+    getSettings: {},
+    setSettings: { settings: { memoryEnabled: false } },
+    decideTrust: { decision: 'use' },
+    saveInstructions: { text: 'x' },
+    addIgnore: { relPath: 'a.md' },
+    removeIgnore: { relPath: 'a.md' },
+    listIgnoredFiles: {},
+    openProjectScreen: {},
+  }
+  /** requests that name no project: about this window, its run, or the whole list */
+  const UNNAMED: Method[] = [
+    'listProjects',
+    'addFolder',
+    'getDefaultParentFolder',
+    'createProject',
+    'getSelection',
+    'adoptFolderHint',
+    'noteRun',
+    'closeScope',
+    'listFiles',
+    'search',
+    'read',
+    'remember',
+    'alignMarks',
+  ]
+  const called = (): number =>
+    [t.guide, t.chats, t.tools].reduce(
+      (sum, part) =>
+        sum +
+        Object.entries(part).reduce(
+          (n, [name, fn]) => n + (name === 'onAppended' ? 0 : vi.mocked(fn).mock.calls.length),
+          0,
+        ),
+      0,
+    )
+
+  it('has every request sorted into one of the two kinds here', () => {
+    expect([...Object.keys(NAMED), ...UNNAMED].sort()).toEqual(
+      Object.keys(PROJECT_FOLDER_CHANNELS).sort(),
+    )
+  })
+
+  for (const [method, args] of Object.entries(NAMED) as Array<[Method, Record<string, unknown>]>) {
+    it(`${method}: its own project only`, async () => {
+      await expect(t.call(method, PROJECT, { ...args, projectId: 'p2' })).rejects.toThrow(
+        PROJECT_IPC_OTHER_PROJECT,
+      )
+      expect(called()).toBe(0)
+      expect(t.dialogs.pickFolder).not.toHaveBeenCalled()
+      expect(t.openProjectTab).not.toHaveBeenCalled()
+      await t.call(method, PROJECT, { ...args, projectId: 'p1' })
+      // home may name any project, as before
+      await t.call(method, HOME, { ...args, projectId: 'p2' })
+    })
+  }
+
+  it('cannot add, make or place projects', async () => {
+    for (const method of ['addFolder', 'getDefaultParentFolder', 'createProject'] as const) {
+      await expect(t.call(method, PROJECT, { name: 'New' })).rejects.toThrow(
+        PROJECT_IPC_OTHER_PROJECT,
+      )
+    }
+    expect(called()).toBe(0)
+    expect(t.dialogs.pickFolder).not.toHaveBeenCalled()
+  })
+
+  it('sees its own row of the list', async () => {
+    t.guide.listProjects.mockResolvedValue([
+      projectItem,
+      { ...projectItem, id: 'p2', name: 'Trip' },
+    ] as never)
+    expect(await t.call('listProjects', PROJECT)).toEqual([projectItem])
+    expect(await t.call('listProjects', HOME)).toHaveLength(2)
+    expect(await t.call('listProjects', DOCS)).toHaveLength(2)
+  })
+
+  it('two tabs at once: chats, changes and runs stay with their own project', async () => {
+    const told: Array<[number, boolean]> = []
+    t = setup({ noteRun: (sender, active) => told.push([sender, active]) })
+    t.guide.getSelection.mockImplementation(async (target) => ({
+      projectId: target.projectId ?? null,
+      initialChatId: null,
+    }))
+    for (const tab of [PROJECT, OTHER_PROJECT]) {
+      t.controller.listen(tab, 'onChatMessageAppended', true)
+      t.controller.listen(tab, 'onProjectChanged', true)
+      t.controller.listen(tab, 'onOpenChat', true)
+    }
+    await t.call('openChat', PROJECT, { projectId: 'p1', chatId: 'c1' })
+    // a copied folder may hold a chat of the same id
+    await t.call('openChat', OTHER_PROJECT, { projectId: 'p2', chatId: 'c1' })
+    t.emitAppended(
+      { projectId: 'p1', chatId: 'c1', message: { seq: 1 } } as unknown as ProjectChatAppendedEvent,
+      DOCS,
+    )
+    await t.call('renameChat', DOCS, { projectId: 'p1', chatId: 'c1', title: 'New' })
+    expect(t.sent.map((s) => s.target)).toEqual([PROJECT, PROJECT])
+    await t.call('noteRun', PROJECT, { active: true })
+    await t.call('noteRun', OTHER_PROJECT, { active: true })
+    await t.call('noteRun', PROJECT, { active: false })
+    // closing the other tab in the middle of its answer ends that run
+    t.controller.forget(OTHER_PROJECT)
+    expect(told).toEqual([
+      [PROJECT, true],
+      [OTHER_PROJECT, true],
+      [PROJECT, false],
+      [OTHER_PROJECT, false],
+    ])
+    expect(await t.controller.windowProject(PROJECT)).toBe('p1')
+    expect(await t.controller.windowProject(OTHER_PROJECT)).toBe('p2')
+  })
+
+  it('always has its project chosen, and cannot choose none', async () => {
+    expect(await t.call('getSelection', PROJECT)).toEqual({ projectId: 'p1', initialChatId: null })
+    expect(t.guide.getSelection).toHaveBeenCalledWith({ kind: 'untitled', projectId: 'p1' })
+    expect(await t.controller.windowProject(PROJECT)).toBe('p1')
+    await expect(t.call('setSelection', PROJECT, { projectId: null })).rejects.toThrow(
+      PROJECT_IPC_OTHER_PROJECT,
+    )
+    // home's own choice is not touched
+    expect(t.guide.setSelection).not.toHaveBeenCalled()
+  })
+
+  it('asks as a window without a document, like home, and alone gets the overview', async () => {
+    const asking = { kind: 'home', docPath: null, hiding: false }
+    await t.call('readContext', PROJECT, { projectId: 'p1', hiding: true })
+    expect(t.guide.readContext).toHaveBeenLastCalledWith('p1', asking, { overview: true })
+    await t.call('readContext', HOME, { projectId: 'p1', overview: true })
+    expect(t.guide.readContext).toHaveBeenLastCalledWith('p1', asking)
+    await t.call('appendChat', PROJECT, { projectId: 'p1', chatId: 'c1', role: 'user', text: 'hi' })
+    expect(t.chats.append.mock.calls[0]?.[1]).toEqual({
+      editor: 'home',
+      docPath: null,
+      key: PROJECT,
+    })
+    expect(await t.call('alignMarks', PROJECT)).toEqual([])
+  })
+
+  it('opens a chat without a document and its own settings in itself', async () => {
+    t.chats.chatInfo.mockResolvedValue(chatInfo({ documents: [], lastEditor: 'home' }))
+    t.controller.listen(PROJECT, 'onOpenChat', true)
+    t.controller.listen(PROJECT, 'onOpenProjectScreen', true)
+    await t.call('openDocumentChat', PROJECT, { projectId: 'p1', chatId: 'c1' })
+    await t.call('openProjectScreen', PROJECT, { projectId: 'p1', section: 'memory' })
+    expect(t.openProjectTab).not.toHaveBeenCalled()
+    expect(t.sent).toEqual([
+      {
+        target: PROJECT,
+        channel: PROJECT_FOLDER_EVENTS.onOpenChat,
+        payload: { projectId: 'p1', chatId: 'c1' },
+      },
+      {
+        target: PROJECT,
+        channel: PROJECT_FOLDER_EVENTS.onOpenProjectScreen,
+        payload: { projectId: 'p1', section: 'memory' },
+      },
+    ])
+  })
+
+  it('hears of changes to its own project only', async () => {
+    t.controller.listen(PROJECT, 'onProjectChanged', true)
+    await t.call('saveMemory', HOME, { projectId: 'p2', text: 'x' })
+    expect(t.sent).toEqual([])
+    await t.call('saveMemory', HOME, { projectId: 'p1', text: 'x' })
+    expect(t.sent).toHaveLength(1)
+  })
+
+  it('tells the shell which project changed, a relocated one included', async () => {
+    const projectChanged = vi.fn()
+    t = setup({ projectChanged })
+    await t.call('renameProject', HOME, { projectId: 'p1', name: 'New' })
+    expect(projectChanged).toHaveBeenLastCalledWith('p1', 'settings')
+    t.guide.renameProject.mockResolvedValueOnce({ status: 'unwritable' } as never)
+    await t.call('renameProject', HOME, { projectId: 'p1', name: 'Newer' })
+    expect(projectChanged).toHaveBeenCalledTimes(1)
+    await t.call('relocateProject', HOME, { projectId: 'p1' })
+    expect(projectChanged).toHaveBeenCalledTimes(2)
+  })
+
+  it('names what counts as another project for the channels outside this layer', () => {
+    const own = { kind: 'project', projectId: 'p1' } as const
+    expect(namesOtherProject(own, 'p2')).toBe(true)
+    expect(namesOtherProject(own, null)).toBe(true)
+    expect(namesOtherProject(own, 'p1')).toBe(false)
+    expect(namesOtherProject({ kind: 'home' }, 'p2')).toBe(false)
+    expect(namesOtherProject(null, 'p2')).toBe(false)
   })
 })
 

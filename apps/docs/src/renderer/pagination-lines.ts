@@ -650,12 +650,24 @@ export function fillLineBoxes(
         boundaries.unshift(y)
     }
     if (boundaries.length > 0) {
-      block.lineBoxes = tileBoxes(boundaries, textH)
+      const cs = getComputedStyle(block.el)
+      block.lineBoxes = tileBoxes(
+        boundaries,
+        textH,
+        parseFloat(cs.lineHeight),
+        // set by an exact rule only (direct, style or document level)
+        !!cs.getPropertyValue('--doc-lh-cap').trim(),
+      )
       changed = true
     }
   }
   return changed
 }
+
+/** a text area this close to n line heights is tiled as n strut-high lines:
+ *  a line any taller than its strut usually adds far more than this, and one
+ *  that adds less is placed within it */
+const UNIFORM_TILE_TOL_PX = 0.05
 
 function replacedSoleLine(el: HTMLElement): boolean {
   if (el.classList.contains('doc-protected-image') || el.classList.contains('doc-protected-chart'))
@@ -664,8 +676,33 @@ function replacedSoleLine(el: HTMLElement): boolean {
 }
 
 /** Boundary list (excluding 0) → line boxes tiling the block height (heights are adjacent-boundary diffs; the first box starts at 0) */
-function tileBoxes(boundaries: number[], blockHeight: number): LineBox[] {
+export function tileBoxes(
+  boundaries: number[],
+  blockHeight: number,
+  pitch?: number,
+  exact = false,
+): LineBox[] {
   const tops = [0, ...boundaries.filter((b) => b > 0.5 && b < blockHeight)]
+  // every line box holds the block's strut, so none is shorter than its line
+  // height: a text area exactly n line heights tall is n boxes of exactly that
+  // height. The boundaries are then the line tops themselves, not ink
+  // midpoints — Blink's glyph box sits off the line centre (Times New Roman
+  // 0.9px high in a 36.8px line), and a sub- or superscript stretches its
+  // line's ink, so the midpoints drift from the tops; the page-bottom fit then
+  // counts the lines above the cut short and keeps a line Word moves on
+  // on an exact line a larger run's ink reaches far above its line, so there the
+  // count of lines alone decides
+  const n = tops.length
+  if (
+    pitch !== undefined &&
+    pitch > 0 &&
+    n > 1 &&
+    Math.abs(blockHeight - n * pitch) <= UNIFORM_TILE_TOL_PX &&
+    (exact || tops.every((t, i) => Math.abs(t - i * pitch) < pitch / 2))
+  ) {
+    const step = blockHeight / n
+    return tops.map((_, i) => ({ offsetInBlock: i * step, height: step }))
+  }
   return tops.map((top, i) => ({
     offsetInBlock: top,
     height: (i + 1 < tops.length ? tops[i + 1] : blockHeight) - top,
@@ -832,6 +869,16 @@ export function forcedCutYs(
   return out
 }
 
+/**
+ * ProseMirror puts an empty `img.ProseMirror-separator` (with the trailing
+ * break) after an inline widget that ends a textblock, so an empty paragraph
+ * holding any widget (a bookmark, an editable-region mark) carries one. It is
+ * editor scaffolding, not a picture: an empty paragraph with only that stays a
+ * line of its own, as pagination-measure already reads it.
+ */
+const NOT_SEPARATOR = ':not(.ProseMirror-separator)'
+const CELL_PICTURE_SEL = `img${NOT_SEPARATOR}, svg, canvas`
+
 function rowCutYs(
   tr: Element,
   rowTop: number,
@@ -927,7 +974,7 @@ function rowCutYs(
         }
       }
     }
-    for (const obj of cell.querySelectorAll('img, svg, canvas')) {
+    for (const obj of cell.querySelectorAll(CELL_PICTURE_SEL)) {
       // in-cell gap decorations may carry header/footer images: not row content
       if (obj.closest('.page-gap, .page-float-host')) continue
       const r = obj.getBoundingClientRect()
@@ -942,7 +989,7 @@ function rowCutYs(
     const contentB = bands.reduce((m, [, b]) => Math.max(m, b), -Infinity)
     for (const para of cell.querySelectorAll(PARA_SELECTOR)) {
       if (byPara.has(para) || para.closest('.page-gap, .page-float-host')) continue
-      if (para.textContent?.trim() || para.querySelector('img, svg, canvas')) continue
+      if (para.textContent?.trim() || para.querySelector(CELL_PICTURE_SEL)) continue
       const r = para.getBoundingClientRect()
       if (r.height <= 0 || r.width <= 0) continue
       const band = toBand(r)
@@ -1351,7 +1398,7 @@ function cellContentBottom(cell: Element): number {
     )
       continue
     if ((child.textContent ?? '').trim() === '' && !child.querySelector('table, svg')) {
-      const imgs = Array.from(child.querySelectorAll('img'))
+      const imgs = Array.from(child.querySelectorAll(`img${NOT_SEPARATOR}`))
       const isStrut = (im: Element) => {
         const r = im.getBoundingClientRect()
         return r.width <= 2.5 || r.height <= 2.5
@@ -1393,13 +1440,38 @@ function insideVerticalMerge(row: Element): boolean {
   return false
 }
 
+/**
+ * A middle/bottom-aligned *sibling* (non-host) cell is positioned against the
+ * whole row height, not against its own content. A band inside the host cell
+ * grows the row and re-places that sibling's text in the middle of the new
+ * blank, so the row's borders frame a page-tall empty area (the "long chin" of
+ * genoffice#2114, without a rowspan to trip the insideVerticalMerge guard).
+ * The previous pass's geometry (cellContentBottom) cannot catch this.
+ *
+ * Only a sibling that carries visible text shows the artefact: every unstyled
+ * <td> defaults to `vertical-align: middle` and html2docx writes that as
+ * `vAlign: 'center'`, so spacer-gif sliver cells (no text) and in-app tables
+ * must not lose their bands merely for being middle-aligned. The host cell is
+ * excluded too — a band inside the host is what we measure, so its own
+ * alignment is not the problem.
+ */
+function hasHeightCoupledCell(cells: readonly Element[], host: Element | null): boolean {
+  return cells.some((c) => {
+    if (c === host) return false
+    const va = (c as HTMLElement).style.verticalAlign
+    if (va !== 'middle' && va !== 'bottom') return false
+    return (c.textContent ?? '').trim() !== ''
+  })
+}
+
 /** In-row cut decoration policy: a single-cell row can host a real inline gap band
  *  (one cell spans the whole cut) — returns that cell. A multi-cell row can too when
  *  every other cell's content ends above the cut (nothing at the band's y to
  *  misalign — HTML→docx layout tables put whole articles in one cell next to
  *  spacer-gif sliver cells); otherwise the zero-height cut marker stays (same-y
  *  bands across cells are not modeled) — returns null. A row inside a vertical
- *  merge never hosts a band (see insideVerticalMerge). */
+ *  merge never hosts a band (see insideVerticalMerge), and neither does a row
+ *  with a middle/bottom-aligned cell (see hasHeightCoupledCell). */
 export function singleCutCell(row: Element | null, anchor?: LineAnchor | null): Element | null {
   const cells = row
     ? Array.from(row.children).filter((c) => c.tagName === 'TD' || c.tagName === 'TH')
@@ -1414,6 +1486,11 @@ export function singleCutCell(row: Element | null, anchor?: LineAnchor | null): 
   const anchorCell = anchorElement(anchor)?.closest('td, th')
   const host = anchorCell && cells.find((c) => c === anchorCell || c.contains(anchorCell))
   if (!host) return null
+  // A middle/bottom-aligned, text-bearing sibling is positioned against the
+  // whole row height; a band in the host would push its text into the blank.
+  // A cell whose own alignment (the host) or with no text (sliver cells) is
+  // unaffected, so it still hosts a band. See hasHeightCoupledCell / genoffice#2114.
+  if (hasHeightCoupledCell(cells, host)) return null
   const cutTop = anchorLineTop(anchor)
   if (cutTop === null) return null
   for (const c of cells) {

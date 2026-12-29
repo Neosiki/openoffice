@@ -95,5 +95,10 @@ describe('declaresPaper', () => {
     expect(declaresPaper(doc('/* @page{size:A4} */'))).toBe(false)
     expect(declaresPaper(doc('@page :first{margin:0}'))).toBe(false)
     expect(declaresPaper('<p>@page{size:A4}</p>')).toBe(false)
+    expect(
+      declaresPaper(
+        '<html><head><!-- <style>@page{size:A4}</style> --></head><body></body></html>',
+      ),
+    ).toBe(false)
   })
 })

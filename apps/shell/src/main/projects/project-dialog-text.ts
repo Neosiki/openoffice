@@ -12,10 +12,11 @@ import type { ProjectTrustAnswer, ProjectTrustPrompt } from '@genoffice/project-
 
 const zh = {
   trustTitle: '要使用这个文件夹中的说明吗？',
-  trustMessage: '“{name}”文件夹中有并非由这台电脑上的应用写入的说明、记忆或对话。',
+  trustMessage: '“{name}”文件夹中有并非由这台电脑上的应用写入的说明、记忆、共用内容或对话。',
   trustHint: '请先阅读再选择。选择“不使用说明”时，AI 只使用文件夹中的文件和这台电脑上的对话。',
   trustInstructions: '说明（instructions.md）',
   trustMemory: '记忆（memory.md）',
+  trustShared: '共用内容（bundle.json）',
   trustForeignChats: '在其他电脑上写的对话',
   trustMoreChats: '……另有 {count} 个',
   chatUntitled: '（无标题）',
@@ -44,11 +45,12 @@ export const PROJECT_DIALOG_STRINGS = defineStrings({
   en: {
     trustTitle: 'Use the instructions in this folder?',
     trustMessage:
-      'The folder “{name}” holds instructions, memory or chats that the app on this PC did not write.',
+      'The folder “{name}” holds instructions, memory, shared content or chats that the app on this PC did not write.',
     trustHint:
       'Read them, then choose. With “Use without instructions” the AI uses only the folder’s files and this PC’s chats.',
     trustInstructions: 'Instructions (instructions.md)',
     trustMemory: 'Memory (memory.md)',
+    trustShared: 'Shared content (bundle.json)',
     trustForeignChats: 'Chats written on other PCs',
     trustMoreChats: '…and {count} more',
     chatUntitled: '(untitled)',
@@ -73,11 +75,12 @@ export const PROJECT_DIALOG_STRINGS = defineStrings({
   ja: {
     trustTitle: 'このフォルダーの指示を使いますか？',
     trustMessage:
-      '「{name}」フォルダーには、この PC のアプリが書いていない指示・記憶・会話があります。',
+      '「{name}」フォルダーには、この PC のアプリが書いていない指示・記憶・共通の内容・会話があります。',
     trustHint:
       '読んでから選んでください。「指示なしで使う」を選ぶと、AI はフォルダーのファイルとこの PC の会話だけを使います。',
     trustInstructions: '指示（instructions.md）',
     trustMemory: '記憶（memory.md）',
+    trustShared: '共通の内容（bundle.json）',
     trustForeignChats: 'ほかの PC で書かれた会話',
     trustMoreChats: '…ほか {count} 件',
     chatUntitled: '（無題）',
@@ -103,11 +106,12 @@ export const PROJECT_DIALOG_STRINGS = defineStrings({
   } satisfies Keys,
   ko: {
     trustTitle: '이 폴더의 지침을 사용할까요?',
-    trustMessage: '‘{name}’ 폴더에 이 PC의 앱이 쓰지 않은 지침·기억·대화가 있습니다.',
+    trustMessage: '‘{name}’ 폴더에 이 PC의 앱이 쓰지 않은 지침·기억·공통 내용·대화가 있습니다.',
     trustHint:
       '읽어 보고 고르세요. [지침 없이 사용]을 고르면 AI는 폴더의 파일과 이 PC의 대화만 씁니다.',
     trustInstructions: '지침 (instructions.md)',
     trustMemory: '기억 (memory.md)',
+    trustShared: '공통 내용 (bundle.json)',
     trustForeignChats: '다른 PC에서 쓴 대화',
     trustMoreChats: '…그 밖에 {count}개',
     chatUntitled: '(제목 없음)',
@@ -132,11 +136,12 @@ export const PROJECT_DIALOG_STRINGS = defineStrings({
   fr: {
     trustTitle: 'Utiliser les consignes de ce dossier ?',
     trustMessage:
-      'Le dossier « {name} » contient des consignes, une mémoire ou des conversations que l’application de ce PC n’a pas écrites.',
+      'Le dossier « {name} » contient des consignes, une mémoire, un contenu commun ou des conversations que l’application de ce PC n’a pas écrites.',
     trustHint:
       'Lisez-les, puis choisissez. Avec « Utiliser sans les consignes », l’IA n’utilise que les fichiers du dossier et les conversations de ce PC.',
     trustInstructions: 'Consignes (instructions.md)',
     trustMemory: 'Mémoire (memory.md)',
+    trustShared: 'Contenu commun (bundle.json)',
     trustForeignChats: 'Conversations écrites sur d’autres PC',
     trustMoreChats: '…et {count} de plus',
     chatUntitled: '(sans titre)',
@@ -161,11 +166,12 @@ export const PROJECT_DIALOG_STRINGS = defineStrings({
   de: {
     trustTitle: 'Die Anweisungen in diesem Ordner verwenden?',
     trustMessage:
-      'Der Ordner „{name}“ enthält Anweisungen, Erinnerungen oder Chats, die nicht von der App auf diesem PC geschrieben wurden.',
+      'Der Ordner „{name}“ enthält Anweisungen, Erinnerungen, gemeinsame Inhalte oder Chats, die nicht von der App auf diesem PC geschrieben wurden.',
     trustHint:
       'Lesen Sie sie und wählen Sie dann. Mit „Ohne Anweisungen verwenden“ nutzt die KI nur die Dateien des Ordners und die Chats dieses PCs.',
     trustInstructions: 'Anweisungen (instructions.md)',
     trustMemory: 'Erinnerungen (memory.md)',
+    trustShared: 'Gemeinsame Inhalte (bundle.json)',
     trustForeignChats: 'Auf anderen PCs geschriebene Chats',
     trustMoreChats: '…und {count} weitere',
     chatUntitled: '(ohne Titel)',
@@ -192,11 +198,12 @@ export const PROJECT_DIALOG_STRINGS = defineStrings({
   es: {
     trustTitle: '¿Usar las instrucciones de esta carpeta?',
     trustMessage:
-      'La carpeta «{name}» contiene instrucciones, memoria o conversaciones que la aplicación de este PC no escribió.',
+      'La carpeta «{name}» contiene instrucciones, memoria, contenido común o conversaciones que la aplicación de este PC no escribió.',
     trustHint:
       'Léalas y luego elija. Con «Usar sin instrucciones», la IA solo usa los archivos de la carpeta y las conversaciones de este PC.',
     trustInstructions: 'Instrucciones (instructions.md)',
     trustMemory: 'Memoria (memory.md)',
+    trustShared: 'Contenido común (bundle.json)',
     trustForeignChats: 'Conversaciones escritas en otros PC',
     trustMoreChats: '…y {count} más',
     chatUntitled: '(sin título)',
@@ -220,11 +227,13 @@ export const PROJECT_DIALOG_STRINGS = defineStrings({
   } satisfies Keys,
   th: {
     trustTitle: 'ใช้คำแนะนำในโฟลเดอร์นี้ไหม',
-    trustMessage: 'โฟลเดอร์ “{name}” มีคำแนะนำ ความจำ หรือแชตที่แอปบนพีซีเครื่องนี้ไม่ได้เขียน',
+    trustMessage:
+      'โฟลเดอร์ “{name}” มีคำแนะนำ ความจำ เนื้อหาที่ใช้ร่วมกัน หรือแชตที่แอปบนพีซีเครื่องนี้ไม่ได้เขียน',
     trustHint:
       'อ่านก่อนแล้วจึงเลือก หากเลือก “ใช้โดยไม่มีคำแนะนำ” AI จะใช้เฉพาะไฟล์ในโฟลเดอร์และแชตของพีซีเครื่องนี้',
     trustInstructions: 'คำแนะนำ (instructions.md)',
     trustMemory: 'ความจำ (memory.md)',
+    trustShared: 'เนื้อหาที่ใช้ร่วมกัน (bundle.json)',
     trustForeignChats: 'แชตที่เขียนบนพีซีเครื่องอื่น',
     trustMoreChats: '…และอีก {count} รายการ',
     chatUntitled: '(ไม่มีชื่อ)',
@@ -249,11 +258,12 @@ export const PROJECT_DIALOG_STRINGS = defineStrings({
   id: {
     trustTitle: 'Gunakan petunjuk di folder ini?',
     trustMessage:
-      'Folder “{name}” berisi petunjuk, memori, atau obrolan yang tidak ditulis oleh aplikasi di PC ini.',
+      'Folder “{name}” berisi petunjuk, memori, konten bersama, atau obrolan yang tidak ditulis oleh aplikasi di PC ini.',
     trustHint:
       'Baca dulu, lalu pilih. Dengan “Gunakan tanpa instruksi”, AI hanya memakai file di folder dan obrolan PC ini.',
     trustInstructions: 'Petunjuk (instructions.md)',
     trustMemory: 'Memori (memory.md)',
+    trustShared: 'Konten bersama (bundle.json)',
     trustForeignChats: 'Obrolan yang ditulis di PC lain',
     trustMoreChats: '…dan {count} lainnya',
     chatUntitled: '(tanpa judul)',
@@ -278,11 +288,12 @@ export const PROJECT_DIALOG_STRINGS = defineStrings({
   ru: {
     trustTitle: 'Использовать инструкции из этой папки?',
     trustMessage:
-      'В папке «{name}» есть инструкции, память или чаты, которые записало не приложение на этом ПК.',
+      'В папке «{name}» есть инструкции, память, общие данные или чаты, которые записало не приложение на этом ПК.',
     trustHint:
       'Прочитайте и выберите. При варианте «Использовать без инструкций» ИИ использует только файлы папки и чаты этого ПК.',
     trustInstructions: 'Инструкции (instructions.md)',
     trustMemory: 'Память (memory.md)',
+    trustShared: 'Общие данные (bundle.json)',
     trustForeignChats: 'Чаты, написанные на других ПК',
     trustMoreChats: '…и ещё {count}',
     chatUntitled: '(без названия)',
@@ -307,11 +318,12 @@ export const PROJECT_DIALOG_STRINGS = defineStrings({
   ar: {
     trustTitle: 'هل تريد استخدام التعليمات الموجودة في هذا المجلد؟',
     trustMessage:
-      'يحتوي المجلد «{name}» على تعليمات أو ذاكرة أو محادثات لم يكتبها التطبيق على هذا الحاسوب.',
+      'يحتوي المجلد «{name}» على تعليمات أو ذاكرة أو محتوى مشترك أو محادثات لم يكتبها التطبيق على هذا الحاسوب.',
     trustHint:
       'اقرأها ثم اختر. عند اختيار «استخدام بلا تعليمات» لا يستخدم الذكاء الاصطناعي إلا ملفات المجلد ومحادثات هذا الحاسوب.',
     trustInstructions: 'التعليمات (instructions.md)',
     trustMemory: 'الذاكرة (memory.md)',
+    trustShared: 'المحتوى المشترك (bundle.json)',
     trustForeignChats: 'محادثات كُتبت على حواسيب أخرى',
     trustMoreChats: '…و{count} أخرى',
     chatUntitled: '(بلا عنوان)',
@@ -336,11 +348,12 @@ export const PROJECT_DIALOG_STRINGS = defineStrings({
   pt: {
     trustTitle: 'Usar as instruções desta pasta?',
     trustMessage:
-      'A pasta “{name}” contém instruções, memória ou conversas que o aplicativo deste PC não escreveu.',
+      'A pasta “{name}” contém instruções, memória, conteúdo comum ou conversas que o aplicativo deste PC não escreveu.',
     trustHint:
       'Leia e depois escolha. Com “Usar sem instruções”, a IA usa apenas os arquivos da pasta e as conversas deste PC.',
     trustInstructions: 'Instruções (instructions.md)',
     trustMemory: 'Memória (memory.md)',
+    trustShared: 'Conteúdo comum (bundle.json)',
     trustForeignChats: 'Conversas escritas em outros PCs',
     trustMoreChats: '…e mais {count}',
     chatUntitled: '(sem título)',
@@ -365,11 +378,12 @@ export const PROJECT_DIALOG_STRINGS = defineStrings({
   it: {
     trustTitle: 'Usare le istruzioni di questa cartella?',
     trustMessage:
-      'La cartella “{name}” contiene istruzioni, memoria o chat che l’app di questo PC non ha scritto.',
+      'La cartella “{name}” contiene istruzioni, memoria, contenuti comuni o chat che l’app di questo PC non ha scritto.',
     trustHint:
       'Leggile, poi scegli. Con “Usa senza istruzioni” l’IA usa solo i file della cartella e le chat di questo PC.',
     trustInstructions: 'Istruzioni (instructions.md)',
     trustMemory: 'Memoria (memory.md)',
+    trustShared: 'Contenuti comuni (bundle.json)',
     trustForeignChats: 'Chat scritte su altri PC',
     trustMoreChats: '…e altre {count}',
     chatUntitled: '(senza titolo)',
@@ -394,11 +408,12 @@ export const PROJECT_DIALOG_STRINGS = defineStrings({
   pl: {
     trustTitle: 'Użyć instrukcji z tego folderu?',
     trustMessage:
-      'Folder „{name}” zawiera instrukcje, pamięć lub czaty, których nie zapisała aplikacja na tym komputerze.',
+      'Folder „{name}” zawiera instrukcje, pamięć, wspólne treści lub czaty, których nie zapisała aplikacja na tym komputerze.',
     trustHint:
       'Przeczytaj je, a potem wybierz. Przy „Użyj bez instrukcji” AI korzysta tylko z plików folderu i czatów z tego komputera.',
     trustInstructions: 'Instrukcje (instructions.md)',
     trustMemory: 'Pamięć (memory.md)',
+    trustShared: 'Wspólne treści (bundle.json)',
     trustForeignChats: 'Czaty napisane na innych komputerach',
     trustMoreChats: '…i jeszcze {count}',
     chatUntitled: '(bez tytułu)',
@@ -423,11 +438,12 @@ export const PROJECT_DIALOG_STRINGS = defineStrings({
   cs: {
     trustTitle: 'Použít pokyny z této složky?',
     trustMessage:
-      'Složka „{name}“ obsahuje pokyny, paměť nebo konverzace, které nezapsala aplikace na tomto počítači.',
+      'Složka „{name}“ obsahuje pokyny, paměť, společný obsah nebo konverzace, které nezapsala aplikace na tomto počítači.',
     trustHint:
       'Přečtěte si je a pak vyberte. Při volbě „Použít bez pokynů“ AI použije jen soubory ve složce a konverzace z tohoto počítače.',
     trustInstructions: 'Pokyny (instructions.md)',
     trustMemory: 'Paměť (memory.md)',
+    trustShared: 'Společný obsah (bundle.json)',
     trustForeignChats: 'Konverzace napsané na jiných počítačích',
     trustMoreChats: '…a dalších {count}',
     chatUntitled: '(bez názvu)',
@@ -452,11 +468,12 @@ export const PROJECT_DIALOG_STRINGS = defineStrings({
   nl: {
     trustTitle: 'De instructies in deze map gebruiken?',
     trustMessage:
-      'De map ‘{name}’ bevat instructies, geheugen of chats die niet door de app op deze pc zijn geschreven.',
+      'De map ‘{name}’ bevat instructies, geheugen, gemeenschappelijke inhoud of chats die niet door de app op deze pc zijn geschreven.',
     trustHint:
       'Lees ze en kies dan. Met ‘Gebruiken zonder instructies’ gebruikt de AI alleen de bestanden in de map en de chats van deze pc.',
     trustInstructions: 'Instructies (instructions.md)',
     trustMemory: 'Geheugen (memory.md)',
+    trustShared: 'Gemeenschappelijke inhoud (bundle.json)',
     trustForeignChats: 'Chats geschreven op andere pc’s',
     trustMoreChats: '…en nog {count}',
     chatUntitled: '(zonder titel)',
@@ -482,11 +499,12 @@ export const PROJECT_DIALOG_STRINGS = defineStrings({
   ms: {
     trustTitle: 'Guna arahan dalam folder ini?',
     trustMessage:
-      'Folder “{name}” mengandungi arahan, memori atau sembang yang tidak ditulis oleh aplikasi pada PC ini.',
+      'Folder “{name}” mengandungi arahan, memori, kandungan bersama atau sembang yang tidak ditulis oleh aplikasi pada PC ini.',
     trustHint:
       'Baca dahulu, kemudian pilih. Dengan “Guna tanpa arahan”, AI hanya menggunakan fail dalam folder dan sembang PC ini.',
     trustInstructions: 'Arahan (instructions.md)',
     trustMemory: 'Memori (memory.md)',
+    trustShared: 'Kandungan bersama (bundle.json)',
     trustForeignChats: 'Sembang yang ditulis pada PC lain',
     trustMoreChats: '…dan {count} lagi',
     chatUntitled: '(tiada tajuk)',
@@ -510,11 +528,13 @@ export const PROJECT_DIALOG_STRINGS = defineStrings({
   } satisfies Keys,
   he: {
     trustTitle: 'להשתמש בהנחיות שבתיקייה הזו?',
-    trustMessage: 'התיקייה „{name}” מכילה הנחיות, זיכרון או שיחות שהאפליקציה במחשב הזה לא כתבה.',
+    trustMessage:
+      'התיקייה „{name}” מכילה הנחיות, זיכרון, תוכן משותף או שיחות שהאפליקציה במחשב הזה לא כתבה.',
     trustHint:
       'קראו ואז בחרו. באפשרות „שימוש בלי הוראות” הבינה המלאכותית משתמשת רק בקבצי התיקייה ובשיחות של המחשב הזה.',
     trustInstructions: 'הנחיות (instructions.md)',
     trustMemory: 'זיכרון (memory.md)',
+    trustShared: 'תוכן משותף (bundle.json)',
     trustForeignChats: 'שיחות שנכתבו במחשבים אחרים',
     trustMoreChats: '…ועוד {count}',
     chatUntitled: '(ללא כותרת)',
@@ -539,11 +559,12 @@ export const PROJECT_DIALOG_STRINGS = defineStrings({
   hi: {
     trustTitle: 'क्या इस फ़ोल्डर के निर्देश इस्तेमाल करें?',
     trustMessage:
-      '“{name}” फ़ोल्डर में ऐसे निर्देश, स्मृति या चैट हैं जिन्हें इस PC के ऐप ने नहीं लिखा।',
+      '“{name}” फ़ोल्डर में ऐसे निर्देश, स्मृति, साझा सामग्री या चैट हैं जिन्हें इस PC के ऐप ने नहीं लिखा।',
     trustHint:
       'पहले पढ़ें, फिर चुनें। “निर्देशों के बिना उपयोग करें” चुनने पर AI केवल फ़ोल्डर की फ़ाइलें और इस PC की चैट इस्तेमाल करता है।',
     trustInstructions: 'निर्देश (instructions.md)',
     trustMemory: 'स्मृति (memory.md)',
+    trustShared: 'साझा सामग्री (bundle.json)',
     trustForeignChats: 'दूसरे PC पर लिखी गई चैट',
     trustMoreChats: '…और {count}',
     chatUntitled: '(बिना शीर्षक)',
@@ -568,11 +589,13 @@ export const PROJECT_DIALOG_STRINGS = defineStrings({
   } satisfies Keys,
   'zh-TW': {
     trustTitle: '要使用這個資料夾中的說明嗎？',
-    trustMessage: '「{name}」資料夾中有並非由這台電腦上的應用程式寫入的說明、記憶或對話。',
+    trustMessage:
+      '「{name}」資料夾中有並非由這台電腦上的應用程式寫入的說明、記憶、共用內容或對話。',
     trustHint:
       '請先閱讀再選擇。選擇「使用但不含指示」時，AI 只使用資料夾中的檔案和這台電腦上的對話。',
     trustInstructions: '說明（instructions.md）',
     trustMemory: '記憶（memory.md）',
+    trustShared: '共用內容（bundle.json）',
     trustForeignChats: '在其他電腦上寫的對話',
     trustMoreChats: '……另有 {count} 個',
     chatUntitled: '（無標題）',
@@ -596,11 +619,12 @@ export const PROJECT_DIALOG_STRINGS = defineStrings({
   vi: {
     trustTitle: 'Dùng hướng dẫn trong thư mục này?',
     trustMessage:
-      'Thư mục “{name}” có hướng dẫn, bộ nhớ hoặc cuộc trò chuyện không do ứng dụng trên máy này viết.',
+      'Thư mục “{name}” có hướng dẫn, bộ nhớ, nội dung dùng chung hoặc cuộc trò chuyện không do ứng dụng trên máy này viết.',
     trustHint:
       'Hãy đọc rồi chọn. Với “Dùng mà không theo chỉ dẫn”, AI chỉ dùng các tệp trong thư mục và cuộc trò chuyện của máy này.',
     trustInstructions: 'Hướng dẫn (instructions.md)',
     trustMemory: 'Bộ nhớ (memory.md)',
+    trustShared: 'Nội dung dùng chung (bundle.json)',
     trustForeignChats: 'Cuộc trò chuyện viết trên máy khác',
     trustMoreChats: '…và {count} cuộc khác',
     chatUntitled: '(không có tiêu đề)',
@@ -621,6 +645,37 @@ export const PROJECT_DIALOG_STRINGS = defineStrings({
     relocateTitle: 'Chọn lại thư mục dự án',
     pickParentTitle: 'Chọn nơi tạo dự án mới',
     pickFolderButton: 'Chọn',
+  } satisfies Keys,
+  tr: {
+    trustTitle: 'Bu klasördeki talimatlar kullanılsın mı?',
+    trustMessage:
+      '“{name}” klasöründe, bu bilgisayardaki uygulamanın yazmadığı talimatlar, bellek, ortak içerik veya sohbetler var.',
+    trustHint:
+      'Önce okuyun, sonra seçin. “Talimatlar olmadan kullan” seçeneğinde AI yalnızca klasördeki dosyaları ve bu bilgisayardaki sohbetleri kullanır.',
+    trustInstructions: 'Talimatlar (instructions.md)',
+    trustMemory: 'Bellek (memory.md)',
+    trustShared: 'Ortak içerik (bundle.json)',
+    trustForeignChats: 'Başka bilgisayarlarda yazılmış sohbetler',
+    trustMoreChats: '…ve {count} tane daha',
+    chatUntitled: '(başlıksız)',
+    trustUse: 'Talimatlarla kullan',
+    trustWithout: 'Talimatlar olmadan kullan',
+    cancel: 'İptal',
+    trustViewAll: 'Tümünü görüntüle',
+    trustViewHint:
+      '“Tümünü görüntüle” dosyaları uygulamada açar. Okuduktan sonra bu pencereye dönün; soru yeniden görünür.',
+    trustMoreChars: '({count} karakter daha)',
+    downloadTitle: 'Dosya bu bilgisayarda değil',
+    downloadMessage: '“{file}” bu bilgisayarda değil ve indirilmesi gerekiyor. İndirilsin mi?',
+    downloadButton: 'İndir',
+    newProjectTitle: 'Yeni proje',
+    useExistingMessage:
+      '“{name}” adlı bir klasör zaten var. Bu klasör proje olarak kullanılsın mı?',
+    useExistingButton: 'Bu klasörü kullan',
+    pickFolderTitle: 'Proje olarak kullanılacak klasörü seçin',
+    relocateTitle: 'Proje klasörünü yeniden seçin',
+    pickParentTitle: 'Yeni projenin oluşturulacağı yeri seçin',
+    pickFolderButton: 'Seç',
   } satisfies Keys,
 })
 
@@ -680,7 +735,8 @@ const TRUST_CANCEL = 3
 /**
  * The first-time trust prompt (spec 5.10): the texts this install did not
  * write (each cut to its first `TRUST_TEXT_SHOWN_CHARS` characters with "N
- * more characters") and the chats from other PCs, with [use] / [use without
+ * more characters"), the shared content the same way (all of it that an AI would
+ * get) and the chats from other PCs, with [use] / [use without
  * instructions] / [view all] / [cancel]. Cancel is the default and what closing
  * means.
  */
@@ -699,6 +755,14 @@ export function trustPromptOptions(lang: Lang, prompt: ProjectTrustPrompt): Mess
   section(t('trustMemory'), prompt.memory)
   section('AGENTS.md', prompt.agents)
   section('CLAUDE.md', prompt.claude)
+  section(
+    t('trustShared'),
+    prompt.shared
+      .map(
+        ({ name, text, short }) => `• ${name && `${name}: `}${text}${short ? ` (${short})` : ''}`,
+      )
+      .join('\n'),
+  )
   if (prompt.foreignChats.length > 0) {
     const lines = prompt.foreignChats
       .slice(0, TRUST_CHATS_SHOWN)

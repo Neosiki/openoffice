@@ -4,15 +4,37 @@
  * writes, imports, GitHub updates, export, and the AI's reads. No Electron
  * here; the IPC layer adds dialogs, the OS trash and who may ask.
  *
- * Writes go only to the app's skills folder (`~/.ieumoffice/skills`); other
- * sources are read only. Imports and update checks also use their own
- * temporary folder under the OS temp folder.
+ * Writes go only to the app's skills folder (`~/.ieumoffice/skills`) and the
+ * folder of its earlier versions (`~/.ieumoffice/skill-history`); other
+ * sources are read only. Imports, update checks and version comparisons also
+ * use their own temporary folder under the OS temp folder.
  */
 import { randomBytes } from 'node:crypto'
-import { copyFile, mkdir, readFile, realpath, rename, rm, stat, writeFile } from 'node:fs/promises'
+import {
+  copyFile,
+  mkdir,
+  open,
+  readFile,
+  realpath,
+  rename,
+  rm,
+  stat,
+  writeFile,
+} from 'node:fs/promises'
 import { basename, dirname, extname, isAbsolute, join, resolve } from 'node:path'
 import {
+  skillEditorScope,
+  skillEditorsChoiceOf,
+  skillEditorsOf,
+  type SkillEditorId,
+} from '@genoffice/agent-core/skill-editors'
+import {
+  IEUM_CRAFT_KEY,
+  IEUM_EDITORS_KEY,
   IEUM_SOURCE_FILE,
+  IEUM_TEMPLATE_KEY,
+  IEUM_TITLE_KEY,
+  parseCraftSlugs,
   SKILL_STAGING_PREFIX,
   SKILL_TEXT_EXTENSIONS,
   SkillImportError,
@@ -21,23 +43,29 @@ import {
   applyGitHubSkillUpdate,
   checkGitHubSkillUpdate,
   commitSkillInstall,
+  createSkillHistory,
+  diffSkillVersion,
   disposeSkillImport,
+  exportSkillBundleZip,
   exportSkillZip,
   initialUserSkillState,
   installImportedSkills,
   isInsideDir,
+  isValidUserSkillName,
   listSkillFolderFiles,
   listUserSkills,
+  mcpServersOfSkillMd,
   parseSkillMd,
   parseUserSkillId,
   pickEnabledUserSkills,
-  prepareFolderImport,
-  prepareGitHubImport,
-  prepareZipImport,
+  prepareSkillImport,
   readIeumSourceRecord,
+  readListedSkillMd,
   renderSkillMd,
   resolveUserSkillStates,
+  sameSkillFolderBytes,
   skillExportInfo,
+  skillHistoryDirOf,
   suggestUserSkillName,
   userSkillId,
   validateNewUserSkillName,
@@ -46,28 +74,38 @@ import {
   type GitHubSkillUpdateCheck,
   type ResolvedUserSkill,
   type SkillFetch,
+  type SkillHistoryReason,
   type SkillImport,
   type SkillImportCandidate,
+  type SkillImportSource,
   type UserSkillInvoke,
   type UserSkillSettings,
   type UserSkillSource,
 } from '@genoffice/ai-provider'
-import type {
-  UserSkillAiRead,
-  UserSkillCardSaveInput,
-  UserSkillContent,
-  UserSkillImportCandidateView,
-  UserSkillImportPreview,
-  UserSkillInstallRequest,
-  UserSkillNameProblem,
-  UserSkillSaveInput,
-  UserSkillTemplateInput,
-  UserSkillView,
-  UserSkillsFail,
-  UserSkillsFailReason,
-  UserSkillsResult,
+import {
+  USER_SKILL_PREVIEW_TEXT_MAX_CHARS,
+  type UserSkillAiRead,
+  type UserSkillCardSaveInput,
+  type UserSkillContent,
+  type UserSkillEditorsValue,
+  type UserSkillImportCandidateView,
+  type UserSkillImportContent,
+  type UserSkillImportPreview,
+  type UserSkillImportText,
+  type UserSkillInstallRequest,
+  type UserSkillNameProblem,
+  type UserSkillSaveInput,
+  type UserSkillStatePatch,
+  type UserSkillTemplateInput,
+  type UserSkillVersionDiff,
+  type UserSkillVersionView,
+  type UserSkillView,
+  type UserSkillsFail,
+  type UserSkillsFailReason,
+  type UserSkillsResult,
 } from '@genoffice/electron-utils/user-skills-channels'
 import { readSkillSettings, updateSkillSettings } from '../app-settings'
+import { readCraftFragments } from './builtin-craft-dir'
 
 /** Largest skill file the AI may read in one call (spec 5.8; tunable) */
 export const AI_SKILL_FILE_MAX_BYTES = 200 * 1024
@@ -105,15 +143,23 @@ export interface UserSkillsServiceDeps {
   homeDir: () => string
   /** the builtin skills folder; none in a build without it */
   builtinDir: () => string | undefined
+  /** optional builtin craft fragments folder; defaults to sibling `builtin-craft` next to `builtinDir` */
+  builtinCraftDir?: (() => string | undefined) | undefined
   /** userData/app-settings.json */
   settingsPath: () => string
-  /** where imports and update checks make their temporary folders */
+  /** where imports, update checks and version comparisons make their temporary folders */
   tempDir: () => string
-  /** moves a folder to the OS trash */
+  /** moves a folder to the OS trash (a deleted skill and its earlier versions) */
   trash: (path: string) => Promise<void>
   /** GitHub requests (the core allows only the three GitHub hosts) */
   fetch: SkillFetch
   aiFileMaxBytes?: number | undefined
+  /**
+   * whether the bundled Python passed its self-check this run (one verdict per
+   * run); builtins that need it, and those standing in for them, follow it.
+   * Not given: available.
+   */
+  bundledPythonAvailable?: (() => Promise<boolean>) | undefined
 }
 
 /** An enabled skill as the agent session's bundle takes it */
@@ -172,7 +218,10 @@ function stagedCandidate(dir: string, name: string): SkillImportCandidate {
     urls: [],
     urlCount: 0,
     license: undefined,
+    warnings: [],
+    warningCount: 0,
     collision: false,
+    emptyBody: false,
     problem: undefined,
   }
 }
@@ -211,9 +260,14 @@ function viewOf(
     invoke: skill.invoke,
     hidden: skill.hidden,
     hasScripts: skill.hasScripts,
+    ...(skill.source === 'builtin' && skill.basicBody ? { basicReady: true } : {}),
+    mcpServers: skill.mcpServers,
     template: skill.template,
     templateExists: skill.templateExists,
     agentOnly: skill.agentOnly,
+    ...(skill.editors ? { editors: skill.editors } : {}),
+    ...(skill.craft ? { craft: skill.craft } : {}),
+    ...(skill.example ? { example: skill.example } : {}),
     unreadable: skill.unreadable,
     files: skill.files,
     bytes: skill.bytes,
@@ -246,7 +300,15 @@ function candidateView(candidate: SkillImportCandidate): UserSkillImportCandidat
     urls: candidate.urls,
     urlCount: candidate.urlCount,
     license: candidate.license,
+    warnings: candidate.warnings.map((warning) => ({
+      messageKey: warning.messageKey,
+      file: warning.file,
+      line: warning.line,
+      excerpt: warning.excerpt,
+    })),
+    warningCount: candidate.warningCount,
     collision: candidate.collision,
+    emptyBody: candidate.emptyBody,
     problem: candidate.problem,
   }
 }
@@ -278,33 +340,188 @@ function clearState(settings: UserSkillSettings, id: string): void {
   }
 }
 
-/** Keep only what differs from the initial state of the source */
+/**
+ * Keep only what differs from the initial state of the source. A where-used
+ * choice that says what the skill's file says is not kept either.
+ */
 function setStateValue(
   settings: UserSkillSettings,
   id: string,
   source: UserSkillSource,
-  patch: { enabled?: boolean; invoke?: UserSkillInvoke },
+  patch: { enabled?: boolean; invoke?: UserSkillInvoke; editors?: UserSkillEditorsValue },
+  fileEditors?: readonly SkillEditorId[] | undefined,
 ): void {
   const initial = initialUserSkillState(source)
-  const next = { ...settings.states[id], ...patch }
+  const { editors, ...rest } = patch
+  const next = { ...settings.states[id], ...rest }
+  if (editors !== undefined) {
+    const choice = skillEditorsChoiceOf(editors)
+    const sameAsFile = String(skillEditorScope(choice, fileEditors)) === String(fileEditors)
+    if (choice && !sameAsFile) next.editors = choice
+    else delete next.editors
+  }
   if (next.enabled === initial.enabled) delete next.enabled
   if (next.invoke === initial.invoke) delete next.invoke
   clearState(settings, id)
-  if (next.enabled !== undefined || next.invoke !== undefined) settings.states[id] = next
+  if (Object.keys(next).length > 0) settings.states[id] = next
+}
+
+/**
+ * The `metadata.ieum-editors` text a save writes: unchanged when the choice
+ * says what the file says (ids this app does not know stay), `null` (taken
+ * out) for every editor.
+ */
+function editorsTextOf(
+  choice: UserSkillEditorsValue | undefined,
+  base: string | undefined,
+): string | null | undefined {
+  if (choice === undefined) return undefined
+  const written = base === undefined ? undefined : parseSkillMd(base)?.metadata[IEUM_EDITORS_KEY]
+  const wanted = skillEditorScope(skillEditorsChoiceOf(choice), undefined)
+  if (String(wanted) === String(skillEditorsOf(written))) return undefined
+  return wanted ? wanted.join(' ') : null
+}
+
+/** Text cut at the preview's display limit, never in the middle of a character pair */
+function cutForPreview(text: string, more: boolean): UserSkillImportText {
+  const max = USER_SKILL_PREVIEW_TEXT_MAX_CHARS
+  if (text.length <= max) return { text, truncated: more }
+  const last = text.charCodeAt(max - 1)
+  const end = last >= 0xd800 && last <= 0xdbff ? max - 1 : max
+  return { text: text.slice(0, end), truncated: true }
+}
+
+/** The start of a text file, as much as a preview shows */
+async function readFileHead(path: string): Promise<UserSkillImportText> {
+  const handle = await open(path, 'r')
+  try {
+    // four bytes cover any one character, so the head holds at least the display limit
+    const head = Buffer.alloc(USER_SKILL_PREVIEW_TEXT_MAX_CHARS * 4)
+    const { bytesRead } = await handle.read(head, 0, head.length, 0)
+    const { size } = await handle.stat()
+    const more = bytesRead < size
+    const text = head.subarray(0, bytesRead).toString('utf8')
+    // a character cut by the end of the head reads as U+FFFD
+    return cutForPreview(more ? text.replace(/\ufffd$/, '') : text, more)
+  } finally {
+    await handle.close()
+  }
+}
+
+/** A path inside a skill folder as a caller gave it, `/` between parts; undefined when it leads out */
+function skillRelOf(rel: string): string | undefined {
+  const wanted = rel.replace(/\\/g, '/').replace(/^\.\//, '')
+  const parts = wanted.split('/')
+  const leadsOut =
+    !wanted ||
+    isAbsolute(rel) ||
+    /^[A-Za-z]:/.test(wanted) ||
+    parts.some((part) => part === '' || part === '.' || part === '..')
+  return leadsOut ? undefined : wanted
+}
+
+/**
+ * One text file of a skill folder by its path inside it, for the AI's read
+ * and for the import preview. The file must be one the folder listing finds
+ * (links leading out are never listed), its real place must be inside the
+ * folder's, and it must be a text type.
+ */
+async function skillTextFileIn(
+  dir: string,
+  rel: string,
+): Promise<{ path: string; size: number } | UserSkillsFail> {
+  const wanted = skillRelOf(rel)
+  if (!wanted) return fail('outside')
+  if (!SKILL_TEXT_EXTENSIONS.has(extname(wanted).toLowerCase())) return fail('not-text')
+  const listed = await listSkillFolderFiles(dir, FOLDER_LIMITS)
+  if (!listed) return fail('unreadable')
+  const file =
+    listed.files.find((entry) => entry.rel === wanted) ??
+    (process.platform === 'win32'
+      ? listed.files.find((entry) => sameName(entry.rel, wanted))
+      : undefined)
+  if (!file) {
+    const there = await stat(join(dir, ...wanted.split('/'))).catch(() => undefined)
+    return fail(there ? 'outside' : 'not-found')
+  }
+  const root = await realpath(dir).catch(() => undefined)
+  const real = await realpath(file.path).catch(() => undefined)
+  if (!root || !real || !isInsideDir(real, root)) return fail('outside')
+  return { path: file.path, size: file.size }
+}
+
+/** Whether a listed file is one of a skill's text files besides its SKILL.md and source record */
+function isOtherTextFile(rel: string): boolean {
+  return (
+    rel !== 'SKILL.md' &&
+    rel !== IEUM_SOURCE_FILE &&
+    SKILL_TEXT_EXTENSIONS.has(extname(rel).toLowerCase())
+  )
+}
+
+/** What an own skill hands on when another version takes its folder */
+interface ReplacedSkill {
+  id: string
+  /** `metadata.ieum-editors` as its file wrote it; undefined when the file named none */
+  editorsText: string | undefined
 }
 
 export function createUserSkillsService(deps: UserSkillsServiceDeps) {
   const appSkillsDir = () => appSkillsDirOf(deps.homeDir())
   const settingsPath = () => deps.settingsPath()
   const aiFileMax = deps.aiFileMaxBytes ?? AI_SKILL_FILE_MAX_BYTES
+  const history = () =>
+    createSkillHistory({ dir: skillHistoryDirOf(deps.homeDir()), tempDir: deps.tempDir() })
+
+  /**
+   * Keep own skill folders as earlier versions before something takes their
+   * place. Returns how to take those versions away again, for when what
+   * follows fails and the folders stay as they were.
+   */
+  async function keepVersions(
+    dirs: readonly string[],
+    name: string,
+    reason: SkillHistoryReason,
+  ): Promise<() => Promise<void>> {
+    const store = history()
+    const kept: string[] = []
+    const undo = async () => {
+      for (const id of kept) await store.remove(name, id).catch(() => undefined)
+    }
+    try {
+      for (const dir of dirs) {
+        const version = await store.keep(dir, name, reason)
+        if (version) kept.push(version.id)
+      }
+    } catch (error) {
+      await undo()
+      throw error
+    }
+    return undo
+  }
+
+  /** A skill's saved state under its new identifier after a rename */
+  function moveState(settings: UserSkillSettings, oldId: string, newId: string): void {
+    if (newId === oldId) return
+    const kept = settings.states[oldId]
+    clearState(settings, oldId)
+    clearState(settings, newId)
+    if (kept) settings.states[newId] = kept
+  }
 
   async function resolved(projectRoot?: string): Promise<ResolvedUserSkill[]> {
+    const bundledPython = deps.bundledPythonAvailable
+      ? await deps.bundledPythonAvailable().catch(() => false)
+      : true
+    const settings = readSkillSettings(settingsPath())
     const skills = await listUserSkills({
       homeDir: deps.homeDir(),
       builtinDir: deps.builtinDir(),
       projectRoot,
+      runtime: { bundledPython },
+      settings,
     })
-    return resolveUserSkillStates(skills, readSkillSettings(settingsPath()))
+    return resolveUserSkillStates(skills, settings)
   }
 
   async function find(id: string): Promise<ResolvedUserSkill | undefined> {
@@ -388,6 +605,55 @@ export function createUserSkillsService(deps: UserSkillsServiceDeps) {
     return readFile(join(dir, 'SKILL.md'), 'utf8').catch(() => undefined)
   }
 
+  /** An own skill as it is just before another version replaces it */
+  async function replacedSkillOf(id: string): Promise<ReplacedSkill | undefined> {
+    const skill = await find(id)
+    if (!skill || skill.source !== 'app') return undefined
+    const text = await readSkillMdText(skill.dir)
+    const parsed = text === undefined ? undefined : parseSkillMd(text)
+    return { id: skill.id, editorsText: parsed?.metadata[IEUM_EDITORS_KEY] }
+  }
+
+  /**
+   * The one rule for what stays when another version takes an own skill's
+   * place, by a reinstall over the same name or a GitHub update (decision
+   * 0127). The saved state (on or off, when it is used) stays with the skill,
+   * under its new identifier when the name changed. Where it is used is in the
+   * file (decision 0122), so the replaced file's value goes into the new file
+   * when that one names none; a value the new file brings wins.
+   */
+  async function keepAcrossReplace(
+    old: ReplacedSkill,
+    newId: string,
+    newDir: string,
+  ): Promise<void> {
+    if (newId !== old.id) {
+      changeSettings((settings) => {
+        const kept = settings.states[old.id]
+        clearState(settings, old.id)
+        clearState(settings, newId)
+        if (kept) settings.states[newId] = kept
+      })
+    }
+    if (old.editorsText === undefined) return
+    const base = await readSkillMdText(newDir)
+    const parsed = base === undefined ? undefined : parseSkillMd(base)
+    if (!parsed?.name || parsed.metadata[IEUM_EDITORS_KEY] !== undefined) return
+    const text = renderSkillMd(
+      {
+        name: parsed.name,
+        description: parsed.description ?? '',
+        title: parsed.metadata[IEUM_TITLE_KEY],
+        template: parsed.metadata[IEUM_TEMPLATE_KEY],
+        editors: old.editorsText,
+        body: parsed.body,
+      },
+      base,
+    )
+    // the new version is in place either way; a file that cannot be rewritten keeps what it brought
+    await writeFileAtomic(join(newDir, 'SKILL.md'), text).catch(() => undefined)
+  }
+
   interface WriteRequest {
     title: string
     name: string | undefined
@@ -397,18 +663,49 @@ export function createUserSkillsService(deps: UserSkillsServiceDeps) {
     template: UserSkillTemplateInput | undefined
     targetId: string | undefined
     overwrite: boolean
+    editors: UserSkillEditorsValue | undefined
+    /** the person agreed that enabled skills of other sources with this name are turned off */
+    turnOffSameName: boolean
+  }
+
+  /** Turn another source's skill off: the own skill of its name is used instead */
+  function turnOff(settings: UserSkillSettings, skill: ResolvedUserSkill): void {
+    setStateValue(settings, skill.id, skill.source, { enabled: false })
+  }
+
+  /** Enabled skills of other sources that carry `name` (builtin, Claude, plugins, Codex) */
+  async function enabledElsewhere(name: string, exceptId?: string): Promise<ResolvedUserSkill[]> {
+    return (await resolved()).filter(
+      (skill) =>
+        skill.source !== 'app' &&
+        skill.enabled &&
+        sameName(skill.name, name) &&
+        skill.id !== exceptId,
+    )
+  }
+
+  /** Where the skills of `enabledElsewhere` come from, for the question the screen asks */
+  function sourcesOf(skills: readonly ResolvedUserSkill[]): string {
+    const sources = skills.map((skill) =>
+      skill.source === 'plugin' ? `plugin:${skill.plugin ?? ''}` : skill.source,
+    )
+    return [...new Set(sources)].join(',')
   }
 
   /**
    * Put a finished folder into the app's skills folder under `name`, replacing
-   * the given folders (they go to the OS trash).
+   * the given folders (each is kept as an earlier version first).
    */
   async function place(work: string, name: string, replaceDirs: string[]): Promise<void> {
-    await commitSkillInstall(
-      appSkillsDir(),
-      [{ candidate: stagedCandidate(work, name), folderName: name, replaceDirs }],
-      { discardReplaced: (dir) => deps.trash(dir) },
-    )
+    const undoKept = await keepVersions(replaceDirs, name, 'replace')
+    try {
+      await commitSkillInstall(appSkillsDir(), [
+        { candidate: stagedCandidate(work, name), folderName: name, replaceDirs },
+      ])
+    } catch (error) {
+      await undoKept()
+      throw error
+    }
   }
 
   async function writeSkill(request: WriteRequest): Promise<UserSkillsResult<{ id: string }>> {
@@ -426,9 +723,8 @@ export function createUserSkillsService(deps: UserSkillsServiceDeps) {
 
     const target = request.targetId ? await find(request.targetId) : undefined
     if (request.targetId && !target) return fail('not-found')
-    // lists show the name; a title is optional, and a changed skill keeps the one it had
-    const keptTitle = target && target.title !== target.name ? target.title : undefined
-    const title = request.title.trim() || keptTitle
+    // the title is the person's to give in any language; an empty one takes the key out
+    const title = request.title.trim() || undefined
 
     // ---- an edit of an own skill: files rewritten in place, the folder renamed with the name
     if (target && target.source === 'app') {
@@ -440,12 +736,27 @@ export function createUserSkillsService(deps: UserSkillsServiceDeps) {
         if (problem === 'taken') return fail('name-taken')
         if (problem) return fail('bad-name', problem)
       }
+      // a new name may be one another source's enabled skill has: ask before taking its place
+      const elsewhere = name !== target.name ? await enabledElsewhere(name) : []
+      if (elsewhere.length > 0 && !request.turnOffSameName) {
+        return fail('same-name-on', sourcesOf(elsewhere))
+      }
       const base = await readSkillMdText(dir)
       const text = renderSkillMd(
-        { name, description, title, template: templatePath ?? target.template, body: request.body },
+        {
+          name,
+          description,
+          title,
+          template: templatePath ?? target.template,
+          editors: editorsTextOf(request.editors, base),
+          body: request.body,
+        },
         base,
       )
+      let undoKept = async () => {}
       try {
+        // a save that changes no file keeps no earlier version
+        if (text !== base || template) undoKept = await keepVersions([dir], target.name, 'edit')
         if (template) {
           await mkdir(join(dir, 'assets'), { recursive: true })
           await writeFileAtomic(join(dir, 'assets', template.fileName), template.bytes)
@@ -456,8 +767,13 @@ export function createUserSkillsService(deps: UserSkillsServiceDeps) {
           await rename(dir, join(appSkillsDir(), name))
         }
       } catch (error) {
+        await undoKept()
         return failureOf(error)
       }
+      if (name !== target.name)
+        await history()
+          .follow(target.name, name)
+          .catch(() => undefined)
       const newId = userSkillId('app', name)
       changeSettings((settings) => {
         const kept = settings.states[target.id]
@@ -467,6 +783,7 @@ export function createUserSkillsService(deps: UserSkillsServiceDeps) {
           if (kept) settings.states[newId] = kept
         }
         if (request.invoke) setStateValue(settings, newId, 'app', { invoke: request.invoke })
+        for (const other of elsewhere) turnOff(settings, other)
       })
       return { ok: true, id: newId }
     }
@@ -490,6 +807,10 @@ export function createUserSkillsService(deps: UserSkillsServiceDeps) {
       if (!request.overwrite) return fail('exists')
     }
     if (target && target.unreadable === 'too-large') return fail('too-large')
+    const elsewhere = await enabledElsewhere(name, target?.id)
+    if (elsewhere.length > 0 && !request.turnOffSameName) {
+      return fail('same-name-on', sourcesOf(elsewhere))
+    }
 
     const work = await makeWorkDir()
     try {
@@ -497,7 +818,14 @@ export function createUserSkillsService(deps: UserSkillsServiceDeps) {
       const base = target ? await readSkillMdText(target.dir) : undefined
       const keptTemplate = target && base !== undefined ? target.template : undefined
       const text = renderSkillMd(
-        { name, description, title, template: templatePath ?? keptTemplate, body: request.body },
+        {
+          name,
+          description,
+          title,
+          template: templatePath ?? keptTemplate,
+          editors: editorsTextOf(request.editors, base),
+          body: request.body,
+        },
         base,
       )
       if (template) {
@@ -515,7 +843,8 @@ export function createUserSkillsService(deps: UserSkillsServiceDeps) {
     changeSettings((settings) => {
       clearState(settings, id)
       if (request.invoke) setStateValue(settings, id, 'app', { invoke: request.invoke })
-      if (target) setStateValue(settings, target.id, target.source, { enabled: false })
+      if (target) turnOff(settings, target)
+      for (const other of elsewhere) turnOff(settings, other)
     })
     return { ok: true, id }
   }
@@ -565,6 +894,7 @@ export function createUserSkillsService(deps: UserSkillsServiceDeps) {
           description: skill.description,
           body: parsed?.body ?? text ?? '',
           template: skill.template,
+          ...(skill.fileEditors ? { editors: skill.fileEditors } : {}),
           files: listed.files
             .filter((file) => file.rel !== IEUM_SOURCE_FILE)
             .map((file) => ({ rel: file.rel, size: file.size })),
@@ -572,15 +902,16 @@ export function createUserSkillsService(deps: UserSkillsServiceDeps) {
       }
     },
 
-    async setState(
-      id: string,
-      patch: { enabled?: boolean; invoke?: UserSkillInvoke },
-    ): Promise<UserSkillsResult> {
+    /** On/off, when it is used, and where; an own skill's where-used is in its file */
+    async setState(id: string, patch: UserSkillStatePatch): Promise<UserSkillsResult> {
       const skill = await find(id)
       if (!skill) return fail('not-found')
       if (patch.enabled === true && skill.hidden) return fail('hidden')
       if (patch.enabled === true && skill.unreadable) return fail('unreadable')
-      changeSettings((settings) => setStateValue(settings, skill.id, skill.source, patch))
+      if (patch.editors !== undefined && (await ownedDir(skill))) return fail('invalid')
+      changeSettings((settings) =>
+        setStateValue(settings, skill.id, skill.source, patch, skill.fileEditors),
+      )
       return { ok: true }
     },
 
@@ -611,25 +942,48 @@ export function createUserSkillsService(deps: UserSkillsServiceDeps) {
       return { ok: true }
     },
 
-    /** An own skill to the OS trash; any other source is refused */
-    async remove(id: string): Promise<UserSkillsResult> {
+    /**
+     * An own skill to the OS trash, its earlier versions with it (a folder of
+     * their own there); any other source is refused. `turnOn` are
+     * skills of other sources with the same name that are off, which the
+     * person chose to turn back on now that the own skill no longer stands in
+     * their place; any other identifier in it is passed over.
+     */
+    async remove(id: string, turnOn: readonly string[] = []): Promise<UserSkillsResult> {
       const skill = await find(id)
       if (!skill) return fail('not-found')
       const dir = await ownedDir(skill)
       if (!dir) return fail('not-owned')
+      const back = (await resolved()).filter(
+        (other) =>
+          turnOn.includes(other.id) &&
+          other.source !== 'app' &&
+          sameName(other.name, skill.name) &&
+          !other.enabled &&
+          !other.hidden &&
+          !other.unreadable,
+      )
       try {
+        // its earlier versions go first: a skill is never left gone with its versions behind
+        const versions = history().folderOf(skill.name)
+        if (await stat(versions).catch(() => undefined)) await deps.trash(versions)
         await deps.trash(dir)
       } catch {
         return fail('failed')
       }
-      changeSettings((settings) => clearState(settings, skill.id))
+      changeSettings((settings) => {
+        clearState(settings, skill.id)
+        for (const other of back) {
+          setStateValue(settings, other.id, other.source, { enabled: true })
+        }
+      })
       return { ok: true }
     },
 
     /**
      * Copy a builtin or another program's skill into the app's folder under
      * the same name and turn the original off. A taken name needs `overwrite`
-     * (the own skill it replaces goes to the OS trash).
+     * (the own skill it replaces is kept as an earlier version).
      */
     async copyToMine(id: string, overwrite: boolean): Promise<UserSkillsResult<{ id: string }>> {
       const skill = await find(id)
@@ -642,6 +996,26 @@ export function createUserSkillsService(deps: UserSkillsServiceDeps) {
       const work = await makeWorkDir()
       try {
         await copyFolderInto(skill.dir, work)
+        // the copy is mine to edit: the person's where-used choice goes into its file
+        const base = await readSkillMdText(work)
+        const parsed = base === undefined ? undefined : parseSkillMd(base)
+        const editors = editorsTextOf(skill.editors ?? 'all', base)
+        if (parsed && editors !== undefined) {
+          await writeFile(
+            join(work, 'SKILL.md'),
+            renderSkillMd(
+              {
+                name: parsed.name ?? skill.name,
+                description: parsed.description ?? '',
+                title: parsed.metadata[IEUM_TITLE_KEY],
+                template: parsed.metadata[IEUM_TEMPLATE_KEY],
+                editors,
+                body: parsed.body,
+              },
+              base,
+            ),
+          )
+        }
         await place(work, skill.name, taken)
       } catch (error) {
         return failureOf(error)
@@ -651,7 +1025,7 @@ export function createUserSkillsService(deps: UserSkillsServiceDeps) {
       const newId = userSkillId('app', skill.name)
       changeSettings((settings) => {
         clearState(settings, newId)
-        setStateValue(settings, skill.id, skill.source, { enabled: false })
+        turnOff(settings, skill)
       })
       return { ok: true, id: newId }
     },
@@ -688,6 +1062,8 @@ export function createUserSkillsService(deps: UserSkillsServiceDeps) {
         template: undefined,
         targetId: input.id,
         overwrite: false,
+        editors: input.editors,
+        turnOffSameName: input.turnOffSameName === true,
       })
     },
 
@@ -706,28 +1082,28 @@ export function createUserSkillsService(deps: UserSkillsServiceDeps) {
         template: input.template,
         targetId: input.targetId,
         overwrite: input.overwrite === true,
+        editors: input.editors,
+        turnOffSameName: input.turnOffSameName === true,
       })
     },
 
-    prepareFolder(folder: string): Promise<SkillImport> {
-      return prepareFolderImport({ folder, appSkillsDir: appSkillsDir(), homeDir: deps.homeDir() })
-    },
-
-    prepareZip(file: string): Promise<SkillImport> {
-      return prepareZipImport({ file, appSkillsDir: appSkillsDir(), tempDir: deps.tempDir() })
-    },
-
-    prepareGitHub(address: string, signal?: AbortSignal): Promise<SkillImport> {
-      return prepareGitHubImport({
-        address,
-        fetch: deps.fetch,
+    /** Find the skills of any import source for the preview (GitHub connects only for an address) */
+    prepare(source: SkillImportSource, signal?: AbortSignal): Promise<SkillImport> {
+      return prepareSkillImport(source, {
         appSkillsDir: appSkillsDir(),
+        homeDir: deps.homeDir(),
         tempDir: deps.tempDir(),
+        fetch: deps.fetch,
         signal,
       })
     },
 
-    /** Install the checked skills of a previewed import; they start on, used on their own */
+    /**
+     * Install the checked skills of a previewed import. A new skill starts on,
+     * used on its own; one that replaces an own skill of the same name keeps
+     * that skill's settings (`keepAcrossReplace`), and the replaced skill stays
+     * as an earlier version.
+     */
     async install(
       imported: SkillImport,
       request: Pick<UserSkillInstallRequest, 'selected' | 'onCollision'>,
@@ -735,19 +1111,37 @@ export function createUserSkillsService(deps: UserSkillsServiceDeps) {
       UserSkillsResult<{ installed: Array<{ key: string; id: string }>; skipped: string[] }>
     > {
       try {
-        const done = await installImportedSkills(imported, {
-          appSkillsDir: appSkillsDir(),
-          selected: request.selected,
-          onCollision: request.onCollision,
-          discardReplaced: (dir) => deps.trash(dir),
-        })
-        const installed = done.installed.map((skill) => ({
-          key: skill.key,
-          id: userSkillId('app', skill.name),
-        }))
-        changeSettings((settings) => {
-          for (const skill of installed) clearState(settings, skill.id)
-        })
+        const replacedByKey = new Map<string, ReplacedSkill>()
+        const taken = await takenNames()
+        const undoKept: Array<() => Promise<void>> = []
+        let done: Awaited<ReturnType<typeof installImportedSkills>>
+        try {
+          for (const candidate of imported.candidates) {
+            if (!request.selected.includes(candidate.key)) continue
+            if (request.onCollision[candidate.key] !== 'replace') continue
+            const old = await replacedSkillOf(userSkillId('app', candidate.name))
+            if (old) replacedByKey.set(candidate.key, old)
+            // the folders this install takes the place of, kept before the swap
+            const dirs = taken.get(candidate.name.toLowerCase()) ?? []
+            undoKept.push(await keepVersions(dirs, candidate.name, 'replace'))
+          }
+          done = await installImportedSkills(imported, {
+            appSkillsDir: appSkillsDir(),
+            selected: request.selected,
+            onCollision: request.onCollision,
+          })
+        } catch (error) {
+          for (const undo of undoKept) await undo()
+          throw error
+        }
+        const installed: Array<{ key: string; id: string }> = []
+        for (const skill of done.installed) {
+          const id = userSkillId('app', skill.name)
+          installed.push({ key: skill.key, id })
+          const old = skill.replaced ? replacedByKey.get(skill.key) : undefined
+          if (old) await keepAcrossReplace(old, id, skill.dir)
+          else changeSettings((settings) => clearState(settings, id))
+        }
         return { ok: true, installed, skipped: done.skipped }
       } catch (error) {
         return failureOf(error)
@@ -756,6 +1150,52 @@ export function createUserSkillsService(deps: UserSkillsServiceDeps) {
 
     dispose(imported: SkillImport): Promise<void> {
       return disposeSkillImport(imported)
+    },
+
+    /**
+     * A found skill of a previewed import, opened to read before installing
+     * (decision 0127): its SKILL.md after the front matter, cut at the display
+     * limit, and the text files the preview can open. Reads only the import's
+     * own files, as the folder listing finds them; nothing is installed.
+     */
+    async readImported(
+      imported: SkillImport,
+      key: string,
+    ): Promise<UserSkillsResult<{ content: UserSkillImportContent }>> {
+      const candidate = imported.candidates.find((found) => found.key === key)
+      if (!candidate) return fail('not-found')
+      if (candidate.problem === 'too-large') return fail('too-large')
+      const listed = await listSkillFolderFiles(candidate.dir, FOLDER_LIMITS)
+      if (!listed || listed.tooLarge) return fail(listed ? 'too-large' : 'unreadable')
+      const text = await readListedSkillMd(candidate.dir)
+      if (text === undefined) return fail('unreadable')
+      return {
+        ok: true,
+        content: {
+          body: cutForPreview(parseSkillMd(text)?.body ?? text, false),
+          files: listed.files
+            .filter((file) => isOtherTextFile(file.rel) && !sameName(file.rel, 'SKILL.md'))
+            .map((file) => ({ rel: file.rel, size: file.size })),
+        },
+      }
+    },
+
+    /** One text file of a previewed import's skill, cut at the display limit */
+    async readImportedFile(
+      imported: SkillImport,
+      key: string,
+      rel: string,
+    ): Promise<UserSkillsResult<{ file: UserSkillImportText }>> {
+      const candidate = imported.candidates.find((found) => found.key === key)
+      if (!candidate) return fail('not-found')
+      if (candidate.problem === 'too-large') return fail('too-large')
+      const file = await skillTextFileIn(candidate.dir, rel)
+      if ('ok' in file) return file
+      try {
+        return { ok: true, file: await readFileHead(file.path) }
+      } catch {
+        return fail('unreadable')
+      }
     },
 
     /** Check an own GitHub skill for an update; connects only when called */
@@ -782,7 +1222,10 @@ export function createUserSkillsService(deps: UserSkillsServiceDeps) {
       }
     },
 
-    /** Apply a found update; on/off and when-used stay as they were */
+    /**
+     * Apply a found update; the skill's settings stay as they were
+     * (`keepAcrossReplace`) and the version it replaces is kept
+     */
     async applyUpdate(
       id: string,
       check: Extract<GitHubSkillUpdateCheck, { status: 'changed' }>,
@@ -794,21 +1237,137 @@ export function createUserSkillsService(deps: UserSkillsServiceDeps) {
         return fail(skill ? 'not-owned' : 'not-found')
       }
       try {
-        const done = await applyGitHubSkillUpdate(check, {
-          appSkillsDir: appSkillsDir(),
-          skillDir: dir,
-          discardReplaced: (old) => deps.trash(old),
-        })
-        const newId = userSkillId('app', done.name)
-        if (newId !== skill.id) {
-          changeSettings((settings) => {
-            const kept = settings.states[skill.id]
-            clearState(settings, skill.id)
-            clearState(settings, newId)
-            if (kept) settings.states[newId] = kept
-          })
+        const old = await replacedSkillOf(skill.id)
+        let undoKept = async () => {}
+        let done: Awaited<ReturnType<typeof applyGitHubSkillUpdate>>
+        try {
+          undoKept = await keepVersions([dir], skill.name, 'update')
+        } catch (error) {
+          await disposeSkillImport(check.update)
+          throw error
         }
+        try {
+          done = await applyGitHubSkillUpdate(check, {
+            appSkillsDir: appSkillsDir(),
+            skillDir: dir,
+          })
+        } catch (error) {
+          await undoKept()
+          throw error
+        }
+        if (!sameName(done.name, skill.name)) {
+          await history()
+            .follow(skill.name, done.name)
+            .catch(() => undefined)
+        }
+        const newId = userSkillId('app', done.name)
+        await keepAcrossReplace(old ?? { id: skill.id, editorsText: undefined }, newId, done.dir)
         return { ok: true, id: newId }
+      } catch (error) {
+        return failureOf(error)
+      }
+    },
+
+    /** The earlier versions kept of an own skill, newest first */
+    async versions(id: string): Promise<UserSkillsResult<{ versions: UserSkillVersionView[] }>> {
+      const skill = await find(id)
+      if (!skill) return fail('not-found')
+      if (!(await ownedDir(skill))) return fail('not-owned')
+      try {
+        return { ok: true, versions: await history().list(skill.name) }
+      } catch (error) {
+        return failureOf(error)
+      }
+    },
+
+    /** What going back to a kept version would change in the skill as it is now */
+    async compareVersion(
+      id: string,
+      versionId: string,
+    ): Promise<UserSkillsResult<{ diff: UserSkillVersionDiff }>> {
+      const skill = await find(id)
+      if (!skill) return fail('not-found')
+      const dir = await ownedDir(skill)
+      if (!dir) return fail('not-owned')
+      await mkdir(deps.tempDir(), { recursive: true })
+      const opened = join(deps.tempDir(), `skill-compare-${randomBytes(6).toString('hex')}`)
+      try {
+        await history().extract(skill.name, versionId, opened)
+        const diff = await diffSkillVersion(dir, opened)
+        return { ok: true, diff: { ...diff, same: await sameSkillFolderBytes(dir, opened) } }
+      } catch (error) {
+        return failureOf(error)
+      } finally {
+        await rm(opened, { recursive: true, force: true }).catch(() => undefined)
+      }
+    },
+
+    /**
+     * Put a kept version back, byte for byte, after keeping the skill as it is
+     * now. The person's settings stay with the skill; what the version's file
+     * says (its name, where it is used) is what holds afterwards. A version
+     * from before a rename brings the old name back, unless another own skill
+     * has taken it.
+     */
+    async restoreVersion(id: string, versionId: string): Promise<UserSkillsResult<{ id: string }>> {
+      const skill = await find(id)
+      if (!skill) return fail('not-found')
+      const dir = await ownedDir(skill)
+      if (!dir) return fail('not-owned')
+      const store = history()
+      const work = await makeWorkDir()
+      try {
+        const incoming = join(work, 'version')
+        await store.extract(skill.name, versionId, incoming)
+        if (await sameSkillFolderBytes(dir, incoming)) return { ok: true, id: skill.id }
+
+        const text = await readSkillMdText(incoming)
+        const written = text === undefined ? undefined : parseSkillMd(text)?.name?.trim()
+        const name = written && isValidUserSkillName(written) ? written : skill.name
+        const renamed = !sameName(name, skill.name)
+        // an own skill's folder carries its name; one that already does stays where it is
+        const target = renamed && !sameName(basename(dir), name) ? join(appSkillsDir(), name) : dir
+        if (renamed) {
+          const others = ((await takenNames()).get(name.toLowerCase()) ?? []).filter(
+            (other) => !isInsideDir(other, dir),
+          )
+          const inTheWay = target !== dir && (await stat(target).catch(() => undefined))
+          if (others.length > 0 || inTheWay) return fail('name-taken', name)
+        }
+
+        const undoKept = await keepVersions([dir], skill.name, 'restore')
+        const aside = join(work, 'current')
+        try {
+          await rename(dir, aside)
+          try {
+            await rename(incoming, target)
+          } catch (error) {
+            await rename(aside, dir)
+            throw error
+          }
+        } catch (error) {
+          await undoKept()
+          return failureOf(error)
+        }
+        if (renamed) await store.follow(skill.name, name).catch(() => undefined)
+        const newId = userSkillId('app', name)
+        changeSettings((settings) => moveState(settings, skill.id, newId))
+        return { ok: true, id: newId }
+      } catch (error) {
+        return failureOf(error)
+      } finally {
+        await rm(work, { recursive: true, force: true }).catch(() => undefined)
+      }
+    },
+
+    /** Take one kept version of an own skill away for good */
+    async removeVersion(id: string, versionId: string): Promise<UserSkillsResult> {
+      const skill = await find(id)
+      if (!skill) return fail('not-found')
+      if (!(await ownedDir(skill))) return fail('not-owned')
+      try {
+        await history().remove(skill.name, versionId)
+        return { ok: true }
       } catch (error) {
         return failureOf(error)
       }
@@ -842,6 +1401,27 @@ export function createUserSkillsService(deps: UserSkillsServiceDeps) {
       }
     },
 
+    /** Write several own skills into one zip, a folder per skill */
+    async exportBundleTo(
+      ids: readonly string[],
+      outPath: string,
+    ): Promise<UserSkillsResult<{ path: string }>> {
+      const dirs: string[] = []
+      for (const id of ids) {
+        const skill = await find(id)
+        if (!skill) return fail('not-found')
+        const dir = await ownedDir(skill)
+        if (!dir) return fail('not-owned')
+        dirs.push(dir)
+      }
+      try {
+        await exportSkillBundleZip(dirs, outPath)
+        return { ok: true, path: outPath }
+      } catch (error) {
+        return failureOf(error)
+      }
+    },
+
     /** The folder "open folder" shows: own skills and other programs' (not builtin) */
     async folderOf(id: string): Promise<UserSkillsResult<{ dir: string }>> {
       const skill = await find(id)
@@ -866,23 +1446,36 @@ export function createUserSkillsService(deps: UserSkillsServiceDeps) {
       const text = await readSkillMdText(skill.dir)
       const parsed = text === undefined ? undefined : parseSkillMd(text)
       if (!parsed) return fail('unreadable')
+      // a builtin may give this window its own body (the agent window reads SKILL.md)
+      let body = parsed.body
+      if (skill.source === 'builtin' && skill.basicBody) {
+        const file = await skillTextFileIn(skill.dir, skill.basicBody)
+        if ('ok' in file) return fail('unreadable')
+        if (file.size > aiFileMax) return fail('too-large')
+        const basic = await readFile(file.path, 'utf8').catch(() => undefined)
+        if (basic === undefined) return fail('unreadable')
+        body = basic
+      }
+      const craftSlugs = parseCraftSlugs(parsed.metadata[IEUM_CRAFT_KEY])
+      const builtin = deps.builtinDir()
+      const craftDir =
+        deps.builtinCraftDir?.() ?? (builtin ? join(dirname(builtin), 'builtin-craft') : undefined)
+      const craftTexts = await readCraftFragments(craftDir, craftSlugs)
       return {
         ok: true,
         skill: {
           id: skill.id,
           name: skill.name,
           title: skill.title,
-          body: parsed.body,
+          body,
           files: listed.files
             .map((file) => file.rel)
-            .filter(
-              (rel) =>
-                rel !== 'SKILL.md' &&
-                rel !== IEUM_SOURCE_FILE &&
-                SKILL_TEXT_EXTENSIONS.has(extname(rel).toLowerCase()),
-            ),
+            .filter((rel) => isOtherTextFile(rel) && rel !== skill.basicBody),
           template: skill.templateExists ? skill.template : undefined,
           hasScripts: skill.hasScripts,
+          // read again from the text sent now, not the list's copy
+          mcpServers: mcpServersOfSkillMd(parsed),
+          ...(craftTexts.length > 0 ? { craftTexts } : {}),
         },
       }
     },
@@ -926,31 +1519,8 @@ export function createUserSkillsService(deps: UserSkillsServiceDeps) {
       if (skill.agentOnly) return fail('agent-only')
       if (skill.unreadable) return fail('unreadable')
       if (!skill.enabled) return fail('disabled')
-      const wanted = rel.replace(/\\/g, '/').replace(/^\.\//, '')
-      const parts = wanted.split('/')
-      if (
-        !wanted ||
-        isAbsolute(rel) ||
-        /^[A-Za-z]:/.test(wanted) ||
-        parts.some((part) => part === '' || part === '.' || part === '..')
-      ) {
-        return fail('outside')
-      }
-      if (!SKILL_TEXT_EXTENSIONS.has(extname(wanted).toLowerCase())) return fail('not-text')
-      const listed = await listSkillFolderFiles(skill.dir, FOLDER_LIMITS)
-      if (!listed) return fail('unreadable')
-      const file =
-        listed.files.find((entry) => entry.rel === wanted) ??
-        (process.platform === 'win32'
-          ? listed.files.find((entry) => sameName(entry.rel, wanted))
-          : undefined)
-      if (!file) {
-        const there = await stat(join(skill.dir, ...parts)).catch(() => undefined)
-        return fail(there ? 'outside' : 'not-found')
-      }
-      const root = await realpath(skill.dir).catch(() => undefined)
-      const real = await realpath(file.path).catch(() => undefined)
-      if (!root || !real || !isInsideDir(real, root)) return fail('outside')
+      const file = await skillTextFileIn(skill.dir, rel)
+      if ('ok' in file) return file
       if (file.size > aiFileMax) return fail('too-large')
       try {
         return { ok: true, text: await readFile(file.path, 'utf8') }

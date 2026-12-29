@@ -2,7 +2,11 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { PRODUCT_NAME } from '@genoffice/i18n'
-import { listSlideTemplates, stylePalette } from '@genoffice/pipelines/slides'
+import {
+  listSlideTemplates,
+  presentationStyleSheet,
+  stylePalette,
+} from '@genoffice/pipelines/slides'
 import { defaultRegistry } from '../src/cli'
 import { loadCatalog } from '../src/commands/guide'
 import { createContext, disposeContext, type McpContext } from '../src/mcp/run'
@@ -60,8 +64,8 @@ describe('guide slides templates', () => {
     const t = templates[0]!
     const r = await run(['guide', 'slides', 'templates', t.id])
     expect(r.code).toBe(0)
-    expect(r.stdout.startsWith(t.styleSheet)).toBe(true)
-    const extra = r.stdout.slice(t.styleSheet.length).trim()
+    expect(r.stdout.startsWith(presentationStyleSheet(t.styleSheet))).toBe(true)
+    const extra = r.stdout.slice(presentationStyleSheet(t.styleSheet).length).trim()
     expect(extra.split('\n')).toHaveLength(1)
     expect(extra).toContain(PRODUCT_NAME)
     for (const font of fontNames(t)) expect(extra).toContain(font)
@@ -88,7 +92,7 @@ describe('guide slides templates', () => {
       scheme: t.scheme,
       description: t.description,
       fonts: t.fonts,
-      styleSheet: t.styleSheet,
+      styleSheet: presentationStyleSheet(t.styleSheet),
     })
   })
 
@@ -170,7 +174,7 @@ describe('guide slides templates over MCP', () => {
     for (const t of templates) expect(list).toContain(`${t.id} `)
     const t = templates[1]!
     const one = await text({ domain: 'slides', topic: 'templates', name: t.id })
-    expect(one.startsWith(t.styleSheet)).toBe(true)
+    expect(one.startsWith(presentationStyleSheet(t.styleSheet))).toBe(true)
   })
 
   it('serves the list and every template as resources', async () => {
@@ -181,7 +185,7 @@ describe('guide slides templates over MCP', () => {
     const t = templates[2]!
     const read = await client.readResource({ uri: `ieumoffice://guide/slides/templates/${t.id}` })
     const body = (read.contents[0] as { text: string }).text
-    expect(body.startsWith(t.styleSheet)).toBe(true)
+    expect(body.startsWith(presentationStyleSheet(t.styleSheet))).toBe(true)
     const listed = await client.readResource({ uri: 'ieumoffice://guide/slides/templates' })
     expect((listed.contents[0] as { text: string }).text).toContain(`${t.id} `)
   })

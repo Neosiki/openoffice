@@ -8,8 +8,8 @@ import {
   type ToolExecution,
 } from '../src/renderer/ai/tools'
 import { createAiDocument, type AiCreateDocumentContext } from '../src/renderer/ai/create-document'
-import type { CsvWorksheet } from '../src/renderer/csv-export'
-import type { LazyWorkbookState, UniverRuntime } from '../src/renderer/univer-state'
+import type { LazyWorkbookState, UniverWorksheet } from '../src/renderer/univer-state'
+import { csvRuntime, csvSheet } from './csv-sheet-harness'
 
 function call(name: string, input: Record<string, unknown>) {
   return { id: 'call-1', name, input }
@@ -194,44 +194,18 @@ interface FakeSheetOptions {
   hasFormulas?: boolean
 }
 
-function fakeSheet(rows: string[][], options: FakeSheetOptions = {}): CsvWorksheet {
+function fakeSheet(rows: string[][], options: FakeSheetOptions = {}): UniverWorksheet {
   const { id = 's-live', name = 'Data', hasFormulas = false } = options
-  return {
-    getLastRow: () => rows.length - 1,
-    getLastColumn: () => Math.max(...rows.map((row) => row.length)) - 1,
-    getSheetId: () => id,
-    getSheetName: () => name,
-    getRange: (row, column, numRows, numColumns) => ({
-      getDisplayValues: () =>
-        rows.slice(row, row + numRows).map((sourceRow) => {
-          const out: string[] = []
-          for (let c = column; c < column + numColumns; c += 1) out.push(sourceRow[c] ?? '')
-          return out
-        }),
-    }),
-    getSheet: () => ({
-      getCellMatrix: () => ({
-        forValue: (callback) => {
-          if (hasFormulas) callback(0, 0, { f: '=SUM(A1)' })
-        },
-      }),
-    }),
-  }
+  const cells = rows.map((row) => row.map((v) => (hasFormulas ? { v, f: '=SUM(A1)' } : v)))
+  return csvSheet(cells, { id, name })
 }
 
 function fakeContext(
-  sheets: CsvWorksheet[],
+  sheets: UniverWorksheet[],
   state: LazyWorkbookState | null = null,
 ): AiCreateDocumentContext {
-  const univerAPI = {
-    getActiveWorkbook: () => ({
-      getActiveSheet: () => sheets[0],
-      getSheetBySheetId: (id: string) => sheets.find((sheet) => sheet.getSheetId() === id) ?? null,
-      getSheets: () => sheets,
-    }),
-  }
   return {
-    univerRef: { current: { univerAPI } as unknown as UniverRuntime },
+    univerRef: { current: csvRuntime(sheets) },
     lazyWorkbookRef: { current: state },
   }
 }

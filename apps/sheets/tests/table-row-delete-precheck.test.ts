@@ -74,6 +74,25 @@ afterEach(() => {
   delete (globalThis as { window?: unknown }).window
 })
 
+describe('the precheck of several deleted areas', () => {
+  const rows = (row: number, count = 1) =>
+    ({ op: 'delete_rows', sheetId: 'sh1', row, count }) as never
+  const check = (ops: never[]) => precheckStructuralDeletes(state(), workbook, ops)
+
+  it('covers each one that lies before the ones already checked', async () => {
+    stubFormulaOn(5)
+    expect(await check([rows(40, 3), rows(5)])).not.toBeNull()
+    expect(await check([rows(40, 3), rows(12), rows(4, 2)])).not.toBeNull()
+    expect(await check([rows(40, 3), rows(6)])).toBeNull()
+  })
+
+  it('stops where an earlier delete has moved the lines', async () => {
+    stubFormulaOn(5)
+    // Row 5 of the second delete is row 6 of the file.
+    expect(await check([rows(2), rows(5)])).toBeNull()
+  })
+})
+
 describe('delete_table_row precheck row base', () => {
   for (const row of [1, 2, 3]) {
     it(`checks the rows op.row=${row} actually removes`, async () => {
