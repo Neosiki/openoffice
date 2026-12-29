@@ -19,7 +19,6 @@ function fakeRuntime(
   const range = {
     getRange: () => ({ startRow: 2, startColumn: 1 }),
     getCellDatas: () => cells,
-    getValues: () => values,
     getHeight: () => cells.length,
     getWidth: () => cells[0]?.length ?? 0,
   }
@@ -28,19 +27,26 @@ function fakeRuntime(
     getMaxColumns: () => 26,
     insertRows: () => sheet,
     insertColumns: () => sheet,
-    getRange: (row: number, column: number, rows: number, columns: number) => ({
+    getSheetId: () => 's1',
+    getRange: (row: number, column: number, rows = 1, columns = 1) => ({
+      getValue: () => values[row - 2]?.[column - 1],
       setValues: (matrix: unknown[][]) => writes.push({ row, column, rows, columns, matrix }),
     }),
   }
   const runtime = {
     univerAPI: {
-      getActiveWorkbook: () => ({ getActiveSheet: () => sheet, getActiveRange: () => range }),
+      getActiveWorkbook: () => ({
+        getId: () => 'w1',
+        getActiveSheet: () => sheet,
+        getActiveRange: () => range,
+      }),
     },
   } as unknown as UniverRuntime
   return { runtime, writes }
 }
 
 const t = (key: string): string => key
+const small = { state: null, edits: null }
 
 describe('applyFillSeries', () => {
   it('replaces formulas and rich text in the target cells and keeps the seed format', () => {
@@ -52,6 +58,7 @@ describe('applyFillSeries', () => {
       runtime,
       { direction: 'columns', type: 'linear', dateUnit: 'day', trend: false, step: 5, stop: null },
       t as never,
+      small,
     )
     expect(result).toBeNull()
     expect(writes).toEqual([
@@ -74,9 +81,25 @@ describe('applyFillSeries', () => {
       runtime,
       { direction: 'rows', type: 'linear', dateUnit: 'day', trend: false, step: 1, stop: null },
       t as never,
+      small,
     )
     expect(writes[0]?.matrix.map((row) => row.map((cell) => (cell as { v: number }).v))).toEqual([
       [11, 12],
+    ])
+  })
+
+  it('runs from one cell to its stop value, however far that is', () => {
+    const { runtime, writes } = fakeRuntime([[{ v: 1 }]], [[1]])
+    const options = {
+      type: 'linear',
+      dateUnit: 'day',
+      trend: false,
+      step: 1,
+      stop: 30_000,
+    } as const
+    applyFillSeries(runtime, { direction: 'columns', ...options }, t as never, small)
+    expect([writes[0]?.rows, (writes[0]?.matrix.at(-1)?.[0] as { v: number }).v]).toEqual([
+      29_999, 30_000,
     ])
   })
 })

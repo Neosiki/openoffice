@@ -29,7 +29,11 @@ export function describeCorpusShard(shard: number, shards: number): void {
       const raw = readFileSync(resolve(root, path))
       const { editor, save, body } = open(raw.toString('utf8'))
       expect(() => editor.state.doc.check()).not.toThrow()
-      expect(Buffer.from(save(), 'utf8')).toEqual(raw)
+      const saved = Buffer.from(save(), 'utf8')
+      // toEqual walks two buffers one byte at a time, seconds for the largest document. The text is
+      // compared only to show where they differ.
+      if (!saved.equals(raw)) expect(saved.toString('utf8')).toBe(raw.toString('utf8'))
+      expect(saved.equals(raw)).toBe(true)
       expect(body).not.toHaveBeenCalled()
     })
   })

@@ -1,13 +1,12 @@
 import { CommandType, ICommandService, IUndoRedoService } from '@univerjs/core'
 
-import type { WorkbookBulkConstantFill } from '../shared/desktop-api'
-import type { JournalEntry } from './edit-journal'
+import type { JournalEntry, RangeContent } from './edit-journal'
 import type { UniverRuntime } from './univer-state'
 
 export const BULK_FILL_UNDO_COMMAND_ID = 'sheets.mutation.bulk-constant-fill'
 
 interface BulkFillUndoParams {
-  readonly fill: WorkbookBulkConstantFill
+  readonly fill: RangeContent
   /// Value entries the fill purged at record time; undo reinstates them.
   readonly purgedCells: readonly JournalEntry[]
   readonly direction: 'undo' | 'redo'
@@ -25,7 +24,7 @@ const registeredRuntimes = new WeakSet<object>()
  */
 export function pushBulkFillUndo(
   runtime: UniverRuntime,
-  fill: WorkbookBulkConstantFill,
+  fill: RangeContent,
   purgedCells: readonly JournalEntry[],
   handler: BulkFillUndoHandler,
 ): void {

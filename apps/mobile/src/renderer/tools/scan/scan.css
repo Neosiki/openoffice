@@ -1,0 +1,307 @@
+/* Frame, lists and tools shared by the document scan screens. Semantic design tokens only
+ * (apps/mobile/DESIGN.md & tests/ds-guard.test.ts). */
+
+.scan-hidden-input {
+  display: none;
+}
+
+/* ── Screen: bar, scrolling content, one bar at the bottom ─────────────── */
+
+.scan-screen {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.scan-bar {
+  justify-content: flex-start;
+  padding-inline: calc(var(--m-space-1) + var(--m-safe-left))
+    calc(var(--m-space-1) + var(--m-safe-right));
+}
+
+.scan-bar-text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.scan-bar-subtitle {
+  font-size: var(--m-text-body-s);
+  line-height: var(--m-line-tight);
+  color: var(--text-secondary);
+}
+
+.scan-bar .mobile-btn-ghost,
+.scan-notice .mobile-btn-ghost {
+  flex: none;
+  padding-inline: var(--m-space-3);
+  color: var(--m-accent);
+}
+
+/* its last row stands on the bar below, not on the edge of the screen */
+.scan-screen .scan-flow-body:not(:last-child) {
+  padding-bottom: var(--m-space-6);
+}
+
+:root:is([data-window='medium'], [data-window='expanded'], [data-window='large']) .scan-flow-body {
+  padding-inline: calc(var(--m-space-6) + var(--m-safe-left))
+    calc(var(--m-space-6) + var(--m-safe-right));
+}
+
+/* page pictures are no text, so they may go past the reading width (DESIGN.md) */
+.scan-screen[data-wide='true'] .scan-flow-body > * {
+  max-width: var(--scan-wide-max);
+}
+
+.scan-screen {
+  --scan-wide-max: calc(var(--m-content-max) * 1.5);
+}
+
+/* Outside the scrolling part, so it takes its room itself instead of floating over it. */
+.scan-screen > .ds-sticky-actions {
+  position: static;
+  flex: none;
+  flex-wrap: nowrap;
+  margin-bottom: var(--m-kb);
+}
+
+:root:is([data-window='medium'], [data-window='expanded'], [data-window='large'])
+  .scan-screen
+  > .ds-sticky-actions {
+  padding-inline: max(var(--m-space-6), calc((100% - var(--m-content-max)) / 2));
+}
+
+:root[data-window='large'] .scan-screen[data-wide='true'] > .ds-sticky-actions {
+  padding-inline: max(var(--m-space-6), calc((100% - var(--scan-wide-max)) / 2));
+}
+
+.scan-screen > .ds-sticky-actions > .ds-btn-wide {
+  flex: 1 1 0;
+}
+
+/* on a wide window the buttons keep their own width at the end */
+:root:is([data-window='expanded'], [data-window='large'])
+  .scan-screen
+  > .ds-sticky-actions
+  > .ds-btn-wide {
+  flex: 0 0 auto;
+  width: auto;
+}
+
+/* ── Rows inside one frame ─────────────────────────────────────────────── */
+
+.scan-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: var(--m-radius-card);
+  background: var(--m-surface-raised);
+  overflow: hidden;
+}
+
+.scan-list > * + * {
+  border-block-start: 1px solid var(--border-subtle);
+}
+
+.scan-list > .ds-list-row-two {
+  padding-block: var(--m-space-3);
+}
+
+.scan-list .ds-list-row-title {
+  font-weight: 600;
+}
+
+.scan-list .ds-list-row-leading {
+  color: var(--text-primary);
+}
+
+.scan-list-plain {
+  border: 0;
+  border-radius: 0;
+}
+
+.scan-list-plain > .ds-list-row {
+  padding-inline: 0;
+}
+
+.scan-row-chevron {
+  display: inline-flex;
+}
+
+:root[dir='rtl'] .scan-row-chevron {
+  transform: scaleX(-1);
+}
+
+/* the hairline above a row takes the place of the one SwitchRow draws below itself */
+.scan-list > .mobile-set-row {
+  padding: var(--m-space-2) var(--m-space-4);
+  border-bottom: 0;
+}
+
+/* ── Notice above the content ──────────────────────────────────────────── */
+
+.scan-notice {
+  margin-block-end: var(--m-space-4);
+  border: 1px solid var(--border);
+  border-radius: var(--m-radius-card);
+  overflow: hidden;
+}
+
+.scan-notice .ds-inline-notice {
+  border-bottom: 0;
+  padding-block: var(--m-space-1);
+  padding-inline-end: var(--m-space-1);
+  background: var(--m-surface-raised);
+}
+
+/* with large text the buttons go below instead of squeezing the words */
+.scan-notice .ds-inline-notice-text {
+  flex: 1 1 min(12rem, 100%);
+  min-width: 0;
+}
+
+.scan-notice .ds-inline-notice > :not(.ds-inline-notice-text) {
+  margin-inline-start: auto;
+}
+
+.scan-notice-actions {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+}
+
+/* ── Tools: a picture over its name ────────────────────────────────────── */
+
+.scan-tools {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(3.2rem, 1fr));
+  gap: var(--m-space-1);
+  width: 100%;
+  max-width: var(--m-measure);
+  margin-inline: auto;
+}
+
+.scan-tool {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--m-space-1);
+  min-width: 0;
+  min-height: var(--m-row-h);
+  padding: var(--m-space-1);
+  border: 0;
+  border-radius: var(--m-radius-control);
+  background: transparent;
+  color: var(--text-primary);
+  font: inherit;
+  font-size: var(--m-text-caption);
+  font-weight: 600;
+  line-height: var(--m-line-tight);
+  text-align: center;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+
+.scan-tool[data-danger='true'] {
+  color: var(--danger);
+}
+
+.scan-tool:disabled {
+  opacity: 0.4;
+}
+
+.scan-tool[aria-pressed='true'] {
+  background: var(--m-selected-bg);
+  box-shadow: inset 0 0 0 var(--m-selected-ring-w) var(--m-selected-ring);
+}
+
+/* A bar of tools at the bottom of a screen. */
+.scan-foot {
+  flex: none;
+  padding: var(--m-space-2) calc(var(--m-space-2) + var(--m-safe-right))
+    calc(var(--m-space-2) + var(--m-safe-bottom)) calc(var(--m-space-2) + var(--m-safe-left));
+  background: var(--m-surface-raised);
+  border-top: 1px solid var(--border);
+}
+
+/* ── Waiting and dead ends ─────────────────────────────────────────────── */
+
+.scan-loading {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 40vh;
+}
+
+.scan-unavailable,
+.scan-draft-error {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  min-height: 50vh;
+}
+
+/* Over a page picture while the next one is drawn. The fade keeps a wait that ends soon after
+ * from blinking. */
+.scan-picture-wait {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  animation: scan-picture-wait-in var(--m-motion-standard) var(--m-ease-standard);
+}
+
+.scan-picture-wait[data-stale='true']::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: var(--canvas);
+  opacity: 0.6;
+}
+
+.scan-picture-wait-mark {
+  position: relative;
+  display: flex;
+  padding: var(--m-space-3);
+  border-radius: var(--m-radius-full);
+  background: var(--m-surface-raised);
+  box-shadow: var(--m-elev-1);
+}
+
+@keyframes scan-picture-wait-in {
+  from {
+    opacity: 0;
+  }
+}
+
+/* ── First-use ML Kit notice sheet ─────────────────────────────────────── */
+
+.scan-notice-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--m-space-4);
+}
+
+.scan-notice-text {
+  margin: 0;
+  font-size: var(--m-text-body);
+  line-height: var(--m-line-body);
+  color: var(--text-primary);
+}
+
+.scan-notice-body .scan-notice-actions {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: var(--m-space-2);
+}
+
+.scan-notice-body .scan-notice-actions .mobile-btn {
+  width: 100%;
+  min-height: var(--m-hit);
+}

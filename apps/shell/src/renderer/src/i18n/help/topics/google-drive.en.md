@@ -8,6 +8,7 @@ Connect Google Drive to open the Drive files you choose in GenOffice and edit th
 2. Read **Before using Drive files with AI**, turn model training off in the AI accounts you use with Drive files, then tick that item.
    - Claude: in Claude's **Settings ▸ Privacy**, turn off model training.
    - ChatGPT and Codex: in ChatGPT's **Settings ▸ Data controls**, turn off **Improve the model for everyone**.
+   - Antigravity: in the Antigravity app's **Settings ▸ Account**, turn off **Enable Telemetry**. In the Antigravity CLI, type `/config` and turn off the same item. Do not use Drive files with models that work only while it is on.
    - API key providers do not use API data for training by default.
    - Free AI connections (OpenRouter free models, Gemini) are never given Drive files.
 3. Press **Connect Google Drive**. Google's sign-in page opens in your browser. Sign in and allow access.
@@ -40,6 +41,8 @@ The sign-in is kept on this PC with the encryption your operating system provide
 - While the AI in use is a free connection, attaching from Drive and the AI's Drive reading don't run.
 - The AI cannot change, delete or share Drive files.
 - Once content read from Drive is in a chat, that chat stops using web search, image search, reading pages by web address and inserting pictures by web address. Start a new chat to use them again.
+
+You can also turn Google Drive reading off or on for the current chat from the **Connected services** button next to the AI input. When AI features are turned off in Settings, Google Drive stays visible in **Settings ▸ Integrations** for opening and saving files, with only its AI toggle hidden.
 
 ## Disconnecting
 

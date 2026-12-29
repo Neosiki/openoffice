@@ -8,7 +8,33 @@
  * declared w/h; arcTo is converted to cubic beziers; gdLst/avLst formulas are
  * evaluated first so pt/arcTo can reference them.
  */
-import type { CustomGeometry } from './types'
+
+/**
+ * <a:custGeom> custom geometry (read-only render; save passes originalXml through,
+ * never written back). Each field is a normalized SVG path (M/L/C/Q/Z, coords 0..1
+ * relative to the w/h declared by <a:path>; arcTo converted to cubic); the render
+ * layer scales it to the element frame.
+ */
+export interface CustomGeometry {
+  /** Main fill+stroke path */
+  path?: string
+  /** All that is filled, when not all of it is outlined (e.g. the pie sector of arc shapes) */
+  fillPath?: string
+  /** What is outlined besides `path` (e.g. guide arcs) */
+  strokePath?: string
+  /** What to fill one by one, when it is more than the outline above: each path even-odd */
+  fills?: GeometryFill[]
+  /** What to stroke, path by path, when it is more than one: arrowheads go on the first and the last */
+  strokes?: string[]
+  /** <a:rect>: how far the text keeps from each side of the box (0..1 of it); absent = the whole box */
+  textRect?: { l: number; t: number; r: number; b: number }
+}
+
+/** A path of a geometry that is filled, a shade off the shape's own fill if it says so */
+export interface GeometryFill {
+  path: string
+  tint?: 'darken' | 'darkenLess' | 'lighten' | 'lightenLess'
+}
 
 // Tag matcher tolerating '>' inside attribute values (same pattern as scan.ts)
 const TAG_RE = /<\/?(?:[^<>"']|"[^"]*"|'[^']*')*>/g
@@ -33,7 +59,7 @@ const a2r = (v: number) => (v / 60000) * DEG
  * angles in 1/60000 of a degree).
  */
 export function evalGuides(
-  gds: Array<{ name: string; fmla: string }>,
+  gds: ReadonlyArray<Guide>,
   w: number,
   h: number,
 ): Record<string, number> {
@@ -152,7 +178,12 @@ export function evalGuides(
   return env
 }
 
-interface RawCmd {
+export interface Guide {
+  name: string
+  fmla: string
+}
+
+export interface RawCmd {
   c: 'M' | 'L' | 'Q' | 'C' | 'Z' | 'A'
   /** pt coordinate tokens for M/L/Q/C (numbers or guide names) */
   pts?: Array<[string, string]>
@@ -160,11 +191,11 @@ interface RawCmd {
   arc?: { wR: string; hR: string; stAng: string; swAng: string }
 }
 
-interface RawPath {
-  w?: number
-  h?: number
-  fill?: string
-  stroke?: string
+export interface RawPath {
+  w?: number | undefined
+  h?: number | undefined
+  fill?: string | undefined
+  stroke?: string | undefined
   cmds: RawCmd[]
 }
 
@@ -197,11 +228,12 @@ export function parseCustGeom(
   if (end < 0) return undefined
   const xml = shapeXml.slice(start, end)
 
-  const gds: Array<{ name: string; fmla: string }> = []
+  const gds: Guide[] = []
   const paths: RawPath[] = []
   let inGuides = false
   let cur: RawPath | null = null
   let pending: { c: RawCmd['c']; need: number; pts: Array<[string, string]> } | null = null
+  let rect: Record<string, string> | null = null
 
   TAG_RE.lastIndex = 0
   let m: RegExpExecArray | null
@@ -231,6 +263,9 @@ export function parseCustGeom(
         if (a.name && a.fmla) gds.push({ name: a.name, fmla: a.fmla })
         break
       }
+      case 'a:rect':
+        rect = tagAttrs(tag)
+        break
       case 'a:path': {
         const a = tagAttrs(tag)
         cur = {
@@ -277,6 +312,19 @@ export function parseCustGeom(
     }
   }
 
+  return buildGeometry(paths, gds, shapeW, shapeH, rect ?? undefined)
+}
+
+const TINTS = ['darken', 'darkenLess', 'lighten', 'lightenLess'] as const
+
+/** The paths of a geometry in a box of the given size, normalized to it. */
+export function buildGeometry(
+  paths: RawPath[],
+  gds: ReadonlyArray<Guide>,
+  shapeW: number,
+  shapeH: number,
+  rect?: Record<string, string>,
+): CustomGeometry | undefined {
   const env = evalGuides(gds, shapeW, shapeH)
   const resolve = (tok: string): number => {
     const n = Number(tok)
@@ -293,29 +341,42 @@ export function parseCustGeom(
     if (!p.h) fh = Math.max(fh, maxCoord(absList[i]!, 1))
   })
 
-  // Each path normalized independently (its w/h maps to the full element box), emitted
-  // in document order; the three output layers keep that order internally (cross-layer
-  // paint order is bounded by the render contract's fixed path/fillPath/strokePath sequence)
-  const buckets = { path: [] as string[], fillPath: [] as string[], strokePath: [] as string[] }
-  paths.forEach((p, i) => {
+  // Each path normalized independently (its w/h maps to the full element box), in document order.
+  // PowerPoint fills the paths one by one and then draws their outlines
+  const drawn = paths.flatMap((p, i) => {
     const abs = absList[i]!
-    if (!abs.length) return
-    const vw = p.w || shapeW || fw || 1
-    const vh = p.h || shapeH || fh || 1
-    const d = emitNorm(abs, vw, vh)
-    if (!d) return
-    const fillNone = p.fill === 'none'
-    const strokeNone = p.stroke === '0' || p.stroke === 'false' || p.stroke === 'none'
-    if (fillNone && strokeNone) return
-    if (fillNone) buckets.strokePath.push(d)
-    else if (strokeNone) buckets.fillPath.push(d)
-    else buckets.path.push(d)
+    const d = abs.length && emitNorm(abs, p.w || shapeW || fw || 1, p.h || shapeH || fh || 1)
+    if (!d) return []
+    const filled = p.fill !== 'none'
+    const stroked = p.stroke !== '0' && p.stroke !== 'false' && p.stroke !== 'none'
+    return [{ d, filled, stroked, tint: TINTS.find((t) => t === p.fill) }]
   })
+  const filled = drawn.filter((p) => p.filled)
+  const join = (list: typeof drawn) => list.map((p) => p.d).join(' ')
 
   const out: CustomGeometry = {}
-  if (buckets.path.length) out.path = buckets.path.join(' ')
-  if (buckets.fillPath.length) out.fillPath = buckets.fillPath.join(' ')
-  if (buckets.strokePath.length) out.strokePath = buckets.strokePath.join(' ')
+  // what is filled is one outline for whoever asks for the shape's, so it is not split in two
+  const both = filled.filter((p) => p.stroked)
+  const whole = both.length === filled.length
+  const main = whole ? join(both) : ''
+  const fillPath = whole ? '' : join(filled)
+  const strokePath = join(drawn.filter((p) => p.stroked && !(whole && p.filled)))
+  if (main) out.path = main
+  if (fillPath) out.fillPath = fillPath
+  if (strokePath) out.strokePath = strokePath
+  const strokes = drawn.filter((p) => p.stroked)
+  if (strokes.length > 1) out.strokes = strokes.map((p) => p.d)
+  if (filled.length > 1 || filled.some((p) => p.tint))
+    out.fills = filled.map(({ d, tint }): GeometryFill => (tint ? { path: d, tint } : { path: d }))
+  if (rect && shapeW > 0 && shapeH > 0) {
+    const l = resolve(rect.l ?? 'l') / shapeW
+    const t = resolve(rect.t ?? 't') / shapeH
+    const r = 1 - resolve(rect.r ?? 'r') / shapeW
+    const b = 1 - resolve(rect.b ?? 'b') / shapeH
+    // inside out (0 0 0 0 is common) or as wide as the box: nothing to keep off
+    if (l + r < 1 && t + b < 1 && [l, t, r, b].some((v) => Math.abs(v) > 1e-4))
+      out.textRect = { l, t, r, b }
+  }
   return out.path || out.fillPath || out.strokePath ? out : undefined
 }
 

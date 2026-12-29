@@ -10,6 +10,28 @@ export const RULE_IDS = [
   'numbering.mixed',
   'numbering.order',
   'blank.run',
+  // General Hangul readability rules
+  'readability.word-break',
+  'readability.table-repeat-header',
+  'readability.table-overflow',
+  'readability.narrow-cell-justify',
+  'readability.long-centered',
+  'readability.short-last-line',
+  'readability.ref-page-mismatch',
+  'readability.manual-page-ref',
+  'readability.dense-line-spacing',
+  // Korean official document prose & notation rules (MOIS 2025 Manual)
+  'official.archaic-wording',
+  'official.date-notation',
+  'official.ending-mix',
+  'official.closing-mark',
+  'official.time-notation',
+  'official.sum-notation',
+  'official.sum-reading',
+  'official.date-weekday',
+  'official.attachment-list',
+  'official.budget-sum',
+  'official.placeholder-left',
 ] as const
 
 export type RuleId = (typeof RULE_IDS)[number]
@@ -21,8 +43,8 @@ export type RuleId = (typeof RULE_IDS)[number]
  */
 export type Severity = 'violation' | 'check' | 'suggestion'
 
-/** Which of the guideline's three principles a rule comes from. */
-export type Principle = 'prose' | 'compatibility' | 'tables'
+/** Which principle area a rule comes from. */
+export type Principle = 'prose' | 'compatibility' | 'tables' | 'readability' | 'official'
 
 export type RuleSetting = {
   id: RuleId
@@ -44,6 +66,12 @@ export type RuleLimits = {
   mergedRowSpan: number
   /** empty paragraphs in a row before it counts as filler */
   blankRun: number
+  /** minimum line spacing (%) for multi-line body text before firing dense-line-spacing */
+  denseBodyLineSpacing?: number
+  /** minimum lines for centered text before firing long-centered */
+  longCenteredLines?: number
+  /** maximum last-line width ratio (0..1) before firing short-last-line */
+  shortLastLineRatio?: number
 }
 
 export type RuleSet = {

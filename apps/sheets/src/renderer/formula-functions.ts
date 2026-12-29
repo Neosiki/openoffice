@@ -47,6 +47,11 @@ function skipBracketed(formula: string, index: number): number {
   let cursor = index
   while (cursor < formula.length) {
     const character = formula[cursor]
+    const next = formula[cursor + 1]
+    if (character === "'" && next !== undefined && "[]'#@".includes(next)) {
+      cursor += 2
+      continue
+    }
     if (character === '[') depth += 1
     else if (character === ']') {
       depth -= 1

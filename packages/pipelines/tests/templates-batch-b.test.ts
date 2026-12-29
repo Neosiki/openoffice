@@ -33,9 +33,11 @@ function layoutsFor(styleSheet: string, type: string): string[] {
 
 /** Every text run of a cover, in element order. */
 function coverRuns(t: SlideTemplate) {
-  return Object.values(t.sampleCover).flatMap((spec) =>
+  return Object.values(t.sampleCover!).flatMap((spec) =>
     spec.elements.flatMap((el) =>
-      el.type === 'image' ? [] : (el.paragraphs ?? []).flatMap((p) => p.runs),
+      el.type === 'image' || el.type === 'table'
+        ? []
+        : (el.paragraphs ?? []).flatMap((p) => p.runs),
     ),
   )
 }
@@ -90,7 +92,7 @@ describe.each(BATCH)('%s', (id, t, name, scheme) => {
 describe('raw-grid', () => {
   it('turns the offset depth into a solid black block drawn behind the card', () => {
     expect(rawGrid.styleSheet).toMatch(/- Offset block: a solid #0A0A0A rect .*drawn first/)
-    const els = rawGrid.sampleCover.en.elements
+    const els = rawGrid.sampleCover!.en.elements
     const card = els.findIndex(
       (el) => el.type === 'shape' && el.fill === '#FFFFFF' && el.stroke && el.w === 344,
     )
@@ -113,7 +115,7 @@ describe('raw-grid', () => {
 describe('studio', () => {
   it('stays binary: yellow and near-black titles, no third hue in the palette', () => {
     expect(studio.styleSheet).toMatch(/No third hue/)
-    for (const spec of Object.values(studio.sampleCover)) {
+    for (const spec of Object.values(studio.sampleCover!)) {
       const title = spec.elements.find(
         (el) =>
           el.type === 'text' && el.paragraphs.some((p) => p.runs.some((r) => r.sizePt === 48)),
@@ -124,7 +126,7 @@ describe('studio', () => {
 
   it('ends the cover with a three-column metadata row aligned left, center and right', () => {
     expect(studio.styleSheet).toMatch(/aligned left, center and right/)
-    const row = studio.sampleCover.en.elements.filter((el) => el.type === 'text' && el.y === 620)
+    const row = studio.sampleCover!.en.elements.filter((el) => el.type === 'text' && el.y === 620)
     expect(
       row.map((el) => (el.type === 'text' ? (el.paragraphs[0]!.align ?? 'left') : '')),
     ).toEqual(['left', 'center', 'right'])
@@ -137,7 +139,7 @@ describe.each([
 ] as const)('%s', (_id, t, accent, device) => {
   it('sets one phrase of the cover title in the accent, italic only in Latin', () => {
     expect(t.styleSheet).toContain(`- ${device}: `)
-    for (const [lang, spec] of Object.entries(t.sampleCover)) {
+    for (const [lang, spec] of Object.entries(t.sampleCover!)) {
       const accented = spec.elements
         .flatMap((el) => (el.type === 'text' ? el.paragraphs.flatMap((p) => p.runs) : []))
         .filter((r) => r.color === accent && (r.sizePt ?? 0) >= 40 && !/^[\d.,%]+$/.test(r.text))

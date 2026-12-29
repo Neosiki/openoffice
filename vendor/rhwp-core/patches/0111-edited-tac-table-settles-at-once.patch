@@ -1,0 +1,166 @@
+From: pblsketch <239486537+pblsketch@users.noreply.github.com>
+Subject: [PATCH] fix(layout): settle an edited inline table at once (0111)
+
+After an edit the stored line of a table that is treated as a character follows
+the height the table was measured at, and the pages are divided once more. The
+measurer presses the rows of such a table to the height the file stores for it,
+so each pass followed only a part of what was missing, and dozens of passes ran
+one inside another. In the browser build the 1 MB stack ran out: the editor died
+when Enter was pressed or text was typed into a table some rows and columns had
+been put into and taken out of.
+
+- The line follows the height the rows ask for, not the pressed one, so one pass
+  is enough.
+- A table whose height still keeps changing (its page start is joined and put
+  back in turn) stops after four passes.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
+ src/document_core/commands/document.rs |    1 +
+ src/document_core/mod.rs               |    3 +++
+ src/document_core/queries/rendering.rs |   13 ++++++++++---
+ src/document_core/tac_host_rows.rs     |   46 ++++++++++++++++++++++++++++++----------
+ 4 files changed, 50 insertions(+), 13 deletions(-)
+
+diff --git a/src/document_core/commands/document.rs b/src/document_core/commands/document.rs
+index 1f0851e..9adfb30 100644
+--- a/src/document_core/commands/document.rs
++++ b/src/document_core/commands/document.rs
+@@ -622,6 +622,7 @@ impl DocumentCore {
+             loaded_unreferenced_bin_data: Default::default(),
+             batch_mode: false,
+             pending_cell_format_vpos: false,
++            host_row_passes: 0,
+             pending_format_tac_host_rows: Vec::new(),
+             hwp5_edit_session: crate::document_core::hwp5_edit_session::Hwp5EditSession::default(),
+             hwpx_edit_session: crate::document_core::hwpx_edit_sync::HwpxEditSession::default(),
+diff --git a/src/document_core/mod.rs b/src/document_core/mod.rs
+index 2f7f9c8..b6a9b66 100644
+--- a/src/document_core/mod.rs
++++ b/src/document_core/mod.rs
+@@ -436,6 +436,8 @@ pub struct DocumentCore {
+     pub(crate) batch_mode: bool,
+     /// 셀 문단 서식으로 무효화된 vpos. RowBreak 조각별 첫 변경부터 한 번만 갱신한다.
+     pub(crate) pending_cell_format_vpos: bool,
++    /// 지금 몇 번째로 쪽을 다시 나누는지(`MAX_HOST_ROW_PASSES`).
++    pub(crate) host_row_passes: u8,
+     /// [ieum] 셀 서식으로 다시 줄을 나눈 글자처럼 취급 표 (구역, 문단, 컨트롤). 구역 전체를 다시
+     /// 조합해 문단 표시가 지워져도 다음 쪽 나누기 뒤 저장 줄을 맞추게 한다(`tac_host_row_candidates`).
+     pub(crate) pending_format_tac_host_rows: Vec<(usize, usize, usize)>,
+@@ -902,6 +904,7 @@ impl DocumentCore {
+             loaded_unreferenced_bin_data: Default::default(),
+             batch_mode: false,
+             pending_cell_format_vpos: false,
++            host_row_passes: 0,
+             pending_format_tac_host_rows: Vec::new(),
+             hwp5_edit_session: hwp5_edit_session::Hwp5EditSession::default(),
+             hwpx_edit_session: hwpx_edit_sync::HwpxEditSession::default(),
+diff --git a/src/document_core/queries/rendering.rs b/src/document_core/queries/rendering.rs
+index dc607e4..9f395a0 100644
+--- a/src/document_core/queries/rendering.rs
++++ b/src/document_core/queries/rendering.rs
+@@ -1368,6 +1368,9 @@ fn apply_page_number_layouts_for_section(result: &mut PaginationResult, section:
+     }
+ }
+ 
++/// 표 높이를 맞춘 뒤 쪽을 다시 나누는 횟수의 상한.
++const MAX_HOST_ROW_PASSES: u8 = 4;
++
+ impl DocumentCore {
+     /// Exact registry의 한 immutable snapshot에서 W9와 Q2-B contexts를 함께
+     /// 만든다. 둘 중 하나만 남는 부분 갱신은 허용하지 않는다.
+@@ -7202,7 +7205,8 @@ impl DocumentCore {
+         }
+ 
+         // 편집으로 높이가 바뀐 글자처럼 취급 표의 저장 줄을 맞췄으면 그 줄로 다시 나눈다.
+-        // 다시 나눌 때는 측정 높이가 그대로라 한 번만 반복한다.
++        // 다시 나눌 때는 측정 높이가 그대로라 한 번이면 된다. 그래도 맞춘 값이 되돌아오기를
++        // 되풀이하는 표가 있으면 횟수를 넘긴 자리에서 멈춘다. 되부름이 끝나지 않으면 스택이 넘친다.
+         if self.sync_tac_host_rows(&tac_host_rows) {
+             if let Some((state, _)) = viewport.as_mut() {
+                 let first = tac_host_rows.tables.iter().map(|c| c.0).min().unwrap_or(0);
+@@ -7216,8 +7220,11 @@ impl DocumentCore {
+                 }
+                 self.dirty_sections[state.section..].fill(true);
+                 self.measured_sections.truncate(state.section);
+-            } else {
+-                return self.paginate_pass_with_storage(force_breaks, storage);
++            } else if self.host_row_passes < MAX_HOST_ROW_PASSES {
++                self.host_row_passes += 1;
++                let done = self.paginate_pass_with_storage(force_breaks, storage);
++                self.host_row_passes -= 1;
++                return done;
+             }
+         }
+         Ok(())
+diff --git a/src/document_core/tac_host_rows.rs b/src/document_core/tac_host_rows.rs
+index c43ea33..2558c84 100644
+--- a/src/document_core/tac_host_rows.rs
++++ b/src/document_core/tac_host_rows.rs
+@@ -593,11 +593,8 @@ impl DocumentCore {
+         let mut changed = false;
+         changed |= self.join_stale_page_starts(&before.page_starts);
+         for &(section_idx, para_idx, control_idx, previous, stored, pages) in candidates {
+-            let Some(current) = self
+-                .measured_sections
+-                .get(section_idx)
+-                .and_then(|section| section.get_measured_table(para_idx, control_idx))
+-                .map(|table| table.total_height)
++            let Some(current) =
++                self.settled_table_height(section_idx, para_idx, control_idx, previous)
+             else {
+                 continue;
+             };
+@@ -673,6 +670,38 @@ impl DocumentCore {
+         changed
+     }
+ 
++    /// 다시 잰 표가 자리 잡는 높이. 편집으로 자란 글자처럼 취급 표는 측정기가 저장된 표 높이에
++    /// 맞춰 행을 눌러 재므로, 잰 값으로 맞추면 남은 차이를 조금씩만 따라가 쪽 나누기를 수십 번
++    /// 되풀이한다(웹용 1MB 스택이 넘쳐 편집기가 끝났다). 표 높이를 맞춘 뒤에는 누를 것이 없으므로
++    /// 처음부터 누르지 않은 행 높이로 맞춘다.
++    fn settled_table_height(
++        &self,
++        section_idx: usize,
++        para_idx: usize,
++        control_idx: usize,
++        previous: f64,
++    ) -> Option<f64> {
++        let measured = self
++            .measured_sections
++            .get(section_idx)?
++            .get_measured_table(para_idx, control_idx)?;
++        let rounding = crate::renderer::hwpunit_to_px(ROUNDING_HU as i32, self.dpi);
++        let rows = &measured.session_rows;
++        if rows.floating
++            || measured.total_height <= previous + rounding
++            || rows.own_rows.len() != measured.row_heights.len()
++        {
++            return Some(measured.total_height);
++        }
++        let pressed: f64 = measured
++            .row_heights
++            .iter()
++            .zip(&rows.own_rows)
++            .map(|(height, own)| (own - height).max(0.0))
++            .sum();
++        Some(measured.total_height + pressed)
++    }
++
+     /// 높이가 바뀐 표의 칸 쪽 경계·저장 줄·표 높이를 맞춘다. 바꾼 것이 있으면 true다.
+     fn sync_table_height(
+         &mut self,
+@@ -755,11 +784,8 @@ impl DocumentCore {
+             if !sections.contains(&section_idx) {
+                 continue;
+             }
+-            let Some(current) = self
+-                .measured_sections
+-                .get(section_idx)
+-                .and_then(|section| section.get_measured_table(para_idx, control_idx))
+-                .map(|table| table.total_height)
++            let Some(current) =
++                self.settled_table_height(section_idx, para_idx, control_idx, previous)
+             else {
+                 continue;
+             };

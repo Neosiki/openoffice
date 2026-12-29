@@ -1,0 +1,56 @@
+/* "More colors" (color/MoreColors.tsx): the table and [+]. The samples are document colors. */
+.m-pdf-more-colors {
+  display: flex;
+  flex-direction: column;
+  gap: var(--m-space-2);
+}
+
+/* the arrow's press area reaches to the window's edge */
+.m-pdf-more-colors > .m-pdf-ink-window-head {
+  align-items: center;
+}
+
+.m-pdf-more-colors-title {
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+  margin-block: calc(-1 * var(--m-space-2));
+  margin-inline-start: calc(-1 * var(--m-space-3));
+}
+
+html[dir='rtl'] .m-pdf-more-colors-title svg {
+  transform: scaleX(-1);
+}
+
+.m-pdf-more-colors-table {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  justify-items: center;
+  row-gap: var(--m-space-1);
+}
+
+.m-pdf-more-colors-open {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: var(--m-hit);
+  height: var(--m-hit);
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--text-primary);
+  cursor: pointer;
+}
+
+/* as large as a color sample */
+.m-pdf-more-colors-plus {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  width: calc(var(--m-hit) - var(--m-space-4));
+  height: calc(var(--m-hit) - var(--m-space-4));
+  border: 1px dashed var(--border-strong);
+  border-radius: var(--m-radius-full);
+}

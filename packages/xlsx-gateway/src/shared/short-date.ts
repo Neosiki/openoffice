@@ -11,6 +11,19 @@ const PART_TOKENS: Record<string, ((value: string) => string) | undefined> = {
   day: (value) => (value.startsWith('0') ? 'dd' : 'd'),
 }
 
+/// A date pattern with nothing but its three parts and what stands between them.
+const isShortDate = (pattern: string): boolean =>
+  /^(?=.*y)(?=.*m)(?=.*d)[ymd./\- ,]+$/.test(pattern)
+
+/// The short date set in Windows' regional settings (`sShortDate`), which is what
+/// Excel goes by. The locale's own pattern is another one: Windows has
+/// yyyy-MM-dd for Korean, the locale data yyyy. M. d. Null when it names the
+/// month or the day, or is no date at all.
+export function shortDatePatternFromWindows(setting: string): string | null {
+  const pattern = setting.trim().replaceAll('M', 'm')
+  return isShortDate(pattern) && !/m{3}|d{3}/.test(pattern) ? pattern : null
+}
+
 export function shortDatePatternForSystemLocale(systemLocale: string): string {
   try {
     const region = new Intl.Locale(systemLocale).region ?? 'US'
@@ -26,7 +39,7 @@ export function shortDatePatternForSystemLocale(systemLocale: string): string {
     const pattern = parts
       .map((part) => PART_TOKENS[part.type]?.(part.value) ?? part.value.replace(/[^./\- ,]/g, ''))
       .join('')
-    return /^(?=.*y)(?=.*m)(?=.*d)[ymd./\- ,]+$/.test(pattern) ? pattern : DEFAULT_SHORT_DATE
+    return isShortDate(pattern) ? pattern : DEFAULT_SHORT_DATE
   } catch {
     return DEFAULT_SHORT_DATE
   }

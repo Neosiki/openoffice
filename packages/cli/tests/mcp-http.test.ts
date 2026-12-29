@@ -1,11 +1,11 @@
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { createServer, type Server } from 'node:http'
-import { join, resolve } from 'node:path'
+import { basename, dirname, join, resolve } from 'node:path'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { defaultRegistry } from '../src/cli'
-import { fetchToFile, FileStore, safeName } from '../src/mcp/files'
+import { fetchToFile, FileStore, ownFileId, safeName } from '../src/mcp/files'
 import { startHttp, type HttpHandle } from '../src/mcp/http'
 import { defaultOut } from '../src/mcp/remote'
 import { createContext, disposeContext } from '../src/mcp/run'
@@ -87,6 +87,27 @@ describe('genoffice mcp --http', () => {
     expect(mcp.status).toBe(401)
   })
 
+  it('returns a JSON-RPC parse error for malformed POST bodies', async () => {
+    const res = await fetch(`${handle.url}/mcp`, {
+      method: 'POST',
+      headers: {
+        ...headers,
+        accept: 'application/json, text/event-stream',
+        'content-type': 'application/json',
+      },
+      body: '{invalid json',
+    })
+    expect({
+      status: res.status,
+      contentType: res.headers.get('content-type'),
+      body: await res.json(),
+    }).toEqual({
+      status: 400,
+      contentType: 'application/json',
+      body: { jsonrpc: '2.0', error: { code: -32700, message: 'Parse error' }, id: null },
+    })
+  })
+
   it('tells the model it is remote, drops open, and makes out optional', async () => {
     expect(client.getInstructions()).toContain(`curl -T report.docx ${handle.url}/files/`)
     const { tools } = await client.listTools()
@@ -151,6 +172,19 @@ describe('genoffice mcp --http', () => {
     expect(r.content.some((c) => c.type === 'resource')).toBe(true)
     const again = await call('docs_read', { file: ok.output_url, range: '0', full: true })
     expect(again.json().detail.items[0].text).toContain('Remote')
+  })
+
+  it('merges a template without an out path and returns the file', async () => {
+    const template = await call('create_docx', { markdown: '# Hello {{name}}' })
+    expect(template.isError).toBe(false)
+
+    const merged = await call('merge', { file: template.json().output_url, data: { name: 'Ada' } })
+    expect(merged.json()).toMatchObject({
+      status: 'ok',
+      output_url: expect.stringMatching(/\.docx$/),
+    })
+    const doc = await call('docs_read', { file: merged.json().output_url, range: '0', full: true })
+    expect(doc.json().detail.items[0].text).toBe('Hello Ada')
   })
 
   it('reports an unreachable URL as a file error', async () => {
@@ -243,13 +277,23 @@ describe('remote defaults', () => {
       for (const name of ['render', 'slides_render']) {
         const args: Record<string, unknown> = { file: 'x.pptx' }
         defaultOut(tools.get(name)!, args, ctx)
-        expect(String(args.out)).toMatch(new RegExp(`^${ctx.scratchDir}/render-`))
+        expect(dirname(String(args.out))).toBe(ctx.scratchDir)
+        expect(basename(String(args.out))).toMatch(/^render-/)
       }
       const created: Record<string, unknown> = { from: 'notes.md' }
       defaultOut(tools.get('create_pdf')!, created, ctx)
-      expect(String(created.out)).toMatch(/\/notes\.pdf$/)
+      expect(basename(String(created.out))).toBe('notes.pdf')
       const kept: Record<string, unknown> = { file: 'a.docx', out: 'b.docx' }
+      for (const extension of ['docx', 'pptx', 'xlsx']) {
+        const args: Record<string, unknown> = { file: `template.${extension}` }
+        defaultOut(tools.get('merge')!, args, ctx)
+        expect(String(args.out)).toMatch(
+          new RegExp(`[\\\\/]out-[0-9a-f]{8}[\\\\/]merged\\.${extension}$`),
+        )
+      }
       defaultOut(tools.get('docs_apply')!, kept, ctx)
+      expect(kept.out).toBe('b.docx')
+      defaultOut(tools.get('merge')!, kept, ctx)
       expect(kept.out).toBe('b.docx')
       const inPlace: Record<string, unknown> = { file: 'a.docx' }
       defaultOut(tools.get('docs_apply')!, inPlace, ctx)
@@ -273,8 +317,10 @@ describe('file store and fetch guard', () => {
     writeFileSync(target, 'hi')
     const stored = store.expose(target)
     expect(store.expose(target).id).toBe(stored.id)
-    expect(store.resolveOwnUrl(`http://h:1/files/${stored.id}/a.txt`)).toBe(target)
-    expect(store.resolveOwnUrl(`http://h:1/files/${stored.id}`)).toBeUndefined()
+    const url = store.urlFor(stored, 'http://h:1')
+    expect(ownFileId(url, 'http://h:1')).toBe(stored.id)
+    expect(ownFileId(url, 'http://other:1')).toBeUndefined()
+    expect(ownFileId(`http://h:1/files/${stored.id}`, 'http://h:1')).toBeUndefined()
     store.sweep(Date.now() + 5000)
     expect(store.get(stored.id)).toBeUndefined()
     expect(existsSync(target)).toBe(false)
@@ -296,7 +342,7 @@ describe('file store and fetch guard', () => {
     try {
       const dir = tempDir()
       const path = await fetchToFile(`http://127.0.0.1:${port}/redirect`, dir)
-      expect(path.endsWith('/data.csv')).toBe(true)
+      expect(basename(path)).toBe('data.csv')
       expect(readFileSync(path, 'utf8')).toBe('a,b\n1,2\n')
       const byName = await fetchToFile(`http://localhost:${port}/dir/data.csv`, dir)
       expect(readFileSync(byName, 'utf8')).toBe('a,b\n1,2\n')

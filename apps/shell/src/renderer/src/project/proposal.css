@@ -1,0 +1,88 @@
+/* The card of an AI's proposal. Its frame and buttons are those of the question card. */
+
+.proposal-card {
+  /* what only a screen reader gets stays inside */
+  position: relative;
+  margin-block: 8px;
+}
+
+.proposal-card:lang(ko) {
+  word-break: keep-all;
+}
+
+.proposal-card button {
+  font-family: inherit;
+}
+
+.proposal-card:focus-visible,
+.proposal-card button:focus-visible,
+.proposal-item input:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.proposal-items {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 13px;
+}
+
+.proposal-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  cursor: pointer;
+}
+
+.proposal-item input {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  margin: 2px 0;
+  accent-color: var(--accent);
+}
+
+.proposal-item-text {
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.proposal-name,
+.proposal-to {
+  color: var(--text-primary);
+  font-weight: 600;
+}
+
+.proposal-now,
+.proposal-arrow,
+.proposal-notes {
+  color: var(--text-secondary);
+}
+
+.proposal-arrow {
+  display: inline-block;
+}
+
+[dir='rtl'] .proposal-arrow {
+  transform: scaleX(-1);
+}
+
+.proposal-notes > span {
+  display: block;
+}
+
+.proposal-item:has(input:not(:checked)) .proposal-to {
+  color: var(--text-secondary);
+  font-weight: 400;
+}
+
+.proposal-card .ai-qcard-actions {
+  flex-wrap: wrap;
+}

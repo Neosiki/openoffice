@@ -157,6 +157,7 @@ interface Exploded {
 
 function explodeBlock(block: TextBlock, srcIndex: number): Exploded {
   const out: Exploded = { srcIndex, block, prefixLines: [], items: [] }
+  if (block.list) return out // a drawn bullet's entry (bullets.ts)
   const rtl = block.dir === 'rtl'
   let current: ItemCand | null = null
   for (const line of block.lines) {
@@ -412,11 +413,14 @@ function plainBlock(lines: Line[], src: TextBlock, isPrefix: boolean): TextBlock
  * their own TextBlocks carrying `list`; everything else passes through (a
  * rejected candidate re-joins its original block unchanged). Pass one `seq`
  * for the whole document so a run broken by a page break continues.
+ * Blocks that are entries already (bullets.ts) stay as they are; `nestedUnder`
+ * tells the ones that do not end the run of the item above them.
  */
 export function detectListBlocks(
   blocks: TextBlock[],
   seq: ListSeq,
   fallbackBodyLeftX0?: number,
+  nestedUnder?: (block: TextBlock, above: ItemCand) => boolean,
 ): TextBlock[] {
   if (blocks.length === 0) return blocks
   const exploded = blocks.map((b, i) => explodeBlock(b, i))
@@ -427,7 +431,7 @@ export function detectListBlocks(
   // Slide layouts pin a sub-bullet group into its own column with no plain
   // neighbours; the page-level fallback (median section-column x0) serves it.
   const plainX0s = exploded
-    .filter((e) => e.items.length === 0 && e.block.lines.length > 0)
+    .filter((e) => e.items.length === 0 && e.block.lines.length > 0 && !e.block.list)
     .map((e) => (e.block.dir === 'rtl' ? e.block.box.x1 : e.block.box.x0))
   const bodyLeftX0 = plainX0s.length > 0 ? median(plainX0s) : fallbackBodyLeftX0
 
@@ -436,6 +440,7 @@ export function detectListBlocks(
   const regions: ItemCand[][] = []
   let region: ItemCand[] = []
   for (const e of exploded) {
+    if (e.block.list && region.length > 0 && nestedUnder?.(e.block, region.at(-1)!)) continue
     if ((e.items.length === 0 || e.prefixLines.length > 0) && region.length > 0) {
       regions.push(region)
       region = []

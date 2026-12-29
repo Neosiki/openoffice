@@ -1,6 +1,8 @@
 import type { zh } from './zh'
 
 export const en = {
+  appLegacyDocImported:
+    'Opened the .{ext} file as a converted .docx copy. The original stays as it was; saving writes a new .docx file.',
   appScTitle: 'Keyboard Shortcuts',
   appScFilter: 'Search shortcuts',
   appScNone: 'No matching shortcuts',
@@ -54,6 +56,7 @@ export const en = {
   appVerticalTextNotice:
     'This document contains vertical text (shown horizontally for now; saving is unaffected)',
   appNewDocCreated: 'Blank document created. Describe what to generate in the AI pane on the left.',
+  appNewDocCreatedNoAi: 'Blank document created.',
   appNewFailed: 'Failed to create document: {error}',
   appSaveFailed: 'Save failed: {error}',
   appAutoSavedAt: 'AutoSaved ({time})',
@@ -93,6 +96,9 @@ export const en = {
   appPrintRangeAll: 'All pages',
   appPrintRangeCurrent: 'Current page',
   appPrintRangeCustom: 'Custom range',
+  appPrintRangeSelection: 'Selection',
+  appPrintSelectionPreparing: 'Laying out the selection…',
+  appPrintSelectionFailed: 'Could not lay out the selection: {error}',
   appPrintRangeHint: 'e.g. 1,3,5-8',
   appPrintPageCount: '{n} pages',
   appPrintNoPages: 'No pages to print',
@@ -228,8 +234,6 @@ export const en = {
   appEncConfirmLabel: 'Confirm password',
   appEncMismatch: "The passwords don't match",
   appRecentDocs: 'Recent Documents',
-  appSplitPaneLabel: 'Split pane (read-only preview, scrolls independently)',
-  appRemoveSplit: 'Remove Split',
   appExitReadMode: 'Exit Read Mode (Esc)',
   appExpandAiPanel: 'Expand the AI editing pane',
   appAiRail: 'AI',
@@ -303,6 +307,9 @@ export const en = {
   appRulerRightIndent: 'Right Indent',
   appRulerLeftMargin: 'Left Margin',
   appRulerRightMargin: 'Right Margin',
+  appRulerTopMargin: 'Top Margin',
+  appRulerBottomMargin: 'Bottom Margin',
+  appRulerVertical: 'Vertical Ruler',
   appTabLeft: 'Left',
   appTabCenter: 'Center',
   appTabRight: 'Right',
@@ -345,6 +352,9 @@ export const en = {
   appAiBadgeTip: 'Uses AI',
   appTranslate: 'Translate',
   appTranslateTo: 'Translate to {lang}',
+  appEasyWords: 'Explain in plain words',
+  appEasyWordsPrompt:
+    'Explain the selected text in English so that someone who needs easy reading (a child, an older person, or someone learning English) can understand it. Use everyday words and short sentences, and keep every fact, number and condition. Do not modify the document: "{text}"',
   redactMenuLabel: 'Hide the selection from AI',
   redactDialogDesc:
     'The words stay in the document and in the file; the model sees the placeholder below instead. Name it so the model knows what it stands for.',
@@ -375,6 +385,7 @@ export const en = {
   appLangHindi: 'Hindi',
   appLangTraditionalChinese: 'Traditional Chinese',
   appLangVietnamese: 'Vietnamese',
+  appLangTurkish: 'Turkish',
   appWrapTextMenu: 'Wrap Text',
   appViewImage: 'View Image',
   appSaveImageAs: 'Save Image As…',
@@ -468,6 +479,12 @@ export const en = {
   appLatexPlaceholder: 'e.g. x = \\frac{-b \\pm \\sqrt{b^2-4ac}}{2a}',
   appLatexPreviewHint: 'Type LaTeX to see a preview',
   appPreviewUnavailable: 'Unable to generate a preview',
+  appMathTypeConvertNote:
+    'MathType equation — saving converts it to a native Word equation (OMML).',
+  appMathTypeConvertOnlyNote:
+    'This MathType equation uses structures outside the LaTeX subset. You can convert it directly to a native Word equation (OMML) while keeping its layout.',
+  appMathTypeConvertAction: 'Convert & Update',
+  appMathTypeEditHint: 'MathType equation (double-click to edit or convert)',
   appInlineEquationToggle: 'Inline equation (inserted at the cursor, flows with text)',
   appInsertNewEquation: 'π Insert New Equation (LaTeX)…',
   appEqCircleArea: 'Area of Circle',
@@ -575,4 +592,10 @@ export const en = {
   appMergeSourceLoaded: 'Loaded {name} ({n} records)',
   appMergeWritten: '{n} documents written',
   appMergeNothingToWrite: 'There is nothing to write',
+  appExportingHwp: 'Exporting HWP document…',
+  appExportedHwp: 'HWP document exported: {path}',
+  appExportHwpFailed: 'HWP export failed: {error}',
+  appExportHwpCanceled: 'HWP export canceled',
+  appExportHwpReadback:
+    'This document could not be written exactly as .hwp. Try saving it as .hwpx.',
 } satisfies Record<keyof typeof zh, string>

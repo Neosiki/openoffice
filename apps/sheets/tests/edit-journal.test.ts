@@ -1,4 +1,4 @@
-import { CellValueType } from '@univerjs/core'
+import { CellValueType, type ICellData } from '@univerjs/core'
 import { describe, expect, it } from 'vitest'
 import { workbookStyleEditSchema } from '@genoffice/xlsx-gateway/shared/edit-schemas'
 
@@ -30,6 +30,7 @@ import {
   recordSheetRename,
   recordChartEdit,
   recordPivotAdd,
+  recordRangeStyle,
   recordStructuralOp,
   recordTableAdd,
   recordVisualAdd,
@@ -42,8 +43,13 @@ import {
   toSaveTableAdds,
   toSaveSheetOps,
   toSavePageSetupStates,
+  toSaveRangeStyles,
   toSaveStructuralOps,
+  undoBulkConstantFills,
+  undoRangeStyles,
+  type StructuralJournalOp,
 } from '../src/renderer/edit-journal'
+import { unpackCells } from '../src/shared/cell-list'
 
 describe('bulk constant-fill journal', () => {
   it('stores a whole-column fill as one save entry', () => {
@@ -88,6 +94,29 @@ describe('bulk constant-fill journal', () => {
     expect(bulkConstantFillValueAt(journal, 'sheet-1', 5, 2)).toEqual({ found: false })
     removeBulkConstantFill(journal, fill)
     expect(toSaveBulkConstantFills(journal)).toEqual([])
+  })
+
+  it('takes back any of many fills and formats, with the cells each had replaced', () => {
+    const journal = createEditJournal()
+    const row = (at: number) => ({
+      ...{ sheetId: 'sheet-1', startRow: at, endRow: at, startColumn: 0, endColumn: 3 },
+    })
+    recordSetRangeValues(journal, 'sheet-1', { 1: { 2: { v: 'typed', s: { bl: 1 } } } })
+    const typed = toSaveEdits(journal)
+    const kept = recordBulkConstantFill(journal, { ...row(9), value: 'kept' })
+    const fills = [1, 2, 3].map((at) => recordBulkConstantFill(journal, { ...row(at), value: at }))
+    const look = recordRangeStyle(journal, { ...row(9), style: { italic: true } })
+    const looks = [1, 1, 2].map((at) =>
+      recordRangeStyle(journal, { ...row(at), style: { bold: at === 2 }, styleReset: true }),
+    )
+    undoRangeStyles(journal, looks)
+    undoBulkConstantFills(journal, fills)
+    expect(toSaveEdits(journal)).toEqual(typed)
+    expect(toSaveBulkConstantFills(journal)).toEqual([{ ...row(9), value: 'kept' }])
+    expect(toSaveRangeStyles(journal)).toEqual([{ ...row(9), style: { italic: true } }])
+    undoRangeStyles(journal, [look])
+    undoBulkConstantFills(journal, [kept])
+    expect(journalSize(journal)).toBe(1)
   })
 
   it('lets a bulk fill override earlier per-cell value entries (clear-then-fill)', () => {
@@ -275,6 +304,31 @@ describe('bulk constant-fill journal', () => {
 })
 
 describe('recordSetRangeValues cell types', () => {
+  it('has a text without a kind as what the grid took it for', () => {
+    const journal = createEditJournal()
+    const grid: Record<number, ICellData> = {
+      0: { v: 1, t: CellValueType.BOOLEAN },
+      1: { v: 12, t: CellValueType.NUMBER },
+      2: { v: '007', t: CellValueType.FORCE_STRING },
+      3: { v: 'TRUE', t: CellValueType.STRING },
+    }
+    const text = (v: string, t?: CellValueType) => ({ 0: { v, ...(t === undefined ? {} : { t }) } })
+    recordSetRangeValues(
+      journal,
+      'sheet-1',
+      {
+        0: text('TRUE'),
+        1: text('12'),
+        2: text('007'),
+        // given as a text, though the grid had something else there before
+        3: text('TRUE', CellValueType.STRING),
+      },
+      undefined,
+      (row) => grid[row],
+    )
+    expect(toSaveEdits(journal).map(({ value }) => value)).toEqual([true, 12, '007', 'TRUE'])
+  })
+
   it('journals a BOOLEAN-typed 0/1 as a boolean so the save keeps t="b"', () => {
     // copy_range of a TRUE cell (file `<c t="b"><v>1</v>`) reaches the
     // mutation as Univer's normalized {v: 1, t: BOOLEAN}; journaling the
@@ -764,6 +818,68 @@ describe('recordStructuralOp', () => {
       { sheetId: 'sheet-1', kind: 'remove-cols', index: 0, count: 2 },
     ])
   })
+
+  it('saves back-to-back row ops of one value as one op', () => {
+    // An undo restoring 3,000 row heights journals one op per line.
+    const journal = createEditJournal()
+    for (let row = 0; row < 3000; row += 1) {
+      recordStructuralOp(journal, 'sheet-1', {
+        kind: 'set-row-size',
+        start: row,
+        end: row,
+        size: row < 2000 ? 15 : 22.5,
+      })
+    }
+    for (let row = 0; row < 3000; row += 1) {
+      recordStructuralOp(journal, 'sheet-1', {
+        kind: 'set-row-size',
+        start: row,
+        end: row,
+        size: null,
+      })
+    }
+    recordStructuralOp(journal, 'sheet-1', {
+      kind: 'set-rows-hidden',
+      start: 4,
+      end: 6,
+      hidden: true,
+    })
+    recordStructuralOp(journal, 'sheet-1', {
+      kind: 'set-rows-hidden',
+      start: 6,
+      end: 9,
+      hidden: true,
+    })
+    recordStructuralOp(journal, 'sheet-2', {
+      kind: 'set-rows-hidden',
+      start: 10,
+      end: 10,
+      hidden: true,
+    })
+    expect(toSaveStructuralOps(journal)).toEqual([
+      { sheetId: 'sheet-1', kind: 'set-row-size', start: 0, end: 1999, size: 15 },
+      { sheetId: 'sheet-1', kind: 'set-row-size', start: 2000, end: 2999, size: 22.5 },
+      { sheetId: 'sheet-1', kind: 'set-row-size', start: 0, end: 2999, size: null },
+      { sheetId: 'sheet-1', kind: 'set-rows-hidden', start: 4, end: 9, hidden: true },
+      { sheetId: 'sheet-2', kind: 'set-rows-hidden', start: 10, end: 10, hidden: true },
+    ])
+  })
+
+  it('keeps row ops apart across a gap, a different value, or a shifting op', () => {
+    const journal = createEditJournal()
+    const ops: StructuralJournalOp[] = [
+      { kind: 'set-row-size', start: 0, end: 0, size: 20 },
+      { kind: 'set-row-size', start: 2, end: 2, size: 20 },
+      { kind: 'set-row-size', start: 3, end: 3, size: 21 },
+      { kind: 'set-rows-outline', start: 0, end: 1, level: 1 },
+      { kind: 'set-rows-outline', start: 2, end: 3, level: 1, collapsed: true },
+      { kind: 'insert-rows', index: 9, count: 1 },
+      { kind: 'set-cols-hidden', start: 0, end: 0, hidden: true },
+      { kind: 'set-cols-hidden', start: 1, end: 1, hidden: true },
+    ]
+    for (const op of ops) recordStructuralOp(journal, 'sheet-1', op)
+    expect(toSaveStructuralOps(journal)).toEqual(ops.map((op) => ({ sheetId: 'sheet-1', ...op })))
+  })
 })
 
 describe('toSaveEdits', () => {
@@ -1181,6 +1297,15 @@ describe('recordStructuralOp visual shifting', () => {
     expect(journal.visualAdds[0]?.chart?.series[0]?.valuesRef).toBe("'Data'!$D$3:$D$4")
     expect(toSaveChartEdits(journal)[0]?.series?.[0]?.valuesRef).toBe("'Data'!$D$2:$D$9")
   })
+
+  it('leaves the end of a series for a whole column on the last row', () => {
+    const journal = createEditJournal()
+    recordChartEdit(journal, 'xl/charts/chart1.xml', {
+      series: [{ index: 0, values: [1], valuesRef: "'Data'!$B$2:$B$1048576" }],
+    })
+    recordStructuralOp(journal, 'sheet-1', { kind: 'insert-rows', index: 1, count: 2 }, 'Data')
+    expect(toSaveChartEdits(journal)[0]?.series?.[0]?.valuesRef).toBe("'Data'!$B$4:$B$1048576")
+  })
 })
 
 describe('toRecalcUserInput', () => {
@@ -1263,6 +1388,36 @@ describe('workbook protection / theme / protected-range journaling', () => {
   })
 })
 
+describe('recordStructuralOp print ranges', () => {
+  it('moves a newly set print area with the table, including its last column, and back on undo', () => {
+    const journal = createEditJournal()
+    recordStructuralOp(journal, 'sheet-1', { kind: 'insert-rows', index: 0, count: 3 })
+    recordPageSetup(journal, 'sheet-1', { printArea: 'A1:F4', colBreaks: [3] })
+    recordStructuralOp(journal, 'sheet-1', { kind: 'insert-cols', index: 0, count: 1 })
+    expect(toSavePageSetupStates(journal)).toEqual([
+      { sheetId: 'sheet-1', printArea: 'B1:G4', colBreaks: [4] },
+    ])
+    recordStructuralOp(journal, 'sheet-1', { kind: 'remove-cols', index: 0, count: 1 })
+    expect(journal.pageSetup.get('sheet-1')).toEqual({ printArea: 'A1:F4', colBreaks: [3] })
+  })
+
+  it('keeps repeated headers aligned and clears ranges when all their rows are removed', () => {
+    const journal = createEditJournal()
+    recordPageSetup(journal, 'sheet-1', { printArea: 'A2:F6', printTitles: '2:3' })
+    recordStructuralOp(journal, 'sheet-1', { kind: 'insert-rows', index: 1, count: 2 })
+    expect(journal.pageSetup.get('sheet-1')).toEqual({ printArea: 'A4:F8', printTitles: '4:5' })
+    recordStructuralOp(journal, 'sheet-1', { kind: 'remove-rows', index: 3, count: 5 })
+    expect(journal.pageSetup.get('sheet-1')).toEqual({ printArea: null, printTitles: null })
+  })
+
+  it('drops over-limit title rows without enumerating an entire sheet', () => {
+    const journal = createEditJournal()
+    recordPageSetup(journal, 'sheet-1', { printTitles: '1:1048576' })
+    recordStructuralOp(journal, 'sheet-1', { kind: 'remove-rows', index: 0, count: 1 })
+    expect(journal.pageSetup.get('sheet-1')?.printTitles).toBeNull()
+  })
+})
+
 describe('recordStructuralOp page-break remapping', () => {
   it('shifts journaled breaks through inserts and drops deleted ones', () => {
     const journal = createEditJournal()
@@ -1295,5 +1450,26 @@ describe('right-to-left page-setup journal', () => {
       { sheetId: 'sheet-1', showGridlines: false, rightToLeft: true },
       { sheetId: 'sheet-2', rightToLeft: false },
     ])
+  })
+})
+
+describe('a sort of pasted content', () => {
+  it('keeps the places of cells that were written another way', () => {
+    const journal = createEditJournal()
+    // The formulas of B1 and B2 are a range of their own: nothing was put in here.
+    const cells = new Array<number | null | undefined>(6)
+    cells[0] = 10
+    cells[2] = 20
+    cells[4] = 30
+    cells[5] = 31
+    recordBulkConstantFill(journal, {
+      ...{ sheetId: 's1', startRow: 0, endRow: 2, startColumn: 0, endColumn: 1, value: null },
+      values: { cells, width: 2, row: 0, column: 0 },
+    })
+    const area = { startRow: 0, endRow: 2, startColumn: 0, endColumn: 1 }
+    recordStructuralOp(journal, 's1', { kind: 'reorder-rows', area, from: [2, 0, 1] })
+    const [fill, ...others] = toSaveBulkConstantFills(journal)
+    expect(others).toEqual([])
+    expect(unpackCells(fill!.values!, 6)).toEqual([30, 31, 10, undefined, 20, undefined])
   })
 })

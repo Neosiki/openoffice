@@ -17,11 +17,14 @@ import {
   openPptx,
   savePptx,
   addElement,
+  addDiagram,
   addTable,
   createBlankPptx,
+  insertObject,
   setElementFont,
   setElementFill,
   setElementParagraphFormat,
+  setObjectDefault,
   type TextElement,
 } from '../src/index'
 
@@ -64,6 +67,58 @@ describe.skipIf(!available && !process.env.CI)('OOXML schema gate', () => {
     zip.file('ppt/slides/slide1.xml', bad)
     const problems = await validatePptx(await zip.generateAsync({ type: 'uint8array' }))
     expect(problems.map((p) => p.message).join('\n')).toMatch(expected)
+  })
+
+  it('a real diagram validates: the frame, and its data, layout, quick style and colours parts', async () => {
+    const opened = await openPptx(await createBlankPptx())
+    addDiagram(opened, 0, {
+      layout: 'basicProcess',
+      items: ['One', { text: 'Two', children: [{ text: 'detail' }] }, 'Three'],
+      offset: { x: 914400, y: 914400, cx: 6096000, cy: 1828800 },
+    })
+    const bytes = await savePptx(opened)
+    expect(await validatePptx(bytes)).toEqual([])
+    // the diagram parts are among what is checked: damage to each is reported against it
+    const damaged = async (part: string, from: string, to: string) => {
+      const zip = await JSZip.loadAsync(bytes)
+      const xml = await zip.file(part)!.async('string')
+      expect(xml).toContain(from)
+      zip.file(part, xml.replace(from, to))
+      return (await validatePptx(await zip.generateAsync({ type: 'uint8array' }))).map(
+        (p) => p.part,
+      )
+    }
+    expect(await damaged('ppt/diagrams/data1.xml', '<dgm:bg/>', '<dgm:nope/>')).toContain(
+      'ppt/diagrams/data1.xml',
+    )
+    expect(
+      await damaged('ppt/diagrams/layout1.xml', '<dgm:alg type="tx"/>', '<dgm:alg type="none"/>'),
+    ).toContain('ppt/diagrams/layout1.xml')
+    expect(
+      await damaged('ppt/diagrams/quickStyle1.xml', '<dgm:sp3d/>', '<dgm:sp3d/><dgm:sp3d/>'),
+    ).toContain('ppt/diagrams/quickStyle1.xml')
+    expect(await damaged('ppt/diagrams/colors1.xml', 'meth="repeat"', 'meth="never"')).toContain(
+      'ppt/diagrams/colors1.xml',
+    )
+  })
+
+  it('objects in the look of the deck validate, and so does the look the deck keeps', async () => {
+    const opened = await openPptx(await createBlankPptx())
+    const slide = opened.deck.slides[0]!
+    const offset = { x: 100, y: 100, cx: 2000000, cy: 1000000 }
+    const kinds = ['rect', 'donut', 'leftBrace', 'line', 'lineArrowDouble', 'textbox']
+    const put = () => kinds.map((kind) => insertObject(opened, slide, { kind, offset })!)
+    for (const el of put()) {
+      if (el.type === 'text' || el.type === 'shape') {
+        el.dirtyStroke = true
+        el.stroke = { fill: { type: 'solid', color: '#112233' }, width: 25400, dash: 'dash' }
+      }
+      setElementFont(slide, el.id, { color: '#00FF00', fontSizePt: 14, bold: true })
+      expect(setObjectDefault(opened, slide, el.id)).toBe(true)
+    }
+    // and once more, from those defaults
+    put()
+    expect(await validatePptx(await savePptx(opened))).toEqual([])
   })
 
   it('a deck built from scratch validates clean', async () => {

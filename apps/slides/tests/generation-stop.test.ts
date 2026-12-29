@@ -6,6 +6,7 @@
  */
 import { describe, expect, it, vi } from 'vitest'
 import type { RenderSlide } from '@genoffice/pptx-render'
+import { JOB_STOP_KINDS } from '../../../packages/pdf-structure/src/jobs/errors'
 import { createSlidesSkill, type DeckAccess } from '../src/renderer/ai/slides-skill'
 import { isGenerationStopKind } from '../src/renderer/ai/generation-stop'
 
@@ -40,7 +41,7 @@ const call = (name: string, input: Record<string, unknown>) => ({ id: 't', name,
 
 describe('generation stop kinds', () => {
   it('covers the document-job stop rule and the free connection limit', () => {
-    for (const kind of ['rate-limit', 'signed-out', 'credits', 'headless-limit', 'free-limit'])
+    for (const kind of [...JOB_STOP_KINDS, 'free-limit'])
       expect(isGenerationStopKind(kind)).toBe(true)
     expect(isGenerationStopKind('network')).toBe(false)
     expect(isGenerationStopKind(undefined)).toBe(false)
@@ -48,32 +49,35 @@ describe('generation stop kinds', () => {
 })
 
 describe('generate_deck with a blocked connection', () => {
-  it('stops after the in-flight page batch instead of requesting every page and retrying', async () => {
-    const generatePageLocal = vi.fn(async () => ({
-      ok: false,
-      error: 'The subscription limit is used up.',
-      stopKind: 'rate-limit',
-    }))
-    const landGeneratedPages = vi.fn()
-    const skill = createSlidesSkill(mkAccess({ generatePageLocal, landGeneratedPages }))
+  it.each(['rate-limit', 'context-limit'])(
+    'stops after the in-flight page batch on %s',
+    async (stopKind) => {
+      const generatePageLocal = vi.fn(async () => ({
+        ok: false,
+        error: 'The connection cannot continue.',
+        stopKind,
+      }))
+      const landGeneratedPages = vi.fn()
+      const skill = createSlidesSkill(mkAccess({ generatePageLocal, landGeneratedPages }))
 
-    const r = await skill.executeTool!(
-      call('generate_deck', {
-        core_hook: 'hook',
-        style: 'style',
-        pages: pages(6),
-      }),
-    )
+      const r = await skill.executeTool!(
+        call('generate_deck', {
+          core_hook: 'hook',
+          style: 'style',
+          pages: pages(6),
+        }),
+      )
 
-    // one batch of two pages was already in flight; the remaining four are never sent
-    expect(generatePageLocal).toHaveBeenCalledTimes(2)
-    expect(landGeneratedPages).not.toHaveBeenCalled()
-    expect(r.isError).toBe(true)
-    expect(r.mutated).toBe(false)
-    expect(r.output).toContain('Generation stopped early')
-    expect(r.output).toContain('The subscription limit is used up.')
-    expect(r.output).toContain('Do not call generate_deck again')
-  })
+      // one batch of two pages was already in flight; the remaining four are never sent
+      expect(generatePageLocal).toHaveBeenCalledTimes(2)
+      expect(landGeneratedPages).not.toHaveBeenCalled()
+      expect(r.isError).toBe(true)
+      expect(r.mutated).toBe(false)
+      expect(r.output).toContain('Generation stopped early')
+      expect(r.output).toContain('The connection cannot continue.')
+      expect(r.output).toContain('Do not call generate_deck again')
+    },
+  )
 
   it('refuses a second generate_deck in the same run without sending another request', async () => {
     const generatePageLocal = vi.fn(async () => ({

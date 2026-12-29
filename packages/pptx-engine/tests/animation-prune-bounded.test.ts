@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { pruneTimingForSpids, type Slide } from '../src/index'
 
-const slideOf = (bodySuffix: string): Slide => ({ bodySuffix, structureDirty: false }) as never
+const slideOf = (bodySuffix: string): Slide =>
+  ({ bodySuffix, elements: [], structureDirty: false }) as never
 
 const INNERMOST_PAR = /<p:par\b[^>]*>(?:(?!<p:par\b|<\/p:par>)[\s\S])*?<\/p:par>/g
 

@@ -1,0 +1,180 @@
+From: pblsketch <239486537+pblsketch@users.noreply.github.com>
+Subject: [PATCH] fix(hwpx): tell the centre lines of a cell apart (0123)
+
+Hangul writes centerLine="VERTICAL" for each of them. The horizontal one is
+Crooked="3" on the slash, the vertical one breakCellSeparateLine="1". They were
+all read as vertical, and written so.
+---
+diff --git a/src/parser/hwpx/header.rs b/src/parser/hwpx/header.rs
+index acde05c1..bb46aa1b 100644
+--- a/src/parser/hwpx/header.rs
++++ b/src/parser/hwpx/header.rs
+@@ -1860,10 +1860,28 @@ fn parse_border_fill(
+         }
+     }
+ 
++    read_center_line_axes(&mut bf);
+     doc_info.border_fills.push(bf);
+     Ok(())
+ }
+ 
++/// [ieum] 한컴 한글 2024 는 중심선의 방향을 `centerLine` 에 적지 않는다. 그 값은 언제나 `VERTICAL` 이고, 가로
++/// 중심선은 `<hh:slash Crooked>`(HWP 속성 비트 8~9), 세로 중심선은 비트 10 인데 비트 10 을
++/// `breakCellSeparateLine` 으로 내보낸다. 한/글이 저장한 가로·세로·십자 셋을 다시 읽어 확인했다.
++fn read_center_line_axes(bf: &mut BorderFill) {
++    if bf.center_line == CenterLine::Vertical && bf.break_cell_separate_line {
++        bf.center_line = if bf.attr & (0x03 << 8) != 0 {
++            CenterLine::Cross
++        } else {
++            CenterLine::Horizontal
++        };
++        bf.attr |= 1 << 10;
++    }
++    if bf.center_line != CenterLine::None {
++        bf.break_cell_separate_line = false;
++    }
++}
++
+ // ─── TabDef ───
+ 
+ fn parse_tab_item(ce: &quick_xml::events::BytesStart) -> TabItem {
+@@ -3803,6 +3821,33 @@ mod tests {
+         assert_eq!(bf.diagonal.color, 0x00F4_C741);
+     }
+ 
++    #[test]
++    fn center_line_axes_come_from_the_bits_hangul_writes() {
++        let read = |crooked: u8, separate: u8| {
++            let bf = parse_single_border_fill(&format!(
++                r##"<hh:borderFill id="9" centerLine="VERTICAL" breakCellSeparateLine="{separate}">
++                 <hh:slash type="NONE" Crooked="{crooked}" isCounter="0"/>
++                 <hh:backSlash type="NONE" Crooked="0" isCounter="0"/>
++                 <hh:diagonal type="SOLID" width="0.1 mm" color="#000000"/>
++               </hh:borderFill>"##
++            ));
++            (
++                bf.center_line,
++                bf.break_cell_separate_line,
++                CenterLine::from_hwp_attr(bf.attr),
++            )
++        };
++        assert_eq!(
++            read(3, 0),
++            (CenterLine::Vertical, false, CenterLine::Vertical)
++        );
++        assert_eq!(
++            read(0, 1),
++            (CenterLine::Horizontal, false, CenterLine::Horizontal)
++        );
++        assert_eq!(read(3, 1), (CenterLine::Cross, false, CenterLine::Cross));
++    }
++
+     #[test]
+     fn test_slash_crooked_preserves_two_bit_value() {
+         let bf = parse_single_border_fill(
+diff --git a/src/serializer/hwpx/header.rs b/src/serializer/hwpx/header.rs
+index 89d3efe7..82be94ec 100644
+--- a/src/serializer/hwpx/header.rs
++++ b/src/serializer/hwpx/header.rs
+@@ -442,6 +442,16 @@ where
+     let three_d = bool01(attr & 1 != 0);
+     let shadow = bool01(attr & (1 << 1) != 0);
+ 
++    // [ieum] 한컴 한글 2024 가 쓰고 읽는 꼴: `centerLine` 은 중심선이 있다는 표시(VERTICAL)일 뿐이고, 가로는
++    // slash 의 Crooked, 세로는 비트 10 인데 그 비트는 `breakCellSeparateLine` 이 나른다. 방향 이름을
++    // 그대로 쓰면 한/글은 가로 이름(HORIZONTAL)의 중심선을 버리고 십자(CROSS)를 한 줄로 그린다.
++    let has_center_line = effective_center_line(bf) != CenterLine::None;
++    let separate = if has_center_line {
++        attr & (1 << 10) != 0
++    } else {
++        bf.break_cell_separate_line
++    };
++
+     // 속성 순서 (BorderFillType.cpp:64-68): id, threeD, shadow, centerLine, breakCellSeparateLine
+     start_tag_attrs(
+         w,
+@@ -450,8 +460,11 @@ where
+             ("id", &xml_value(storage, id + 1)?), // HWPX 관찰: id는 1-based
+             ("threeD", three_d),
+             ("shadow", shadow),
+-            ("centerLine", center_line_type(bf)),
+-            ("breakCellSeparateLine", bool01(bf.break_cell_separate_line)),
++            (
++                "centerLine",
++                if has_center_line { "VERTICAL" } else { "NONE" },
++            ),
++            ("breakCellSeparateLine", bool01(separate)),
+         ],
+         storage,
+     )?;
+@@ -470,7 +483,11 @@ where
+         w,
+         "hh:backSlash",
+         diagonal_shape_type(((attr >> 5) & 0x07) as u8),
+-        (attr >> 10) & 0x01,
++        if has_center_line {
++            0
++        } else {
++            (attr >> 10) & 0x01
++        },
+         attr & (1 << 12) != 0,
+         storage,
+     )?;
+@@ -569,10 +586,6 @@ fn diagonal_shape_type(code: u8) -> &'static str {
+     }
+ }
+ 
+-fn center_line_type(bf: &BorderFill) -> &'static str {
+-    effective_center_line(bf).as_hwpx()
+-}
+-
+ fn effective_center_line(bf: &BorderFill) -> CenterLine {
+     if bf.center_line != CenterLine::None {
+         bf.center_line
+@@ -2227,6 +2240,46 @@ mod tests {
+         );
+     }
+ 
++    #[test]
++    fn center_lines_are_written_the_way_hangul_reads_them() {
++        for (center_line, separate, crooked) in [
++            (CenterLine::Vertical, 0, 3),
++            (CenterLine::Horizontal, 1, 0),
++            (CenterLine::Cross, 1, 3),
++        ] {
++            let bf = BorderFill {
++                center_line,
++                ..BorderFill::default()
++            };
++            let mut writer = Writer::new(Vec::new());
++            write_border_fill(
++                &mut writer,
++                0,
++                &bf,
++                &SerializeContext::collect_from_document(&Default::default()),
++                &crate::storage::Unbounded,
++            )
++            .expect("write borderFill");
++            let xml = String::from_utf8(writer.into_inner()).unwrap();
++            assert!(
++                xml.contains(&format!(
++                    r#"centerLine="VERTICAL" breakCellSeparateLine="{separate}""#
++                )),
++                "{center_line:?}: {xml}"
++            );
++            assert!(
++                xml.contains(&format!(
++                    r#"<hh:slash type="NONE" Crooked="{crooked}" isCounter="0"/>"#
++                )),
++                "{center_line:?}: {xml}"
++            );
++            assert!(
++                xml.contains(r#"<hh:backSlash type="NONE" Crooked="0" isCounter="0"/>"#),
++                "{center_line:?}: {xml}"
++            );
++        }
++    }
++
+     #[test]
+     fn write_border_fill_preserves_slash_crooked_two_bit_value() {
+         let mut bf = BorderFill::default();

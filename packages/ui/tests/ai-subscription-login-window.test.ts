@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import { LANGS, productName } from '@genoffice/i18n'
-import { aiSubscriptionLoginWindowText } from '../src/ai-subscription-login-window'
+import {
+  aiChatGptSignInPages,
+  aiSubscriptionLoginWindowText,
+} from '../src/ai-subscription-login-window'
 import { aiSubscriptionText } from '../src/strings-ai-subscription'
 
 describe('aiSubscriptionLoginWindowText', () => {
@@ -52,6 +55,31 @@ describe('aiSubscriptionLoginWindowText', () => {
     }
     for (const lang of ['ko', 'ja', 'zh', 'ru', 'vi'] as const) {
       expect(aiSubscriptionLoginWindowText(lang, 'claude-code').guide, lang).not.toBe(english.guide)
+    }
+  })
+})
+
+describe('aiChatGptSignInPages', () => {
+  // the browser comes back before the code is exchanged, the ID token checked and the
+  // plan scope read: the page must not say "connected" before the app knows it is
+  it('never claims the connection was made; the app decides that afterwards', () => {
+    for (const lang of LANGS) {
+      const { done, failed } = aiChatGptSignInPages(lang)
+      expect(done.title, lang).toBe(aiSubscriptionText(lang, 'browserPageDoneTitle'))
+      expect(done.title, lang).not.toBe(aiSubscriptionText(lang, 'cardReady'))
+      expect(done.body, lang).toBe(aiSubscriptionText(lang, 'browserPageDoneBody'))
+      expect(failed.title, lang).toBe(aiSubscriptionText(lang, 'browserPageFailedTitle'))
+      expect(failed.body, lang).toBe(aiSubscriptionText(lang, 'browserPageFailedBody'))
+    }
+  })
+
+  it('names neither this product nor the company on the pages it shows', () => {
+    for (const lang of LANGS) {
+      const { done, failed } = aiChatGptSignInPages(lang)
+      for (const page of [done, failed]) {
+        expect(page.title, lang).not.toContain(productName(lang))
+        expect(page.body, lang).not.toContain(productName(lang))
+      }
     }
   })
 })

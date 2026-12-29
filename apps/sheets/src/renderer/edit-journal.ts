@@ -1,10 +1,11 @@
-import { BorderStyleTypes, CellValueType } from '@univerjs/core'
+import { BorderStyleTypes, CellValueType, type ICellData, type Nullable } from '@univerjs/core'
 
 import type {
   WorkbookCellEdit,
   WorkbookBulkConstantFill,
   WorkbookChartEdit,
   WorkbookHyperlinkEdit,
+  WorkbookRangeStyle,
   WorkbookRichRun,
   WorkbookSheetOp,
   WorkbookStructuralOp,
@@ -16,12 +17,24 @@ import type {
   WorkbookVisualEdit,
   WorkbookVisualObject,
 } from '../shared/desktop-api'
-import { columnLabel, parseRange } from '@genoffice/xlsx-gateway/domain/cell-address'
+import { packCells } from '../shared/cell-list'
+import {
+  columnLabel,
+  parseRange,
+  type RangeBounds,
+} from '@genoffice/xlsx-gateway/domain/cell-address'
+import { offsetFormulaRefs } from '@genoffice/xlsx-gateway/domain/formula-shift'
 import { fillDisplayColor, resolveStyleColor } from '@genoffice/xlsx-gateway/domain/style-color'
 import { splitSheetRef } from '@genoffice/xlsx-gateway/domain/chart-visual'
-import { CHART_CATEGORY_WIRE_MAX, CHART_TEXT_WIRE_MAX } from '../shared/desktop-api'
+import {
+  CHART_CATEGORY_WIRE_MAX,
+  CHART_COPY_MAX_VALUES,
+  CHART_TEXT_WIRE_MAX,
+} from '../shared/desktop-api'
+import { MAX_GRID_COLUMNS, MAX_GRID_ROWS } from '@genoffice/xlsx-gateway/shared/grid-bounds'
 import { ADDABLE_SHAPE_TYPES } from '@genoffice/xlsx-gateway/shared/shape-types'
 import { INDENT_STEP_PX } from './selection-format'
+import { mapAreasToScreen, mapTitleRowsToScreen } from './print-settings'
 import type { SharedFormulaResolver } from './shared-formula-journal'
 import type { SheetProtectionInfo } from './sheet-protection'
 
@@ -43,11 +56,36 @@ export interface JournalEntry {
   readonly styleReset?: boolean
 }
 
-interface JournalBulkConstantFill extends WorkbookBulkConstantFill {
+type CellValue = WorkbookBulkConstantFill['value']
+
+/// Content for a whole rectangle, whatever the size of it: `value` in every
+/// cell, or what `values` has for each, or a formula filled from the first one.
+export interface RangeContent extends CellRange {
+  readonly sheetId: string
+  readonly value: CellValue
+  readonly values?: ValueGrid
+  readonly formula?: string
+}
+
+/// Values of cells row by row, undefined for one that keeps what it has. The
+/// range begins at `row` and `column` of them: a part of it can go elsewhere.
+export interface ValueGrid {
+  readonly cells: readonly (CellValue | undefined)[]
+  readonly width: number
+  readonly row: number
+  readonly column: number
+}
+
+interface JournalBulkConstantFill extends RangeContent {
   readonly journalId: number
 }
 
-let bulkConstantFillSequence = 0
+/// A format for a whole rectangle (recordRangeStyle).
+export interface JournalRangeStyle extends WorkbookRangeStyle {
+  readonly journalId: number
+}
+
+let rangeSequence = 0
 
 /// alignment/@textRotation → Univer tr: 1-90 counter-clockwise, 91-180
 /// encodes clockwise as 90+deg, 255 is vertically stacked; 0 clears.
@@ -117,6 +155,13 @@ export type StructuralJournalOp =
       readonly summaryBelow: boolean
       readonly summaryRight: boolean
     }
+  /// A sort: `from` names, for each row of the area, the row its cells came
+  /// from. Only the cells of the area move, so no line does.
+  | {
+      readonly kind: 'reorder-rows'
+      readonly area: CellRange
+      readonly from: readonly number[]
+    }
 
 /// Normalized sheet-level operations. Removing a sheet only marks it (its
 /// cell entries stay, so an undo that re-inserts the sheet loses nothing);
@@ -154,11 +199,35 @@ export interface NotePictureAdd {
   } | null
 }
 
+/// Entries as they were, by sheet and "row:column"; null where there was none.
+export type EntriesBefore = Map<string, Map<string, JournalEntry | null>>
+
+/// What the command under way has replaced, for its undo (undo-journal.ts).
+export interface ReplacedEntries {
+  before: EntriesBefore
+  /// The same up to each time rows or columns moved, by the places of then.
+  earlier: EntriesBefore[]
+  /// An undo puts cells back. That is no edit, and what it writes is not
+  /// recorded.
+  undoing: boolean
+}
+
+export const nothingReplaced = (): ReplacedEntries => ({
+  before: new Map(),
+  earlier: [],
+  undoing: false,
+})
+
 export interface EditJournal {
   readonly cells: Map<string, Map<string, JournalEntry>>
+  /// Kept where edits can be undone.
+  replaced?: ReplacedEntries
   /// Constant range fills stay declarative so whole-column AI operations do
   /// not allocate one JournalEntry (and one save object) per cell.
   readonly bulkConstantFills: Map<string, JournalBulkConstantFill[]>
+  /// Formats of whole ranges, by sheet, in the order they were given. The
+  /// entries of single cells apply on top.
+  readonly rangeStyles: Map<string, JournalRangeStyle[]>
   /// Ordered per sheet; cell entries are kept in post-operation coordinates.
   readonly structuralOps: Map<string, StructuralJournalOp[]>
   /// Keyed by chart part path; successive edits to one chart merge.
@@ -296,6 +365,7 @@ export function createEditJournal(): EditJournal {
   return {
     cells: new Map(),
     bulkConstantFills: new Map(),
+    rangeStyles: new Map(),
     structuralOps: new Map(),
     chartEdits: new Map(),
     visualAdds: [],
@@ -495,11 +565,18 @@ export function recordSheetDuplicate(
       sourceFills.map((fill) => {
         let journalId = copiedIds.get(fill.journalId)
         if (journalId === undefined) {
-          journalId = ++bulkConstantFillSequence
+          journalId = ++rangeSequence
           copiedIds.set(fill.journalId, journalId)
         }
         return { ...fill, sheetId, journalId }
       }),
+    )
+  }
+  const sourceStyles = journal.rangeStyles.get(sourceSheetId)
+  if (sourceStyles) {
+    journal.rangeStyles.set(
+      sheetId,
+      sourceStyles.map((range) => ({ ...range, sheetId })),
     )
   }
   const sourceLinks = journal.hyperlinks.get(sourceSheetId)
@@ -1071,6 +1148,37 @@ function clampCategories(categories: readonly string[]): string[] {
   return categories.map((label) => clampWireText(label, CHART_CATEGORY_WIRE_MAX))
 }
 
+interface SeriesCells {
+  readonly values?: readonly number[] | undefined
+  readonly valuesRef?: string | undefined
+  readonly categories?: readonly string[] | undefined
+  readonly categoriesRef?: string | undefined
+}
+
+/// What a chart's part repeats of the cells it shows: all of it, or for a long
+/// chart (CHART_COPY_MAX_VALUES) only what no reference leads to.
+function cellCopies(series: readonly SeriesCells[]): (one: SeriesCells) => {
+  values?: number[]
+  categories?: string[]
+} {
+  const count = series.reduce(
+    (sum, { values, categories }) => sum + (values?.length ?? 0) + (categories?.length ?? 0),
+    0,
+  )
+  const isLong = count > CHART_COPY_MAX_VALUES
+  return ({ values, valuesRef, categories, categoriesRef }) => ({
+    ...(values === undefined ? {} : { values: isLong && valuesRef ? [] : [...values] }),
+    ...(categories === undefined
+      ? {}
+      : {
+          categories:
+            isLong && (categoriesRef || categories.every((name, at) => name === String(at + 1)))
+              ? []
+              : clampCategories(categories),
+        }),
+  })
+}
+
 /// Converts session visuals to the save-request wire shape. Skips visuals on
 /// removed sheets and anything that is not a supported chart or shape.
 export function toSaveVisualAdds(journal: EditJournal): WorkbookVisualAdd[] {
@@ -1148,6 +1256,7 @@ export function toSaveVisualAdds(journal: EditJournal): WorkbookVisualAdd[] {
         : {}),
     }
     const chartProperties = visualAddProperties(visual)
+    const copyOf = cellCopies(visual.chart.series)
     additions.push({
       sheetId: visual.sheetId,
       anchor: visual.anchor,
@@ -1158,8 +1267,9 @@ export function toSaveVisualAdds(journal: EditJournal): WorkbookVisualAdd[] {
         title: clampWireText(visual.chart.title, CHART_TEXT_WIRE_MAX),
         series: visual.chart.series.map((series) => ({
           name: clampWireText(series.name, CHART_TEXT_WIRE_MAX),
-          categories: clampCategories(series.categories),
-          values: series.values,
+          categories: [],
+          values: [],
+          ...copyOf(series),
           ...(series.valuesRef === undefined ? {} : { valuesRef: series.valuesRef }),
           ...(series.categoriesRef === undefined ? {} : { categoriesRef: series.categoriesRef }),
           ...(series.color === undefined ? {} : { color: series.color }),
@@ -1261,9 +1371,7 @@ export function toSaveChartEdits(journal: EditJournal): WorkbookChartEdit[] {
             ...(entry.name === undefined
               ? {}
               : { name: clampWireText(entry.name, CHART_TEXT_WIRE_MAX) }),
-            ...(entry.categories === undefined
-              ? {}
-              : { categories: clampCategories(entry.categories) }),
+            ...cellCopies(edit.series ?? [])(entry),
           })),
         }),
     ...(edit.seriesSet === undefined
@@ -1272,9 +1380,7 @@ export function toSaveChartEdits(journal: EditJournal): WorkbookChartEdit[] {
           seriesSet: edit.seriesSet.map((entry) => ({
             ...entry,
             name: clampWireText(entry.name, CHART_TEXT_WIRE_MAX),
-            ...(entry.categories === undefined
-              ? {}
-              : { categories: clampCategories(entry.categories) }),
+            ...cellCopies(edit.seriesSet ?? [])(entry),
           })),
         }),
   }))
@@ -1421,9 +1527,10 @@ function shiftSeriesRef(ref: string, sheetName: string, shift: RowColumnShift): 
     start = start >= index + count ? start - count : start >= index ? index : start
     end = end >= index + count ? end - count : end >= index ? index - 1 : end
   } else if (end >= index) {
-    // An insert above shifts the range, an insert inside extends it.
+    // An insert above shifts the range, an insert inside extends it, but not
+    // past the end of the sheet.
     if (start >= index) start += count
-    end += count
+    end = Math.min(end + count, (shift.axis === 'row' ? MAX_GRID_ROWS : MAX_GRID_COLUMNS) - 1)
   }
   const moved =
     shift.axis === 'row'
@@ -1496,13 +1603,99 @@ export function removeStructuralOp(
   if (ops.length === 0) journal.structuralOps.delete(sheetId)
 }
 
+/// What a removal of rows or columns took out of the journal with them.
+interface RemovedWithLines {
+  readonly cells: readonly JournalEntry[]
+  readonly hyperlinks: ReadonlyArray<readonly [key: string, target: string | null]>
+  /// The ranges that reached into the lines, whole.
+  readonly fills: readonly JournalBulkConstantFill[]
+  readonly styles: readonly JournalRangeStyle[]
+  /// The page settings before the removal, and what it made of them: only if
+  /// that still stands can the former be put back.
+  readonly pageSetup: { before: PageSetup; after: PageSetup }
+}
+type PageSetup = PageSetupJournalState | undefined
+const removedWithLines = new WeakMap<StructuralJournalOp, RemovedWithLines>()
+
+/// Takes the removal whose undo `op` is out of the sheet's operations. Only
+/// size and visibility changes can have come after it; they go back to the
+/// coordinates the lines give them again.
+function takeUndoneRemoval(
+  ops: StructuralJournalOp[],
+  op: Extract<StructuralJournalOp, { index: number }>,
+): StructuralJournalOp | undefined {
+  const kind =
+    op.kind === 'insert-rows' ? 'remove-rows' : op.kind === 'insert-cols' ? 'remove-cols' : null
+  let at = ops.length - 1
+  while (at >= 0 && !('index' in ops[at]!) && !('range' in ops[at]!) && !('from' in ops[at]!)) {
+    at -= 1
+  }
+  const removal = ops[at]
+  if (!kind || !removal || !('index' in removal) || removal.kind !== kind) return undefined
+  if (removal.index !== op.index || removal.count !== op.count) return undefined
+  const rows = kind === 'remove-rows'
+  const later = ops.splice(at).slice(1)
+  for (const change of later) {
+    if (!('start' in change)) {
+      ops.push(change)
+      continue
+    }
+    const sameAxis = change.kind.includes('row') === rows
+    const back = (line: number): number => (sameAxis && line >= op.index ? line + op.count : line)
+    ops.push({ ...change, start: back(change.start), end: back(change.end) })
+  }
+  return removal
+}
+
+/** The first and last line of each range, with those that follow one another joined. */
+export function joinedLines(
+  ranges: readonly RangeBounds[],
+  axis: 'row' | 'column',
+): [first: number, last: number][] {
+  const joined: [number, number][] = []
+  for (const { startRow, endRow, startColumn, endColumn } of ranges) {
+    const [first, last] = axis === 'row' ? [startRow, endRow] : [startColumn, endColumn]
+    if (!Number.isInteger(first) || !Number.isInteger(last) || last < first) continue
+    const before = joined.at(-1)
+    if (before && first === before[1] + 1) before[1] = last
+    else joined.push([first, last])
+  }
+  return joined
+}
+
+/** The stretches of lines with the same value; lines whose value is undefined are left out. */
+export function* stretches<Value>(
+  start: number,
+  end: number,
+  valueAt: (line: number) => Value | undefined,
+): Generator<readonly [first: number, last: number, value: Value]> {
+  let first = start
+  let value = valueAt(start)
+  for (let line = start + 1; line <= end + 1; line += 1) {
+    const next = line <= end ? valueAt(line) : undefined
+    if (line <= end && next === value) continue
+    if (value !== undefined) yield [first, line - 1, value]
+    first = line
+    value = next
+  }
+}
+
+/// `undoing`: the lines come back with their content (undo of a removal), so
+/// the removal is taken out of the journal instead of an insert added to it.
+/// Returns the removal then.
 export function recordStructuralOp(
   journal: EditJournal,
   sheetId: string,
   op: StructuralJournalOp,
   sheetName?: string,
-): void {
+  undoing = false,
+): StructuralJournalOp | undefined {
+  if ('from' in op) {
+    recordSort(journal, sheetId, op)
+    return undefined
+  }
   const ops = journal.structuralOps.get(sheetId) ?? []
+  const undone = undoing && 'index' in op ? takeUndoneRemoval(ops, op) : undefined
   // Undo of a just-recorded insert arrives as its exact inverse remove: cancel the
   // pair instead of stacking two shifting ops. Otherwise a refused insert (e.g. the
   // structural-shift guard) could never be cleared from the journal and every later
@@ -1523,7 +1716,9 @@ export function recordStructuralOp(
         op.count === last.count &&
         op.index === (last.before > last.index ? last.before - last.count : last.before) &&
         op.before === (last.before > last.index ? last.index : last.index + last.count))
-  if (cancels) {
+  if (undone) {
+    if (ops.length === 0) journal.structuralOps.delete(sheetId)
+  } else if (cancels) {
     ops.pop()
     if (ops.length === 0) journal.structuralOps.delete(sheetId)
     else journal.structuralOps.set(sheetId, ops)
@@ -1534,7 +1729,7 @@ export function recordStructuralOp(
 
   // Merges don't move cells; covered-cell clears arrive as value mutations.
   // (`in` narrowing: TS doesn't compose `||` checks on multi-literal kinds.)
-  if (!('index' in op)) return
+  if (!('index' in op)) return undefined
   const rowColumnOp = op
   const axis = op.kind === 'insert-cols' || op.kind === 'remove-cols' ? 'column' : 'row'
   const removing = op.kind === 'remove-rows' || op.kind === 'remove-cols'
@@ -1548,57 +1743,34 @@ export function recordStructuralOp(
     }
     return position >= index ? position + count : position
   }
+  const { replaced } = journal
+  if (replaced) {
+    replaced.earlier.push(replaced.before)
+    replaced.before = new Map()
+  }
+  const back = undone && removedWithLines.get(undone)
+  const goneCells: JournalEntry[] = []
+  const goneLinks: [string, string | null][] = []
+  const lastLine = op.index + op.count - 1
+  const tornFills = rangesOver(journal.bulkConstantFills.get(sheetId), axis, op.index, lastLine)
+  const tornStyles = rangesOver(journal.rangeStyles.get(sheetId), axis, op.index, lastLine)
+  const pageSetupBefore = journal.pageSetup.get(sheetId)
   const sheetEntries = journal.cells.get(sheetId)
   if (sheetEntries && sheetEntries.size > 0) {
     const shifted = new Map<string, JournalEntry>()
     for (const entry of sheetEntries.values()) {
       const moved = movePosition(axis === 'row' ? entry.row : entry.column)
-      if (moved === null) continue
+      if (moved === null) {
+        goneCells.push(entry)
+        continue
+      }
       const next = axis === 'row' ? { ...entry, row: moved } : { ...entry, column: moved }
       shifted.set(`${next.row}:${next.column}`, next)
     }
     journal.cells.set(sheetId, shifted)
   }
-  const fills = journal.bulkConstantFills.get(sheetId)
-  if (fills && fills.length > 0) {
-    const shiftedFills: JournalBulkConstantFill[] = []
-    for (const fill of fills) {
-      const start = axis === 'row' ? fill.startRow : fill.startColumn
-      const end = axis === 'row' ? fill.endRow : fill.endColumn
-      let segmentStart: number | null = null
-      let segmentEnd: number | null = null
-      const flush = () => {
-        if (segmentStart === null || segmentEnd === null) return
-        shiftedFills.push(
-          axis === 'row'
-            ? { ...fill, startRow: segmentStart, endRow: segmentEnd }
-            : { ...fill, startColumn: segmentStart, endColumn: segmentEnd },
-        )
-        segmentStart = null
-        segmentEnd = null
-      }
-      for (let position = start; position <= end; position += 1) {
-        const moved = movePosition(position)
-        if (moved === null) {
-          flush()
-          continue
-        }
-        if (segmentStart === null || segmentEnd === null) {
-          segmentStart = moved
-          segmentEnd = moved
-        } else if (moved === segmentEnd + 1) {
-          segmentEnd = moved
-        } else {
-          flush()
-          segmentStart = moved
-          segmentEnd = moved
-        }
-      }
-      flush()
-    }
-    if (shiftedFills.length > 0) journal.bulkConstantFills.set(sheetId, shiftedFills)
-    else journal.bulkConstantFills.delete(sheetId)
-  }
+  moveRanges(journal.bulkConstantFills, sheetId, (fill) => movedRanges(fill, axis, movePosition))
+  moveRanges(journal.rangeStyles, sheetId, (range) => movedRanges(range, axis, movePosition))
   const links = journal.hyperlinks.get(sheetId)
   if (links && links.size > 0) {
     const shiftedLinks = new Map<string, string | null>()
@@ -1606,15 +1778,29 @@ export function recordStructuralOp(
       const [row, column] = key.split(':').map(Number)
       if (row === undefined || column === undefined) continue
       const moved = movePosition(axis === 'row' ? row : column)
-      if (moved === null) continue
+      if (moved === null) {
+        goneLinks.push([key, target])
+        continue
+      }
       const next = axis === 'row' ? `${moved}:${column}` : `${row}:${moved}`
       shiftedLinks.set(next, target)
     }
     journal.hyperlinks.set(sheetId, shiftedLinks)
   }
-  // Journaled manual page breaks are a screen-space replacement set; a break
-  // sitting on a deleted line disappears with it.
+  // Session print ranges already include earlier edits. Only the new operation
+  // moves them. File-defined ranges are mapped separately at print/save time.
   const pageSetup = journal.pageSetup.get(sheetId)
+  if (pageSetup?.printArea) {
+    recordPageSetup(journal, sheetId, {
+      printArea: mapAreasToScreen([pageSetup.printArea], [op])[0] ?? null,
+    })
+  }
+  if (axis === 'row' && pageSetup?.printTitles && /^\d+:\d+$/.test(pageSetup.printTitles)) {
+    recordPageSetup(journal, sheetId, {
+      printTitles: mapTitleRowsToScreen(pageSetup.printTitles, [op]),
+    })
+  }
+  // A manual page break sitting on a deleted line disappears with it.
   const breaksKey = axis === 'row' ? 'rowBreaks' : 'colBreaks'
   const breaks = pageSetup?.[breaksKey]
   if (pageSetup && breaks !== undefined) {
@@ -1625,7 +1811,7 @@ export function recordStructuralOp(
           .filter((position): position is number => position !== null && position > 0),
       ),
     ].sort((a, b) => a - b)
-    journal.pageSetup.set(sheetId, { ...pageSetup, [breaksKey]: moved })
+    recordPageSetup(journal, sheetId, { [breaksKey]: moved })
   }
   // Session visuals and pending chart edits follow the same shift: the save
   // appends/applies them after the file's own structural pass, so they must
@@ -1654,6 +1840,259 @@ export function recordStructuralOp(
       })
     }
   }
+  if (removing) {
+    removedWithLines.set(op, {
+      cells: goneCells,
+      hyperlinks: goneLinks,
+      fills: tornFills,
+      styles: tornStyles,
+      pageSetup: { before: pageSetupBefore, after: journal.pageSetup.get(sheetId) },
+    })
+  }
+  if (back) {
+    restoreJournalCells(journal, sheetId, back.cells)
+    if (back.hyperlinks.length > 0) {
+      journal.hyperlinks.set(
+        sheetId,
+        new Map([...(journal.hyperlinks.get(sheetId) ?? []), ...back.hyperlinks]),
+      )
+    }
+    putRangesBack(journal.bulkConstantFills, sheetId, back.fills)
+    putRangesBack(journal.rangeStyles, sheetId, back.styles)
+    const { before, after } = back.pageSetup
+    if (before && JSON.stringify(pageSetupBefore) === JSON.stringify(after)) {
+      journal.pageSetup.set(sheetId, before)
+    }
+  }
+  return undone
+}
+
+/// The ranges with one of the lines, all of each: a range can be in several parts.
+function rangesOver<T extends CellRange & { readonly journalId: number }>(
+  ranges: readonly T[] = [],
+  axis: 'row' | 'column',
+  first: number,
+  last: number,
+): readonly T[] {
+  const over = ranges.filter((range) =>
+    axis === 'row'
+      ? range.startRow <= last && range.endRow >= first
+      : range.startColumn <= last && range.endColumn >= first,
+  )
+  const ids = new Set(over.map(({ journalId }) => journalId))
+  return ranges.filter(({ journalId }) => ids.has(journalId))
+}
+
+/// Ranges as they were, in place of what is left of them, in the order they were recorded.
+function putRangesBack<T extends { readonly journalId: number }>(
+  ranges: Map<string, T[]>,
+  sheetId: string,
+  were: readonly T[],
+): void {
+  if (were.length === 0) return
+  const ids = new Set(were.map(({ journalId }) => journalId))
+  const others = (ranges.get(sheetId) ?? []).filter(({ journalId }) => !ids.has(journalId))
+  const all = [...others, ...were].sort((a, b) => a.journalId - b.journalId)
+  ranges.set(sheetId, all)
+}
+
+/// Puts what `move` makes of each range of the sheet in its place.
+function moveRanges<T>(
+  ranges: Map<string, T[]>,
+  sheetId: string,
+  move: (range: T) => readonly T[],
+): void {
+  const now = ranges.get(sheetId)
+  if (!now || now.length === 0) return
+  const moved = now.flatMap(move)
+  if (moved.length > 0) ranges.set(sheetId, moved)
+  else ranges.delete(sheetId)
+}
+
+/// The lines of a range at the places `move` gives them, as few ranges as they make.
+function movedRanges<T extends CellRange>(
+  range: T,
+  axis: 'row' | 'column',
+  move: (position: number) => number | null,
+): T[] {
+  const pieces: T[] = []
+  const start = axis === 'row' ? range.startRow : range.startColumn
+  const end = axis === 'row' ? range.endRow : range.endColumn
+  let first = -1
+  let last = -1
+  let skipped = 0
+  const flush = (): void => {
+    if (first < 0) return
+    pieces.push(
+      axis === 'row'
+        ? { ...partFrom(range, skipped, 0), startRow: first, endRow: last }
+        : { ...partFrom(range, 0, skipped), startColumn: first, endColumn: last },
+    )
+    first = -1
+  }
+  for (let position = start; position <= end; position += 1) {
+    const moved = move(position)
+    if (moved !== null && first >= 0 && moved === last + 1) {
+      last = moved
+      continue
+    }
+    flush()
+    if (moved === null) continue
+    first = moved
+    last = moved
+    skipped = position - start
+  }
+  flush()
+  return pieces
+}
+
+/// What a range has for its cells from the given row and column of it on.
+function partFrom<T extends CellRange & Partial<RangeContent>>(
+  range: T,
+  down: number,
+  right: number,
+): T {
+  const { values, formula } = range
+  if ((down === 0 && right === 0) || (!values && formula === undefined)) return range
+  return {
+    ...range,
+    ...(values
+      ? { values: { ...values, row: values.row + down, column: values.column + right } }
+      : {}),
+    ...(formula === undefined ? {} : { formula: offsetFormulaRefs(formula, down, right) }),
+  }
+}
+
+/// The value a range has for a cell of the sheet; undefined: none.
+export function valueIn(
+  range: Omit<RangeContent, 'sheetId'>,
+  row: number,
+  column: number,
+): CellValue | undefined {
+  const { value, values, startRow, startColumn } = range
+  if (!values) return value
+  const [down, right] = [values.row + row - startRow, values.column + column - startColumn]
+  return values.cells[down * values.width + right]
+}
+
+type SortJournalOp = Extract<StructuralJournalOp, { from: readonly number[] }>
+
+/// Whether cells of the sheet were sorted this session: the file has them in
+/// other rows then, which no shift of lines tells.
+export function isSorted(journal: EditJournal, sheetId: string): boolean {
+  return journal.structuralOps.get(sheetId)?.some((op) => 'from' in op) ?? false
+}
+
+/// A sort on top of another one of the same cells is one sort, and none if it
+/// puts them back.
+function recordSort(journal: EditJournal, sheetId: string, op: SortJournalOp): void {
+  const { area, from } = op
+  const ops = journal.structuralOps.get(sheetId) ?? []
+  const last = ops.at(-1)
+  const again =
+    last !== undefined &&
+    'from' in last &&
+    last.area.startRow === area.startRow &&
+    last.area.endRow === area.endRow &&
+    last.area.startColumn === area.startColumn &&
+    last.area.endColumn === area.endColumn
+  const rows = again ? from.map((row) => last.from[row - area.startRow]!) : from
+  if (again) ops.pop()
+  if (rows.some((row, at) => row !== area.startRow + at)) ops.push({ ...op, from: rows })
+  if (ops.length > 0) journal.structuralOps.set(sheetId, ops)
+  else journal.structuralOps.delete(sheetId)
+
+  const now = new Int32Array(from.length)
+  from.forEach((row, at) => (now[row - area.startRow] = area.startRow + at))
+  const rowOf = (row: number, column: number): number =>
+    row >= area.startRow &&
+    row <= area.endRow &&
+    column >= area.startColumn &&
+    column <= area.endColumn
+      ? now[row - area.startRow]!
+      : row
+  const cells = journal.cells.get(sheetId)
+  if (cells && cells.size > 0) {
+    const moved = new Map<string, JournalEntry>()
+    for (const [key, entry] of cells) {
+      const row = rowOf(entry.row, entry.column)
+      if (row === entry.row) moved.set(key, entry)
+      else moved.set(`${row}:${entry.column}`, { ...entry, row })
+    }
+    journal.cells.set(sheetId, moved)
+  }
+  const links = journal.hyperlinks.get(sheetId)
+  if (links && links.size > 0) {
+    journal.hyperlinks.set(
+      sheetId,
+      new Map(
+        [...links].map(([key, target]) => {
+          const [row = 0, column = 0] = key.split(':').map(Number)
+          return [`${rowOf(row, column)}:${column}`, target]
+        }),
+      ),
+    )
+  }
+  const move = <T extends CellRange>(range: T): T[] => sortedRanges(range, area, now)
+  moveRanges(journal.bulkConstantFills, sheetId, move)
+  moveRanges(journal.rangeStyles, sheetId, move)
+}
+
+/// A range after a sort: the rows of it that were in the area go apart, unless
+/// all of the area's rows are in it.
+function sortedRanges<T extends CellRange & Partial<RangeContent>>(
+  range: T,
+  area: CellRange,
+  now: Int32Array,
+): T[] {
+  const { values } = range
+  const startRow = Math.max(range.startRow, area.startRow)
+  const endRow = Math.min(range.endRow, area.endRow)
+  const startColumn = Math.max(range.startColumn, area.startColumn)
+  const endColumn = Math.min(range.endColumn, area.endColumn)
+  const apart = startRow <= endRow && startColumn <= endColumn
+  const whole = startRow === area.startRow && endRow === area.endRow
+  if (!apart || (whole && !values)) return [range]
+  const [down, right] = [startRow - range.startRow, startColumn - range.startColumn]
+  const kept: T[] = [
+    { ...range, endRow: startRow - 1 },
+    { ...partFrom(range, endRow + 1 - range.startRow, 0), startRow: endRow + 1 },
+    { ...partFrom(range, down, 0), startRow, endRow, endColumn: startColumn - 1 },
+    {
+      ...partFrom(range, down, endColumn + 1 - range.startColumn),
+      startRow,
+      endRow,
+      startColumn: endColumn + 1,
+    },
+  ].filter((part) => part.startRow <= part.endRow && part.startColumn <= part.endColumn)
+  const from = new Map<number, number>()
+  for (let row = startRow; row <= endRow; row += 1) from.set(now[row - area.startRow]!, row)
+  const rows = [...from.keys()].sort((a, b) => a - b)
+  const width = endColumn - startColumn + 1
+  for (let at = 0; at < rows.length; at += 1) {
+    const first = at
+    while (rows[at + 1] === rows[at]! + 1) at += 1
+    // A formula goes along as when it is filled, a value as it is.
+    const part = partFrom(range, rows[first]! - range.startRow, right)
+    // Not `flatMap`, which leaves out the places nothing was put in: a cell
+    // that keeps what it has would give its place to the next one.
+    const cells =
+      values &&
+      Array.from({ length: (at - first + 1) * width }, (_cell, index) => {
+        const row = from.get(rows[first + Math.floor(index / width)]!)! - range.startRow
+        const start = (values.row + row) * values.width + values.column + right
+        return values.cells[start + (index % width)]
+      })
+    kept.push({
+      ...part,
+      startRow: rows[first]!,
+      endRow: rows[at]!,
+      startColumn,
+      endColumn,
+      ...(cells ? { values: { cells, width, row: 0, column: 0 } } : {}),
+    })
+  }
+  return kept
 }
 
 export function structuralOpCount(journal: EditJournal): number {
@@ -1666,9 +2105,40 @@ export function toSaveStructuralOps(journal: EditJournal): WorkbookStructuralOp[
   const ops: WorkbookStructuralOp[] = []
   for (const [sheetId, sheetOps] of journal.structuralOps) {
     if (isSheetRemoved(journal, sheetId)) continue
-    for (const op of sheetOps) ops.push({ sheetId, ...op })
+    for (const op of sheetOps) {
+      const previous = ops[ops.length - 1]
+      const joined = previous?.sheetId === sheetId ? joinedRowAttributeSpan(previous, op) : null
+      if (previous && joined) ops[ops.length - 1] = { ...previous, ...joined }
+      else if ('from' in op) ops.push({ sheetId, ...op, from: [...op.from] })
+      else ops.push({ sheetId, ...op })
+    }
   }
   return ops
+}
+
+/// An undo that restores row heights journals one op per line, often all
+/// with the same value: back-to-back row ops of one kind and value over
+/// touching or overlapping spans save as one op. Row attributes are written
+/// row by row, so the saved sheet is byte-for-byte the same; column ops are
+/// left alone because the save splits <col> spans per op.
+function joinedRowAttributeSpan(
+  previous: WorkbookStructuralOp,
+  op: StructuralJournalOp,
+): { start: number; end: number } | null {
+  if (previous.kind !== op.kind || !('start' in previous) || !('start' in op)) return null
+  const sameValue =
+    'size' in previous && 'size' in op
+      ? previous.kind === 'set-row-size' && previous.size === op.size
+      : 'hidden' in previous && 'hidden' in op
+        ? previous.kind === 'set-rows-hidden' && previous.hidden === op.hidden
+        : 'level' in previous && 'level' in op
+          ? previous.kind === 'set-rows-outline' &&
+            previous.level === op.level &&
+            previous.collapsed === op.collapsed
+          : false
+  if (!sameValue) return null
+  if (op.start > previous.end + 1 || previous.start > op.end + 1) return null
+  return { start: Math.min(previous.start, op.start), end: Math.max(previous.end, op.end) }
 }
 
 export interface BulkConstantFillRecord {
@@ -1681,12 +2151,12 @@ export interface BulkConstantFillRecord {
 
 export function recordBulkConstantFill(
   journal: EditJournal,
-  fill: WorkbookBulkConstantFill,
+  fill: RangeContent,
 ): BulkConstantFillRecord {
   const entry: JournalBulkConstantFill =
     'journalId' in fill && typeof fill.journalId === 'number'
       ? (fill as JournalBulkConstantFill)
-      : { ...fill, journalId: ++bulkConstantFillSequence }
+      : { ...fill, journalId: ++rangeSequence }
   const fills = journal.bulkConstantFills.get(fill.sheetId) ?? []
   fills.push(entry)
   journal.bulkConstantFills.set(fill.sheetId, fills)
@@ -1704,7 +2174,8 @@ export function recordBulkConstantFill(
         cell.row < fill.startRow ||
         cell.row > fill.endRow ||
         cell.column < fill.startColumn ||
-        cell.column > fill.endColumn
+        cell.column > fill.endColumn ||
+        valueIn(fill, cell.row, cell.column) === undefined
       )
         continue
       purgedCells.push(cell)
@@ -1725,6 +2196,85 @@ export function recordBulkConstantFill(
   return { fill: entry, purgedCells }
 }
 
+export interface RangeStyleRecord {
+  readonly range: JournalRangeStyle
+  /// The entries of single cells it changed, as they were.
+  readonly replaced: readonly JournalEntry[]
+}
+
+/// One format for a whole range, whatever the size of it. What single cells
+/// got before is joined with it, as their entries apply after it.
+export function recordRangeStyle(
+  journal: EditJournal,
+  given: WorkbookRangeStyle,
+): RangeStyleRecord {
+  const range: JournalRangeStyle = { ...given, journalId: ++rangeSequence }
+  const { sheetId, style, styleReset } = given
+  const ranges = journal.rangeStyles.get(sheetId)
+  if (ranges) ranges.push(range)
+  else journal.rangeStyles.set(sheetId, [range])
+  const replaced = journalEntriesInRange(journal, sheetId, range).filter(
+    (entry) => entry.style !== undefined || entry.styleReset === true,
+  )
+  restoreJournalCells(
+    journal,
+    sheetId,
+    replaced.map((entry) => {
+      const { style: before, styleReset: _reset, ...content } = entry
+      const now = styleReset ? style : { ...before, ...style }
+      return {
+        ...content,
+        ...(now === undefined ? {} : { style: now }),
+        ...(styleReset || entry.styleReset ? { styleReset: true } : {}),
+      }
+    }),
+  )
+  return { range, replaced }
+}
+
+/// Takes formats back, given in the order in which they were recorded.
+export function undoRangeStyles(journal: EditJournal, records: readonly RangeStyleRecord[]): void {
+  const gone = idsBySheet(records.map(({ range }) => range))
+  for (const [sheetId, ids] of gone) {
+    moveRanges(journal.rangeStyles, sheetId, (one) => (ids.has(one.journalId) ? [] : [one]))
+  }
+  for (const { range, replaced } of [...records].reverse()) {
+    restoreJournalCells(journal, range.sheetId, replaced)
+  }
+}
+
+/// Takes content back, given in the order in which it was recorded.
+export function undoBulkConstantFills(
+  journal: EditJournal,
+  records: readonly BulkConstantFillRecord[],
+): void {
+  const gone = idsBySheet(records.map(({ fill }) => fill))
+  for (const [sheetId, ids] of gone) {
+    moveRanges(journal.bulkConstantFills, sheetId, (one) => (ids.has(one.journalId) ? [] : [one]))
+  }
+  for (const { fill, purgedCells } of [...records].reverse()) {
+    restoreJournalCells(journal, fill.sheetId, purgedCells)
+  }
+}
+
+function idsBySheet(
+  ranges: readonly { readonly sheetId: string; readonly journalId: number }[],
+): Map<string, Set<number>> {
+  const ids = new Map<string, Set<number>>()
+  for (const { sheetId, journalId } of ranges) {
+    const known = ids.get(sheetId)
+    if (known) known.add(journalId)
+    else ids.set(sheetId, new Set([journalId]))
+  }
+  return ids
+}
+
+export function toSaveRangeStyles(journal: EditJournal): WorkbookRangeStyle[] {
+  return [...journal.rangeStyles].flatMap(([sheetId, ranges]) =>
+    isSheetRemoved(journal, sheetId) ? [] : ranges.map(({ journalId: _id, ...range }) => range),
+  )
+}
+
 /// Reinstates entries a bulk fill purged, when that fill is undone.
 export function restoreJournalCells(
   journal: EditJournal,
@@ -1740,7 +2290,7 @@ export function restoreJournalCells(
   for (const entry of entries) cells.set(`${entry.row}:${entry.column}`, entry)
 }
 
-export function removeBulkConstantFill(journal: EditJournal, fill: WorkbookBulkConstantFill): void {
+export function removeBulkConstantFill(journal: EditJournal, fill: RangeContent): void {
   const fills = journal.bulkConstantFills.get(fill.sheetId)
   if (!fills) return
   const journalId =
@@ -1756,13 +2306,44 @@ export function removeBulkConstantFill(journal: EditJournal, fill: WorkbookBulkC
   if (fills.length === 0) journal.bulkConstantFills.delete(fill.sheetId)
 }
 
-export function toSaveBulkConstantFills(journal: EditJournal): WorkbookBulkConstantFill[] {
+/// The formulas a range holds by now, as ranges filled from their first cell;
+/// undefined when nobody keeps them (live-formulas.ts).
+export type FormulasIn = (sheetId: string, range: CellRange) => Iterable<RangeContent> | undefined
+
+export function toSaveBulkConstantFills(
+  journal: EditJournal,
+  formulasIn?: FormulasIn,
+): WorkbookBulkConstantFill[] {
   const fills: WorkbookBulkConstantFill[] = []
   for (const [sheetId, entries] of journal.bulkConstantFills) {
     if (isSheetRemoved(journal, sheetId)) continue
-    for (const { journalId: _journalId, ...fill } of entries) fills.push(fill)
+    for (const { journalId: _journalId, values, ...fill } of entries) {
+      // Lines inserted or deleted since have changed what a formula reads.
+      const formulas = fill.formula === undefined ? undefined : formulasIn?.(sheetId, fill)
+      if (formulas) {
+        for (const { values: _values, ...formula } of formulas) fills.push(formula)
+        continue
+      }
+      fills.push({ ...fill, ...(values ? { values: packCells(cutValues(fill, values)) } : {}) })
+    }
   }
   return fills
+}
+
+/// The values of exactly the cells of the range.
+function cutValues(range: CellRange, values: ValueGrid): ValueGrid['cells'] {
+  const { cells, width, row, column } = values
+  const [rows, columns] = [
+    range.endRow - range.startRow + 1,
+    range.endColumn - range.startColumn + 1,
+  ]
+  if (row === 0 && column === 0 && width === columns && cells.length === rows * columns) {
+    return cells
+  }
+  return Array.from({ length: rows * columns }, (_cell, at) => {
+    const down = Math.floor(at / columns)
+    return cells[(row + down) * width + column + at - down * columns]
+  })
 }
 
 /// Ordered range fills use last-write-wins semantics; an explicit per-cell
@@ -1772,7 +2353,7 @@ export function bulkConstantFillValueAt(
   sheetId: string,
   row: number,
   column: number,
-): { found: true; value: WorkbookBulkConstantFill['value'] } | { found: false } {
+): { found: true; value: CellValue; formula?: string } | { found: false } {
   if (journal.cells.get(sheetId)?.get(`${row}:${column}`)?.hasValue) return { found: false }
   const fills = journal.bulkConstantFills.get(sheetId)
   if (!fills) return { found: false }
@@ -1785,7 +2366,12 @@ export function bulkConstantFillValueAt(
       column >= fill.startColumn &&
       column <= fill.endColumn
     ) {
-      return { found: true, value: fill.value }
+      if (fill.formula !== undefined) {
+        const [down, right] = [row - fill.startRow, column - fill.startColumn]
+        return { found: true, value: null, formula: offsetFormulaRefs(fill.formula, down, right) }
+      }
+      const value = valueIn(fill, row, column)
+      if (value !== undefined) return { found: true, value }
     }
   }
   return { found: false }
@@ -1799,7 +2385,7 @@ export function journalCellContentAt(
 ):
   | {
       found: true
-      value: WorkbookBulkConstantFill['value']
+      value: CellValue
       formula: string | null
     }
   | { found: false } {
@@ -1812,7 +2398,7 @@ export function journalCellContentAt(
     }
   }
   const fill = bulkConstantFillValueAt(journal, sheetId, row, column)
-  return fill.found ? { found: true, value: fill.value, formula: null } : fill
+  return fill.found ? { found: true, value: fill.value, formula: fill.formula ?? null } : fill
 }
 
 /// Ingests a `sheet.mutation.set-range-values` payload. Returns the entries
@@ -1820,11 +2406,21 @@ export function journalCellContentAt(
 /// followers (`si` with no `f` — tiled paste / fill) into a concrete formula
 /// string; without it such cells journal as plain values and the follow-up
 /// recalc mutation can wipe them entirely.
+const isTextOfNoKind = (cell: unknown): cell is ICellData => {
+  const { v, t, f, si, p } = (cell ?? {}) as ICellData
+  return typeof v === 'string' && (t ?? f ?? si ?? p ?? null) === null
+}
+
+const isBareValue = (cell: unknown): cell is ICellData =>
+  typeof cell === 'object' && cell !== null && 'v' in cell && !('f' in cell) && !('si' in cell)
+
+/// `cellAt` gives the cells as the grid has them after the write.
 export function recordSetRangeValues(
   journal: EditJournal,
   sheetId: string,
   cellValue: unknown,
   resolveSharedFormula?: SharedFormulaResolver,
+  cellAt?: (row: number, column: number) => Nullable<ICellData>,
 ): JournalEntry[] {
   if (typeof cellValue !== 'object' || cellValue === null) return []
   const recorded: JournalEntry[] = []
@@ -1844,11 +2440,35 @@ export function recordSetRangeValues(
           if (materialized) ingest = { ...cell, f: materialized }
         }
       }
+      if (cellAt && isTextOfNoKind(ingest)) {
+        // The grid made something of it: a boolean of TRUE, a number of "12".
+        const { v, t } = cellAt(row, column) ?? {}
+        if (typeof v === 'number') ingest = { ...ingest, v, t }
+      }
+      if (cellAt && isBareValue(ingest)) {
+        // A result, if the cell still has its formula. Else the formula is gone.
+        const { f, si } = cellAt(row, column) ?? {}
+        if (!f && !si) ingest = { ...ingest, f: null }
+      }
       const entry = mergeIntoJournal(journal, sheetId, row, column, ingest)
       if (entry) recorded.push(entry)
     }
   }
   return recorded
+}
+
+/// Of the entries a write was recorded in, those of the cells it gave other
+/// content. An entry has all that was written into its cell, a formula of
+/// before too when only the format is new.
+export function withNewContent(recorded: readonly JournalEntry[], cellValue: unknown) {
+  const cells = (cellValue ?? {}) as Record<number, Record<number, Nullable<ICellData>>>
+  return recorded.filter(({ row, column }) => {
+    const cell = cells[row]?.[column]
+    if (!cell) return cell === null
+    // When lines are removed, Univer takes the formulas it knew of out of their
+    // old places, where cells with a formula it has not been told of are now.
+    return [cell.v, cell.p].some((given) => given !== undefined) || !!(cell.f || cell.si)
+  })
 }
 
 /// Ingests a `sheet.mutation.set.numfmt` payload
@@ -1950,15 +2570,23 @@ function mergeIntoJournal(
   column: number,
   cell: unknown,
 ): JournalEntry | null {
+  const { replaced } = journal
+  if (replaced?.undoing) return mergeCellIntoEntry(undefined, row, column, cell)
+  const key = `${row}:${column}`
   let sheetEntries = journal.cells.get(sheetId)
-  const previous = sheetEntries?.get(`${row}:${column}`)
+  const previous = sheetEntries?.get(key)
   const entry = mergeCellIntoEntry(previous, row, column, cell)
   if (!entry) return null
   if (!sheetEntries) {
     sheetEntries = new Map()
     journal.cells.set(sheetId, sheetEntries)
   }
-  sheetEntries.set(`${row}:${column}`, entry)
+  if (replaced) {
+    let before = replaced.before.get(sheetId)
+    if (!before) replaced.before.set(sheetId, (before = new Map()))
+    if (!before.has(key)) before.set(key, previous ?? null)
+  }
+  sheetEntries.set(key, entry)
   return entry
 }
 
@@ -2009,7 +2637,7 @@ function mergeCellIntoEntry(
     value = richText.text
     formula = undefined
     rich = richText.runs
-  } else if ('v' in data) {
+  } else if (data.v !== undefined) {
     // The formula engine writes calculation results as bare `{v}` mutations;
     // only an explicit `f: null` (editor overwrite) clears a journaled
     // formula — otherwise the value is just the formula's cached result.
@@ -2109,11 +2737,14 @@ function extractRichRuns(text: string, textRuns: unknown): WorkbookRichRun[] | u
     if (start > cursor) runs.push(plain(text.slice(cursor, start)))
     const style = (typeof ts === 'object' && ts !== null ? ts : {}) as Record<string, unknown>
     const color = (style.cl as { rgb?: unknown } | undefined)?.rgb
+    const ul = style.ul as { s?: unknown; t?: unknown } | undefined
     const run: WorkbookRichRun = {
       text: text.slice(start, end),
       bold: style.bl === 1,
       italic: style.it === 1,
-      underline: (style.ul as { s?: unknown } | undefined)?.s === 1,
+      underline: ul?.s === 1,
+      // Univer TextDecoration.DOUBLE = 10; anything else saves as single.
+      ...(ul?.s === 1 && ul.t === 10 ? { underlineStyle: 'double' as const } : {}),
       strikethrough: (style.st as { s?: unknown } | undefined)?.s === 1,
       ...(typeof color === 'string' ? { color } : {}),
       ...(typeof style.fs === 'number' ? { size: style.fs } : {}),
@@ -2165,13 +2796,22 @@ const XLSX_BORDER_TO_UNIVER: Record<string, number> = Object.fromEntries(
   Object.entries(UNIVER_BORDER_TO_XLSX).map(([value, name]) => [name, Number(value)]),
 )
 const BORDER_EDGE_KEYS: readonly (readonly [
-  't' | 'b' | 'l' | 'r',
-  'borderTop' | 'borderBottom' | 'borderLeft' | 'borderRight',
+  't' | 'b' | 'l' | 'r' | 'tl_br' | 'bl_tr',
+  (
+    | 'borderTop'
+    | 'borderBottom'
+    | 'borderLeft'
+    | 'borderRight'
+    | 'borderDiagonalDown'
+    | 'borderDiagonalUp'
+  ),
 ])[] = [
   ['t', 'borderTop'],
   ['b', 'borderBottom'],
   ['l', 'borderLeft'],
   ['r', 'borderRight'],
+  ['tl_br', 'borderDiagonalDown'],
+  ['bl_tr', 'borderDiagonalUp'],
 ]
 
 type NeutralBorderEdge = NonNullable<WorkbookStyleEdit['borderTop']>
@@ -2436,18 +3076,95 @@ export function journalEntriesInRange(
   return matches
 }
 
+/// The smallest range around some cell entries.
+export function journalEntryBounds(entries: Iterable<JournalEntry>): CellRange {
+  let startRow = Infinity
+  let startColumn = Infinity
+  let endRow = 0
+  let endColumn = 0
+  for (const { row, column } of entries) {
+    startRow = Math.min(startRow, row)
+    endRow = Math.max(endRow, row)
+    startColumn = Math.min(startColumn, column)
+    endColumn = Math.max(endColumn, column)
+  }
+  return { startRow, endRow, startColumn, endColumn }
+}
+
 export interface JournalCellSnapshot {
   readonly cells: ReadonlyMap<string, ReadonlyMap<string, JournalEntry>>
-  readonly structuralOps: ReadonlyMap<string, number>
+  readonly structuralOps: ReadonlyMap<string, readonly StructuralJournalOp[]>
+  readonly chartEdits: ReadonlyMap<string, unknown>
+  /// Identities of everything else the journal holds (see journalLeaves).
+  readonly others: readonly unknown[]
 }
 
 export function snapshotJournalCells(journal: EditJournal): JournalCellSnapshot {
   return {
     cells: new Map([...journal.cells].map(([sheetId, entries]) => [sheetId, new Map(entries)])),
-    structuralOps: new Map(
-      [...journal.structuralOps].map(([sheetId, ops]) => [sheetId, ops.length]),
-    ),
+    structuralOps: new Map([...journal.structuralOps].map(([sheetId, ops]) => [sheetId, [...ops]])),
+    chartEdits: new Map(journal.chartEdits),
+    others: journalLeaves(journal),
   }
+}
+
+/// The journal's entries other than cells and chart caches, flattened. Records
+/// replace the entry objects they change, so identity is the change test (as
+/// in carryLateJournalCells). A session chart is replaced whenever its cache
+/// follows the cells it reads; only its presence counts.
+function journalLeaves(journal: EditJournal): unknown[] {
+  const leaves: unknown[] = []
+  const collect = (value: unknown, depth: number): void => {
+    if (value instanceof Map) {
+      for (const [key, entry] of value) {
+        leaves.push(key)
+        collect(entry, depth + 1)
+      }
+    } else if (value instanceof Set || Array.isArray(value)) {
+      for (const entry of value) leaves.push(entry)
+    } else if (depth === 0 && typeof value === 'object' && value !== null) {
+      for (const entry of Object.values(value)) collect(entry, 1)
+    } else {
+      leaves.push(value)
+    }
+  }
+  const {
+    cells: _cells,
+    chartEdits: _chartEdits,
+    replaced: _replaced,
+    visualAdds,
+    ...others
+  } = journal
+  for (const value of Object.values(others)) collect(value, 0)
+  for (const visual of visualAdds) leaves.push(visual.id)
+  return leaves
+}
+
+/// Whether something a reopen cannot carry over was recorded after `snapshot`.
+export function hasUncarriedChanges(journal: EditJournal, snapshot: JournalCellSnapshot): boolean {
+  const now = journalLeaves(journal)
+  return (
+    now.length !== snapshot.others.length ||
+    now.some((leaf, at) => !Object.is(leaf, snapshot.others[at]))
+  )
+}
+
+/// Copies the chart caches recorded after `snapshot` for charts the reopened
+/// file has: they follow the cells, and no other edit reaches a chart meanwhile.
+export function carryLateChartEdits(
+  journal: EditJournal,
+  snapshot: JournalCellSnapshot,
+  into: EditJournal,
+  chartPaths: ReadonlySet<string>,
+): number {
+  let carried = 0
+  for (const [path, edit] of journal.chartEdits) {
+    if (!chartPaths.has(path) || snapshot.chartEdits.get(path) === edit) continue
+    if (into.chartEdits.get(path) === edit) continue
+    into.chartEdits.set(path, edit)
+    carried += 1
+  }
+  return carried
 }
 
 /// Copies into `into` every cell entry of `journal` that was recorded (or
@@ -2465,8 +3182,11 @@ export function carryLateJournalCells(
   let carried = 0
   for (const [sheetId, entries] of journal.cells) {
     if (journal.sheets.added.has(sheetId)) continue
-    const opsBefore = snapshot.structuralOps.get(sheetId) ?? 0
-    if ((journal.structuralOps.get(sheetId)?.length ?? 0) !== opsBefore) continue
+    const opsBefore = snapshot.structuralOps.get(sheetId) ?? []
+    const opsNow = journal.structuralOps.get(sheetId) ?? []
+    if (opsNow.length !== opsBefore.length || opsNow.some((op, at) => op !== opsBefore[at])) {
+      continue
+    }
     const before = snapshot.cells.get(sheetId)
     for (const [key, entry] of entries) {
       if (before?.get(key) === entry) continue
@@ -2475,6 +3195,7 @@ export function carryLateJournalCells(
         target = new Map()
         into.cells.set(sheetId, target)
       }
+      if (target.get(key) === entry) continue
       target.set(key, entry)
       carried += 1
     }
@@ -2547,6 +3268,9 @@ export function journalSize(journal: EditJournal): number {
   for (const [sheetId, fills] of journal.bulkConstantFills) {
     if (!isSheetRemoved(journal, sheetId)) total += fills.length
   }
+  for (const [sheetId, ranges] of journal.rangeStyles) {
+    if (!isSheetRemoved(journal, sheetId)) total += ranges.length
+  }
   return total
 }
 
@@ -2561,18 +3285,24 @@ export function toRecalcUserInput(entry: JournalEntry): string {
   return value.startsWith('=') || value.startsWith("'") ? `'${value}` : value
 }
 
-export function toSaveEdits(journal: EditJournal): WorkbookCellEdit[] {
+/// `formulaAt`: how a formula reads by now, where somebody else keeps it.
+export function toSaveEdits(
+  journal: EditJournal,
+  formulaAt?: (sheetId: string, row: number, column: number) => string | undefined,
+): WorkbookCellEdit[] {
   const edits: WorkbookCellEdit[] = []
   for (const [sheetId, sheetEntries] of journal.cells) {
     if (isSheetRemoved(journal, sheetId)) continue
     for (const entry of sheetEntries.values()) {
+      const formula =
+        entry.formula && (formulaAt?.(sheetId, entry.row, entry.column) ?? entry.formula)
       edits.push({
         sheetId,
         row: entry.row,
         column: entry.column,
         writeValue: entry.hasValue,
         value: entry.value,
-        ...(entry.formula === undefined ? {} : { formula: entry.formula }),
+        ...(formula === undefined ? {} : { formula }),
         ...(entry.style === undefined ? {} : { style: entry.style }),
         ...(entry.rich === undefined ? {} : { rich: [...entry.rich] }),
         ...(entry.styleReset ? { styleReset: true } : {}),

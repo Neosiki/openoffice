@@ -118,6 +118,31 @@ describe('AgentLoop.appendHistory', () => {
     expect(texts(loop.messages)).toEqual(['user:asked', 'assistant:answered'])
   })
 
+  it('joins a reply the app wrote later to the one before it: no two replies in a row', async () => {
+    const transport = scriptedTransport([reply('Four are planned.'), reply('ok')])
+    const loop = new AgentLoop({ transport, skill })
+    loop.run('make four documents')
+    await flush()
+    expect(
+      loop.appendHistory([
+        { role: 'assistant', text: 'All four agree on the date.' },
+        { role: 'assistant', text: '' },
+        { role: 'user', text: 'q2' },
+        { role: 'assistant', text: 'a2' },
+        { role: 'assistant', text: 'and more' },
+      ]),
+    ).toBe(4)
+    loop.run('what did you find?')
+    await flush()
+    expect(texts(transport.requests[1]!.messages)).toEqual([
+      'user:make four documents',
+      'assistant:Four are planned.\n\nAll four agree on the date.',
+      'user:q2',
+      'assistant:a2\n\nand more',
+      'user:what did you find?',
+    ])
+  })
+
   it('carries text only and gives an empty reply the placeholder', () => {
     const loop = new AgentLoop({ transport: scriptedTransport([]), skill })
     loop.appendHistory([

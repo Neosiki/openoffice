@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { MAX_TRANSFER_BYTES } from '../src/mcp/files'
 import { MAX_OPS_BYTES, readOpsInput, readOpsStream } from '../src/ops-input'
 import { EXIT } from '../src/result'
+import { stripBom } from '../src/fs'
 
 /** Small cap so the over-limit paths run without writing MAX_OPS_BYTES to disk. */
 const TEST_CAP = 1024
@@ -96,5 +97,61 @@ describe('readOpsInput size cap', () => {
     const r = readOpsInput({ positionals: [], flags: { ops: file } }, ctx(dir))
     expect(r.text).toBe('{"ops":[]}')
     expect(r.source).toBe(file)
+  })
+})
+
+describe('stream text encoding', () => {
+  const text = '[{"op":"insert_content","html":"<p>한글 😀 A\ufeffB</p>"}]'
+  const utf16le = (value: string) =>
+    Buffer.concat([Buffer.from([0xff, 0xfe]), Buffer.from(value, 'utf16le')])
+  const utf16be = (value: string) =>
+    Buffer.concat([Buffer.from([0xfe, 0xff]), Buffer.from(value, 'utf16le').swap16()])
+
+  it.each([
+    ['UTF-16LE', utf16le],
+    ['UTF-16BE', utf16be],
+  ])('reads %s bytes the same way from a stream and a file', (_label, encode) => {
+    const dir = tempDir()
+    const file = join(dir, 'ops.json')
+    writeFileSync(file, encode(text))
+    const fromFile = readOpsInput({ positionals: [], flags: { ops: file } }, ctx(dir)).text
+    expect(stripBom(readStreamFile(file))).toBe(fromFile)
+    expect(JSON.parse(readStreamFile(file))).toEqual(JSON.parse(text))
+  })
+
+  it('keeps a surrogate pair intact across stream chunks', () => {
+    const value = 'a'.repeat((1024 * 1024) / 2 - 2) + '😀한글'
+    const file = join(tempDir(), 'large.txt')
+    writeFileSync(file, utf16le(value))
+    expect(readStreamFile(file)).toBe(value)
+  })
+
+  it.each(['', '\ufeff'])('keeps UTF-8 decoding and its optional BOM %j unchanged', (bom) => {
+    const file = fileOf(tempDir(), 'utf8.json', bom + text)
+    expect(readStreamFile(file)).toBe(bom + text)
+  })
+
+  it.each([
+    Buffer.from([0xff, 0xfe, 0, 0, 0x5b, 0, 0, 0]),
+    Buffer.from([0, 0, 0xfe, 0xff, 0, 0, 0, 0x5b]),
+  ])('rejects UTF-32 bytes rather than misreading them as UTF-16 or UTF-8', (bytes) => {
+    const file = join(tempDir(), 'utf32.json')
+    writeFileSync(file, bytes)
+    expect(() => readStreamFile(file)).toThrowError(
+      expect.objectContaining({ code: EXIT.usage, reason: 'unsupported' }),
+    )
+  })
+
+  it('enforces the byte cap before decoding a shorter UTF-16 string', () => {
+    const bytes = utf16le('a'.repeat(TEST_CAP / 2))
+    const file = join(tempDir(), 'oversized.txt')
+    writeFileSync(file, bytes)
+    expect(() => readStreamFile(file, TEST_CAP)).toThrowError(
+      expect.objectContaining({
+        code: EXIT.file,
+        reason: 'resource_limit',
+        detail: { source: 'stdin', bytes: bytes.length, cap: TEST_CAP },
+      }),
+    )
   })
 })

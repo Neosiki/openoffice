@@ -10,8 +10,41 @@
  */
 import type { Node as ProseMirrorNode } from '@tiptap/pm/model'
 import { inlineToRuns, pmTableToModel, type PmMark, type PmNode } from '../editor/convert'
+import { REDACT_MARK } from './redact'
 
 const hasDelMark = (node: ProseMirrorNode) => node.marks.some((m) => m.type.name === 'del')
+
+export const PARAGRAPH_ANCHOR_ATTRS = [
+  'bookmarks',
+  'hiddenBookmarks',
+  'commentStarts',
+  'commentEnds',
+] as const
+
+/**
+ * An opened ODT gives every paragraph a hidden identity bookmark `_odtp<id>`
+ * (odt-engine `paragraphIdentityName`) that only maps it back on write-back; it
+ * is not a range the person or the document anchors anything to.
+ */
+const ODT_PARAGRAPH_IDENTITY = /^_odtp\d+$/
+
+export function hasParagraphAnchors(node: ProseMirrorNode): boolean {
+  return PARAGRAPH_ANCHOR_ATTRS.some((key) => {
+    const value: unknown = node.attrs[key]
+    if (!Array.isArray(value)) return false
+    return key === 'hiddenBookmarks'
+      ? value.some((name) => typeof name !== 'string' || !ODT_PARAGRAPH_IDENTITY.test(name))
+      : value.length > 0
+  })
+}
+
+export function isProtectedInlineObject(node: ProseMirrorNode): boolean {
+  return (
+    node.isInline &&
+    ((!node.isText && node.type.name !== 'hardBreak') ||
+      node.marks.some((mark) => ['link', 'comment', REDACT_MARK].includes(mark.type.name)))
+  )
+}
 
 // ---- text blocks ----
 
@@ -69,26 +102,55 @@ const INHERITED_TEXT_STYLE_ATTRS = [
   'cs',
 ] as const
 
-/** docTextStyle attrs of the run carrying the most live characters in the block */
-function dominantTextStyle(node: ProseMirrorNode): Record<string, unknown> | null {
-  const buckets = new Map<string, { attrs: Record<string, unknown>; chars: number }>()
-  node.forEach((child) => {
-    if (!child.isText || !child.text) return
-    if (hasDelMark(child)) return
-    const mark = child.marks.find((m) => m.type.name === 'docTextStyle')
-    const picked: Record<string, unknown> = {}
-    for (const key of INHERITED_TEXT_STYLE_ATTRS) {
-      const value = mark?.attrs[key]
-      if (value != null) picked[key] = value
-    }
-    const id = JSON.stringify(picked)
-    const bucket = buckets.get(id) ?? { attrs: picked, chars: 0 }
+export interface BaseTextStyle {
+  /** textStyleKey of the style */
+  readonly key: string
+  /** the docTextStyle of a run carrying it, null when those runs have none */
+  readonly mark: PmMark | null
+}
+
+/** a docTextStyle compared by how it looks: rawRPr is tied to the original run bytes */
+export function textStyleKey(mark: PmMark | null | undefined): string {
+  const attrs = mark?.attrs ?? {}
+  const keys = Object.keys(attrs)
+    .filter((k) => k !== 'rawRPr' && attrs[k] != null)
+    .sort()
+  return JSON.stringify(keys.map((k) => [k, attrs[k]]))
+}
+
+/**
+ * The style plain text stands for in a block: that of the run carrying the
+ * most live, non-withheld characters. The model view prints runs of this
+ * style as plain text and a rewrite gives plain text this style, so both
+ * sides agree on what "plain" means.
+ */
+export function baseTextStyle(content: readonly PmNode[] | undefined): BaseTextStyle {
+  const buckets = new Map<string, { mark: PmMark | null; chars: number }>()
+  for (const child of content ?? []) {
+    if (child.type !== 'text' || !child.text) continue
+    const marks = child.marks ?? []
+    if (marks.some((m) => m.type === 'del' || m.type === REDACT_MARK)) continue
+    const mark = marks.find((m) => m.type === 'docTextStyle') ?? null
+    const key = textStyleKey(mark)
+    const bucket = buckets.get(key) ?? { mark, chars: 0 }
     bucket.chars += child.text.length
-    buckets.set(id, bucket)
-  })
-  let best: { attrs: Record<string, unknown>; chars: number } | null = null
-  for (const bucket of buckets.values()) if (!best || bucket.chars > best.chars) best = bucket
-  return best && Object.keys(best.attrs).length > 0 ? best.attrs : null
+    buckets.set(key, bucket)
+  }
+  let best: { key: string; mark: PmMark | null; chars: number } | null = null
+  for (const [key, bucket] of buckets) {
+    if (!best || bucket.chars > best.chars) best = { key, ...bucket }
+  }
+  return best ? { key: best.key, mark: best.mark } : { key: textStyleKey(null), mark: null }
+}
+
+function dominantTextStyle(node: ProseMirrorNode): Record<string, unknown> | null {
+  const base = baseTextStyle((node.toJSON() as PmNode).content)
+  const picked: Record<string, unknown> = {}
+  for (const key of INHERITED_TEXT_STYLE_ATTRS) {
+    const value = base.mark?.attrs?.[key]
+    if (value != null) picked[key] = value
+  }
+  return Object.keys(picked).length > 0 ? picked : null
 }
 
 /** a replaced block can lend its formatting to a new block of the same role */
@@ -399,6 +461,50 @@ function entryOwners(old: ProseMirrorNode, oldJson: PmNode): CellRef[][] {
     active = next
   })
   return rows
+}
+
+export function guardTableRewrite(
+  old: ProseMirrorNode,
+  next: PmNode | undefined,
+  block: number,
+  tracked: boolean,
+): void {
+  const protectedCells = new Set<ProseMirrorNode>()
+  old.descendants((node) => {
+    if (node.type.name !== 'docTableCell' && node.type.name !== 'docTableHeader') return true
+    node.descendants((child) => {
+      if (isProtectedInlineObject(child) || hasParagraphAnchors(child)) protectedCells.add(node)
+    })
+    return false
+  })
+  if (protectedCells.size === 0) return
+
+  const oldJson = old.toJSON() as PmNode
+  const grid = pmTableToModel(oldJson).rows
+  const replacements = next?.content ?? []
+  const sameGrid =
+    replacements.length === grid.length &&
+    grid.every((row, r) => {
+      const cells = replacements[r].content ?? []
+      return (
+        cells.length >= row.length && cells.slice(row.length).every((cell) => cellText(cell) === '')
+      )
+    })
+  const owners = entryOwners(old, oldJson)
+  grid.forEach((row, r) => {
+    row.forEach((entry, c) => {
+      const owner = owners[r][c]
+      if (!protectedCells.has(owner.node)) return
+      const replacement = replacements[r]?.content?.[c]
+      const expected = entry.vMerge === 'continue' ? '' : cellText(owner.json)
+      if (tracked || !sameGrid || !replacement || cellText(replacement) !== expected) {
+        const location = `table block ${block}, row ${r + 1}, cell ${c + 1}`
+        throw new Error(
+          `Cannot rewrite ${location}: it is a protected cell (a table cell with objects or anchors). Keep the cell text and table grid unchanged, or split the rewrite around this table. With Track Changes on, rewrite only ranges outside this table.`,
+        )
+      }
+    })
+  })
 }
 
 /**

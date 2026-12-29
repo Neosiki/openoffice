@@ -69,10 +69,15 @@ describe('the deb dependencies', () => {
     }
   })
 
-  it('declares nothing beyond the defaults and their t64 alternatives', () => {
-    const known = new Set(
-      electronBuilderDefaults().flatMap((name) => [name, `${name} | ${name}t64`]),
-    )
+  it('declares nothing beyond the defaults, their t64 alternatives and what voice notes need', () => {
+    // the sound library of the voice recorder, once voice notes are released
+    const { voiceParts, voiceReleased } = require(join(SHELL, 'voice-packaging.cjs'))
+    const voice: string[] =
+      voiceParts({ released: voiceReleased(), winArm64: false }).debDepends ?? []
+    const known = new Set([
+      ...electronBuilderDefaults().flatMap((name) => [name, `${name} | ${name}t64`]),
+      ...voice,
+    ])
     for (const entry of depends) {
       expect(known.has(entry), entry).toBe(true)
     }

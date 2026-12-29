@@ -1,4 +1,4 @@
-import { mkdtemp, mkdir, readFile, rm, stat, writeFile } from 'node:fs/promises'
+import { mkdtemp, mkdir, readFile, readdir, rm, stat, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
@@ -6,6 +6,7 @@ import {
   cleanupTrackedTempDirs,
   createTrackedTempDir,
   removeTrackedTempDir,
+  removeTrackedTempDirsSync,
 } from '../src/subscription/temp-dirs'
 
 let root: string
@@ -46,6 +47,18 @@ describe('tracked temporary folders', () => {
     // the folder is still there; the normal end removes it
     await removeTrackedTempDir(dir, { recordDir: records })
     await expect(stat(dir)).rejects.toThrow()
+  })
+
+  it('removes at quit what this process made and still has, and nothing else', async () => {
+    const options = { tempRoot, recordDir: records }
+    const mine = await createTrackedTempDir('genoffice-antigravity-acp-', options)
+    await writeFile(join(mine, 'conversation.db'), 'text')
+    const other = join(tempRoot, 'genoffice-antigravity-acp-other')
+    await mkdir(other)
+    removeTrackedTempDirsSync()
+    await expect(stat(mine)).rejects.toThrow()
+    expect((await stat(other)).isDirectory()).toBe(true)
+    expect(await readdir(records)).toEqual([])
   })
 
   it('never removes a folder outside the system temp directory or without the app prefix', async () => {

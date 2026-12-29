@@ -17,7 +17,7 @@
  * the existing studio tokens) rather than a raw hex value.
  *
  * Design notes (docs/plans/hwp-dialog-design.md):
- * - paper-like surfaces, ink text, and one blue accent line: the editor's
+ * - paper-like surfaces, ink text, and one blue accent: the editor's
  *   chrome is a document tool, so the dialog should feel like paper on a desk,
  *   not like a web card.
  * - compact office density: 12px text, 26-30px controls, 4-8px radii.
@@ -66,7 +66,7 @@ export const DIALOG_THEME_CSS = `
   /* ink */
   --ieum-dialog-ink: #24292f;
   --ieum-dialog-ink-muted: #667085;
-  --ieum-dialog-ink-hint: #6f7889;
+  --ieum-dialog-ink-hint: #667085;
   --ieum-dialog-ink-disabled: #98a1af;
   --ieum-dialog-title-ink: #1f2937;
 
@@ -362,7 +362,7 @@ export const DIALOG_THEME_CSS = `
 }
 
 /* A tonal selected state keeps the solid accent for the one committing
-   action (the footer's primary button) and the dialog's blue edge. */
+   action (the footer's primary button). */
 :root[${DIALOG_THEME_ATTRIBUTE}] .dialog-btn-group button.active {
   background: var(--ieum-dialog-accent-soft);
   border-color: var(--ieum-dialog-accent-line);
@@ -502,12 +502,15 @@ export const DIALOG_THEME_CSS = `
   gap: 2px;
   padding: 6px 12px 0;
   background: var(--ieum-dialog-surface-sunken);
-  border-bottom: 1px solid var(--ieum-dialog-line);
+  /* The line is drawn inside the strip, under the open tab. The editor lets the strip scroll
+     sideways, and a tab reaching over a border made it scroll up and down as well. */
+  border-bottom: 0;
+  box-shadow: inset 0 -1px 0 var(--ieum-dialog-line);
 }
 
 :root[${DIALOG_THEME_ATTRIBUTE}] .dialog-tab {
   position: relative;
-  margin-bottom: -1px;
+  margin-bottom: 0;
   padding: 7px 15px 8px;
   border: 1px solid transparent;
   border-bottom: none;

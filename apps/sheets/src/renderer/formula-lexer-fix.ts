@@ -21,6 +21,12 @@
  * evaluates and autofill/F4 rewrite the text with the break gone. The wrap
  * swaps CR/LF inside "..." for private guard characters before the lexer
  * sees the text and puts them back in every token it produced.
+ *
+ * Open-bracket fix. The lexer starts every formula afresh but for the square
+ * brackets it has seen: a table name typed as far as `=SUM(Table1[`, which the
+ * editor reads with every key, left it inside a bracket for good. No comma and
+ * no operator parted anything from then on, in any formula of the workbook, and
+ * they came out as #N/A.
  */
 import { LexerTreeBuilder, type sequenceNodeType } from '@univerjs/engine-formula'
 
@@ -181,6 +187,8 @@ type NodeMaker = (
 
 interface LexerInternals {
   _nodeMaker: NodeMaker
+  _squareBracketState: number
+  _tableBracketState: boolean
   _currentLexerNode: LexerNodeLike
 }
 
@@ -198,6 +206,8 @@ function restoreTree(node: LexerNodeLike): void {
 function wrapNodeMaker(lexer: LexerInternals): () => void {
   const original = lexer._nodeMaker
   lexer._nodeMaker = function (this: LexerInternals, formula, sequenceArray, matchIndex) {
+    this._squareBracketState = 0
+    this._tableBracketState = false
     const guarded = guardLiteralNewlines(formula)
     if (guarded === formula) return original.call(this, formula, sequenceArray, matchIndex)
     const firstNew = sequenceArray?.length ?? 0

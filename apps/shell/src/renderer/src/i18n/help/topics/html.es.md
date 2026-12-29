@@ -10,6 +10,18 @@ El editor HTML abre .html / .htm con dos modos: **Vista previa** (la página ren
 - **Zoom**: ctrl+rueda o pellizco escala la vista previa; ctrl+Z dentro de la vista previa deshace la última edición.
 - **Ocultar a la IA**: en modo código, clic derecho sobre una selección — contenidos, valores de atributo, cadenas de script — y el modelo ve un marcador; la página renderizada nunca cambia (detalles en el capítulo del panel de IA).
 
+## Editar diapositivas
+
+La lista de diapositivas de la izquierda es el propio índice de la presentación: cada miniatura la dibuja la página y la diapositiva mostrada aparece resaltada en la lista.
+
+- **Moverse entre diapositivas**: haga clic en una miniatura y use las flechas (o Re Pág/Av Pág, Inicio/Fin) para mostrar la diapositiva anterior, siguiente, primera o última. El foco se mueve con la lista, y la lista se desplaza para mantener visible la miniatura actual.
+- **Añadir, copiar y eliminar**: haga clic derecho en una miniatura (o pulse Mayús+F10 o la tecla de menú) para Nueva diapositiva, Duplicar, Subir, Bajar y Eliminar. Las mismas acciones tienen teclas: Ctrl/Cmd+M o Intro añade una diapositiva después de la actual, Ctrl/Cmd+D la duplica, Supr o Retroceso la elimina y Ctrl/Cmd+Mayús+flecha arriba/abajo la mueve. También puede arrastrar una miniatura a otro lugar; una línea marca dónde caerá y Escape cancela el arrastre. La última diapositiva no se puede eliminar.
+- **Desplazar una diapositiva ampliada**: la diapositiva se dibuja a su tamaño y se escala para caber. Al ampliarla, desplace con la rueda o mantenga pulsada la barra espaciadora (o el botón central del ratón) y arrastre para mover la vista. Mientras se mantiene la barra espaciadora se ve un cursor de mano; un toque de barra espaciadora en una página normal sigue bajando la página.
+- **Editar texto y elementos**: haga doble clic en el texto de una diapositiva para editarlo en el sitio; Intro (o Mayús+Intro) inserta un salto de línea (`<br>`). Los elementos se copian, cortan, pegan y duplican con Ctrl/Cmd+C/X/V/D; sin nada seleccionado, lo pegado entra dentro de la diapositiva mostrada. El panel de estilo se abre como una columna junto a la diapositiva, así que nunca la tapa.
+- **Buscar y deshacer**: Ctrl/Cmd+F busca en el código y pasa a la diapositiva que contiene la coincidencia; al cerrar la búsqueda, la vista vuelve a como estaba. Deshacer y rehacer también pasan a la diapositiva que cambiaron.
+- **Notas del orador**: la franja bajo la diapositiva contiene las notas de la diapositiva mostrada. Se guardan en el lugar de notas propio de la página (`data-notes` o un elemento `aside.notes`, como ya usa la presentación) y se confirman al hacer clic fuera o pulsar Ctrl/Cmd+Intro. La franja se puede plegar y cambiar de alto arrastrando su borde superior.
+- **Presentar**: F5 inicia la presentación a pantalla completa desde la diapositiva mostrada, Ctrl+F5 o Mayús+F5 la presenta dentro de la pestaña, y Escape o F5 la termina. Las teclas funcionan al momento sin hacer clic antes en la diapositiva.
+
 ## La barra de herramientas
 
 Haga clic en cualquier elemento de la vista previa y una barra de herramientas flota por encima:

@@ -8,7 +8,7 @@
 import { readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { dirname, join } from 'node:path'
-import { afterEach, beforeAll, describe, expect, it } from 'vitest'
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import init, { HwpDocument } from '@rhwp/core'
 import { agentPlugin, type AgentPluginHost } from '../studio-plugin/agent-plugin.mjs'
 
@@ -199,6 +199,38 @@ function openEditor(doc: HwpDocument) {
   }
 }
 
+it('rejects AI changes and undo while a memo modal holds the editor', () => {
+  const { plugin, doc, userEdit, steps } = openEditor(blank(['before target']))
+  userEdit((current) => current.insertText(0, 0, 0, 'start '))
+  const foreign = plugin.foreignChanges()
+  plugin.setMemoLock(true)
+
+  expect(() => plugin.replaceText('before', 'longer text', 1)).toThrow(/memo editor is open/i)
+  expect(() => plugin.undo(1, foreign)).toThrow(/memo editor is open/i)
+  expect(doc().getTextRange(0, 0, 0, 19)).toBe('start before target')
+  expect(steps()).toBe(1)
+
+  plugin.setMemoLock(false)
+  expect(plugin.replaceText('before', 'after', 1).ok).toBe(true)
+  expect(doc().getTextRange(0, 0, 0, 18)).toBe('start after target')
+})
+
+it('only marks a save complete while the exported revision is current', async () => {
+  const { plugin, userEdit } = openEditor(blank(['saved']))
+  const notifySaved = vi.fn(async () => ({ ok: true, wasDirty: true }))
+  vi.stubGlobal('rhwpStudio', { notifySaved })
+  try {
+    const exported = plugin.documentRevision()
+    userEdit((doc) => doc.insertText(0, 0, 5, ' and newer'))
+    expect(plugin.notifySavedAtRevision('test.hwpx', exported)).toBeUndefined()
+    expect(notifySaved).not.toHaveBeenCalled()
+    await plugin.notifySavedAtRevision('test.hwpx', plugin.documentRevision())
+    expect(notifySaved).toHaveBeenCalledExactlyOnceWith('test.hwpx')
+  } finally {
+    vi.unstubAllGlobals()
+  }
+})
+
 /** The events the plugin sends on the editor's window. */
 function watch(name: string) {
   const seen: { detail: Record<string, unknown> }[] = []
@@ -387,6 +419,87 @@ describe('replacing text in a memo’s cell', () => {
       })
       expect(editor.doc().getTextInCellByPath(0, 1, path, 0, 60)).toBe(`${replacement} text`)
     }
+  })
+
+  it('replaces more than eight characters of a cell, shorter or longer, keeping its memo', () => {
+    // the engine's one-call cell replace removes at most eight characters; a cell title
+    // of a school form is longer than that
+    for (const replacement of ['C', 'short', 'a much longer replacement', '😀😀😀😀😀😀😀😀😀😀']) {
+      const doc = blank(['title', ''])
+      doc.pasteHtml(0, 1, 0, '<table><tr><td>a long cell heading here</td></tr></table>')
+      const path = JSON.stringify([{ controlIndex: 0, cellIndex: 0, cellParaIndex: 0 }])
+      const made = JSON.parse(
+        doc.insertMemoByPath(
+          0,
+          1,
+          path,
+          0,
+          17,
+          JSON.stringify({ author: 'cell author', text: 'cell memo' }),
+        ),
+      ) as { ok: true; id: number }
+      const editor = openEditor(doc)
+
+      expect(editor.plugin.replaceText('a long cell heading', replacement)).toMatchObject({
+        ok: true,
+        inTable: true,
+      })
+      expect(editor.doc().getTextInCellByPath(0, 1, path, 0, 60)).toBe(`${replacement} here`)
+      expect(editor.plugin.listMemos().memos[0]).toMatchObject({
+        id: made.id,
+        text: 'cell memo',
+        startCharIdx: 0,
+      })
+    }
+  })
+
+  it('keeps a memo that lies wholly in the far part of a long replaced span', () => {
+    for (const [start, end] of [
+      [12, 19],
+      [2, 5],
+      [15, 24],
+    ]) {
+      const doc = blank(['title', ''])
+      doc.pasteHtml(0, 1, 0, '<table><tr><td>a long cell heading here</td></tr></table>')
+      const path = JSON.stringify([{ controlIndex: 0, cellIndex: 0, cellParaIndex: 0 }])
+      const made = JSON.parse(
+        doc.insertMemoByPath(0, 1, path, start, end, JSON.stringify({ author: 'a', text: 'm' })),
+      ) as { ok: true; id: number }
+      const editor = openEditor(doc)
+
+      expect(editor.plugin.replaceText('a long cell heading', 'new title')).toMatchObject({
+        ok: true,
+      })
+      expect(editor.doc().getTextInCellByPath(0, 1, path, 0, 60)).toBe('new title here')
+      expect(editor.plugin.listMemos().memos.map((memo) => memo.id)).toEqual([made.id])
+    }
+  })
+
+  it('replaces every long occurrence in cells at once', () => {
+    const doc = blank(['title', ''])
+    doc.pasteHtml(
+      0,
+      1,
+      0,
+      '<table><tr><td>first long cell title</td><td>second long cell title</td></tr></table>',
+    )
+    const editor = openEditor(doc)
+
+    expect(editor.plugin.replaceAllText('long cell title', 'heading')).toMatchObject({
+      ok: true,
+      count: 2,
+    })
+    const cell = (index: number) =>
+      editor
+        .doc()
+        .getTextInCellByPath(
+          0,
+          1,
+          JSON.stringify([{ controlIndex: 0, cellIndex: index, cellParaIndex: 0 }]),
+          0,
+          60,
+        )
+    expect([cell(0), cell(1)]).toEqual(['first heading', 'second heading'])
   })
 
   it('keeps a text-box memo when its whole anchor is replaced', () => {

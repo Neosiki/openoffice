@@ -1,4 +1,4 @@
-import { act, createElement } from 'react'
+import { act, createElement, type ComponentProps } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
@@ -6,7 +6,11 @@ import {
   type AiSettings,
   type SubscriptionStatusMap,
 } from '@genoffice/ai-provider/browser'
+import { Editor } from '@tiptap/core'
+import StarterKit from '@tiptap/starter-kit'
 import { AiPanel, type MarkdownAiDeps } from '../src/renderer/ai/AiPanel'
+import { SelectiveEscapeMarkdown } from '../src/renderer/editor/markdownEscape'
+import { Redaction } from '../src/renderer/editor/Redaction'
 import {
   installDocumentChatStore,
   installProjectFolderBridge,
@@ -44,7 +48,10 @@ function installEditorBridge() {
     aiStream: vi.fn(async (request: StreamRequest) => {
       requests.push(request)
     }),
-    aiStreamCancel: vi.fn(async () => {}),
+    // a stopped request reports its end, as main does
+    aiStreamCancel: vi.fn(async (requestId: string) => {
+      for (const listener of [...streamListeners]) listener({ requestId, type: 'done' })
+    }),
     onAiStream: (listener: (chunk: Chunk) => void) => {
       streamListeners.add(listener)
       return () => streamListeners.delete(listener)
@@ -72,6 +79,11 @@ function installEditorBridge() {
         listener({ requestId, type: 'done' })
       }
     },
+    /** the last request fails before its first word */
+    fail: (error: string) => {
+      const requestId = requests.at(-1)!.requestId
+      for (const listener of [...streamListeners]) listener({ requestId, type: 'error', error })
+    },
   }
 }
 
@@ -83,9 +95,13 @@ async function settle(): Promise<void> {
   })
 }
 
-async function mountPanel(filePath: string | null = null): Promise<HTMLElement> {
+async function mountPanel(
+  filePath: string | null = null,
+  props: Partial<ComponentProps<typeof AiPanel>> = {},
+  getEditor: MarkdownAiDeps['getEditor'] = () => null,
+): Promise<HTMLElement> {
   const deps: MarkdownAiDeps = {
-    getEditor: () => null,
+    getEditor,
     getFrontmatter: () => '',
     setFrontmatter: () => {},
     getSnapshot: () => ({ body: '', frontmatter: '' }),
@@ -95,7 +111,7 @@ async function mountPanel(filePath: string | null = null): Promise<HTMLElement> 
   const container = document.createElement('div')
   document.body.appendChild(container)
   const root = createRoot(container)
-  act(() => root.render(createElement(AiPanel, { deps, filePath, onCollapse: () => {} })))
+  act(() => root.render(createElement(AiPanel, { deps, filePath, onCollapse: () => {}, ...props })))
   mounted.push({ root, container })
   await settle()
   return container
@@ -188,7 +204,8 @@ describe('markdown AI panel: project folder', () => {
     const release = fake.holdReadContext()
     await sendMessage(container, 'summarize')
     // the run waits for the project context
-    expect(fake.bridge.readContext).toHaveBeenCalledWith({ projectId: 'p1' })
+    // no editor to look at: it may hide something
+    expect(fake.bridge.readContext).toHaveBeenCalledWith({ projectId: 'p1', hiding: true })
     expect(editor.api.aiStream).not.toHaveBeenCalled()
     release()
     await settle()
@@ -303,5 +320,163 @@ describe('markdown AI panel: project folder', () => {
     render('C:/work/report/new.md')
     await settle()
     expect(fake.bridge.attachDocument).toHaveBeenCalledWith({ projectId: 'p1', chatId: 'new1' })
+  })
+})
+
+describe('markdown AI panel: a run that began ends', () => {
+  /** the bridges, with what main was told: true when a run starts, false when it ends */
+  function installBridges() {
+    installDocumentChatStore()
+    const editor = installEditorBridge()
+    const fake = installProjectFolderBridge({ selection: { projectId: 'p1', initialChatId: null } })
+    const told: boolean[] = []
+    let openChat: ((ref: { projectId: string; chatId: string }) => void) | null = null
+    Object.assign(fake.bridge, {
+      noteRun: async ({ active }: { active: boolean }) => void told.push(active),
+      onOpenChat: (listener: typeof openChat) => {
+        openChat = listener
+        return () => undefined
+      },
+    })
+    return { editor, fake, told, openAnother: () => openChat!({ projectId: 'p1', chatId: 'x' }) }
+  }
+
+  const unmountLast = () => mounted.pop()!.root.unmount()
+
+  it.each(['new chat', 'another chat', 'stop', 'error', 'unmount'])('ends with %s', async (how) => {
+    const { editor, told, openAnother } = installBridges()
+    const container = await mountPanel()
+    await sendMessage(container, 'summarize')
+    expect(editor.requests).toHaveLength(1)
+    expect(told.at(-1)).toBe(true)
+    await act(async () => {
+      if (how === 'new chat') newChatButton(container).click()
+      if (how === 'another chat') openAnother()
+      if (how === 'stop') container.querySelector<HTMLButtonElement>('.ai-stop-btn')!.click()
+      if (how === 'error') editor.fail('refused')
+      if (how === 'unmount') unmountLast()
+    })
+    await settle()
+    expect(told.at(-1)).toBe(false)
+  })
+
+  it.each(['new chat', 'unmount'])(
+    'a request still being prepared never starts after %s',
+    async (how) => {
+      const { editor, fake, told } = installBridges()
+      const container = await mountPanel()
+      const release = fake.holdReadContext()
+      await sendMessage(container, 'summarize')
+      expect(told.at(-1)).toBe(true)
+      act(() => (how === 'unmount' ? unmountLast() : newChatButton(container).click()))
+      release()
+      await settle()
+      expect(editor.requests).toHaveLength(0)
+      expect(told.at(-1)).toBe(false)
+    },
+  )
+
+  it('a dropped request does not end the one made after it', async () => {
+    const { editor, fake, told } = installBridges()
+    const container = await mountPanel()
+    const release = fake.holdReadContext()
+    await sendMessage(container, 'summarize')
+    act(() => newChatButton(container).click())
+    await settle()
+    await sendMessage(container, 'translate')
+    release()
+    await settle()
+    expect(editor.requests).toHaveLength(1)
+    expect(told.at(-1)).toBe(true)
+  })
+
+  it('a request made while the panel starts is not dropped by the project chat that opens', async () => {
+    const { editor, fake } = installBridges()
+    const answers: (() => void)[] = []
+    fake.bridge.getSelection.mockImplementation(async () => {
+      await new Promise<void>((resolve) => answers.push(resolve))
+      return { projectId: 'p1', initialChatId: null }
+    })
+    let settingsReady!: () => void
+    const settings = await editor.api.getAiSettings()
+    const container = await mountPanel()
+    editor.api.getAiSettings.mockImplementation(async () => {
+      await new Promise<void>((resolve) => (settingsReady = resolve))
+      return settings
+    })
+    await sendMessage(container, 'make a plan')
+    await act(async () => answers.forEach((answer) => answer()))
+    await settle()
+    await act(async () => settingsReady())
+    await settle()
+    expect(editor.requests).toHaveLength(1)
+    expect(container.querySelector('.ai-msg-user')?.textContent).toContain('make a plan')
+  })
+})
+
+describe('markdown AI panel: whether the document hides something', () => {
+  /** what each send says about hiding */
+  async function mountWith(
+    filePath: string,
+    getEditor: MarkdownAiDeps['getEditor'],
+    props: Partial<ComponentProps<typeof AiPanel>> = {},
+  ) {
+    const editor = installEditorBridge()
+    installDocumentChatStore()
+    const fake = installProjectFolderBridge({ selection: { projectId: 'p1', initialChatId: null } })
+    const container = await mountPanel(filePath, props, getEditor)
+    return async () => {
+      await sendMessage(container, 'summarize')
+      act(() => editor.reply('done'))
+      await settle()
+      return (fake.bridge.readContext.mock.lastCall![0] as { hiding?: boolean }).hiding
+    }
+  }
+
+  it('looks at the document as it stands at each send', async () => {
+    const doc = new Editor({
+      element: document.createElement('div'),
+      extensions: [StarterKit, SelectiveEscapeMarkdown, Redaction],
+      content: {
+        type: 'doc',
+        content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Kim called' }] }],
+      },
+    })
+    const said = await mountWith('C:/work/report/notes.md', () => doc)
+    expect(await said()).toBe(false)
+    // hidden and not saved
+    act(() => {
+      doc.commands.setTextSelection({ from: 1, to: 4 })
+      doc.commands.setRedaction('name')
+    })
+    expect(await said()).toBe(true)
+    act(() => {
+      doc.commands.setTextSelection({ from: 1, to: 4 })
+      doc.commands.unsetRedaction()
+    })
+    expect(await said()).toBe(false)
+    doc.destroy()
+  })
+
+  it('asks for the text of a file edited as source, and says yes when it cannot get it', async () => {
+    const doc = new Editor({
+      element: document.createElement('div'),
+      extensions: [StarterKit, SelectiveEscapeMarkdown, Redaction],
+    })
+    const source = { marked: true }
+    const templateDocument = {
+      fileName: 'list.txt',
+      title: 'list',
+      bytes: async () => null,
+      redacted: () => source.marked,
+    }
+    const said = await mountWith('C:/work/report/list.txt', () => doc, { templateDocument })
+    expect(await said()).toBe(true)
+    source.marked = false
+    expect(await said()).toBe(false)
+
+    const other = await mountWith('C:/work/report/list.json', () => doc, { templateDocument: null })
+    expect(await other()).toBe(true)
+    doc.destroy()
   })
 })

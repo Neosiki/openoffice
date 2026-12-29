@@ -1,5 +1,7 @@
+import JSZip from 'jszip'
 import { describe, expect, it } from 'vitest'
-import { parseSlide, patchTextElementXml } from '../src/index'
+import { pptxToText } from '../../file-parse/src/pptx'
+import { createBlankPptx, openPptx, parseSlide, patchTextElementXml, savePptx } from '../src/index'
 import { rebuildTxBody } from '../src/generate'
 import { setRedactExt, stripRedactExt } from '../src/redaction-xml'
 import type { Slide, TextElement, TextRun } from '../src/types'
@@ -194,6 +196,36 @@ describe('a withheld run, through the real parser', () => {
     const r = (reopened.elements[0] as TextElement).text!.paragraphs[0]!.runs[0]!
     expect(r.redact).toBe(LABEL)
     expect(r.text).toBe(`Call ${SECRET} today`)
+  })
+
+  it('saves a whole-run mark on a bare run and withholds its text in an attachment read', async () => {
+    const path = 'ppt/slides/slide1.xml'
+    const deck = await JSZip.loadAsync(await createBlankPptx())
+    const xml = (await deck.file(path)!.async('string')).replace(
+      '</p:spTree>',
+      `${shapeWith(run('', SECRET) + run('', ' public'))}</p:spTree>`,
+    )
+    deck.file(path, xml)
+    const opened = await openPptx(await deck.generateAsync({ type: 'uint8array' }))
+    const shape = opened.deck.slides[0]!.elements.find(
+      (el): el is TextElement =>
+        (el.type === 'text' || el.type === 'shape') && el.anchor.originalXml.includes(SECRET),
+    )!
+    expect(shape.anchor.originalXml).toContain(run('', SECRET))
+    const plainBefore = patchTextElementXml(shape, shapeXml(shape)).match(/<a:r>[^]*?<\/a:r>/g)![1]!
+    runs(shape)[0]!.redact = LABEL
+    shape.dirty = true
+    const saved = await savePptx(opened)
+    const reopened = await openPptx(saved)
+    const savedShape = reopened.deck.slides[0]!.elements.find(
+      (el): el is TextElement =>
+        (el.type === 'text' || el.type === 'shape') && el.anchor.originalXml.includes(SECRET),
+    )!
+    expect.soft(runs(savedShape)[0]).toMatchObject({ text: SECRET, redact: LABEL })
+    const text = await pptxToText(saved)
+    expect.soft(text).toContain(`{{${LABEL}}} public`)
+    expect.soft(text).not.toContain(SECRET)
+    expect(savedShape.anchor.originalXml).toContain(plainBefore)
   })
 
   it('strip then re-apply on a raw rPr is a fixed point', () => {

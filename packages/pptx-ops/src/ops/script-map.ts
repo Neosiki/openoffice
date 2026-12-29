@@ -56,7 +56,10 @@ export function mapScriptOps(opened: OpenedPptx, req: ApplyEditScriptOp): Op[] {
         op: 'setStroke',
         target: target(e.id),
         stroke: e.stroke
-          ? { color: e.stroke.color, widthEmu: Math.round(e.stroke.widthPt * EMU_PER_PT) }
+          ? {
+              ...(e.stroke.color ? { color: e.stroke.color } : {}),
+              ...(e.stroke.widthPt ? { widthEmu: Math.round(e.stroke.widthPt * EMU_PER_PT) } : {}),
+            }
           : null,
         ...grp,
       })

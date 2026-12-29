@@ -1,16 +1,24 @@
-/// CSV export of the active sheet: display strings from the live Univer model
-/// (number formats applied, formula results, values only), Excel-style
-/// quoting, CRLF rows. The main process runs the loss warning + save dialog
-/// and writes UTF-8 with a BOM so Excel reopens it correctly.
+/// CSV export of the active sheet: the texts of its cells (number formats
+/// applied, formula results, values only), Excel-style quoting, CRLF rows. The
+/// main process runs the loss warning + save dialog and writes UTF-8 with a BOM
+/// so Excel reopens it correctly.
+///
+/// The texts come from the cells and not from the view. The view fits them into
+/// the columns, and a file saved from it had 1.23E+09 where the cell, and the
+/// file before, had 1234567890.
+
+import type { ICellData, Nullable } from '@univerjs/core'
 
 import { MAX_CSV_EXPORT_CHARS } from '../shared/ipc-channels'
-import { formulaViewSheets } from './formula-view'
+import type { Rows } from './cell-restyle'
+import { cachedFallbackValue } from './formula-cached-fallback'
+import { settleFormulas } from './formula-settle'
+import { isLoadedWhole } from './full-load'
 import { t } from './i18n/locale'
+import { shownTextReader } from './shown-text'
 import { showToast } from './toast-bus'
-import type { LazyWorkbookState, UniverRuntime } from './univer-state'
-
-/// Rows fetched per getDisplayValues call, bounding the facade's allocation.
-const EXPORT_ROW_BLOCK = 4096
+import type { LazyWorkbookState, UniverRuntime, UniverWorksheet } from './univer-state'
+import { neutralizeCsvFormulaField } from '@genoffice/xlsx-gateway/domain/csv-formula-guard'
 
 /** The App refs/state the CSV export needs; built fresh per call. */
 export interface CsvExportContext {
@@ -22,123 +30,160 @@ export interface CsvExportContext {
   requestSaveAs: () => void
 }
 
-/// The slice of the Univer facade the export reads (structural, so the
-/// caller passes the FWorksheet through a cast — same pattern as print-html).
-export interface CsvWorksheet {
-  getLastRow(): number
-  getLastColumn(): number
-  getSheetId(): string
-  getSheetName(): string
-  getRange(
-    row: number,
-    column: number,
-    numRows: number,
-    numColumns: number,
-  ): { getDisplayValues(): string[][] }
-  getSheet(): {
-    getCellMatrix(): {
-      forValue(
-        callback: (row: number, column: number, cell: { f?: string | null } | null) => unknown,
-      ): void
-    }
-  }
+/** The CSV export's formula-neutralization preference: off by default —
+    accounting text ("-"), social handles ("@handle") and negative currency
+    keep their bytes, and the plain CSV save never rewrites a cell. Only the
+    explicit Export ▸ CSV command consults it. */
+export const CSV_NEUTRALIZE_KEY = 'aisheets.csv-neutralize-formulas'
+
+export function csvNeutralizeFormulasEnabled(
+  storage: Pick<Storage, 'getItem'> = globalThis.localStorage,
+): boolean {
+  return storage.getItem(CSV_NEUTRALIZE_KEY) === '1'
 }
 
-export function csvField(text: string): string {
+export function csvField(text: string, neutralizeFormulas = false): string {
   const normalized = text.replace(/\r\n|\r/g, '\n')
-  return /[",\n]/.test(normalized) ? `"${normalized.replace(/"/g, '""')}"` : normalized
+  // formula-injection guard, shared with the CLI's writer (xlsx-gateway
+  // domain/csv-formula-guard): opt-in, and limited to the shapes the next app
+  // actually evaluates — a leading =, @/ +/- followed by a function call, or
+  // the DDE program|topic!cell form. Ordinary data never gains the apostrophe
+  // (Excel does not hide it on CSV open; pandas and DB imports read it as
+  // data).
+  const guarded = neutralizeFormulas ? neutralizeCsvFormulaField(normalized) : normalized
+  return /[",\n]/.test(guarded) ? `"${guarded.replace(/"/g, '""')}"` : guarded
 }
 
-export function csvFromDisplayRows(rows: readonly (readonly string[])[]): string {
-  return rows.map((row) => row.map(csvField).join(',') + '\r\n').join('')
+export function csvFromDisplayRows(
+  rows: readonly (readonly string[])[],
+  neutralizeFormulas = false,
+): string {
+  return rows
+    .map((row) => row.map((cell) => csvField(cell, neutralizeFormulas)).join(',') + '\r\n')
+    .join('')
 }
 
-/// Runs `read` with the sheet dropped from the formula-view set, restoring it
-/// afterwards: CSV always exports calculated values, and in formula view the
-/// display interceptor would hand getDisplayValues the formula text instead.
-/// The read is synchronous, so the grid never repaints while the flag is off.
-export function withoutFormulaView<T>(sheets: Set<string>, sheetId: string, read: () => T): T {
-  const hadFormulaView = sheets.delete(sheetId)
-  try {
-    return read()
-  } finally {
-    if (hadFormulaView) sheets.add(sheetId)
-  }
-}
-
-/// Serializes the active sheet's display grid; 'too-large' when the text
-/// exceeds the IPC cap. Callers gate on preloadComplete first.
-export function serializeActiveSheetCsv(
-  sheet: CsvWorksheet,
-  state: LazyWorkbookState | null,
+/// The rows of a sheet as CSV; 'too-large' when the text exceeds the IPC cap.
+export function csvOf(
+  rowCount: number,
+  columnCount: number,
+  textAt: (row: number, column: number) => string,
+  neutralizeFormulas = false,
 ): string | 'too-large' {
-  const rowCount = Math.max(sheet.getLastRow(), 0) + 1
-  const columnCount = Math.max(sheet.getLastColumn(), 0) + 1
   const parts: string[] = []
   let length = 0
-  const tooLarge = withoutFormulaView(formulaViewSheets(state), sheet.getSheetId(), () => {
-    for (let start = 0; start < rowCount; start += EXPORT_ROW_BLOCK) {
-      const blockRows = Math.min(EXPORT_ROW_BLOCK, rowCount - start)
-      const part = csvFromDisplayRows(
-        sheet.getRange(start, 0, blockRows, columnCount).getDisplayValues(),
-      )
-      length += part.length
-      if (length > MAX_CSV_EXPORT_CHARS) return true
-      parts.push(part)
+  for (let row = 0; row < rowCount; row += 1) {
+    let line = ''
+    for (let column = 0; column < columnCount; column += 1) {
+      if (column > 0) line += ','
+      line += csvField(textAt(row, column), neutralizeFormulas)
     }
-    return false
-  })
-  return tooLarge ? 'too-large' : parts.join('')
+    length += line.length + 2
+    if (length > MAX_CSV_EXPORT_CHARS) return 'too-large'
+    parts.push(line, '\r\n')
+  }
+  return parts.join('')
 }
 
-/// The active FWorksheet through the structural CsvWorksheet slice, plus the
-/// live sheet count — shared by the menu export and the save flows.
+/// Serializes a sheet's values. Callers gate on preloadComplete first.
+export function serializeSheetCsv(
+  runtime: UniverRuntime,
+  worksheet: UniverWorksheet,
+  state: LazyWorkbookState | null,
+  neutralizeFormulas = false,
+): string | 'too-large' {
+  const sheet = worksheet.getSheet()
+  const sheetId = worksheet.getSheetId()
+  const workbook = runtime.univerAPI.getActiveWorkbook()!.getWorkbook()
+  const read = shownTextReader(runtime, sheet, workbook, {
+    date1904: state?.file.date1904,
+    digits: 'all',
+  })
+  const rows = sheet.getCellMatrix().getMatrix() as Rows
+  const textAt = (row: number, column: number): string => {
+    const cell = rows[row]?.[column] as Nullable<ICellData>
+    if (!cell) return ''
+    // Where the engine has no result, the file's own is shown.
+    const instead =
+      state && typeof cell.v === 'string' && cell.v.startsWith('#') && (cell.f ?? cell.si)
+        ? cachedFallbackValue(state, sheetId, row, column, cell.v, cell.f)
+        : undefined
+    const text = read(instead === undefined ? cell : { ...cell, v: instead, t: null }, column) ?? ''
+    // The text of a cell with several formats ends with a line break of its own.
+    return cell.p ? text.replace(/\r\n$/, '') : text
+  }
+  return csvOf(
+    Math.max(worksheet.getLastRow(), 0) + 1,
+    Math.max(worksheet.getLastColumn(), 0) + 1,
+    textAt,
+    neutralizeFormulas,
+  )
+}
+
+/// The active worksheet and the live sheet count — shared by the menu export
+/// and the save flows.
 export function activeCsvSheet(
   runtime: UniverRuntime | null,
-): { sheet: CsvWorksheet; sheetCount: number } | null {
+): { sheet: UniverWorksheet; sheetCount: number } | null {
   const workbook = runtime?.univerAPI.getActiveWorkbook()
-  const worksheet = workbook?.getActiveSheet()
-  if (!workbook || !worksheet) return null
-  return {
-    sheet: worksheet as unknown as CsvWorksheet,
-    sheetCount: workbook.getSheets().length,
-  }
+  const sheet = workbook?.getActiveSheet()
+  if (!workbook || !sheet) return null
+  return { sheet, sheetCount: workbook.getSheets().length }
 }
 
-/// A worksheet by id through the CsvWorksheet slice (the active sheet when
-/// omitted) — the AI create_document path's analog of activeCsvSheet.
-export function csvSheetById(runtime: UniverRuntime | null, sheetId?: string): CsvWorksheet | null {
+/// A worksheet by id (the active one when omitted) — the AI create_document
+/// path's analog of activeCsvSheet.
+export function csvSheetById(
+  runtime: UniverRuntime | null,
+  sheetId?: string,
+): UniverWorksheet | null {
   const workbook = runtime?.univerAPI.getActiveWorkbook()
   const worksheet =
     sheetId === undefined ? workbook?.getActiveSheet() : workbook?.getSheetBySheetId(sheetId)
-  return worksheet ? (worksheet as unknown as CsvWorksheet) : null
+  return worksheet ?? null
 }
 
-export function sheetHasFormulas(sheet: CsvWorksheet): boolean {
+export function sheetHasFormulas(sheet: UniverWorksheet, state: LazyWorkbookState | null): boolean {
+  // The formulas of a large file are not in its cells.
+  if ((state?.live?.runs.get(sheet.getSheetId())?.size ?? 0) > 0) return true
   let found = false
   sheet
     .getSheet()
     .getCellMatrix()
     .forValue((_row, _column, cell) => {
-      if (!cell?.f) return undefined
+      if (!cell?.f && !cell?.si) return undefined
       found = true
       return false
     })
   return found
 }
 
-export async function handleExportCsv(ctx: CsvExportContext, targetPath?: string): Promise<void> {
+/** Export ▸ CSV. `neutralizeFormulas` rides the command path only (the
+    preference); a CSV Save As passes nothing — the plain save keeps every
+    cell's bytes (see save-actions). */
+export async function handleExportCsv(
+  ctx: CsvExportContext,
+  targetPath?: string,
+  opts?: { neutralizeFormulas?: boolean },
+): Promise<void> {
   const runtime = ctx.univerRef.current
-  const active = activeCsvSheet(runtime)
-  if (!runtime || !active) return
-  const { sheet, sheetCount } = active
+  if (!runtime || !activeCsvSheet(runtime)) return
   const state = ctx.lazyWorkbookRef.current
-  if (state && !state.flags.preloadComplete) {
-    ctx.setMessage(t('appCsvExportNeedsFullLoad'))
-    return
-  }
   try {
-    const content = serializeActiveSheetCsv(sheet, state)
+    const isWhole = await isLoadedWhole(runtime, ctx.lazyWorkbookRef, ctx.setMessage, () =>
+      ctx.setMessage(t('appCsvExportNeedsFullLoad')),
+    )
+    if (ctx.lazyWorkbookRef.current !== state) return
+    if (!isWhole) {
+      ctx.setMessage(t('appCsvExportTooLarge'))
+      return
+    }
+    await settleFormulas(runtime, state?.live)
+    // The formula pass awaited: take the sheet again, it may have changed meanwhile.
+    const active = activeCsvSheet(runtime)
+    if (!active || ctx.lazyWorkbookRef.current !== state) return
+    const { sheet, sheetCount } = active
+    const content = serializeSheetCsv(runtime, sheet, state, opts?.neutralizeFormulas ?? false)
     if (content === 'too-large') {
       ctx.setMessage(t('appCsvExportTooLarge'))
       return
@@ -147,7 +192,7 @@ export async function handleExportCsv(ctx: CsvExportContext, targetPath?: string
     const result = await window.desktopApi.exportCsv({
       fileName: `${baseName}.csv`,
       content,
-      hasFormulas: sheetHasFormulas(sheet),
+      hasFormulas: sheetHasFormulas(sheet, state),
       ...(sheetCount > 1 ? { activeSheetName: sheet.getSheetName() } : {}),
       ...(targetPath === undefined ? {} : { targetPath }),
     })

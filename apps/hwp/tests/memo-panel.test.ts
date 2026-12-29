@@ -136,6 +136,15 @@ describe('card text', () => {
     expect(shown).toBeTruthy()
     expect(shown).not.toBe('2024-01-02T03:04:00Z')
   })
+
+  it('shows a memo time as the wall time the file wrote, its Z notwithstanding', () => {
+    // the engine (as Hancom) writes the local time followed by Z
+    const format = new Intl.DateTimeFormat('en', { dateStyle: 'medium', timeStyle: 'short' })
+    expect(memoDateText('2024-01-02T03:04:00Z', 'en')).toBe(
+      format.format(new Date(2024, 0, 2, 3, 4)),
+    )
+    expect(memoDateText('2024-01-02T03:04Z', 'en')).toBe(format.format(new Date(2024, 0, 2, 3, 4)))
+  })
 })
 
 describe('where a new memo would go', () => {
@@ -303,7 +312,7 @@ describe('memo events become one-time notices', () => {
   })
 })
 
-describe('memo strings in the 21 app languages', () => {
+describe('memo strings in the 22 app languages', () => {
   const keys = [
     'memoTitle',
     'memoOpen',
@@ -517,16 +526,17 @@ describe('the memo panel screen', () => {
     expect(card?.querySelector('.memo-card-reason')?.textContent).toContain('mixes formatting')
 
     const actions = container.querySelectorAll<HTMLButtonElement>('.memo-card-actions button')
-    expect(actions).toHaveLength(2)
+    expect(actions).toHaveLength(3)
     expect(actions[0].disabled).toBe(true)
-    expect(actions[1].disabled).toBe(false)
+    expect(actions[1].disabled).toBe(true)
+    expect(actions[2].disabled).toBe(false)
   })
 
   it('leaves the editor free while no memo modal is open', async () => {
     const bridge = panelBridge([])
     const { onModalOpenChange } = await mountPanel(bridge, true)
     expect(onModalOpenChange).toHaveBeenLastCalledWith(false)
-    expect(bridge.setMemoLock).toHaveBeenLastCalledWith(false)
+    expect(bridge.setMemoLock).toHaveBeenLastCalledWith(false, expect.any(String))
   })
 
   it('opens the modal on the selection, locks the editor, and saves with Ctrl+Enter', async () => {
@@ -564,7 +574,11 @@ describe('the memo panel screen', () => {
     // the author is the setting/PC name, read-only in the dialog
     expect(dialog?.querySelector('.memo-author-value')?.textContent).toBe('Mina')
     expect(setMemoModalOpen).toHaveBeenCalledWith(true)
-    expect(bridge.setMemoLock).toHaveBeenLastCalledWith(true)
+    expect(bridge.setMemoLock).toHaveBeenLastCalledWith(true, expect.any(String))
+    const owner = vi.mocked(bridge.setMemoLock).mock.lastCall?.[1]
+    expect(vi.mocked(bridge.setMemoLock).mock.invocationCallOrder.at(-1)).toBeLessThan(
+      vi.mocked(bridge.memoSelection).mock.invocationCallOrder[0],
+    )
     expect(onModalOpenChange).toHaveBeenLastCalledWith(true)
 
     const textarea = dialog!.querySelector<HTMLTextAreaElement>('.memo-textarea')!
@@ -578,10 +592,10 @@ describe('the memo panel screen', () => {
     })
     await settle()
 
-    expect(insertMemo).toHaveBeenCalledWith(at, 'Mina', 'a new memo')
+    expect(insertMemo).toHaveBeenCalledWith(at, 'Mina', 'a new memo', { memoLockOwner: owner })
     expect(document.querySelector('.memo-modal')).toBeNull()
     expect(setMemoModalOpen).toHaveBeenLastCalledWith(false)
-    expect(bridge.setMemoLock).toHaveBeenLastCalledWith(false)
+    expect(bridge.setMemoLock).toHaveBeenLastCalledWith(false, owner)
     expect(onModalOpenChange).toHaveBeenLastCalledWith(false)
   })
 

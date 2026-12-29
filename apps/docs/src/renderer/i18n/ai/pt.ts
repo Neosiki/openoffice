@@ -38,7 +38,7 @@ export const pt = {
   aiChipTableEdit: 'Ajustar linhas/colunas',
   aiQueueTitle: 'Alterações na fila',
   aiQueueHint:
-    'Clique numa linha para localizar o trecho; o envio aplica todas as alterações numa única solicitação',
+    'Clique em uma linha para localizar o trecho; o envio aplica todas as alterações em uma única solicitação',
   aiQueueSend: 'Enviar {count} alterações',
   aiQueueDiscard: 'Limpar',
   aiQueueDiscardConfirm: 'Limpar as {count} alterações na fila?',
@@ -69,8 +69,6 @@ export const pt = {
   aiEmptyTitle: 'Deixe a IA ajudar você a escrever e editar',
   aiEmptyBody1: 'Dê uma instrução ou simplesmente faça uma pergunta;',
   aiEmptyBody2: 'com texto selecionado, comandos de reescrita se aplicam à seleção.',
-  aiNoHidingNote:
-    'Este editor não permite ocultar partes do documento da IA: o que o pedido abrange é enviado como está.',
   aiStarterWeeklyReport: 'Escreva um relatório semanal do projeto para mim',
   aiStarterLaunchPost: 'Redija um anúncio de lançamento de produto',
   aiStarterEventOutline: 'Esboce um plano de evento',
@@ -83,7 +81,6 @@ export const pt = {
   aiCopied: 'Copiado',
   aiRegenerateTitle: 'Gerar novamente',
   aiSnapshotsTitle: 'Instantâneos de versão',
-  aiRollback: 'Reverter',
   aiScopeSelected: '{count} parágrafo(s) selecionado(s)',
   aiScopeEmptyDoc: 'Documento em branco',
   aiScopeCursor: 'No cursor',
@@ -197,7 +194,12 @@ export const pt = {
   aiMindMapAskPrompt: 'Fale sobre "{label}" neste documento',
   aiMindMapJump: 'Ir para o trecho citado',
   aiMindMapExport: 'Exportar PNG',
+  aiMindMapExportSvg: 'Exportar SVG',
+  aiMindMapInsert: 'Inserir no documento',
   aiMindMapReset: 'Redefinir visualização',
   aiMindMapExpand: 'Expandir ramo',
   aiMindMapCollapse: 'Recolher ramo',
+  aiMindMapToggleLayout: 'Mudar layout',
+  aiMindMapLayoutTopDown: 'Mudar para o layout de cima para baixo',
+  aiMindMapLayoutLeftRight: 'Mudar para o layout da esquerda para a direita',
 } satisfies Record<keyof typeof zh, string>

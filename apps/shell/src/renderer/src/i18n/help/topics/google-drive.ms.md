@@ -8,6 +8,7 @@ Sambungkan Google Drive untuk membuka fail Drive yang anda pilih dalam GenOffice
 2. Baca **Sebelum menggunakan fail Drive dengan AI**, matikan latihan model dalam akaun AI yang anda gunakan dengan fail Drive, kemudian tandakan item itu.
    - Claude: dalam **Tetapan ▸ Privasi** Claude, matikan latihan model.
    - ChatGPT dan Codex: dalam **Tetapan ▸ Kawalan data** ChatGPT, matikan **Improve the model for everyone**.
+   - Antigravity: dalam **Settings ▸ Account** aplikasi Antigravity, matikan **Enable Telemetry**. Dalam Antigravity CLI, taip `/config` dan matikan item yang sama. Jangan gunakan fail Drive dengan model yang hanya berfungsi apabila item itu dihidupkan.
    - Penyedia kunci API secara lalai tidak menggunakan data API untuk latihan.
    - Sambungan AI percuma (model percuma OpenRouter, Gemini) tidak pernah diberi fail Drive.
 3. Klik **Sambungkan Google Drive**. Halaman log masuk Google dibuka dalam pelayar. Log masuk dan benarkan akses.
@@ -40,6 +41,8 @@ Log masuk disimpan pada PC ini dengan penyulitan yang disediakan sistem pengenda
 - Selagi AI yang digunakan ialah sambungan percuma, melampirkan daripada Drive dan pembacaan Drive oleh AI tidak berjalan.
 - AI tidak boleh mengubah, memadam atau berkongsi fail Drive.
 - Sebaik sahaja kandungan yang dibaca daripada Drive ada dalam sembang, sembang itu berhenti menggunakan carian web, carian imej, pembacaan halaman melalui alamat web dan sisipan gambar melalui alamat web. Mulakan sembang baharu untuk menggunakannya semula.
+
+Anda juga boleh mematikan atau menghidupkan bacaan Google Drive bagi sembang semasa melalui butang **Perkhidmatan bersambung**. Apabila ciri AI dimatikan, Google Drive kekal kelihatan di **Tetapan ▸ Integrasi** untuk membuka dan menyimpan fail dengan hanya suis AI disembunyikan.
 
 ## Memutuskan sambungan
 

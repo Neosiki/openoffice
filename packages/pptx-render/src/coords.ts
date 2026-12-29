@@ -107,6 +107,17 @@ export interface ParentPlacement {
   /** Group ext/chExt scaling (default 1): baked into child geometry at placement; font sizes don't scale */
   scaleX?: number
   scaleY?: number
+  /** The groups above mirror what is in them, left for right */
+  mirrored?: boolean
+}
+
+/**
+ * Whether a box's own flips and those of the groups above leave it drawn back to front. Text
+ * never is: it is mirrored back, which keeps it as it was under a left-right flip and turns it
+ * half round under a top-bottom one.
+ */
+export function isMirrored(box: { flipH?: boolean; flipV?: boolean }, above = false): boolean {
+  return (!!box.flipH !== !!box.flipV) !== above
 }
 
 /**
@@ -121,12 +132,12 @@ export function placeTransform(
   const r = rectToPx(t.offset, vp)
   const sx = parent.scaleX ?? 1
   const sy = parent.scaleY ?? 1
-  // A child turned 90°/270° inside a non-uniformly scaled group: PowerPoint scales the
+  // A child turned on its side inside a non-uniformly scaled group: PowerPoint scales the
   // rotated (visual) box, so the shape's own width follows the group's Y factor and its
   // height the X factor (prod deck: 90° chevrons in a 1.04×/3.14× group otherwise triple
-  // in thickness and drift off their row)
+  // in thickness and drift off their row). On its side is from 45° up to 135° (measured).
   const deg = ((rotToDeg(t.rot) % 180) + 180) % 180
-  const quarter = sx !== sy && Math.abs(deg - 90) < 0.5
+  const quarter = sx !== sy && deg >= 45 && deg < 135
   const w = r.w * (quarter ? sy : sx)
   const h = r.h * (quarter ? sx : sy)
   const x = (r.x + r.w / 2) * sx + parent.x - w / 2

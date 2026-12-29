@@ -476,6 +476,21 @@ describe('Markdown export', () => {
     )
   })
 
+  it('escapes a quoted line that would open a fenced code block', () => {
+    const item = {
+      kind: 'highlight',
+      kindLabel: '형광펜',
+      pageNo: 1,
+      text: '```\ncode\n```',
+      createdMs: null,
+      notFound: false,
+      target: { type: 'location' },
+    } as unknown as AnnotItem
+    const md = annotMarkdown({ title: 'T', items: [item], t: tKo })
+    expect(md).toContain('> \\```')
+    expect(md).not.toMatch(/^> ```$/m)
+  })
+
   it('uses the UI language for the title, kinds and the note label', () => {
     const items = buildAnnotItems(
       input({ t: tEn, unsavedMarkups: [], pendingNotes: [], cards: [] }),

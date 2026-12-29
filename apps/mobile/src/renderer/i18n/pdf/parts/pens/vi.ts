@@ -1,0 +1,26 @@
+import type { zh } from './zh'
+
+export const vi = {
+  pdfPensBrush: 'Bút lông',
+  pdfPensDashed: 'Bút nét đứt',
+  pdfPensMoreColors: 'Màu khác',
+  pdfPensMoreColorsHint: 'Màu đã chọn được giữ trong ô bút này',
+  pdfPensRecentColors: 'Màu dùng gần đây',
+  pdfPensColorOrange: 'Cam',
+  pdfPensColorPurple: 'Tím',
+  pdfPensColorGray: 'Xám',
+  pdfPensColorWhite: 'Trắng',
+  pdfPensToneDarkest: '{color} rất đậm',
+  pdfPensToneDark: '{color} đậm',
+  pdfPensToneLight: '{color} nhạt',
+  pdfPensToneLightest: '{color} rất nhạt',
+  pdfPensPaperDots: 'Chấm',
+  pdfPensPaperCornell: 'Ghi chú Cornell',
+  pdfPensPaperStaff: 'Khuông nhạc',
+  pdfPensPaperChecklist: 'Việc cần làm',
+  pdfPensPaperWeek: 'Kế hoạch tuần',
+  pdfPensPaperSpacing: 'Giãn dòng',
+  pdfPensPaperTone: 'Màu giấy',
+  pdfPensPaperCream: 'Kem',
+  pdfPensPaperInsert: 'Chèn sau trang {n}',
+} as const satisfies Record<keyof typeof zh, string>

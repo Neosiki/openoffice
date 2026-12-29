@@ -16,6 +16,7 @@ import {
   normalizeFileSearchSettings,
   probeDecision,
   SearchReranker,
+  withoutDriveCopies,
 } from '../src/main/file-index/rerank'
 import { FileIndexStore } from '../src/main/file-index/store'
 
@@ -165,6 +166,18 @@ describe('endpointUrl', () => {
     )
   })
 
+  it('refuses credentials embedded in a custom URL', () => {
+    for (const base of [
+      'http://user:pass@127.0.0.1:8009/v1/systemone',
+      'https://user@decider.example/v1/systemone',
+      'https://:secret@decider.example/v1/systemone',
+    ]) {
+      expect(() => endpointUrl(opts({ endpoint: 'custom', customBaseUrl: base }))).toThrow(
+        'embedded-credentials',
+      )
+    }
+  })
+
   it('sends local excerpts only over https or a loopback host', () => {
     for (const base of [
       'https://decider.example/v1/systemone',
@@ -305,6 +318,28 @@ describe('SearchReranker', () => {
     expect(sent).toBe(1)
   })
 
+  it('sends no Drive copy to a free model of the person’s own server, and judges the rest', async () => {
+    const seen: string[][] = []
+    const send: JevTransport = async (_url, body) => {
+      const docs = JSON.parse(body).state.documents as Array<{ title: string }>
+      seen.push(docs.map((d) => d.title))
+      return { status: 200, body: answer(docs.map(() => 1)) }
+    }
+    const isDriveCopy = (path: string) => path === '/n/second.md'
+    const own = (customModel: string) => ({
+      ...settings,
+      endpoint: 'custom' as const,
+      customBaseUrl: 'https://decide.example/v1/systemone',
+      customModel,
+    })
+    for (const used of [own('jev:free'), own('jev'), settings]) {
+      const sent = withoutDriveCopies(SHOWN, used, isDriveCopy)
+      await new SearchReranker(store, send).rerank('budget', sent, used)
+    }
+    const all = SHOWN.map((path) => path.split('/').pop())
+    expect(seen).toEqual([all.filter((name) => name !== 'second.md'), all, all])
+  })
+
   it('shares one call between concurrent requests for the same query', async () => {
     let sent = 0
     const send: JevTransport = async () => {
@@ -423,6 +458,10 @@ describe('probeDecision', () => {
         'Server URL must be https:// (http:// only for this machine)',
       ],
       [{ endpoint: 'custom', customBaseUrl: 'not a url' }, 'Server URL is not a valid address'],
+      [
+        { endpoint: 'custom', customBaseUrl: 'https://user:pass@decider.example/v1/systemone' },
+        'Use the API key field, not credentials in the server URL',
+      ],
       [{ endpoint: 'cloudflare', keys: { cloudflare: 'k' } }, 'Enter the Cloudflare account ID'],
       [
         {

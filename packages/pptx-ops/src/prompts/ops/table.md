@@ -35,10 +35,14 @@ Common mistakes
 
 ### tableMerge
 
-`{kind:"merge-right"|"merge-down"|"split",row,col}`
+`{kind:"merge-right"|"merge-down"|"merge-range"|"split",row,col,row2?,col2?,cols?,rows?,cells?}`
 
-Merges the cell at (row, col) with its right or lower neighbor, or splits a
-merged cell back into its grid cells.
+Merges the cell at (row, col) with its right or lower neighbor, merges the
+rectangle from (row, col) to (row2, col2) into its top-left cell
+(`merge-range`), or splits a merged cell back into its grid cells. `split`
+with `cols` and/or `rows` divides any cell into that many columns and rows
+(the table keeps its size, the text stays in the first piece); `cells` splits
+several cells at once.
 
 ```json
 {
@@ -54,12 +58,34 @@ Common mistakes
 
 - Merging across an existing merge boundary: the op refuses; split first.
 
+### drawTable (not-ai-callable)
+
+`{offset:{x,y,cx,cy},borderColor?,borderScheme?,borderWidthPt?,borderDash?}`
+
+The table pen dragged over an empty place: a table of one cell in the lines of
+the pen, without a table style.
+
+### drawTableLine (not-ai-callable)
+
+`{tool:"pen"|"eraser",axis:"cols"|"rows",at,from,to,near?,rowHeights?,borderColor?,borderScheme?,borderWidthPt?,borderDash?}`
+
+A line drawn in a table or erased from it, in EMU from its first column or row.
+The pen divides the cells the line passes; the eraser joins those on its sides.
+
 ### tableStructure
 
-`{kind:"insert-row"|"delete-row"|"insert-col"|"delete-col",index,before?}`
+`{kind:"insert-row"|"delete-row"|"insert-col"|"delete-col",index,before?,count?}`
 
 Inserts or deletes a row or column. Insert goes after `index` unless
-`before:true`.
+`before:true`. `count` (default 1) is how many: a delete takes that many rows
+or columns from `index` on, an insert adds that many beside it.
+
+Merged cells are kept, as in PowerPoint. A row or column inserted inside a
+merged cell becomes part of it (the cell grows); one inserted at its edge is
+made of plain cells.
+Deleting a row or column a merged cell covers shrinks the cell; when that row
+or column holds the cell's text, the text and formatting move to what is left
+of the cell.
 
 ```json
 {
@@ -81,7 +107,8 @@ Inserts or deletes a row or column. Insert goes after `index` unless
 
 Common mistakes
 
-- Tables with merged cells refuse row/column surgery: split the merges first (`tableMerge` with `kind:"split"`).
+- Splitting merges before inserting or deleting: not needed, and it loses the merge.
+- Deleting every row or column, or past the last one: the op refuses.
 
 ### setTableRowHeight
 
@@ -95,9 +122,11 @@ Sets one row's height in EMU (the table frame grows or shrinks accordingly).
 
 ### setTableCellAnchor
 
-`{row,col,anchor:"top"|"middle"|"bottom"}`
+`{row,col,anchor:"top"|"middle"|"bottom",centered?:boolean}`
 
-Vertical alignment of the text inside one cell.
+Vertical alignment of the text inside one cell. `centered:true` also centres the
+text block across the cell (Top Centered, Middle Centered, Bottom Centered);
+`false` takes that away.
 
 ```json
 {
@@ -106,6 +135,44 @@ Vertical alignment of the text inside one cell.
   "row": 0,
   "col": 1,
   "anchor": "middle"
+}
+```
+
+### setTableCellTextDirection
+
+`{cells:[{row,col}],vert:"horz"|"vert"|"vert270"|"eaVert"|"wordArtVert"|"wordArtVertRtl"}`
+
+Text direction of every cell listed: `vert` turns the text 90° clockwise,
+`vert270` 270°, `eaVert` sets East Asian text down the cell from the right,
+`wordArtVert` stacks the letters (`wordArtVertRtl`: the first line at the
+right, as Korean, Japanese and Chinese PowerPoint does), `horz` is the default.
+
+```json
+{
+  "op": "setTableCellTextDirection",
+  "target": { "slide": 0, "el": "e_TABLE" },
+  "cells": [{ "row": 0, "col": 0 }],
+  "vert": "vert270"
+}
+```
+
+### setTableCellMargins
+
+`{cells:[{row,col}],margins:{l?,r?,t?,b?}|null}`
+
+Space between the cell border and its text, in EMU, on every cell listed.
+A side you leave out keeps what each cell has.
+`null` puts the default back (0.1 in left and right, 0.05 in top and bottom).
+
+```json
+{
+  "op": "setTableCellMargins",
+  "target": { "slide": 0, "el": "e_TABLE" },
+  "cells": [
+    { "row": 0, "col": 0 },
+    { "row": 0, "col": 1 }
+  ],
+  "margins": { "l": 45720, "r": 45720, "t": 45720, "b": 45720 }
 }
 ```
 
@@ -121,7 +188,7 @@ Sets one column's width in EMU.
 
 ### setTableStyle
 
-`{styleName} | {styleId?,firstRow?,lastRow?,firstCol?,lastCol?,bandRow?,bandCol?,keepFormatting?,shadingColor?,borderColor?,borderWidthPt?,borderPreset?}`
+`{styleName} | {styleId?,firstRow?,lastRow?,firstCol?,lastCol?,bandRow?,bandCol?,keepFormatting?,shadingColor?,borderPreset?,borderColor?,borderWidthPt?,borderDash?,cells?}`
 
 Restyles the whole table: apply one fixed-color preset by `styleName`, pick one
 of PowerPoint's 74 built-in styles by `styleId` (gallery name such as
@@ -131,18 +198,25 @@ preset wins over the other fields; a preset or `styleId` clears direct cell
 fills and borders like PowerPoint's style gallery (`keepFormatting: true`
 keeps them). `slides read` shows a table's current `style`.
 
-| Field                               | Type                  | Notes                                                                                                                                                                                                                                          |
-| ----------------------------------- | --------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| styleName                           | string                | `none`, `lightGrid`, `zebraBlue`, `zebraGray`, `headerDarkBlue`, `headerOrange`, `noBorder`, `fullBorder`                                                                                                                                      |
-| styleId                             | string                | Built-in gallery name or `{GUID}`: `No Style, No Grid`, `No Style, Table Grid`, `Themed Style 1/2 - Accent N`, `Light Style 1/2/3 [- Accent N]`, `Medium Style 1/2/3/4 [- Accent N]`, `Dark Style 1 [- Accent N]`, `Dark Style 2 [- Accent N]` |
-| firstRow                            | boolean               | Header-row emphasis                                                                                                                                                                                                                            |
-| lastRow, firstCol, lastCol, bandCol | boolean               | Total row, first/last column emphasis, banded columns                                                                                                                                                                                          |
-| bandRow                             | boolean               | Banded rows                                                                                                                                                                                                                                    |
-| keepFormatting                      | boolean               | With `styleId`: keep direct cell fills/borders instead of clearing them                                                                                                                                                                        |
-| shadingColor                        | `#RRGGBB` or `"none"` | Cell fill for every cell                                                                                                                                                                                                                       |
-| borderColor                         | `#RRGGBB`             | Border line color                                                                                                                                                                                                                              |
-| borderWidthPt                       | number (pt)           | Border line width; 0 < pt <= 1584                                                                                                                                                                                                              |
-| borderPreset                        | `"all"` or `"none"`   | Draw all border lines, or clear them                                                                                                                                                                                                           |
+Border commands work on the block of cells given in `cells`, or on the whole
+table: `outside` is the frame around the block, `insideH` and `insideV` the lines
+between its rows and columns, `bottom` the line under it.
+
+| Field                               | Type                         | Notes                                                                                                                                                                                                                                          |
+| ----------------------------------- | ---------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| styleName                           | string                       | `none`, `lightGrid`, `zebraBlue`, `zebraGray`, `headerDarkBlue`, `headerOrange`, `noBorder`, `fullBorder`                                                                                                                                      |
+| styleId                             | string                       | Built-in gallery name or `{GUID}`: `No Style, No Grid`, `No Style, Table Grid`, `Themed Style 1/2 - Accent N`, `Light Style 1/2/3 [- Accent N]`, `Medium Style 1/2/3/4 [- Accent N]`, `Dark Style 1 [- Accent N]`, `Dark Style 2 [- Accent N]` |
+| firstRow                            | boolean                      | Header-row emphasis                                                                                                                                                                                                                            |
+| lastRow, firstCol, lastCol, bandCol | boolean                      | Total row, first/last column emphasis, banded columns                                                                                                                                                                                          |
+| bandRow                             | boolean                      | Banded rows                                                                                                                                                                                                                                    |
+| keepFormatting                      | boolean                      | With `styleId`: keep direct cell fills/borders instead of clearing them                                                                                                                                                                        |
+| shadingScheme, borderScheme         | `{scheme, lumMod?, lumOff?}` | A theme slot instead of the color; follows a change of theme                                                                                                                                                                                   |
+| shadingColor                        | `#RRGGBB` or `"none"`        | Cell fill                                                                                                                                                                                                                                      |
+| borderColor                         | `#RRGGBB`                    | Color of the lines `borderPreset` draws; omitted: the theme's text color                                                                                                                                                                       |
+| borderWidthPt                       | number (pt)                  | Their width; 0 < pt <= 1584, omitted: 1                                                                                                                                                                                                        |
+| borderDash                          | string                       | `solid` (default), `sysDash`, `sysDot`, `sysDashDot`, `sysDashDotDot`, `dot`, `dash`, `lgDash`, `dashDot`, `lgDashDot`, `lgDashDotDot`, `none`                                                                                                 |
+| borderPreset                        | string                       | `all`, `none`, `outside`, `inside`, `top`, `bottom`, `left`, `right`, `insideH`, `insideV`, `diagonalDown`, `diagonalUp`; `all` when only a color, width or dash is given                                                                      |
+| cells                               | `[{row, col}]`               | Only these cells get the shading and borders; omitted: the whole table                                                                                                                                                                         |
 
 ```json
 { "op": "setTableStyle", "target": { "slide": 0, "el": "e_TABLE" }, "styleName": "zebraBlue" }
@@ -169,6 +243,19 @@ keeps them). `slides read` shows a table's current `style`.
 }
 ```
 
+```json
+{
+  "op": "setTableStyle",
+  "target": { "slide": 0, "el": "e_TABLE" },
+  "borderPreset": "bottom",
+  "borderWidthPt": 2.25,
+  "cells": [
+    { "row": 0, "col": 0 },
+    { "row": 0, "col": 1 }
+  ]
+}
+```
+
 Common mistakes
 
 - Passing a color name (`"blue"`): colors are `#RRGGBB`.
@@ -178,7 +265,8 @@ Common mistakes
 
 ### setChart (not-ai-callable)
 
-`{patch:ChartEdit} — use the edit_chart tool instead`
+`{patch:ChartEdit} — use the edit_chart tool instead (a chart in a group: add group:"<top-level group id>")`
 
 Changes a chart's type, data, colors or elements. The `edit_chart` tool exposes
-this with a validated schema.
+this with a validated schema. With `group`, `target.el` is a chart member of
+that group, at any depth; it is edited where it is and stays in the group.

@@ -80,6 +80,7 @@ export function blockRuns(block: TextBlock, scale = 1, opts: TextBlockOptions = 
         last &&
         lastSpan &&
         nextSpan &&
+        !line.continuesWord &&
         !isNoSpaceScript(lastSpan.script) &&
         !isNoSpaceScript(nextSpan.script)
       ) {

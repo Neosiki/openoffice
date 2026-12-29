@@ -1,6 +1,18 @@
 import { isHangulOnlyFont, isOutsideRecommendedFont } from './fonts'
 import { numberingOf, type NumberingKind, type NumberingToken } from './numbering'
+import {
+  attachmentProblems,
+  budgetProblems,
+  hasPlaceholder,
+  readAttachments,
+  readBareSums,
+  readSumReadingMismatches,
+  readWordTimes,
+  readWrongWeekdays,
+  withCommas,
+} from './official-notation'
 import { ADMINISTRATION_RULES } from './rules/administration-ko'
+import { OFFICIAL_WORDING_PAIRS } from './rules/official-style-ko'
 import type { RuleId, RuleLimits, RuleSet, Severity } from './rule-set'
 import type { Anchor, CharShapeUse, DocumentProfile, ParagraphInfo, TableInfo } from './profile'
 
@@ -103,6 +115,9 @@ export function audit(
   checkPictures(profile, on, add)
   checkBlankRuns(body, ruleSet.limits, on, add)
   checkNumbering(body, on, add)
+  checkReadability(profile, body, ruleSet.limits, on, add)
+  checkOfficialStyle(body, on, add)
+  checkOfficialNotation(profile, body, on, add)
 
   pending.sort(
     (a, b) =>
@@ -383,4 +398,342 @@ function nameList(names: readonly string[]): string {
 function shorten(text: string, max: number): string {
   const one = text.replace(/\s+/g, ' ').trim()
   return one.length <= max ? one : `${one.slice(0, max)}…`
+}
+
+const TABLE_REF_RE =
+  /(?:<표|\[표|표)\s*(\d+)\s*[>\]]?(?:\s*(?:참조|참고|와\s*같|과\s*같|에서|에\s|을|를|은|는|의))?/g
+const FIGURE_REF_RE =
+  /(?:<그림|\[그림|그림)\s*(\d+)\s*[>\]]?(?:\s*(?:참조|참고|와\s*같|과\s*같|에서|에\s|을|를|은|는|의))?/g
+const MANUAL_PAGE_REF_RE = /(?:\d+\s*쪽|\d+\s*페이지|다음\s*쪽|앞\s*쪽|이전\s*쪽)/
+const COMPACT_DATE_RE = /\b(19|20)\d{2}\.\d{1,2}\.\d{1,2}\.?(?!\d)/
+const HYPHEN_DATE_RE = /\b(19|20)\d{2}-\d{1,2}-\d{1,2}\b/
+const POLITE_ENDING_RE =
+  /(?:합니다|됩니다|바랍니다|드립니다|겠습니다|있습니다|없습니다|십니다)[.?!]?\s*$/
+const TERSE_ENDING_RE = /(?:[가-힣](?:함|임|됨|음)|예정|추진|계획|완료|필요|가능|불가)\.\s*$/
+const ATTACH_COLON_RE = /^\s*붙임\s*[:：]/
+const CLOSING_TIGHT_RE = /[^\s]\s?끝\.\s*$/
+
+function checkReadability(
+  profile: DocumentProfile,
+  body: readonly ParagraphInfo[],
+  limits: RuleLimits,
+  on: (id: RuleId) => boolean,
+  add: Add,
+): void {
+  if (on('readability.table-overflow')) {
+    const hits = profile.tables.filter((t) => t.overflowsContainer === true)
+    add(
+      'readability.table-overflow',
+      hits.map((t) => ({ anchor: t.anchor, label: tableLabel(t) })),
+    )
+  }
+
+  if (on('readability.table-repeat-header')) {
+    const hits = profile.tables.filter(
+      (t) => t.nested !== true && t.rows >= 3 && t.spansPages === true && t.repeatHeader === false,
+    )
+    add(
+      'readability.table-repeat-header',
+      hits.map((t) => ({ anchor: t.anchor, label: tableLabel(t) })),
+    )
+  }
+
+  if (on('readability.narrow-cell-justify')) {
+    const hits = profile.tables.filter((t) => t.hasNarrowJustifiedCell === true)
+    add(
+      'readability.narrow-cell-justify',
+      hits.map((t) => ({ anchor: t.anchor, label: tableLabel(t) })),
+    )
+  }
+
+  if (on('readability.word-break')) {
+    // Only multi-line Korean body paragraphs where koreanBreakUnit is 1 (character break)
+    const places: Place[] = []
+    for (const p of body) {
+      if (p.koreanBreakUnit !== 1) continue
+      if ((p.lineCount ?? 1) < 2) continue
+      if (!/[가-힣]{2,}/.test(p.text)) continue
+      places.push({
+        anchor: { section: p.section, para: p.index },
+        label: shorten(p.text, 24),
+      })
+    }
+    add('readability.word-break', places)
+  }
+
+  if (on('readability.long-centered')) {
+    const minLines = limits.longCenteredLines ?? 3
+    const places: Place[] = []
+    for (const p of body) {
+      if (p.alignment?.toLowerCase() !== 'center') continue
+      if ((p.lineCount ?? 1) < minLines) continue
+      if (p.text.trim() === '') continue
+      places.push({
+        anchor: { section: p.section, para: p.index },
+        label: shorten(p.text, 24),
+      })
+    }
+    add('readability.long-centered', places)
+  }
+
+  if (on('readability.dense-line-spacing')) {
+    const minSpacing = limits.denseBodyLineSpacing ?? 140
+    const places: Place[] = []
+    for (const p of body) {
+      if ((p.lineCount ?? 1) < 2) continue
+      if (typeof p.lineSpacing !== 'number' || p.lineSpacing >= minSpacing) continue
+      if (p.text.trim() === '') continue
+      places.push({
+        anchor: { section: p.section, para: p.index },
+        label: `${shorten(p.text, 20)} (${Math.round(p.lineSpacing)}%)`,
+      })
+    }
+    add('readability.dense-line-spacing', places)
+  }
+
+  if (on('readability.short-last-line')) {
+    const maxRatio = limits.shortLastLineRatio ?? 0.3
+    const places: Place[] = []
+    for (const p of body) {
+      if ((p.lineCount ?? 1) < 2) continue
+      if (typeof p.lastLineFillRatio !== 'number' || p.lastLineFillRatio <= 0) continue
+      if (p.lastLineFillRatio >= maxRatio) continue
+      const align = (p.alignment ?? 'justify').toLowerCase()
+      if (align !== 'justify' && align !== 'left') continue
+      places.push({
+        anchor: { section: p.section, para: p.index },
+        label: shorten(p.text, 24),
+      })
+    }
+    add('readability.short-last-line', places)
+  }
+
+  if (on('readability.ref-page-mismatch')) {
+    const places: Place[] = []
+    const topTables = profile.tables.filter((t) => t.nested !== true)
+    for (const p of body) {
+      if (typeof p.page !== 'number') continue
+      const text = p.text.trim()
+      if (!text) continue
+      // Skip caption lines themselves
+      if (/^(?:<표|\[표|표|<그림|\[그림|그림)\s*\d+/.test(text)) continue
+      for (const m of text.matchAll(TABLE_REF_RE)) {
+        const num = Number(m[1])
+        const target = topTables[num - 1]
+        if (!target || typeof target.startPage !== 'number') continue
+        const end = target.endPage ?? target.startPage
+        if (p.page < target.startPage || p.page > end) {
+          places.push({
+            anchor: { section: p.section, para: p.index },
+            label: `${p.page}쪽 → 표 ${num} (${target.startPage}쪽)`,
+          })
+          break
+        }
+      }
+      for (const m of text.matchAll(FIGURE_REF_RE)) {
+        const num = Number(m[1])
+        const target = profile.pictures[num - 1]
+        if (!target || typeof target.page !== 'number') continue
+        if (p.page !== target.page) {
+          places.push({
+            anchor: { section: p.section, para: p.index },
+            label: `${p.page}쪽 → 그림 ${num} (${target.page}쪽)`,
+          })
+          break
+        }
+      }
+    }
+    add('readability.ref-page-mismatch', places)
+  }
+
+  if (on('readability.manual-page-ref')) {
+    const places: Place[] = []
+    for (const p of body) {
+      const m = p.text.match(MANUAL_PAGE_REF_RE)
+      if (!m) continue
+      places.push({
+        anchor: { section: p.section, para: p.index },
+        label: `${m[0]} — ${shorten(p.text, 18)}`,
+      })
+    }
+    add('readability.manual-page-ref', places)
+  }
+}
+
+function checkOfficialStyle(
+  body: readonly ParagraphInfo[],
+  on: (id: RuleId) => boolean,
+  add: Add,
+): void {
+  if (on('official.date-notation')) {
+    const places: Place[] = []
+    for (const p of body) {
+      const text = p.text
+      const m = text.match(COMPACT_DATE_RE) ?? text.match(HYPHEN_DATE_RE)
+      if (!m) continue
+      // Skip URLs or ISO timestamps: inspect the whole non-whitespace token holding the match
+      const idx = m.index ?? 0
+      const tokenStart = text.lastIndexOf(' ', idx) + 1
+      const nextSpace = text.indexOf(' ', idx + m[0].length)
+      const token = text.slice(tokenStart, nextSpace === -1 ? text.length : nextSpace)
+      if (/https?:\/\/|T\d{2}:/.test(token)) continue
+      places.push({
+        anchor: { section: p.section, para: p.index },
+        label: m[0],
+      })
+    }
+    add('official.date-notation', places, { detail: '권장: 2026. 11. 3.' })
+  }
+
+  if (on('official.archaic-wording')) {
+    const places: Place[] = []
+    const hints: string[] = []
+    for (const p of body) {
+      for (const pair of OFFICIAL_WORDING_PAIRS) {
+        if (!pair.pattern.test(p.text)) continue
+        places.push({
+          anchor: { section: p.section, para: p.index },
+          label: `${pair.term} → ${pair.plain}`,
+        })
+        hints.push(`${pair.term}→${pair.plain}`)
+        break
+      }
+    }
+    add('official.archaic-wording', places, hints.length > 0 ? { detail: nameList(hints) } : {})
+  }
+
+  if (on('official.ending-mix')) {
+    const polite: ParagraphInfo[] = []
+    const terse: ParagraphInfo[] = []
+    for (const p of body) {
+      const t = p.text.trim()
+      if (t.length < 6) continue
+      if (POLITE_ENDING_RE.test(t)) polite.push(p)
+      else if (TERSE_ENDING_RE.test(t)) terse.push(p)
+    }
+    // Fire only when both styles appear meaningfully (>= 2 each) so one note line does not trigger noise
+    if (polite.length >= 2 && terse.length >= 2) {
+      const minority = polite.length <= terse.length ? polite : terse
+      add(
+        'official.ending-mix',
+        minority.map((p) => ({
+          anchor: { section: p.section, para: p.index },
+          label: shorten(p.text, 24),
+        })),
+        { detail: `서술식 ${polite.length}곳 · 개조식 ${terse.length}곳` },
+      )
+    }
+  }
+
+  if (on('official.closing-mark')) {
+    const places: Place[] = []
+    for (const p of body) {
+      if (ATTACH_COLON_RE.test(p.text)) {
+        places.push({
+          anchor: { section: p.section, para: p.index },
+          label: '"붙임" 뒤 쌍점',
+        })
+      } else if (CLOSING_TIGHT_RE.test(p.text) && !/\s{2,}끝\.\s*$/.test(p.text)) {
+        places.push({
+          anchor: { section: p.section, para: p.index },
+          label: '"끝." 앞 2타 띄어쓰기',
+        })
+      }
+    }
+    add('official.closing-mark', places)
+  }
+}
+
+function checkOfficialNotation(
+  profile: DocumentProfile,
+  body: readonly ParagraphInfo[],
+  on: (id: RuleId) => boolean,
+  add: Add,
+): void {
+  const at = (p: ParagraphInfo): Anchor => ({ section: p.section, para: p.index })
+
+  if (on('official.date-weekday')) {
+    const places: Place[] = []
+    for (const p of body) {
+      for (const hit of readWrongWeekdays(p.text)) {
+        places.push({
+          anchor: at(p),
+          label: hit.actual ? `${hit.text} → ${hit.actual}요일` : `${hit.text}: 없는 날짜`,
+        })
+      }
+    }
+    add('official.date-weekday', places)
+  }
+
+  if (on('official.sum-reading')) {
+    const places: Place[] = []
+    for (const p of body) {
+      for (const hit of readSumReadingMismatches(p.text)) {
+        places.push({
+          anchor: at(p),
+          label: `${hit.figure}원 ≠ ${hit.words}(${withCommas(String(hit.wordsValue))})`,
+        })
+      }
+    }
+    add('official.sum-reading', places)
+  }
+
+  if (on('official.budget-sum')) {
+    const places: Place[] = []
+    for (const table of profile.tables) {
+      if (!table.cells || table.cells.every((cell) => cell.text === undefined)) continue
+      for (const problem of budgetProblems(table.cells)) {
+        places.push({ anchor: table.anchor, label: `${tableLabel(table)} ${problem.label}` })
+      }
+    }
+    add('official.budget-sum', places)
+  }
+
+  if (on('official.attachment-list')) {
+    const { listed, headings } = readAttachments(body)
+    const bySection = new Map(body.map((p) => [p.index, p.section]))
+    add(
+      'official.attachment-list',
+      attachmentProblems(listed, headings).map((problem) => ({
+        anchor: { section: bySection.get(problem.index), para: problem.index },
+        label: problem.label,
+      })),
+    )
+  }
+
+  if (on('official.time-notation')) {
+    const places: Place[] = []
+    for (const p of body) {
+      for (const hit of readWordTimes(p.text)) {
+        places.push({ anchor: at(p), label: `${hit.text} → ${hit.suggested}` })
+      }
+    }
+    add('official.time-notation', places)
+  }
+
+  if (on('official.sum-notation')) {
+    const places: Place[] = []
+    for (const p of body) {
+      for (const digits of readBareSums(p.text)) {
+        places.push({ anchor: at(p), label: `${digits} → ${withCommas(digits)}` })
+      }
+    }
+    add('official.sum-notation', places)
+  }
+
+  if (on('official.placeholder-left')) {
+    const places: Place[] = []
+    for (const p of body) {
+      if (hasPlaceholder(p.text)) places.push({ anchor: at(p), label: shorten(p.text, 24) })
+    }
+    for (const table of profile.tables) {
+      const cell = table.cells?.find((c) => c.text !== undefined && hasPlaceholder(c.text))
+      if (cell)
+        places.push({
+          anchor: table.anchor,
+          label: `${tableLabel(table)} ${shorten(cell.text ?? '', 16)}`,
+        })
+    }
+    add('official.placeholder-left', places)
+  }
 }

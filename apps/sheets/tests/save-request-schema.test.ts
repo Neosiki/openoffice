@@ -43,11 +43,34 @@ describe('workbookSaveRequestSchema', () => {
     expect(() => workbookSaveRequestSchema.parse(emptyRequest('save'))).toThrow(/at least one edit/)
   })
 
+  it('accepts a save that deletes the rows of a filter, however many blocks they are', () => {
+    const structuralOps = Array.from({ length: 3_000 }, (_, block) => ({
+      sheetId: 'sheet-1',
+      kind: 'remove-rows',
+      index: 5_999 - 2 * block,
+      count: 1,
+    }))
+    expect(() =>
+      workbookSaveRequestSchema.parse({ ...emptyRequest('save'), structuralOps }),
+    ).not.toThrow()
+  })
+
   it('accepts a save whose edits arrive via a chunked transfer', () => {
     const request = {
       ...emptyRequest('save'),
       editsTransferId: '0f9e8d7c-6b5a-4c3d-8e2f-1a0b9c8d7e6f',
     }
     expect(() => workbookSaveRequestSchema.parse(request)).not.toThrow()
+  })
+
+  it('accepts thousands of structural ops (unmerging a sheet journals one per region)', () => {
+    const structuralOps = Array.from({ length: 3058 }, (_, at) => ({
+      sheetId: 'sheet-1',
+      kind: 'unmerge-cells' as const,
+      range: { startRow: at * 2, endRow: at * 2 + 1, startColumn: 0, endColumn: 0 },
+    }))
+    expect(() =>
+      workbookSaveRequestSchema.parse({ ...emptyRequest('save'), structuralOps }),
+    ).not.toThrow()
   })
 })
