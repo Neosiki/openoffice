@@ -1422,3 +1422,43 @@ describe('PR review regressions: unified IEEE order, disambiguation sync, preser
     }
   })
 })
+
+describe('bibliography under a numbered or bracketed heading', () => {
+  it.each([
+    '5. 참고문헌',
+    'Ⅴ. 참고 문헌',
+    '제5장 참고문헌',
+    '<참고문헌>',
+    '[References]',
+    '참고문헌:',
+  ])('recognises "%s" and keeps it when the list is replaced', (heading) => {
+    const doc = makeDoc(['본문.', heading, '홍길동(2020). 읽기의 힘. 창비.'])
+    const detected = detectUnmarkedBibliography(doc)
+    expect(detected).toMatchObject({ found: true, headingPara: { para: 1, text: heading } })
+
+    const replaced = insertBibliographyBlock(
+      doc,
+      [
+        normalizeBibEntry({
+          key: '홍길동2020',
+          type: 'book',
+          authors: ['홍길동'],
+          year: '2020',
+          title: '읽기의 힘',
+          publisher: '창비',
+          verified: true,
+        }),
+      ],
+      { replaceLegacy: true, includeAllLibrary: true },
+    )
+    expect(replaced.ok).toBe(true)
+    expect(paraText(doc, 0, 1)).toBe(heading)
+    doc.free()
+  })
+
+  it('does not take a sentence about references for the heading', () => {
+    const doc = makeDoc(['참고문헌은 다음과 같다', '홍길동(2020). 읽기의 힘. 창비.'])
+    expect(detectUnmarkedBibliography(doc)).toEqual({ found: false })
+    doc.free()
+  })
+})

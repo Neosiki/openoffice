@@ -65,7 +65,10 @@ const TITLE_SPACING_AFTER = 1600 // 8pt in doubled HWPUNIT
 const NOTE_NUMBER_CHARS = 2
 const MAX_CIT_TAG_LEN = 54 // Leaves room for dedup suffixes within MAX_MARK_NAME_LEN (64)
 
-const BIB_HEADING_RE = /^(?:참고\s*문헌|References|Bibliography)$/i
+const PLAIN_BIB_HEADING_RE = /^(?:참고\s*문헌|References|Bibliography)$/i
+// The same words with a typed chapter number in front, or in brackets
+const BIB_HEADING_RE =
+  /^(?:제?\s*(?:\d{1,2}|[IVX]{1,5}|[\u2160-\u216B])\s*(?:[.)]|장\.?)\s*)?[<[(【〈「]?\s*(?:참고\s*문헌|References|Bibliography)\s*[>\])】〉」]?\s*:?$/i
 const OTHER_SECTION_HEADING_RE =
   /^(?:부록|Appendix|Appendices|찾아보기|색인|Index|차례|목차|Table\s+of\s+Contents|초록|Abstract|감사의\s*글|Acknowledgements?)(?:\s|$)/i
 const OUTLINE_STYLE_RE = /^(?:개요\s*\d+|제목\s*\d+|Heading\s*\d+)$/i
@@ -3170,7 +3173,13 @@ export function insertBibliographyBlock(doc, entries, options = {}) {
     if (!prep.ok) return prep
   }
 
-  const rawTitle = options.title === undefined ? DEFAULT_BIBLIOGRAPHY_TITLE : options.title
+  // A heading the author numbered or put in brackets is one of a series, so it stays as it was.
+  const legacyTitle = legacy?.headingPara.text
+  const defaultTitle =
+    legacyTitle && !PLAIN_BIB_HEADING_RE.test(legacyTitle)
+      ? legacyTitle
+      : DEFAULT_BIBLIOGRAPHY_TITLE
+  const rawTitle = options.title === undefined ? defaultTitle : options.title
   const written = writeBibliographyIntoSlot(doc, {
     sec: targetSec,
     startPara,
