@@ -26,6 +26,67 @@ fn decode_utf16_be(bytes: &[u8]) -> String {
     decoded.into_owned()
 }
 
+fn looks_like_decoded_text(text: &str) -> bool {
+    if text.contains('\0') || text.contains('\u{FFFD}') {
+        return false;
+    }
+    text.chars().all(|ch| {
+        let code = ch as u32;
+        code >= 0x20 || ch == '\n' || ch == '\r' || ch == '\t'
+    })
+}
+
+/// UTF-16 without a BOM for plain-text attachments. Kept separate from the CSV
+/// sniffer so a sparse CJK file with a newline is still recognised.
+fn sniff_plain_utf16_without_bom(bytes: &[u8]) -> Option<&'static Encoding> {
+    if bytes.len() < 4 || bytes.len() % 2 != 0 {
+        return None;
+    }
+    let sample = &bytes[..bytes.len().min(1024)];
+    let mut pairs = 0usize;
+    let mut even_nul = 0usize;
+    let mut odd_nul = 0usize;
+    let mut i = 0;
+    while i + 1 < sample.len() {
+        pairs += 1;
+        if sample[i] == 0 {
+            even_nul += 1;
+        }
+        if sample[i + 1] == 0 {
+            odd_nul += 1;
+        }
+        i += 2;
+    }
+    if pairs < 2 {
+        return None;
+    }
+    let nuls = even_nul + odd_nul;
+    if nuls == 0 {
+        return None;
+    }
+    let leading = even_nul.max(odd_nul);
+    if (leading as f64) < (nuls as f64) * 0.75 {
+        return None;
+    }
+    let encoding = if odd_nul >= even_nul {
+        UTF_16LE
+    } else {
+        UTF_16BE
+    };
+    if (nuls as f64) / ((pairs * 2) as f64) >= 0.05 && leading >= 2 {
+        return Some(encoding);
+    }
+    if std::str::from_utf8(bytes).is_ok() {
+        return None;
+    }
+    let (decoded, _) = encoding.decode_without_bom_handling(bytes);
+    if looks_like_decoded_text(&decoded) {
+        Some(encoding)
+    } else {
+        None
+    }
+}
+
 /// BOM-aware text decode for non-CSV plain formats (`xml`, `log`, `py`).
 /// Returns `None` only for BOM-declared UTF-32.
 /// Matches `packages/file-parse/src/parse.ts` `decodeTextBytes`.
@@ -38,6 +99,10 @@ pub fn decode_text_bytes(bytes: &[u8]) -> Option<String> {
     }
     if bytes.starts_with(&[0xFE, 0xFF]) {
         return Some(decode_utf16_be(&bytes[2..]));
+    }
+    if let Some(encoding) = sniff_plain_utf16_without_bom(bytes) {
+        let (decoded, _) = encoding.decode_without_bom_handling(bytes);
+        return Some(decoded.into_owned());
     }
     let payload = if bytes.starts_with(&[0xEF, 0xBB, 0xBF]) {
         &bytes[3..]

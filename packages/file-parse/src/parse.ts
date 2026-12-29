@@ -88,6 +88,44 @@ function isUtf32BomDeclared(bytes: Buffer | Uint8Array): boolean {
 }
 
 /**
+ * UTF-16 without a BOM. ASCII-heavy files carry a NUL on every other byte, which
+ * strict UTF-8 accepts, so this must run before the UTF-8 attempt. Legacy
+ * encodings never carry 0x00. Sparse NULs (CJK text with a newline) still count
+ * when the bytes are not valid UTF-8 and the UTF-16 reading is ordinary text.
+ */
+function sniffUtf16WithoutBom(bytes: Buffer): 'utf-16le' | 'utf-16be' | null {
+  if (bytes.length < 4 || bytes.length % 2 !== 0) return null
+  const sample = bytes.subarray(0, Math.min(bytes.length, 1024))
+  let pairs = 0
+  let evenNul = 0
+  let oddNul = 0
+  for (let i = 0; i + 1 < sample.length; i += 2) {
+    pairs += 1
+    if (sample[i] === 0) evenNul += 1
+    if (sample[i + 1] === 0) oddNul += 1
+  }
+  if (pairs < 2) return null
+  const nuls = evenNul + oddNul
+  if (nuls === 0) return null
+  const leading = Math.max(evenNul, oddNul)
+  if (leading < nuls * 0.75) return null
+  const endian = oddNul >= evenNul ? 'utf-16le' : 'utf-16be'
+  if (nuls / (pairs * 2) >= 0.05 && leading >= 2) return endian
+  try {
+    FATAL_UTF8_DECODER.decode(bytes)
+    return null
+  } catch {
+    const text = new TextDecoder(endian).decode(bytes)
+    if (text.includes('\0') || text.includes('\uFFFD')) return null
+    for (const character of text) {
+      const code = character.codePointAt(0) ?? 0
+      if (code < 0x20 && character !== '\n' && character !== '\r' && character !== '\t') return null
+    }
+    return endian
+  }
+}
+
+/**
  * BOM-aware text decode; invalid UTF-8 falls back to windows-1252 so callers
  * index what survives. null only for a BOM-declared UTF-32 file.
  */
@@ -100,6 +138,8 @@ function decodeTextBytes(bytes: Buffer): string | null {
     // Node buffers have no 'utf-16be'; TextDecoder (full ICU, Node >= 14) does
     return new TextDecoder('utf-16be').decode(bytes.subarray(2))
   }
+  const bomless = sniffUtf16WithoutBom(bytes)
+  if (bomless) return new TextDecoder(bomless).decode(bytes)
   const bom = bytes[0] === 0xef && bytes[1] === 0xbb && bytes[2] === 0xbf
   const payload = bom ? bytes.subarray(3) : bytes
   try {
