@@ -14,6 +14,20 @@ describe('recommendCharts', () => {
     expect(result?.items[0]).toEqual({ kind: 'line', reason: 'time' })
   })
 
+  it('puts line first for Korean months, quarters and years', () => {
+    for (const labels of [
+      ['1월', '2월', '3월', '4월'],
+      ['2024년 1월', '2024년 2월', '2024년 3월'],
+      ['1분기', '2분기', '3분기', '4분기'],
+      ['2022년', '2023년', '2024년'],
+    ]) {
+      const result = recommendCharts([['기간', '매출'], ...labels.map((l, i) => [l, 10 + i])])
+      expect(result?.items[0], labels[0]).toEqual({ kind: 'line', reason: 'time' })
+    }
+    const people = recommendCharts([['이름', '점수'], ...['1반', '2반', '3반'].map((l) => [l, 5])])
+    expect(people?.items.some((item) => item.reason === 'time')).toBe(false)
+  })
+
   it('recommends pie for a few positive categories', () => {
     const result = recommendCharts([
       ['Region', 'Share'],

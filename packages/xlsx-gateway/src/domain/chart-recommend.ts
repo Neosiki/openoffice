@@ -20,6 +20,10 @@ const MONTH_NAMES = new Set(
   ),
 )
 
+/// "1월", "2024년", "24년 3월", "1월 5일", "1분기", "2024년 1/4분기"
+const KOREAN_TIME =
+  /^(?:\d{4}년|(?:(?:\d{2}|\d{4})년\s*)?(?:\d{1,2}월(?:\s*\d{1,2}일)?|[1-4](?:\/4)?\s*분기))$/u
+
 function isTimeLike(categories: readonly string[]): boolean {
   if (categories.length < 3) return false
   let dated = 0
@@ -30,7 +34,12 @@ function isTimeLike(categories: readonly string[]): boolean {
     const label = raw.trim()
     if (label === '') return false
     const lower = label.toLowerCase().replace(/[.月]$/u, '')
-    if (MONTH_NAMES.has(lower) || /^\d{1,2}月$/u.test(label) || /^[qQ][1-4]$/.test(label)) {
+    if (
+      MONTH_NAMES.has(lower) ||
+      /^\d{1,2}月$/u.test(label) ||
+      /^[qQ][1-4]$/.test(label) ||
+      KOREAN_TIME.test(label)
+    ) {
       dated += 1
       continue
     }
