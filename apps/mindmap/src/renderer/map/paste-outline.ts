@@ -8,6 +8,8 @@ import {
 
 const HEADING = /^ {0,3}(#{1,6})(?:[ \t]|$)/
 const LIST_ITEM = /^(?:[-+*]|\d{1,9}[.)])(?:[ \t]|$)/
+/** Bullets as Word, PowerPoint and Hangul copy them, the Symbol and Wingdings ones included */
+const BULLET_SIGN = /^(\s*)[•‣◦∙·ㆍ○●◯□■▪▫◇◆▶▷\uF06C\uF06E\uF09F\uF0A7\uF0B7][ \t\u00A0]+(?=\S)/
 const FENCE = /^ {0,3}(`{3,}|~{3,})(.*)$/
 
 export function pastedOutline(text: string): ViewTopic[] {
@@ -19,7 +21,13 @@ export function pastedOutline(text: string): ViewTopic[] {
   const markdown = nonblank.some(
     (line) => HEADING.test(line) || LIST_ITEM.test(line.trimStart()) || FENCE.test(line),
   )
-  const source = markdown ? markSections(lines, marker) : asList(nonblank)
+  // Between lines that are a list already, a bullet sign is one more list mark.
+  const source = markdown
+    ? markSections(
+        lines.map((line) => line.replace(BULLET_SIGN, '$1- ')),
+        marker,
+      )
+    : asList(nonblank.map((line) => line.replace(BULLET_SIGN, '$1')))
   const sheets = outlineToSheets(source, { untitled: marker })
   return sheets.flatMap((sheet, index) => {
     const { root, title } = sheetToView(sheet, index)
