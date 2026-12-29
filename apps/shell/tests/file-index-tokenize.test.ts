@@ -121,6 +121,22 @@ describe('buildSnippet', () => {
     expect(excerpt('x'.repeat(100) + ' eﬃcient', ['effi'], 12)).toContain('eﬃ')
   })
 
+  it('cuts no emoji in half at its edges', () => {
+    // one shift of the text or the other has an edge inside an emoji
+    for (const shift of ['', 'x']) {
+      const body = `${'😀'.repeat(60)}${shift}계약${shift}${'😀'.repeat(120)}`
+      const shown = buildSnippet(body, ['계약'])!
+        .map((part) => part.text)
+        .join('')
+      expect(shown.isWellFormed()).toBe(true)
+      expect(shown).toContain('계약')
+      for (const chars of [40, 41]) {
+        expect(excerpt(body, ['계약'], chars).isWellFormed()).toBe(true)
+        expect(excerpt(body, ['계약'], chars).length).toBeLessThanOrEqual(chars)
+      }
+    }
+  })
+
   it('fuses overlapping bigram hits into one run', () => {
     const parts = buildSnippet('\u2026\u5927\u6a21\u578b\u6280\u672f\u6f14\u8fdb', [
       '\u5927\u6a21',

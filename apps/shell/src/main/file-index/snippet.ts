@@ -5,6 +5,13 @@ export type SnippetPart = TextMark
 const WINDOW = 150
 const LEAD = 40
 
+/** `at`, or the place before it when it stands between the two halves of one character */
+function wholeAt(text: string, at: number): number {
+  const isInside =
+    /[\udc00-\udfff]/.test(text.charAt(at)) && /[\ud800-\udbff]$/.test(text.slice(0, at))
+  return isInside ? at - 1 : at
+}
+
 /**
  * A ~150-char excerpt around the first matched needle with every needle
  * occurrence inside it flagged. Returns null when no needle occurs.
@@ -14,8 +21,8 @@ export function buildSnippet(text: string, needles: readonly string[]): SnippetP
   const compact = text.replace(/\s+/g, ' ')
   const ranges = findTextRanges(compact, needles)
   if (ranges.length === 0) return null
-  const start = Math.max(0, ranges[0]![0] - LEAD)
-  const end = Math.min(compact.length, start + WINDOW)
+  const start = wholeAt(compact, Math.max(0, ranges[0]![0] - LEAD))
+  const end = wholeAt(compact, Math.min(compact.length, start + WINDOW))
   const parts: SnippetPart[] = []
   let cursor = start
   if (start > 0) parts.push({ text: '…', hit: false })
@@ -35,8 +42,10 @@ export function buildSnippet(text: string, needles: readonly string[]): SnippetP
 export function excerpt(text: string, needles: readonly string[], chars: number): string {
   const compact = text.replace(/\s+/g, ' ').trim()
   const ranges = findTextRanges(compact, needles)
-  const start = ranges.length ? Math.max(0, ranges[0]![0] - Math.floor(chars / 4)) : 0
-  return compact.slice(start, start + chars)
+  const start = ranges.length
+    ? wholeAt(compact, Math.max(0, ranges[0]![0] - Math.floor(chars / 4)))
+    : 0
+  return compact.slice(start, wholeAt(compact, Math.min(compact.length, start + chars)))
 }
 
 /** true when any needle occurs in the (folded) text */
