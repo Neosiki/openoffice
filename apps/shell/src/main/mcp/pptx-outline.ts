@@ -116,7 +116,8 @@ function parseMarkdownOutline(raw: string): OutlineSlide[] {
       if (depth === 1) {
         push()
         current = { ...(text ? { title: text } : {}), paragraphs: [] }
-      } else if (current && text) {
+      } else if (text) {
+        current ??= { paragraphs: [] }
         current.paragraphs.push({ text, bold: true })
       }
       continue

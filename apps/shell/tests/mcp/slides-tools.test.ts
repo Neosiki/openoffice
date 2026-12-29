@@ -96,6 +96,19 @@ describe('pptx outline mapping', () => {
     expect(slides[1]!.paragraphs).toEqual([{ text: 'Bold line', bold: true }, { text: 'plain' }])
   })
 
+  it('keeps a heading written before the first slide title', () => {
+    const slides = parsePptxOutline('markdown', '## Overview\n- one\n\n# First\n')
+    expect(slides).toEqual([
+      {
+        paragraphs: [
+          { text: 'Overview', bold: true },
+          { text: 'one', bullet: 'char' },
+        ],
+      },
+      { title: 'First', paragraphs: [] },
+    ])
+  })
+
   it('maps the JSON shape including string slide shorthand', () => {
     const slides = parsePptxOutline(
       'json',
