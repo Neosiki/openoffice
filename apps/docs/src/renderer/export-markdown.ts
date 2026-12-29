@@ -200,7 +200,7 @@ function wrap(text: string, open: string, close = open): string {
 }
 
 function escapeText(s: string): string {
-  return s.replace(/[\\`*_[\]<~$]/g, '\\$&')
+  return s.replace(/[\\`*_[\]<~$]|&(?=#?[A-Za-z0-9]+;)/g, '\\$&')
 }
 
 /** Every line: hard breaks and quote lines start new Markdown lines too. */

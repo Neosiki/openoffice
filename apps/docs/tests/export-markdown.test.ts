@@ -167,3 +167,13 @@ describe('documentToMarkdown', () => {
     }
   })
 })
+
+describe('text that looks like a character reference', () => {
+  it('stays the text it is', () => {
+    expect(
+      restrictedHtmlToMarkdown(
+        '<p>Write &amp;lt; or &amp;#60; or &amp;nbsp; here</p><p>R&amp;D; A &amp; B</p>',
+      ),
+    ).toBe('Write \\&lt; or \\&#60; or \\&nbsp; here\n\nR\\&D; A & B\n')
+  })
+})
