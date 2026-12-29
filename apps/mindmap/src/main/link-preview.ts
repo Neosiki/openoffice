@@ -70,6 +70,10 @@ export function decodeEntities(text: string): string {
   })
 }
 
+/** Start tags of one element. A quoted value may hold a `>`; a tag with an unclosed quote ends at the first. */
+const META_TAGS = /<meta\b(?:(?:[^>=]|=(?!\s*["'])|=\s*"[^"]*"|=\s*'[^']*')*|[^>]*)>/gi
+const LINK_TAGS = /<link\b(?:(?:[^>=]|=(?!\s*["'])|=\s*"[^"]*"|=\s*'[^']*')*|[^>]*)>/gi
+
 /** The attributes of one start tag, names in lower case. */
 function attributesOf(tag: string): Map<string, string> {
   const found = new Map<string, string>()
@@ -103,7 +107,7 @@ function webAddress(value: string, base: string): string | null {
  */
 export function parsePagePreview(html: string, pageUrl: string): PagePreview {
   const meta = new Map<string, string>()
-  for (const match of html.matchAll(/<meta\b[^>]*>/gi)) {
+  for (const match of html.matchAll(META_TAGS)) {
     const attrs = attributesOf(match[0])
     const key = (attrs.get('property') ?? attrs.get('name') ?? '').trim().toLowerCase()
     const content = attrs.get('content')
@@ -118,7 +122,7 @@ export function parsePagePreview(html: string, pageUrl: string): PagePreview {
     if (pictureUrl) break
   }
   if (!pictureUrl) {
-    for (const match of html.matchAll(/<link\b[^>]*>/gi)) {
+    for (const match of html.matchAll(LINK_TAGS)) {
       const attrs = attributesOf(match[0])
       const rel = (attrs.get('rel') ?? '').toLowerCase().split(/\s+/)
       const href = attrs.get('href')

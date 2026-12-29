@@ -59,6 +59,9 @@ export function decodeHtmlEntities(text: string): string {
   })
 }
 
+/** Start tags of one element. A quoted value may hold a `>`; a tag with an unclosed quote ends at the first. */
+const META_TAGS = /<meta\b(?:(?:[^>=]|=(?!\s*["'])|=\s*"[^"]*"|=\s*'[^']*')*|[^>]*)>/gi
+
 function attributesOf(tag: string): Map<string, string> {
   const found = new Map<string, string>()
   const pattern = /([a-zA-Z_:][-a-zA-Z0-9_:.]*)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+))/g
@@ -87,7 +90,7 @@ function resolveHttpUrl(value: string, base: string): string | null {
 
 export function parseLinkPreviewHtml(html: string, pageUrl: string): ParsedPagePreview {
   const meta = new Map<string, string>()
-  for (const match of html.matchAll(/<meta\b[^>]*>/gi)) {
+  for (const match of html.matchAll(META_TAGS)) {
     const attrs = attributesOf(match[0])
     const key = (attrs.get('property') ?? attrs.get('name') ?? '').trim().toLowerCase()
     const content = attrs.get('content')
