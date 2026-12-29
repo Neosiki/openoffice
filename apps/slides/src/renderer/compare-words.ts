@@ -13,7 +13,8 @@ const wordsOf = (text: string): string[] =>
   text.match(/\s+|[\p{L}\p{N}\p{M}]+|[^\s\p{L}\p{N}\p{M}]/gu) ?? []
 
 export function compareWords(mine: string, other: string): WordPiece[] {
-  const [a, b] = [wordsOf(mine), wordsOf(other)]
+  // a Mac may write Hangul and accents in their parts: the same words all the same
+  const [a, b] = [wordsOf(mine.normalize('NFC')), wordsOf(other.normalize('NFC'))]
   let head = 0
   while (head < a.length && head < b.length && a[head] === b[head]) head++
   let tail = 0

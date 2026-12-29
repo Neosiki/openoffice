@@ -43,3 +43,9 @@ describe('two texts as one', () => {
     expect(performance.now() - t0).toBeLessThan(500)
   })
 })
+
+it('takes Hangul and accents written in their parts for the same words', () => {
+  expect(said('우리 회사 소개'.normalize('NFD'), '우리 회사 소개')).toBe('우리 회사 소개')
+  expect(said('우리 회사 소개', '우리 새 회사 소개'.normalize('NFD'))).toBe('우리 [+새 ]회사 소개')
+  expect(said('Café menu'.normalize('NFD'), 'Café menu')).toBe('Café menu')
+})
