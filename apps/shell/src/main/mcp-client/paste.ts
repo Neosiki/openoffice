@@ -199,6 +199,18 @@ function readServer(
   }
 }
 
+/**
+ * The comments of a JSON text as spaces, so every other character stays in its line. Text in
+ * quotes is left alone.
+ */
+function withoutComments(text: string): string {
+  const blank = (match: string) => match.replace(/[^\r\n]/g, ' ')
+  return text.replace(
+    /("(?:[^"\\\r\n]|\\.)*")|\/\/[^\r\n]*|\/\*[\s\S]*?\*\//g,
+    (match, quoted?: string) => (quoted === undefined ? blank(match) : match),
+  )
+}
+
 /** The line (from 1) of a JSON syntax error in `text`, from the parser's message */
 function jsonErrorLine(error: unknown, text: string): number | undefined {
   const message = error instanceof Error ? error.message : ''
@@ -241,12 +253,13 @@ export function parseMcpPaste(text: string, taken: Iterable<string> = []): Paste
   let format: 'json' | 'json-bare' | 'toml'
   let entries: Record<string, unknown>
   let ignored: string[]
-  if (body.startsWith('{')) {
+  const json = withoutComments(body)
+  if (json.trimStart().startsWith('{')) {
     let raw: unknown
     try {
-      raw = JSON.parse(body)
+      raw = JSON.parse(json)
     } catch (error) {
-      const line = jsonErrorLine(error, body)
+      const line = jsonErrorLine(error, json)
       return line === undefined
         ? { ok: false, error: 'unreadable' }
         : { ok: false, error: 'unreadable', line: line + linesBefore(text, body) }
