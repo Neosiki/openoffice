@@ -80,6 +80,24 @@ function parseSize(value: string): [number, number] | null {
 const STYLE_BLOCK = /<style\b[^>]*>([\s\S]*?)<\/style\s*>/gi
 const CSS_COMMENT = /\/\*[\s\S]*?\*\//g
 
+/** Drop HTML comments so a commented-out `<style>` cannot change the paper. */
+function withoutHtmlComments(html: string): string {
+  let out = ''
+  let index = 0
+  while (index < html.length) {
+    const start = html.indexOf('<!--', index)
+    if (start < 0) {
+      out += html.slice(index)
+      break
+    }
+    out += html.slice(index, start)
+    const end = html.indexOf('-->', start + 4)
+    if (end < 0) break
+    index = end + 3
+  }
+  return out
+}
+
 /** bodies of the unnamed `@page` rules, nested margin boxes removed */
 function pageRuleBodies(css: string): string[] {
   const out: string[] = []
@@ -119,8 +137,9 @@ export function pageAtScroll(
 
 /** The document says what paper it is for: it carries a page rule of its own. */
 export function declaresPaper(html: string): boolean {
-  if (!/@page\b/i.test(html)) return false
-  for (const style of html.matchAll(STYLE_BLOCK)) {
+  const live = withoutHtmlComments(html)
+  if (!/@page\b/i.test(live)) return false
+  for (const style of live.matchAll(STYLE_BLOCK)) {
     const raw = style[1]!
     if (!/@page\b/i.test(raw)) continue
     if (pageRuleBodies(raw.replace(CSS_COMMENT, ' ')).length) return true
@@ -133,8 +152,9 @@ export function readPageSetup(html: string): PageSetup {
   let [sheetWidth, sheetHeight] = DEFAULT_SIZE
   const margin = [DEFAULT_MARGIN, DEFAULT_MARGIN, DEFAULT_MARGIN, DEFAULT_MARGIN]
   const SIDES = ['margin-top', 'margin-right', 'margin-bottom', 'margin-left']
-  if (/@page\b/i.test(html)) {
-    for (const style of html.matchAll(STYLE_BLOCK)) {
+  const live = withoutHtmlComments(html)
+  if (/@page\b/i.test(live)) {
+    for (const style of live.matchAll(STYLE_BLOCK)) {
       const raw = style[1]!
       if (!/@page\b/i.test(raw)) continue
       const css = raw.replace(CSS_COMMENT, ' ')

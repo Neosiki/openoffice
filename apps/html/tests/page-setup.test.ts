@@ -67,6 +67,20 @@ describe('readPageSetup', () => {
     expect(setup.height).toBeCloseTo(150 * MM - 10 * MM - 96, 1)
   })
 
+  it('ignores a style block that sits inside an HTML comment', () => {
+    const live = readPageSetup(doc('@page{size:A4;margin:10mm}'))
+    expect(
+      readPageSetup(
+        `<!doctype html><html><head><!-- <style>@page{size:A3;margin:0}</style> --><style>@page{size:A4;margin:10mm}</style></head><body></body></html>`,
+      ),
+    ).toEqual(live)
+    expect(
+      readPageSetup(
+        '<html><head><!-- <style>@page{size:A3}</style> --></head><body></body></html>',
+      ),
+    ).toEqual(readPageSetup(doc('')))
+  })
+
   it('leaves named and pseudo pages, comments and unparsable values out of it', () => {
     const base = readPageSetup(doc(''))
     expect(
