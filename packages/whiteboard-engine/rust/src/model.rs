@@ -496,6 +496,7 @@ pub fn validate_board(doc: &BoardDocument) -> Result<(), OpenError> {
     }
 
     let mut page_ids = HashSet::new();
+    let mut page_order_keys = HashSet::new();
     for page in &doc.pages {
         if page.id.trim().is_empty() || !page_ids.insert(page.id.as_str()) {
             return Err(OpenError::new(
@@ -507,6 +508,12 @@ pub fn validate_board(doc: &BoardDocument) -> Result<(), OpenError> {
             return Err(OpenError::new(
                 OpenErrorCode::InvalidSchema,
                 format!("invalid page orderKey '{}'", page.order_key),
+            ));
+        }
+        if !page_order_keys.insert(page.order_key.as_str()) {
+            return Err(OpenError::new(
+                OpenErrorCode::InvalidSchema,
+                format!("duplicate page orderKey '{}'", page.order_key),
             ));
         }
         if !page.width.is_finite() || !page.height.is_finite() || page.width <= 0.0 || page.height <= 0.0 {
@@ -537,6 +544,7 @@ pub fn validate_board(doc: &BoardDocument) -> Result<(), OpenError> {
     }
 
     let mut obj_ids = HashSet::new();
+    let mut object_order_keys = HashSet::new();
     for obj in &doc.objects {
         if obj.id.trim().is_empty() || !obj_ids.insert(obj.id.as_str()) {
             return Err(OpenError::new(
@@ -554,6 +562,15 @@ pub fn validate_board(doc: &BoardDocument) -> Result<(), OpenError> {
             return Err(OpenError::new(
                 OpenErrorCode::InvalidSchema,
                 format!("object '{}' invalid orderKey '{}'", obj.id, obj.order_key),
+            ));
+        }
+        if !object_order_keys.insert((obj.page_id.as_str(), obj.order_key.as_str())) {
+            return Err(OpenError::new(
+                OpenErrorCode::InvalidSchema,
+                format!(
+                    "duplicate orderKey '{}' on page '{}'",
+                    obj.order_key, obj.page_id
+                ),
             ));
         }
         if !obj.x.is_finite()
@@ -609,5 +626,16 @@ mod tests {
         board.schema_version = 2;
         let err = validate_board(&board).unwrap_err();
         assert_eq!(err.code, OpenErrorCode::UnsupportedSchemaVersion);
+    }
+
+    #[test]
+    fn rejects_duplicate_order_keys_on_the_same_page() {
+        let mut board = create_new_board("b1".into(), "p1".into(), "".into());
+        let mut first = board.pages[0].clone();
+        first.id = "p2".into();
+        first.order_key = board.pages[0].order_key.clone();
+        board.pages.push(first);
+        let err = validate_board(&board).unwrap_err();
+        assert_eq!(err.code, OpenErrorCode::InvalidSchema);
     }
 }

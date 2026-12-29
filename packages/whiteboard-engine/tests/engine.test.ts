@@ -16,6 +16,7 @@ import {
   planBoardEdit,
   readBoardTable,
   sniffImage,
+  validateBoard,
   WhiteboardOpenError,
 } from '../src/node'
 
@@ -66,6 +67,23 @@ describe('@genoffice/whiteboard-engine WASM', () => {
       expect(bad.error.code).toBe('not_zip')
     }
     expect(() => openWhiteboardArchive(new Uint8Array([1, 2, 3]))).toThrow(WhiteboardOpenError)
+  })
+
+  it('rejects duplicate order keys on the same page', () => {
+    const doc = createNewBoard('board-dup', 'page-1', 'Dup')
+    const edited = planBoardEdit(
+      doc,
+      [
+        { op: 'add', id: 's1', kind: 'sticky', text: 'A' },
+        { op: 'add', id: 's2', kind: 'sticky', text: 'B' },
+      ],
+      { defaultPageId: 'page-1' },
+    )
+    expect(edited.ok).toBe(true)
+    edited.doc.objects[1]!.orderKey = edited.doc.objects[0]!.orderKey
+    const checked = validateBoard(edited.doc)
+    expect(checked.ok).toBe(false)
+    if (!checked.ok) expect(checked.error.code).toBe('invalid_schema')
   })
 
   it('plans edits atomically, applies declarative templates, computes bounds/strokes, and exports markdown', () => {
