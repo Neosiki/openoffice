@@ -241,7 +241,7 @@ export function TopicFieldSheets({
               variant="primary"
               onClick={() => {
                 const parsed = labelDraft
-                  .split(',')
+                  .split(/[,\uff0c\u3001]/)
                   .map((part) => part.trim())
                   .filter(Boolean)
                 controller.setLabels(topic.id, parsed)

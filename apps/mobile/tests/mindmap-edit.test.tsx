@@ -210,6 +210,25 @@ describe('V1 mindmap M2 touch editing, format, theme/layout, fields, and sheets'
     expect(controller.topic('t-1')?.link).toBe('https://ieumoffice.com')
   })
 
+  it('parts labels at the commas of every keyboard', async () => {
+    const { el, doc } = await renderWorkspace('edit')
+    const controller = doc.getActiveController()!
+    act(() => {
+      controller.mind.selectNode(controller.mind.findEle('t-1'))
+      doc.notifyMapState()
+    })
+    await click(el.querySelector('[data-testid="mindmap-bar-insert"]'))
+    await click(el.querySelector('[data-testid="mindmap-insert-label"]'))
+    const input = el.querySelector<HTMLInputElement>('[data-testid="mindmap-label-input"]')!
+    act(() => {
+      const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!
+      setter.call(input, '하나, 둘、셋，넷')
+      input.dispatchEvent(new Event('input', { bubbles: true }))
+    })
+    await click(el.querySelector('[data-testid="mindmap-label-save"]'))
+    expect(controller.topic('t-1')?.labels).toEqual(['하나', '둘', '셋', '넷'])
+  })
+
   it('persists the chosen font on the selected topic only and restores it on undo', async () => {
     const { el, doc, original } = await renderWorkspace('edit')
     const controller = doc.getActiveController()!
