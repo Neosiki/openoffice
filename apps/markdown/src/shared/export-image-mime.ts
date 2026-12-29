@@ -62,7 +62,12 @@ export function sniffExportImageMime(bytes: Uint8Array): ExportImageMime | null 
   if (startsWith(bytes, [0x42, 0x4d])) return 'image/bmp'
   if (startsWith(bytes, [0x52, 0x49, 0x46, 0x46]) && startsWith(bytes, [0x57, 0x45, 0x42, 0x50], 8))
     return 'image/webp'
-  if (startsWith(bytes, [0x66, 0x74, 0x79, 0x70, 0x61, 0x76, 0x69], 4)) return 'image/avif'
+  // The major brand is four bytes: avif for stills or avis for sequences.
+  if (
+    startsWith(bytes, [0x66, 0x74, 0x79, 0x70, 0x61, 0x76, 0x69], 4) &&
+    (bytes[11] === 0x66 || bytes[11] === 0x73)
+  )
+    return 'image/avif'
   return null
 }
 
