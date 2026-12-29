@@ -111,6 +111,20 @@ describe('compareParagraphs', () => {
     expect(entries[1].left).toBe('b')
   })
 
+  it('pairs neighbours that were both edited in their order', () => {
+    expect(compareParagraphs(['a', 'b1', 'c1', 'd'], ['a', 'b2', 'c2', 'd'])).toEqual([
+      { kind: 'same', left: 'a', right: 'a' },
+      { kind: 'changed', left: 'b1', right: 'b2' },
+      { kind: 'changed', left: 'c1', right: 'c2' },
+      { kind: 'same', left: 'd', right: 'd' },
+    ])
+    expect(compareParagraphs(['b1', 'c1'], ['c2']).map((e) => e.kind)).toEqual([
+      'removed',
+      'changed',
+    ])
+    expect(compareParagraphs(['b1'], ['b2', 'c2']).map((e) => e.kind)).toEqual(['changed', 'added'])
+  })
+
   it('merges adjacent remove+add into changed', () => {
     const entries = compareParagraphs(
       ['title', 'old content', 'ending'],

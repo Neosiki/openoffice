@@ -43,7 +43,10 @@ export function editorBlockTexts(doc: PmNode, originalBlocks: Block[]): string[]
   })
 }
 
-/** LCS-based paragraph diff; a removal directly followed by an addition merges into 'changed' */
+/**
+ * LCS-based paragraph diff. Between two paragraphs both sides have, removals and additions
+ * merge into 'changed' in their order; removals that are too many come first.
+ */
 export function compareParagraphs(left: string[], right: string[]): CompareEntry[] {
   const n = left.length
   const m = right.length
@@ -75,15 +78,28 @@ export function compareParagraphs(left: string[], right: string[]): CompareEntry
   while (j < m) raw.push({ kind: 'added', right: right[j++] })
 
   const out: CompareEntry[] = []
-  for (const entry of raw) {
-    const prev = out[out.length - 1]
-    if (entry.kind === 'added' && prev?.kind === 'removed' && prev.right === undefined) {
-      prev.kind = 'changed'
-      prev.right = entry.right
-      continue
-    }
-    out.push(entry)
+  let removed: CompareEntry[] = []
+  let added: CompareEntry[] = []
+  const flush = (): void => {
+    const alone = Math.max(0, removed.length - added.length)
+    removed.forEach((entry, k) =>
+      out.push(
+        k < alone ? entry : { kind: 'changed', left: entry.left, right: added[k - alone]!.right },
+      ),
+    )
+    out.push(...added.slice(removed.length - alone))
+    removed = []
+    added = []
   }
+  for (const entry of raw) {
+    if (entry.kind === 'removed') removed.push(entry)
+    else if (entry.kind === 'added') added.push(entry)
+    else {
+      flush()
+      out.push(entry)
+    }
+  }
+  flush()
   return out
 }
 
