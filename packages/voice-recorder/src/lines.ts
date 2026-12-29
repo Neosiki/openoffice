@@ -16,6 +16,9 @@ export function readLines<T>(input: Readable, take: (message: T) => void): void 
     } catch {
       return
     }
+    // Callers read fields such as `type`. A JSON value that is not a plain
+    // object (`null`, a number, an array) would throw and take the app with it.
+    if (message === null || typeof message !== 'object' || Array.isArray(message)) return
     take(message)
   })
 }
