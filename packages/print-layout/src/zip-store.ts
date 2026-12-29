@@ -44,6 +44,9 @@ export function buildStoreZip(entries: readonly ZipStoreEntry[], now = new Date(
   const prepared = entries.map((e) => {
     const cleanName = e.name.replace(/\\/g, '/').replace(/^\/+/, '')
     const nameBytes = encoder.encode(cleanName)
+    if (nameBytes.length > 0xffff) {
+      throw new Error('ZIP entry name is longer than 65535 bytes')
+    }
     return {
       nameBytes,
       data: e.data,
