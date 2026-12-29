@@ -165,17 +165,20 @@ export function partitionFontFamilies(
 
 /**
  * The machine-reported families a picker should list beside the candidates:
- * everything the enumeration returned that no candidate already covers by its
- * own name. Pickers that keep the full candidate list visible (the docs ribbon
- * and Font dialog) build their system section with this instead of
- * partitionFontFamilies, so no builtin shows up twice.
+ * everything the enumeration returned that no candidate already covers, including
+ * another spelling of the same CJK family. Pickers that keep the full candidate
+ * list visible (the docs ribbon and Font dialog) build their system section with
+ * this instead of partitionFontFamilies, so no builtin shows up twice.
  */
 export function systemFamiliesBesidesCandidates(
   candidates: readonly string[],
   systemFamilies: readonly string[],
 ): readonly string[] {
-  const candidateSet = new Set(candidates)
-  return systemFamilies.filter((f) => !candidateSet.has(f))
+  const covered = new Set<string>()
+  for (const candidate of candidates) {
+    for (const spelling of familySpellings(candidate)) covered.add(spelling)
+  }
+  return systemFamilies.filter((f) => !covered.has(f))
 }
 
 /** What the main process read from a family's font files (the enumeration reports English names only). */

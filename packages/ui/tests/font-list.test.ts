@@ -146,6 +146,20 @@ describe('systemFamiliesBesidesCandidates', () => {
     for (const f of candidates) expect(system).not.toContain(f)
     expect(system).toEqual(['Menlo'])
   })
+
+  it('drops a machine family whose other spelling is already a candidate', () => {
+    // a Windows outside the CJK locales enumerates SimSun, while the candidate
+    // list holds the localized spelling 宋体 — listing both shows one face twice
+    const songti = candidateFor('SimSun')
+    const system = systemFamiliesBesidesCandidates([songti, 'Arial'], ['SimSun', 'Arial', 'Menlo'])
+    expect(system).toEqual(['Menlo'])
+    const { builtin, system: partitioned } = partitionFontFamilies(
+      [songti, 'Arial'],
+      ['SimSun', 'Arial', 'Menlo'],
+    )
+    expect(builtin).toEqual([songti, 'Arial'])
+    expect(partitioned).toEqual(['Menlo'])
+  })
 })
 
 describe('candidate lists', () => {
